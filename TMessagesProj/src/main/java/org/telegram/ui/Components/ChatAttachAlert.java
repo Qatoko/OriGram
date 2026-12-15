@@ -1507,8 +1507,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (frameLayout2.getTag() == null) {
                     if (!articleControlsButtons() && (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons())) {
                         buttonsRecyclerViewWrapper.setAlpha(1.0f - alpha);
-                        // Shared sheets fade their tabs in place, above the system navigation inset.
-                        buttonsRecyclerViewWrapper.setTranslationY(usesSharedAttachmentSheet() ? 0f : dp(44) * alpha);
+                        buttonsRecyclerViewWrapper.setTranslationY(dp(44) * alpha);
                     }
                     frameLayout2.setTranslationY(dp(48) * alpha);
                 } else if (currentAttachLayout == null) {
@@ -2148,16 +2147,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final float bodyTop = m.headerRowTop + m.headerRowHeight;
                     if (bodyTop >= m.containerHeight - m.insetBottom) return false;
                     canvas.save();
-                    canvas.clipRect(m.columnLeft, bodyTop, m.columnRight, m.containerHeight - m.insetBottom);
+                    canvas.clipRect(m.columnLeft, bodyTop, m.columnRight, m.containerHeight);
                     boolean result = super.drawChild(canvas, child, drawingTime);
-                    canvas.restore();
-                    return result;
-                }
-                if (child == buttonsRecyclerViewWrapper && usesSharedAttachmentSheet()) {
-                    // The gallery may extend under gesture navigation; its controls must not.
-                    canvas.save();
-                    canvas.clipRect(m.columnLeft, 0, m.columnRight, m.containerHeight - m.insetBottom);
-                    final boolean result = super.drawChild(canvas, child, drawingTime);
                     canvas.restore();
                     return result;
                 }
@@ -2325,14 +2316,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         && (headerMenuOverlay == null || headerMenuOverlay.getVisibility() != View.VISIBLE)) {
                     drawOriGramAttachmentHandle(canvas, 1f - attachmentHandleFullscreenProgress(sheetMetrics));
                 }
-                // Keep the gallery behind gesture navigation at every sheet height.
-                // Only three-button navigation needs a solid themed backing.
+                // The gesture navigation area is fully transparent at full height.
+                // Keep the normal themed backing for three-button navigation.
                 if (usesUnifiedMediaSheet(currentAttachLayout) && nextAttachLayout == null
                         && (photoLayout == null || !photoLayout.cameraOpened)) {
                     final AttachSheetMetrics m = sheetMetrics;
+                    final float full = galleryFullscreenProgress(m);
                     final float top = Math.max(m.sheetTop, m.containerHeight - m.insetBottom);
                     if (top < m.containerHeight) {
-                        final float nav = galleryNavigationReveal(m);
+                        final float nav = full * (1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(m.insetBottom));
                         if (nav < 1f) {
                             navigationBarFillPaint.setColor(m.backgroundColor | 0xff000000);
                             navigationBarFillPaint.setAlpha(Math.round(255f * (1f - nav)));
@@ -8974,11 +8966,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         bottomFadeDrawable.setBounds(fadeBounds);
         // A map is a continuous backdrop under its cards and attachment tabs.
         final boolean locationBackdrop = currentAttachLayout == locationLayout && locationLayout != null;
-        final boolean mediaBackdrop = usesUnifiedMediaSheet(currentAttachLayout);
-        final boolean galleryBackdrop = mediaBackdrop && m.bottomPanel.isEmpty();
-        // The tabs have their own glass; do not paint an opaque fade over the gesture area.
-        final float fadeAlpha = m.bottomFadeAlpha * (mediaBackdrop ? 1f - galleryNavigationReveal(m) : 1f);
-        bottomFadeDrawable.setAlpha(locationBackdrop || galleryBackdrop ? 0 : (int) (255 * fadeAlpha));
+        final boolean galleryBackdrop = usesUnifiedMediaSheet(currentAttachLayout) && m.bottomPanel.isEmpty();
+        bottomFadeDrawable.setAlpha(locationBackdrop || galleryBackdrop ? 0 : (int) (255 * m.bottomFadeAlpha));
         fadeHost.invalidate();
 
     }
@@ -9456,11 +9445,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         canvas.clipRect(m.columnLeft, top, m.columnRight, bottom);
     }
 
-    private float galleryNavigationReveal(AttachSheetMetrics m) {
-        if (inBubbleMode || m.insetBottom <= 0) return 0f;
-        return 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(m.insetBottom);
-    }
-
     private void clipFullscreenGallery(Canvas canvas, AttachSheetMetrics m) {
         final float full = galleryFullscreenProgress(m);
         final float edge = gallerySystemBarProgress(m);
@@ -9469,7 +9453,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Interpolate the reveal relative to the moving edge, not the
         // absolute screen origin (which exposed the grid too early).
         final float top = bodyTop + Math.max(0f, m.headerRowTop + m.headerRowHeight - bodyTop) * (1f - full);
-        final float nav = galleryNavigationReveal(m);
+        final float nav = full * (1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(m.insetBottom));
         canvas.clipRect(m.columnLeft, top, m.columnRight, m.containerHeight - m.insetBottom * (1f - nav));
     }
 
