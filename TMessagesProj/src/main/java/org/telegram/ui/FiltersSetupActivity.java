@@ -1196,7 +1196,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 case VIEW_TYPE_BUTTON: {
                     TextCell textCell = (TextCell) holder.itemView;
                     if (position == folderAppearanceRow) {
-                        textCell.setTextAndIcon(item.text + "", R.drawable.msg_folders, false);
+                        textCell.setTextAndIcon(item.text + "", ContextCompat.getDrawable(mContext, R.drawable.msg_folders), false);
                         break;
                     }
 
