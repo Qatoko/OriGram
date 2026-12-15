@@ -5281,10 +5281,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final ChatActivityEnterView input = getOriGramChatInput();
             if (input != null) input.closeKeyboard();
         }
+        openTransitionFinished = false;
         super.show();
         buttonPressed = false;
         updateDoneItemEnabled();
-        openTransitionFinished = false;
         applyNavigationBar();
         if (hasOverridenWebviewBackgroundColor) {
             hasOverridenWebviewBackgroundColor = false;
@@ -8667,6 +8667,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         m.columnLeft = backgroundPaddingLeft;
         m.columnRight = containerView.getWidth() - backgroundPaddingLeft;
         m.headerOffset = getSheetHeaderOffset();
+        if (isFullscreenGalleryOwner() && photoLayout.isOriGramGalleryOpening()) {
+            // The retained RecyclerView may still contain rows from the last
+            // session. Until its new layout commits, use its opening anchor.
+            m.itemTop[0] = photoLayout.getOriGramNativeOpeningItemTop()
+                    + getMediaSheetReserve(photoLayout) - dp(11);
+        }
         if (manualMediaTop >= 0f && usesUnifiedMediaSheet(currentAttachLayout) && m.containerHeight > 0) {
             manualMediaTop = clampDraggedAttachmentTop(manualMediaTop, m, false);
             final float naturalTop = Math.max(m.insetTop, m.insetTop + m.itemTop[0] - m.headerOffset - dp(12));
@@ -9300,7 +9306,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean location = usesSharedAttachmentSheet() && currentAttachLayout == locationLayout
                 && locationLayout != null && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean contacts = isSharedListAttachment(currentAttachLayout) && nextAttachLayout == null && !oriGramChatKeyboardMode;
-        final boolean beyondMinimum = (gallery || location || contacts) && isAttachmentPastCollapseThreshold(m, location);
+        final boolean galleryOpening = gallery && (!openTransitionFinished || photoLayout.isOriGramGalleryOpening());
+        final boolean beyondMinimum = (gallery && !galleryOpening || location || contacts)
+                && isAttachmentPastCollapseThreshold(m, location);
         final int normalHandle = getThemedColor(Theme.key_sheet_scrollUp);
         if (OriGramSheetMotion.drawPredictiveHandle(canvas, oriGramWaveHandlePaint, containerView,
                 (m.columnLeft + m.columnRight) / 2f, m.sheetTop - backgroundPaddingTop + dp(20),
@@ -9803,6 +9811,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public int getContactsMinimumTop(int availableHeight) {
         return Math.round(getGalleryMinimumTop(availableHeight, getSafeInsetTop(),
                 getSafeInsetBottom(), getHeaderRowHeight()));
+    }
+
+    int getGalleryOpeningPadding(int availableHeight, int nativePadding, int additionalTop, int reserve) {
+        if (!usesUnifiedMediaSheet(photoLayout)) return nativePadding;
+        final int top = inBubbleMode ? 0 : getSafeInsetTop();
+        final float stop = getGalleryMinimumTop(availableHeight, top, getSafeInsetBottom(), getHeaderRowHeight());
+        final int maximum = Math.round(stop - top + additionalTop - reserve + dp(23) + getHalfBandHeight());
+        return Math.max(0, Math.min(nativePadding, maximum));
     }
 
     int getGalleryAutomaticPadding(int availableHeight, int nativePadding, int additionalTop, int reserve) {
@@ -11801,7 +11817,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void init() {
-        if (!isShowing()) {
+        final boolean freshOpen = !isShowing();
+        if (freshOpen) {
+            openTransitionFinished = false;
             resetForOpen();
             resetKeyboardMetrics();
         }
@@ -11961,6 +11979,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         buttonsAdapter.notifyDataSetChanged();
         getCommentView().setText("");
         buttonsLayoutManager.scrollToPositionWithOffset(0, 1000000);
+        if (freshOpen && isFullscreenGalleryOwner()) {
+            // Resolve the header before the first gallery measurement, not
+            // after the first frame has already calculated the content clip.
+            ensureOriGramGalleryHeader();
+            updateLayout(photoLayout, false, 0);
+            containerView.requestLayout();
+        }
     }
 
     public void onDestroy() {

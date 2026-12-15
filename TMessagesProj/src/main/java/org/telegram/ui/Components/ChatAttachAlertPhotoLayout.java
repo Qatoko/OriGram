@@ -1180,7 +1180,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 super.onLayout(changed, l, t, r, b);
                 // The opening offset is committed by layout, not by an earlier measure.
-                resetGalleryOpeningOffset = false;
+                if (!resetGalleryOpeningOffset || getChildCount() > 0) {
+                    resetGalleryOpeningOffset = false;
+                }
                 oriGramGalleryRestorePending = false;
                 // Adapter updates need not emit a nonzero scroll delta. Read
                 // the settled row position after layout, not a transient
@@ -5322,6 +5324,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         layoutManager.scrollToPositionWithOffset(position, oriGramGallerySavedTop - gridView.getPaddingTop());
     }
 
+    boolean isOriGramGalleryOpening() {
+        return resetGalleryOpeningOffset && !oriGramGalleryRestorePending;
+    }
+
     int getOriGramNativeOpeningItemTop() {
         return Math.max(dp(7), gridView.getPaddingTop() - galleryAutomaticExtraPadding - listAdditionalH);
     }
@@ -5395,10 +5401,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             paddingTop = 0;
         }
         final int nativePadding = paddingTop;
+        int openingPadding = nativePadding;
         if (parentAlert.usesUnifiedMediaSheet(this)) {
-            paddingTop = parentAlert.getGalleryAutomaticPadding(availableHeight, nativePadding, listAdditionalH, sheetReserve);
+            openingPadding = parentAlert.getGalleryOpeningPadding(availableHeight, nativePadding, listAdditionalH, sheetReserve);
+            paddingTop = parentAlert.getGalleryAutomaticPadding(availableHeight, openingPadding, listAdditionalH, sheetReserve);
         }
-        final int extraPadding = paddingTop - nativePadding;
+        final int extraPadding = paddingTop - openingPadding;
         // Keep the original opening position inside the longer scroll range.
         // Do not change the user's scroll position on subsequent measures.
         final boolean resetOpening = !oriGramGalleryRestorePending && (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0);
