@@ -116,7 +116,10 @@ public class TranslateController extends BaseController {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
                     .digest(org.telegram.ui.Components.OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities)
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return SharedConfig.translationProvider() + ":" + normalizeLanguage(language) + ":"
+            int provider = SharedConfig.translationProvider();
+            return org.telegram.ui.Components.OriGramTranslationEngine.transportKey(provider) + ":"
+                    + org.telegram.ui.Components.OriGramTranslationEngine.sourceCode(provider, m.messageOwner.originalLanguage) + ":"
+                    + org.telegram.ui.Components.OriGramTranslationLanguages.apiCode(provider, language) + ":"
                     + android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP);
         } catch (java.security.NoSuchAlgorithmException e) {
             return null;

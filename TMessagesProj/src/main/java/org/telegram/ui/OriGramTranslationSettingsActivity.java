@@ -334,14 +334,21 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setView(form);
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         builder.setNeutralButton(tr("Удалить ключ", "Remove key"), (dialog, which) -> {
-            OriGramTranslationEngine.saveCredentials(provider, "", "");
-            requestPreview();
+            if (OriGramTranslationEngine.saveCredentials(provider, "", "")) {
+                setExternalChat(false);
+                requestPreview();
+            } else {
+                status = tr("Не удалось удалить API-ключ", "Could not remove API key");
+                renderPreview();
+            }
         });
         builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
             String secret = key.getText().toString().trim();
             if (secret.isEmpty()) return;
-            if (OriGramTranslationEngine.saveCredentials(provider, secret, "")) requestPreview();
-            else {
+            if (OriGramTranslationEngine.saveCredentials(provider, secret, "")) {
+                setExternalChat(false);
+                requestPreview();
+            } else {
                 status = tr("Не удалось сохранить API-ключ", "Could not save API key");
                 renderPreview();
             }

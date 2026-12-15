@@ -64,8 +64,12 @@ public final class OriGramTranslationMarkup {
             done.run(null);
             return;
         }
-        OriGramTranslationEngine.translate(account, provider, prepared.encoded, from, to, signal,
-                value -> done.run(prepared.restore(value)));
+        OriGramTranslationEngine.translate(account, provider, prepared.encoded, from, to, signal, value -> {
+            TLRPC.TL_textWithEntities result = prepared.restore(value);
+            // Do not keep a successful HTTP response that cannot be restored as formatted text.
+            if (value != null && result == null) OriGramTranslationEngine.invalidate(account, provider, prepared.encoded, from, to);
+            done.run(result);
+        });
     }
 
     static Prepared prepare(String text, List<TLRPC.MessageEntity> entities) {

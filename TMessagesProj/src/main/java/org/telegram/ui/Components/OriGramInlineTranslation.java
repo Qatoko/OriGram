@@ -82,7 +82,8 @@ public final class OriGramInlineTranslation {
         final String source = m.messageOwner.message;
         final String target = TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage());
         final String identity = OriGramTranslationMarkup.identity(source, m.messageOwner.entities);
-        final String key = provider + ":" + target + ":" + identity;
+        final String key = OriGramTranslationEngine.transportKey(provider) + ":"
+                + OriGramTranslationEngine.sourceCode(provider, m.messageOwner.originalLanguage) + ":" + target + ":" + identity;
         TLRPC.TL_textWithEntities cached = cache.get(key);
         if (cached != null) {
             m.setInlineTranslationResult(cached);
@@ -113,7 +114,9 @@ public final class OriGramInlineTranslation {
             cancel();
             if (chat.isFinished || chat.getParentActivity() == null || provider != SharedConfig.translationProvider()
                     || !target.equals(TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage()))
-                    || !supported(m) || !identity.equals(OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities))) return;
+                    || !supported(m) || !identity.equals(OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities))
+                    || !key.equals(OriGramTranslationEngine.transportKey(provider) + ":"
+                    + OriGramTranslationEngine.sourceCode(provider, m.messageOwner.originalLanguage) + ":" + target + ":" + identity)) return;
             if (value == null || TextUtils.isEmpty(value.text) || value.text.length() > 16384) {
                 BulletinFactory.of(chat).createErrorBulletin(provider == SharedConfig.TRANSLATE_ANDROID
                         ? ogText("android_translation_error") : getString(R.string.TranslationFailedAlert1)).show();

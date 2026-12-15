@@ -26,6 +26,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +47,128 @@ public final class OriGramTranslationEngine {
         @Override protected int sizeOf(String key, String value) { return 2 * (key.length() + value.length()); }
     };
     private static final String KEY_ALIAS = "origram_translation_credentials_v1";
+    private static final String REVISION = "deepl_credential_revision";
+    private static final Object REQUEST_LOCK = new Object();
+    private static final HashMap<String, Request> ACTIVE = new HashMap<>();
+    private static final AtomicLongArray PAUSED_UNTIL = new AtomicLongArray(SharedConfig.TRANSLATE_DEEPL + 1);
+
+    private static final class Subscriber {
+        final CancellationSignal signal;
+        final Utilities.Callback<String> callback;
+        Subscriber(CancellationSignal signal, Utilities.Callback<String> callback) {
+            this.signal = signal;
+            this.callback = callback;
+        }
+    }
+
+    private static final class Request {
+        final String cacheKey, transportKey;
+        final int provider;
+        final CancellationSignal transport = new CancellationSignal();
+        final ArrayList<Subscriber> subscribers = new ArrayList<>();
+        Runnable task;
+        Request(String cacheKey, String transportKey, int provider) {
+            this.cacheKey = cacheKey;
+            this.transportKey = transportKey;
+            this.provider = provider;
+        }
+    }
+
+    /** Changes when the implementation or the user's DeepL credentials change. No secret in the key. */
+    public static String transportKey(int provider) {
+        return "v2:" + provider + (provider == SharedConfig.TRANSLATE_DEEPL
+                ? ":" + preferences().getLong(REVISION, 0) : "");
+    }
+
+    public static String sourceCode(int provider, String from) {
+        return OriGramTranslationLanguages.supports(provider, from)
+                ? OriGramTranslationLanguages.apiCode(provider, from) : "auto";
+    }
+
+    private static String cacheKey(int account, String transportKey, String source, String target, String text) {
+        return account + ":" + transportKey + ":" + source + ":" + target + ":" + text;
+    }
+
+    public static void invalidate(int account, int provider, String text, String from, String to) {
+        CACHE.remove(cacheKey(account, transportKey(provider), sourceCode(provider, from),
+                OriGramTranslationLanguages.apiCode(provider, to), text));
+    }
+
+    private static void unsubscribe(Request request, Subscriber subscriber) {
+        Runnable task = null;
+        boolean abort = false;
+        synchronized (REQUEST_LOCK) {
+            if (ACTIVE.get(request.cacheKey) != request) return;
+            request.subscribers.remove(subscriber);
+            if (request.subscribers.isEmpty()) {
+                ACTIVE.remove(request.cacheKey);
+                task = request.task;
+                abort = true;
+            }
+        }
+        if (abort) {
+            if (task != null) HTTP.remove(task);
+            request.transport.cancel();
+        }
+    }
+
+    private static void complete(Request request, String value) {
+        AndroidUtilities.runOnUIThread(() -> {
+            ArrayList<Subscriber> subscribers;
+            String result = TextUtils.isEmpty(value) || value.length() > 64000 ? null : value;
+            synchronized (REQUEST_LOCK) {
+                if (ACTIVE.get(request.cacheKey) != request) return;
+                ACTIVE.remove(request.cacheKey);
+                if (!request.transportKey.equals(transportKey(request.provider))) result = null;
+                if (result != null) CACHE.put(request.cacheKey, result);
+                subscribers = new ArrayList<>(request.subscribers);
+                request.subscribers.clear();
+            }
+            // Never call a subscriber while holding the request lock.
+            for (Subscriber subscriber : subscribers) {
+                subscriber.signal.setOnCancelListener(null);
+                if (!subscriber.signal.isCanceled()) subscriber.callback.run(result);
+            }
+        });
+    }
+
+    private static boolean paused(int provider) {
+        return provider >= 0 && provider < PAUSED_UNTIL.length()
+                && android.os.SystemClock.elapsedRealtime() < PAUSED_UNTIL.get(provider);
+    }
+
+    private static void pause(int provider, long durationMs) {
+        if (provider < 0 || provider >= PAUSED_UNTIL.length()) return;
+        long until = android.os.SystemClock.elapsedRealtime() + durationMs;
+        long previous;
+        do {
+            previous = PAUSED_UNTIL.get(provider);
+            if (previous >= until) return;
+        } while (!PAUSED_UNTIL.compareAndSet(provider, previous, until));
+    }
+
+    private static final class HttpStatusException extends java.io.IOException {
+        final int status;
+        final long retryAfterMs;
+        HttpStatusException(int status, String retryAfter) {
+            super("HTTP " + status);
+            this.status = status;
+            long delay = 30000;
+            if (retryAfter != null) {
+                try {
+                    delay = Long.parseLong(retryAfter.trim()) * 1000L;
+                } catch (NumberFormatException ignored) {
+                    try {
+                        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(
+                                "EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US);
+                        java.util.Date date = format.parse(retryAfter);
+                        if (date != null) delay = date.getTime() - System.currentTimeMillis();
+                    } catch (java.text.ParseException ignoredDate) {}
+                }
+            }
+            retryAfterMs = Math.max(1000, Math.min(60 * 60 * 1000L, delay));
+        }
+    }
 
     public static boolean external(int provider) {
         return provider != SharedConfig.TRANSLATE_TELEGRAM;
@@ -102,9 +227,12 @@ public final class OriGramTranslationEngine {
                 editor.putString("iv_" + provider, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP));
                 editor.putString("extra_" + provider, extra == null ? "" : extra.trim());
             }
-            boolean saved = editor.commit();
-            CACHE.evictAll();
-            return saved;
+            synchronized (REQUEST_LOCK) {
+                editor.putLong(REVISION, preferences().getLong(REVISION, 0) + 1);
+                boolean saved = editor.commit();
+                CACHE.evictAll();
+                return saved;
+            }
         } catch (Exception ignored) {
             return false;
         }
@@ -139,21 +267,50 @@ public final class OriGramTranslationEngine {
             return;
         }
         // An unsupported detection result can still be translated using the provider's own autodetection.
-        final String source = OriGramTranslationLanguages.supports(provider, from)
-                ? OriGramTranslationLanguages.apiCode(provider, from) : "auto";
+        final String source = sourceCode(provider, from);
         final String target = OriGramTranslationLanguages.apiCode(provider, to);
-        final String cacheKey = account + ":" + provider + ":" + source + ":" + target + ":" + text;
-        String existing = CACHE.get(cacheKey);
+        final String transportKey = transportKey(provider);
+        final String cacheKey = cacheKey(account, transportKey, source, target, text);
+        Subscriber subscriber = new Subscriber(signal, done);
+        Request request;
+        String existing;
+        boolean launch = false;
+        synchronized (REQUEST_LOCK) {
+            existing = CACHE.get(cacheKey);
+            request = ACTIVE.get(cacheKey);
+            if (existing == null) {
+                if (request == null && ACTIVE.size() < 64) {
+                    request = new Request(cacheKey, transportKey, provider);
+                    ACTIVE.put(cacheKey, request);
+                    launch = true;
+                }
+                if (request != null && request.subscribers.size() < 128) {
+                    request.subscribers.add(subscriber);
+                } else {
+                    request = null;
+                }
+            }
+        }
         if (existing != null) {
-            AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(existing); });
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!signal.isCanceled()) done.run(transportKey.equals(transportKey(provider)) ? existing : null);
+            });
             return;
         }
-        Utilities.Callback<String> finish = value -> AndroidUtilities.runOnUIThread(() -> {
-            if (signal.isCanceled()) return;
-            String result = TextUtils.isEmpty(value) || value.length() > 64000 ? null : value;
-            if (result != null) CACHE.put(cacheKey, result);
-            done.run(result);
-        });
+        if (request == null) {
+            AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(null); });
+            return;
+        }
+        final Request shared = request;
+        signal.setOnCancelListener(() -> unsubscribe(shared, subscriber));
+        if (launch && !shared.transport.isCanceled()) {
+            start(account, provider, text, source, target, shared);
+        }
+    }
+
+    private static void start(int account, int provider, String text, String source, String target, Request request) {
+        CancellationSignal signal = request.transport;
+        Utilities.Callback<String> finish = value -> complete(request, value);
         if (provider == SharedConfig.TRANSLATE_TELEGRAM) {
             TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
             req.flags = 2;
@@ -184,8 +341,12 @@ public final class OriGramTranslationEngine {
             else finish.run(null);
         } else {
             try {
-                HTTP.execute(() -> {
+                Runnable task = () -> {
                     if (signal.isCanceled()) return;
+                    if (paused(provider) || !request.transportKey.equals(transportKey(provider))) {
+                        finish.run(null);
+                        return;
+                    }
                     String result = null;
                     try {
                         if (provider == SharedConfig.TRANSLATE_GOOGLE) {
@@ -196,12 +357,25 @@ public final class OriGramTranslationEngine {
                             result = microsoft(text, source, target, signal);
                         } else if (provider == SharedConfig.TRANSLATE_DEEPL) {
                             String secret = credential(provider);
-                            result = TextUtils.isEmpty(secret) ? deepLPublic(text, source, target, signal)
-                                    : official(provider, text, source, target, secret, signal);
+                            // A missing/unreadable saved key must not silently switch to a different transport.
+                            if (!request.transportKey.equals(transportKey(provider))) {
+                                result = null;
+                            } else if (!TextUtils.isEmpty(secret)) {
+                                result = official(provider, text, source, target, secret, signal);
+                            } else if (!preferences().contains("key_" + provider)) {
+                                result = deepLPublic(text, source, target, signal);
+                            }
                         }
+                    } catch (HttpStatusException error) {
+                        if (error.status == 429 || error.status == 503) pause(provider, error.retryAfterMs);
                     } catch (Exception ignored) {}
                     finish.run(result);
-                });
+                };
+                synchronized (REQUEST_LOCK) {
+                    if (ACTIVE.get(request.cacheKey) != request || signal.isCanceled()) return;
+                    request.task = task;
+                    HTTP.execute(task);
+                }
             } catch (java.util.concurrent.RejectedExecutionException busy) {
                 finish.run(null);
             }
@@ -229,18 +403,25 @@ public final class OriGramTranslationEngine {
                 if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
             }
             String part = text.substring(start, end);
+            int left = 0, right = part.length();
+            while (left < right && Character.isWhitespace(part.charAt(left))) left++;
+            while (right > left && Character.isWhitespace(part.charAt(right - 1))) right--;
+            if (left == right) {
+                translated.append(part);
+                start = end;
+                continue;
+            }
             String url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="
-                    + Uri.encode(googleLanguage(from)) + "&tl=" + Uri.encode(googleLanguage(to)) + "&q=" + Uri.encode(part);
+                    + Uri.encode(googleLanguage(from)) + "&tl=" + Uri.encode(googleLanguage(to)) + "&q=" + Uri.encode(part.substring(left, right));
             JSONArray rows = new JSONArray(http(url, null, null, null, signal)).getJSONArray(0);
             StringBuilder output = new StringBuilder();
             for (int i = 0; i < rows.length(); i++) {
                 JSONArray row = rows.optJSONArray(i);
                 if (row != null && !row.isNull(0)) output.append(row.optString(0));
             }
-            if (output.length() == 0) return null;
-            translated.append(output);
-            if (end < text.length() && Character.isWhitespace(part.charAt(part.length() - 1))
-                    && !Character.isWhitespace(translated.charAt(translated.length() - 1))) translated.append(' ');
+            String clean = output.toString().trim();
+            if (clean.isEmpty()) return null;
+            translated.append(part, 0, left).append(clean).append(part, right, part.length());
             start = end;
         }
         return translated.toString();
@@ -291,9 +472,21 @@ public final class OriGramTranslationEngine {
         if (TextUtils.isEmpty(token) || signal.isCanceled()) return null;
         String url = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=" + Uri.encode(to);
         if (!"auto".equals(from)) url += "&from=" + Uri.encode(from);
-        return new JSONArray(http(url, new JSONArray().put(new JSONObject().put("Text", text)).toString(),
-                new String[]{"Authorization", "Bearer " + token}, null, signal))
-                .getJSONObject(0).getJSONArray("translations").getJSONObject(0).getString("text");
+        try {
+            return new JSONArray(http(url, new JSONArray().put(new JSONObject().put("Text", text)).toString(),
+                    new String[]{"Authorization", "Bearer " + token}, null, signal))
+                    .getJSONObject(0).getJSONArray("translations").getJSONObject(0).getString("text");
+        } catch (HttpStatusException error) {
+            if (error.status == 401) {
+                synchronized (OriGramTranslationEngine.class) {
+                    if (token.equals(microsoftToken)) {
+                        microsoftToken = null;
+                        microsoftTokenUntil = 0;
+                    }
+                }
+            }
+            throw error;
+        }
     }
 
     private static String deepLPublic(String text, String from, String to, CancellationSignal signal) throws Exception {
@@ -328,7 +521,8 @@ public final class OriGramTranslationEngine {
                     out.write(body.getBytes(StandardCharsets.UTF_8));
                 }
             }
-            if (connection.getResponseCode() != 200) return "";
+            int status = connection.getResponseCode();
+            if (status != 200) throw new HttpStatusException(status, connection.getHeaderField("Retry-After"));
             try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[4096];
                 int count;
