@@ -73,7 +73,15 @@ public final class OriGramSheetMotion {
         private final java.util.function.BooleanSupplier commit;
         private ValueAnimator settle;
         private float progress;
+        private final OriGramGestureFollow backFollow = new OriGramGestureFollow(0f, .001f, this::renderProgress);
         private boolean finished, committed, consumeOnly;
+
+        private void renderProgress(float value) {
+            if (finished) return;
+            progress = value;
+            float travel = backTravel(value);
+            render(start + (end - start) * travel, Math.round(dimStart * (1f - travel)));
+        }
         private boolean hintInitialized, lastHint;
         private java.util.function.Consumer<Boolean> hint;
         private Runnable restored;
@@ -164,14 +172,12 @@ public final class OriGramSheetMotion {
             if (finished) return;
             float next = clamp(value, 0f, 1f);
             if (consumeOnly) { progress = next; return; }
-            if (Float.compare(next, progress) == 0) return;
-            progress = next;
-            // Keep the handle visible until Android confirms the dismissal.
-            float travel = backTravel(progress);
-            render(start + (end - start) * travel, Math.round(dimStart * (1f - travel)));
+            // Android decides whether Back commits. Only this panel's visual travel follows.
+            if (settle == null) backFollow.setTarget(next);
         }
 
         private void forget() {
+            backFollow.stop();
             java.lang.ref.WeakReference<BackMotion> ref = active.get(panel);
             if (ref != null && ref.get() == this) active.remove(panel);
             finished = true;
@@ -182,12 +188,15 @@ public final class OriGramSheetMotion {
             ValueAnimator previous = settle;
             settle = null;
             if (previous != null) previous.cancel();
+            backFollow.stop();
             committed = false;
             if (openingTakeover) {
                 progress = 0f;
                 render(restY, restDim);
+            } else if (!consumeOnly) {
+                renderProgress(0f);
             } else {
-                progress(0f);
+                progress = 0f;
             }
             updateHint();
             forget();
@@ -196,6 +205,7 @@ public final class OriGramSheetMotion {
 
         public void cancel() {
             if (finished || settle != null) return;
+            backFollow.stop();
             if (consumeOnly || !panel.isAttachedToWindow() || !openingTakeover && progress <= .001f) {
                 restoreNow();
                 return;
@@ -212,7 +222,7 @@ public final class OriGramSheetMotion {
                     progress = releaseProgress * (1f - f);
                     render(releaseY + (restY - releaseY) * f, Math.round(releaseDim + (restDim - releaseDim) * f));
                 } else {
-                    progress(releaseProgress * (1f - f));
+                    renderProgress(releaseProgress * (1f - f));
                 }
             });
             animator.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -228,6 +238,7 @@ public final class OriGramSheetMotion {
 
         public void invoke() {
             if (finished) return;
+            backFollow.stop();
             // Keep the actual release offset. The normal dismissal continues
             // from it, including its listeners and confirmation rules.
             committed = true;

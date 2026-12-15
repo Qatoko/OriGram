@@ -2902,6 +2902,38 @@ public class ChatActivityEnterView extends FrameLayout implements
     private float scale;
     private float controlsScale;
     private float slideToCancelProgress;
+    private float oriGramRawRecordSlide = 1f;
+    private boolean oriGramRecordFollowing;
+    private final OriGramGestureFollow oriGramRecordSlideFollow = new OriGramGestureFollow(1f, .001f, this::drawOriGramRecordSlide);
+    private final OriGramGestureFollow oriGramRecordLockFollow = new OriGramGestureFollow(-1f, .5f, this::drawOriGramRecordLock);
+
+    private void drawOriGramRecordSlide(float value) {
+        if (!oriGramRecordFollowing) return;
+        setSlideToCancelProgress(value);
+        if (slideText != null) {
+            slideText.setSlideX(value);
+            slideText.invalidate();
+        }
+    }
+
+    private void drawOriGramRecordLock(float value) {
+        if (oriGramRecordFollowing) setLockAnimatedTranslation(value);
+    }
+
+    private void beginOriGramRecordFollow() {
+        if (oriGramRecordFollowing) return;
+        oriGramRecordFollowing = true;
+        oriGramRawRecordSlide = slideToCancelProgress;
+        oriGramRecordSlideFollow.snap(slideToCancelProgress);
+        oriGramRecordLockFollow.snap(lockAnimatedTranslation);
+    }
+
+    private void stopOriGramRecordFollow() {
+        oriGramRecordFollowing = false;
+        oriGramRecordSlideFollow.stop();
+        oriGramRecordLockFollow.stop();
+    }
+
     private float startTranslation;
     private float lockAnimatedTranslation;
     private float exitTransition;
@@ -3097,6 +3129,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         public void resetLockTranslation(boolean toLock) {
+            stopOriGramRecordFollow();
+            oriGramRawRecordSlide = 1f;
             vtDustMode = false; // [VOICE-TRASH]
             if (!toLock) {
                 sendButtonVisible = false;
@@ -3126,15 +3160,17 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (sendButtonVisible) {
                 return 2;
             }
+            beginOriGramRecordFollow();
             if (lockAnimatedTranslation == -1) {
                 startTranslation = value;
+                oriGramRecordLockFollow.snap(value);
             }
-            lockAnimatedTranslation = value;
+            oriGramRecordLockFollow.setTarget(value);
             invalidate();
-            if (canceledByGesture || slideToCancelProgress < 0.7f) {
+            if (canceledByGesture || oriGramRawRecordSlide < 0.7f) {
                 return 1;
             }
-            if (startTranslation - lockAnimatedTranslation >= dp(57)) {
+            if (startTranslation - value >= dp(57)) {
                 sendButtonVisible = true;
                 if (controlsView != null) {
                     controlsView.showPauseHint();
@@ -4387,6 +4423,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 createRecordCircle();
                 if (motionEvent.getAction() == MotionEvent.ACTION_DOWN) {
+                    stopOriGramRecordFollow();
                     if (recordCircle.isSendButtonVisible()) {
                         if (dictHoldMode && !isInVideoMode()) { // [DICT-VOICE] the locked circle sends the text, not the voice
                             // (on the lift, not the press: a long press is the send button's options, as for any text)
@@ -4481,6 +4518,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                     return true;
                 } else if (motionEvent.getAction() == MotionEvent.ACTION_UP || motionEvent.getAction() == MotionEvent.ACTION_CANCEL) {
+                    final float releaseSlide = oriGramRecordFollowing ? oriGramRawRecordSlide : slideToCancelProgress;
+                    stopOriGramRecordFollow();
                     // [DICTATION] released on the "→A" target → the recording turns into dictation
                     final boolean dictRelease = motionEvent.getAction() == MotionEvent.ACTION_UP && dictHover && recordingAudioVideo;
                     dictAiming = dictHover = false;
@@ -4490,7 +4529,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         return true;
                     }
                     if (motionEvent.getAction() == MotionEvent.ACTION_CANCEL && recordingAudioVideo) {
-                        if (slideToCancelProgress < 0.7f) {
+                        if (releaseSlide < 0.7f) {
                             if (hasRecordVideo && isInVideoMode()) {
                                 delegate.needStartRecordVideo(2, true, 0, 0, voiceOnce ? 0x7FFFFFFF : 0, effectId, 0);
                                 sendButton.setEffect(effectId = 0);
@@ -4627,10 +4666,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         } else if (alpha < 0) {
                             alpha = 0;
                         }
-                        if (slideText != null) {
-                            slideText.setSlideX(alpha);
-                        }
-                        setSlideToCancelProgress(alpha);
+                        oriGramRawRecordSlide = alpha;
+                        oriGramRecordSlideFollow.setTarget(alpha);
                     }
 
                     if (alpha == 0) {
@@ -7234,6 +7271,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void startLockTransition() {
+        stopOriGramRecordFollow();
         AnimatorSet animatorSet = new AnimatorSet();
         try {
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
@@ -11111,6 +11149,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        stopOriGramRecordFollow();
         cancelOriGramDraftTranslation();
         clearOriGramDraftUndo();
         setOriGramComposerPanel(null);
@@ -13605,6 +13644,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private int lastRecordState;
     protected void updateRecordInterface(int recordState, boolean animated) {
+        if (!recordingAudioVideo) stopOriGramRecordFollow();
         sendAppearSuppressUntil = SystemClock.uptimeMillis() + 1500; // [DICTATION]
         voiceLiveOnRecordState(recordState); // [VOICE-LIVE]
         if (moveToSendStateRunnable != null) {

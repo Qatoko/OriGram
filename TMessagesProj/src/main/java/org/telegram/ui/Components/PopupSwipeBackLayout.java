@@ -39,6 +39,14 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private float toProgress = -1;
     private GestureDetectorCompat detector;
     private boolean isProcessingSwipe;
+    private float oriGramRawSwipeProgress = 1f;
+    private final OriGramGestureFollow oriGramSwipeFollow = new OriGramGestureFollow(1f, .001f, this::drawOriGramSwipe);
+
+    private void drawOriGramSwipe(float value) {
+        if (!isProcessingSwipe) return;
+        transitionProgress = value;
+        invalidateTransforms();
+    }
     private boolean isAnimationInProgress;
     private boolean isSwipeDisallowed;
     private Paint overlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -79,6 +87,8 @@ public class PopupSwipeBackLayout extends FrameLayout {
                 if (!isProcessingSwipe && !isSwipeDisallowed) {
                     if (!isSwipeBackDisallowed && transitionProgress == 1 && distanceX <= -touchSlop && Math.abs(distanceX) >= Math.abs(distanceY * 1.5f) && !isDisallowedView(e2, getChildAt(transitionProgress > 0.5f ? 1 : 0))) {
                         isProcessingSwipe = true;
+                        oriGramRawSwipeProgress = transitionProgress;
+                        oriGramSwipeFollow.snap(transitionProgress);
 
                         MotionEvent c = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
                         for (int i = 0; i < getChildCount(); i++)
@@ -89,8 +99,8 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
                 if (isProcessingSwipe) {
                     toProgress = -1;
-                    transitionProgress = 1f - Math.max(0, Math.min(1, (e2.getX() - e1.getX()) / getWidth()));
-                    invalidateTransforms();
+                    oriGramRawSwipeProgress = 1f - Math.max(0, Math.min(1, (e2.getX() - e1.getX()) / Math.max(1, getWidth())));
+                    oriGramSwipeFollow.setTarget(oriGramRawSwipeProgress);
                 }
 
                 return isProcessingSwipe;
@@ -300,7 +310,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
                 case MotionEvent.ACTION_UP:
                     if (isProcessingSwipe) {
                         clearFlags();
-                        animateToState(transitionProgress >= 0.5f ? 1 : 0, 0);
+                        animateToState(act == MotionEvent.ACTION_CANCEL || oriGramRawSwipeProgress >= 0.5f ? 1 : 0, 0);
                     } else if (isSwipeDisallowed) {
                         clearFlags();
                     }
@@ -317,6 +327,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
      * @param flingVal Fling value(If from fling, zero otherwise)
      */
     private void animateToState(float f, float flingVal) {
+        oriGramSwipeFollow.stop();
         ValueAnimator val = ValueAnimator.ofFloat(transitionProgress, f).setDuration((long) (DURATION * Math.max(0.5f, Math.abs(transitionProgress - f) - Math.min(0.2f, flingVal))));
         val.setInterpolator(CubicBezierInterpolator.DEFAULT);
         int selectedAccount = UserConfig.selectedAccount;
@@ -359,6 +370,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
      * Clears touch flags
      */
     private void clearFlags() {
+        oriGramSwipeFollow.stop();
         isProcessingSwipe = false;
         isSwipeDisallowed = false;
     }
@@ -380,6 +392,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
     }
 
     public void closeForeground(boolean animated) {
+        clearFlags();
         if (isAnimationInProgress) {
             return;
         }
@@ -391,6 +404,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
         } else {
             animateToState(0, 0);
         }
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        clearFlags();
+        super.onDetachedFromWindow();
     }
 
     public boolean stickToRight;
