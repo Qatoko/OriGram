@@ -64,23 +64,18 @@ public final class OriGramPreviewTransition {
                 host.removeOnLayoutChangeListener(this);
                 if (!valid.getAsBoolean()) return;
                 final float panelStart = panel.getHeight();
-                final float previewStart = translationToRow(host, preview, sourceY);
+                // Enter from the same upper boundary used by close and predictive Back.
+                final float previewStart = previewExitY(host, preview);
                 panel.setTranslationY(panelStart);
                 preview.setTranslationY(previewStart);
-                final boolean anchored = anchor != null && !anchor.isEmpty() && preview.getParent() instanceof View;
-                final int[] origin = new int[2];
-                if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, 0f, origin);
                 // Touch cannot compete with the opening animator. System Back
                 // can still take it over via beginBack, even mid-transition.
                 background.animateProgress(OPEN_DURATION, p -> {
                     if (!valid.getAsBoolean()) return;
                     panel.setTranslationY(lerp(panelStart, 0f, p));
                     panel.setAlpha(p);
-                    if (anchored) applyAnchor(preview, (View) preview.getParent(), anchor, p, origin);
-                    else {
-                        preview.setTranslationY(lerp(previewStart, 0f, p));
-                        preview.setAlpha(p);
-                    }
+                    preview.setTranslationY(lerp(previewStart, 0f, p));
+                    preview.setAlpha(p);
                     surface.setAlpha(Math.round(255f * p));
                 }, () -> {
                     if (panel instanceof OriGramPreviewEditor.Panel) {
@@ -170,29 +165,5 @@ public final class OriGramPreviewTransition {
         preview.getLocationOnScreen(position);
         float bottom = position[1] + preview.getHeight() * Math.abs(preview.getScaleY());
         return preview.getTranslationY() - Math.max(0f, bottom - origin[1]);
-    }
-
-    /** The weather preview has a different aspect ratio in its static card.
-     * Keep its existing two-axis morph, on the shared normalized timeline. */
-    private static void applyAnchor(View preview, View host, RectF anchor, float progress, int[] origin) {
-        float p = clamp(progress);
-        if (anchor.isEmpty() || p >= 1f || preview.getWidth() <= 0 || preview.getHeight() <= 0) {
-            preview.setTranslationX(0f);
-            preview.setTranslationY(0f);
-            preview.setScaleX(1f);
-            preview.setScaleY(1f);
-            preview.setAlpha(1f);
-            return;
-        }
-        host.getLocationOnScreen(origin);
-        float x = anchor.left - origin[0] - preview.getLeft();
-        float y = anchor.top - origin[1] - preview.getTop();
-        preview.setPivotX(0f);
-        preview.setPivotY(0f);
-        preview.setTranslationX(x * (1f - p));
-        preview.setTranslationY(y * (1f - p));
-        preview.setScaleX(lerp(anchor.width() / preview.getWidth(), 1f, p));
-        preview.setScaleY(lerp(anchor.height() / preview.getHeight(), 1f, p));
-        preview.setAlpha(Math.min(1f, p * 3f));
     }
 }
