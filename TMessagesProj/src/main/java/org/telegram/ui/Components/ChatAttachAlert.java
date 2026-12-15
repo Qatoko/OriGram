@@ -8722,7 +8722,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final boolean manualContacts = ((SharedListHeight) layout).hasManualHeight();
                 final float maximumTop = manualContacts
                         ? Math.max(m.insetTop, m.containerHeight - dp(8))
-                        : getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
+                        : getSharedListMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
                 m.restTop[i] = Math.max(m.insetTop, Math.min(maximumTop,
                         m.insetTop + m.itemTop[i] - dp(11)));
             }
@@ -9821,14 +9821,44 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return Math.max(m.insetTop, bottom - m.headerRowHeight - dp(11));
     }
 
-    private float getGalleryMinimumTop(int height, int insetTop, int insetBottom, int headerHeight) {
-        final float available = Math.max(0, height - insetTop - insetBottom);
-        final float stop = insetTop + available * (isLandscapeSheet() ? .51f : .68f);
+    /** Native Telegram half-sheet spacer, before the individual picker offsets. */
+    private int getNativeAttachmentSpacer(int height) {
+        height = Math.max(0, height);
+        return isLandscapeSheet() ? (int) (height / 3.5f) : height / 5 * 2;
+    }
+
+    private float clampNativeAttachmentStop(float stop, int height, int insetTop, int insetBottom, int headerHeight) {
+        // Keep a usable viewport on unusually short windows.
         return Math.max(insetTop, Math.min(stop, height - insetBottom - headerHeight - dp(112)));
     }
 
+    private float getGalleryMinimumTop(int height, int insetTop, int insetBottom, int headerHeight) {
+        // Convert the native gallery opening spacer to the actual edge, using
+        // the same offsets as PhotoLayout.onPreMeasure and updateLayout.
+        final int reserve = getMediaSheetReserve(photoLayout);
+        final int additionalTop = insetBottom + dp(48);
+        final int padding = Math.max(0, getNativeAttachmentSpacer(height)
+                + headerHeight - dp(52) + additionalTop - reserve);
+        final int itemTop = Math.max(dp(7), padding - additionalTop);
+        final float stop = insetTop + itemTop + reserve - dp(23) - getHalfBandHeight();
+        return clampNativeAttachmentStop(stop, height, insetTop, insetBottom, headerHeight);
+    }
+
+    private float getLocationMinimumTop(int height, int insetTop, int insetBottom, int headerHeight) {
+        final float stop = insetTop + Math.max(0, getNativeAttachmentSpacer(height) - dp(52));
+        return clampNativeAttachmentStop(stop, height, insetTop, insetBottom, headerHeight);
+    }
+
+    private float getSharedListMinimumTop(int height, int insetTop, int insetBottom, int headerHeight) {
+        // Match the native-style opening anchor used by contacts, audio,
+        // documents, polls and the article editor; no extra collapse range.
+        final float stop = insetTop + Math.max(0, height - insetTop)
+                * (isLandscapeSheet() ? 1f / 3.5f : .4f);
+        return clampNativeAttachmentStop(stop, height, insetTop, insetBottom, headerHeight);
+    }
+
     public int getContactsMinimumTop(int availableHeight) {
-        return Math.round(getGalleryMinimumTop(availableHeight, getSafeInsetTop(),
+        return Math.round(getSharedListMinimumTop(availableHeight, getSafeInsetTop(),
                 getSafeInsetBottom(), getHeaderRowHeight()));
     }
 
@@ -9853,10 +9883,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float clampManualTop(float top, AttachSheetMetrics m, boolean location) {
         if (usesSharedAttachmentSheet()) {
             float maximumTop = getOriGramHeaderDockTop(m);
-            if (location || currentAttachLayout == photoLayout || isSharedListAttachment(currentAttachLayout)) {
-                // All shared pickers keep usable content at their compact stop and
-                // extend to the bottom of the window, independently of the composer.
+            if (location) {
+                maximumTop = getLocationMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
+            } else if (currentAttachLayout == photoLayout) {
                 maximumTop = getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
+            } else if (isSharedListAttachment(currentAttachLayout)) {
+                maximumTop = getSharedListMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight);
             }
             return Math.max(m.insetTop, Math.min(top, maximumTop));
         }
