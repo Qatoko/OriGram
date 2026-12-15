@@ -28,6 +28,7 @@ public final class OriGramIconPacks {
             prefs.edit().putInt(KEY, value).apply();
         }
         selectedPack = requestedPack = value;
+        OriGramCustomIconPack.initialize(context);
     }
 
     private static boolean validPack(int pack) {
@@ -67,15 +68,29 @@ public final class OriGramIconPacks {
         return current.replacements.get(id, id);
     }
 
+    static int nativePreviewId(Resources base, int id) {
+        return new Maps(base, NATIVE).replacements.get(id, id);
+    }
+    static int[] previewIds(Resources base, int[] ids) {
+        Maps preview = new Maps(base, requestedPack);
+        int[] result = new int[ids.length];
+        for (int i = 0; i < ids.length; i++) result[i] = preview.replacements.get(ids[i], ids[i]);
+        return result;
+    }
+
     private static final class Maps {
         final SparseIntArray replacements = new SparseIntArray();
 
         Maps(Resources res) {
+            this(res, selectedPack);
+        }
+
+        Maps(Resources res, int pack) {
             String packageName = res.getResourcePackageName(R.array.origram_icon_pack_native_map);
-            if (selectedPack != TABLER) {
+            if (pack != TABLER) {
                 read(res, packageName, R.array.origram_icon_pack_native_map, replacements);
             }
-            switch (selectedPack) {
+            switch (pack) {
                 case TABLER:
                     read(res, packageName, R.array.origram_icon_pack_builtin_tabler_map, replacements);
                     readExtended(res, packageName, "tabler", replacements);

@@ -1,0 +1,24 @@
+{
+  "en": {
+    "local_emoji_title": "Emoji set",
+    "local_emoji_native": "Telegram",
+    "local_emoji_import": "Import color emoji font",
+    "local_emoji_reset": "Restore Telegram emoji",
+    "local_emoji_info": "Color TTF or OTF, up to 64 MiB. Changes apply after restarting the app. Unsupported emoji retain Telegram artwork.",
+    "local_emoji_restart": "Restart the app to apply the selected emoji set.",
+    "local_emoji_failed": "Could not change the emoji set. Check the font format and Android compatibility.",
+    "local_emoji_unsupported": "Local emoji fonts require Android 12 or later.",
+    "local_emoji_importing": "Importing…"
+  },
+  "ru": {
+    "local_emoji_title": "Набор эмодзи",
+    "local_emoji_native": "Telegram",
+    "local_emoji_import": "Импортировать цветной шрифт",
+    "local_emoji_reset": "Вернуть эмодзи Telegram",
+    "local_emoji_info": "Цветной TTF или OTF до 64 МиБ. Изменения вступят в силу после перезапуска. Неподдерживаемые эмодзи останутся нативными.",
+    "local_emoji_restart": "Перезапустите приложение, чтобы применить выбранный набор эмодзи.",
+    "local_emoji_failed": "Не удалось изменить набор эмодзи. Проверьте формат шрифта и совместимость с Android.",
+    "local_emoji_unsupported": "Локальные шрифты эмодзи требуют Android 12 или новее.",
+    "local_emoji_importing": "Импорт…"
+  }
+}

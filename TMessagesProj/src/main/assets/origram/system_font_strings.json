@@ -1,0 +1,14 @@
+{
+  "en": {
+    "system_font_title": "Interface font",
+    "system_font_android": "Android system font",
+    "system_font_telegram": "Telegram font",
+    "system_font_info": "Uses Android fonts for supported text styles. Special fonts remain unchanged. Restart the app to apply."
+  },
+  "ru": {
+    "system_font_title": "Шрифт интерфейса",
+    "system_font_android": "Системный Android",
+    "system_font_telegram": "Шрифт Telegram",
+    "system_font_info": "Системные шрифты используются для поддерживаемых начертаний. Специальные шрифты сохраняются. Изменения вступят в силу после перезапуска."
+  }
+}

@@ -18,6 +18,10 @@ public final class OriGramIconResources extends Resources {
         this.base = base;
     }
 
+    static Resources unwrap(Resources resources) {
+        return resources instanceof OriGramIconResources ? ((OriGramIconResources) resources).base : resources;
+    }
+
     public static OriGramIconResources wrap(Resources base, OriGramIconResources previous) {
         if (base instanceof OriGramIconResources) {
             return (OriGramIconResources) base;
@@ -49,7 +53,8 @@ public final class OriGramIconResources extends Resources {
 
     @Override
     public Drawable getDrawableForDensity(int id, int density, Theme theme) throws NotFoundException {
-        return base.getDrawableForDensity(OriGramIconPacks.resolve(base, id), density, theme);
+        Drawable fallback = base.getDrawableForDensity(OriGramIconPacks.resolve(base, id), density, theme);
+        return OriGramCustomIconPack.overlay(base, id, fallback);
     }
 
     @Override

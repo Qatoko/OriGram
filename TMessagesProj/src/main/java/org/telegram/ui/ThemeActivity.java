@@ -174,13 +174,160 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == REQUEST_LOCAL_EMOJI_FONT) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) changeLocalEmoji(data.getData());
+            return;
+        }
         if (chatAppearanceEditor != null && chatAppearanceEditor.wallpaperBrowser != null && (requestCode == 10 || requestCode == 11)) {
             chatAppearanceEditor.wallpaperBrowser.onActivityResultFragment(requestCode, resultCode, data);
+        }
+        if (requestCode == REQUEST_EDIT_UI_ICON) {
+            String generation = pendingIconEditGeneration, name = pendingIconEditName;
+            pendingIconEditGeneration = pendingIconEditName = null;
+            if (generation != null && name != null && resultCode == Activity.RESULT_OK && data != null && data.getData() != null)
+                runCustomIconEditorChange(generation, name, data.getData());
+            return;
+        }
+        if (requestCode == REQUEST_EXPORT_UI_ICON_PACK) {
+            String generation = pendingIconExport;
+            pendingIconExport = null;
+            if (generation != null && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                exportCustomUiIconPack(generation, data.getData());
+            }
+            return;
+        }
+        if (requestCode == REQUEST_CUSTOM_UI_ICON_PACK) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                importCustomUiIconPack(data.getData());
+            }
+            return;
         }
         if (requestCode == REQUEST_CUSTOM_APP_ICON && resultCode == Activity.RESULT_OK
                 && data != null && data.getData() != null) {
             showCustomIconMessage(R.string.OriGramCustomIconNotImplemented);
         }
+    }
+
+    private static final int REQUEST_LOCAL_EMOJI_FONT = 28760;
+    private int localEmojiRow = -1;
+    private int systemFontRow = -1;
+    private boolean localEmojiBusy;
+
+    private void refreshLocalEmojiRow() {
+        if (listAdapter != null && localEmojiRow >= 0) listAdapter.notifyItemChanged(localEmojiRow);
+    }
+
+    private void showSystemFontChoices() {
+        Activity activity = getParentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(12), dp(12), dp(8));
+        TextView title = new TextView(activity);
+        title.setText(ogText("system_font_title"));
+        title.setTextSize(17); title.setTypeface(AndroidUtilities.bold()); title.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(title, Theme.key_dialogTextBlack, getResourceProvider());
+        content.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+        TextView subtitle = new TextView(activity);
+        subtitle.setText(ogText("system_font_info")); subtitle.setTextSize(13); subtitle.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(subtitle, Theme.key_dialogTextGray2, getResourceProvider());
+        content.addView(subtitle, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+        androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false); scroll.setNestedScrollingEnabled(false);
+        scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
+        BottomSheet sheet = new BottomSheet.Builder(activity, false, getResourceProvider()).setCustomView(scroll).create();
+        sheet.setOriGramDragHandle(true); sheet.setOriGramModalHostRequested(true);
+        sheet.setApplyBottomPadding(false); sheet.setOriGramNavigationScroll(scroll);
+        boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(activity);
+        for (boolean system : new boolean[] {false, true}) {
+            addLocalEmojiButton(activity, content, (requested == system ? "✓  " : "")
+                    + ogText(system ? "system_font_android" : "system_font_telegram"), () -> {
+                org.telegram.messenger.OriGramSystemFonts.request(activity, system);
+                if (listAdapter != null && systemFontRow >= 0) listAdapter.notifyItemChanged(systemFontRow);
+                sheet.dismiss();
+            });
+        }
+        showDialog(sheet);
+    }
+
+    private void showLocalEmojiChoices() {
+        Activity activity = getParentActivity();
+        if (activity == null || activity.isFinishing() || localEmojiBusy) return;
+        if (!org.telegram.messenger.OriGramLocalEmoji.supported()) {
+            showLocalEmojiMessage(ogText("local_emoji_unsupported"));
+            return;
+        }
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(12), dp(12), dp(8));
+        TextView title = new TextView(activity);
+        title.setText(ogText("local_emoji_title"));
+        title.setTextSize(17); title.setTypeface(AndroidUtilities.bold()); title.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(title, Theme.key_dialogTextBlack, getResourceProvider());
+        content.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+        TextView subtitle = new TextView(activity);
+        subtitle.setText(ogText("local_emoji_info")); subtitle.setTextSize(13); subtitle.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(subtitle, Theme.key_dialogTextGray2, getResourceProvider());
+        content.addView(subtitle, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+        androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false); scroll.setNestedScrollingEnabled(false);
+        scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
+        BottomSheet sheet = new BottomSheet.Builder(activity, false, getResourceProvider()).setCustomView(scroll).create();
+        sheet.setOriGramDragHandle(true); sheet.setOriGramModalHostRequested(true);
+        sheet.setApplyBottomPadding(false); sheet.setOriGramNavigationScroll(scroll);
+        addLocalEmojiButton(activity, content, ogText("local_emoji_import"), () -> {
+            sheet.dismiss();
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("*/*");
+            try { startActivityForResult(intent, REQUEST_LOCAL_EMOJI_FONT); }
+            catch (Exception e) { FileLog.e(e); showLocalEmojiMessage(ogText("local_emoji_failed")); }
+        });
+        if (!org.telegram.messenger.OriGramLocalEmoji.requestedName(activity).isEmpty()) {
+            addLocalEmojiButton(activity, content, ogText("local_emoji_reset"), () -> {
+                sheet.dismiss(); changeLocalEmoji(null);
+            });
+        }
+        showDialog(sheet);
+    }
+
+    private void addLocalEmojiButton(Activity activity, LinearLayout content, String label, Runnable action) {
+        TextView button = new org.telegram.ui.Components.OriGramPressMotion.Text(activity);
+        button.setText(label); button.setTextSize(15); button.setTypeface(AndroidUtilities.bold());
+        button.setGravity(Gravity.CENTER); button.setMinimumHeight(dp(48)); button.setPadding(dp(8),dp(8),dp(8),dp(8));
+        ThemeBind.textColor(button, Theme.key_dialogTextBlack, getResourceProvider());
+        int normal = getThemedColor(Theme.key_windowBackgroundWhite);
+        if (normal == getThemedColor(Theme.key_dialogBackground)) normal = getThemedColor(Theme.key_windowBackgroundGray);
+        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal,
+                getThemedColor(Theme.key_listSelector), 0xff000000));
+        content.addView(button, LayoutHelper.createLinear(-1,-2,0,0,0,6));
+        button.setOnClickListener(v -> action.run());
+    }
+
+    private void changeLocalEmoji(android.net.Uri uri) {
+        Activity activity = getParentActivity();
+        if (activity == null || activity.isFinishing() || localEmojiBusy) return;
+        Context app = activity.getApplicationContext(); localEmojiBusy = true; refreshLocalEmojiRow();
+        new Thread(() -> {
+            boolean success = false;
+            try {
+                if (uri == null) success = org.telegram.messenger.OriGramLocalEmoji.reset(app);
+                else { org.telegram.messenger.OriGramLocalEmoji.install(app, uri); success = true; }
+            } catch (Exception e) { FileLog.e(e); }
+            final boolean ok = success;
+            AndroidUtilities.runOnUIThread(() -> {
+                localEmojiBusy = false;
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                refreshLocalEmojiRow();
+                showLocalEmojiMessage(ogText(ok ? "local_emoji_restart" : "local_emoji_failed"));
+            });
+        }, "OriGramEmojiFont").start();
+    }
+
+    private void showLocalEmojiMessage(String message) {
+        Activity activity = getParentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        showDialog(new AlertDialog.Builder(activity).setTitle(ogText("local_emoji_title")).setMessage(message)
+                .setPositiveButton(getString(R.string.OK), null).create());
     }
 
     private void showCustomIconMessage(int res) {
@@ -2043,6 +2190,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         messageMenuEditorRow = -1;
         messageMenuInfoRow = -1;
         iconPackRow = -1;
+        localEmojiRow = -1;
+        systemFontRow = -1;
         showSecondsRow = -1;
         backgroundRow = -1;
         changeUserColor = -1;
@@ -2117,6 +2266,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             appIconHeaderRow = rowCount++;
             appIconSelectorRow = rowCount++;
             iconPackRow = rowCount++;
+            localEmojiRow = rowCount++;
+            systemFontRow = rowCount++;
             appIconShadowRow = rowCount++;
 
             // Keep the theme builder directly accessible without the duplicate emoji preset carousel.
@@ -2640,6 +2791,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 chooseTranslationMode(true, () -> listAdapter.notifyItemChanged(providerRow));
             } else if (position == targetLanguageRow) {
                 chooseTranslationLanguage();
+            } else if (position == localEmojiRow && currentType == THEME_TYPE_BASIC) {
+                showLocalEmojiChoices();
+            } else if (position == systemFontRow && currentType == THEME_TYPE_BASIC) {
+                showSystemFontChoices();
             } else if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
                 showIconPackChoices();
             } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
@@ -3214,7 +3369,432 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (listAdapter != null && iconPackRow >= 0) listAdapter.notifyItemChanged(iconPackRow);
             });
         }
+        Runnable refreshPreview = addCustomUiIconPackPreview(activity, content, sheet);
+        LinearLayout layerList = new LinearLayout(activity);
+        layerList.setOrientation(LinearLayout.VERTICAL);
+        content.addView(layerList, LayoutHelper.createLinear(-1, -2));
+        populateIconPackLayers(activity, layerList, sheet, refreshPreview);
+        refreshPreview.run();
+        addCustomUiIconPackButton(activity, content, ogText("icon_pack_create"), () -> {
+            sheet.dismiss(); createCustomUiIconPack();
+        });
+        addCustomUiIconPackButton(activity, content, ogText("icon_pack_import"), () -> {
+            sheet.dismiss();
+            if (customUiIconPackBusy) return;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            try {
+                startActivityForResult(intent, REQUEST_CUSTOM_UI_ICON_PACK);
+            } catch (Exception e) {
+                FileLog.e(e);
+                showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
+            }
+        });
         showDialog(sheet);
+    }
+
+    private static final int REQUEST_CUSTOM_UI_ICON_PACK = 19413;
+    private static final int REQUEST_EXPORT_UI_ICON_PACK = 19414;
+    private String pendingIconExport;
+    private boolean customUiIconPackBusy;
+
+    private TextView addCustomUiIconPackButton(Activity activity, LinearLayout content, String label, Runnable action) {
+        TextView button = new org.telegram.ui.Components.OriGramPressMotion.Text(activity);
+        button.setText(label);
+        button.setTextSize(15);
+        button.setTypeface(AndroidUtilities.bold());
+        button.setGravity(Gravity.CENTER);
+        button.setMinimumHeight(dp(48));
+        button.setPadding(dp(8), dp(8), dp(8), dp(8));
+        ThemeBind.textColor(button, Theme.key_dialogTextBlack, getResourceProvider());
+        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),
+                getThemedColor(Theme.key_windowBackgroundGray), getThemedColor(Theme.key_listSelector), 0xff000000));
+        content.addView(button, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        button.setEnabled(!customUiIconPackBusy);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private void populateIconPackLayers(Activity activity, LinearLayout content, BottomSheet sheet, Runnable refreshPreview) {
+        content.removeAllViews();
+        Runnable refresh = () -> {
+            populateIconPackLayers(activity, content, sheet, refreshPreview);
+            refreshPreview.run();
+        };
+        java.util.List<org.telegram.messenger.OriGramIconStack.Layer> layers =
+                org.telegram.messenger.OriGramCustomIconPack.getRequestedLayers();
+        if (!layers.isEmpty()) {
+            TextView heading = new TextView(activity);
+            heading.setText(ogText("icon_pack_priority") + (layers.size() > 1 ? "\n" + ogText("icon_pack_drag") : ""));
+            heading.setGravity(Gravity.CENTER);
+            heading.setTextSize(13);
+            ThemeBind.textColor(heading, Theme.key_dialogTextGray2, getResourceProvider());
+            content.addView(heading, LayoutHelper.createLinear(-1, -2, 4, 8, 4, 6));
+        }
+        for (int i = 0; i < layers.size(); i++) {
+            org.telegram.messenger.OriGramIconStack.Layer layer = layers.get(i);
+            final int index = i;
+            TextView row = addCustomUiIconPackButton(activity, content, (i + 1) + ". " + layer.name + " · "
+                    + ogText(layer.enabled ? "icon_pack_enabled" : "icon_pack_disabled"), () -> {
+                if (customUiIconPackBusy) return;
+                sheet.dismiss();
+                showCustomUiIconPackActions(layer, index, layers.size());
+            });
+            if (layers.size() > 1) attachIconPackDrag(row, sheet, layer.generation, refresh);
+        }
+    }
+
+    private Runnable addCustomUiIconPackPreview(Activity activity, LinearLayout content, BottomSheet sheet) {
+        TextView heading = new TextView(activity);
+        heading.setText(ogText("icon_pack_preview"));
+        heading.setGravity(Gravity.CENTER);
+        heading.setTextSize(13);
+        ThemeBind.textColor(heading, Theme.key_dialogTextGray2, getResourceProvider());
+        content.addView(heading, LayoutHelper.createLinear(-1, -2, 4, 8, 4, 6));
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_windowBackgroundGray)));
+        int[] ids = {R.drawable.msg_search, R.drawable.msg_camera, R.drawable.msg_copy,
+                R.drawable.msg_forward, R.drawable.msg_edit, R.drawable.msg_delete};
+        ImageView[] views = new ImageView[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            ImageView image = new ImageView(activity);
+            image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            image.setPadding(dp(6), dp(12), dp(6), dp(12));
+            image.setColorFilter(getThemedColor(Theme.key_dialogTextBlack));
+            row.addView(image, new LinearLayout.LayoutParams(0, dp(52), 1f));
+            views[i] = image;
+        }
+        content.addView(row, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        Context app = activity.getApplicationContext();
+        final int[] revision = {0};
+        return () -> {
+            final int request = ++revision[0];
+            new Thread(() -> {
+                try {
+                    Drawable[] icons = org.telegram.messenger.OriGramCustomIconPack.preview(app, ids);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (request != revision[0] || getParentActivity() != activity || activity.isFinishing() || !sheet.isShowing()) return;
+                        for (int i = 0; i < icons.length; i++) views[i].setImageDrawable(icons[i]);
+                    });
+                } catch (Exception e) { FileLog.e(e); }
+            }, "OriGramIconPreview").start();
+        };
+    }
+
+    private static final class IconPackDrag {
+        final String generation;
+        IconPackDrag(String generation) { this.generation = generation; }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void attachIconPackDrag(TextView row, BottomSheet sheet, String generation, Runnable refresh) {
+        row.setOnLongClickListener(v -> {
+            if (customUiIconPackBusy) return false;
+            IconPackDrag state = new IconPackDrag(generation);
+            View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
+            return android.os.Build.VERSION.SDK_INT >= 24
+                    ? v.startDragAndDrop(null, shadow, state, 0)
+                    : v.startDrag(null, shadow, state, 0);
+        });
+        row.setOnDragListener((v, event) -> {
+            Object state = event.getLocalState();
+            if (!(state instanceof IconPackDrag)) return false;
+            String from = ((IconPackDrag) state).generation;
+            switch (event.getAction()) {
+                case android.view.DragEvent.ACTION_DRAG_STARTED:
+                    return !customUiIconPackBusy;
+                case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                    if (!generation.equals(from)) v.setAlpha(0.55f);
+                    return true;
+                case android.view.DragEvent.ACTION_DRAG_EXITED:
+                case android.view.DragEvent.ACTION_DRAG_ENDED:
+                    v.setAlpha(1f);
+                    return true;
+                case android.view.DragEvent.ACTION_DRAG_LOCATION:
+                    return true;
+                case android.view.DragEvent.ACTION_DROP:
+                    v.setAlpha(1f);
+                    if (!generation.equals(from) && !customUiIconPackBusy) {
+                        moveCustomUiIconPack(from, generation, sheet, refresh);
+                    }
+                    return true;
+                default: return false;
+            }
+        });
+    }
+
+    private void moveCustomUiIconPack(String generation, String target, BottomSheet sheet, Runnable refresh) {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        Context app = activity.getApplicationContext();
+        customUiIconPackBusy = true;
+        new Thread(() -> {
+            boolean success = false;
+            try {
+                org.telegram.messenger.OriGramCustomIconPack.move(app, generation, target);
+                success = true;
+            } catch (Exception e) { FileLog.e(e); }
+            final boolean moved = success;
+            AndroidUtilities.runOnUIThread(() -> {
+                customUiIconPackBusy = false;
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                if (listAdapter != null && iconPackRow >= 0) listAdapter.notifyItemChanged(iconPackRow);
+                if (!sheet.isShowing()) return;
+                if (moved) refresh.run();
+                else showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
+            });
+        }, "OriGramIconReorder").start();
+    }
+    private void showCustomUiIconPackActions(org.telegram.messenger.OriGramIconStack.Layer layer, int index, int count) {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        java.util.ArrayList<CharSequence> labels = new java.util.ArrayList<>();
+        java.util.ArrayList<Integer> actions = new java.util.ArrayList<>();
+        labels.add(ogText(layer.enabled ? "icon_pack_disable" : "icon_pack_enable")); actions.add(0);
+        if (index > 0) { labels.add(ogText("icon_pack_up")); actions.add(1); }
+        if (index + 1 < count) { labels.add(ogText("icon_pack_down")); actions.add(2); }
+        if (org.telegram.messenger.OriGramCustomIconPack.canExport(activity, layer.generation)) {
+            labels.add(ogText("icon_pack_export")); actions.add(4);
+        }
+        if (org.telegram.messenger.OriGramCustomIconPack.canExport(activity, layer.generation)) {
+            labels.add(ogText("icon_pack_edit")); actions.add(5);
+        }
+        labels.add(ogText("icon_pack_remove")); actions.add(3);
+        showDialog(new AlertDialog.Builder(activity).setTitle(layer.name)
+                .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> {
+                    int action = actions.get(which);
+                    if (action == 3) {
+                        AndroidUtilities.runOnUIThread(() -> showDialog(new AlertDialog.Builder(activity)
+                                .setTitle(layer.name).setMessage(ogText("icon_pack_remove_confirm"))
+                                .setNegativeButton(getString(R.string.Cancel), null)
+                                .setPositiveButton(getString(R.string.OK), (d, w) -> changeCustomUiIconPack(null, layer.generation, action)).create()));
+                    } else if (action == 4) {
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/octet-stream");
+                        intent.putExtra(Intent.EXTRA_TITLE, "icon-pack.icons");
+                        pendingIconExport = layer.generation;
+                        try { startActivityForResult(intent, REQUEST_EXPORT_UI_ICON_PACK); }
+                        catch (Exception e) {
+                            pendingIconExport = null;
+                            FileLog.e(e);
+                            showCustomUiIconPackResult(ogText("icon_pack_export_failed"));
+                        }
+                    } else if (action == 5) {
+                        AndroidUtilities.runOnUIThread(() -> showCustomIconCatalog(layer));
+                    } else changeCustomUiIconPack(null, layer.generation, action);
+                }).create());
+    }
+
+    private void exportCustomUiIconPack(String generation, android.net.Uri uri) {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        Context app = activity.getApplicationContext();
+        customUiIconPackBusy = true;
+        new Thread(() -> {
+            boolean success = false;
+            try {
+                try (java.io.OutputStream output = app.getContentResolver().openOutputStream(uri, "w")) {
+                    if (output == null) throw new java.io.IOException("Cannot open destination");
+                    org.telegram.messenger.OriGramCustomIconPack.export(app, generation, output);
+                }
+                success = true;
+            } catch (Exception e) { FileLog.e(e); }
+            final boolean exported = success;
+            AndroidUtilities.runOnUIThread(() -> {
+                customUiIconPackBusy = false;
+                if (getParentActivity() == activity && !activity.isFinishing())
+                    showCustomUiIconPackResult(ogText(exported ? "icon_pack_export_done" : "icon_pack_export_failed"));
+            });
+        }, "OriGramIconExport").start();
+    }
+
+    private void importCustomUiIconPack(android.net.Uri uri) {
+        changeCustomUiIconPack(uri, null, -1);
+    }
+
+    private void changeCustomUiIconPack(android.net.Uri uri, String generation, int action) {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        Context app = activity.getApplicationContext();
+        customUiIconPackBusy = true;
+        if (listAdapter != null && iconPackRow >= 0) listAdapter.notifyItemChanged(iconPackRow);
+        new Thread(() -> {
+            String result;
+            try {
+                if (uri == null) {
+                    org.telegram.messenger.OriGramCustomIconPack.edit(app, generation, action);
+                    result = ogText("icon_pack_restart");
+                } else {
+                    try (java.io.InputStream input = app.getContentResolver().openInputStream(uri)) {
+                        if (input == null) throw new java.io.IOException("Cannot open icon pack");
+                        org.telegram.messenger.OriGramCustomIconPack.ImportResult installed =
+                                org.telegram.messenger.OriGramCustomIconPack.install(app, input);
+                        result = installed.name + "\n" + ogText("icon_pack_imported_count") + ": " + installed.supported
+                                + " · " + ogText("icon_pack_skipped_count") + ": " + installed.skipped + "\n" + ogText("icon_pack_restart");
+                    }
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                result = ogText("icon_pack_import_failed");
+            }
+            final String message = result;
+            AndroidUtilities.runOnUIThread(() -> {
+                customUiIconPackBusy = false;
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                if (listAdapter != null && iconPackRow >= 0) listAdapter.notifyItemChanged(iconPackRow);
+                showCustomUiIconPackResult(message);
+            });
+        }, "OriGramIconImport").start();
+    }
+
+    private static final int REQUEST_EDIT_UI_ICON = 19415;
+    private String pendingIconEditGeneration, pendingIconEditName;
+
+    private void createCustomUiIconPack() {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        android.widget.EditText name = new android.widget.EditText(activity);
+        name.setSingleLine(true);
+        name.setHint(ogText("icon_pack_name"));
+        name.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        name.setHintTextColor(getThemedColor(Theme.key_dialogTextGray2));
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(200)});
+        LinearLayout content = new LinearLayout(activity);
+        content.setPadding(dp(20), dp(8), dp(20), dp(8));
+        content.addView(name, LayoutHelper.createLinear(-1, -2));
+        showDialog(new AlertDialog.Builder(activity).setTitle(ogText("icon_pack_create")).setView(content)
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.OK), (dialog, which) -> {
+                    String value = name.getText().toString().trim();
+                    if (value.isEmpty()) return;
+                    runCustomIconEditorChange(null, value, null);
+                }).create());
+    }
+
+    private void showCustomIconCatalog(org.telegram.messenger.OriGramIconStack.Layer layer) {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        String[] names = org.telegram.messenger.OriGramCustomIconPack.catalog();
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(4), dp(12), dp(8));
+        android.widget.EditText query = new android.widget.EditText(activity);
+        query.setSingleLine(true); query.setHint(ogText("icon_pack_search"));
+        query.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        query.setHintTextColor(getThemedColor(Theme.key_dialogTextGray2));
+        content.addView(query, LayoutHelper.createLinear(-1, -2));
+        TextView hint = new TextView(activity);
+        ThemeBind.textColor(hint, Theme.key_dialogTextGray2, getResourceProvider());
+        content.addView(hint, LayoutHelper.createLinear(-1, -2));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        LinearLayout rows = new LinearLayout(activity); rows.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(rows); content.addView(scroll, new LinearLayout.LayoutParams(-1, dp(260)));
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(layer.name).setView(content)
+                .setNegativeButton(getString(R.string.Cancel), null).create();
+        Runnable refresh = () -> {
+            rows.removeAllViews();
+            String filter = query.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            int shown = 0, total = 0;
+            for (String name : names) {
+                if (!name.contains(filter)) continue;
+                total++;
+                if (shown >= 40) continue;
+                shown++;
+                TextView row = addCustomUiIconPackButton(activity, rows, name, () -> {
+                    dialog.dismiss(); showCustomIconComparison(layer, name);
+                });
+                row.setTypeface(android.graphics.Typeface.DEFAULT);
+            }
+            hint.setText(shown + " / " + total + " · " + ogText("icon_pack_search_hint"));
+        };
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { refresh.run(); }
+            public void afterTextChanged(android.text.Editable editable) {}
+        });
+        refresh.run();
+        showDialog(dialog);
+    }
+
+    private void showCustomIconComparison(org.telegram.messenger.OriGramIconStack.Layer layer, String name) {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        Context app = activity.getApplicationContext();
+        new Thread(() -> {
+            try {
+                Drawable[] icons = org.telegram.messenger.OriGramCustomIconPack.editorPreview(app, layer.generation, name);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (getParentActivity() != activity || activity.isFinishing() || customUiIconPackBusy) return;
+                    LinearLayout content = new LinearLayout(activity); content.setOrientation(LinearLayout.VERTICAL);
+                    content.setPadding(dp(12), dp(8), dp(12), dp(8));
+                    LinearLayout pair = new LinearLayout(activity); pair.setGravity(Gravity.CENTER);
+                    for (int i = 0; i < 2; i++) {
+                        LinearLayout column = new LinearLayout(activity); column.setOrientation(LinearLayout.VERTICAL); column.setGravity(Gravity.CENTER);
+                        ImageView icon = new ImageView(activity); icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                        icon.setImageDrawable(icons[i]); icon.setColorFilter(getThemedColor(Theme.key_dialogTextBlack));
+                        column.addView(icon, LayoutHelper.createLinear(56, 56));
+                        TextView label = new TextView(activity); label.setGravity(Gravity.CENTER);
+                        label.setText(ogText(i == 0 ? "icon_pack_native" : icons[i] == null ? "icon_pack_no_override" : "icon_pack_custom_layer"));
+                        ThemeBind.textColor(label, Theme.key_dialogTextGray2, getResourceProvider());
+                        column.addView(label, LayoutHelper.createLinear(-1, -2));
+                        pair.addView(column, new LinearLayout.LayoutParams(0, -2, 1f));
+                    }
+                    content.addView(pair, LayoutHelper.createLinear(-1, -2));
+                    AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(name).setView(content)
+                            .setNegativeButton(getString(R.string.Cancel), null).create();
+                    addCustomUiIconPackButton(activity, content, ogText("icon_pack_replace_icon"), () -> {
+                        dialog.dismiss(); pendingIconEditGeneration = layer.generation; pendingIconEditName = name;
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("*/*");
+                        try { startActivityForResult(intent, REQUEST_EDIT_UI_ICON); }
+                        catch (Exception e) { pendingIconEditGeneration = pendingIconEditName = null; FileLog.e(e); showCustomUiIconPackResult(ogText("icon_pack_import_failed")); }
+                    });
+                    if (icons[1] != null) addCustomUiIconPackButton(activity, content, ogText("icon_pack_reset_icon"), () -> {
+                        dialog.dismiss(); runCustomIconEditorChange(layer.generation, name, null);
+                    });
+                    showDialog(dialog);
+                });
+            } catch (Exception e) { FileLog.e(e); AndroidUtilities.runOnUIThread(() -> {
+                if (getParentActivity() == activity && !activity.isFinishing()) showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
+            }); }
+        }, "OriGramIconCompare").start();
+    }
+
+    private void runCustomIconEditorChange(String generation, String name, android.net.Uri uri) {
+        Activity activity = getParentActivity();
+        if (activity == null || customUiIconPackBusy) return;
+        Context app = activity.getApplicationContext(); customUiIconPackBusy = true;
+        new Thread(() -> {
+            org.telegram.messenger.OriGramIconStack.Layer result = null;
+            try {
+                if (generation == null) result = org.telegram.messenger.OriGramCustomIconPack.create(app, name);
+                else if (uri == null) result = org.telegram.messenger.OriGramCustomIconPack.replaceIcon(app, generation, name, null);
+                else try (java.io.InputStream input = app.getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new java.io.IOException("Cannot open replacement");
+                    result = org.telegram.messenger.OriGramCustomIconPack.replaceIcon(app, generation, name, input);
+                }
+            } catch (Exception e) { FileLog.e(e); }
+            final org.telegram.messenger.OriGramIconStack.Layer changed = result;
+            AndroidUtilities.runOnUIThread(() -> {
+                customUiIconPackBusy = false;
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                if (listAdapter != null && iconPackRow >= 0) listAdapter.notifyItemChanged(iconPackRow);
+                if (changed == null) showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
+                else showCustomIconCatalog(changed);
+            });
+        }, "OriGramIconEditor").start();
+    }
+
+    private void showCustomUiIconPackResult(String message) {
+        Activity activity = getParentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        showDialog(new AlertDialog.Builder(activity)
+                .setTitle(ogText("icon_pack_title"))
+                .setMessage(message)
+                .setPositiveButton(getString(R.string.OK), null).create());
     }
 
     private void exportThemeFile(Theme.ThemeInfo themeInfo) {
@@ -4484,10 +5064,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == targetLanguageRow) {
                         String code = org.telegram.ui.Components.TranslateAlert2.getToLanguage();
                         cell.setTextAndValue(getString(R.string.TranslateTo), org.telegram.ui.Components.TranslateAlert2.languageNameCapital(code), true);
+                    } else if (position == systemFontRow && currentType == THEME_TYPE_BASIC) {
+                        boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(cell.getContext());
+                        String value = ogText(requested ? "system_font_android" : "system_font_telegram");
+                        if (requested != org.telegram.messenger.OriGramSystemFonts.active()) value += " · " + ogText("icon_pack_pending");
+                        cell.setTextAndValue(ogText("system_font_title"), value, false);
+                    } else if (position == localEmojiRow && currentType == THEME_TYPE_BASIC) {
+                        String value = org.telegram.messenger.OriGramLocalEmoji.requestedName(cell.getContext());
+                        if (value.isEmpty()) value = ogText("local_emoji_native");
+                        if (localEmojiBusy) value = ogText("local_emoji_importing");
+                        else if (org.telegram.messenger.OriGramLocalEmoji.pending(cell.getContext())) value += " · " + ogText("icon_pack_pending");
+                        cell.setTextAndValue(ogText("local_emoji_title"), value, false);
                     } else if (position == iconPackRow && currentType == THEME_TYPE_BASIC) {
                         int requested = org.telegram.messenger.OriGramIconPacks.getRequestedPack();
                         String value = iconPackName(requested);
-                        if (requested != org.telegram.messenger.OriGramIconPacks.getSelectedPack()) {
+                        Context context = cell.getContext();
+                        int enabled = 0;
+                        for (org.telegram.messenger.OriGramIconStack.Layer layer : org.telegram.messenger.OriGramCustomIconPack.getRequestedLayers()) {
+                            if (layer.enabled) enabled++;
+                        }
+                        if (enabled > 0) value += " + " + enabled;
+                        if (customUiIconPackBusy) {
+                            value = ogText("icon_pack_importing");
+                        } else if (requested != org.telegram.messenger.OriGramIconPacks.getSelectedPack()
+                                || org.telegram.messenger.OriGramCustomIconPack.isPending(context)) {
                             value += " · " + org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_pending");
                         }
                         cell.setTextAndValue(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_title"), value, false);

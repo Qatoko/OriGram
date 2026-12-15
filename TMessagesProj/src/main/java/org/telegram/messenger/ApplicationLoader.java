@@ -86,6 +86,8 @@ public class ApplicationLoader extends Application {
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
         OriGramIconPacks.initialize(base);
+        OriGramLocalEmoji.initialize(base);
+        OriGramSystemFonts.initialize(base);
     }
 
     @Override

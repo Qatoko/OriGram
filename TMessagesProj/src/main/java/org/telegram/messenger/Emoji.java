@@ -119,10 +119,17 @@ public class Emoji {
             Utilities.globalQueue.postRunnable(() -> {
                 Bitmap bitmap = null;
                 try {
-                    final EmojiPack emojiPack = EmojiPack.getInstance();
-                    bitmap = emojiPack.getEmoji(page, page2);
+                    bitmap = OriGramLocalEmoji.bitmap(EmojiData.data[page][page2]);
                 } catch (Exception e) {
                     FileLog.e(e);
+                }
+                if (bitmap == null) {
+                    try {
+                        final EmojiPack emojiPack = EmojiPack.getInstance();
+                        bitmap = emojiPack.getEmoji(page, page2);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
                 }
                 if (bitmap != null) {
                     emojiBmp[page][page2] = bitmap;
