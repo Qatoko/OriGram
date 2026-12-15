@@ -8866,9 +8866,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         m.bottomPanel.setEmpty();
         m.bottomPanelAlpha = 0;
-        if (buttonsRecyclerViewWrapper != null) {
-            addBottomPanel(m, buttonsRecyclerViewWrapper, glass, glass);
-        }
         if (frameLayout2 != null && captionContainer != null && captionContainer.getAlpha() > 0) {
             // the caption below fades out when it goes above: its fade with it
             addBottomPanel(m, frameLayout2, frameLayout2.getY(), captionContainer.getTop() + (int) captionEditTextTopOffset + glass, 0, frameLayout2.getAlpha() * captionContainer.getAlpha());
@@ -8883,6 +8880,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (botMainButtonTextView != null) {
             addBottomPanel(m, botMainButtonTextView, 0, 0);
+        }
+        // In the media grid, the floating attachment tabs do not need a full-width
+        // dark backdrop. Keep fades for the caption/send controls independently.
+        final float contentControlsFadeTop = m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
+        final float contentControlsFadeAlpha = m.bottomPanelAlpha;
+        if (buttonsRecyclerViewWrapper != null) {
+            addBottomPanel(m, buttonsRecyclerViewWrapper, glass, glass);
         }
         // the keyboard's room: what moves with it changes the frame
         m.put((int) getLastKeyboardObstruction());
@@ -8920,8 +8924,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.topFadeAlpha = headerOwner.disableTopFade() || usesUnifiedMediaSheet(headerOwner)
                     || headerOwner == locationLayout ? 0 : getSimpleHeaderShown();
         }
-        m.bottomFadeTop = m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
-        m.bottomFadeAlpha = m.bottomPanelAlpha * bottomWeight;
+        final boolean mediaGrid = usesUnifiedMediaSheet(currentAttachLayout);
+        m.bottomFadeTop = mediaGrid ? contentControlsFadeTop
+                : m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
+        m.bottomFadeAlpha = (mediaGrid ? contentControlsFadeAlpha : m.bottomPanelAlpha) * bottomWeight;
         if (isOriGramCompactAttachment(m)) {
             final float bodyTop = m.headerRowTop + m.headerRowHeight;
             if (bodyTop >= m.containerHeight - m.insetBottom) {
