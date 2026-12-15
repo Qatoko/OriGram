@@ -92,7 +92,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     private int currentItemTop;
     private int lockedItemTop = -1, automaticEdge = -1;
-    private boolean heightLocked, restoreAutomaticPending, bodyStopsAtFullscreen;
+    private boolean heightLocked, restoreAutomaticPending, bodyStopsAtFullscreen, bodyGestureCandidate;
     private int resizeAnchorPadding = -1;
 
     private static final int DEFAULT_ATTACH_LAYOUTS =
@@ -150,7 +150,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrollStateChanged(RecyclerView recycler, int state) {
                 if (state == RecyclerView.SCROLL_STATE_IDLE && usesSharedArticleSheet()
-                        && !isArticleInputPanelVisible() && !listView.isInSelectionMode()) {
+                        && !isArticleInputPanelVisible() && !listView.hasEditorSelection()) {
                     parentAlert.onOriGramAttachmentListIdle(ChatAttachAlertRichLayout.this, recycler);
                 }
             }
@@ -698,17 +698,23 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     @Override
+    public boolean hasLocalBackAction() {
+        return emojiSearchOpened || emojiViewVisible || listView.hasEditorSelection()
+                || listView.hasAnyText();
+    }
+
+    @Override
     public boolean onBackPressed() {
         if (emojiSearchOpened) {
             closeEmojiSearch();
-            return false;
+            return true;
         }
         if (emojiViewVisible) {
             hideEmojiPopup();
-            return false;
+            return true;
         }
         if (listView.deselectIfAny()) {
-            return false;
+            return true;
         }
         if (!checkDiscard()) {
             return true;
@@ -742,8 +748,12 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         return true;
     }
 
+    @Override public RecyclerView getKeyboardList() {
+        return listView;
+    }
+
     private boolean usesSharedArticleSheet() {
-        return parentAlert.usesSharedAttachmentSheet();
+        return parentAlert.isOriGramChatAttachment();
     }
 
     public boolean isArticleInputPanelVisible() {
@@ -980,6 +990,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
         final int attachButtonsExtra = hideAttachButtons ? 0 : parentAlert.getTypeButtonsHeight();
         final int paddingBottom = bottomNavInset() + dp(TOOLBAR_BOTTOM_INSET + 50) + attachButtonsExtra + emojiPadding;
+        listView.setInsets(bottomNavInset(), 0, emojiPadding);
         if (listView.getPaddingTop() != paddingTop || listView.getPaddingBottom() != paddingBottom) {
             ignoreLayout = true;
             listView.setPaddingWithoutRequestLayout(0, paddingTop, 0, paddingBottom);
@@ -1078,6 +1089,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (listView.ownsArticleMediaDragTouch(ev)) {
+            cancelSharedBodyGesture(ev);
             if (listView.takeArticleMediaDragChildCancel()) {
                 final MotionEvent cancel = MotionEvent.obtain(ev);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -1086,6 +1098,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             return listView.handleArticleMediaDragTouch(ev);
         }
         if (listView.textSelectionHelper.isInSelectionMode() && listView.textSelectionOverlay.onTouchEvent(ev)) {
+            cancelSharedBodyGesture(ev);
             return true;
         }
         final int top = (emojiSearchOpened && emojiView != null ? (int) emojiView.getY() : getHeight() - emojiPadding) - dp(8 + 44 + 8) - attachRaise;
@@ -1096,22 +1109,46 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             && listView.textSelectionOverlay.checkOnTap(ev)) {
             ev.setAction(MotionEvent.ACTION_CANCEL);
         }
-        if (usesSharedArticleSheet() && !isArticleInputPanelVisible()
-                && !listView.textSelectionHelper.isInSelectionMode()
-                && !listView.isInSelectionMode() && (menu == null || !menu.isShown())) {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                final AttachSheetMetrics m = parentAlert.getSheetMetrics();
-                bodyStopsAtFullscreen = m.sheetTop <= m.insetTop + dp(1) && listView.canScrollVertically(-1);
-            }
-            if (ev.getActionMasked() != MotionEvent.ACTION_DOWN || ev.getY() < top) {
-                if (parentAlert.onOriGramSharedListGesture(this, listView, ev,
-                        cancel -> super.dispatchTouchEvent(cancel), bodyStopsAtFullscreen, 0)) return true;
+        final int action = ev.getActionMasked();
+        final boolean allowBody = usesSharedArticleSheet() && !isArticleInputPanelVisible()
+                && !listView.hasEditorSelection() && (menu == null || !menu.isShown());
+        if (action == MotionEvent.ACTION_DOWN) {
+            final AttachSheetMetrics m = parentAlert.getSheetMetrics();
+            bodyGestureCandidate = allowBody && ev.getY() >= m.headerRowTop + m.headerRowHeight - getY()
+                    && ev.getY() < top;
+            bodyStopsAtFullscreen = m.sheetTop <= m.insetTop + dp(1) && listView.canScrollVertically(-1);
+        }
+        if (bodyGestureCandidate) {
+            if (!allowBody || action == MotionEvent.ACTION_POINTER_DOWN) {
+                cancelSharedBodyGesture(ev);
+            } else {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) bodyGestureCandidate = false;
+                if (parentAlert.onOriGramSharedListGesture(this, listView, ev, this::cancelArticleListTouch,
+                        bodyStopsAtFullscreen, 0)) return true;
             }
         }
         if (ev.getY() < top && listView.handleSelectionTouch(ev)) {
             return true;
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    private void cancelArticleListTouch(MotionEvent cancel) {
+        listView.handleSelectionTouch(cancel);
+        super.dispatchTouchEvent(cancel);
+    }
+
+    private void cancelSharedBodyGesture(MotionEvent event) {
+        if (!bodyGestureCandidate) return;
+        bodyGestureCandidate = false;
+        final MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        try {
+            parentAlert.onOriGramSharedListGesture(this, listView, cancel,
+                    this::cancelArticleListTouch, bodyStopsAtFullscreen, 0);
+        } finally {
+            cancel.recycle();
+        }
     }
 
     @Override
