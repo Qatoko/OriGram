@@ -466,8 +466,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private final android.view.ViewTreeObserver.OnScrollChangedListener scrollListener = this::invalidate;
         private int selected, palette;
         private int rasterWidth;
-        private float slide, downX, downY;
-        private boolean dragging, vertical, touching;
+        private float slide, downX, downY, dragStartSlide;
+        private boolean dragging, vertical, touching, interruptedSettle;
         private long lastFrame;
         private float scrollVelocity;
         private ValueAnimator settle;
@@ -822,7 +822,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
         @Override public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    if (settle != null) { settle.cancel(); slide = 0; }
+                    interruptedSettle = settle != null;
+                    if (interruptedSettle) {
+                        settle.cancel();
+                        // Keep the visible position. Rebase around the nearest page
+                        // so another swipe can continue past the old target.
+                        float step = stride();
+                        if (Math.abs(slide) > step * .5f) {
+                            int delta = slide < 0f ? 1 : -1;
+                            selected = index(selected + delta);
+                            slide += delta * step;
+                            updateDescription();
+                        }
+                    }
+                    dragStartSlide = slide;
                     downX = event.getX(); downY = event.getY();
                     touching = true;
                     dragging = vertical = false;
@@ -839,13 +852,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         } else vertical = true;
                     }
                     if (dragging) {
-                        slide = Math.max(-stride(), Math.min(stride(), dx));
+                        slide = Math.max(-stride(), Math.min(stride(), dragStartSlide + dx));
                         invalidate();
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (dragging) settleTo(Math.abs(slide) > stride() * .22f ? (slide < 0 ? 1 : -1) : 0);
-                    else if (!vertical) {
+                    if (dragging) {
+                        float moved = slide - dragStartSlide;
+                        float threshold = interruptedSettle && (moved * slide <= 0f || Math.abs(moved) < stride() * .22f) ? .5f : .22f;
+                        settleTo(Math.abs(slide) > stride() * threshold ? (slide < 0 ? 1 : -1) : 0);
+                    } else if (interruptedSettle) {
+                        settleTo(0);
+                    } else if (!vertical) {
                         if (event.getY() < dp(VIEWPORT_HEIGHT_DP + 9) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
                             settleTo(event.getX() > getWidth() / 2f ? 1 : -1);
                         } else performClick();
@@ -855,7 +873,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    if (dragging) settleTo(0);
+                    if (dragging || interruptedSettle) settleTo(0);
                     dragging = vertical = touching = false;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     invalidate();
