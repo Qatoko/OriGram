@@ -4512,13 +4512,14 @@ public class ChatActivity extends BaseFragment implements
                 quickThresholdReached = reached;
             }
 
-            private void updateQuickDown(float dy, float x, float y) {
+            private float quickDownDistance(float dy) {
+                return Math.max(0f, dy - Math.max(dp(12), quickSlop));
+            }
+
+            private void updateQuickDown(float dy, MotionEvent event) {
                 if (oriGramQuickChatOverlay != null) {
-                    oriGramQuickChatOverlay.track(Math.max(0f, dy - Math.max(dp(12), quickSlop)), x, y);
+                    oriGramQuickChatOverlay.track(quickDownDistance(dy), event);
                 }
-                boolean reached = dy >= dp(48);
-                if (reached && !quickThresholdReached) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
-                quickThresholdReached = reached;
             }
 
             private void prepareQuickPanel() {
@@ -4736,7 +4737,7 @@ public class ChatActivity extends BaseFragment implements
                         quickDirection = direction;
                         if (direction == QUICK_DOWN) {
                             prepareQuickPanel();
-                            updateQuickDown(dy, event.getRawX(), event.getRawY());
+                            updateQuickDown(dy, event);
                         } else {
                             quickPreviewDirection = direction;
                             prepareQuickPreview(quickTarget);
@@ -4752,22 +4753,20 @@ public class ChatActivity extends BaseFragment implements
                 }
                 if (quickClaimed) {
                     if (quickDirection == QUICK_DOWN) {
-                        if (action == MotionEvent.ACTION_MOVE) updateQuickDown(dy, event.getRawX(), event.getRawY());
+                        if (action == MotionEvent.ACTION_MOVE) updateQuickDown(dy, event);
                         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                            boolean open = action == MotionEvent.ACTION_UP && dy >= dp(48);
                             final OriGramQuickChatOverlay overlay = oriGramQuickChatOverlay;
-                            long selected = open && overlay != null ? overlay.releaseTarget(event.getRawX(), event.getRawY()) : 0;
                             quickClaimed = quickCandidate = false;
                             quickTarget = 0;
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                             finishQuickPreview();
-                            if (selected != 0) {
-                                closeOriGramQuickChatOverlay(false);
-                                oriGramOpenQuickNeighbor(selected, true);
-                            } else if (open && overlay != null) {
-                                overlay.open();
-                            } else {
-                                closeOriGramQuickChatOverlay(true);
+                            if (overlay != null) {
+                                // Opening the list is not a row click. Only a new tap can navigate.
+                                if (action == MotionEvent.ACTION_UP) {
+                                    overlay.release(quickDownDistance(dy), event);
+                                } else {
+                                    overlay.dismiss(true);
+                                }
                             }
                         }
                         return true;
