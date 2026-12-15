@@ -25,6 +25,18 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Region;
+import android.os.Looper;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.view.ViewTreeObserver;
+import androidx.dynamicanimation.animation.FloatValueHolder;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
+import org.telegram.messenger.MessageObject;
+import org.telegram.ui.Components.Reactions.ReactionsUtils;
+import org.telegram.ui.Components.Reactions.ReactionsEffectOverlay;
 import android.view.KeyEvent;
 import android.view.ViewConfiguration;
 import android.view.VelocityTracker;
@@ -821,6 +833,49 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private Drawable gestureIcon;
         private ValueAnimator gestureAnimator;
         private final Paint gesturePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int indicatorDirection;
+        private final float springMultiplier = 2000f;
+        private final Paint outlineActionBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint outlineActionBackgroundDarkenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final FloatValueHolder slidingDrawableVisibilityProgress = new FloatValueHolder(0);
+        private final SpringAnimation slidingDrawableVisibilitySpring = new SpringAnimation(slidingDrawableVisibilityProgress)
+                .setMinValue(0f).setMaxValue(springMultiplier)
+                .setSpring(new SpringForce(0).setStiffness(SpringForce.STIFFNESS_MEDIUM)
+                        .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
+                .addUpdateListener((animation, value, velocity) -> invalidate());
+        private final FloatValueHolder slidingFillProgress = new FloatValueHolder(0);
+        private final SpringAnimation slidingFillProgressSpring = new SpringAnimation(slidingFillProgress)
+                .setMinValue(0f).setSpring(new SpringForce(0).setStiffness(400f)
+                        .setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY))
+                .addUpdateListener((animation, value, velocity) -> invalidate());
+        private final FloatValueHolder slidingOuterRingProgress = new FloatValueHolder(0);
+        private final SpringAnimation slidingOuterRingSpring = new SpringAnimation(slidingOuterRingProgress)
+                .setMinValue(0f).setSpring(new SpringForce(0).setStiffness(200f)
+                        .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
+                .addUpdateListener((animation, value, velocity) -> invalidate());
+        private boolean slidingBeyondMax;
+        private final Path path = new Path();
+
+        {
+            for (Paint paint : new Paint[]{outlineActionBackgroundPaint, outlineActionBackgroundDarkenPaint}) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeWidth(dp(2));
+            }
+        }
+
+        private void resetSwipeIndicator() {
+            slidingDrawableVisibilitySpring.cancel();
+            slidingDrawableVisibilitySpring.getSpring().setFinalPosition(0);
+            slidingDrawableVisibilityProgress.setValue(0f);
+            slidingFillProgressSpring.cancel();
+            slidingFillProgressSpring.getSpring().setFinalPosition(0);
+            slidingFillProgress.setValue(0f);
+            slidingOuterRingSpring.cancel();
+            slidingOuterRingSpring.getSpring().setFinalPosition(0);
+            slidingOuterRingProgress.setValue(0f);
+            slidingBeyondMax = false;
+        }
 
         ChatAppearancePreview(Context context) {
             super(context, ThemeActivity.this.parentLayout, 0, 0, null, true);
@@ -884,7 +939,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 float cx = x - cell.getX(), cy = y - cell.getY();
                 if (cx >= cell.getBackgroundDrawableLeft() && cx <= cell.getBackgroundDrawableRight()
                         && cy >= Math.max(0, cell.getBackgroundDrawableTop())
-                        && cy < Math.min(cell.getHeight(), cell.getBackgroundDrawableBottom())) return cell;
+                        && cy < cell.getHeight()) return cell;
             }
             return null;
         }
@@ -896,6 +951,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             if (indicatorCell != null) indicatorCell.setSlidingOffset(0f);
             indicatorCell = null;
+            indicatorDirection = 0;
+            resetSwipeIndicator();
             indicatorAlpha = 0f;
             gestureIcon = null;
             invalidate();
@@ -912,21 +969,105 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void togglePreviewReaction(ChatMessageCell cell) {
-            // Use only the synthetic MessageObject; never invoke ChatActivity or send a request.
-            final org.telegram.messenger.MessageObject message = cell.getMessageObject();
+            // The preview has synthetic peer IDs. Never apply actual chat reaction
+            // restrictions or send a request for these sample messages.
+            final MessageObject message = cell.getMessageObject();
             final int account = UserConfig.selectedAccount;
             final String reaction = MediaDataController.getInstance(account).getDoubleTapReaction();
-            if (reaction == null) return;
+            if (message == null || reaction == null || reaction.isEmpty()) return;
+            final ReactionsLayoutInBubble.VisibleReaction visible =
+                    ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction);
             if (message.messageOwner.reactions == null) {
                 message.messageOwner.reactions = new TLRPC.TL_messageReactions();
                 message.messageOwner.reactions.can_see_list = true;
             }
+            final TLRPC.MessageReactions reactions = message.messageOwner.reactions;
+            final long self = UserConfig.getInstance(account).getClientUserId();
+            TLRPC.ReactionCount target = null;
+            int chosenCount = 0;
+            int maxOrder = 0;
+            for (TLRPC.ReactionCount count : reactions.results) {
+                if (ReactionsUtils.compare(count.reaction, visible)) target = count;
+                if (count.chosen && !(count.reaction instanceof TLRPC.TL_reactionPaid)) {
+                    chosenCount++;
+                    maxOrder = Math.max(maxOrder, count.chosen_order);
+                }
+            }
+            final boolean added = target == null || !target.chosen;
+            if (!added) {
+                target.chosen = false;
+                if (--target.count <= 0) reactions.results.remove(target);
+                reactions.recent_reactions.removeIf(peer -> MessageObject.getPeerId(peer.peer_id) == self
+                        && ReactionsUtils.compare(peer.reaction, visible));
+            } else {
+                final int limit = Math.max(1, MessagesController.getInstance(account).getMaxUserReactionsCount());
+                while (chosenCount >= limit) {
+                    TLRPC.ReactionCount oldest = null;
+                    for (TLRPC.ReactionCount count : reactions.results) {
+                        if (count.chosen && !(count.reaction instanceof TLRPC.TL_reactionPaid)
+                                && (oldest == null || count.chosen_order < oldest.chosen_order)) oldest = count;
+                    }
+                    if (oldest == null) break;
+                    final ReactionsLayoutInBubble.VisibleReaction removed = ReactionsLayoutInBubble.VisibleReaction.fromTL(oldest.reaction);
+                    oldest.chosen = false;
+                    if (--oldest.count <= 0) reactions.results.remove(oldest);
+                    reactions.recent_reactions.removeIf(peer -> MessageObject.getPeerId(peer.peer_id) == self
+                            && ReactionsUtils.compare(peer.reaction, removed));
+                    chosenCount--;
+                }
+                if (target == null) {
+                    target = new TLRPC.TL_reactionCount();
+                    target.reaction = visible.toTLReaction();
+                    reactions.results.add(target);
+                }
+                target.chosen = true;
+                target.count++;
+                target.chosen_order = maxOrder + 1;
+                TLRPC.TL_messagePeerReaction recent = new TLRPC.TL_messagePeerReaction();
+                recent.peer_id = new TLRPC.TL_peerUser();
+                recent.peer_id.user_id = self;
+                recent.reaction = visible.toTLReaction();
+                reactions.recent_reactions.add(0, recent);
+            }
             message.messageOwner.flags |= 1 << 20;
-            message.selectReaction(ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction), false, false);
+            message.reactionsChanged = true;
             cell.setMessageObject(message, null, false, false, false);
             cell.requestLayout();
+            cell.invalidate();
             naturalHeight = -1;
             requestLayout();
+            ReactionsEffectOverlay.removeCurrent(false);
+            if (added && cell.isAttachedToWindow()) {
+                ReactionsEffectOverlay.show(ThemeActivity.this, null, cell, null,
+                        cell.getWidth() / 2f, cell.getHeight() / 2f, visible, account,
+                        ReactionsEffectOverlay.LONG_ANIMATION);
+                ReactionsEffectOverlay.startAnimation();
+            }
+            cell.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    cell.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (!cell.isAttachedToWindow()) return true;
+                    cell.getTransitionParams().resetAnimation();
+                    cell.getTransitionParams().animateChange();
+                    cell.getTransitionParams().animateChange = true;
+                    cell.getTransitionParams().animateChangeProgress = 0f;
+                    ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+                    animator.addUpdateListener(value -> {
+                        cell.getTransitionParams().animateChangeProgress = (float) value.getAnimatedValue();
+                        cell.invalidate();
+                    });
+                    animator.addListener(new AnimatorListenerAdapter() {
+                        @Override public void onAnimationEnd(Animator animation) {
+                            cell.getTransitionParams().resetAnimation();
+                            cell.getTransitionParams().animateChange = false;
+                            cell.getTransitionParams().animateChangeProgress = 1f;
+                            cell.invalidate();
+                        }
+                    });
+                    animator.start();
+                    return false;
+                }
+            });
         }
 
         private void settleGesture(ChatMessageCell cell, boolean commit) {
@@ -935,14 +1076,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 togglePreviewReaction(cell);
             }
             gestureAnimator = ValueAnimator.ofFloat(1f, 0f);
-            gestureAnimator.setDuration(210);
-            gestureAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            gestureAnimator.setDuration(180);
+            gestureAnimator.setInterpolator(AndroidUtilities.decelerateInterpolator);
             gestureAnimator.addUpdateListener(a -> {
                 float f = (float) a.getAnimatedValue();
                 cell.setSlidingOffset(from * f);
-                indicatorAlpha = Math.min(1f, Math.abs(from * f) / dp(32));
-                indicatorX = from > 0 ? cell.getLeft() + dp(22) : cell.getRight() - dp(22);
                 invalidate();
+            });
+            gestureAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                    cell.setSlidingOffset(0f);
+                    indicatorCell = null;
+                    indicatorDirection = 0;
+                    resetSwipeIndicator();
+                    invalidate();
+                }
             });
             gestureAnimator.start();
         }
@@ -981,7 +1129,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 gestureDirection = 0;
                 gestureRejected = false;
                 gestureAction = null;
-                if (gestureCell == null || gestureCell != lastTapCell) lastTapCell = null;
+                if (gestureCell == null || gestureCell != lastTapCell
+                        || event.getEventTime() - lastTapTime > ViewConfiguration.getDoubleTapTimeout()) lastTapCell = null;
                 return gestureCell != null;
             }
             if (gestureCell == null) return false;
@@ -991,7 +1140,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
                         gestureRejected = true;
                         lastTapCell = null;
-                    } else if (Math.abs(dx) > slop && Math.abs(dx) > 1.8f * Math.abs(dy)) {
+                    } else if (Math.abs(dx) >= AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3f > Math.abs(dy)) {
                         String configured = actionFor(gestureCell, dx < 0
                                 ? OriGramMessageMenuEditor.GESTURE_LEFT : OriGramMessageMenuEditor.GESTURE_RIGHT);
                         boolean allowed = dx < 0 ? !OriGramMessageMenuEditor.GESTURE_NONE.equals(configured)
@@ -999,19 +1148,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         lastTapCell = null;
                         if (allowed) {
                             gestureDirection = dx < 0 ? -1 : 1;
+                            indicatorDirection = gestureDirection;
                             gestureAction = configured;
+                            gestureX = x;
                             indicatorCell = gestureCell;
                             indicatorY = gestureCell.getTop() + gestureCell.getHeight() / 2f;
                             setGestureIcon(configured);
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                            return true;
                         } else gestureRejected = true;
                     }
                 }
                 if (gestureDirection != 0) {
                     float offset = gestureDirection * Math.max(0f, Math.min(dp(80), gestureDirection * dx));
                     gestureCell.setSlidingOffset(offset);
-                    indicatorX = gestureDirection > 0 ? gestureCell.getLeft() + dp(22) : gestureCell.getRight() - dp(22);
-                    indicatorAlpha = Math.max(0f, Math.min(1f, (Math.abs(offset) - dp(12)) / dp(20)));
                     invalidate();
                 }
                 return true;
@@ -1025,7 +1175,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 } else if (action == MotionEvent.ACTION_UP && !gestureRejected
                         && Math.abs(dx) <= slop && Math.abs(dy) <= slop
                         && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
-                    if (lastTapCell == cell && event.getEventTime() - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
+                    if (lastTapCell == cell && event.getDownTime() - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
                             && Math.hypot(x - lastTapX, y - lastTapY) <= ViewConfiguration.get(getContext()).getScaledDoubleTapSlop()) {
                         lastTapCell = null;
                         previewDoubleTap(cell, x, y);
@@ -1044,8 +1194,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if (indicatorDirection != 0) drawSwipeIndicator(canvas);
             super.dispatchDraw(canvas);
-            if (gestureIcon == null || indicatorAlpha <= 0f) return;
+            if (indicatorDirection != 0 || gestureIcon == null || indicatorAlpha <= 0f) return;
             final float radius = dp(16) * Math.min(1f, indicatorAlpha * 1.5f);
             gesturePaint.setColor(Theme.getColor(Theme.key_chat_serviceBackground));
             gesturePaint.setAlpha(Math.round(255 * indicatorAlpha));
@@ -1055,6 +1206,193 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     Math.round(indicatorX) + size, Math.round(indicatorY) + size);
             gestureIcon.setAlpha(Math.round(255 * indicatorAlpha));
             gestureIcon.draw(canvas);
+        }
+
+        private void drawSwipeIndicator(Canvas canvas) {
+            if (indicatorCell == null || Thread.currentThread() != Looper.getMainLooper().getThread()) {
+                return;
+            }
+            Paint chatActionBackgroundPaint = ThemeActivity.this.getThemedPaint(Theme.key_paint_chatActionBackground);
+            Paint chatActionBackgroundDarkenPaint = Theme.chat_actionBackgroundGradientDarkenPaint;
+            if (outlineActionBackgroundPaint.getColor() != chatActionBackgroundPaint.getColor()) {
+                outlineActionBackgroundPaint.setColor(chatActionBackgroundPaint.getColor());
+            }
+            if (outlineActionBackgroundDarkenPaint.getColor() != chatActionBackgroundDarkenPaint.getColor()) {
+                outlineActionBackgroundDarkenPaint.setColor(chatActionBackgroundDarkenPaint.getColor());
+            }
+            if (outlineActionBackgroundPaint.getShader() != chatActionBackgroundPaint.getShader()) {
+                outlineActionBackgroundPaint.setShader(chatActionBackgroundPaint.getShader());
+            }
+            if (outlineActionBackgroundDarkenPaint.getShader() != chatActionBackgroundDarkenPaint.getShader()) {
+                outlineActionBackgroundDarkenPaint.setShader(chatActionBackgroundDarkenPaint.getShader());
+            }
+
+            float fillProgress = slidingFillProgress.getValue() / springMultiplier;
+            int wasDarkenColor = outlineActionBackgroundDarkenPaint.getColor();
+
+            if (fillProgress > 1) {
+                slidingBeyondMax = true;
+            }
+
+            float translationX = gestureIcon != null ? indicatorCell.getSlidingOffsetX() : indicatorCell.getSlidingOffsetX();
+            float gestureDistance = indicatorDirection > 0 ? Math.max(0, translationX) : Math.max(0, -translationX);
+            if (slidingDrawableVisibilityProgress.getValue() == 0) {
+                slidingFillProgressSpring.cancel();
+                slidingFillProgressSpring.getSpring().setFinalPosition(0);
+                slidingFillProgress.setValue(0f);
+                slidingOuterRingSpring.cancel();
+                slidingOuterRingSpring.getSpring().setFinalPosition(0);
+                slidingOuterRingProgress.setValue(0f);
+                slidingBeyondMax = false;
+            }
+            float progress;
+            if (slidingFillProgressSpring.getSpring().getFinalPosition() != springMultiplier) {
+                progress = androidx.core.math.MathUtils.clamp((gestureDistance - AndroidUtilities.dp(20)) / AndroidUtilities.dp(30), 0, 1);
+            } else {
+                progress = 1f;
+            }
+
+            if (progress == 1f && slidingFillProgressSpring.getSpring().getFinalPosition() != springMultiplier) {
+                slidingFillProgressSpring.getSpring().setFinalPosition(springMultiplier);
+                slidingFillProgressSpring.start();
+
+                slidingOuterRingSpring.getSpring().setFinalPosition(springMultiplier);
+                slidingOuterRingSpring.start();
+            }
+
+            boolean visible = gestureDistance >= AndroidUtilities.dp(20);
+            float endVisibleValue = visible ? springMultiplier : 0;
+            if (endVisibleValue != slidingDrawableVisibilitySpring.getSpring().getFinalPosition()) {
+                slidingDrawableVisibilitySpring.getSpring().setFinalPosition(endVisibleValue);
+                if (!slidingDrawableVisibilitySpring.isRunning()) {
+                    slidingDrawableVisibilitySpring.start();
+                }
+            }
+
+            float iconProgress = slidingDrawableVisibilityProgress.getValue() / springMultiplier;
+            MessageObject slidingMsg = indicatorCell.getMessageObject();
+            float x = indicatorDirection > 0
+                    ? translationX * (slidingMsg != null && !slidingMsg.isOut() ? 0.5f : 1f)
+                    : getMeasuredWidth() + translationX * (slidingMsg != null && slidingMsg.isOut() ? 0.5f : 1f);
+            float y = indicatorCell.getTop() + indicatorCell.getMeasuredHeight() / 2f;
+            float scale = slidingBeyondMax ? fillProgress : iconProgress;
+
+            float clearScale = slidingBeyondMax ? 0f : 1f - fillProgress;
+
+            boolean isDark = ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhite)) <= 0.5f;
+            if (iconProgress != 0) {
+                AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (x + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f));
+                Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
+                if (fillProgress == 0) {
+                    int outlineAlpha = outlineActionBackgroundPaint.getAlpha();
+                    outlineActionBackgroundPaint.setAlpha((int) (outlineAlpha * iconProgress));
+                    canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundPaint);
+                    outlineActionBackgroundPaint.setAlpha(outlineAlpha);
+
+                    if (Theme.hasGradientService()) {
+                        outlineAlpha = outlineActionBackgroundDarkenPaint.getAlpha();
+                        if (isDark) {
+                            outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
+                        }
+                        outlineActionBackgroundDarkenPaint.setAlpha((int) (outlineAlpha * iconProgress));
+                        canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundDarkenPaint);
+                    }
+                }
+            }
+            AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale), (int) (y - AndroidUtilities.dp(16) * scale), (int) (x + AndroidUtilities.dp(16) * scale), (int) (y + AndroidUtilities.dp(16) * scale));
+            Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
+            path.rewind();
+            path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
+
+            int wasAlpha = chatActionBackgroundPaint.getAlpha();
+            chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
+            canvas.drawPath(path, chatActionBackgroundPaint);
+            chatActionBackgroundPaint.setAlpha(wasAlpha);
+
+            if (Theme.hasGradientService()) {
+                wasAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
+                if (isDark) {
+                    Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
+                }
+                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
+                canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
+                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
+            }
+
+            if (clearScale != 0f) {
+                AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * clearScale), (int) (y - AndroidUtilities.dp(16) * clearScale), (int) (x + AndroidUtilities.dp(16) * clearScale), (int) (y + AndroidUtilities.dp(16) * clearScale));
+                path.rewind();
+                path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16), AndroidUtilities.dp(16), Path.Direction.CW);
+
+                canvas.save();
+                canvas.clipPath(path, Region.Op.DIFFERENCE);
+            }
+
+            AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale), (int) (y - AndroidUtilities.dp(16) * scale), (int) (x + AndroidUtilities.dp(16) * scale), (int) (y + AndroidUtilities.dp(16) * scale));
+            Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
+            path.rewind();
+            path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
+
+            wasAlpha = chatActionBackgroundPaint.getAlpha();
+            chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
+            canvas.drawPath(path, chatActionBackgroundPaint);
+            chatActionBackgroundPaint.setAlpha(wasAlpha);
+
+            if (Theme.hasGradientService()) {
+                wasAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
+                if (isDark) {
+                    Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
+                }
+                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
+                canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
+                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
+            }
+            if (clearScale != 0f) {
+                canvas.restore();
+            }
+
+            float outerRingProgress = slidingOuterRingProgress.getValue() / springMultiplier;
+            if (outerRingProgress != 0 && outerRingProgress != 1) {
+                float outScale = 1f + outerRingProgress;
+
+                float wasWidth = outlineActionBackgroundPaint.getStrokeWidth();
+                float width = (1f - outerRingProgress) * wasWidth;
+                if (width != 0f) {
+                    AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * outScale + width), (int) (y - AndroidUtilities.dp(16) * outScale + width), (int) (x + AndroidUtilities.dp(16) * outScale - width), (int) (y + AndroidUtilities.dp(16) * outScale - width));
+                    Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
+
+                    wasAlpha = outlineActionBackgroundPaint.getAlpha();
+                    outlineActionBackgroundPaint.setAlpha((int) (wasAlpha * iconProgress));
+
+                    outlineActionBackgroundPaint.setStrokeWidth(width);
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * outScale, AndroidUtilities.dp(16) * outScale, outlineActionBackgroundPaint);
+                    outlineActionBackgroundPaint.setStrokeWidth(wasWidth);
+
+                    outlineActionBackgroundPaint.setAlpha(wasAlpha);
+
+                    if (Theme.hasGradientService()) {
+                        wasAlpha = outlineActionBackgroundDarkenPaint.getAlpha();
+                        if (isDark) {
+                            outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
+                        }
+                        outlineActionBackgroundDarkenPaint.setAlpha((int) (wasAlpha * iconProgress));
+
+                        outlineActionBackgroundDarkenPaint.setStrokeWidth(width);
+                        canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * outScale, AndroidUtilities.dp(16) * outScale, outlineActionBackgroundDarkenPaint);
+                        outlineActionBackgroundDarkenPaint.setStrokeWidth(wasWidth);
+                    }
+                }
+            }
+
+            int alpha = (int) (iconProgress * 0xFF);
+            Drawable replyIconDrawable = gestureIcon != null ? gestureIcon : ThemeActivity.this.getThemedDrawable(Theme.key_drawable_replyIcon);
+            replyIconDrawable.setAlpha(alpha);
+            replyIconDrawable.setBounds((int) (x - replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y - replyIconDrawable.getIntrinsicHeight() / 2 * scale), (int) (x + replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y + replyIconDrawable.getIntrinsicHeight() / 2 * scale));
+            replyIconDrawable.draw(canvas);
+            replyIconDrawable.setAlpha(255);
+
+            outlineActionBackgroundDarkenPaint.setColor(wasDarkenColor);
+            chatActionBackgroundDarkenPaint.setColor(wasDarkenColor);
         }
 
         @Override
