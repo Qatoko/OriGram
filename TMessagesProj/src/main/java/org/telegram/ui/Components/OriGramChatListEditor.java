@@ -1325,7 +1325,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private float originX, originY, downX, downY, fingerX, fingerY;
         private final OriGramGestureFollow fingerFollowX = new OriGramGestureFollow(0f, .5f, value -> invalidate());
         private final OriGramGestureFollow fingerFollowY = new OriGramGestureFollow(0f, .5f, value -> invalidate());
-        private int held, candidate, namePosition, counterPosition;
+        private int held = -1, candidate, namePosition, counterPosition;
+        private boolean dragMoved;
+        private final float[] dropX = new float[8], dropY = new float[8];
         private boolean dragging, settling;
         private float grabX, grabY, lift, releaseProgress;
         private ValueAnimator slotAnimator, floatAnimator;
@@ -1334,8 +1336,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final android.graphics.RectF floating = new android.graphics.RectF();
         private final android.graphics.RectF releaseFrom = new android.graphics.RectF();
         private final Runnable hold = () -> {
-            if (held == 0) return;
+            if (held < 0) return;
             dragging = true;
+            dragMoved = false;
+            prepareDropTargets();
             fingerFollowX.snap(fingerX);
             fingerFollowY.snap(fingerY);
             android.graphics.RectF part = slots[held];
@@ -1360,8 +1364,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             icon = getContext().getDrawable(R.drawable.origram_filter_channels).mutate();
             setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
             setMinimumHeight(dp(154));
-            setContentDescription(tr("Компоновка папки. Удерживайте название или счётчик для перемещения",
-                    "Folder layout. Hold the name or counter to move it"));
+            setContentDescription(tr("Компоновка папки. Удерживайте иконку, название или счётчик для перемещения",
+                    "Folder layout. Hold the icon, name or counter to move it"));
         }
 
         private OriGramFolderLayout.Geometry geometry(int np, int cp) {
@@ -1422,7 +1426,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             android.graphics.RectF part = slots[held];
             float hw = part.width() / 2f, hh = part.height() / 2f;
             float cx = (fingerFollowX.get() - getWidth() / 2f) / scale + grabX;
-            float cy = (fingerFollowY.get() - getHeight() / 2f) / scale + grabY - dp(44) / scale * lift;
+            float cy = (fingerFollowY.get() - getHeight() / 2f) / scale + grabY - dp(32) / scale * lift;
             float maxX = Math.max(0, (getWidth() / 2f - dp(4)) / scale - hw);
             float maxY = Math.max(0, (getHeight() / 2f - dp(4)) / scale - hh);
             cx = Math.max(-maxX, Math.min(maxX, cx));
@@ -1480,6 +1484,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 originY = (getHeight() - layout.height * scale) / 2f;
                 fillSlots(layout, slots);
             }
+            if (dragging) {
+                updateFloating();
+                if (dragMoved) updateDropCandidate();
+            }
             canvas.save();
             canvas.translate(getWidth() / 2f, getHeight() / 2f);
             canvas.scale(scale, scale);
@@ -1488,8 +1496,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 drawElement(canvas, slots[i], i, alpha);
             }
             if (dragging || settling) {
-                if (dragging) updateFloating();
-                else mixRect(floating, releaseFrom, slots[held], releaseProgress);
+                if (settling) mixRect(floating, releaseFrom, slots[held], releaseProgress);
                 drawElement(canvas, floating, held, 255);
             }
             canvas.restore();
@@ -1501,18 +1508,81 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     && py >= part.y - dp(3) && py <= part.y + part.height + dp(3);
         }
 
-        private int target(float x, float y) {
-            OriGramFolderLayout.Element anchor = layout.icon.visible() ? layout.icon : layout.name;
-            float dx = (x - originX) / scale - anchor.centerX();
-            float dy = (y - originY) / scale - anchor.centerY();
-            if (held == 1) {
-                return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? OriGramFolderLayout.LEFT : OriGramFolderLayout.RIGHT)
-                        : (dy < 0 ? OriGramFolderLayout.TOP : OriGramFolderLayout.BOTTOM);
+        // Moving the icon changes the relative position of the name (or the
+        // counter in icon-only mode). The persisted arrangement needs no new fields.
+        private boolean movesName() {
+            return held == 1 || held == 0 && layout.name.visible();
+        }
+
+        private boolean validDrop(int position) {
+            if (movesName()) return position <= OriGramFolderLayout.BOTTOM;
+            return position == OriGramFolderLayout.LEFT || position == OriGramFolderLayout.RIGHT
+                    || layout.icon.visible() && position >= OriGramFolderLayout.TOP_LEFT;
+        }
+
+        private int initialPosition() {
+            if (movesName()) return namePosition;
+            if (!layout.icon.visible() && counterPosition >= OriGramFolderLayout.TOP_LEFT) {
+                return counterPosition == OriGramFolderLayout.TOP_LEFT || counterPosition == OriGramFolderLayout.BOTTOM_LEFT
+                        ? OriGramFolderLayout.LEFT : OriGramFolderLayout.RIGHT;
             }
-            if (!layout.icon.visible() || Math.abs(dy) < dp(5) || Math.abs(dx) > dp(25) && Math.abs(dx) > Math.abs(dy) * 1.5f)
-                return dx < 0 ? OriGramFolderLayout.LEFT : OriGramFolderLayout.RIGHT;
-            return dy < 0 ? (dx < 0 ? OriGramFolderLayout.TOP_LEFT : OriGramFolderLayout.TOP_RIGHT)
-                    : (dx < 0 ? OriGramFolderLayout.BOTTOM_LEFT : OriGramFolderLayout.BOTTOM_RIGHT);
+            return counterPosition;
+        }
+
+        private OriGramFolderLayout.Geometry candidateGeometry(int position) {
+            return geometry(movesName() ? position : namePosition, movesName() ? counterPosition : position);
+        }
+
+        private void prepareDropTargets() {
+            // Fixed centers of the actual preview slots: no angular sectors,
+            // no empty strips between them and no moving reference point.
+            for (int position = 0; position < dropX.length; position++) {
+                if (!validDrop(position)) continue;
+                OriGramFolderLayout.Geometry g = candidateGeometry(position);
+                OriGramFolderLayout.Element part = held == 0 ? g.icon : held == 1 ? g.name : g.counter;
+                dropX[position] = part.centerX() - g.width / 2f;
+                dropY[position] = part.centerY() - g.height / 2f;
+            }
+        }
+
+        private float dropDistance(int position) {
+            return (float) Math.hypot(floating.centerX() - dropX[position], floating.centerY() - dropY[position]);
+        }
+
+        private void updateDropCandidate() {
+            int best = candidate;
+            float bestDistance = dropDistance(candidate);
+            for (int position = 0; position < dropX.length; position++) {
+                if (!validDrop(position)) continue;
+                float distance = dropDistance(position);
+                if (distance < bestDistance) {
+                    best = position;
+                    bestDistance = distance;
+                }
+            }
+            // Tiny hysteresis avoids flicker without creating a broad dead zone.
+            if (best != candidate && bestDistance + dp(2) / scale < dropDistance(candidate)) {
+                candidate = best;
+                animateSlots(candidateGeometry(candidate));
+            }
+        }
+
+        private int hitPart(float x, float y) {
+            int result = -1;
+            float best = Float.MAX_VALUE;
+            OriGramFolderLayout.Element[] parts = {layout.icon, layout.name, layout.counter};
+            for (int i = 0; i < parts.length; i++) {
+                if (i == 0 && !layout.name.visible() && !layout.counter.visible()) continue;
+                if (i == 1 && !layout.icon.visible()) continue;
+                if (!hit(parts[i], x, y)) continue;
+                float distance = (float) Math.hypot((x - originX) / scale - parts[i].centerX(),
+                        (y - originY) / scale - parts[i].centerY());
+                if (distance < best) {
+                    best = distance;
+                    result = i;
+                }
+            }
+            return result;
         }
 
         private void stopFloatAnimation() {
@@ -1527,21 +1597,22 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             removeCallbacks(hold);
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             if (!dragging) {
-                if (!settling) held = 0;
+                if (!settling) held = -1;
                 return;
             }
+            updateFloating();
+            if (apply && dragMoved) updateDropCandidate();
             fingerFollowX.stop();
             fingerFollowY.stop();
-            updateFloating();
             releaseFrom.set(floating);
             stopFloatAnimation();
             dragging = false;
             settling = true;
             releaseProgress = 0f;
-            if (apply && candidate != (held == 1 ? namePosition : counterPosition)) {
+            if (apply && candidate != initialPosition()) {
                 SharedConfig.setOriGramFolderArrangement(SharedConfig.getOriGramFolderMode(),
                         SharedConfig.isOriGramFolderCounterVisible(),
-                        held == 1 ? candidate : namePosition, held == 2 ? candidate : counterPosition);
+                        movesName() ? candidate : namePosition, movesName() ? counterPosition : candidate);
                 refreshFolderPreview();
                 queueRefreshReal();
             }
@@ -1553,7 +1624,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 releaseProgress = (float) a.getAnimatedValue();
                 if (releaseProgress >= 1f) {
                     settling = false;
-                    held = 0;
+                    held = -1;
                 }
                 invalidate();
             });
@@ -1565,32 +1636,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 case MotionEvent.ACTION_DOWN:
                     if (settling) return false;
                     if (layout == null) return false;
-                    held = hit(layout.counter, event.getX(), event.getY()) ? 2
-                            : layout.icon.visible() && hit(layout.name, event.getX(), event.getY()) ? 1 : 0;
-                    if (held == 0) return false;
+                    held = hitPart(event.getX(), event.getY());
+                    if (held < 0) return false;
                     downX = fingerX = event.getX();
                     downY = fingerY = event.getY();
-                    candidate = held == 1 ? namePosition : counterPosition;
+                    candidate = initialPosition();
                     postDelayed(hold, ViewConfiguration.getLongPressTimeout());
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (held == 0) return false;
+                    if (held < 0) return false;
                     fingerX = event.getX(); fingerY = event.getY();
                     if (dragging) {
                         fingerFollowX.setTarget(fingerX);
                         fingerFollowY.setTarget(fingerY);
-                        int next = target(fingerX, fingerY);
-                        float margin = dp(6);
-                        // Only cross a sector once the pointer is clearly inside it.
-                        if (next != candidate && Math.hypot(fingerX - downX, fingerY - downY) > margin
-                                && target(fingerX - margin, fingerY) == next
-                                && target(fingerX + margin, fingerY) == next
-                                && target(fingerX, fingerY - margin) == next
-                                && target(fingerX, fingerY + margin) == next) {
-                            candidate = next;
-                            animateSlots(geometry(held == 1 ? candidate : namePosition,
-                                    held == 2 ? candidate : counterPosition));
-                        }
+                        dragMoved |= Math.hypot(fingerX - downX, fingerY - downY) > dp(3);
                         invalidate();
                     } else if (Math.hypot(fingerX - downX, fingerY - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
                         removeCallbacks(hold);
@@ -1604,7 +1663,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     finish(false);
                     return true;
             }
-            return held != 0;
+            return held >= 0;
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -1618,7 +1677,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             dragging = settling = false;
-            held = 0;
+            held = -1;
             super.onDetachedFromWindow();
         }
     }

@@ -66,16 +66,17 @@ public final class OriGramFolderLayout {
             badge.y = (top ? 0 : icon.height) - badge.height / 2f;
         }
         if (name.visible() && icon.visible()) {
+            float verticalGap = gap / 2f;
             switch (namePosition) {
                 case LEFT:
                     name.x = Math.min(0, corner ? badge.x : 0) - gap - name.width;
                     name.y = (icon.height - name.height) / 2f; break;
                 case TOP:
                     name.x = (icon.width - name.width) / 2f;
-                    name.y = Math.min(0, corner ? badge.y : 0) - gap - name.height; break;
+                    name.y = Math.min(0, corner ? badge.y : 0) - verticalGap - name.height; break;
                 case BOTTOM:
                     name.x = (icon.width - name.width) / 2f;
-                    name.y = Math.max(icon.height, corner ? badge.y + badge.height : 0) + gap; break;
+                    name.y = Math.max(icon.height, corner ? badge.y + badge.height : 0) + verticalGap; break;
                 default:
                     name.x = Math.max(icon.width, corner ? badge.x + badge.width : 0) + gap;
                     name.y = (icon.height - name.height) / 2f; break;

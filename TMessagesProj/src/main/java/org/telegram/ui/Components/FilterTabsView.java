@@ -1199,7 +1199,7 @@ public class FilterTabsView extends FrameLayout {
     public int getFolderBarHeightDp() {
         return oriGramFolderPresentationEnabled && !isEditing && oriGramMode == OriGramFolderLayout.TEXT_AND_ICONS
                 && (oriGramNamePosition == OriGramFolderLayout.TOP || oriGramNamePosition == OriGramFolderLayout.BOTTOM)
-                ? 56 : TABS_HEIGHT_DP;
+                ? 50 : TABS_HEIGHT_DP;
     }
 
     private int effectiveFolderMode() {
@@ -2171,7 +2171,7 @@ public class FilterTabsView extends FrameLayout {
         canvas.save();
         canvas.translate(listView.getTranslationX(), 0);
         canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
-        int halfHeight = dp(getFolderBarHeightDp() == TABS_HEIGHT_DP ? 14 : 24);
+        int halfHeight = dp(getFolderBarHeightDp() == TABS_HEIGHT_DP ? 14 : 23);
         int y = listView.getTop() + listView.getMeasuredHeight() / 2 - halfHeight;
         selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + 2 * halfHeight);
         selectorDrawable.setAlpha(31);
