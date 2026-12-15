@@ -5369,7 +5369,21 @@ public class ChatActivity extends BaseFragment implements
                             .setStiffness(200f)
                             .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
                     .addUpdateListener((animation, value, velocity) -> invalidate());
-            private boolean slidingBeyondMax;
+            private float slidingReleasePeakX;
+            private float slidingCompletionTarget, slidingVisibilityTarget;
+
+            private void resetSlidingIndicator() {
+                slidingDrawableVisibilitySpring.cancel();
+                slidingDrawableVisibilitySpring.getSpring().setFinalPosition(0f);
+                slidingDrawableVisibilityProgress.setValue(0f);
+                slidingFillProgressSpring.cancel();
+                slidingFillProgressSpring.getSpring().setFinalPosition(0f);
+                slidingFillProgress.setValue(0f);
+                slidingOuterRingSpring.cancel();
+                slidingOuterRingSpring.getSpring().setFinalPosition(0f);
+                slidingOuterRingProgress.setValue(0f);
+                slidingReleasePeakX = slidingCompletionTarget = slidingVisibilityTarget = 0f;
+            }
             private Path path = new Path();
 
             private boolean ignoreLayout;
@@ -5545,46 +5559,24 @@ public class ChatActivity extends BaseFragment implements
                     outlineActionBackgroundDarkenPaint.setShader(chatActionBackgroundDarkenPaint.getShader());
                 }
 
-                float fillProgress = slidingFillProgress.getValue() / springMultiplier;
                 int wasDarkenColor = outlineActionBackgroundDarkenPaint.getColor();
 
-                if (fillProgress > 1) {
-                    slidingBeyondMax = true;
+                float translationX = slidingViewGetOffsetX();
+                float gestureDistance = Math.max(0f, oriGramSlidingDirection * translationX);
+                float progress = androidx.core.math.MathUtils.clamp((gestureDistance - AndroidUtilities.dp(20)) / AndroidUtilities.dp(30), 0f, 1f);
+                // The arc is a reversible function of the rendered displacement.
+                // Only the completion pulse is spring-driven, and it can reverse too.
+                float completionTarget = progress >= 1f ? springMultiplier : 0f;
+                if (slidingCompletionTarget != completionTarget) {
+                    slidingCompletionTarget = completionTarget;
+                    slidingFillProgressSpring.animateToFinalPosition(completionTarget);
+                    slidingOuterRingSpring.animateToFinalPosition(completionTarget);
                 }
-
-                float translationX = oriGramSlidingIcon != null ? slidingViewGetOffsetX() : getSlidingNonAnimationTranslationX(false);
-                float gestureDistance = oriGramSlidingDirection > 0 ? Math.max(0, translationX) : Math.max(0, -translationX);
-                if (slidingDrawableVisibilityProgress.getValue() == 0) {
-                    slidingFillProgressSpring.cancel();
-                    slidingFillProgressSpring.getSpring().setFinalPosition(0);
-                    slidingFillProgress.setValue(0f);
-                    slidingOuterRingSpring.cancel();
-                    slidingOuterRingSpring.getSpring().setFinalPosition(0);
-                    slidingOuterRingProgress.setValue(0f);
-                    slidingBeyondMax = false;
-                }
-                float progress;
-                if (slidingFillProgressSpring.getSpring().getFinalPosition() != springMultiplier) {
-                    progress = androidx.core.math.MathUtils.clamp((gestureDistance - AndroidUtilities.dp(20)) / AndroidUtilities.dp(30), 0, 1);
-                } else {
-                    progress = 1f;
-                }
-
-                if (progress == 1f && slidingFillProgressSpring.getSpring().getFinalPosition() != springMultiplier) {
-                    slidingFillProgressSpring.getSpring().setFinalPosition(springMultiplier);
-                    slidingFillProgressSpring.start();
-
-                    slidingOuterRingSpring.getSpring().setFinalPosition(springMultiplier);
-                    slidingOuterRingSpring.start();
-                }
-
-                boolean visible = gestureDistance >= AndroidUtilities.dp(20);
-                float endVisibleValue = visible ? springMultiplier : 0;
-                if (endVisibleValue != slidingDrawableVisibilitySpring.getSpring().getFinalPosition()) {
-                    slidingDrawableVisibilitySpring.getSpring().setFinalPosition(endVisibleValue);
-                    if (!slidingDrawableVisibilitySpring.isRunning()) {
-                        slidingDrawableVisibilitySpring.start();
-                    }
+                float fillProgress = slidingFillProgress.getValue() / springMultiplier;
+                float endVisibleValue = gestureDistance >= AndroidUtilities.dp(20) ? springMultiplier : 0f;
+                if (slidingVisibilityTarget != endVisibleValue) {
+                    slidingVisibilityTarget = endVisibleValue;
+                    slidingDrawableVisibilitySpring.animateToFinalPosition(endVisibleValue);
                 }
 
                 float iconProgress = slidingDrawableVisibilityProgress.getValue() / springMultiplier;
@@ -5593,17 +5585,17 @@ public class ChatActivity extends BaseFragment implements
                         ? translationX * (slidingMsg != null && !slidingMsg.isOut() ? 0.5f : 1f)
                         : getMeasuredWidth() + translationX * (slidingMsg != null && slidingMsg.isOut() ? 0.5f : 1f);
                 float y = slidingView.getTop() + slidingView.getMeasuredHeight() / 2f;
-                float scale = slidingBeyondMax ? fillProgress : iconProgress;
-
-                float clearScale = slidingBeyondMax ? 0f : 1f - fillProgress;
+                float scale = iconProgress * Math.max(1f, fillProgress);
+                float clearScale = scale * (1f - Math.min(1f, fillProgress));
 
                 boolean isDark = ColorUtils.calculateLuminance(getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.5f;
                 if (iconProgress != 0) {
                     AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (x + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f));
                     Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
-                    if (fillProgress == 0) {
+                    if (fillProgress < 1f) {
+                        float arcAlpha = iconProgress * (1f - fillProgress);
                         int outlineAlpha = outlineActionBackgroundPaint.getAlpha();
-                        outlineActionBackgroundPaint.setAlpha((int) (outlineAlpha * iconProgress));
+                        outlineActionBackgroundPaint.setAlpha((int) (outlineAlpha * arcAlpha));
                         canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundPaint);
                         outlineActionBackgroundPaint.setAlpha(outlineAlpha);
 
@@ -5612,7 +5604,7 @@ public class ChatActivity extends BaseFragment implements
                             if (isDark) {
                                 outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
                             }
-                            outlineActionBackgroundDarkenPaint.setAlpha((int) (outlineAlpha * iconProgress));
+                            outlineActionBackgroundDarkenPaint.setAlpha((int) (outlineAlpha * arcAlpha));
                             canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundDarkenPaint);
                         }
                     }
@@ -5782,6 +5774,20 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
+            private void updateSwipeTarget(int dx) {
+                if (Math.abs(dx) >= AndroidUtilities.dp(50)) {
+                    if (!wasTrackingVibrate) {
+                        try {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        } catch (Exception ignore) {}
+                        wasTrackingVibrate = true;
+                    }
+                } else {
+                    wasTrackingVibrate = false;
+                }
+                messageSwipeFollow.setTarget(dx);
+            }
+
             private void processTouchEvent(MotionEvent e) {
                 if (e != null) {
                     wasManualScroll = true;
@@ -5822,6 +5828,7 @@ public class ChatActivity extends BaseFragment implements
                         oriGramSlidingDirection = 0;
                         oriGramSlidingIcon = null;
                         wasTrackingVibrate = false;
+                        resetSlidingIndicator();
                         oriGramSlidingRightAllowed = false;
                         if (view instanceof ChatMessageCell) {
                             oriGramSlidingLeft = oriGramGestureAction(message, OriGramMessageMenuEditor.GESTURE_LEFT);
@@ -5867,28 +5874,23 @@ public class ChatActivity extends BaseFragment implements
                         startedTrackingSlidingView = true;
                         oriGramSwipeMessage = getSlidingMessageObject();
                         messageSwipeFollow.snap(slidingViewGetOffsetX());
-                        startedTrackingX = (int) e.getX();
+                        // Consume only the recognition slop, not the entire first MOVE.
+                        startedTrackingX += oriGramSlidingDirection * (int) Math.ceil(AndroidUtilities.getPixelsInCM(0.4f, true));
+                        int initialDx = (int) (e.getX() - startedTrackingX);
+                        updateSwipeTarget(oriGramSlidingDirection * Math.min(AndroidUtilities.dp(80),
+                                Math.max(0, oriGramSlidingDirection * initialDx)));
                         if (getParent() != null) {
                             getParent().requestDisallowInterceptTouchEvent(true);
                         }
                     } else if (startedTrackingSlidingView) {
-                        if (Math.abs(dx) >= AndroidUtilities.dp(50)) {
-                            if (!wasTrackingVibrate) {
-                                try {
-                                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                                } catch (Exception ignore) {}
-                                wasTrackingVibrate = true;
-                            }
-                        } else {
-                            wasTrackingVibrate = false;
-                        }
-                        messageSwipeFollow.setTarget(dx);
+                        updateSwipeTarget(dx);
                     }
                 } else if (slidingView != null && (e == null || e.getPointerId(0) == startedTrackingPointerId && (e.getAction() == MotionEvent.ACTION_CANCEL || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_POINTER_UP))) {
                     messageSwipeFollow.stop();
-                    if (e != null && e.getActionMasked() == MotionEvent.ACTION_UP && startedTrackingSlidingView
+                    boolean completedSwipe = e != null && e.getActionMasked() == MotionEvent.ACTION_UP && startedTrackingSlidingView
                             && getSlidingMessageObject() == oriGramSwipeMessage
-                            && oriGramSlidingDirection * (e.getX() - startedTrackingX) >= AndroidUtilities.dp(50)) {
+                            && oriGramSlidingDirection * (e.getX() - startedTrackingX) >= AndroidUtilities.dp(50);
+                    if (completedSwipe) {
                         MessageObject message = getSlidingMessageObject();
                         String gestureAction = oriGramSlidingDirection > 0 ? oriGramSlidingRight : oriGramSlidingLeft;
                         if (oriGramCustomAction(gestureAction)) {
@@ -5932,10 +5934,15 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     endTrackingX = slidingViewGetOffsetX();
-                    if (endTrackingX == 0) {
+                    // A fast committed swipe may finish before the visual follower reaches the threshold.
+                    // Complete its visual travel briefly, then return, without delaying the action.
+                    slidingReleasePeakX = completedSwipe && slidingView != null
+                            && Math.abs(endTrackingX) < AndroidUtilities.dp(50)
+                            ? oriGramSlidingDirection * AndroidUtilities.dp(50) : 0f;
+                    if (endTrackingX == 0f && slidingReleasePeakX == 0f) {
                         slidingView = null;
                     }
-                    lastTrackingAnimationTime = System.currentTimeMillis();
+                    lastTrackingAnimationTime = android.os.SystemClock.uptimeMillis();
                     trackAnimationProgress = 0.0f;
                     invalidate();
                     maybeStartTrackingSlidingView = false;
@@ -6062,17 +6069,30 @@ public class ChatActivity extends BaseFragment implements
                 super.onDraw(c);
                 if (slidingView != null) {
                     float translationX = slidingViewGetOffsetX();
-                    if (!maybeStartTrackingSlidingView && !startedTrackingSlidingView && endTrackingX != 0 && translationX != 0) {
-                        long newTime = System.currentTimeMillis();
-                        long dt = newTime - lastTrackingAnimationTime;
-                        trackAnimationProgress += dt / 180.0f;
-                        if (trackAnimationProgress > 1.0f) {
-                            trackAnimationProgress = 1.0f;
+                    if (!maybeStartTrackingSlidingView && !startedTrackingSlidingView && (endTrackingX != 0f || slidingReleasePeakX != 0f)) {
+                        if (slidingView.getParent() != this || getSlidingMessageObject() != oriGramSwipeMessage) {
+                            resetOriGramMessageSwipe();
+                            resetSlidingIndicator();
+                            return;
                         }
+                        long newTime = android.os.SystemClock.uptimeMillis();
+                        long dt = Math.max(0L, newTime - lastTrackingAnimationTime);
                         lastTrackingAnimationTime = newTime;
-                        translationX = endTrackingX * (1.0f - AndroidUtilities.decelerateInterpolator.getInterpolation(trackAnimationProgress));
-                        if (translationX == 0) {
-                            endTrackingX = 0;
+                        trackAnimationProgress += dt / 180.0f;
+                        // For a quick release, travel to the threshold for 80 ms and
+                        // keep it visible for 32 ms before the normal 180 ms return.
+                        float approach = slidingReleasePeakX != 0f ? 80f / 180f : 0f;
+                        float hold = slidingReleasePeakX != 0f ? 32f / 180f : 0f;
+                        float returnStart = approach + hold;
+                        if (approach > 0f && trackAnimationProgress < approach) {
+                            float t = AndroidUtilities.decelerateInterpolator.getInterpolation(trackAnimationProgress / approach);
+                            translationX = endTrackingX + (slidingReleasePeakX - endTrackingX) * t;
+                        } else if (trackAnimationProgress < returnStart) {
+                            translationX = slidingReleasePeakX;
+                        } else {
+                            float t = Math.min(1f, trackAnimationProgress - returnStart);
+                            float from = slidingReleasePeakX != 0f ? slidingReleasePeakX : endTrackingX;
+                            translationX = from * (1f - AndroidUtilities.decelerateInterpolator.getInterpolation(t));
                         }
                         if (slidingView instanceof ChatMessageCell) {
                             setGroupTranslationX((ChatMessageCell) slidingView, translationX);
@@ -6083,11 +6103,12 @@ public class ChatActivity extends BaseFragment implements
                             updateTextureViewPosition(false, false);
                         }
 
-                        if (trackAnimationProgress == 1f || trackAnimationProgress == 0f) {
-                            slidingViewSetOffset(0);
-                            slidingView = null;
+                        if (trackAnimationProgress >= returnStart + 1f) {
+                            resetOriGramMessageSwipe();
+                            resetSlidingIndicator();
+                        } else {
+                            postInvalidateOnAnimation();
                         }
-                        invalidate();
                     }
                     drawReplyButton(c);
                 }
