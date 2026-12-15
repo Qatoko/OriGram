@@ -11919,8 +11919,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (checkPremiumAnimatedEmoji(currentAccount, dialog_id, parentFragment, null, message)) {
                 return;
             }
+            boolean forwarding = delegate != null && delegate.hasForwardingMessages();
             if (processSendingText(message, notify, scheduleDate, scheduleRepeatPeriod, payStars)) {
-                if (delegate.hasForwardingMessages() || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()) {
+                if (forwarding || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()) {
                     if (messageEditText != null) {
                         messageEditText.setText("");
                     }
@@ -11941,7 +11942,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }, 200);
                 }
                 lastTypingTimeSend = 0;
-            } else if (forceShowSendButton) {
+            } else if (forceShowSendButton && !(forwarding && SharedConfig.commentAfterForward()
+                    && !TextUtils.isEmpty(AndroidUtilities.getTrimmedString(message)))) {
                 if (delegate != null) {
                     delegate.onMessageSend(null, notify, scheduleDate, scheduleRepeatPeriod, payStars);
                 }
@@ -12310,6 +12312,12 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (delegate != null && parentFragment != null && (scheduleDate != 0) == parentFragment.isInScheduleMode()) {
                 delegate.prepareMessageSending();
             }
+            boolean forwardFirst = SharedConfig.commentAfterForward() && parentFragment != null
+                    && delegate != null && delegate.hasForwardingMessages();
+            if (forwardFirst) {
+                if (!parentFragment.forwardBeforeComment(notify, scheduleDate, payStars)) return false;
+                scheduleDate = SendMessagesHelper.afterForwardDate(scheduleDate);
+            }
             int end;
             int start = 0;
             do {
@@ -12356,7 +12364,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(message, supportsNewEntities);
                 MessageObject.SendAnimationData sendAnimationData = null;
 
-                if (!delegate.hasForwardingMessages()) {
+                if (!forwardFirst && !delegate.hasForwardingMessages()) {
                     sendAnimationData = new MessageObject.SendAnimationData();
                     sendAnimationData.fromPreview = System.currentTimeMillis() - sentFromPreview < 200;
                     sendAnimationData.width = sendAnimationData.height = dp(22);

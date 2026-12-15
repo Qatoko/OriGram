@@ -318,6 +318,7 @@ public class SharedConfig {
     private static volatile boolean oriGramOnlineIndicator = true;
     private static volatile int oriGramFolderMode;
     private static volatile boolean oriGramCompactFolders;
+    private static volatile boolean commentAfterForward;
     private static volatile boolean oriGramQuickChannelSwipe;
     private static volatile boolean oriGramQuickTopicSwipe;
     // The legacy value covers other time labels until their editors exist.
@@ -660,6 +661,7 @@ public class SharedConfig {
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
+            commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);
             oriGramQuickTopicSwipe = preferences.getBoolean("oriGramQuickTopicSwipe", false);
             oriGramShowSeconds = preferences.getBoolean("oriGramShowSeconds", false);
@@ -1498,6 +1500,15 @@ public class SharedConfig {
         oriGramCompactFolders = enabled;
         MessagesController.getGlobalMainSettings().edit()
                 .putBoolean("oriGramCompactFolders", enabled).apply();
+    }
+
+    public static boolean commentAfterForward() {
+        return commentAfterForward;
+    }
+
+    public static void setCommentAfterForward(boolean enabled) {
+        commentAfterForward = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramCommentAfterForward", enabled).apply();
     }
 
     public static boolean isOriGramQuickChannelSwipe() {

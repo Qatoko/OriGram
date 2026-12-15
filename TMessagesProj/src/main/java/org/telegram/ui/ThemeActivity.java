@@ -249,6 +249,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Keep
     private int raiseToListenRow;
     private int nextMediaTapRow;
+    private int messagesHeaderRow, messagesSectionRow, commentAfterForwardRow;
     private int sendByEnterRow;
     private int saveToGalleryOption1Row;
     private int saveToGalleryOption2Row;
@@ -1960,6 +1961,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         raiseToSpeakRow = -1;
         raiseToListenRow = -1;
         nextMediaTapRow = -1;
+        messagesHeaderRow = messagesSectionRow = commentAfterForwardRow = -1;
         sendByEnterRow = -1;
         saveToGalleryOption1Row = -1;
         saveToGalleryOption2Row = -1;
@@ -2057,8 +2059,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             headerShapeTextRow = rowCount++;
             headerShapeShadowRow = rowCount++;
         } else if (currentType == THEME_TYPE_LOGIC) {
-            otherHeaderRow = rowCount++;
+            messagesHeaderRow = rowCount++;
             sendByEnterRow = rowCount++;
+            commentAfterForwardRow = rowCount++;
+            messagesSectionRow = rowCount++;
+
+            otherHeaderRow = rowCount++;
             directShareRow = rowCount++;
             distanceRow = rowCount++;
             otherSectionRow = rowCount++;
@@ -2575,6 +2581,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
             } else if (position == changeUserColor) {
                 presentFragment(new PeerColorActivity(0).startOnName().setOnApplied(this));
+            } else if (position == commentAfterForwardRow) {
+                SharedConfig.setCommentAfterForward(!SharedConfig.commentAfterForward());
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(SharedConfig.commentAfterForward());
+                }
             } else if (position == sendByEnterRow) {
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                 boolean send = preferences.getBoolean("send_by_enter", false);
@@ -4457,6 +4468,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == appIconHeaderRow) {
                         headerCell.setText(getString(R.string.OriGramIconShort));
                         headerCell.getTextView().setGravity(Gravity.CENTER);
+                    } else if (position == messagesHeaderRow) {
+                        headerCell.setText(getString(R.string.MessagesSettings));
                     } else if (position == otherHeaderRow) {
                         headerCell.setText(getString("OtherSettings", R.string.OtherSettings));
                     } else if (position == mediaSoundHeaderRow) {
@@ -4487,6 +4500,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         textCheckCell.setTextAndCheck(getString("EnableAnimations", R.string.EnableAnimations), preferences.getBoolean("view_animations", true), true);
                     } else if (position == showSecondsRow) {
                         textCheckCell.setTextAndCheck(getString(R.string.OriGramShowSeconds), SharedConfig.oriGramChatSeconds, true);
+                    } else if (position == commentAfterForwardRow) {
+                        textCheckCell.setTextAndCheck(org.telegram.messenger.OriGramSettingsStrings.ogText("comment_after_forward"), SharedConfig.commentAfterForward(), false);
                     } else if (position == sendByEnterRow) {
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         textCheckCell.setTextAndCheck(getString("SendByEnter", R.string.SendByEnter), preferences.getBoolean("send_by_enter", false), true);
@@ -4657,7 +4672,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == themeInfoRow || position == nightTypeInfoRow || position == scheduleFromToInfoRow ||
                     position == settings2Row || position == newThemeInfoRow || position == messageMenuInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
                     position == saveToGallerySectionRow || position == appIconShadowRow || position == lastShadowRow || position == stickersSectionRow ||
-                    position == mediaSoundSectionRow || position == otherSectionRow || position == headerShapeShadowRow) {
+                    position == messagesSectionRow || position == mediaSoundSectionRow || position == otherSectionRow || position == headerShapeShadowRow) {
                 return TYPE_SHADOW;
             } else if (position == nightDisabledRow || position == nightScheduledRow || position == nightAutomaticRow || position == nightSystemDefaultRow) {
                 return TYPE_THEME_TYPE;
@@ -4665,14 +4680,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == settingsRow || position == themeHeaderRow || position == textSizeHeaderRow ||
                     position == chatListHeaderRow || position == bubbleRadiusHeaderRow || position == swipeGestureHeaderRow ||
                     position == selectThemeHeaderRow || position == appIconHeaderRow || position == mediaSoundHeaderRow ||
-                    position == otherHeaderRow || position == headerColorRow || position == headerShapeRow) {
+                    position == messagesHeaderRow || position == otherHeaderRow || position == headerColorRow || position == headerShapeRow) {
                 return TYPE_HEADER;
             } else if (position == headerColorAccentRow || position == headerColorGlassRow ||
                     position == headerShapeIconRow || position == headerShapeTextRow) {
                 return TYPE_HEADER_RADIO;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;
-            } else if (position == appIconSystemRow || position == scheduleLocationRow || position == sendByEnterRow ||
+            } else if (position == appIconSystemRow || position == scheduleLocationRow || position == sendByEnterRow || position == commentAfterForwardRow ||
                     position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
                     position == directShareRow || position == pauseOnMediaRow || position == nextMediaTapRow) {
                 return TYPE_TEXT_CHECK;

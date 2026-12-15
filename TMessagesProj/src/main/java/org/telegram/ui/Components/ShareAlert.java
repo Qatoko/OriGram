@@ -2471,14 +2471,13 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     if (replyTopMsg != null) {
                         replyTopMsg.isTopicMainMessage = true;
                     }
-                    int result;
+                    SendMessagesHelper.SendMessageParams params = null;
                     if (frameLayout2.getTag() != null && commentTextView.length() > 0) {
-                        SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(text[0] == null ? null : text[0].toString(), key, replyTopMsg, replyTopMsg, null, true, entities, null, null, withSound, 0, 0, null, false);
+                        params = SendMessagesHelper.SendMessageParams.of(text[0] == null ? null : text[0].toString(), key, replyTopMsg, replyTopMsg, null, true, entities, null, null, withSound, 0, 0, null, false);
                         params.payStars = price == null ? 0 : price;
                         params.monoForumPeer = monoForumPeerId;
-                        SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
                     }
-                    result = SendMessagesHelper.getInstance(currentAccount).sendMessage(sendingMessageObjects, key, !showSendersName,false, withSound, 0, 0, replyTopMsg, video_timestamp, price == null ? 0 : price, monoForumPeerId, null);
+                    int result = SendMessagesHelper.getInstance(currentAccount).forwardWithComment(sendingMessageObjects, key, !showSendersName, withSound, 0, 0, replyTopMsg, video_timestamp, price == null ? 0 : price, monoForumPeerId, null, params);
                     if (result != 0) {
                         removeKeys.add(key);
                     }

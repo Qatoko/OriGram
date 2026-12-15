@@ -2222,6 +2222,30 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
+    public static int afterForwardDate(int date) {
+        // Preserve Telegram’s special scheduling values.
+        return date > 0 && date < Integer.MAX_VALUE - 1 ? date + 1 : date;
+    }
+
+    public int forwardWithComment(ArrayList<MessageObject> messages, long peer, CharSequence text) {
+        SendMessageParams comment = text == null ? null : SendMessageParams.of(text.toString(), peer, null, null,
+                null, true, null, null, null, true, 0, 0, null, false);
+        return forwardWithComment(messages, peer, false, true, 0, 0, null, -1, 0, 0, null, comment);
+    }
+
+    public int forwardWithComment(ArrayList<MessageObject> messages, long peer, boolean fromMyName,
+                                  boolean notify, int date, int repeat, MessageObject topic, int timestamp,
+                                  long stars, long monoPeer, MessageSuggestionParams suggestion, SendMessageParams comment) {
+        boolean after = comment != null && SharedConfig.commentAfterForward() && messages != null && !messages.isEmpty();
+        if (comment != null && !after) sendMessage(comment);
+        int result = sendMessage(messages, peer, fromMyName, false, notify, date, repeat, topic, timestamp, stars, monoPeer, suggestion);
+        if (after && result == 0) {
+            comment.scheduleDate = afterForwardDate(date);
+            sendMessage(comment);
+        }
+        return result;
+    }
+
     public int sendMessage(ArrayList<MessageObject> messages, final long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, long payStars) {
         return sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, null, -1, payStars);
     }
