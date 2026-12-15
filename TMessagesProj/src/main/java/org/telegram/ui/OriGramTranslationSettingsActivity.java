@@ -6,6 +6,8 @@ import android.os.CancellationSignal;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.EditText;
+import android.text.InputType;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import java.util.ArrayList;
@@ -16,8 +18,6 @@ import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.TranslateController;
-import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -27,16 +27,16 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.OriGramInlineTranslation;
+import org.telegram.ui.Components.OriGramTranslationEngine;
 import org.telegram.ui.Components.TranslateAlert2;
 
 /** Sends only a fixed public sample through the selected real translation engine. */
 public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private FrameLayout previewHost;
-    private TextSettingsCell providerCell, languageCell, positionCell, sourceCell;
+    private TextSettingsCell providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell;
     private TextInfoPrivacyCell previewInfo;
-    private int sourceIndex, generation, requestId;
+    private int sourceIndex, generation;
     private CancellationSignal signal;
     private Runnable timeout;
     private String result, status;
@@ -55,15 +55,13 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private String engineName(int provider) {
-        return provider == SharedConfig.TRANSLATE_ANDROID ? "Android" : "Telegram";
+        return OriGramTranslationEngine.name(provider);
     }
 
     private void cancelPending() {
         generation++;
         if (timeout != null) AndroidUtilities.cancelRunOnUIThread(timeout);
         timeout = null;
-        if (requestId != 0) ConnectionsManager.getInstance(currentAccount).cancelRequest(requestId, true);
-        requestId = 0;
         if (signal != null) signal.cancel();
         signal = null;
     }
@@ -98,49 +96,25 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         renderPreview();
         timeout = () -> finishPreview(id, null, engine);
         AndroidUtilities.runOnUIThread(timeout, 20000);
-        if (provider == SharedConfig.TRANSLATE_ANDROID) {
-            signal = new CancellationSignal();
-            OriGramInlineTranslation.translateSampleWithAndroid(text, from, target, signal,
-                    value -> AndroidUtilities.runOnUIThread(() -> finishPreview(id, value, engine)));
+        if (!OriGramTranslationEngine.configured(provider)) {
+            finishPreview(id, null, engine);
+            status = engine + " · " + tr("Нужен API-ключ", "API key required");
+            failed = false;
+            renderPreview();
             return;
         }
-        TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
-        req.flags = 2;
-        TLRPC.TL_textWithEntities sample = new TLRPC.TL_textWithEntities();
-        sample.text = text;
-        req.text.add(sample);
-        req.to_lang = target;
-        requestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-            AndroidUtilities.runOnUIThread(() -> {
-                if (id != generation) return;
-                requestId = 0;
-                if (response instanceof TLRPC.TL_messages_translateResult) {
-                    var items = ((TLRPC.TL_messages_translateResult) response).result;
-                    if (!items.isEmpty() && items.get(0) != null && !TextUtils.isEmpty(items.get(0).text)) {
-                        finishPreview(id, items.get(0).text, engine);
-                        return;
-                    }
-                }
-                // Mirror the native sheet's explicitly enabled fallback. Never pass it off as Telegram.
-                if (provider == SharedConfig.TRANSLATE_SHEET && error != null
-                        && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(error.text)
-                        && SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
-                    status = "Google · " + tr("Переводим…", "Translating…");
-                    previewInfo.setText(status);
-                    String googleTarget = "nb".equals(target) ? "no" : target;
-                    TranslateAlert2.alternativeTranslate(text, from, googleTarget,
-                            (value, rateLimit) -> AndroidUtilities.runOnUIThread(() -> finishPreview(id, value, "Google")));
-                } else {
-                    finishPreview(id, null, engine);
-                }
-            });
-        });
+        signal = new CancellationSignal();
+        OriGramTranslationEngine.translate(currentAccount, provider, text, from, target, signal,
+                value -> finishPreview(id, value, engine));
     }
 
-    private String[] labels(boolean provider) {
-        if (!provider) return new String[]{og("translation_below"), og("translation_above"), og("translation_replace")};
-        if (Build.VERSION.SDK_INT < 31) return new String[]{og("translator_sheet"), og("telegram_inline")};
-        return new String[]{og("translator_sheet"), og("telegram_inline"), og("translator_android")};
+    private int[] providerIds() {
+        if (Build.VERSION.SDK_INT >= 31) return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_ANDROID};
+        return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT};
+    }
+
+    private String[] positionLabels() {
+        return new String[]{og("translation_below"), og("translation_above"), og("translation_replace")};
     }
 
     @Override public View createView(Context context) {
@@ -164,9 +138,11 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         previewInfo.setOnClickListener(v -> { if (failed) requestPreview(); });
         content.addView(previewInfo, LayoutHelper.createLinear(-1, -2));
         sourceCell = row(context, this::chooseSource);
-        providerCell = row(context, () -> chooseMode(true));
+        providerCell = row(context, this::chooseProvider);
+        credentialsCell = row(context, this::chooseCredentials);
         languageCell = row(context, this::chooseLanguage);
-        positionCell = row(context, () -> chooseMode(false));
+        displayCell = row(context, this::chooseDisplay);
+        positionCell = row(context, this::choosePosition);
         TextCheckCell fallback = new TextCheckCell(context, 16, false, resourceProvider);
         fallback.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider));
         SharedConfig.MessageOption option = SharedConfig.MessageOption.GOOGLE_FALLBACK;
@@ -174,7 +150,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         fallback.setOnClickListener(v -> {
             option.set(!option.enabled());
             fallback.setChecked(option.enabled());
-            if (SharedConfig.translationProvider() == SharedConfig.TRANSLATE_SHEET) requestPreview();
+
         });
         content.addView(fallback, LayoutHelper.createLinear(-1, -2));
         if ("eo".equalsIgnoreCase(TranslateAlert2.getToLanguage())) sourceIndex = 1;
@@ -192,12 +168,18 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
 
     private void renderPreview() {
         if (previewHost == null) return;
-        String[] providers = labels(true);
         sourceCell.setTextAndValue(tr("Язык примера", "Sample language"), sourceLabels()[sourceIndex], true);
-        providerCell.setTextAndValue(og("translator"), providers[Math.min(providers.length - 1, SharedConfig.translationProvider())], true);
+        int provider = SharedConfig.translationProvider();
+        providerCell.setTextAndValue(og("translator"), engineName(provider), true);
+        credentialsCell.setVisibility(OriGramTranslationEngine.requiresKey(provider) ? View.VISIBLE : View.GONE);
+        credentialsCell.setTextAndValue(tr("Настройка API", "API setup"), OriGramTranslationEngine.configured(provider)
+                ? tr("Ключ сохранён", "Key saved") : tr("Нужен ключ", "Key required"), true);
         String target = TranslateAlert2.getToLanguage();
         languageCell.setTextAndValue(LocaleController.getString(R.string.TranslateTo), TranslateAlert2.languageNameCapital(target), true);
-        positionCell.setTextAndValue(og("translation_position"), labels(false)[SharedConfig.translationPosition()], true);
+        displayCell.setTextAndValue(tr("Способ отображения", "Display mode"), SharedConfig.translationInline()
+                ? tr("В сообщении", "In message") : tr("В отдельном окне", "Separate window"), true);
+        positionCell.setTextAndValue(og("translation_position"), positionLabels()[SharedConfig.translationPosition()], true);
+        positionCell.setVisibility(SharedConfig.translationInline() ? View.VISIBLE : View.GONE);
         previewHost.removeAllViews();
         ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(previewHost.getContext(), parentLayout,
                 ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, resourceProvider, SOURCE_TEXTS[sourceIndex]) {
@@ -229,14 +211,95 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         showDialog(builder.create());
     }
 
-    private void chooseMode(boolean provider) {
+    private void chooseProvider() {
+        if (getParentActivity() == null) return;
+        int[] ids = providerIds();
+        String[] names = new String[ids.length];
+        for (int i = 0; i < ids.length; i++) names[i] = engineName(ids[i]);
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(og("translator"));
+        builder.setItems(names, (dialog, index) -> {
+            int provider = ids[index];
+            if (provider == SharedConfig.translationProvider()) return;
+            if (OriGramTranslationEngine.external(provider)) {
+                AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+                confirm.setTitle(engineName(provider));
+                confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Для Yandex и Microsoft нужен свой API-ключ; могут действовать платные лимиты.",
+                        "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. Yandex and Microsoft require your own API key; charges may apply."));
+                confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+                confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> selectProvider(provider));
+                showDialog(confirm.create());
+            } else selectProvider(provider);
+        });
+        showDialog(builder.create());
+    }
+
+    private void selectProvider(int provider) {
+        SharedConfig.setTranslationOption(true, provider);
+        requestPreview();
+        if (OriGramTranslationEngine.requiresKey(provider) && !OriGramTranslationEngine.configured(provider)) chooseCredentials();
+    }
+
+    private void chooseCredentials() {
+        if (getParentActivity() == null) return;
+        int provider = SharedConfig.translationProvider();
+        if (!OriGramTranslationEngine.requiresKey(provider)) return;
+        LinearLayout form = new LinearLayout(getParentActivity());
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(AndroidUtilities.dp(20), 0, AndroidUtilities.dp(20), 0);
+        EditText key = new EditText(getParentActivity());
+        key.setSingleLine(true);
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setHint("API key");
+        key.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
+        form.addView(key, LayoutHelper.createLinear(-1, -2));
+        EditText extra = new EditText(getParentActivity());
+        extra.setSingleLine(true);
+        extra.setHint(provider == SharedConfig.TRANSLATE_YANDEX ? "Folder ID" : "Azure region");
+        extra.setText(OriGramTranslationEngine.extra(provider));
+        extra.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
+        form.addView(extra, LayoutHelper.createLinear(-1, -2));
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(engineName(provider));
+        builder.setMessage(tr("Ключ хранится на устройстве в зашифрованном виде. Введите новый ключ или удалите сохранённый.", "The key is encrypted on this device. Enter a new key or remove the saved key."));
+        builder.setView(form);
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        builder.setNeutralButton(tr("Удалить ключ", "Remove key"), (dialog, which) -> {
+            OriGramTranslationEngine.saveCredentials(provider, "", "");
+            requestPreview();
+        });
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
+            String secret = key.getText().toString().trim();
+            if (secret.isEmpty()) return;
+            if (OriGramTranslationEngine.saveCredentials(provider, secret, extra.getText().toString())) requestPreview();
+            else {
+                status = tr("Не удалось сохранить API-ключ", "Could not save API key");
+                renderPreview();
+            }
+        });
+        AlertDialog alert = builder.create();
+        showDialog(alert);
+        if (alert.getWindow() != null) alert.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
+    private void chooseDisplay() {
         if (getParentActivity() == null) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
-        builder.setTitle(og(provider ? "translator" : "translation_position"));
-        builder.setItems(labels(provider), (dialog, index) -> {
-            SharedConfig.setTranslationOption(provider, index);
-            if (provider) requestPreview();
-            else renderPreview();
+        builder.setTitle(tr("Способ отображения", "Display mode"));
+        builder.setItems(new String[]{tr("В отдельном окне", "Separate window"), tr("В сообщении", "In message")}, (dialog, index) -> {
+            SharedConfig.setTranslationInline(index == 1);
+            renderPreview();
+        });
+        showDialog(builder.create());
+    }
+
+    private void choosePosition() {
+        if (getParentActivity() == null) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(og("translation_position"));
+        builder.setItems(positionLabels(), (dialog, index) -> {
+            SharedConfig.setTranslationOption(false, index);
+            renderPreview();
         });
         showDialog(builder.create());
     }
@@ -244,12 +307,14 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private void chooseLanguage() {
         if (getParentActivity() == null) return;
         ArrayList<TranslateController.Language> languages = TranslateController.getLanguages();
-        String[] names = new String[languages.size()];
-        for (int i = 0; i < names.length; i++) names[i] = languages.get(i).displayName;
+        String[] names = new String[languages.size() + 1];
+        names[0] = tr("Как в приложении", "Follow app language");
+        for (int i = 0; i < languages.size(); i++) names[i + 1] = languages.get(i).displayName;
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
         builder.setTitle(LocaleController.getString(R.string.TranslateTo));
         builder.setItems(names, (dialog, index) -> {
-            TranslateAlert2.setToLanguage(languages.get(index).code);
+            if (index == 0) TranslateAlert2.resetToLanguage();
+            else TranslateAlert2.setToLanguage(languages.get(index - 1).code);
             requestPreview();
         });
         showDialog(builder.create());

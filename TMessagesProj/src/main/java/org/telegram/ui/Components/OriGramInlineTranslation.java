@@ -96,7 +96,7 @@ public final class OriGramInlineTranslation {
                 }
             });
             chat.showDialog(builder.create());
-        } else if (provider == SharedConfig.TRANSLATE_TELEGRAM) {
+        } else {
             start(id, m, source, target, key, provider);
         }
     }
@@ -140,24 +140,10 @@ public final class OriGramInlineTranslation {
                     done.run(value);
                 });
             });
-        } else if (Build.VERSION.SDK_INT >= 31) {
+        } else {
             signal = new CancellationSignal();
-            final CancellationSignal pending = signal;
-            Utilities.Callback<String> translate = from -> {
-                if (pending.isCanceled()) return;
-                if (TextUtils.isEmpty(from) || "und".equals(from) || target.equalsIgnoreCase(from)) {
-                    done.run(null);
-                } else {
-                    SystemTranslator.translate(source, from, target, pending, done);
-                }
-            };
-            String language = m.messageOwner.originalLanguage;
-            if (!TextUtils.isEmpty(language) && !"und".equals(language)) translate.run(language);
-            else if (LanguageDetector.hasSupport()) LanguageDetector.detectLanguage(source,
-                    lang -> AndroidUtilities.runOnUIThread(() -> translate.run(lang)),
-                    error -> AndroidUtilities.runOnUIThread(() -> done.run(null)));
-            else done.run(null);
-        } else done.run(null);
+            OriGramTranslationEngine.translate(account, provider, source, m.messageOwner.originalLanguage, target, signal, done);
+        }
     }
 
     private void cancel() {

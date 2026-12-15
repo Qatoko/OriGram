@@ -90,6 +90,9 @@ import java.util.Locale;
 public class TranslateAlert2 extends BottomSheet implements NotificationCenter.NotificationCenterDelegate {
 
     private Integer reqId;
+    private android.os.CancellationSignal oriGramTranslationSignal;
+    private Runnable oriGramTranslationTimeout;
+    private boolean oriGramProtectedText, oriGramStarted;
     private CharSequence reqText;
     private ArrayList<TLRPC.MessageEntity> reqMessageEntities;
     private TLRPC.InputPeer reqPeer;
@@ -149,6 +152,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         fixNavigationBar();
 
         this.reqText = text;
+        this.reqMessageEntities = entities;
         this.reqPeer = peer;
         this.reqMessageId = messageId;
         this.reqSum = sum;
@@ -301,7 +305,6 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
         containerView.addView(buttonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
 
-        translate();
     }
 
     private boolean hasEnoughHeight() {
@@ -315,13 +318,21 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     public void translate() {
+        cancelOriGramTranslation();
         if (reqId != null) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
             reqId = null;
         }
 
+        final int provider = SharedConfig.translationProvider();
+        // Keep protected text, rich articles and summarization on Telegram's native path.
+        if (OriGramTranslationEngine.external(provider) && !oriGramProtectedText && reqRichMessage == null && !reqSum) {
+            translateOriGram(provider);
+            return;
+        }
+
         final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
-        if ("alternative".equalsIgnoreCase(method)) {
+        if (!oriGramProtectedText && reqRichMessage == null && !reqSum && "alternative".equalsIgnoreCase(method)) {
             translateAlt();
             return;
         }/* else if ("system".equalsIgnoreCase(method)) {
@@ -447,6 +458,38 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         });
     }
 
+    private void cancelOriGramTranslation() {
+        if (oriGramTranslationTimeout != null) AndroidUtilities.cancelRunOnUIThread(oriGramTranslationTimeout);
+        oriGramTranslationTimeout = null;
+        if (oriGramTranslationSignal != null) oriGramTranslationSignal.cancel();
+        oriGramTranslationSignal = null;
+    }
+
+    private void translateOriGram(int provider) {
+        final android.os.CancellationSignal signal = new android.os.CancellationSignal();
+        oriGramTranslationSignal = signal;
+        final String target = normalizeLanguage(toLanguage);
+        final Utilities.Callback<String> done = value -> {
+            if (signal.isCanceled() || oriGramTranslationSignal != signal || isDismissed()) return;
+            cancelOriGramTranslation();
+            if (!TextUtils.isEmpty(value)) {
+                firstTranslation = false;
+                textView.setText(preprocessText(value));
+                adapter.updateMainView(textViewContainer);
+            } else if (firstTranslation) {
+                dismiss();
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
+            } else {
+                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
+                headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+                adapter.updateMainView(textViewContainer);
+            }
+        };
+        oriGramTranslationTimeout = () -> done.run(null);
+        AndroidUtilities.runOnUIThread(oriGramTranslationTimeout, 20000);
+        OriGramTranslationEngine.translate(currentAccount, provider, reqText == null ? "" : reqText.toString(), fromLanguage, target, signal, done);
+    }
+
     public static final String[] userAgents = new String[] {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.45 Safari/537.36",
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.110 Safari/537.36",
@@ -456,6 +499,17 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.55 Safari/537.36"
     };
     private void translateAlt() {
+        if (oriGramProtectedText || reqRichMessage != null || reqSum) {
+            if (firstTranslation) {
+                dismiss();
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
+            } else {
+                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
+                headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+                adapter.updateMainView(textViewContainer);
+            }
+            return;
+        }
         final String text = reqText == null ? "" : reqText.toString();
         String _fromLng = fromLanguage;
         if (_fromLng != null) {
@@ -1026,6 +1080,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     @Override
     public void dismissInternal() {
+        cancelOriGramTranslation();
         if (reqId != null) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
             reqId = null;
@@ -1042,6 +1097,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     public void setNoforwards(boolean noforwards) {
+        oriGramProtectedText = noforwards;
         if (textView != null) {
             textView.setTextIsSelectable(!noforwards);
         }
@@ -1736,6 +1792,10 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     @Override
     public void show() {
         super.show();
+        if (!oriGramStarted) {
+            oriGramStarted = true;
+            translate();
+        }
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.translationModelDownloaded);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.translationModelDownloading);
@@ -1743,6 +1803,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     @Override
     public void dismiss() {
+        cancelOriGramTranslation();
         super.dismiss();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.translationModelDownloaded);

@@ -349,18 +349,27 @@ public class SharedConfig {
         }
     }
 
-    public static final int TRANSLATE_SHEET = 0, TRANSLATE_TELEGRAM = 1, TRANSLATE_ANDROID = 2;
+    // 0 was the legacy native window, not a translation engine.
+    public static final int TRANSLATE_SHEET = 0, TRANSLATE_TELEGRAM = 1, TRANSLATE_ANDROID = 2,
+            TRANSLATE_GOOGLE = 3, TRANSLATE_YANDEX = 4, TRANSLATE_MICROSOFT = 5;
     public static final int TRANSLATE_BELOW = 0, TRANSLATE_ABOVE = 1, TRANSLATE_REPLACE = 2;
-    private static volatile int translationProvider, translationPosition;
+    private static volatile int translationProvider = TRANSLATE_TELEGRAM, translationPosition;
+    private static volatile boolean translationInline;
     public static int translationProvider() { return translationProvider; }
     public static int translationPosition() { return translationPosition; }
+    public static boolean translationInline() { return translationInline; }
+
+    public static void setTranslationInline(boolean value) {
+        translationInline = value;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramTranslationInline", value).apply();
+    }
 
     public static void setTranslationOption(boolean provider, int value) {
-        if (value < 0 || value > 2) return;
+        if (provider ? value < TRANSLATE_TELEGRAM || value > TRANSLATE_MICROSOFT : value < 0 || value > 2) return;
         if (provider) translationProvider = value;
         else translationPosition = value;
         MessagesController.getGlobalMainSettings().edit()
-                .putInt(provider ? "oriGramTranslationProvider" : "oriGramTranslationPosition", value).apply();
+                .putInt(provider ? "oriGramTranslationEngine" : "oriGramTranslationPosition", value).apply();
     }
 
     private static volatile boolean commentAfterForward;
@@ -706,7 +715,10 @@ public class SharedConfig {
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
-            translationProvider = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationProvider", 0)));
+            int legacyTranslation = preferences.getInt("oriGramTranslationProvider", TRANSLATE_SHEET);
+            translationProvider = Math.max(TRANSLATE_TELEGRAM, Math.min(TRANSLATE_MICROSOFT,
+                    preferences.getInt("oriGramTranslationEngine", legacyTranslation == TRANSLATE_ANDROID ? TRANSLATE_ANDROID : TRANSLATE_TELEGRAM)));
+            translationInline = preferences.getBoolean("oriGramTranslationInline", legacyTranslation != TRANSLATE_SHEET);
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             for (MessageOption option : MessageOption.values()) {
                 option.enabled = preferences.getBoolean("oriGram_" + option.key, false);

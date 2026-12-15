@@ -34464,7 +34464,7 @@ public class ChatActivity extends BaseFragment implements
                         processSelectedOption(options.get(i));
                     });
                     if (option == OPTION_TRANSLATE && selectedObject != null && !noforwardsOrPaidMedia
-                            && (selectedObject.hasInlineTranslation() || SharedConfig.translationProvider() != SharedConfig.TRANSLATE_SHEET
+                            && (selectedObject.hasInlineTranslation() || SharedConfig.translationInline()
                             && OriGramInlineTranslation.supported(selectedObject))) {
                         final MessageObject targetMessage = selectedObject;
                         cell.setVisibility(View.VISIBLE);
@@ -34475,7 +34475,7 @@ public class ChatActivity extends BaseFragment implements
                             toggleInlineTranslation(targetMessage);
                         });
                     } else if (option == OPTION_TRANSLATE) {
-                        if (SharedConfig.translationProvider() != SharedConfig.TRANSLATE_SHEET) {
+                        if (SharedConfig.translationInline()) {
                             cell.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("translate_sheet_action"));
                         }
                         final boolean translateEnabled = getMessagesController().getTranslateController().isContextTranslateEnabled();
