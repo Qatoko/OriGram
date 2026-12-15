@@ -2414,7 +2414,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 addOriSearchItem(items, term, 2810, ogText("recording"));
                 addOriSearchItem(items, term, 26, getString(R.string.AudioRecorderSettings));
                 addOriSearchItem(items, term, 24, getString(R.string.RoundVideoSettings));
-                addOriSearchItem(items, term, 27, getString(R.string.HeaderSettings));
                 addOriSearchItem(items, term, 2811, OriSettingsMosaic.dividerLabels()[0]);
                 addOriSearchItem(items, term, 2812, ogText("power_saving"));
             }
@@ -2669,10 +2668,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             case 26: {
                 openMosaicRecording();
-                break;
-            }
-            case 27: {
-                presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC).showHeaderSettings());
                 break;
             }
         }

@@ -22,22 +22,22 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.Components.CircularProgressDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
-import org.telegram.utils.settings.SharedSettings;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
 /**
- * The confirm button of {@link SimpleActionBar}, placed right of the menu. Its look comes from the
- * experimental settings: {@link Style} picks the color and {@link Shape} picks a check or a text.
- * A glass button appears only while it is active; an accent button stays and dims when inactive.
+ * The confirm button of {@link SimpleActionBar}, placed right of the menu. The standard button is
+ * a round check in the theme accent, visible only when active. Dedicated actions can specify a style.
  */
 public class SimpleActionBarDoneButton extends View implements FactorAnimator.Target {
     public enum Style {
         /** White glass, shown only while active. */
         GLASS,
         /** Filled accent color, always shown; an inactive button mixes the accent with the background. */
-        ACCENT
+        ACCENT,
+        /** Filled theme accent, shown only while active (standard confirm button). */
+        ACCENT_WHEN_ACTIVE
     }
 
     public enum Shape {
@@ -71,7 +71,7 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
     private int accentColor, inactiveColor, contentColor, glassContentColor;
 
     SimpleActionBarDoneButton(Context context, SimpleActionBar bar, int id, CharSequence text) {
-        this(context, bar, id, text, SharedSettings.headerDoneButtonStyle.get(), SharedSettings.headerDoneButtonShape.get());
+        this(context, bar, id, text, Style.ACCENT_WHEN_ACTIVE, Shape.ICON);
     }
 
     SimpleActionBarDoneButton(Context context, SimpleActionBar bar, int id, CharSequence text, Style style, Shape shape) {
@@ -109,8 +109,8 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
     /* State */
 
     /**
-     * Whether the action can be done now (there are changes to save). A glass button appears and
-     * disappears, an accent button changes its color.
+     * Whether the action can be done now (there are changes to save). The standard and glass
+     * buttons appear and disappear; a dedicated always-visible accent action changes its color.
      */
     public void setActive(boolean active, boolean animated) {
         if (activeAnimator.getValue() == active && (animated || !activeAnimator.isAnimating())) {
@@ -178,13 +178,17 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
         }
     }
 
-    /** How much the button is shown: an accent button is always there, a glass one only while active. */
+    /** How much the button is shown, respecting both the editor mode and action availability. */
     float getVisibleFactor() {
         return shownAnimator.getFloatValue() * (style == Style.ACCENT ? 1f : activeAnimator.getFloatValue());
     }
 
     float getTargetVisibleFactor() {
         return shownAnimator.getValue() && (style == Style.ACCENT || activeAnimator.getValue()) ? 1f : 0f;
+    }
+
+    boolean hidesWhenInactive() {
+        return style != Style.ACCENT;
     }
 
     boolean drawsGlass() {
@@ -207,11 +211,11 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
         inactiveColor = ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider), accentColor, 0.5f);
         contentColor = Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider);
         glassContentColor = parentBar.getItemsColor(false);
-        final int color = style == Style.ACCENT ? contentColor : glassContentColor;
+        final int color = drawsGlass() ? glassContentColor : contentColor;
         checkDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
         progressDrawable.setColor(color);
         textPaint.setColor(color);
-        setBackground(Theme.createRadSelectorDrawable(style == Style.ACCENT ? Theme.multAlpha(contentColor, 0.2f) : parentBar.getItemsBackgroundColor(false), dp(23), dp(23)));
+        setBackground(Theme.createRadSelectorDrawable(drawsGlass() ? parentBar.getItemsBackgroundColor(false) : Theme.multAlpha(contentColor, 0.2f), dp(23), dp(23)));
         invalidate();
     }
 
@@ -239,8 +243,8 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         final float w = getWidth(), h = getHeight();
-        if (style == Style.ACCENT) {
-            fillPaint.setColor(ColorUtils.blendARGB(inactiveColor, accentColor, activeAnimator.getFloatValue()));
+        if (!drawsGlass()) {
+            fillPaint.setColor(style == Style.ACCENT_WHEN_ACTIVE ? accentColor : ColorUtils.blendARGB(inactiveColor, accentColor, activeAnimator.getFloatValue()));
             rect.set(0, 0, w, h);
             canvas.drawRoundRect(rect, h / 2f, h / 2f, fillPaint);
         }

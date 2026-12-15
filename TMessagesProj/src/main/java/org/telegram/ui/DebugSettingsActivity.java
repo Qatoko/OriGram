@@ -108,7 +108,6 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_PROFILE_NEW_DESIGN = 50;
     private static final int ID_ROUND_VIDEO_SETTINGS = 51;
     private static final int ID_AUDIO_RECORDER_SETTINGS = 52;
-    private static final int ID_HEADER_SETTINGS = 53;
 
     @Override
     public boolean onFragmentCreate() {
@@ -194,7 +193,6 @@ public class DebugSettingsActivity extends UniversalFragment {
             items.add(UItem.asHeader(getString(R.string.SettingsExperimental)));
             items.add(UItem.asButton(ID_ROUND_VIDEO_SETTINGS, getString(R.string.RoundVideoSettings)));
             items.add(UItem.asButton(ID_AUDIO_RECORDER_SETTINGS, getString(R.string.AudioRecorderSettings)));
-            items.add(UItem.asButton(ID_HEADER_SETTINGS, getString(R.string.HeaderSettings)));
             items.add(UItem.asShadow(null));
         }
 
@@ -505,9 +503,6 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_AUDIO_RECORDER_SETTINGS:
                 presentFragment(new AudioRecorderSettingsActivity());
-                break;
-            case ID_HEADER_SETTINGS:
-                presentFragment(new HeaderSettingsActivity());
                 break;
             case ID_CLEAR_WIDGET_HEIGHTS:
                 // Chats opened after this lay their widgets out as on first sight.

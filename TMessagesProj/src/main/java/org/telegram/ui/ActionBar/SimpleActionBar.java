@@ -49,7 +49,6 @@ import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.utils.glass.source.GlassSourceCrossfade;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
-import org.telegram.utils.settings.SharedSettings;
 
 import java.util.ArrayList;
 
@@ -1393,20 +1392,20 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /* Done button */
 
     /**
-     * Creates the confirm button right of the menu. Its color and shape follow the experimental
-     * settings; the text ("Save", "Create", "Apply") is shown by the text shape and read by TalkBack.
+     * Creates the standard round accent confirm button right of the menu, visible only when active.
+     * The action text ("Save", "Create", "Apply") is read by TalkBack.
      * A click on an active button calls the menu listener with {@code id}.
      */
     public SimpleActionBarDoneButton createDoneButton(int id, CharSequence text) {
         return createDoneButton(id, text, null, null);
     }
 
-    /** The same with its own style and shape (null: from the settings), e.g. an accent text button whatever the settings. */
+    /** Allows explicit styles for screens with a dedicated action; null uses the standard button. */
     public SimpleActionBarDoneButton createDoneButton(int id, CharSequence text, @Nullable SimpleActionBarDoneButton.Style style, @Nullable SimpleActionBarDoneButton.Shape shape) {
         if (doneButton == null) {
             doneButton = new SimpleActionBarDoneButton(getContext(), this, id, text,
-                style != null ? style : SharedSettings.headerDoneButtonStyle.get(),
-                shape != null ? shape : SharedSettings.headerDoneButtonShape.get());
+                style != null ? style : SimpleActionBarDoneButton.Style.ACCENT_WHEN_ACTIVE,
+                shape != null ? shape : SimpleActionBarDoneButton.Shape.ICON);
             addView(doneButton, indexOfChild(backButton), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 46, Gravity.TOP | Gravity.RIGHT));
             applyFactors();
         }
@@ -1458,7 +1457,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float hide = (1f - getSearchFactor()) * (1f - getActionModeFactor());
         final float visible = doneButton.getVisibleFactor() * hide;
         setAlphaAndVisibility(doneButton, visible);
-        float scale = doneButton.drawsGlass() ? lerp(0.6f, 1f, visible) : lerp(0.8f, 1f, hide * doneButton.getShownFactor());
+        float scale = doneButton.hidesWhenInactive() ? lerp(0.6f, 1f, visible) : lerp(0.8f, 1f, hide * doneButton.getShownFactor());
         if (doneCompact > 0 && doneCompactHeight > 0) {
             // from the right edge and from the compact top: the button stays where the band has room for it
             final int h = dp(46);
