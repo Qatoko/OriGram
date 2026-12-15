@@ -35,7 +35,7 @@ import org.telegram.ui.Components.TranslateAlert2;
 public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private FrameLayout previewHost;
-    private TextSettingsCell providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell;
+    private TextSettingsCell providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell, inputLanguageCell;
     private TextInfoPrivacyCell previewInfo;
     private TextCheckCell externalChatCell;
     private int sourceIndex, generation;
@@ -159,6 +159,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         providerCell = row(context, this::chooseProvider);
         credentialsCell = row(context, this::chooseCredentials);
         languageCell = row(context, this::chooseLanguage);
+        inputLanguageCell = row(context, this::chooseInputLanguage);
         displayCell = row(context, this::chooseDisplay);
         positionCell = row(context, this::choosePosition);
         TextCheckCell fallback = new TextCheckCell(context, 16, false, resourceProvider);
@@ -220,6 +221,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             targetLabel += " · " + tr("Зависит от устройства", "Device dependent");
         }
         languageCell.setTextAndValue(LocaleController.getString(R.string.TranslateTo), targetLabel, true);
+        String input = SharedConfig.translationInputLanguage();
+        String inputLabel = OriGramTranslationLanguages.displayName(input);
+        if (!OriGramTranslationLanguages.supports(provider, input)) inputLabel += " · " + tr("Не поддерживается", "Unsupported");
+        inputLanguageCell.setTextAndValue(tr("Язык перед отправкой", "Translate before sending"), inputLabel, true);
         displayCell.setTextAndValue(tr("Способ отображения", "Display mode"), SharedConfig.translationInline()
                 ? tr("В сообщении", "In message") : tr("В отдельном окне", "Separate window"), true);
         positionCell.setTextAndValue(og("translation_position"), positionLabels()[SharedConfig.translationPosition()], true);
@@ -372,6 +377,21 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setTitle(og("translation_position"));
         builder.setItems(positionLabels(), (dialog, index) -> {
             SharedConfig.setTranslationOption(false, index);
+            renderPreview();
+        });
+        showDialog(builder.create());
+    }
+
+    private void chooseInputLanguage() {
+        if (getParentActivity() == null) return;
+        int provider = SharedConfig.translationProvider();
+        ArrayList<TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
+        String[] names = new String[languages.size()];
+        for (int i = 0; i < names.length; i++) names[i] = languages.get(i).displayName;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(tr("Язык перед отправкой", "Translate before sending"));
+        builder.setItems(names, (dialog, index) -> {
+            SharedConfig.setTranslationInputLanguage(languages.get(index).code);
             renderPreview();
         });
         showDialog(builder.create());

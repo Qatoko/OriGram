@@ -7339,6 +7339,175 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private ActionBarMenuSubItem actionScheduleButton;
+    private android.os.CancellationSignal oriGramDraftTranslation;
+    private Runnable oriGramDraftTranslationTimeout;
+    private AlertDialog oriGramDraftTranslationProgress;
+    private CharSequence oriGramDraftOriginal;
+    private String oriGramDraftTranslated;
+    private int oriGramDraftUndoAccount, oriGramDraftUndoThread;
+    private long oriGramDraftUndoDialog;
+
+    private String oriGramDraftLabel(String ru, String en) {
+        return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? ru : en;
+    }
+
+    private boolean canOriGramTranslateDraft() {
+        return !destroyed && parentActivity != null && parentFragment != null && !parentFragment.isSecretChat()
+                && !MessagesController.getInstance(currentAccount).isPeerNoForwards(dialog_id)
+                && !isStories && !richDraftActive && richDraftMessage == null && editingMessageObject == null
+                && audioToSend == null && !recordingAudioVideo && messageEditText != null
+                && !TextUtils.isEmpty(messageEditText.getText())
+                && !TextUtils.isEmpty(messageEditText.getText().toString().trim());
+    }
+
+    private void cancelOriGramDraftTranslation() {
+        if (oriGramDraftTranslationTimeout != null) AndroidUtilities.cancelRunOnUIThread(oriGramDraftTranslationTimeout);
+        oriGramDraftTranslationTimeout = null;
+        android.os.CancellationSignal signal = oriGramDraftTranslation;
+        oriGramDraftTranslation = null;
+        if (signal != null) signal.cancel();
+        AlertDialog progress = oriGramDraftTranslationProgress;
+        oriGramDraftTranslationProgress = null;
+        if (progress != null) progress.dismiss();
+    }
+
+    private void clearOriGramDraftUndo() {
+        oriGramDraftOriginal = null;
+        oriGramDraftTranslated = null;
+    }
+
+    private boolean canOriGramUndoDraftTranslation() {
+        return canOriGramTranslateDraft() && oriGramDraftOriginal != null
+                && oriGramDraftUndoAccount == currentAccount && oriGramDraftUndoDialog == dialog_id
+                && oriGramDraftUndoThread == getThreadMessageId()
+                && TextUtils.equals(oriGramDraftTranslated, messageEditText.getText());
+    }
+
+    private void closeOriGramSendPreview() {
+        if (messageSendPreview != null) {
+            messageSendPreview.dismiss(false);
+            messageSendPreview = null;
+        }
+    }
+
+    private void showOriGramDraftNotice(String ru, String en) {
+        if (destroyed || parentFragment == null || parentFragment.getParentActivity() == null) return;
+        new AlertDialog.Builder(parentActivity, resourcesProvider)
+                .setTitle(oriGramDraftLabel("Перевод", "Translation"))
+                .setMessage(oriGramDraftLabel(ru, en))
+                .setPositiveButton(getString(R.string.OK), null).show();
+    }
+
+    private void chooseOriGramDraftLanguage() {
+        closeOriGramSendPreview();
+        if (!canOriGramTranslateDraft()) return;
+        final int provider = SharedConfig.translationProvider();
+        final int account = currentAccount, thread = getThreadMessageId();
+        final long dialogId = dialog_id;
+        final CharSequence draft = new SpannableString(messageEditText.getText());
+        if (!oriGramDraftIsPlain(draft)) {
+            showOriGramDraftNotice("Форматированный текст и ссылки пока не переводятся перед отправкой, чтобы не потерять оформление.",
+                    "Formatted text and links are not translated before sending yet, to preserve formatting.");
+            return;
+        }
+        ArrayList<org.telegram.messenger.TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
+        String preferred = SharedConfig.translationInputLanguage();
+        // Keep the preferred outgoing language at the top without duplicating it.
+        ArrayList<String> codes = new ArrayList<>();
+        ArrayList<String> labels = new ArrayList<>();
+        if (OriGramTranslationLanguages.supports(provider, preferred)) {
+            codes.add(preferred);
+            labels.add(OriGramTranslationLanguages.displayName(preferred));
+        }
+        for (org.telegram.messenger.TranslateController.Language language : languages) {
+            if (OriGramTranslationLanguages.sameLanguage(provider, preferred, language.code)) continue;
+            codes.add(language.code);
+            labels.add(language.displayName);
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity, resourcesProvider);
+        builder.setTitle(oriGramDraftLabel("Перевести перед отправкой", "Translate before sending"));
+        builder.setItems(labels.toArray(new String[0]), (dialog, index) -> {
+            if (!oriGramDraftMatches(account, dialogId, thread, draft, provider)) return;
+            SharedConfig.setTranslationInputLanguage(codes.get(index));
+            AndroidUtilities.runOnUIThread(() -> {
+                if (oriGramDraftMatches(account, dialogId, thread, draft, provider)) translateOriGramDraft(codes.get(index));
+            }, 120);
+        });
+        parentFragment.showDialog(builder.create());
+    }
+
+    private boolean oriGramDraftIsPlain(CharSequence draft) {
+        CharSequence[] copy = new CharSequence[]{new SpannableStringBuilder(draft)};
+        MessageObject.addLinks(true, copy[0]);
+        ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(copy, true);
+        return (entities == null || entities.isEmpty()) && TextUtils.equals(copy[0], draft);
+    }
+
+    private boolean oriGramDraftMatches(int account, long dialog, int thread, CharSequence original, int provider) {
+        return canOriGramTranslateDraft() && account == currentAccount && dialog == dialog_id
+                && thread == getThreadMessageId() && provider == SharedConfig.translationProvider()
+                && TextUtils.equals(original, messageEditText.getText()) && oriGramDraftIsPlain(messageEditText.getText());
+    }
+
+    private void translateOriGramDraft(String target) {
+        if (!canOriGramTranslateDraft()) return;
+        final int provider = SharedConfig.translationProvider();
+        final int account = currentAccount, thread = getThreadMessageId();
+        final long dialog = dialog_id;
+        final CharSequence original = new SpannableString(messageEditText.getText());
+        if (!oriGramDraftIsPlain(original)) {
+            showOriGramDraftNotice("Форматированный текст и ссылки пока не переводятся перед отправкой, чтобы не потерять оформление.",
+                    "Formatted text and links are not translated before sending yet, to preserve formatting.");
+            return;
+        }
+        if (!OriGramTranslationEngine.configured(provider)) {
+            showOriGramDraftNotice("Настройте API-ключ в разделе «Язык → Переводчик».", "Set an API key in Language → Translator.");
+            return;
+        }
+        cancelOriGramDraftTranslation();
+        final android.os.CancellationSignal signal = new android.os.CancellationSignal();
+        oriGramDraftTranslation = signal;
+        AlertDialog.Builder progressBuilder = new AlertDialog.Builder(parentActivity, resourcesProvider);
+        progressBuilder.setTitle(OriGramTranslationEngine.name(provider));
+        progressBuilder.setMessage(oriGramDraftLabel("Переводим…", "Translating…"));
+        progressBuilder.setNegativeButton(getString(R.string.Cancel), (d, w) -> cancelOriGramDraftTranslation());
+        progressBuilder.setOnDismissListener(d -> {
+            if (oriGramDraftTranslation == signal) cancelOriGramDraftTranslation();
+        });
+        oriGramDraftTranslationProgress = progressBuilder.create();
+        oriGramDraftTranslationProgress.show();
+        org.telegram.messenger.Utilities.Callback<String> done = value -> {
+            if (oriGramDraftTranslation != signal || signal.isCanceled()) return;
+            cancelOriGramDraftTranslation();
+            if (!oriGramDraftMatches(account, dialog, thread, original, provider)) return;
+            if (TextUtils.isEmpty(value)) {
+                showOriGramDraftNotice("Не удалось перевести. Черновик сохранён.", "Translation failed. Your draft is unchanged.");
+                return;
+            }
+            if (TextUtils.equals(original, value)) {
+                showOriGramDraftNotice("Перевод совпадает с оригиналом.", "The translation is identical to the original.");
+                return;
+            }
+            AlertDialog.Builder result = new AlertDialog.Builder(parentActivity, resourcesProvider);
+            result.setTitle(OriGramTranslationLanguages.displayName(target) + " · " + OriGramTranslationEngine.name(provider));
+            result.setMessage(value);
+            result.setNegativeButton(getString(R.string.Cancel), null);
+            result.setPositiveButton(oriGramDraftLabel("Заменить текст", "Replace text"), (d, w) -> {
+                if (!oriGramDraftMatches(account, dialog, thread, original, provider)) return;
+                oriGramDraftOriginal = original;
+                oriGramDraftTranslated = value;
+                oriGramDraftUndoAccount = account;
+                oriGramDraftUndoDialog = dialog;
+                oriGramDraftUndoThread = thread;
+                setFieldText(value);
+            });
+            parentFragment.showDialog(result.create());
+        };
+        oriGramDraftTranslationTimeout = () -> done.run(null);
+        AndroidUtilities.runOnUIThread(oriGramDraftTranslationTimeout, 25000);
+        OriGramTranslationEngine.translate(account, provider, original.toString(), null, target, signal, done);
+    }
+
     private boolean onSendLongClick(View view) {
         if (isInScheduleMode() || parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_QUICK_REPLIES || animatorEphemeralMessageVisibility.getValue()) {
             return false;
@@ -7667,10 +7836,24 @@ public class ChatActivityEnterView extends FrameLayout implements
             aiItem = true;
         }
 
+        final boolean draftTranslationItem = canOriGramTranslateDraft();
+        if (draftTranslationItem) {
+            options.add(R.drawable.msg_translate, oriGramDraftLabel("Перевести текст", "Translate text"), this::chooseOriGramDraftLanguage);
+            if (canOriGramUndoDraftTranslation()) {
+                options.add(R.drawable.msg_translate, oriGramDraftLabel("Вернуть оригинал", "Restore original"), () -> {
+                    closeOriGramSendPreview();
+                    if (!canOriGramUndoDraftTranslation()) return;
+                    CharSequence original = oriGramDraftOriginal;
+                    clearOriGramDraftUndo();
+                    setFieldText(original);
+                });
+            }
+        }
+
         final boolean self = parentFragment != null && UserObject.isUserSelf(parentFragment.getCurrentUser());
         boolean scheduleButtonValue = parentFragment != null && parentFragment.canScheduleMessage();
         boolean sendWithoutSoundButtonValue = !(self || slowModeTimer > 0 && !isInScheduleMode());
-        options.addGapIf(aiItem && (scheduleButtonValue || sendWithoutSoundButtonValue
+        options.addGapIf((aiItem || draftTranslationItem) && (scheduleButtonValue || sendWithoutSoundButtonValue
             || parentFragment != null && delegate != null && ChatObject.isMonoForum(parentFragment.getCurrentChat())));
         if (scheduleButtonValue) {
             options.add(R.drawable.msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage), () -> {
@@ -8570,6 +8753,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public void onTextChanged(CharSequence charSequence, int start, int before, int count) {
+                if (oriGramDraftOriginal != null && !TextUtils.equals(oriGramDraftTranslated, charSequence)) clearOriGramDraftUndo();
                 if (ignorePrevTextChange) {
                     return;
                 }
@@ -10892,6 +11076,8 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        cancelOriGramDraftTranslation();
+        clearOriGramDraftUndo();
         setOriGramComposerPanel(null);
         aiAlwaysCancel(false); // [AI-ALWAYS]
         if (voiceLive != null) { // [VOICE-LIVE]
@@ -11135,6 +11321,10 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void setDialogId(long id, int account) {
+        if (dialog_id != id || currentAccount != account) {
+            cancelOriGramDraftTranslation();
+            clearOriGramDraftUndo();
+        }
         dialog_id = id;
         AndroidUtilities.runOnUIThread(this::updateAiAlways); // [AI-ALWAYS] after the account switch below
         if (currentAccount != account) {

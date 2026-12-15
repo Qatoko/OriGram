@@ -360,6 +360,15 @@ public class SharedConfig {
     public static boolean translationInline() { return translationInline; }
     public static boolean translationExternalChat() { return translationExternalChat; }
 
+    public static String translationInputLanguage() {
+        return MessagesController.getGlobalMainSettings().getString("oriGramTranslationInputLanguage", "en");
+    }
+
+    public static void setTranslationInputLanguage(String language) {
+        if (language == null || language.isEmpty()) return;
+        MessagesController.getGlobalMainSettings().edit().putString("oriGramTranslationInputLanguage", language).apply();
+    }
+
     public static void setTranslationExternalChat(boolean value) {
         translationExternalChat = value;
         MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramTranslationExternalChat", value).apply();
