@@ -324,22 +324,20 @@ public class RichEditorListView extends UniversalRecyclerView {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         final int h = b - t;
         final boolean shrunk = lastListHeight > 0 && h < lastListHeight;
-        // Anchor a focused paragraph below media before the shorter viewport can recycle it.
+        // Anchor any focused editor row before the shorter IME viewport can recycle it.
         // Only handle the resize, not deliberate user scrolling or Back.
         final View focusedBeforeLayout = findFocus();
         if (shrunk && focusedBeforeLayout instanceof RichEditText
                 && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
             final View item = findContainingItemView(focusedBeforeLayout);
-            final BlockRow row = item == null ? null : rowOfChild(item);
-            final int index = row == null ? -1 : rows.indexOf(row);
-            if (index > 0 && isMedia(rows.get(index - 1).block)) {
+            if (item != null && rowOfChild(item) != null) {
+                imeResizeAnchor = (RichEditText) focusedBeforeLayout;
                 final int bottom = h - getPaddingBottom() - AndroidUtilities.dp(8);
                 final int position = getChildAdapterPosition(item);
                 if (position != RecyclerView.NO_POSITION && item.getHeight() > 0
                         && bottom > getPaddingTop() && item.getHeight() <= bottom - getPaddingTop()
                         && item.getBottom() > bottom) {
                     final int offset = Math.max(0, bottom - item.getHeight() - getPaddingTop());
-                    imeResizeAnchor = (RichEditText) focusedBeforeLayout;
                     layoutManager.scrollToPositionWithOffset(position, offset);
                 }
             }
@@ -2441,7 +2439,11 @@ public class RichEditorListView extends UniversalRecyclerView {
                         && !textSelectionHelper.isInSelectionMode()
                         && activeCellSelectionTable == null
                         && isTapBelowContent(ev.getX(), ev.getY())) {
-                    onTapBelowContent();
+                    // Complete the current touch dispatch before changing the IME/focus.
+                    post(() -> {
+                        if (isAttachedToWindow() && !textSelectionHelper.isInSelectionMode()
+                                && activeCellSelectionTable == null) onTapBelowContent();
+                    });
                 }
                 if (!pressMoved && !longPressConsumed && pressTarget == null
                         && !textSelectionHelper.isInSelectionMode()
@@ -2615,7 +2617,9 @@ public class RichEditorListView extends UniversalRecyclerView {
             rows.add(para);
             adapter.update(false);
             if (history != null) history.record();
-            post(() -> focusRowAtEnd(para));
+            androidx.core.view.OneShotPreDrawListener.add(this, () -> {
+                if (isAttachedToWindow() && rows.contains(para)) focusRowAtEnd(para);
+            });
         }
     }
 
