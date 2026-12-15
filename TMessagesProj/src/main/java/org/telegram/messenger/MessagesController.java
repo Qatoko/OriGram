@@ -2094,6 +2094,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         dialogFiltersById.put(filter.id, filter);
                     }
                     pruneUnreadOnlyFilters();
+                    if (remote != 0) pruneOriGramFolderIcons(false);
                     Collections.sort(dialogFilters, (o1, o2) -> {
                         if (o1.order > o2.order) {
                             return 1;
@@ -2532,7 +2533,30 @@ public class MessagesController extends BaseController implements NotificationCe
         putUsers(users, fromCache);
     }
 
+    private void pruneOriGramFolderIcons(boolean all) {
+        final String prefix = "origram_folder_icon_";
+        SharedPreferences.Editor editor = null;
+        for (String key : mainPreferences.getAll().keySet()) {
+            if (!key.startsWith(prefix)) continue;
+            boolean remove = all;
+            if (!remove) {
+                try {
+                    int id = Integer.parseInt(key.substring(prefix.length()));
+                    remove = dialogFiltersById.get(id) == null;
+                } catch (NumberFormatException ignored) {
+                    remove = true;
+                }
+            }
+            if (remove) {
+                if (editor == null) editor = mainPreferences.edit();
+                editor.remove(key);
+            }
+        }
+        if (editor != null) editor.apply();
+    }
+
     public void removeFilter(DialogFilter filter) {
+        mainPreferences.edit().remove("origram_folder_icon_" + filter.id).apply();
         dialogFilters.remove(filter);
         dialogFiltersById.remove(filter.id);
         if (unreadOnlyFilterIds.remove(filter.id)) {
@@ -4408,6 +4432,7 @@ public class MessagesController extends BaseController implements NotificationCe
         SimBindController.getInstance(currentAccount).cleanup();
 
         showFiltersTooltip = false;
+        pruneOriGramFolderIcons(true);
 
         DialogsActivity.dialogsLoaded[currentAccount] = false;
 
