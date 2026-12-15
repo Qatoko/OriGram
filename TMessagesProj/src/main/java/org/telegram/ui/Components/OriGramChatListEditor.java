@@ -46,6 +46,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final LinearLayout controls;
     private final LinearLayout panel;
     private final FrameLayout previewArea;
+    private final LinearLayout previewCard;
+    private int previewFolder, folderTarget = -1;
+    private android.graphics.Bitmap incomingFolder;
     private final ScrollView controlsScroll;
     private final Runnable close;
     private final TabIcon[] icons = new TabIcon[5];
@@ -99,6 +102,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         previewArea.setOnClickListener(v -> close.run());
         addView(previewArea, new LayoutParams(-1, 0, 1f));
 
+        previewCard = new LinearLayout(context);
+        previewCard.setOrientation(VERTICAL);
+        previewCard.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
+        previewCard.setClipToOutline(true);
+        previewArea.addView(previewCard, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
+                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
+                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
         preview = new RecyclerView(context) {
             @Override protected void dispatchDraw(Canvas canvas) {
                 if (folderOffset == 0f) {
@@ -110,7 +120,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 canvas.translate(folderOffset, 0);
                 super.dispatchDraw(canvas);
                 canvas.translate(folderOffset < 0 ? getWidth() : -getWidth(), 0);
-                super.dispatchDraw(canvas);
+                if (incomingFolder != null) canvas.drawBitmap(incomingFolder, 0f, 0f, null);
                 canvas.restoreToCount(save);
             }
 
@@ -152,12 +162,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
         };
         preview.setAdapter(adapter);
-        preview.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
-        preview.setClipToOutline(true);
-        previewArea.addView(preview, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
-                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
-                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
-        preview.getLayoutParams().height = previewHeight();
+        previewCard.addView(preview, new LayoutParams(-1, 0, 1f));
+        previewCard.getLayoutParams().height = previewHeight();
         manager.scrollToPositionWithOffset(0, 0);
 
         panel = new OriGramPreviewEditor.Panel(context, close, () -> false);
@@ -282,7 +288,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 if (Math.max(Math.abs(dx), Math.abs(dy)) <= slop) return false;
                 if (Math.abs(dx) <= Math.abs(dy)) { previewVertical = true; return false; }
                 int action = SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
-                if (action == SharedConfig.CHAT_SWIPE_NONE || swipeRow == null) {
+                if (action == SharedConfig.CHAT_SWIPE_NONE || (swipeRow == null
+                        && action != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS)) {
                     previewVertical = true;
                     return false;
                 }
@@ -296,7 +303,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 list.stopScroll();
             }
             if (folderSwipe) {
-                folderOffset = Math.max(-list.getWidth(), Math.min(list.getWidth(), dx));
+                int target = previewFolder + (dx < 0 ? 1 : -1);
+                if (target < 0 || target > 3 || dx == 0f) {
+                    resetFolderDrag();
+                } else {
+                    if (target != folderTarget) {
+                        resetFolderDrag();
+                        folderTarget = target;
+                        incomingFolder = renderFolderPage(target, list.getWidth(), list.getHeight());
+                    }
+                    folderOffset = Math.max(-list.getWidth(), Math.min(list.getWidth(), dx));
+                    updateFolderDragIndicator();
+                }
                 list.invalidate();
             } else if (swipeRow != null) {
                 int action = SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
@@ -312,21 +330,27 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             final boolean folder = folderSwipe;
             final DialogCell row = swipeRow;
             final float from = folder ? folderOffset : row == null ? 0f : row.getTranslationX();
-            final float to = folder && type == MotionEvent.ACTION_UP && Math.abs(from) > list.getWidth() * .28f
+            final int target = folderTarget;
+            final float to = folder && target >= 0 && type == MotionEvent.ACTION_UP && Math.abs(from) > list.getWidth() * .28f
                     ? Math.copySign((float) list.getWidth(), from) : 0f;
             previewSwipeAnimator = ValueAnimator.ofFloat(from, to);
             previewSwipeAnimator.setDuration(240);
             previewSwipeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             previewSwipeAnimator.addUpdateListener(a -> {
                 float value = (Float) a.getAnimatedValue();
-                if (folder) { folderOffset = value; list.invalidate(); }
+                if (folder) { folderOffset = value; updateFolderDragIndicator(); list.invalidate(); }
                 else if (row != null) row.setTranslationX(value);
             });
             previewSwipeAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
                     if (previewSwipeAnimator != animation) return;
                     previewSwipeAnimator = null;
-                    folderOffset = 0f;
+                    if (folder && to != 0f && target >= 0) {
+                        if (folderPreview != null) folderPreview.selectTabWithId(target, 1f);
+                        folderTarget = -1;
+                        setPreviewFolder(target);
+                    }
+                    resetFolderDrag();
                     if (row != null) row.setTranslationX(0f);
                     swipeRow = null;
                     list.invalidate();
@@ -344,9 +368,64 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (old != null) old.cancel();
         if (swipeRow != null) swipeRow.setTranslationX(0f);
         swipeRow = null;
-        folderOffset = 0f;
+        resetFolderDrag();
         previewSwiping = false;
         preview.invalidate();
+    }
+
+    private void updateFolderDragIndicator() {
+        if (folderPreview != null && folderTarget >= 0 && preview.getWidth() > 0) {
+            // A completed selection is committed only by the settle callback.
+            folderPreview.selectTabWithId(folderTarget, Math.min(.999f, Math.abs(folderOffset) / preview.getWidth()));
+        }
+    }
+
+    private void resetFolderDrag() {
+        if (folderPreview != null && folderTarget >= 0) folderPreview.selectTabWithId(folderTarget, 0f);
+        folderTarget = -1;
+        folderOffset = 0f;
+        incomingFolder = null;
+    }
+
+    private ArrayList<Integer> folderOrder(int folder) {
+        ArrayList<Integer> order = buildPreviewOrder(russian);
+        if (folder == 1) order.removeIf(i -> i != 1);
+        else if (folder == 2) order.removeIf(i -> i != 3);
+        else if (folder == 3) order.removeIf(i -> i != 0 && i != 2);
+        return order;
+    }
+
+    private void setPreviewFolder(int folder) {
+        if (previewFolder == folder) return;
+        previewFolder = folder;
+        previewOrder = folderOrder(folder);
+        preview.stopScroll();
+        adapter.notifyDataSetChanged();
+        manager.scrollToPositionWithOffset(0, 0);
+        preview.invalidate();
+    }
+
+    /** Render the synthetic incoming page once per swipe direction, never per frame. */
+    private android.graphics.Bitmap renderFolderPage(int folder, int width, int height) {
+        if (width <= 0 || height <= 0) return null;
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        canvas.drawColor(color(Theme.key_windowBackgroundWhite));
+        int y = 0;
+        for (int i : folderOrder(folder)) {
+            DialogCell cell = new DialogCell(null, getContext(), false, false, account, provider);
+            cell.useSeparator = true;
+            cell.setDialog(sample(i, russian));
+            cell.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            cell.layout(0, 0, width, cell.getMeasuredHeight());
+            canvas.save();
+            canvas.translate(0, y);
+            cell.draw(canvas);
+            canvas.restore();
+            y += cell.getMeasuredHeight();
+        }
+        return bitmap;
     }
 
     private static GradientDrawable rounded(int color, int radius) {
@@ -667,8 +746,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             controlsScroll.forceLayout();
             panel.forceLayout();
         }
-        if (preview.getLayoutParams().height != previewSize) {
-            preview.getLayoutParams().height = previewSize;
+        if (previewCard.getLayoutParams().height != previewSize) {
+            previewCard.getLayoutParams().height = previewSize;
+            previewCard.forceLayout();
             preview.forceLayout();
             previewArea.forceLayout();
         }
@@ -677,7 +757,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     public void animateOpen(int sourceY, OriGramPreviewBackground background,
                             java.util.function.BooleanSupplier valid, Runnable finish) {
-        OriGramPreviewTransition.open(this, panel, preview, getBackground(), sourceY, background, valid, finish);
+        OriGramPreviewTransition.open(this, panel, previewCard, getBackground(), sourceY, background, valid, finish);
     }
 
     public boolean handleBackOverlay(boolean invoked) {
@@ -701,11 +781,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         pendingTab = -1;
         cancelBodyMorph();
         resetMenuOverlay.close(false);
-        OriGramPreviewTransition.close(this, panel, preview, getBackground(), targetY, background, finish);
+        OriGramPreviewTransition.close(this, panel, previewCard, getBackground(), targetY, background, finish);
     }
 
     private int previewHeight() {
-        return SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1);
+        return SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1)
+                + (folderPreview == null ? 0 : dp(FilterTabsView.TABS_HEIGHT_DP));
     }
 
     private static DialogCell.CustomDialog sample(int index, boolean russian) {
@@ -785,7 +866,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void refreshPreview() {
-        previewOrder = buildPreviewOrder(russian);
+        clearPreviewSwipe();
+        previewOrder = folderOrder(previewFolder);
         preview.stopScroll();
         adapter.notifyDataSetChanged();
         manager.scrollToPositionWithOffset(0, 0);
@@ -917,8 +999,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void buildControls() {
         leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderModeDropdown = null;
-        folderPreview = null;
+        clearPreviewSwipe();
+        if (folderPreview != null) {
+            folderPreview.stopAnimatingIndicator();
+            previewCard.removeView(folderPreview);
+            folderPreview = null;
+        }
+        setPreviewFolder(0);
         controls.removeAllViews();
+        if (selected == 3 || selected == 4) createFolderPreview();
         if (selected == 0) {
             OriGramToggleButton expanded = new OriGramToggleButton(getContext(), provider,
                     LocaleController.getString(R.string.ChatListExpanded));
@@ -1013,19 +1102,25 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             OriGramToggleButton channels = new OriGramToggleButton(getContext(), provider,
                     tr("Свайп между каналами", "Swipe between channels"));
             channels.setChecked(SharedConfig.isOriGramQuickChannelSwipe());
+            final HeaderGesturePreview channelExample = new HeaderGesturePreview(false);
             channels.setOnClickListener(v -> {
                 SharedConfig.setOriGramQuickChannelSwipe(!SharedConfig.isOriGramQuickChannelSwipe());
                 channels.setChecked(SharedConfig.isOriGramQuickChannelSwipe());
+                channelExample.refresh();
             });
             addControl(channels);
             OriGramToggleButton topics = new OriGramToggleButton(getContext(), provider,
                     tr("Свайп между темами", "Swipe between topics"));
             topics.setChecked(SharedConfig.isOriGramQuickTopicSwipe());
+            final HeaderGesturePreview topicExample = new HeaderGesturePreview(true);
             topics.setOnClickListener(v -> {
                 SharedConfig.setOriGramQuickTopicSwipe(!SharedConfig.isOriGramQuickTopicSwipe());
                 topics.setChecked(SharedConfig.isOriGramQuickTopicSwipe());
+                topicExample.refresh();
             });
             addControl(topics);
+            addControl(channelExample);
+            addControl(topicExample);
             TextView hint = new TextView(getContext());
             hint.setText(tr("Смахивайте название в шапке чата влево или вправо", "Swipe the chat title left or right"));
             hint.setTextColor(color(Theme.key_dialogTextGray2));
@@ -1038,16 +1133,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         requestLayout();
     }
 
-    private void addFolderControls() {
+    private void createFolderPreview() {
         // Use the real native strip with a synthetic delegate; it never touches account filters.
         folderPreview = new FilterTabsView(getContext(), provider);
-        folderPreview.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
-        folderPreview.setPadding(0, dp(7), 0, dp(7));
+        folderPreview.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
         folderPreview.setOriGramFolderPresentationEnabled(true);
-        final int[] counts = {0, 3, 12, 0};
+        final int[] counts = {10130, 0, 9999, 131};
         folderPreview.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
             @Override public int getTabCounter(int id) { return id >= 0 && id < counts.length ? counts[id] : 0; }
-            @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {}
+            @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
+                clearPreviewSwipe();
+                setPreviewFolder(tab.id);
+            }
             @Override public void onPageScrolled(float progress) {}
             @Override public void onSamePageSelected() {}
             @Override public boolean didSelectTab(FilterTabsView.TabView tab, boolean selected) { return false; }
@@ -1064,8 +1161,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         folderPreview.addTab(3, 3, tr("Группы", "Groups"), null, false, false, false,
                 R.drawable.msg_folders_groups);
         folderPreview.finishAddingTabs(false);
-        addControl(folderPreview);
+        previewCard.addView(folderPreview, 0, new LayoutParams(-1, dp(FilterTabsView.TABS_HEIGHT_DP)));
+    }
 
+    private void addFolderControls() {
         ensureGestureOverlay();
         folderModeDropdown = new OriGramDropdown(getContext(), provider,
                 tr("Оформление папок", "Folder appearance"),
@@ -1113,16 +1212,85 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void resetFolderAt(float y) {
         int[] location = new int[2];
-        // First child is the preview, not a setting.
-        for (int i = 1; i < controls.getChildCount(); i++) {
+        for (int i = 0; i < controls.getChildCount(); i++) {
             View child = controls.getChildAt(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
-            if (i == 1) SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
-            else if (i == 2) SharedConfig.setOriGramCompactFolders(false);
+            if (i == 0) SharedConfig.setOriGramFolderMode(OriGramFolderLayout.TEXT);
+            else if (i == 1) SharedConfig.setOriGramCompactFolders(false);
             queueRefreshReal();
             buildControls();
             return;
+        }
+    }
+
+    /** Local header demonstration. No ChatActivity or real peers are opened. */
+    private final class HeaderGesturePreview extends TextView {
+        private final boolean topic;
+        private int index = 1;
+        private float x, y;
+        private boolean dragging, vertical;
+        HeaderGesturePreview(boolean topic) {
+            super(OriGramChatListEditor.this.getContext());
+            this.topic = topic;
+            setTextSize(15);
+            setGravity(Gravity.CENTER);
+            setMinHeight(dp(54));
+            setPadding(dp(12), dp(6), dp(12), dp(6));
+            setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
+            refresh();
+        }
+        private boolean enabledGesture() {
+            return topic ? SharedConfig.isOriGramQuickTopicSwipe() : SharedConfig.isOriGramQuickChannelSwipe();
+        }
+        void refresh() {
+            String[] names = topic ? new String[]{tr("Общее", "General"), tr("Обсуждения", "Discussions"), tr("Идеи", "Ideas")}
+                    : new String[]{tr("Бумажные истории", "Paper stories"), tr("Мастерская", "Workshop"), tr("Ночные мысли", "Night thoughts")};
+            setText(names[index] + "\n" + (topic ? tr("Тема форума", "Forum topic") : tr("Канал", "Channel")));
+            setTextColor(color(enabledGesture() ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteGrayText));
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!enabledGesture()) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    animate().cancel();
+                    setTranslationX(0f);
+                    x = event.getRawX(); y = event.getRawY();
+                    dragging = vertical = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - x, dy = event.getRawY() - y;
+                    if (!dragging && !vertical) {
+                        if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.max(dp(12), ViewConfiguration.get(getContext()).getScaledTouchSlop())) return true;
+                        dragging = Math.abs(dx) >= 1.8f * Math.abs(dy);
+                        vertical = !dragging;
+                        if (dragging && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (dragging) {
+                        int next = index + (dx < 0 ? 1 : -1);
+                        setTranslationX(next < 0 || next > 2 ? 0f : Math.max(-dp(24), Math.min(dp(24), dx * .35f)));
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    float distance = event.getRawX() - x;
+                    if (dragging && Math.abs(distance) >= dp(48)) {
+                        int next = index + (distance < 0 ? 1 : -1);
+                        if (next >= 0 && next <= 2) { index = next; refresh(); }
+                    }
+                    // fall through to settle
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    dragging = false; vertical = true;
+                    animate().translationX(0f).setDuration(180).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    return true;
+                default: return true;
+            }
+        }
+        @Override protected void onDetachedFromWindow() {
+            animate().cancel();
+            setTranslationX(0f);
+            super.onDetachedFromWindow();
         }
     }
 
