@@ -107,14 +107,15 @@ public class TranslateController extends BaseController {
                 && m.type != MessageObject.TYPE_ARTICLE && m.type != MessageObject.TYPE_POLL
                 && !m.messageOwner.voiceTranscriptionOpen && !m.messageOwner.summarizedOpen
                 && m.messageOwner.rich_message == null && !TextUtils.isEmpty(m.messageOwner.message)
-                && (m.messageOwner.entities == null || m.messageOwner.entities.isEmpty());
+                && org.telegram.ui.Components.OriGramTranslationMarkup.supports(m.messageOwner.message, m.messageOwner.entities);
     }
 
     private String oriGramKey(MessageObject m, String language) {
         if (!oriGramExternalText(m)) return null;
         try {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(m.messageOwner.message.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    .digest(org.telegram.ui.Components.OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities)
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
             return SharedConfig.translationProvider() + ":" + normalizeLanguage(language) + ":"
                     + android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP);
         } catch (java.security.NoSuchAlgorithmException e) {
@@ -195,7 +196,7 @@ public class TranslateController extends BaseController {
         }
         int provider = SharedConfig.translationProvider();
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslating, message);
-        Utilities.Callback<String> done = value -> {
+        Utilities.Callback<TLRPC.TL_textWithEntities> done = value -> {
             synchronized (TranslateController.this) {
                 if (oriGramPending.get(id) != pending) return;
                 oriGramPending.remove(id);
@@ -203,13 +204,12 @@ public class TranslateController extends BaseController {
             pending.cancel();
             if (!key.equals(oriGramKey(message, getDialogTranslateTo(message.getDialogId())))
                     || !isTranslatingDialog(message.getDialogId()) || isTranslateDialogHidden(message.getDialogId())) return;
-            if (TextUtils.isEmpty(value)) {
+            if (value == null || TextUtils.isEmpty(value.text)) {
                 oriGramFailures.put(failureKey, android.os.SystemClock.elapsedRealtime());
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, message);
                 return;
             }
-            TLRPC.TL_textWithEntities result = new TLRPC.TL_textWithEntities();
-            result.text = value;
+            TLRPC.TL_textWithEntities result = value;
             message.messageOwner.oriGramTranslationKey = key;
             message.messageOwner.translatedToLanguage = language;
             message.messageOwner.translatedText = result;
@@ -233,8 +233,9 @@ public class TranslateController extends BaseController {
         };
         pending.timeout = () -> done.run(null);
         AndroidUtilities.runOnUIThread(pending.timeout, 25000);
-        org.telegram.ui.Components.OriGramTranslationEngine.translate(currentAccount, provider,
-                message.messageOwner.message, message.messageOwner.originalLanguage, normalizeLanguage(language), pending.signal, done);
+        org.telegram.ui.Components.OriGramTranslationMarkup.translate(currentAccount, provider,
+                message.messageOwner.message, message.messageOwner.entities, message.messageOwner.originalLanguage,
+                normalizeLanguage(language), pending.signal, done);
     }
 
     public boolean isFeatureAvailable() {

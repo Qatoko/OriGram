@@ -469,12 +469,14 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         final android.os.CancellationSignal signal = new android.os.CancellationSignal();
         oriGramTranslationSignal = signal;
         final String target = normalizeLanguage(toLanguage);
-        final Utilities.Callback<String> done = value -> {
+        final Utilities.Callback<TLRPC.TL_textWithEntities> done = value -> {
             if (signal.isCanceled() || oriGramTranslationSignal != signal || isDismissed()) return;
             cancelOriGramTranslation();
-            if (!TextUtils.isEmpty(value)) {
+            if (value != null && !TextUtils.isEmpty(value.text)) {
                 firstTranslation = false;
-                textView.setText(preprocessText(value));
+                CharSequence translated = SpannableStringBuilder.valueOf(value.text);
+                MessageObject.addEntitiesToText(translated, value.entities, false, true, false, false);
+                textView.setText(preprocessText(translated));
                 adapter.updateMainView(textViewContainer);
             } else if (firstTranslation) {
                 dismiss();
@@ -487,7 +489,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         };
         oriGramTranslationTimeout = () -> done.run(null);
         AndroidUtilities.runOnUIThread(oriGramTranslationTimeout, 20000);
-        OriGramTranslationEngine.translate(currentAccount, provider, reqText == null ? "" : reqText.toString(), fromLanguage, target, signal, done);
+        OriGramTranslationMarkup.translate(currentAccount, provider, reqText == null ? "" : reqText.toString(), reqMessageEntities, fromLanguage, target, signal, done);
     }
 
     public static final String[] userAgents = new String[] {
