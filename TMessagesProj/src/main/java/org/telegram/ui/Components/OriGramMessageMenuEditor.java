@@ -447,6 +447,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     /** Bitmap-backed, non-actionable carousel for the personalization screen. */
     public static final class PassivePreview extends View {
         private static final int VIEWPORT_HEIGHT_DP = 252;
+        private static final int DOT_SPACING_DP = 24;
+        private static final int DOT_CENTER_OFFSET_DP = 33;
         private final Theme.ResourcesProvider provider;
         private final android.graphics.Bitmap[] cards = new android.graphics.Bitmap[SECTION_COUNT];
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -782,16 +784,33 @@ public final class OriGramMessageMenuEditor extends Dialog {
             int inactive = ColorUtils.setAlphaComponent(color(Theme.key_windowBackgroundWhiteGrayText), 90);
             int active = color(Theme.key_windowBackgroundWhiteBlueText);
             for (int i = 0; i < SECTION_COUNT; i++) {
-                float x = center + (i - 2) * dp(12);
+                float x = center + (i - (SECTION_COUNT - 1) / 2f) * dp(DOT_SPACING_DP);
                 float weight = i == selected ? 1f - progress : i == next ? progress : 0f;
                 paint.setColor(ColorUtils.blendARGB(inactive, active, weight));
-                canvas.drawCircle(x, dp(VIEWPORT_HEIGHT_DP + 33), dp(2) + (dp(3) - dp(2)) * weight, paint);
+                canvas.drawCircle(x, dp(VIEWPORT_HEIGHT_DP + DOT_CENTER_OFFSET_DP), dp(2) + (dp(3) - dp(2)) * weight, paint);
             }
             paint.setAlpha(255);
             paint.setTextAlign(Paint.Align.LEFT);
         }
 
+        private int dotAt(float x, float y) {
+            if (y < dp(VIEWPORT_HEIGHT_DP + 25) || y >= getHeight()) return -1;
+            float position = (x - getWidth() / 2f) / dp(DOT_SPACING_DP) + (SECTION_COUNT - 1) / 2f;
+            int dot = Math.round(position);
+            return dot >= 0 && dot < SECTION_COUNT ? dot : -1;
+        }
+
+        private void settleToSection(int target) {
+            int delta = (target - selected + SECTION_COUNT) % SECTION_COUNT;
+            if (delta > SECTION_COUNT / 2) delta -= SECTION_COUNT;
+            settleTo(Integer.signum(delta), target);
+        }
+
         private void settleTo(int delta) {
+            settleTo(delta, index(selected + delta));
+        }
+
+        private void settleTo(int delta, int targetSection) {
             if (settle != null) settle.cancel();
             ValueAnimator animation = ValueAnimator.ofFloat(slide, -delta * stride());
             settle = animation;
@@ -813,6 +832,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         scrollVelocity = 0f;
                         updateDescription();
                         invalidate();
+                        if (selected != targetSection) settleToSection(targetSection);
                     }
                 }
             });
@@ -861,6 +881,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         float moved = slide - dragStartSlide;
                         float threshold = interruptedSettle && (moved * slide <= 0f || Math.abs(moved) < stride() * .22f) ? .5f : .22f;
                         settleTo(Math.abs(slide) > stride() * threshold ? (slide < 0 ? 1 : -1) : 0);
+                    } else if (!vertical && dotAt(downX, downY) >= 0 && dotAt(event.getX(), event.getY()) >= 0) {
+                        settleToSection(dotAt(event.getX(), event.getY()));
                     } else if (interruptedSettle) {
                         settleTo(0);
                     } else if (!vertical) {
