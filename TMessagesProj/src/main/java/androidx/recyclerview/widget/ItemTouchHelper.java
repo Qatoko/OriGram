@@ -526,6 +526,11 @@ public class ItemTouchHelper extends RecyclerView.ItemDecoration
         }
     }
 
+    /** Current raw horizontal swipe displacement, independent of visual smoothing. */
+    public float getRawSwipeDx() {
+        return mSelected != null && mActionState == ACTION_STATE_SWIPE ? mDx : Float.NaN;
+    }
+
     private void getSelectedDxDy(float[] outPosition) {
         if ((mSelectedFlags & (LEFT | RIGHT)) != 0) {
             outPosition[0] = mSelectedStartX + mDx - mSelected.itemView.getLeft();

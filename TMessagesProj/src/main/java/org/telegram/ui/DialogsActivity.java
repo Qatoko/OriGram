@@ -2318,7 +2318,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (!parentPage.itemTouchhelper.isIdle() && controller.currentItemViewHolder != null
                         && controller.currentItemViewHolder.itemView instanceof DialogCell) {
                     DialogCell swiped = (DialogCell) controller.currentItemViewHolder.itemView;
-                    boolean right = swiped.getTranslationX() > 0;
+                    final float rawSwipe = parentPage.itemTouchhelper.getRawSwipeDx();
+                    boolean right = (Float.isNaN(rawSwipe) ? swiped.getTranslationX() : rawSwipe) > 0;
                     int swipeAction = SharedConfig.getChatSwipeAction(currentAccount, right);
                     controller.swipingFolder = controller.shouldReturnAfterSwipe(swiped, swipeAction);
                     if (controller.swipingFolder) {
@@ -2537,10 +2538,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private class SwipeController extends ItemTouchHelper.Callback {
         private final org.telegram.ui.Components.OriGramReorderFollow reorderFollow = new org.telegram.ui.Components.OriGramReorderFollow();
+        private final org.telegram.ui.Components.OriGramReorderFollow swipeFollow = new org.telegram.ui.Components.OriGramReorderFollow();
 
         @Override
         public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
                 float dx, float dy, int state, boolean active) {
+            if (state == ItemTouchHelper.ACTION_STATE_SWIPE && holder.itemView instanceof DialogCell) {
+                DialogCell cell = (DialogCell) holder.itemView;
+                if (active) cell.setOriGramRawSwipeOffset(dx);
+                if (swipeFollow.resolve(recycler, holder, dx, dy, active)) {
+                    super.onChildDraw(canvas, recycler, holder, swipeFollow.getTranslationX(), swipeFollow.getTranslationY(), state, active);
+                    return;
+                }
+            }
             super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
             reorderFollow.draw(recycler, holder, dx, dy, state, active);
         }
@@ -2548,7 +2558,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void clearView(RecyclerView recycler, RecyclerView.ViewHolder holder) {
             reorderFollow.clear(holder);
+            swipeFollow.clear(holder);
             super.clearView(recycler, holder);
+            if (holder.itemView instanceof DialogCell) ((DialogCell) holder.itemView).clearOriGramRawSwipeOffset();
         }
 
         private RectF buttonInstance;
@@ -2677,7 +2689,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void onSwiped(RecyclerView.ViewHolder viewHolder, int direction) {
             if (viewHolder != null) {
+                swipeFollow.clear(viewHolder);
                 DialogCell dialogCell = (DialogCell) viewHolder.itemView;
+                dialogCell.clearOriGramRawSwipeOffset();
                 long dialogId = dialogCell.getDialogId();
                 if (DialogObject.isFolderDialogId(dialogId)) {
                     parentPage.listView.toggleArchiveHidden(false, dialogCell);

@@ -26,10 +26,19 @@ public final class OriGramReorderFollow implements View.OnAttachStateChangeListe
     public void draw(RecyclerView recycler, RecyclerView.ViewHolder holder,
                      float dx, float dy, int state, boolean active) {
         if (state != ItemTouchHelper.ACTION_STATE_DRAG) return;
+        if (resolve(recycler, holder, dx, dy, active)) {
+            holder.itemView.setTranslationX(getTranslationX());
+            holder.itemView.setTranslationY(getTranslationY());
+        }
+    }
+
+    /** Resolve before the native draw for cells whose translation setter has side effects. */
+    public boolean resolve(RecyclerView recycler, RecyclerView.ViewHolder holder,
+                           float dx, float dy, boolean active) {
         View item = holder.itemView;
         if (!item.isAttachedToWindow()) {
             clear(holder);
-            return;
+            return false;
         }
         float rawX = item.getLeft() + dx;
         float rawY = item.getTop() + dy;
@@ -39,15 +48,15 @@ public final class OriGramReorderFollow implements View.OnAttachStateChangeListe
                 list = recycler;
                 view = item;
                 item.addOnAttachStateChangeListener(this);
-                x.snap(rawX);
-                y.snap(rawY);
+                x.snap(item.getLeft() + item.getTranslationX());
+                y.snap(item.getTop() + item.getTranslationY());
             }
             x.setTarget(rawX);
             y.setTarget(rawY);
             lastX = x.get();
             lastY = y.get();
         } else {
-            if (view != item) return;
+            if (view != item) return false;
             if (!recovering) {
                 recovering = true;
                 x.snap(lastX - rawX);
@@ -58,9 +67,11 @@ public final class OriGramReorderFollow implements View.OnAttachStateChangeListe
             lastX = rawX + x.get();
             lastY = rawY + y.get();
         }
-        item.setTranslationX(lastX - item.getLeft());
-        item.setTranslationY(lastY - item.getTop());
+        return true;
     }
+
+    public float getTranslationX() { return view == null ? 0f : lastX - view.getLeft(); }
+    public float getTranslationY() { return view == null ? 0f : lastY - view.getTop(); }
 
     public void clear(RecyclerView.ViewHolder holder) {
         if (holder != null && holder.itemView == view) reset();

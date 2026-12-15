@@ -1121,6 +1121,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        clearOriGramRawSwipeOffset();
         isSliding = false;
         drawRevealBackground = false;
         currentRevealProgress = 0.0f;
@@ -4045,7 +4046,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (isSliding && !swipeCanceled) {
             boolean prevValue = drawRevealBackground;
             drawRevealBackground = Math.abs(translationX) >= getMeasuredWidth() * SWIPE_REVEAL_THRESHOLD;
-            if (prevValue != drawRevealBackground && archiveHidden == SharedConfig.archiveHidden) {
+            if (!oriGramRawSwipeTracking && prevValue != drawRevealBackground && archiveHidden == SharedConfig.archiveHidden) {
                 try {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignore) {}
@@ -4059,6 +4060,25 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private boolean oriGramSwipeRight;
+    private boolean oriGramRawSwipeTracking, oriGramRawSwipeReached;
+
+    public void setOriGramRawSwipeOffset(float raw) {
+        if (!oriGramRawSwipeTracking) {
+            oriGramRawSwipeTracking = true;
+            oriGramRawSwipeReached = false;
+        }
+        boolean reached = Math.abs(raw) >= getMeasuredWidth() * SWIPE_REVEAL_THRESHOLD;
+        if (reached != oriGramRawSwipeReached && !swipeCanceled && archiveHidden == SharedConfig.archiveHidden) {
+            try {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            } catch (Exception ignore) {}
+        }
+        oriGramRawSwipeReached = reached;
+    }
+
+    public void clearOriGramRawSwipeOffset() {
+        oriGramRawSwipeTracking = oriGramRawSwipeReached = false;
+    }
     private GradientDrawable archiveFadeGradientDrawable;
     private int archiveFadeGradientDrawableColor;
 
@@ -5774,6 +5794,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     /** Reset a synthetic row between independent preview gestures. */
     public void resetOriGramPreviewSwipe() {
+        clearOriGramRawSwipeOffset();
         setTranslationX(0f);
         swipeCanceled = false;
         isSliding = drawRevealBackground = false;
