@@ -2449,6 +2449,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private Path sectionsPath;
     private float oriGramHeaderSwipeProgress;
     private int oriGramHeaderSwipeDirection;
+    private int oriGramHeaderContentRight;
     private final Paint oriGramHeaderArrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path oriGramHeaderArrowPath = new Path();
 
@@ -2457,6 +2458,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         oriGramHeaderSwipeProgress = Math.max(0f, Math.min(1f, progress));
         oriGramHeaderSwipeDirection = direction;
         invalidate();
+    }
+
+    public int getOriGramHeaderContentRight() {
+        return oriGramHeaderContentRight;
     }
 
     private float oriGramHeaderSwipeFactor() {
@@ -2568,8 +2573,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     right = rightDefault;
                 }
 
-                glassDrawable.setBounds(lerp(left, 0, mergeBack), t,
-                        lerp(right, getWidth(), mergeMenu), b);
+                final int previewLeft = lerp(left, leftDefault, headerSwipe);
+                final int previewRight = lerp(right, rightDefault, headerSwipe);
+                oriGramHeaderContentRight = previewRight - p - dp(3);
+                glassDrawable.setBounds(lerp(previewLeft, 0, mergeBack), t,
+                        lerp(previewRight, getWidth(), mergeMenu), b);
                 if (!doNotDrawCenterGlass) {
                     glassDrawable.draw(canvas);
                 }
