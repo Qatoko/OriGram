@@ -4460,6 +4460,9 @@ public class ChatActivity extends BaseFragment implements
                 quickPreviewTitle = oriGramQuickNeighborTitle(target);
                 if (quickPreviewTitle == null) return;
                 quickPreviewAvatar = new ImageReceiver(this);
+                // Match compact header portraits, including their overflow decorations.
+                quickPreviewAvatar.setCompactOriGramAvatarDecoration(true);
+                quickPreviewAvatar.setOriGramAvatarHatOverflowAllowed(true);
                 quickPreviewAvatar.setCurrentAccount(currentAccount);
                 quickPreviewAvatar.onAttachedToWindow();
                 if (isTopic) {
@@ -4589,9 +4592,14 @@ public class ChatActivity extends BaseFragment implements
                     if (quickPreviewAvatar == null) return;
                     quickPreviewAvatar.setImageCoords(x, y, size, size);
                     quickPreviewAvatar.setAlpha(alpha);
-                    quickPreviewAvatar.draw(canvas);
+                    quickPreviewAvatar.drawWithoutOriGramAvatarDecoration(canvas);
+                    quickPreviewAvatar.drawOriGramAvatarDecoration(canvas);
                 } else if (avatar != null && avatar.getVisibility() == View.VISIBLE && avatar.getWidth() > 0) {
-                    final int save = canvas.saveLayerAlpha(x, y, x + size, y + size, Math.round(255f * alpha));
+                    // Preserve the actual avatar view (including stories), but allocate
+                    // a layer large enough for hats, fir branches and lights.
+                    final float overflow = dp(8);
+                    final int save = canvas.saveLayerAlpha(x - overflow, y - overflow,
+                            x + size + overflow, y + size + overflow, Math.round(255f * alpha));
                     canvas.translate(x, y);
                     canvas.scale(size / avatar.getWidth(), size / Math.max(1, avatar.getHeight()));
                     avatar.draw(canvas);
@@ -4602,12 +4610,18 @@ public class ChatActivity extends BaseFragment implements
             private void drawQuickPeer(Canvas canvas, View avatar, boolean destination,
                                        float left, float right, float center, float alpha) {
                 if (right <= left || alpha <= 0f) return;
-                final int save = canvas.save();
-                canvas.clipRect(left, 0, right, getHeight());
                 final boolean hasAvatar = destination ? quickPreviewAvatar != null
                         : avatar != null && avatar.getVisibility() == View.VISIBLE;
                 final float size = Math.min(dp(30), Math.max(dp(20), (right - left) * .28f));
-                if (hasAvatar) drawQuickPortrait(canvas, avatar, destination, left, center, size, alpha);
+                if (hasAvatar) {
+                    final int portrait = canvas.save();
+                    // The portrait may extend a little into the gutter; text must not.
+                    canvas.clipRect(left - dp(8), 0, right, getHeight());
+                    drawQuickPortrait(canvas, avatar, destination, left, center, size, alpha);
+                    canvas.restoreToCount(portrait);
+                }
+                final int save = canvas.save();
+                canvas.clipRect(left, 0, right, getHeight());
                 final float textLeft = left + (hasAvatar ? size + dp(4) : 0);
                 final CharSequence title = destination ? quickPreviewTitle : getTitleTextView().getText();
                 final CharSequence subtitle = destination ? quickPreviewSubtitle : currentQuickSubtitle();
@@ -4655,13 +4669,14 @@ public class ChatActivity extends BaseFragment implements
                 // chat enters from its own side instead of replacing the old title.
                 final float entry = width * .16f * (1f - p);
                 final int save = canvas.save();
-                canvas.clipRect(left, 0, right, getHeight());
+                // The old left edge was exactly the photo edge, cutting the wreath.
+                canvas.clipRect(Math.max(0f, left - dp(8)), 0, right, getHeight());
                 if (nextOnRight) {
                     drawQuickPeer(canvas, avatar, false, left, mid - gutter / 2f, center, blend * (1f - .22f * p));
                     drawQuickPeer(canvas, avatar, true, mid + gutter / 2f + entry, right, center, p);
                 } else {
                     final int incoming = canvas.save();
-                    canvas.clipRect(left, 0, mid - gutter / 2f, getHeight());
+                    canvas.clipRect(Math.max(0f, left - dp(8)), 0, mid - gutter / 2f, getHeight());
                     canvas.translate(-entry, 0);
                     drawQuickPeer(canvas, avatar, true, left, mid - gutter / 2f, center, p);
                     canvas.restoreToCount(incoming);

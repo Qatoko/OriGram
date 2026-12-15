@@ -193,17 +193,22 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             super(context);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
-            setPadding(dp(8), dp(4), dp(8), dp(4));
+            setPadding(0, 0, dp(8), 0);
+            setClipChildren(false);
+            setClipToPadding(false);
             setLayoutParams(new RecyclerView.LayoutParams(-1, dp(52)));
             setBackground(Theme.createRadSelectorDrawable(color(Theme.key_listSelector), 12, 12));
             avatar = new BackupImageView(context);
             avatar.getImageReceiver().setCurrentAccount(account);
-            addView(avatar, new LayoutParams(dp(36), dp(36)));
+            avatar.getImageReceiver().setOriGramAvatarHatOverflowAllowed(true);
+            // Keep the 36 dp photo in its original position, but provide an
+            // actual 8 dp drawing margin on every side within the row.
+            avatar.setSize(dp(36), dp(36));
+            addView(avatar, new LayoutParams(dp(52), dp(52)));
             LinearLayout labels = new LinearLayout(context);
             labels.setOrientation(VERTICAL);
             labels.setGravity(Gravity.CENTER_VERTICAL);
             LayoutParams textParams = new LayoutParams(0, -1, 1f);
-            textParams.leftMargin = dp(8);
             addView(labels, textParams);
             title = new TextView(context);
             title.setTextSize(15);
