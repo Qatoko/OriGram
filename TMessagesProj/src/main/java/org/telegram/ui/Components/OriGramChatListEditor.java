@@ -1382,33 +1382,28 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 namePosition = SharedConfig.getOriGramFolderNamePosition();
                 counterPosition = SharedConfig.getOriGramFolderCounterPosition();
                 layout = geometry(namePosition, counterPosition);
-                // Keep the anchor centered and reserve space on BOTH sides before a drag,
-                // even if the current label is on only one side.
-                float maxX = 1f, maxY = 1f;
+                // Fit every possible arrangement at one scale, but center the
+                // entire composition rather than pinning the icon to the middle.
+                float maxWidth = 1f, maxHeight = 1f;
                 for (int np = OriGramFolderLayout.LEFT; np <= OriGramFolderLayout.BOTTOM; np++) {
                     for (int cp = OriGramFolderLayout.LEFT; cp <= OriGramFolderLayout.BOTTOM_RIGHT; cp++) {
                         if (cp == OriGramFolderLayout.TOP || cp == OriGramFolderLayout.BOTTOM) continue;
                         OriGramFolderLayout.Geometry option = geometry(np, cp);
-                        OriGramFolderLayout.Element anchor = option.icon.visible() ? option.icon : option.name;
-                        maxX = Math.max(maxX, Math.max(anchor.centerX(), option.width - anchor.centerX()));
-                        maxY = Math.max(maxY, Math.max(anchor.centerY(), option.height - anchor.centerY()));
+                        maxWidth = Math.max(maxWidth, option.width);
+                        maxHeight = Math.max(maxHeight, option.height);
                     }
                 }
-                scale = Math.max(.5f, Math.min(2.2f, Math.min((getWidth() / 2f - dp(8)) / maxX,
-                        (getHeight() / 2f - dp(8)) / maxY)));
-                OriGramFolderLayout.Element anchor = layout.icon.visible() ? layout.icon : layout.name;
-                originX = getWidth() / 2f - anchor.centerX() * scale;
-                originY = getHeight() / 2f - anchor.centerY() * scale;
+                scale = Math.max(.01f, Math.min(2.2f, Math.min((getWidth() - dp(16)) / maxWidth,
+                        (getHeight() - dp(16)) / maxHeight)));
+                originX = (getWidth() - layout.width * scale) / 2f;
+                originY = (getHeight() - layout.height * scale) / 2f;
             }
             OriGramFolderLayout.Geometry shown = dragging
                     ? geometry(held == 1 ? candidate : namePosition, held == 2 ? candidate : counterPosition) : layout;
-            float ox = originX, oy = originY;
-            if (dragging) {
-                OriGramFolderLayout.Element original = layout.icon.visible() ? layout.icon : layout.name;
-                OriGramFolderLayout.Element target = shown.icon.visible() ? shown.icon : shown.name;
-                ox += (original.centerX() - target.centerX()) * scale;
-                oy += (original.centerY() - target.centerY()) * scale;
-            }
+            // Center the candidate as well. Keep originX/Y and layout frozen
+            // during the gesture so its drop sectors do not chase the moving icon.
+            float ox = (getWidth() - shown.width * scale) / 2f;
+            float oy = (getHeight() - shown.height * scale) / 2f;
             canvas.save();
             canvas.translate(ox, oy);
             canvas.scale(scale, scale);
