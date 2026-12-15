@@ -12704,6 +12704,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    /** Absolute translation at which even the edge-to-edge content has left the window. */
+    private float getSharedAttachmentCloseTarget(AttachSheetMetrics m) {
+        final float drawnTop = Math.max(0f, m.sheetTop * (1f - gallerySystemBarProgress(m)));
+        // The fullscreen body starts above sheetTop. Leave enough travel to
+        // carry its last visible pixels through the system navigation inset.
+        return Math.max(containerView.getTranslationY(),
+                m.containerHeight - drawnTop + Math.max(dp(10), m.insetBottom));
+    }
+
     @Override
     protected long getCloseAnimationDuration() {
         if (!Float.isNaN(oriGramBackCloseTarget) && containerView != null) {
@@ -12718,7 +12727,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected android.view.animation.Interpolator getCloseAnimationInterpolator() {
-        if (Float.isFinite(oriGramBackCloseTarget)) return CubicBezierInterpolator.EASE_OUT_QUINT;
+        if (Float.isFinite(oriGramBackCloseTarget)) {
+            // Avoid exhausting almost all motion before the last strip has
+            // passed the navigation bar. Keep the standard close deceleration.
+            return usesSharedAttachmentSheet() ? CubicBezierInterpolator.EASE_OUT
+                    : CubicBezierInterpolator.EASE_OUT_QUINT;
+        }
         if (closingBelowAttachmentMinimum && inertialAttachmentExitSpeed > 0f && containerView != null) {
             final float distance = getCloseAnimationTranslationY() - containerView.getTranslationY();
             return attachmentExitCurve(distance, attachmentExitDuration(distance, inertialAttachmentExitSpeed),
@@ -12927,7 +12941,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Chat attachments use the live edge; standalone map keeps its
         // normal close geometry rather than borrowing a chat-specific height.
         final float end = Math.max(containerView.getTranslationY(), usesSharedAttachmentSheet()
-                ? sheetMetrics.containerHeight - sheetMetrics.sheetTop + dp(10)
+                ? getSharedAttachmentCloseTarget(sheetMetrics)
                 : super.getCloseAnimationTranslationY());
         OriGramSheetMotion.BackMotion motion = OriGramSheetMotion.BackMotion.begin(containerView, end, backDrawable, () -> {
             containerView.invalidate();
