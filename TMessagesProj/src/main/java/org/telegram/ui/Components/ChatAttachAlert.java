@@ -8742,6 +8742,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // The native pin still controls albums, selection and fast scrolling, not the sheet's edge.
             final float minTop = m.insetTop;
             m.sheetTop = Math.max(minTop, base - m.openOvershoot);
+            if (isFullscreenGalleryOwner() && manualMediaTop < 0f && !closingBelowAttachmentMinimum) {
+                // The automatic list cannot pass the compact stop. A stale row
+                // anchor must not clip the grid or imitate a dismiss gesture.
+                m.sheetTop = Math.min(m.sheetTop, getGalleryMinimumTop(m.containerHeight,
+                        m.insetTop, m.insetBottom, m.headerRowHeight));
+            }
             m.round = 1f;
         } else if (mediaCurrent || mediaNext) {
             final float progress = m.switching ? m.switchFade : m.sliding ? m.slide : 0f;
@@ -9313,7 +9319,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && locationLayout != null && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean contacts = isSharedListAttachment(currentAttachLayout) && nextAttachLayout == null && !oriGramChatKeyboardMode;
         final boolean galleryOpening = gallery && (!openTransitionFinished || photoLayout.isOriGramGalleryOpening());
-        final boolean beyondMinimum = (gallery && !galleryOpening || location || contacts)
+        final boolean beyondMinimum = (gallery && !galleryOpening
+                && (manualMediaTop >= 0f || closingBelowAttachmentMinimum) || location || contacts)
                 && isAttachmentPastCollapseThreshold(m, location);
         final int normalHandle = getThemedColor(Theme.key_sheet_scrollUp);
         if (OriGramSheetMotion.drawPredictiveHandle(canvas, oriGramWaveHandlePaint, containerView,

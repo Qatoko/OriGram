@@ -1179,9 +1179,27 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 super.onLayout(changed, l, t, r, b);
-                // The opening offset is committed by layout, not by an earlier measure.
-                if (!resetGalleryOpeningOffset || getChildCount() > 0) {
-                    resetGalleryOpeningOffset = false;
+                // A retained grid can lay out old holders before the new opening
+                // padding and adapter snapshot are committed. Only release the
+                // opening anchor after the new row zero reaches its expected top.
+                if (resetGalleryOpeningOffset && galleryOpeningMeasured) {
+                    final View first = layoutManager.findViewByPosition(0);
+                    if (first != null && getChildAdapterPosition(first) == 0
+                            && Math.abs(layoutManager.getDecoratedTop(first) - galleryOpeningPadding) <= dp(2)) {
+                        resetGalleryOpeningOffset = false;
+                    } else if (getChildCount() > 0 && galleryOpeningRetries < 2) {
+                        galleryOpeningRetries++;
+                        final int generation = galleryOpeningGeneration;
+                        post(() -> {
+                            if (generation != galleryOpeningGeneration || !resetGalleryOpeningOffset
+                                    || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != ChatAttachAlertPhotoLayout.this) return;
+                            layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
+                            requestLayout();
+                        });
+                    } else if (getChildCount() > 0) {
+                        // Avoid an indefinite opening lock on unusual short lists.
+                        resetGalleryOpeningOffset = false;
+                    }
                 }
                 oriGramGalleryRestorePending = false;
                 // Adapter updates need not emit a nonzero scroll delta. Read
@@ -1283,6 +1301,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         layoutManager = new GridLayoutManager(context, itemSize) {
             @Override
             public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                // RecyclerView may perform gap correction during the opening layout.
+                // Its internal scroll must not be clamped against the old sheet edge.
+                if (resetGalleryOpeningOffset) return super.scrollVerticallyBy(dy, recycler, state);
                 if (dy > 0 && parentAlert.usesUnifiedMediaSheet(ChatAttachAlertPhotoLayout.this)
                         && oriGramGridContentHeight > 0 && !noGalleryPermissions) {
                     final AttachSheetMetrics m = parentAlert.getSheetMetrics();
@@ -4915,7 +4936,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         cameraPhotoLayoutManager.scrollToPositionWithOffset(0, 1000000);
         oriGramGallerySavedPosition = RecyclerView.NO_POSITION;
         oriGramGalleryReturning = oriGramGalleryRestorePending = false;
-        resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
+        beginGalleryOpening();
         layoutManager.scrollToPositionWithOffset(0, resetGalleryOpeningOffset ? -galleryAutomaticExtraPadding : 1000000);
         if (resetGalleryOpeningOffset) {
             // A reused RecyclerView can still hold the previous fullscreen rows.
@@ -5019,7 +5040,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (oriGramGalleryReturning) {
                 restoreOriGramGalleryPosition();
             } else {
-                resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
+                beginGalleryOpening();
                 layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
             }
         }
@@ -5204,6 +5225,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public int listAdditionalH;
     private int galleryAutomaticExtraPadding;
     private boolean resetGalleryOpeningOffset;
+    private boolean galleryOpeningMeasured;
+    private int galleryOpeningPadding, galleryOpeningRetries, galleryOpeningGeneration;
+
+    private void beginGalleryOpening() {
+        galleryOpeningGeneration++;
+        resetGalleryOpeningOffset = parentAlert.usesUnifiedMediaSheet(this);
+        galleryOpeningMeasured = false;
+        galleryOpeningRetries = 0;
+    }
     private int oriGramGallerySavedPosition = RecyclerView.NO_POSITION;
     private int oriGramGallerySavedTop, oriGramGallerySavedItemTop;
     private boolean oriGramGalleryReturning, oriGramGalleryRestorePending;
@@ -5329,7 +5359,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     int getOriGramNativeOpeningItemTop() {
-        return Math.max(dp(7), gridView.getPaddingTop() - galleryAutomaticExtraPadding - listAdditionalH);
+        final int padding = resetGalleryOpeningOffset && galleryOpeningMeasured
+                ? galleryOpeningPadding : gridView.getPaddingTop() - galleryAutomaticExtraPadding;
+        return Math.max(dp(7), padding - listAdditionalH);
     }
 
     int getOriGramSavedItemTop() {
@@ -5411,6 +5443,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         // Do not change the user's scroll position on subsequent measures.
         final boolean resetOpening = !oriGramGalleryRestorePending && (resetGalleryOpeningOffset || galleryAutomaticExtraPadding != extraPadding && gridView.getChildCount() == 0);
         if (resetOpening) {
+            galleryOpeningPadding = openingPadding;
+            galleryOpeningMeasured = true;
             layoutManager.scrollToPositionWithOffset(0, -extraPadding);
         }
         galleryAutomaticExtraPadding = extraPadding;
