@@ -4380,11 +4380,112 @@ public class ChatActivity extends BaseFragment implements
             private float quickX, quickY;
             private long quickTarget;
             private final int quickSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            private float quickPreviewProgress;
+            private int quickPreviewDirection;
+            private String quickPreviewTitle;
+            private ValueAnimator quickPreviewAnimator;
+            private final TextPaint quickPreviewPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+            private void clearQuickPreview() {
+                if (quickPreviewAnimator != null) {
+                    quickPreviewAnimator.cancel();
+                    quickPreviewAnimator = null;
+                }
+                quickPreviewProgress = 0f;
+                quickPreviewTitle = null;
+                invalidate();
+            }
+
+            private void updateQuickPreview(float dx) {
+                quickPreviewProgress = Math.max(0f, Math.min(1f, -quickDirection * dx / dp(48)));
+                invalidate();
+            }
+
+            private void returnQuickPreview() {
+                if (quickPreviewAnimator != null) quickPreviewAnimator.cancel();
+                if (quickPreviewProgress <= 0f) {
+                    clearQuickPreview();
+                    return;
+                }
+                final ValueAnimator animation = ValueAnimator.ofFloat(quickPreviewProgress, 0f);
+                quickPreviewAnimator = animation;
+                animation.setDuration(190);
+                animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                animation.addUpdateListener(a -> {
+                    quickPreviewProgress = (float) a.getAnimatedValue();
+                    invalidate();
+                });
+                animation.addListener(new AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator animator) {
+                        if (quickPreviewAnimator == animation) {
+                            quickPreviewAnimator = null;
+                            quickPreviewProgress = 0f;
+                            quickPreviewTitle = null;
+                            invalidate();
+                        }
+                    }
+                });
+                animation.start();
+            }
+
+            @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                if (quickPreviewProgress <= 0f || child != getTitleTextView() && child != getSubtitleTextView()) {
+                    return super.drawChild(canvas, child, drawingTime);
+                }
+                final float left = getTitleTextView().getLeft();
+                final float right = Math.max(left, getWidth() - dp(8));
+                final float progress = quickPreviewProgress;
+                final boolean hasTarget = quickPreviewTitle != null;
+                int save = canvas.save();
+                canvas.clipRect(left, 0, right, getHeight());
+                if (hasTarget) {
+                    canvas.saveLayerAlpha(left, 0, right, getHeight(), Math.round(255f * (1f - progress)));
+                }
+                canvas.translate(-quickPreviewDirection * (hasTarget ? dp(36) : dp(8)) * progress, 0f);
+                boolean result = super.drawChild(canvas, child, drawingTime);
+                canvas.restoreToCount(save);
+                return result;
+            }
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                super.dispatchDraw(canvas);
+                if (quickPreviewTitle == null || quickPreviewProgress <= 0f) return;
+                final View title = getTitleTextView();
+                final float left = title.getLeft();
+                final float right = getWidth() - dp(8);
+                final float width = right - left;
+                if (width <= dp(24)) return;
+                final float p = quickPreviewProgress;
+                int save = canvas.save();
+                canvas.clipRect(left, 0, right, getHeight());
+                canvas.translate(quickPreviewDirection * dp(36) * (1f - p), 0);
+                quickPreviewPaint.setTypeface(AndroidUtilities.bold());
+                quickPreviewPaint.setTextSize(dp(17));
+                quickPreviewPaint.setColor(ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultTitle));
+                quickPreviewPaint.setAlpha(Math.round(255 * p));
+                final float center = title.getY() + title.getPaddingTop()
+                        + (title.getHeight() - title.getPaddingTop() - title.getPaddingBottom()) / 2f;
+                final float baseline = center - (quickPreviewPaint.ascent() + quickPreviewPaint.descent()) / 2f;
+                CharSequence name = TextUtils.ellipsize(quickPreviewTitle, quickPreviewPaint, width - dp(22), TextUtils.TruncateAt.END);
+                final String arrow = quickPreviewDirection == OriGramQuickSwipe.NEXT ? "›" : "‹";
+                canvas.drawText(arrow, left, baseline, quickPreviewPaint);
+                canvas.drawText(name.toString(), left + dp(18), baseline, quickPreviewPaint);
+                canvas.restoreToCount(save);
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                clearQuickPreview();
+                super.onDetachedFromWindow();
+            }
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
+                    clearQuickPreview();
                     quickClaimed = false;
                     quickTarget = 0;
                     quickCandidate = !ignoreTouches && oriGramQuickHeaderHit(event);
@@ -4398,6 +4499,7 @@ public class ChatActivity extends BaseFragment implements
                     quickCandidate = false;
                     if (quickClaimed) {
                         quickTarget = 0;
+                        returnQuickPreview();
                         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                             quickClaimed = false;
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -4418,6 +4520,9 @@ public class ChatActivity extends BaseFragment implements
                         // Even at the end of the list a recognized swipe is not a title tap.
                         quickClaimed = true;
                         quickDirection = direction;
+                        quickPreviewDirection = direction;
+                        quickPreviewTitle = oriGramQuickNeighborTitle(quickTarget);
+                        updateQuickPreview(dx);
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         super.dispatchTouchEvent(cancel);
@@ -4427,6 +4532,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (quickClaimed) {
+                    if (action == MotionEvent.ACTION_MOVE) updateQuickPreview(dx);
                     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                         boolean commit = action == MotionEvent.ACTION_UP && quickTarget != 0
                                 && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
@@ -4437,6 +4543,9 @@ public class ChatActivity extends BaseFragment implements
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                         if (commit && oriGramOpenQuickNeighbor(target)) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
+                            clearQuickPreview();
+                        } else {
+                            returnQuickPreview();
                         }
                     }
                     return true;
@@ -12506,6 +12615,16 @@ public class ChatActivity extends BaseFragment implements
         TLRPC.Dialog next = OriGramQuickSwipe.neighbor(oriGramQuickChannelDialogs(),
                 dialog -> dialog != null && dialog.id == dialog_id, this::oriGramEligibleQuickChannel, direction);
         return next == null ? 0 : next.id;
+    }
+
+    private String oriGramQuickNeighborTitle(long target) {
+        if (target == 0) return null;
+        if (isTopic) {
+            TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
+            return topic == null ? null : topic.title;
+        }
+        TLRPC.Chat chat = getMessagesController().getChat(-target);
+        return chat == null ? null : chat.title;
     }
 
     private boolean oriGramOpenQuickNeighbor(long target) {
