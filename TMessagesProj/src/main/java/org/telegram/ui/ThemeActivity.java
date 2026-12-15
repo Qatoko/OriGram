@@ -814,6 +814,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int naturalWidth = -1;
         private int naturalHeight = -1;
         private ChatMessageCell gestureCell, lastTapCell, indicatorCell;
+        private ReactionsLayoutInBubble.VisibleReaction pressedPreviewReaction;
         private float gestureX, gestureY, lastTapX, lastTapY, indicatorX, indicatorY, indicatorAlpha;
         private long lastTapTime;
         private int gestureDirection;
@@ -933,6 +934,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return null;
         }
 
+        private TLRPC.Reaction previewReactionAt(ChatMessageCell cell, float x, float y) {
+            final ReactionsLayoutInBubble layout = cell.reactionsLayoutInBubble;
+            final float rx = x - cell.getX() - layout.x;
+            final float ry = y - cell.getY() - cell.getPaddingTop() - layout.y;
+            for (ReactionsLayoutInBubble.ReactionButton button : layout.reactionButtons) {
+                if (!button.paid && button.reaction != null && rx >= button.x && rx < button.x + button.width
+                        && ry >= button.y && ry < button.y + button.height) {
+                    return button.reaction;
+                }
+            }
+            return null;
+        }
+
         private void clearGestureAnimation() {
             if (gestureAnimator != null) {
                 gestureAnimator.cancel();
@@ -960,12 +974,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void togglePreviewReaction(ChatMessageCell cell) {
             // The preview has synthetic peer IDs. Never apply actual chat reaction
             // restrictions or send a request for these sample messages.
+            final String reaction = MediaDataController.getInstance(UserConfig.selectedAccount).getDoubleTapReaction();
+            if (reaction == null || reaction.isEmpty()) return;
+            togglePreviewReaction(cell, ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction));
+        }
+
+        private void togglePreviewReaction(ChatMessageCell cell, ReactionsLayoutInBubble.VisibleReaction visible) {
             final MessageObject message = cell.getMessageObject();
             final int account = UserConfig.selectedAccount;
-            final String reaction = MediaDataController.getInstance(account).getDoubleTapReaction();
-            if (message == null || reaction == null || reaction.isEmpty()) return;
-            final ReactionsLayoutInBubble.VisibleReaction visible =
-                    ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction);
+            if (message == null || visible == null) return;
             if (message.messageOwner.reactions == null) {
                 message.messageOwner.reactions = new TLRPC.TL_messageReactions();
                 message.messageOwner.reactions.can_see_list = true;
@@ -1116,7 +1133,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
             if (action == MotionEvent.ACTION_DOWN) {
                 clearGestureAnimation();
-                gestureCell = bubbleAt(x, y);
+                pressedPreviewReaction = null;
+                gestureCell = null;
+                for (ChatMessageCell cell : getCells()) {
+                    if (cell == null || cell.getMessageObject() == null) continue;
+                    final TLRPC.Reaction reaction = previewReactionAt(cell, x, y);
+                    if (reaction != null) {
+                        gestureCell = cell;
+                        pressedPreviewReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(reaction);
+                        lastTapCell = null;
+                        break;
+                    }
+                }
+                if (gestureCell == null) gestureCell = bubbleAt(x, y);
                 gestureX = x;
                 gestureY = y;
                 gestureDirection = 0;
@@ -1128,6 +1157,27 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             if (gestureCell == null) return false;
             final float dx = x - gestureX, dy = y - gestureY;
+            if (pressedPreviewReaction != null) {
+                // A reaction pill is an independent single-tap target.
+                if (action == MotionEvent.ACTION_MOVE) {
+                    if (Math.abs(dx) > slop || Math.abs(dy) > slop) gestureRejected = true;
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                        || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    final ChatMessageCell cell = gestureCell;
+                    final ReactionsLayoutInBubble.VisibleReaction reaction = pressedPreviewReaction;
+                    pressedPreviewReaction = null;
+                    gestureCell = null;
+                    lastTapCell = null;
+                    final TLRPC.Reaction released = previewReactionAt(cell, x, y);
+                    if (action == MotionEvent.ACTION_UP && !gestureRejected
+                            && Math.abs(dx) <= slop && Math.abs(dy) <= slop
+                            && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()
+                            && released != null && ReactionsUtils.compare(released, reaction)) {
+                        togglePreviewReaction(cell, reaction);
+                    }
+                }
+                return true;
+            }
             if (action == MotionEvent.ACTION_MOVE) {
                 if (gestureDirection == 0 && !gestureRejected) {
                     if (Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
