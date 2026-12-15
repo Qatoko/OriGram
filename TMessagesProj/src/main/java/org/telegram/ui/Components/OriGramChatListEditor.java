@@ -36,9 +36,7 @@ import org.telegram.ui.Cells.DialogCell;
 
 /** A local, repeating list of real dialog cells. Never queries or mutates a real peer. */
 public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
-    private static final int CYCLE_COUNT = 12;
-    private static final int VIRTUAL_COUNT = CYCLE_COUNT * 100000;
-    private static final int CENTER = VIRTUAL_COUNT / 2;
+    private static final int SAMPLE_COUNT = 4;
     private final Theme.ResourcesProvider provider;
     private final int account;
     private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
@@ -135,7 +133,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         preview.setLayoutManager(manager);
         previewOrder = buildPreviewOrder(russian);
         adapter = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            @Override public int getItemCount() { return VIRTUAL_COUNT; }
+            @Override public int getItemCount() { return previewOrder.size(); }
             @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
                 DialogCell cell = new DialogCell(null, parent.getContext(), false, false, account, provider) {
                     @Override public boolean onTouchEvent(MotionEvent event) { return false; }
@@ -146,7 +144,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
                 DialogCell cell = (DialogCell) holder.itemView;
-                DialogCell.CustomDialog dialog = sample(previewOrder.get(position % CYCLE_COUNT), russian);
+                DialogCell.CustomDialog dialog = sample(previewOrder.get(position), russian);
                 cell.setTranslationX(0f);
                 cell.setDialog(dialog);
                 cell.setContentDescription(dialog.name + ", " + dialog.message);
@@ -160,16 +158,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
         preview.getLayoutParams().height = previewHeight();
-        manager.scrollToPositionWithOffset(CENTER, 0);
-        preview.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override public void onScrollStateChanged(RecyclerView recycler, int state) {
-                if (state != RecyclerView.SCROLL_STATE_IDLE) return;
-                int first = manager.findFirstVisibleItemPosition();
-                if (first < 0 || first >= CYCLE_COUNT * 2 && first < VIRTUAL_COUNT - CYCLE_COUNT * 2) return;
-                View view = manager.findViewByPosition(first);
-                if (view != null) manager.scrollToPositionWithOffset(CENTER + first % CYCLE_COUNT, view.getTop());
-            }
-        });
+        manager.scrollToPositionWithOffset(0, 0);
 
         panel = new OriGramPreviewEditor.Panel(context, close, () -> false);
         panel.setOrientation(VERTICAL);
@@ -672,8 +661,17 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         int panelChrome = OriGramPreviewLayout.panelChrome(panel.getPaddingBottom());
         int previewSize = OriGramPreviewLayout.fitPreview(height, previewHeight(), panelChrome,
                 controlsScroll.getPaddingBottom() + dp(44));
-        controlsScroll.getLayoutParams().height = OriGramPreviewLayout.bodyHeight(height, previewSize, panelChrome);
-        preview.getLayoutParams().height = previewSize;
+        int bodySize = OriGramPreviewLayout.bodyHeight(height, previewSize, panelChrome);
+        if (controlsScroll.getLayoutParams().height != bodySize) {
+            controlsScroll.getLayoutParams().height = bodySize;
+            controlsScroll.forceLayout();
+            panel.forceLayout();
+        }
+        if (preview.getLayoutParams().height != previewSize) {
+            preview.getLayoutParams().height = previewSize;
+            preview.forceLayout();
+            previewArea.forceLayout();
+        }
         super.onMeasure(widthSpec, heightSpec);
     }
 
@@ -707,7 +705,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private int previewHeight() {
-        return 4 * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1);
+        return SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1);
     }
 
     private static DialogCell.CustomDialog sample(int index, boolean russian) {
@@ -734,7 +732,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 d.message = tr(russian, "Общее · Кот: Я случайно удалил интернет", "General · Cat: I accidentally deleted the internet");
                 d.muted = true; d.unread_count = 128; break;
             case 3:
-                d.name = tr(russian, "Очень длинное название творческого объединения", "A very long name for a creative collective");
+                d.name = tr(russian, "Бумажные истории", "Paper stories");
+                d.verified = true;
                 d.message = tr(russian, "Иногда одна маленькая идея превращается в огромный проект, и в итоге снова никто не спит", "Sometimes one small idea turns into a huge project and nobody gets any sleep");
                 d.unread_count = 9999; break;
             case 4:
@@ -774,8 +773,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private static ArrayList<Integer> buildPreviewOrder(boolean russian) {
-        ArrayList<Integer> indices = new ArrayList<>(CYCLE_COUNT);
-        for (int i = 0; i < CYCLE_COUNT; i++) indices.add(i);
+        // A real top boundary: one group, personal chat, forum and channel.
+        ArrayList<Integer> indices = new ArrayList<>(SAMPLE_COUNT);
+        for (int i = 0; i < SAMPLE_COUNT; i++) indices.add(i);
         int mode = SharedConfig.getOriGramUnreadPriority();
         return OriGramUnreadOrder.partition(indices, mode, i -> {
             DialogCell.CustomDialog d = sample(i, russian);
@@ -786,16 +786,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void refreshPreview() {
         previewOrder = buildPreviewOrder(russian);
-        int position = manager.findFirstVisibleItemPosition();
-        View first = position < 0 ? null : manager.findViewByPosition(position);
-        int offset = first == null ? 0 : first.getTop();
-        ViewGroup.LayoutParams lp = preview.getLayoutParams();
-        if (lp.height != previewHeight()) {
-            lp.height = previewHeight();
-            preview.setLayoutParams(lp);
-        }
+        preview.stopScroll();
         adapter.notifyDataSetChanged();
-        manager.scrollToPositionWithOffset(position < 0 ? CENTER : position, Math.max(-dp(69), offset));
+        manager.scrollToPositionWithOffset(0, 0);
+        preview.requestLayout();
+        controlsScroll.requestLayout();
+        panel.requestLayout();
+        requestLayout();
     }
 
     private void queueRefreshReal() {
@@ -931,6 +928,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 SharedConfig.setUseThreeLinesLayout(!SharedConfig.useThreeLinesLayout);
                 expanded.setChecked(SharedConfig.useThreeLinesLayout);
                 refreshPreview();
+                queueRefreshReal();
             });
             addControl(expanded);
             ensureGestureOverlay();
@@ -946,7 +944,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             priorityDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(priorityDropdown);
             OriGramToggleButton unmuted = new OriGramToggleButton(getContext(), provider,
-                    tr("Только с уведомлениями", "Unmuted chats only"));
+                    tr("Приоритет только с уведомлениями", "Prioritize unmuted chats only"));
             unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
             unmuted.setOnClickListener(v -> {
                 SharedConfig.setOriGramUnreadUnmutedOnly(!SharedConfig.isOriGramUnreadUnmutedOnly());
