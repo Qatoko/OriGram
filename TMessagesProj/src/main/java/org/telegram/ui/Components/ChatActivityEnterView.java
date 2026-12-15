@@ -5348,8 +5348,11 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
         };
         botButton.setImageDrawable(botButtonDrawable = new ReplaceableIconDrawable(getContext()));
-        ThemeBind.drawableColorFilter(this, botButtonDrawable, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         botButtonDrawable.setIcon(R.drawable.input_bot2, false);
+        ThemeBind.colorFilter(botButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        if (iosIconVibrantOn) {
+            setIosIconLayer(botButton, true, iosIconLayerPaint);
+        }
         botButton.setScaleType(ImageView.ScaleType.CENTER);
         ThemeBind.selectorBackground(botButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
         botButton.setVisibility(GONE);
@@ -15301,6 +15304,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             setIosIconLayer(emojiButton, true, iosIconLayerPaint);
             setIosIconLayer(attachButton, true, iosIconLayerPaint);
             setIosIconLayer(notifyButton, true, iosIconLayerPaint);
+            setIosIconLayer(botButton, true, iosIconLayerPaint);
             if (scheduledButton != null) scheduledButton.invalidate();
             setIosIconLayer(messageEditText, messageEditText != null && messageEditText.length() == 0, iosHintLayerPaint);
         } else if (iosIconVibrantOn) {
@@ -15308,6 +15312,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             setIosIconLayer(emojiButton, false, null);
             setIosIconLayer(attachButton, false, null);
             setIosIconLayer(notifyButton, false, null);
+            setIosIconLayer(botButton, false, null);
             if (scheduledButton != null) scheduledButton.invalidate();
             setIosIconLayer(messageEditText, false, null);
         }
