@@ -832,6 +832,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private int startedTrackingPointerId;
         private int startedTrackingX;
         private int startedTrackingY;
+        private float rawFolderOffset;
+        private final org.telegram.ui.Components.OriGramGestureFollow folderFollow =
+                new org.telegram.ui.Components.OriGramGestureFollow(0f, .5f, this::drawFolderOffset);
+
+        private void drawFolderOffset(float offset) {
+            if (!startedTracking || viewPages[0] == null || viewPages[1] == null) return;
+            final int width = viewPages[0].getMeasuredWidth();
+            viewPages[0].setTranslationX(offset);
+            viewPages[1].setTranslationX((animatingForward ? width : -width) + offset);
+            if (width > 0) filterTabsView.selectTabWithId(viewPages[1].selectedType, Math.min(.999f, Math.abs(offset) / width));
+        }
         private VelocityTracker velocityTracker;
         private boolean globalIgnoreLayout;
         private int[] pos = new int[2];
@@ -858,6 +869,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 viewPages[1].setTranslationX(-viewPages[0].getMeasuredWidth());
             }
+            rawFolderOffset = viewPages[0].getTranslationX();
+            folderFollow.snap(rawFolderOffset);
             return true;
         }
 
@@ -1456,7 +1469,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     tabsAnimation.removeAllListeners();
                     tabsAnimation.cancel();
                     tabsAnimationInProgress = false;
+                    rawFolderOffset = viewPages[0].getTranslationX();
+                    folderFollow.snap(rawFolderOffset);
                 } else if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN) {
+                    folderFollow.stop();
+                    rawFolderOffset = 0f;
                     additionalOffset = 0;
                 }
                 if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && !startedTracking && !maybeStartTracking && filterTabsView.getVisibility() == VISIBLE) {
@@ -1472,6 +1489,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         if (!prepareForMoving(ev, dx < 0)) {
                             maybeStartTracking = true;
                             startedTracking = false;
+                            folderFollow.stop();
+                            rawFolderOffset = 0f;
                             viewPages[0].setTranslationX(0);
                             viewPages[1].setTranslationX(animatingForward ? viewPages[0].getMeasuredWidth() : -viewPages[0].getMeasuredWidth());
                             filterTabsView.selectTabWithId(viewPages[1].selectedType, 0);
@@ -1484,12 +1503,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             prepareForMoving(ev, dx < 0);
                         }
                     } else if (startedTracking) {
-                        viewPages[0].setTranslationX(dx);
-                        if (animatingForward) {
-                            viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth() + dx);
-                        } else {
-                            viewPages[1].setTranslationX(dx - viewPages[0].getMeasuredWidth());
-                        }
+                        rawFolderOffset = dx;
+                        folderFollow.setTarget(rawFolderOffset);
                         float scrollProgress = Math.abs(dx) / (float) viewPages[0].getMeasuredWidth();
                         if (viewPages[1].isLocked && scrollProgress > 0.3f) {
                             dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0));
@@ -1498,8 +1513,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 showDialog(new LimitReachedBottomSheet(DialogsActivity.this, getContext(), LimitReachedBottomSheet.TYPE_FOLDERS, currentAccount, null));
                             }, 200);
                             return false;
-                        } else {
-                            filterTabsView.selectTabWithId(viewPages[1].selectedType, scrollProgress);
                         }
                     }
                 } else if (ev == null || ev.getPointerId(0) == startedTrackingPointerId && (ev.getAction() == MotionEvent.ACTION_CANCEL || ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_POINTER_UP)) {
@@ -1519,7 +1532,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         velY = 0;
                     }
                     if (startedTracking) {
-                        float x = viewPages[0].getX();
+                        folderFollow.stop();
+                        float x = viewPages[0].getTranslationX();
+                        final float decisionX = ev != null && ev.getAction() != MotionEvent.ACTION_CANCEL
+                                ? ev.getX() - startedTrackingX + additionalOffset : rawFolderOffset;
+                        final float decisionPageX = viewPages[0].getLeft() + decisionX;
+                        final float decisionNextX = viewPages[1].getLeft() + decisionX
+                                + (animatingForward ? viewPages[0].getMeasuredWidth() : -viewPages[0].getMeasuredWidth());
                         tabsAnimation = new AnimatorSet();
                         if (viewPages[1].isLocked) {
                             backAnimation = true;
@@ -1529,13 +1548,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     backAnimation = animatingForward ? velX > 0 : velX < 0;
                                 } else {
                                     if (animatingForward) {
-                                        backAnimation = (viewPages[1].getX() > (viewPages[0].getMeasuredWidth() >> 1));
+                                        backAnimation = (decisionNextX > (viewPages[0].getMeasuredWidth() >> 1));
                                     } else {
-                                        backAnimation = (viewPages[0].getX() < (viewPages[0].getMeasuredWidth() >> 1));
+                                        backAnimation = (decisionPageX < (viewPages[0].getMeasuredWidth() >> 1));
                                     }
                                 }
                             } else {
-                                backAnimation = Math.abs(x) < viewPages[0].getMeasuredWidth() / 3.0f && (Math.abs(velX) < 3500 || Math.abs(velX) < Math.abs(velY));
+                                backAnimation = Math.abs(decisionX) < viewPages[0].getMeasuredWidth() / 3.0f && (Math.abs(velX) < 3500 || Math.abs(velX) < Math.abs(velY));
                             }
                         }
                         float dx;
@@ -1659,6 +1678,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         protected void onDetachedFromWindow() {
+            folderFollow.stop();
             super.onDetachedFromWindow();
             if (statusDrawable != null) {
                 statusDrawable.detach();

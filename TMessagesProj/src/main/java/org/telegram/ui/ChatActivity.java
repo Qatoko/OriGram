@@ -1111,6 +1111,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean postponedScrollIsCanceled;
     private ChatActivityTextSelectionHelper textSelectionHelper;
     private View slidingView;
+    private OriGramGestureFollow messageSwipeFollow;
 
     private final float[] tmpOverlayPos = new float[2];
     private float[] computeArticleOverlayPos(View overlay) {
@@ -3572,6 +3573,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        if (messageSwipeFollow != null) messageSwipeFollow.stop();
         closeOriGramQuickChatOverlay(false);
         if (inlineTranslations != null) {
             inlineTranslations.destroy();
@@ -5277,7 +5279,23 @@ public class ChatActivity extends BaseFragment implements
             mentionContainer.getAdapter().onDestroy();
         }
 
+        if (messageSwipeFollow != null) messageSwipeFollow.stop();
         chatListView = new ChatListRecyclerView(context, themeDelegate) {
+            {
+                messageSwipeFollow = new OriGramGestureFollow(0f, .5f, offset -> {
+                    if (startedTrackingSlidingView && slidingView != null && slidingView.getParent() == this) {
+                        slidingViewSetOffset(offset);
+                        MessageObject message = getSlidingMessageObject();
+                        if (message != null && (message.isRoundVideo() || message.isVideo())) {
+                            updateTextureViewPosition(false, false);
+                        }
+                        if (slidingView instanceof ChatMessageCell) {
+                            setGroupTranslationX((ChatMessageCell) slidingView, offset);
+                        }
+                        invalidate();
+                    }
+                });
+            }
             private int lastWidth;
 
             private final ArrayList<ChatMessageCell> drawTimeAfter = new ArrayList<>();
@@ -5817,6 +5835,7 @@ public class ChatActivity extends BaseFragment implements
                         chatLayoutManager.setCanScrollVertically(false);
                         maybeStartTrackingSlidingView = false;
                         startedTrackingSlidingView = true;
+                        messageSwipeFollow.snap(slidingViewGetOffsetX());
                         startedTrackingX = (int) e.getX();
                         if (getParent() != null) {
                             getParent().requestDisallowInterceptTouchEvent(true);
@@ -5832,19 +5851,12 @@ public class ChatActivity extends BaseFragment implements
                         } else {
                             wasTrackingVibrate = false;
                         }
-                        slidingViewSetOffset(dx);
-                        MessageObject messageObject = getSlidingMessageObject();
-                        if (messageObject != null && (messageObject.isRoundVideo() || messageObject.isVideo())) {
-                            updateTextureViewPosition(false, false);
-                        }
-                        if (slidingView instanceof ChatMessageCell) {
-                            setGroupTranslationX((ChatMessageCell) slidingView, dx);
-                        }
-                        invalidate();
+                        messageSwipeFollow.setTarget(dx);
                     }
                 } else if (slidingView != null && (e == null || e.getPointerId(0) == startedTrackingPointerId && (e.getAction() == MotionEvent.ACTION_CANCEL || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_POINTER_UP))) {
+                    messageSwipeFollow.stop();
                     if (e != null && e.getAction() != MotionEvent.ACTION_CANCEL && startedTrackingSlidingView
-                            && Math.abs(slidingViewGetOffsetX()) >= AndroidUtilities.dp(50)) {
+                            && oriGramSlidingDirection * (e.getX() - startedTrackingX) >= AndroidUtilities.dp(50)) {
                         MessageObject message = getSlidingMessageObject();
                         String gestureAction = oriGramSlidingDirection > 0 ? oriGramSlidingRight : oriGramSlidingLeft;
                         if (oriGramCustomAction(gestureAction)) {
@@ -9821,6 +9833,7 @@ public class ChatActivity extends BaseFragment implements
             public void onStateChanged(boolean isSelected) {
                 swipeBackEnabled = !isSelected;
                 if (isSelected) {
+                    if (messageSwipeFollow != null) messageSwipeFollow.stop();
                     if (slidingView != null) {
                         slidingViewSetOffset(0);
                         slidingView = null;
@@ -32857,6 +32870,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        if (messageSwipeFollow != null) messageSwipeFollow.stop();
         closeOriGramQuickChatOverlay(false);
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
