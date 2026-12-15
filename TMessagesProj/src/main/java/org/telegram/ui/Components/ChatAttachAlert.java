@@ -6944,7 +6944,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             final float edge = sheetMetrics.sheetTop;
             final float target = galleryFullscreenLandingTop(edge, sheetMetrics);
             final int dy = Math.round(edge - target);
-            if (dy != 0) list.smoothScrollBy(0, dy);
+            if (dy != 0) {
+                if (layout instanceof ChatAttachAlertRichLayout && !list.canScrollVertically(Integer.signum(dy))) {
+                    final SharedListHeight height = (SharedListHeight) layout;
+                    height.beginHeaderResize(edge);
+                    settleSharedListHeader(height, target);
+                } else {
+                    list.smoothScrollBy(0, dy);
+                }
+            }
         });
     }
 
