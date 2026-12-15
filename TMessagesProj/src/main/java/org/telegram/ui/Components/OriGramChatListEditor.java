@@ -932,20 +932,25 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             });
             addControl(expanded);
             ensureGestureOverlay();
+            OriGramToggleButton unmuted = new OriGramToggleButton(getContext(), provider,
+                    tr("Приоритет только с уведомлениями", "Prioritize unmuted chats only"));
+            unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
+            unmuted.setEnabled(SharedConfig.getOriGramUnreadPriority() != 0);
+            unmuted.setAlpha(unmuted.isEnabled() ? 1f : .45f);
             priorityDropdown = new OriGramDropdown(getContext(), provider,
                     tr("Приоритет непрочитанных", "Unread priority"),
                     new String[]{tr("Стандартный порядок", "Standard order"),
                             tr("Под закреплёнными", "Below pinned"), tr("Над закреплёнными", "Above pinned")},
                     i -> SharedConfig.getOriGramUnreadPriority() == i, i -> {
                         SharedConfig.setOriGramUnreadPriority(i);
+                        unmuted.setEnabled(i != 0);
+                        unmuted.setAlpha(i != 0 ? 1f : .45f);
                         refreshPreview();
                         queueRefreshReal();
                     }, false, null);
             priorityDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(priorityDropdown);
-            OriGramToggleButton unmuted = new OriGramToggleButton(getContext(), provider,
-                    tr("Приоритет только с уведомлениями", "Prioritize unmuted chats only"));
-            unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
+
             unmuted.setOnClickListener(v -> {
                 SharedConfig.setOriGramUnreadUnmutedOnly(!SharedConfig.isOriGramUnreadUnmutedOnly());
                 unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
