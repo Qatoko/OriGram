@@ -313,14 +313,14 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
             headerAnimator = null;
         }
         header.setAlpha(0f);
-        draggingCell = null;
+        groupsView.clearDragFollow();
         groupsView.resetForOpen();
         restorePreviewItem();
     }
 
     @Override
     public void onHidden() {
-        draggingCell = null;
+        groupsView.clearDragFollow();
         if (undoView != null) {
             undoView.hide(false, 0);
         }
@@ -1370,9 +1370,39 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
         PreviewGroupCell.MediaCell tapMediaCell = null;
 
         private float draggingT = 0;
+        private final OriGramGestureFollow dragFollowX = new OriGramGestureFollow(0f, .5f, value -> invalidate());
+        private final OriGramGestureFollow dragFollowY = new OriGramGestureFollow(0f, .5f, value -> invalidate());
         private float savedDragFromX, savedDragFromY, savedDraggingT;
+
+        void clearDragFollow() {
+            dragFollowX.stop();
+            dragFollowY.stop();
+            removeCallbacks(scroller);
+            scrollerStarted = false;
+            tapTime = 0;
+            tapMediaCell = null;
+            tapGroupCell = null;
+            if (draggingAnimator != null) {
+                draggingAnimator.removeAllListeners();
+                draggingAnimator.cancel();
+                draggingAnimator = null;
+            }
+            draggingCell = null;
+            draggingCellHiding = false;
+            draggingT = 0f;
+            invalidate();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            clearDragFollow();
+            super.onDetachedFromWindow();
+        }
         private final PointF tmpPoint = new PointF();
         PointF dragTranslate() {
+            return dragTranslate(false);
+        }
+
+        private PointF dragTranslate(boolean raw) {
             if (draggingCell == null) {
                 tmpPoint.x = 0;
                 tmpPoint.y = 0;
@@ -1383,13 +1413,13 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                 RectF finalDrawingRect = draggingCell.rect(1f);
                 tmpPoint.x = AndroidUtilities.lerp(
                     finalDrawingRect.left + drawingRect.width() / 2f,
-                    draggingCellTouchX - (draggingCellLeft - .5f) * draggingCellFromWidth,
-                    draggingT
+                    (raw ? draggingCellTouchX : dragFollowX.get()) - (draggingCellLeft - .5f) * draggingCellFromWidth,
+                    raw ? 1f : draggingT
                 );
                 tmpPoint.y = AndroidUtilities.lerp(
                     draggingCell.groupCell.y + finalDrawingRect.top + drawingRect.height() / 2f,
-                    draggingCellTouchY - (draggingCellTop - .5f) * draggingCellFromHeight + draggingCellGroupY,
-                    draggingT
+                    (raw ? draggingCellTouchY : dragFollowY.get()) - (draggingCellTop - .5f) * draggingCellFromHeight + draggingCellGroupY,
+                    raw ? 1f : draggingT
                 );
             } else {
                 RectF drawingRect = draggingCell.rect();
@@ -1397,12 +1427,12 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                 tmpPoint.x = AndroidUtilities.lerp(
                     finalDrawingRect.left + drawingRect.width() / 2f,
                     savedDragFromX,
-                    draggingT / savedDraggingT
+                    savedDraggingT > 0f ? draggingT / savedDraggingT : 0f
                 );
                 tmpPoint.y = AndroidUtilities.lerp(
                     draggingCell.groupCell.y + finalDrawingRect.top + drawingRect.height() / 2f,
                     savedDragFromY,
-                    draggingT / savedDraggingT
+                    savedDraggingT > 0f ? draggingT / savedDraggingT : 0f
                 );
             }
 
@@ -1410,6 +1440,9 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
         }
 
         void stopDragging() {
+            dragFollowX.stop();
+            dragFollowY.stop();
+            if (draggingCell == null || draggingCellHiding) return;
             if (draggingAnimator != null) {
                 draggingAnimator.cancel();
             }
@@ -1441,6 +1474,8 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
         void startDragging(PreviewGroupCell.MediaCell cell) {
             draggingCell = cell;
             draggingCellGroupY = draggingCell.groupCell.y;
+            dragFollowX.snap(draggingCellTouchX);
+            dragFollowY.snap(draggingCellTouchY);
             draggingCellHiding = false;
             draggingT = 0;
 
@@ -1482,6 +1517,7 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
 
                 if (Math.abs((int) dy) > 0 && listView.canScrollVertically((int) dy) && !(dy > 0 && atBottom)) {
                     draggingCellTouchY += dy;
+                    dragFollowY.setTarget(draggingCellTouchY);
                     listView.scrollBy(0, (int) dy);
                     invalidate();
                 }
@@ -1718,6 +1754,11 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
 
             float touchX = event.getX(),
                   touchY = event.getY();
+            if (draggingCell != null && !draggingCellHiding
+                    && (event.getActionMasked() == MotionEvent.ACTION_MOVE || event.getActionMasked() == MotionEvent.ACTION_UP)) {
+                draggingCellTouchX = touchX;
+                draggingCellTouchY = touchY;
+            }
 
             PreviewGroupCell touchGroupCell = null;
             PreviewGroupCell.MediaCell touchMediaCell = null;
@@ -1748,7 +1789,7 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
             if (draggingCell != null) {
                 groupY = 0;
                 RectF drawingRect = draggingCell.rect();
-                PointF dragPoint = dragTranslate();
+                PointF dragPoint = dragTranslate(true);
                 RectF draggingCellXY = new RectF();
                 float cx = dragPoint.x, cy = dragPoint.y;
                 draggingCellXY.set(
@@ -1834,8 +1875,8 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                 invalidate();
                 result = true;
             } else if (action == MotionEvent.ACTION_MOVE && draggingCell != null && !draggingCellHiding) {
-                draggingCellTouchX = touchX;
-                draggingCellTouchY = touchY;
+                dragFollowX.setTarget(touchX);
+                dragFollowY.setTarget(touchY);
 
                 if (!scrollerStarted) {
                     scrollerStarted = true;
