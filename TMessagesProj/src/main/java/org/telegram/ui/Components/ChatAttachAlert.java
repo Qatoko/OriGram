@@ -4012,6 +4012,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected void onStop() {
+        releaseMediaHeaderDrag();
+        oriGramChipFollow.stop();
         if (oriGramBackCleanup != null) {
             oriGramBackCleanup.run();
             oriGramBackCleanup = null;
@@ -12086,6 +12088,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     public void onDestroy() {
         if (destroyed) return;
+        releaseMediaHeaderDrag();
         clearOriGramMinimizedAttachment();
         finishOriGramChatKeyboard(true);
         for (int a = 0; a < layouts.length; a++) {

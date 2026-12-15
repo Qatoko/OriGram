@@ -7,15 +7,16 @@ public final class OriGramGestureFollow implements Choreographer.FrameCallback {
     public interface Listener { void onValue(float value); }
 
     private static final float RESPONSE_MS = 32f;
+    private static final long NO_FRAME = Long.MIN_VALUE;
     private final Listener listener;
     private final float epsilon;
     private float value, target;
-    private long previousFrame;
-    private boolean scheduled;
+    private long previousFrame = NO_FRAME;
+    private boolean pending, dispatching;
 
     public OriGramGestureFollow(float initial, float epsilon, Listener listener) {
-        this.value = this.target = initial;
-        this.epsilon = Math.max(.00001f, epsilon);
+        this.value = this.target = Float.isFinite(initial) ? initial : 0f;
+        this.epsilon = Float.isFinite(epsilon) ? Math.max(.00001f, epsilon) : .001f;
         this.listener = listener;
     }
 
@@ -24,42 +25,60 @@ public final class OriGramGestureFollow implements Choreographer.FrameCallback {
     public void setTarget(float next) {
         if (!Float.isFinite(next)) return;
         target = next;
-        if (!scheduled && target != value) {
-            scheduled = true;
-            previousFrame = 0;
-            Choreographer.getInstance().postFrameCallback(this);
-        }
+        schedule();
+    }
+
+    private void schedule() {
+        if (pending || dispatching || target == value) return;
+        if (previousFrame == NO_FRAME) previousFrame = System.nanoTime();
+        pending = true;
+        Choreographer.getInstance().postFrameCallback(this);
     }
 
     /** Stop at the actual rendered value before a release animation. */
     public void stop() {
-        if (scheduled) Choreographer.getInstance().removeFrameCallback(this);
-        scheduled = false;
-        previousFrame = 0;
+        if (pending) Choreographer.getInstance().removeFrameCallback(this);
+        pending = false;
+        previousFrame = NO_FRAME;
         target = value;
     }
 
     public void snap(float next) {
+        if (!Float.isFinite(next)) return;
         stop();
         value = target = next;
         listener.onValue(value);
     }
 
     public static float step(float value, float target, float elapsedMs) {
-        return value + (target - value) * (float) -Math.expm1(-Math.max(0f, elapsedMs) / RESPONSE_MS);
+        return (float) (value + ((double) target - value)
+                * -Math.expm1(-Math.max(0f, elapsedMs) / RESPONSE_MS));
     }
 
     @Override public void doFrame(long frameTimeNanos) {
-        if (!scheduled) return;
-        final float elapsed = previousFrame == 0 ? 8.33f : Math.min(64f, Math.max(0f, (frameTimeNanos - previousFrame) / 1000000f));
-        previousFrame = frameTimeNanos;
-        value = step(value, target, elapsed);
-        if (Math.abs(target - value) <= epsilon) {
-            value = target;
-            scheduled = false;
-            previousFrame = 0;
+        if (!pending) return;
+        pending = false;
+        if (target == value) {
+            previousFrame = NO_FRAME;
+            return;
         }
-        listener.onValue(value);
-        if (scheduled) Choreographer.getInstance().postFrameCallback(this);
+        final long elapsedNanos = Math.max(0L, frameTimeNanos - previousFrame);
+        final float elapsed = Math.min(64f, elapsedNanos / 1000000f);
+        previousFrame = Math.max(previousFrame, frameTimeNanos);
+        final float old = value;
+        value = step(value, target, elapsed);
+        if (Math.abs((double) target - value) <= epsilon || elapsed > 0f && value == old) {
+            value = target;
+        }
+        dispatching = true;
+        try {
+            if (value != old) listener.onValue(value);
+        } finally {
+            dispatching = false;
+            if (value == target) previousFrame = NO_FRAME;
+            // A listener may stop, snap or retarget this follower. Only the
+            // latest target wins, and there is at most one queued callback.
+            schedule();
+        }
     }
 }
