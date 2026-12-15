@@ -1,7 +1,6 @@
 package org.telegram.ui;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.CancellationSignal;
 import android.text.TextUtils;
 import android.view.View;
@@ -127,7 +126,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private int[] providerIds() {
-        if (Build.VERSION.SDK_INT >= 31) return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_DEEPL, SharedConfig.TRANSLATE_ANDROID};
         return new int[]{SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE, SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_DEEPL};
     }
 
@@ -210,9 +208,9 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 tr("Использовать выбранный движок для обычных сообщений", "Use the selected engine for ordinary messages"),
                 SharedConfig.translationExternalChat(), true, false);
         providerCell.setTextAndValue(og("translator"), engineName(provider), true);
-        credentialsCell.setVisibility(OriGramTranslationEngine.requiresKey(provider) ? View.VISIBLE : View.GONE);
-        credentialsCell.setTextAndValue(tr("Настройка API", "API setup"), OriGramTranslationEngine.configured(provider)
-                ? tr("Ключ сохранён", "Key saved") : tr("Нужен ключ", "Key required"), true);
+        credentialsCell.setVisibility(OriGramTranslationEngine.supportsCredentials(provider) ? View.VISIBLE : View.GONE);
+        credentialsCell.setTextAndValue(tr("Настройка API", "API setup"), OriGramTranslationEngine.hasCredential(provider)
+                ? tr("Ключ сохранён", "Key saved") : tr("Необязательно", "Optional"), true);
         String target = TranslateAlert2.getToLanguage();
         String targetLabel = OriGramTranslationLanguages.displayName(target);
         if (!OriGramTranslationLanguages.supports(provider, target)) {
@@ -285,8 +283,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             if (OriGramTranslationEngine.external(provider)) {
                 AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
                 confirm.setTitle(engineName(provider));
-                confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Для Yandex, Microsoft и DeepL нужен свой API-ключ; могут действовать платные лимиты.",
-                        "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. Yandex, Microsoft and DeepL require your own API key; charges may apply."));
+                confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Личный ключ не требуется. Неофициальные интерфейсы могут быть недоступны; для DeepL можно настроить официальный API.",
+                        "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. A personal key is not required. Unofficial endpoints may be unavailable; an official API is optional for DeepL."));
                 confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
                 confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> selectProvider(provider));
                 showDialog(confirm.create());
@@ -315,13 +313,12 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         SharedConfig.setTranslationOption(true, provider);
         notifyChatTranslationChanged();
         requestPreview();
-        if (OriGramTranslationEngine.requiresKey(provider) && !OriGramTranslationEngine.configured(provider)) chooseCredentials();
     }
 
     private void chooseCredentials() {
         if (getParentActivity() == null) return;
         int provider = SharedConfig.translationProvider();
-        if (!OriGramTranslationEngine.requiresKey(provider)) return;
+        if (!OriGramTranslationEngine.supportsCredentials(provider)) return;
         LinearLayout form = new LinearLayout(getParentActivity());
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(AndroidUtilities.dp(20), 0, AndroidUtilities.dp(20), 0);
@@ -331,15 +328,9 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         key.setHint("API key");
         key.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
         form.addView(key, LayoutHelper.createLinear(-1, -2));
-        EditText extra = new EditText(getParentActivity());
-        extra.setSingleLine(true);
-        extra.setHint(provider == SharedConfig.TRANSLATE_YANDEX ? "Folder ID" : "Azure region");
-        extra.setText(OriGramTranslationEngine.extra(provider));
-        extra.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
-        if (provider != SharedConfig.TRANSLATE_DEEPL) form.addView(extra, LayoutHelper.createLinear(-1, -2));
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
         builder.setTitle(engineName(provider));
-        builder.setMessage(tr("Ключ хранится на устройстве в зашифрованном виде. Введите новый ключ или удалите сохранённый.", "The key is encrypted on this device. Enter a new key or remove the saved key."));
+        builder.setMessage(tr("Без ключа используется обычный перевод. Личный ключ включает официальный DeepL API (возможна тарификация), хранится на устройстве в зашифрованном виде.", "Without a key, ordinary translation is used. A personal key enables the official DeepL API (charges may apply) and is encrypted on this device."));
         builder.setView(form);
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         builder.setNeutralButton(tr("Удалить ключ", "Remove key"), (dialog, which) -> {
@@ -349,7 +340,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
             String secret = key.getText().toString().trim();
             if (secret.isEmpty()) return;
-            if (OriGramTranslationEngine.saveCredentials(provider, secret, provider == SharedConfig.TRANSLATE_DEEPL ? "" : extra.getText().toString())) requestPreview();
+            if (OriGramTranslationEngine.saveCredentials(provider, secret, "")) requestPreview();
             else {
                 status = tr("Не удалось сохранить API-ключ", "Could not save API key");
                 renderPreview();

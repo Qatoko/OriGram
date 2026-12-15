@@ -60,8 +60,14 @@ public final class OriGramTranslationEngine {
         }
     }
 
-    public static boolean requiresKey(int provider) {
-        return provider == SharedConfig.TRANSLATE_YANDEX || provider == SharedConfig.TRANSLATE_MICROSOFT || provider == SharedConfig.TRANSLATE_DEEPL;
+    public static boolean requiresKey(int provider) { return false; }
+
+    public static boolean supportsCredentials(int provider) {
+        return provider == SharedConfig.TRANSLATE_DEEPL;
+    }
+
+    public static boolean hasCredential(int provider) {
+        return supportsCredentials(provider) && !TextUtils.isEmpty(credential(provider));
     }
 
     private static SharedPreferences preferences() {
@@ -83,7 +89,7 @@ public final class OriGramTranslationEngine {
     }
 
     public static boolean saveCredentials(int provider, String apiKey, String extra) {
-        if (!requiresKey(provider) || Build.VERSION.SDK_INT < 23) return false;
+        if (!supportsCredentials(provider) || Build.VERSION.SDK_INT < 23) return false;
         try {
             SharedPreferences.Editor editor = preferences().edit();
             if (TextUtils.isEmpty(apiKey)) {
@@ -184,9 +190,14 @@ public final class OriGramTranslationEngine {
                     try {
                         if (provider == SharedConfig.TRANSLATE_GOOGLE) {
                             result = google(text, source, target, signal);
-                        } else {
+                        } else if (provider == SharedConfig.TRANSLATE_YANDEX) {
+                            result = yandex(text, source, target, signal);
+                        } else if (provider == SharedConfig.TRANSLATE_MICROSOFT) {
+                            result = microsoft(text, source, target, signal);
+                        } else if (provider == SharedConfig.TRANSLATE_DEEPL) {
                             String secret = credential(provider);
-                            if (!TextUtils.isEmpty(secret)) result = official(provider, text, source, target, secret, signal);
+                            result = TextUtils.isEmpty(secret) ? deepLPublic(text, source, target, signal)
+                                    : official(provider, text, source, target, secret, signal);
                         }
                     } catch (Exception ignored) {}
                     finish.run(result);
@@ -247,33 +258,59 @@ public final class OriGramTranslationEngine {
                     new String[]{"Authorization", "DeepL-Auth-Key " + secret}, null, signal))
                     .getJSONArray("translations").getJSONObject(0).getString("text");
         }
-        if (provider == SharedConfig.TRANSLATE_YANDEX) {
-            JSONObject body = new JSONObject().put("texts", new JSONArray().put(text))
-                    .put("targetLanguageCode", to).put("format", "PLAIN_TEXT");
-            if (!"auto".equals(from)) body.put("sourceLanguageCode", from);
-            String folder = extra(provider);
-            if (!folder.isEmpty()) body.put("folderId", folder);
-            return new JSONObject(http("https://translate.api.cloud.yandex.net/translate/v2/translate",
-                    body.toString(), new String[]{"Authorization", "Api-Key " + secret}, null, signal))
-                    .getJSONArray("translations").getJSONObject(0).getString("text");
-        }
-        if (provider == SharedConfig.TRANSLATE_MICROSOFT) {
-            String target = "zh".equalsIgnoreCase(to) || "zh-CN".equalsIgnoreCase(to) ? "zh-Hans"
-                    : "zh-TW".equalsIgnoreCase(to) ? "zh-Hant" : "no".equalsIgnoreCase(to) ? "nb" : to;
-            String url = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=" + Uri.encode(target);
-            String source = "zh".equalsIgnoreCase(from) || "zh-CN".equalsIgnoreCase(from) ? "zh-Hans"
-                    : "zh-TW".equalsIgnoreCase(from) ? "zh-Hant" : "no".equalsIgnoreCase(from) ? "nb" : from;
-            if (!"auto".equals(source)) url += "&from=" + Uri.encode(source);
-            String region = extra(provider);
-            return new JSONArray(http(url, new JSONArray().put(new JSONObject().put("Text", text)).toString(),
-                    new String[]{"Ocp-Apim-Subscription-Key", secret},
-                    region.isEmpty() ? null : new String[]{"Ocp-Apim-Subscription-Region", region}, signal))
-                    .getJSONObject(0).getJSONArray("translations").getJSONObject(0).getString("text");
-        }
         return null;
     }
 
+    // Public consumer endpoints; no user account, embedded service secret or paid API key.
+    private static final String YANDEX_ID = java.util.UUID.randomUUID().toString().replace("-", "");
+    private static String yandex(String text, String from, String to, CancellationSignal signal) throws Exception {
+        String url = "https://translate.yandex.net/api/v1/tr.json/translate?srv=android&id=" + YANDEX_ID + "-0-0";
+        String body = "text=" + Uri.encode(text) + "&lang=" + Uri.encode("auto".equals(from) ? to : from + "-" + to);
+        JSONObject result = new JSONObject(http(url, body, null, null, signal, "application/x-www-form-urlencoded; charset=UTF-8"));
+        if (result.optInt("code") != 200) return null;
+        return result.getJSONArray("text").getString(0);
+    }
+
+    // Obtain a short-lived token from the public Edge translation service, as NagramXF does.
+    // Keep it in memory only. Do not retry denied requests or switch providers silently.
+    private static String microsoftToken;
+    private static long microsoftTokenUntil;
+    private static synchronized String microsoftToken(CancellationSignal signal) throws Exception {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!TextUtils.isEmpty(microsoftToken) && now < microsoftTokenUntil) return microsoftToken;
+        if (signal.isCanceled()) return null;
+        String token = http("https://edge.microsoft.com/translate/auth", null, null, null, signal).trim();
+        if (TextUtils.isEmpty(token) || token.length() > 8192 || token.indexOf('\n') >= 0 || token.indexOf('\r') >= 0) return null;
+        microsoftToken = token;
+        microsoftTokenUntil = now + 5 * 60 * 1000L;
+        return token;
+    }
+
+    private static String microsoft(String text, String from, String to, CancellationSignal signal) throws Exception {
+        String token = microsoftToken(signal);
+        if (TextUtils.isEmpty(token) || signal.isCanceled()) return null;
+        String url = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=" + Uri.encode(to);
+        if (!"auto".equals(from)) url += "&from=" + Uri.encode(from);
+        return new JSONArray(http(url, new JSONArray().put(new JSONObject().put("Text", text)).toString(),
+                new String[]{"Authorization", "Bearer " + token}, null, signal))
+                .getJSONObject(0).getJSONArray("translations").getJSONObject(0).getString("text");
+    }
+
+    private static String deepLPublic(String text, String from, String to, CancellationSignal signal) throws Exception {
+        if (signal.isCanceled()) return null;
+        String target = "ZH-HANS".equals(to) ? "zh-CN" : "ZH-HANT".equals(to) ? "zh-TW" : to;
+        String source = "ZH-HANS".equals(from) ? "zh-CN" : "ZH-HANT".equals(from) ? "zh-TW" : from;
+        // The library performs a synchronous request on our bounded worker pool.
+        // Cancellation discards late results; the library controls its own transport.
+        String result = app.nekogram.translator.DeepLTranslator.getInstance().translate(text, source, target).translation;
+        return signal.isCanceled() ? null : result;
+    }
+
     private static String http(String url, String body, String[] header, String[] extra, CancellationSignal signal) throws Exception {
+        return http(url, body, header, extra, signal, "application/json; charset=UTF-8");
+    }
+
+    private static String http(String url, String body, String[] header, String[] extra, CancellationSignal signal, String contentType) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(12000);
         connection.setReadTimeout(12000);
@@ -285,7 +322,7 @@ public final class OriGramTranslationEngine {
             if (extra != null) connection.setRequestProperty(extra[0], extra[1]);
             if (body != null) {
                 connection.setRequestMethod("POST");
-                connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                connection.setRequestProperty("Content-Type", contentType);
                 connection.setDoOutput(true);
                 try (OutputStream out = connection.getOutputStream()) {
                     out.write(body.getBytes(StandardCharsets.UTF_8));

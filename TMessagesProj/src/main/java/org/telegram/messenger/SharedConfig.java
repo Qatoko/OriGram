@@ -380,7 +380,7 @@ public class SharedConfig {
     }
 
     public static void setTranslationOption(boolean provider, int value) {
-        if (provider ? value < TRANSLATE_TELEGRAM || value > TRANSLATE_DEEPL : value < 0 || value > 2) return;
+        if (provider ? value < TRANSLATE_TELEGRAM || value > TRANSLATE_DEEPL || value == TRANSLATE_ANDROID : value < 0 || value > 2) return;
         if (provider) translationProvider = value;
         else translationPosition = value;
         MessagesController.getGlobalMainSettings().edit()
@@ -735,6 +735,18 @@ public class SharedConfig {
                     preferences.getInt("oriGramTranslationEngine", legacyTranslation == TRANSLATE_ANDROID ? TRANSLATE_ANDROID : TRANSLATE_TELEGRAM)));
             translationInline = preferences.getBoolean("oriGramTranslationInline", legacyTranslation != TRANSLATE_SHEET);
             translationExternalChat = preferences.getBoolean("oriGramTranslationExternalChat", false);
+            if (translationProvider == TRANSLATE_ANDROID) {
+                translationProvider = TRANSLATE_TELEGRAM;
+                translationExternalChat = false;
+                preferences.edit().putInt("oriGramTranslationEngine", TRANSLATE_TELEGRAM)
+                        .putBoolean("oriGramTranslationExternalChat", false).apply();
+            }
+            // Endpoint changes require renewed consent for automatic external translation.
+            if (!preferences.getBoolean("oriGramPublicTranslationV1", false)) {
+                translationExternalChat = false;
+                preferences.edit().putBoolean("oriGramTranslationExternalChat", false)
+                        .putBoolean("oriGramPublicTranslationV1", true).apply();
+            }
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             for (MessageOption option : MessageOption.values()) {
                 option.enabled = preferences.getBoolean("oriGram_" + option.key, false);

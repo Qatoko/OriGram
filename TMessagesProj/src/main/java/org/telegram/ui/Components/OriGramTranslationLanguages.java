@@ -14,10 +14,10 @@ import org.telegram.messenger.TranslateController;
 public final class OriGramTranslationLanguages {
     private OriGramTranslationLanguages() {}
 
-    // Documented text translation catalogs (2026-12-15). Google and Android
-    // have no guaranteed catalog for the actual endpoint/device in this build.
+    // Conservative catalogs for the selected endpoints; availability can change.
+    // Yandex follows the consumer endpoint catalog used by exteraGram.
     private static final String YANDEX =
-            "ab abq af am ar az ba be bg bn bs bua ca ce ceb cs cv cy da de el emj en eo es et eu fa fi fr ga gd gl gu he hi hr ht hu hy id is it ja jv ka kazlat kbd kjh kk km kn ko krc kv ky la lb lo lt lv mdf mg mhr mi mk ml mn mns mr mrj ms mt my myv ne nl no nog os pa pap pl pt-br pt ro ru sah si sk sl sq sr-latn sr su sv sw ta te tg th tl tr tt tyv udm uk ur uz uzbcyr vi xh yi zh zu";
+            "az sq am en ar hy af eu ba be bn my bg bs cv cy hu vi ht gl nl mrj el ka gu da he yi id ga it is es kk kn ca ky zh ko xh km lo la lv lt lb mg ms ml mt mk mi mr mhr mn de ne no pa pap fa pl pt ro ru ceb sr si sk sl sw su tg th tl ta tt te tr udm uz uk ur fi fr hi hr cs sv gd et eo jv ja";
     private static final String MICROSOFT =
             "af sq am ar hy as az bn ba eu bho brx bs bg yue ca hne lzh zh-hans zh-hant sn hr cs da prs dv doi nl en et fo fj fil fi fr fr-ca gl ka de el gu ht ha he hi mww hu is ig id ikt iu iu-latn ga it ja kn ks kk km rw tlh-latn tlh-piqd gom ko ku kmr ky lo lv lt ln dsb lug mk mai mg ms ml mt mni mi mr mn-cyrl mn-mong my ne nb nya or ps fa pl pt pt-pt pa otq ro run ru sm sr-cyrl sr-latn st nso tn sd si sk sl so es sw sv ty ta tt te th bo ti to tr tk uk hsb ur ug uz vi cy xh yo yua zu";
     // Conservative offline subset of documented DeepL Translate target languages.
