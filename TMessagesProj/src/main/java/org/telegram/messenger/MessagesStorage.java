@@ -4119,7 +4119,7 @@ public class MessagesStorage extends BaseController {
                     MessagesController.DialogFilter filter = dialogFiltersMap.get(newFilter.id);
                     if (filter != null) {
                         filtersToDelete.remove(newFilter.id);
-                        boolean changed = false;
+                        boolean changed = getMessagesController().updateFolderEmoticon(newFilter.id, newFilter.emoticon);
                         boolean unreadChanged = false;
                         if (!TextUtils.equals(filter.name, newFilter.title.text) || !MediaDataController.entitiesEqual(filter.entities, newFilter.title.entities)) {
                             changed = true;
@@ -4267,6 +4267,7 @@ public class MessagesStorage extends BaseController {
                     } else {
                         filter = new MessagesController.DialogFilter();
                         filter.id = newFilter.id;
+                        getMessagesController().updateFolderEmoticon(filter.id, newFilter.emoticon);
                         filter.flags = newFlags;
                         filter.name = newFilter.title.text;
                         filter.entities = newFilter.title.entities;

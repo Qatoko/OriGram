@@ -265,10 +265,15 @@ public class FilterTabsView extends FrameLayout {
     }
 
     // Store stable symbolic choices rather than build-dependent Android resource IDs.
-    private static final String[] FOLDER_ICON_KEYS = {"folder", "personal", "groups", "channels", "bots", "unread", "all"};
+    private static final String[] FOLDER_ICON_KEYS = {"folder", "personal", "groups", "channels", "bots", "unread", "all",
+            "work", "home", "favorite", "music", "art", "love", "ideas", "unmuted"};
+    private static final String[] FOLDER_EMOTICONS = {"📁", "👤", "👥", "📢", "🤖", "✅", "💬",
+            "💼", "🏠", "⭐", "🎵", "🎨", "❤", "💡", "🔔"};
     private static final int[] FOLDER_ICON_RES = {R.drawable.msg_folders, R.drawable.msg_folders_private,
             R.drawable.msg_folders_groups, R.drawable.msg_folders_channels, R.drawable.msg_folders_bots,
-            R.drawable.msg_folders_read, R.drawable.msg_message};
+            R.drawable.msg_folders_read, R.drawable.msg_message,
+            R.drawable.msg_work, R.drawable.msg_home, R.drawable.msg_fave, R.drawable.msg_filled_data_music,
+            R.drawable.msg_palette, R.drawable.media_like, R.drawable.menu_lightbulb, R.drawable.msg_unmute};
 
     public static String nativeFolderIconChoice(int index) {
         return index >= 0 && index < FOLDER_ICON_KEYS.length ? "native:" + FOLDER_ICON_KEYS[index] : "";
@@ -305,7 +310,24 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public static String getFolderIconChoice(int account, int filterId) {
-        return validFolderIconChoice(MessagesController.getMainSettings(account).getString(folderIconKey(filterId), ""));
+        String local = validFolderIconChoice(MessagesController.getMainSettings(account).getString(folderIconKey(filterId), ""));
+        if (!local.isEmpty()) return local;
+        String remote = MessagesController.getInstance(account).folderEmoticon(filterId);
+        if (remote.isEmpty()) return "";
+        String normalized = remote.replace("\uFE0F", "");
+        for (int i = 0; i < FOLDER_EMOTICONS.length; i++) {
+            if (FOLDER_EMOTICONS[i].equals(normalized)) return nativeFolderIconChoice(i);
+        }
+        return validFolderIconChoice("emoji:" + remote);
+    }
+
+    public static String folderEmoticon(String choice, String previous) {
+        if (choice.startsWith("custom:")) return previous;
+        if (choice.startsWith("emoji:")) return choice.substring(6);
+        for (int i = 0; i < FOLDER_ICON_KEYS.length; i++) {
+            if (nativeFolderIconChoice(i).equals(choice)) return FOLDER_EMOTICONS[i];
+        }
+        return "";
     }
 
     public static void setFolderIconChoice(int account, int filterId, String choice) {

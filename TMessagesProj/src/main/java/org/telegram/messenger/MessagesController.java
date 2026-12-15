@@ -2258,6 +2258,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                 }
                 if (remote != 0) {
+                    mainPreferences.edit().putBoolean("origram_folder_icons_loaded", true).apply();
                     getUserConfig().filtersLoaded = true;
                     getUserConfig().saveConfig(false);
                     loadingRemoteFilters = false;
@@ -2300,7 +2301,8 @@ public class MessagesController extends BaseController implements NotificationCe
         if (whenDone != null) {
             onLoadedRemoteFilters = whenDone;
         }
-        if (loadingRemoteFilters || !getUserConfig().isClientActivated() || !force && getUserConfig().filtersLoaded) {
+        if (loadingRemoteFilters || !getUserConfig().isClientActivated() || !force && getUserConfig().filtersLoaded
+                && mainPreferences.getBoolean("origram_folder_icons_loaded", false)) {
             return;
         }
         if (force) {
@@ -2533,15 +2535,35 @@ public class MessagesController extends BaseController implements NotificationCe
         putUsers(users, fromCache);
     }
 
+    private static final String SERVER_ICON = "origram_folder_emoticon_";
+
+    public String folderEmoticon(int id) {
+        return mainPreferences.getString(SERVER_ICON + id, "");
+    }
+
+    public boolean updateFolderEmoticon(int id, String value) {
+        if (id <= 0) return false;
+        String next = value == null ? "" : value;
+        if (next.equals(folderEmoticon(id))) return false;
+        String key = "origram_folder_icon_" + id;
+        SharedPreferences.Editor edit = mainPreferences.edit();
+        if (next.isEmpty()) edit.remove(SERVER_ICON + id);
+        else edit.putString(SERVER_ICON + id, next);
+        // Custom document IDs have no representation in dialogFilter.emoticon.
+        if (!mainPreferences.getString(key, "").startsWith("custom:")) edit.remove(key);
+        edit.apply();
+        return true;
+    }
+
     private void pruneOriGramFolderIcons(boolean all) {
         final String prefix = "origram_folder_icon_";
         SharedPreferences.Editor editor = null;
         for (String key : mainPreferences.getAll().keySet()) {
-            if (!key.startsWith(prefix)) continue;
+            if (!key.startsWith(prefix) && !key.startsWith(SERVER_ICON)) continue;
             boolean remove = all;
             if (!remove) {
                 try {
-                    int id = Integer.parseInt(key.substring(prefix.length()));
+                    int id = Integer.parseInt(key.substring(key.lastIndexOf('_') + 1));
                     remove = dialogFiltersById.get(id) == null;
                 } catch (NumberFormatException ignored) {
                     remove = true;
@@ -2556,7 +2578,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void removeFilter(DialogFilter filter) {
-        mainPreferences.edit().remove("origram_folder_icon_" + filter.id).apply();
+        mainPreferences.edit().remove("origram_folder_icon_" + filter.id).remove(SERVER_ICON + filter.id).apply();
         dialogFilters.remove(filter);
         dialogFiltersById.remove(filter.id);
         if (unreadOnlyFilterIds.remove(filter.id)) {
@@ -4433,6 +4455,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         showFiltersTooltip = false;
         pruneOriGramFolderIcons(true);
+        mainPreferences.edit().remove("origram_folder_icons_loaded").apply();
 
         DialogsActivity.dialogsLoaded[currentAccount] = false;
 

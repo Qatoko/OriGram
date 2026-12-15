@@ -1070,7 +1070,11 @@ public class FilterCreateActivity extends BaseFragment {
         return new String[]{folderIconText("Папка", "Folder"), folderIconText("Личные", "Personal"),
                 folderIconText("Группы", "Groups"), folderIconText("Каналы", "Channels"),
                 folderIconText("Боты", "Bots"), folderIconText("Непрочитанные", "Unread"),
-                folderIconText("Все чаты", "All chats")};
+                folderIconText("Все чаты", "All chats"), folderIconText("Работа", "Work"),
+                folderIconText("Дом", "Home"), folderIconText("Избранное", "Favorites"),
+                folderIconText("Музыка", "Music"), folderIconText("Искусство", "Art"),
+                folderIconText("Любовь", "Love"), folderIconText("Идеи", "Ideas"),
+                folderIconText("Со звуком", "Unmuted")};
     }
 
     private CharSequence folderIconLabel() {
@@ -1167,21 +1171,25 @@ public class FilterCreateActivity extends BaseFragment {
     }
 
     private void save(boolean progress, Runnable after) {
-        if (!creatingNew && !hasNativeChanges()) {
+        final boolean iconChanged = !TextUtils.equals(savedFolderIcon, newFolderIcon);
+        final String previous = creatingNew ? "" : getMessagesController().folderEmoticon(filter.id);
+        final String emoticon = iconChanged ? FilterTabsView.folderEmoticon(newFolderIcon, previous) : previous;
+        final boolean nativeChanges = creatingNew || hasNativeChanges();
+        if (!nativeChanges && previous.equals(emoticon)) {
             persistFolderIcon();
             checkDoneButton(true);
             getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
             if (after != null) after.run();
             return;
         }
-        final CharSequence[] parsedTitle = new CharSequence[] { newFilterName };
-        final ArrayList<TLRPC.MessageEntity> entities = getMediaDataController().getEntities(parsedTitle, false);
-        saveFilterToServer(filter, newFilterFlags, parsedTitle[0].toString(), entities, !newFilterAnimations, newFilterColor, newAlwaysShow, newNeverShow, newPinned, creatingNew, false, hasUserChanged, true, progress, this, () -> {
+        final CharSequence[] parsedTitle = new CharSequence[] { nativeChanges ? newFilterName : filter.name };
+        final ArrayList<TLRPC.MessageEntity> entities = nativeChanges ? getMediaDataController().getEntities(parsedTitle, false) : filter.entities;
+        saveFilterToServer(filter, newFilterFlags, parsedTitle[0].toString(), entities, !newFilterAnimations, newFilterColor, newAlwaysShow, newNeverShow, newPinned, creatingNew, false, hasUserChanged, true, progress || iconChanged, this, emoticon, () -> {
 
             hasUserChanged = false;
             creatingNew = false;
             filter.flags = newFilterFlags;
-            persistFolderIcon();
+            if (iconChanged) persistFolderIcon();
             checkDoneButton(true);
 
             getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
@@ -1226,6 +1234,14 @@ public class FilterCreateActivity extends BaseFragment {
     }
 
     public static void saveFilterToServer(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, LongSparseIntArray newPinned, boolean creatingNew, boolean atBegin, boolean hasUserChanged, boolean resetUnreadCounter, boolean progress, BaseFragment fragment, Runnable onFinish) {
+        if (fragment == null) return;
+        String emoticon = creatingNew ? "" : fragment.getMessagesController().folderEmoticon(filter.id);
+        saveFilterToServer(filter, newFilterFlags, newFilterName, newFilterNameEntities, newFilterNoanimate, newFilterColor,
+                newAlwaysShow, newNeverShow, newPinned, creatingNew, atBegin, hasUserChanged, resetUnreadCounter,
+                progress, fragment, emoticon, onFinish);
+    }
+
+    private static void saveFilterToServer(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, LongSparseIntArray newPinned, boolean creatingNew, boolean atBegin, boolean hasUserChanged, boolean resetUnreadCounter, boolean progress, BaseFragment fragment, String emoticon, Runnable onFinish) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
@@ -1241,6 +1257,10 @@ public class FilterCreateActivity extends BaseFragment {
         req.id = filter.id;
         req.flags |= 1;
         req.filter = new TLRPC.TL_dialogFilter();
+        if (!TextUtils.isEmpty(emoticon)) {
+            req.filter.flags |= 1 << 25;
+            req.filter.emoticon = emoticon;
+        }
         req.filter.contacts = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_CONTACTS) != 0;
         req.filter.non_contacts = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS) != 0;
         req.filter.groups = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_GROUPS) != 0;
@@ -1336,6 +1356,13 @@ public class FilterCreateActivity extends BaseFragment {
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
+                if (error != null || !(response instanceof TLRPC.TL_boolTrue)) {
+                    if (fragment.getParentActivity() != null) {
+                        BulletinFactory.of(fragment).createErrorBulletin(LocaleController.getString(R.string.UnknownError)).show();
+                    }
+                    return;
+                }
+                messagesController.updateFolderEmoticon(filter.id, emoticon);
                 processAddFilter(filter, newFilterFlags, newFilterName, newFilterNameEntities, newFilterNoanimate, newFilterColor, newAlwaysShow, newNeverShow, creatingNew, atBegin, hasUserChanged, resetUnreadCounter, fragment, onFinish);
             } else if (onFinish != null) {
                 onFinish.run();
