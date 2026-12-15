@@ -67,6 +67,8 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private final RecyclerView list;
     private final TextView empty;
     private int mode;
+    private Row hovered;
+    private final int[] hoverLocation = new int[2];
 
     public OriGramQuickChatPanel(Context context, Theme.ResourcesProvider provider, int account,
                                 ArrayList<Entry> entries, boolean topics, int listHeight,
@@ -150,8 +152,36 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         requestFocus();
     }
 
+    public void setListHeight(int height) {
+        View container = (View) list.getParent();
+        ViewGroup.LayoutParams lp = container.getLayoutParams();
+        if (lp.height != height) {
+            lp.height = height;
+            container.setLayoutParams(lp);
+        }
+    }
+
+    /** Raw hit testing within the actually visible area of the overlay. */
+    public long hoverAt(float rawX, float rawY, boolean inside) {
+        Row next = null;
+        if (inside) {
+            list.getLocationOnScreen(hoverLocation);
+            float x = rawX - hoverLocation[0], y = rawY - hoverLocation[1];
+            if (x >= 0 && x < list.getWidth() && y >= 0 && y < list.getHeight()) {
+                View child = list.findChildViewUnder(x, y);
+                if (child instanceof Row) next = (Row) child;
+            }
+        }
+        if (hovered != next) {
+            if (hovered != null) hovered.setPressed(false);
+            hovered = next;
+            if (hovered != null) hovered.setPressed(true);
+        }
+        return hovered == null ? 0 : hovered.entryId;
+    }
+
     public void hideKeyboard() {
-        AndroidUtilities.hideKeyboard(search);
+        if (search.hasFocus()) AndroidUtilities.hideKeyboard(search);
         search.clearFocus();
         requestFocus();
     }
@@ -162,6 +192,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private void refresh() {
         for (int i = 0; i < tabs.length; i++) tabs[i].setChecked(i == mode);
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        hoverAt(0, 0, false);
         visible.clear();
         for (Entry entry : entries) {
             if (mode == 1 && entry.recentRank < 0 || mode == 2 && entry.unread <= 0 && !entry.marked) continue;
@@ -179,6 +210,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         final BackupImageView avatar;
         final AvatarDrawable placeholder = new AvatarDrawable();
         final TextView title, subtitle, counter;
+        long entryId;
 
         Row(Context context) {
             super(context);
@@ -223,6 +255,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         }
 
         void bind(Entry entry) {
+            entryId = entry.id;
             title.setText(entry.title);
             avatar.getImageReceiver().clearImage();
             avatar.setRoundRadius(dp(18));
