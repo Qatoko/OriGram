@@ -536,13 +536,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             canvas.save();
             canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? getStatusBarInset() : 0), getMeasuredWidth(), getMeasuredHeight());
         }
-        final float swipe = oriGramHeaderSwipeFactor();
-        final boolean fadeSwipeButton = swipe > 0f
-                && (oriGramHeaderSwipeDirection < 0 ? child == backButtonImageView : child == menu);
-        final int swipeSave = fadeSwipeButton
-                ? canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * (1f - swipe))) : -1;
         boolean result = super.drawChild(canvas, child, drawingTime);
-        if (swipeSave != -1) canvas.restoreToCount(swipeSave);
         if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && (child == titleTextView[0] || child == titleTextView[1] || child == titlesContainer && useContainerForTitles)) {
             Drawable drawable = Theme.getCurrentHolidayDrawable();
             if (drawable != null) {
@@ -2448,15 +2442,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private Path sectionsPath;
     private float oriGramHeaderSwipeProgress;
-    private int oriGramHeaderSwipeDirection;
     private int oriGramHeaderContentRight;
-    private final Paint oriGramHeaderArrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path oriGramHeaderArrowPath = new Path();
 
     /** Header preview only; the native buttons retain their layout and click targets. */
     public void setOriGramHeaderSwipe(float progress, int direction) {
         oriGramHeaderSwipeProgress = Math.max(0f, Math.min(1f, progress));
-        oriGramHeaderSwipeDirection = direction;
         invalidate();
     }
 
@@ -2468,22 +2458,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return chatAvatarContainer != null && glassDrawable != null && !glassOnlyBack
                 && drawGlassTitle && !doNotDrawCenterGlass && searchFactor == 0f
                 && getActionModeFactor() == 0f ? oriGramHeaderSwipeProgress : 0f;
-    }
-
-    private void drawOriGramHeaderArrow(Canvas canvas, float progress, float x, float y) {
-        if (progress <= 0f) return;
-        float direction = oriGramHeaderSwipeDirection < 0 ? -1f : 1f;
-        oriGramHeaderArrowPaint.setColor(itemsColor);
-        oriGramHeaderArrowPaint.setAlpha(Math.round(255f * progress));
-        oriGramHeaderArrowPaint.setStyle(Paint.Style.STROKE);
-        oriGramHeaderArrowPaint.setStrokeWidth(dp(2));
-        oriGramHeaderArrowPaint.setStrokeCap(Paint.Cap.ROUND);
-        oriGramHeaderArrowPaint.setStrokeJoin(Paint.Join.ROUND);
-        oriGramHeaderArrowPath.reset();
-        oriGramHeaderArrowPath.moveTo(x - direction * dp(3), y - dp(7));
-        oriGramHeaderArrowPath.lineTo(x + direction * dp(4), y);
-        oriGramHeaderArrowPath.lineTo(x - direction * dp(3), y + dp(7));
-        canvas.drawPath(oriGramHeaderArrowPath, oriGramHeaderArrowPaint);
     }
 
     @Override
@@ -2538,8 +2512,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int t = getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2 - p;
         final int b = t + s + p * 2;
         final float headerSwipe = oriGramHeaderSwipeFactor();
-        final float mergeBack = oriGramHeaderSwipeDirection < 0 && hasBackButton ? headerSwipe : 0f;
-        final float mergeMenu = oriGramHeaderSwipeDirection > 0 && menuWidth > 0 ? headerSwipe : 0f;
 
         if (glassDrawable != null && !glassOnlyBack && drawGlassTitle) {
             if (centerTitleAndGlass && titleTextView[0] != null && titleTextView[0].getVisibility() == View.VISIBLE) {
@@ -2576,8 +2548,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 final int previewLeft = lerp(left, leftDefault, headerSwipe);
                 final int previewRight = lerp(right, rightDefault, headerSwipe);
                 oriGramHeaderContentRight = previewRight - p - dp(3);
-                glassDrawable.setBounds(lerp(previewLeft, 0, mergeBack), t,
-                        lerp(previewRight, getWidth(), mergeMenu), b);
+                glassDrawable.setBounds(previewLeft, t, previewRight, b);
                 if (!doNotDrawCenterGlass) {
                     glassDrawable.draw(canvas);
                 }
@@ -2585,15 +2556,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         if (glassDrawableBack != null && hasBackButton) {
             glassDrawableBack.setBounds(0, t, s + p * 2, b);
-            final int oldAlpha = glassDrawableBack.getAlpha();
-            glassDrawableBack.setAlpha(Math.round(oldAlpha * (1f - mergeBack)));
             glassDrawableBack.draw(canvas);
-            glassDrawableBack.setAlpha(oldAlpha);
         }
         if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay()) {
             glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
-            glassDrawableMenu.setAlpha(Math.round((hasForcedMenuWidth ? 255 : 255 * animatorHasMenuItems.getFloatValue())
-                    * (1f - mergeMenu)));
+            glassDrawableMenu.setAlpha(hasForcedMenuWidth ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
             glassDrawableMenu.draw(canvas);
         }
 
@@ -2613,11 +2580,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
 
         super.dispatchDraw(canvas);
-        if (mergeBack > 0f) {
-            drawOriGramHeaderArrow(canvas, mergeBack, (s + p * 2) / 2f, (t + b) / 2f);
-        } else if (mergeMenu > 0f) {
-            drawOriGramHeaderArrow(canvas, mergeMenu, getWidth() - (s + p * 2) / 2f, (t + b) / 2f);
-        }
     }
 
     private int customHeaderAlpha = 255;

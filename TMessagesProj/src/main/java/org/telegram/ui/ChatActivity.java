@@ -4381,6 +4381,7 @@ public class ChatActivity extends BaseFragment implements
             private long quickTarget;
             private final int quickSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             private float quickPreviewProgress;
+            private boolean quickThresholdReached;
             private int quickPreviewDirection;
             private String quickPreviewTitle;
             private CharSequence quickPreviewSubtitle;
@@ -4405,6 +4406,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void finishQuickPreview() {
+                quickThresholdReached = false;
                 setQuickPreviewProgress(0f);
                 quickPreviewTitle = null;
                 quickPreviewSubtitle = null;
@@ -4461,8 +4463,17 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            private void updateQuickPreview(float dx) {
-                setQuickPreviewProgress(Math.max(0f, Math.min(1f, -quickDirection * dx / dp(48))));
+            private void updateQuickPreview(float dx, float dy) {
+                final float distance = -quickDirection * dx;
+                final float start = Math.max(dp(12), quickSlop);
+                final float end = Math.max(start + dp(1), dp(48));
+                setQuickPreviewProgress(Math.max(0f, Math.min(1f, (distance - start) / (end - start))));
+                final boolean reached = quickTarget != 0
+                        && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
+                if (reached && !quickThresholdReached) {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
+                }
+                quickThresholdReached = reached;
             }
 
             private void returnQuickPreview() {
@@ -4492,6 +4503,7 @@ public class ChatActivity extends BaseFragment implements
             private void drawQuickPreviewText(Canvas canvas, CharSequence text, float x, float right,
                                               float center, float size, int color, boolean bold, float alpha) {
                 if (TextUtils.isEmpty(text) || right <= x) return;
+                quickPreviewPaint.setStyle(Paint.Style.FILL);
                 quickPreviewPaint.setTypeface(bold ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
                 quickPreviewPaint.setTextSize(dp(size));
                 quickPreviewPaint.setColor(color);
@@ -4501,6 +4513,54 @@ public class ChatActivity extends BaseFragment implements
                         center - (quickPreviewPaint.ascent() + quickPreviewPaint.descent()) / 2f, quickPreviewPaint);
             }
 
+            private CharSequence currentQuickSubtitle() {
+                final View subtitle = getSubtitleTextView();
+                if (subtitle == null || subtitle.getVisibility() != View.VISIBLE) return null;
+                if (subtitle instanceof SimpleTextView) return ((SimpleTextView) subtitle).getText();
+                if (subtitle instanceof AnimatedTextView) return ((AnimatedTextView) subtitle).getText();
+                return null;
+            }
+
+            private void drawQuickPortrait(Canvas canvas, View avatar, boolean destination,
+                                           float x, float center, float size, float alpha) {
+                if (size <= 0f || alpha <= 0f) return;
+                final float y = center - size / 2f;
+                if (destination) {
+                    if (quickPreviewAvatar == null) return;
+                    quickPreviewAvatar.setImageCoords(x, y, size, size);
+                    quickPreviewAvatar.setAlpha(alpha);
+                    quickPreviewAvatar.draw(canvas);
+                } else if (avatar != null && avatar.getVisibility() == View.VISIBLE && avatar.getWidth() > 0) {
+                    final int save = canvas.saveLayerAlpha(x, y, x + size, y + size, Math.round(255f * alpha));
+                    canvas.translate(x, y);
+                    canvas.scale(size / avatar.getWidth(), size / Math.max(1, avatar.getHeight()));
+                    avatar.draw(canvas);
+                    canvas.restoreToCount(save);
+                }
+            }
+
+            private void drawQuickPeer(Canvas canvas, View avatar, boolean destination,
+                                       float left, float right, float center, float alpha) {
+                if (right <= left || alpha <= 0f) return;
+                final int save = canvas.save();
+                canvas.clipRect(left, 0, right, getHeight());
+                final boolean hasAvatar = destination ? quickPreviewAvatar != null
+                        : avatar != null && avatar.getVisibility() == View.VISIBLE;
+                final float size = Math.min(dp(30), Math.max(dp(20), (right - left) * .28f));
+                if (hasAvatar) drawQuickPortrait(canvas, avatar, destination, left, center, size, alpha);
+                final float textLeft = left + (hasAvatar ? size + dp(4) : 0);
+                final CharSequence title = destination ? quickPreviewTitle : getTitleTextView().getText();
+                final CharSequence subtitle = destination ? quickPreviewSubtitle : currentQuickSubtitle();
+                final boolean twoLines = !TextUtils.isEmpty(subtitle);
+                final int titleColor = ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultTitle);
+                final int subtitleColor = ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle);
+                drawQuickPreviewText(canvas, title, textLeft, right, center - (twoLines ? dp(7) : 0),
+                        13f, titleColor, true, alpha);
+                if (twoLines) drawQuickPreviewText(canvas, subtitle, textLeft, right, center + dp(8),
+                        10.5f, subtitleColor, false, alpha);
+                canvas.restoreToCount(save);
+            }
+
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 final float p = quickPreviewProgress;
@@ -4508,34 +4568,57 @@ public class ChatActivity extends BaseFragment implements
                     super.dispatchDraw(canvas);
                     return;
                 }
-                int save = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * (1f - p)));
-                super.dispatchDraw(canvas);
-                canvas.restoreToCount(save);
-
-                final View title = getTitleTextView();
                 final View avatar = getAvatarImageView();
-                final float left = title.getLeft();
+                final View title = getTitleTextView();
+                final float left = avatar != null && avatar.getVisibility() == View.VISIBLE
+                        ? avatar.getX() : title.getX();
                 final float right = Math.min(getWidth() - dp(8), actionBar != null && actionBar.getOriGramHeaderContentRight() > 0
                         ? actionBar.getOriGramHeaderContentRight() - getX() : getWidth() - dp(8));
-                if (right <= left) return;
-                save = canvas.save();
-                canvas.clipRect(0, 0, getWidth(), getHeight());
-                canvas.translate(quickPreviewDirection * dp(12) * (1f - p), 0);
-                if (quickPreviewAvatar != null && avatar != null) {
-                    quickPreviewAvatar.setImageCoords(avatar.getX(), avatar.getY(), avatar.getWidth(), avatar.getHeight());
-                    quickPreviewAvatar.setAlpha(p);
-                    quickPreviewAvatar.draw(canvas);
+                final float width = right - left;
+                if (width < dp(48)) {
+                    super.dispatchDraw(canvas);
+                    return;
                 }
-                final float center = title.getY() + title.getPaddingTop()
-                        + (title.getHeight() - title.getPaddingTop() - title.getPaddingBottom()) / 2f;
-                final boolean hasSubtitle = !TextUtils.isEmpty(quickPreviewSubtitle);
-                final View subtitle = getSubtitleTextView();
-                final boolean twoLines = subtitle != null && subtitle.getVisibility() == View.VISIBLE && subtitle.getHeight() > 0;
-                final float subtitleCenter = twoLines ? subtitle.getY() + subtitle.getHeight() / 2f : center + dp(10);
-                drawQuickPreviewText(canvas, quickPreviewTitle, left, right, hasSubtitle ? (twoLines ? center : center - dp(8)) : (twoLines ? center + dp(9) : center),
-                        17.5f, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultTitle), true, p);
-                if (hasSubtitle) drawQuickPreviewText(canvas, quickPreviewSubtitle, left, right, subtitleCenter,
-                        13.5f, ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle), false, p);
+                final float center = avatar != null && avatar.getHeight() > 0
+                        ? avatar.getY() + avatar.getHeight() / 2f : getHeight() / 2f;
+                final float blend = Math.min(1f, p * 3f);
+                if (blend < 1f) {
+                    int save = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * (1f - blend)));
+                    super.dispatchDraw(canvas);
+                    canvas.restoreToCount(save);
+                }
+
+                final boolean nextOnRight = quickPreviewDirection > 0;
+                final float gutter = Math.min(dp(19), width * .12f);
+                final float mid = (left + right) / 2f;
+                // The old chat remains identifiable throughout the gesture. The other
+                // chat enters from its own side instead of replacing the old title.
+                final float entry = width * .16f * (1f - p);
+                final int save = canvas.save();
+                canvas.clipRect(left, 0, right, getHeight());
+                if (nextOnRight) {
+                    drawQuickPeer(canvas, avatar, false, left, mid - gutter / 2f, center, blend * (1f - .22f * p));
+                    drawQuickPeer(canvas, avatar, true, mid + gutter / 2f + entry, right, center, p);
+                } else {
+                    final int incoming = canvas.save();
+                    canvas.clipRect(left, 0, mid - gutter / 2f, getHeight());
+                    canvas.translate(-entry, 0);
+                    drawQuickPeer(canvas, avatar, true, left, mid - gutter / 2f, center, p);
+                    canvas.restoreToCount(incoming);
+                    drawQuickPeer(canvas, avatar, false, mid + gutter / 2f, right, center, blend * (1f - .22f * p));
+                }
+                final float direction = nextOnRight ? 1f : -1f;
+                quickPreviewPaint.setColor(ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle));
+                quickPreviewPaint.setAlpha(Math.round(255f * p));
+                quickPreviewPaint.setStyle(Paint.Style.STROKE);
+                quickPreviewPaint.setStrokeWidth(dp(1.5f));
+                quickPreviewPaint.setStrokeCap(Paint.Cap.ROUND);
+                canvas.drawLine(mid - dp(4), center, mid + dp(4), center, quickPreviewPaint);
+                canvas.drawLine(mid + direction * dp(4), center,
+                        mid - direction * dp(1), center - dp(4), quickPreviewPaint);
+                canvas.drawLine(mid + direction * dp(4), center,
+                        mid - direction * dp(1), center + dp(4), quickPreviewPaint);
+                quickPreviewPaint.setStyle(Paint.Style.FILL);
                 canvas.restoreToCount(save);
             }
 
@@ -4586,7 +4669,7 @@ public class ChatActivity extends BaseFragment implements
                         quickDirection = direction;
                         quickPreviewDirection = direction;
                         prepareQuickPreview(quickTarget);
-                        updateQuickPreview(dx);
+                        updateQuickPreview(dx, dy);
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         super.dispatchTouchEvent(cancel);
@@ -4604,7 +4687,7 @@ public class ChatActivity extends BaseFragment implements
                             quickTarget = oriGramQuickNeighbor(quickDirection);
                             prepareQuickPreview(quickTarget);
                         }
-                        updateQuickPreview(dx);
+                        updateQuickPreview(dx, dy);
                     }
                     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                         boolean commit = action == MotionEvent.ACTION_UP && quickTarget != 0
@@ -4615,8 +4698,7 @@ public class ChatActivity extends BaseFragment implements
                         quickTarget = 0;
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                         if (commit && oriGramOpenQuickNeighbor(target)) {
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
-                            // Keep the destination preview until the outgoing header detaches,
+                            // Keep the two-peer preview until the outgoing header detaches,
                             // rather than flashing the old title during native replacement.
                             setQuickPreviewProgress(1f);
                         } else {
