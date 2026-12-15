@@ -4192,6 +4192,7 @@ public class AndroidUtilities {
     public static final String[] numbersSignatureArray = {"", "K", "M", "B", "T", "P"};
 
     public static String formatWholeNumber(int v, int dif) {
+        if (SharedConfig.MessageOption.EXACT_COUNTS.enabled()) return formatCount(v);
         if (v == 0) {
             return "0";
         }

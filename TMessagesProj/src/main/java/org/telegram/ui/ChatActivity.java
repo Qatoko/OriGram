@@ -2334,7 +2334,8 @@ public class ChatActivity extends BaseFragment implements
                 AndroidUtilities.cancelRunOnUIThread(waitingForCharaterEnterRunnable);
                 waitingForCharaterEnterRunnable = null;
             }
-            if ((currentChat == null || ChatObject.canSendEmbed(currentChat)) && chatActivityEnterView.isMessageWebPageSearchEnabled() && (!chatActivityEnterView.isEditingMessage() || !chatActivityEnterView.isEditingCaption())) {
+            if ((!SharedConfig.MessageOption.NO_PREVIEWS.enabled() || editingMessageObject != null)
+                    && (currentChat == null || ChatObject.canSendEmbed(currentChat)) && chatActivityEnterView.isMessageWebPageSearchEnabled() && (!chatActivityEnterView.isEditingMessage() || !chatActivityEnterView.isEditingCaption())) {
                 if (bigChange) {
                     searchLinks(text, true);
                 } else {
@@ -7557,6 +7558,11 @@ public class ChatActivity extends BaseFragment implements
                         wasManualScroll = true;
                         scrollingChatListView = true;
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                        if (SharedConfig.MessageOption.DISMISS_KEYBOARD.enabled() && chatActivityEnterView != null
+                                && chatActivityEnterView.isKeyboardVisible() && chatActivityEnterView.getEditField() != null
+                                && chatActivityEnterView.getEditField().hasFocus()) {
+                            chatActivityEnterView.closeKeyboard();
+                        }
                         pollHintCell = null;
                         wasManualScroll = true;
                         scrollingFloatingDate = true;
@@ -14451,7 +14457,7 @@ public class ChatActivity extends BaseFragment implements
                 SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(getUserConfig().getCurrentUser(), dialog_id, messageObject, getThreadMessage(), null, null, true, 0, 0);
                 params.sendMessageChatArguments = getMessageChatSendParams();
                 SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
-                if (chatMode == 0) {
+                if (chatMode == 0 && !keepPositionOnSend()) {
                     moveScrollToLastMessage(false);
                 }
                 hideFieldPanel(false);
@@ -15656,6 +15662,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void searchLinks(final CharSequence charSequence, final boolean force) {
+        if (editingMessageObject == null && SharedConfig.MessageOption.NO_PREVIEWS.enabled()) return;
         if (currentEncryptedChat != null && getMessagesController().secretWebpagePreview == 0 || editingMessageObject != null && (!editingMessageObject.isWebpage() || editingMessageObject.messageOwner.media.webpage instanceof TLRPC.TL_webPagePending)) {
             return;
         }
@@ -15801,7 +15808,7 @@ public class ChatActivity extends BaseFragment implements
             }
             final int myId = ++waitingForWebpageId;
             requestLinkPreviewCached(req, (success, webpage) -> AndroidUtilities.runOnUIThread(() -> {
-                if (waitingForWebpageId != myId) {
+                if (waitingForWebpageId != myId || editingMessageObject == null && SharedConfig.MessageOption.NO_PREVIEWS.enabled()) {
                     return;
                 }
                 if (success) {
@@ -24651,7 +24658,7 @@ public class ChatActivity extends BaseFragment implements
                     chatAdapter.updateRowWithMessageObject(obj, animateSendingViews.contains(cell), false);
                 }
                 if (chatLayoutManager != null) {
-                    if (mediaUpdated && chatLayoutManager.findFirstVisibleItemPosition() == 0) {
+                    if (mediaUpdated && chatLayoutManager.findFirstVisibleItemPosition() == 0 && !keepPositionOnSend()) {
                         moveScrollToLastMessage(false);
                     }
                 }
@@ -27522,6 +27529,13 @@ public class ChatActivity extends BaseFragment implements
     private Runnable updateStreamingTopic;
 
     private ArrayList<MessageObject> notPushedSponsoredMessages;
+    private boolean keepPositionOnSend() {
+        return SharedConfig.MessageOption.KEEP_POSITION.enabled()
+                && (chatMode == MODE_DEFAULT || chatMode == MODE_SAVED)
+                && chatListView != null && chatLayoutManager != null && chatListView.getChildCount() > 0
+                && (!forwardEndReached[0] || chatListView.canScrollVertically(1));
+    }
+
     private void processNewMessages(ArrayList<MessageObject> arr) {
         processNewMessages(arr, true);
     }
@@ -27545,11 +27559,20 @@ public class ChatActivity extends BaseFragment implements
 
         long currentUserId = getUserConfig().getClientUserId();
         boolean updateChat = false;
+        boolean keepReading = false;
+        if (SharedConfig.MessageOption.KEEP_POSITION.enabled()) {
+            for (int i = 0; i < arr.size(); i++) {
+                if (arr.get(i).isOut()) {
+                    keepReading = keepPositionOnSend();
+                    break;
+                }
+            }
+        }
         boolean hasFromMe = false;
         boolean isAd = false;
 
         if (chatListItemAnimator != null) {
-            chatListItemAnimator.setShouldAnimateEnterFromBottom(animatedFromBottom);
+            chatListItemAnimator.setShouldAnimateEnterFromBottom(animatedFromBottom && !keepReading);
         }
 
         boolean switchToPendingTopic = false;
@@ -27813,10 +27836,15 @@ public class ChatActivity extends BaseFragment implements
                 } else if (currentChat != null && currentChat.megagroup && (action instanceof TLRPC.TL_messageActionChatAddUser || action instanceof TLRPC.TL_messageActionChatDeleteUser)) {
                     reloadMegagroup = true;
                 }
-                if (a == 0 && obj.shouldAnimateSending() && chatMode != MODE_SCHEDULED) {
+                if (!keepReading && a == 0 && obj.shouldAnimateSending() && chatMode != MODE_SCHEDULED) {
                     needAnimateToMessage = obj;
                 }
                 if (obj.isOut() && obj.wasJustSent) {
+                    if (keepReading) {
+                        canShowPagedownButton = true;
+                        updatePagedownButtonVisibility(true);
+                        continue;
+                    }
                     scrollToLastMessage(true, false);
                     return;
                 }
@@ -27852,7 +27880,7 @@ public class ChatActivity extends BaseFragment implements
                         newMentionsCount++;
                     }
                 }
-                if (!isAd) {
+                if (!isAd && !(keepReading && obj.isOut())) {
                     newUnreadMessageCount++;
                 }
                 if (obj.type == 10 || obj.type == MessageObject.TYPE_ACTION_PHOTO) {
@@ -27976,7 +28004,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 addToPolls(obj, null);
 
-                final boolean canAnimateMessage = a == 0 && obj.shouldAnimateSending() && chatMode != MODE_SCHEDULED
+                final boolean canAnimateMessage = !keepReading && a == 0 && obj.shouldAnimateSending() && chatMode != MODE_SCHEDULED
                     && (chatMode != MODE_QUICK_REPLIES || messages.size() + 1 < getMessagesController().config.quickReplyMessagesLimit.get())
                     && (chatMode != MODE_WELCOME_MESSAGES || messages.size() + 1 < getMessagesController().config.ephemeralWelcomeMessagesMax.get());
                 if (canAnimateMessage) {
@@ -28227,7 +28255,7 @@ public class ChatActivity extends BaseFragment implements
                         newMentionsCount++;
                     }
                 }
-                if (!isAd) {
+                if (!isAd && !(keepReading && obj.isOut())) {
                     newUnreadMessageCount++;
                 }
                 if (obj.type == 10 || obj.type == MessageObject.TYPE_ACTION_PHOTO) {
@@ -28281,7 +28309,16 @@ public class ChatActivity extends BaseFragment implements
                     diff = 0;
                 }
                 if (!isAd) {
-                    if (lastVisible == 0 && diff <= AndroidUtilities.dp(5) && !hasDraftsReplaces || hasFromMe) {
+                    if (keepReading && hasFromMe && child != null && newsAnchorMessageId == 0
+                            && chatListView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                        // Adapter positions already include the inserted rows, the child's bounds are still pre-layout.
+                        int position = chatListView.getChildAdapterPosition(child);
+                        if (position != RecyclerView.NO_POSITION) {
+                            chatLayoutManager.scrollToPositionWithOffset(position,
+                                    chatLayoutManager.getDecoratedTop(child) - chatListView.getPaddingTop(), false);
+                        }
+                    }
+                    if (hasFromMe ? !keepReading : lastVisible == 0 && diff <= AndroidUtilities.dp(5) && !hasDraftsReplaces) {
                         newUnreadMessageCount = 0;
                         if (!firstLoading && chatMode != MODE_SCHEDULED) {
                             if (paused) {
@@ -32167,6 +32204,14 @@ public class ChatActivity extends BaseFragment implements
     public void onResume() {
         super.onResume();
         checkShowBlur(false);
+        if (SharedConfig.MessageOption.NO_PREVIEWS.enabled() && editingMessageObject == null
+                && foundWebPage != null && chatActivityEnterView != null) {
+            foundWebPage = null;
+            foundUrls = null;
+            waitingForWebpageId++;
+            chatActivityEnterView.setWebPage(null, true);
+            fallbackFieldPanel();
+        }
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
             // the chat was kept open (back stack, app in background): the bot's description is not pushed by the server
@@ -35875,13 +35920,13 @@ public class ChatActivity extends BaseFragment implements
                                 success = false;
                             }
                         }
-                        if (success && chatMode == 0) {
+                        if (success && chatMode == 0 && !keepPositionOnSend()) {
                             moveScrollToLastMessage(false);
                         }
                     } else {
                         if (getSendMessagesHelper().retrySendMessage(object, false, payStars)) {
                             updateVisibleRows();
-                            if (chatMode == 0) {
+                            if (chatMode == 0 && !keepPositionOnSend()) {
                                 moveScrollToLastMessage(false);
                             }
                         }
@@ -37145,7 +37190,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                moveScrollToLastMessage(false);
+                if (!keepPositionOnSend()) moveScrollToLastMessage(false);
                 if (fragment.isQuote && replyingMessageObject != null) {
                     showFieldPanelForReplyQuote(replyingMessageObject, replyingQuote);
                 } else {
@@ -37979,14 +38024,15 @@ public class ChatActivity extends BaseFragment implements
         params.payStars = payStars;
         params.monoForumPeer = getSendMonoForumPeerId();
         params.suggestionParams = messageSuggestionParams;
+        boolean keepReading = keepPositionOnSend();
         getSendMessagesHelper().sendMessage(params);
-        if (chatMode == 0) {
+        if (chatMode == 0 && !keepReading) {
             moveScrollToLastMessage(false);
         }
         if (locationType == LocationActivity.LOCATION_TYPE_SEND || locationType == LocationActivity.LOCATION_TYPE_SEND_WITH_LIVE) {
             afterMessageSend();
         }
-        if (paused) {
+        if (paused && !keepReading) {
             scrollToTopOnResume = true;
         }
     }

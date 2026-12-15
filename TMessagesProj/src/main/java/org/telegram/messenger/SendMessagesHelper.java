@@ -4482,7 +4482,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         MessageObject replyToTopMsg = sendMessageParams.replyToTopMsg;
         TLRPC.WebPage webPage = sendMessageParams.webPage;
         TLRPC.TL_messageMediaWebPage mediaWebPage = sendMessageParams.mediaWebPage;
-        boolean searchLinks = sendMessageParams.searchLinks;
+        boolean searchLinks = sendMessageParams.searchLinks && (!SharedConfig.MessageOption.NO_PREVIEWS.enabled()
+                || webPage != null || mediaWebPage != null);
         MessageObject retryMessageObject = sendMessageParams.retryMessageObject;
         ArrayList<TLRPC.MessageEntity> entities = sendMessageParams.entities;
         TLRPC.ReplyMarkup replyMarkup = sendMessageParams.replyMarkup;

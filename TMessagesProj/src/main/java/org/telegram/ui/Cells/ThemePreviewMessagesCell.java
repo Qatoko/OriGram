@@ -426,6 +426,11 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message = new TLRPC.TL_message();
             if (oriGramAppearance) {
                 message.message = LocaleController.getString(R.string.OriGramPreviewAnswer);
+                // Local sample with no peer link or real forwarding history.
+                message.fwd_from = new TLRPC.TL_messageFwdHeader();
+                message.fwd_from.from_name = "OriGram";
+                message.fwd_from.date = incomingDate - 86400;
+                message.fwd_from.flags |= 32;
             } else if (type == 0) {
                 message.message = LocaleController.getString(R.string.FontSizePreviewLine1);
             } else {
@@ -434,6 +439,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.date = incomingDate;
             message.dialog_id = 1;
             message.flags = 257 + 8;
+            if (oriGramAppearance) message.flags |= TLRPC.MESSAGE_FLAG_FWD;
             message.from_id = new TLRPC.TL_peerUser();
             message.id = oriGramAppearance ? 2 : 1;
             if (oriGramAppearance) {

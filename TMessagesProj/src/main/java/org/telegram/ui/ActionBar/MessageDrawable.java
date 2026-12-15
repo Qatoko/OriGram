@@ -350,6 +350,10 @@ public class MessageDrawable extends Drawable {
         return shadowDrawable;
     }
 
+    private boolean omitTail() {
+        return currentType == TYPE_TEXT && SharedConfig.MessageOption.NO_TAILS.enabled();
+    }
+
     public Drawable getBackgroundDrawable() {
         int newRad;
         if (overrideRoundRadius != 0) {
@@ -359,6 +363,8 @@ public class MessageDrawable extends Drawable {
         } else {
             newRad = dp(SharedConfig.bubbleRadius);
         }
+        // Keep -1 reserved for an empty bitmap cache.
+        if (omitTail()) newRad = -2 - newRad;
         int idx;
         if (isTopNear && isBottomNear) {
             idx = 3;
@@ -482,6 +488,8 @@ public class MessageDrawable extends Drawable {
             return null;
         }
         int newRad = dp(SharedConfig.bubbleRadius);
+        // Keep -1 reserved for an empty bitmap cache.
+        if (omitTail()) newRad = -2 - newRad;
         int idx;
         if (isTopNear && isBottomNear) {
             idx = 3;
@@ -640,7 +648,9 @@ public class MessageDrawable extends Drawable {
         boolean invalidatePath;
         if (pathDrawCacheParams != null) {
             path = pathDrawCacheParams.path;
-            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop);
+            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop)
+                    || pathDrawCacheParams.noTail != omitTail();
+            pathDrawCacheParams.noTail = omitTail();
         } else {
             path = this.path;
             invalidatePath = true;
@@ -693,7 +703,9 @@ public class MessageDrawable extends Drawable {
         boolean invalidatePath;
         if (pathDrawCacheParams != null) {
             path = pathDrawCacheParams.path;
-            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop);
+            invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop)
+                    || pathDrawCacheParams.noTail != omitTail();
+            pathDrawCacheParams.noTail = omitTail();
         } else {
             path = this.path;
             invalidatePath = true;
@@ -726,6 +738,9 @@ public class MessageDrawable extends Drawable {
 
     private void generatePath(Path path, Rect bounds, int padding, int rad, int smallRad, int nearRad, int top, boolean drawFullBottom, boolean drawFullTop, boolean customPaint) {
         path.rewind();
+        // Keep the text inset aligned with the top edge when rounding the tail corner.
+        boolean noTail = omitTail();
+        int side = noTail ? dp(8) : padding;
         int heightHalf = (bounds.height() - padding) >> 1;
         if (rad > heightHalf) {
             rad = heightHalf;
@@ -734,7 +749,7 @@ public class MessageDrawable extends Drawable {
             // LEFT-BOTTOM <- RIGHT-BOTTOM
             if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                 int radToUse = botButtonsBottom ? nearRad : rad;
-                if (currentType == TYPE_MEDIA) {
+                if (currentType == TYPE_MEDIA || noTail) {
                     path.moveTo(bounds.right - dp(8) - radToUse, bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.right - dp(2.6f), bounds.bottom - padding);
@@ -774,15 +789,15 @@ public class MessageDrawable extends Drawable {
                 }
             }
             // RIGHT-TOP -> RIGHT-BOTTOM
-            if (currentType == TYPE_MEDIA) {
+            if (currentType == TYPE_MEDIA || noTail) {
                 if (customPaint || drawFullBottom) {
                     int radToUse = isBottomNear ? nearRad : rad;
 
-                    path.lineTo(bounds.right - padding, bounds.bottom - padding - radToUse);
-                    rect.set(bounds.right - padding - radToUse * 2, bounds.bottom - padding - radToUse * 2, bounds.right - padding, bounds.bottom - padding);
+                    path.lineTo(bounds.right - side, bounds.bottom - padding - radToUse);
+                    rect.set(bounds.right - side - radToUse * 2, bounds.bottom - padding - radToUse * 2, bounds.right - side, bounds.bottom - padding);
                     path.arcTo(rect, 0, 90, false);
                 } else {
-                    path.lineTo(bounds.right - padding, top - topY + currentBackgroundHeight);
+                    path.lineTo(bounds.right - side, top - topY + currentBackgroundHeight);
                 }
             } else {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
@@ -797,7 +812,7 @@ public class MessageDrawable extends Drawable {
             if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                 int radToUse = botButtonsBottom ? nearRad : rad;
 
-                if (currentType == TYPE_MEDIA) {
+                if (currentType == TYPE_MEDIA || noTail) {
                     path.moveTo(bounds.left + dp(8) + radToUse, bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.left + dp(2.6f), bounds.bottom - padding);
@@ -831,15 +846,15 @@ public class MessageDrawable extends Drawable {
                     path.lineTo(bounds.left + dp(8), top - topY - dp(2));
                 }
             }
-            if (currentType == TYPE_MEDIA) {
+            if (currentType == TYPE_MEDIA || noTail) {
                 if (customPaint || drawFullBottom) {
                     int radToUse = isBottomNear || botButtonsBottom ? nearRad : rad;
 
-                    path.lineTo(bounds.left + padding, bounds.bottom - padding - radToUse);
-                    rect.set(bounds.left + padding, bounds.bottom - padding - radToUse * 2, bounds.left + padding + radToUse * 2, bounds.bottom - padding);
+                    path.lineTo(bounds.left + side, bounds.bottom - padding - radToUse);
+                    rect.set(bounds.left + side, bounds.bottom - padding - radToUse * 2, bounds.left + side + radToUse * 2, bounds.bottom - padding);
                     path.arcTo(rect, 180, -90, false);
                 } else {
-                    path.lineTo(bounds.left + padding, top - topY + currentBackgroundHeight);
+                    path.lineTo(bounds.left + side, top - topY + currentBackgroundHeight);
                 }
             } else {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
@@ -913,6 +928,7 @@ public class MessageDrawable extends Drawable {
     public static class PathDrawParams {
         Path path = new Path();
         Rect lastRect = new Rect();
+        boolean noTail;
         boolean lastDrawFullTop;
         boolean lastDrawFullBottom;
 

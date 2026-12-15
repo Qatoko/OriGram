@@ -318,6 +318,34 @@ public class SharedConfig {
     private static volatile boolean oriGramOnlineIndicator = true;
     private static volatile int oriGramFolderMode;
     private static volatile boolean oriGramCompactFolders;
+    public enum MessageOption {
+        KEEP_POSITION("keep_chat_position"),
+        NO_PREVIEWS("no_link_previews"),
+        DISMISS_KEYBOARD("keyboard_on_scroll"),
+        NO_TAILS("no_bubble_tails"),
+        FORWARD_DATE("original_forward_date"),
+        POLL_RESULTS("available_poll_results"),
+        EXACT_COUNTS("exact_counts"),
+        RELATIVE_SEEN("relative_last_seen");
+
+        public final String key;
+        private volatile boolean enabled;
+
+        MessageOption(String key) {
+            this.key = key;
+        }
+
+        public boolean enabled() {
+            return enabled;
+        }
+
+        public void set(boolean value) {
+            if (value == enabled) return;
+            enabled = value;
+            MessagesController.getGlobalMainSettings().edit().putBoolean("oriGram_" + key, value).apply();
+        }
+    }
+
     private static volatile boolean commentAfterForward;
     private static volatile boolean oriGramQuickChannelSwipe;
     private static volatile boolean oriGramQuickTopicSwipe;
@@ -661,6 +689,9 @@ public class SharedConfig {
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
+            for (MessageOption option : MessageOption.values()) {
+                option.enabled = preferences.getBoolean("oriGram_" + option.key, false);
+            }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);
             oriGramQuickTopicSwipe = preferences.getBoolean("oriGramQuickTopicSwipe", false);

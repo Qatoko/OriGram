@@ -1739,7 +1739,7 @@ public class LocaleController {
     }
 
     public static String formatNumberWithMillion(long count, char symbol) {
-        if (count < 1_000_000) {
+        if (count < 1_000_000 || SharedConfig.MessageOption.EXACT_COUNTS.enabled()) {
             return formatNumber(count, symbol);
         }
 
@@ -3004,6 +3004,10 @@ public class LocaleController {
     }
 
     public static String formatShortNumber(int number, int[] rounded) {
+        if (SharedConfig.MessageOption.EXACT_COUNTS.enabled()) {
+            if (rounded != null) rounded[0] = number;
+            return String.valueOf(number);
+        }
         StringBuilder K = new StringBuilder();
         int lastDec = 0;
         int KCount = 0;
@@ -3105,6 +3109,12 @@ public class LocaleController {
                 } else if (user.status.expires == -102 || user.status.expires == -1002) {
                     return getString("WithinAMonth", R.string.WithinAMonth);
                 } else {
+                    if (user.status.expires > 0 && SharedConfig.MessageOption.RELATIVE_SEEN.enabled()) {
+                        long age = (long) currentTime - user.status.expires;
+                        if (age < 86400) {
+                            return formatString(R.string.LastSeenFormatted, formatRelativeDate(age));
+                        }
+                    }
                     return formatDateOnline(user.status.expires, madeShorter);
                 }
             }

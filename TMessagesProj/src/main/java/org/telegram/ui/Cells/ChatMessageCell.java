@@ -1379,6 +1379,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     boolean pollVoted;
     boolean pollClosed;
     boolean pollResultsPreview;
+    private int messageDisplayOptions;
     boolean pollVoteInProgress;
     boolean vibrateOnPollVote;
     boolean pollUnvoteInProgress;
@@ -6281,6 +6282,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 wasPinned != isPinned ||
                 newReply != lastReplyMessage ||
                 messageObject.translated != lastTranslated;
+        int options = (SharedConfig.MessageOption.FORWARD_DATE.enabled() ? 1 : 0)
+                | (SharedConfig.MessageOption.EXACT_COUNTS.enabled() ? 2 : 0)
+                | (SharedConfig.MessageOption.POLL_RESULTS.enabled() ? 4 : 0);
+        dataChanged |= options != messageDisplayOptions;
+        messageDisplayOptions = options;
         boolean groupChanged = groupedMessages != currentMessagesGroup;
         boolean pollChanged = false;
 
@@ -16434,7 +16440,21 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 lastLine = TextUtils.ellipsize(lastLine, Theme.chat_forwardNamePaint, forwardedNameWidth, TextUtils.TruncateAt.END);
                 try {
                     forwardedNameLayout[1] = new StaticLayout(lastLine, Theme.chat_forwardNamePaint, forwardedNameWidth + dp(2), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
-                    lastLine = TextUtils.ellipsize(AndroidUtilities.replaceTags(forwardedString), Theme.chat_forwardNamePaint, forwardedNameWidth, TextUtils.TruncateAt.END);
+                    CharSequence heading = AndroidUtilities.replaceTags(forwardedString);
+                    TLRPC.MessageFwdHeader source = messageObject.messageOwner.fwd_from;
+                    if (SharedConfig.MessageOption.FORWARD_DATE.enabled() && source != null && source.date > 0
+                            && !source.imported && !hasPsaHint && messageObject.type != MessageObject.TYPE_STORY) {
+                        String date = LocaleController.getInstance().getFormatterYear().format(source.date * 1000L);
+                        String suffix = " · " + date;
+                        float room = forwardedNameWidth - Theme.chat_forwardNamePaint.measureText(suffix);
+                        if (room >= dp(45)) {
+                            heading = TextUtils.concat(TextUtils.ellipsize(heading, Theme.chat_forwardNamePaint, room,
+                                    TextUtils.TruncateAt.END), suffix);
+                        } else if (Theme.chat_forwardNamePaint.measureText(date) <= forwardedNameWidth) {
+                            heading = date;
+                        }
+                    }
+                    lastLine = TextUtils.ellipsize(heading, Theme.chat_forwardNamePaint, forwardedNameWidth, TextUtils.TruncateAt.END);
                     forwardedNameLayout[0] = new StaticLayout(lastLine, Theme.chat_forwardNamePaint, forwardedNameWidth + dp(2), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                     if (forwardBg == null) {
                         forwardBg = new ForwardBackground(this);

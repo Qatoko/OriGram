@@ -119,6 +119,27 @@ class ChatMessagePoll {
     boolean allowAdding;
     boolean inInputNewOption;
     private boolean withMediaInAnswers;
+    // A total alone cannot tell us how the votes were distributed.
+    private static boolean canPreviewCounts(TLRPC.TL_messageMediaPoll media) {
+        if (!org.telegram.messenger.SharedConfig.MessageOption.POLL_RESULTS.enabled()
+                || media.poll.hide_results_until_close || media.poll.closed || media.results == null
+                || media.results.total_voters <= 0 || media.poll.answers.isEmpty()
+                || media.results.results.size() != media.poll.answers.size()) return false;
+        for (TLRPC.PollAnswer option : media.poll.answers) {
+            boolean found = false;
+            for (TLRPC.PollAnswerVoters count : media.results.results) {
+                if (Arrays.equals(option.option, count.option)) {
+                    if (count.voters < 0 || count.voters > media.results.total_voters) return false;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    private boolean localPreview;
     private boolean hideResults;
     private boolean hasResults;
     private boolean hasVoteRestrictions;
@@ -168,7 +189,6 @@ class ChatMessagePoll {
             total_voters = media.results.total_voters;
             timerTransitionProgress = media.poll.close_date - ConnectionsManager.getInstance(cell.currentAccount).getCurrentTime() < 60 ? 0.0f : 1.0f;
             cell.pollClosed = media.poll.closed;
-            cell.pollResultsPreview = messageObject.forceShowPollResults;
             hideResults = media.poll.hide_results_until_close;
             title = media.poll.question;
             if (cell.pollClosed) {
@@ -246,6 +266,14 @@ class ChatMessagePoll {
             PollUtils.VOTE_RESTRICTED_NOT_SUBSCRIBED_FLAG |
             PollUtils.VOTE_RESTRICTED_NOT_SUBSCRIBED_24H_FLAG);
 
+        localPreview = false;
+        if (m instanceof TLRPC.TL_messageMediaPoll) {
+            TLRPC.TL_messageMediaPoll media = (TLRPC.TL_messageMediaPoll) m;
+            localPreview = !media.poll.creator && !cell.pollVoted && !hasVoteRestrictions
+                    && !cell.isBot && !messageObject.scheduled && hasResults && canPreviewCounts(media);
+            if (!media.poll.creator && !localPreview) messageObject.forceShowPollResults = false;
+            cell.pollResultsPreview = messageObject.forceShowPollResults;
+        }
         if (cell.pollVoted) {
             messageObject.checkedVotes.clear();
         }
@@ -741,8 +769,8 @@ class ChatMessagePoll {
             cell.namesOffset -= dp(1);
         }
         cell.instantTextNewLine = false;
-        if (public_voters || multiple_choice) {
-            int instantTextWidth = 0;
+        if (public_voters || multiple_choice || localPreview) {
+            int instantTextWidth = localPreview ? (int) Math.ceil(Theme.chat_instantViewPaint.measureText(getString(R.string.PollResults))) : 0;
             for (int a = 0; a < 3; a++) {
                 String str;
                 if (a == 0) {
@@ -821,7 +849,8 @@ class ChatMessagePoll {
         }
 
         final TLRPC.PollResults results = media.results;
-        final boolean canViewHiddenResultsWithoutVote = !cell.pollVoted && !cell.pollClosed && hasResults && results != null && results.total_voters != 0 && media.poll.creator; //pollHideResults;
+        final boolean canViewHiddenResultsWithoutVote = !cell.pollVoted && !cell.pollClosed && hasResults
+                && results != null && results.total_voters != 0 && (media.poll.creator || localPreview);
         final boolean canVote = !cell.pollVoted && !cell.pollClosed && !hasVoteRestrictions;
         final boolean isAnonymousPoll = !media.poll.public_voters;
 
@@ -831,13 +860,15 @@ class ChatMessagePoll {
             instantViewText = getString(R.string.PollButtonSave);
         } else {
             if (canViewHiddenResultsWithoutVote && !(media.poll.multiple_choice && canVote && hasCheckedCheckboxes)) {
-                if (isAnonymousPoll) {
+                // For non-creators show only the already supplied aggregate counts, even in a public poll.
+                if (isAnonymousPoll || localPreview) {
                     if (messageObject.forceShowPollResults) {
                         instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_BACK_TO_VOTE;
                         instantViewText = AndroidUtilities.replaceArrows(getString(R.string.PollViewBack), false, -dp(8f / 3f), 0, 1.0f);
                     } else {
                         instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_VIEW_VOTES_AS_AUTHOR_LIST;
-                        instantViewText = AndroidUtilities.replaceArrows(formatPluralString("PollViewVotesAsAdmin", results.total_voters), false);
+                        instantViewText = localPreview ? getString(R.string.PollResults)
+                                : AndroidUtilities.replaceArrows(formatPluralString("PollViewVotesAsAdmin", results.total_voters), false);
                     }
                 } else {
                     instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_VIEW_VOTES_PUBLIC_LIST;
