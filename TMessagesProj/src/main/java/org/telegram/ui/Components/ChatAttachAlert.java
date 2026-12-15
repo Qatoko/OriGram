@@ -4174,7 +4174,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return articlePicker || isOriGramChatAttachment();
     }
 
-    boolean isOriGramChatAttachment() {
+    public boolean isOriGramChatAttachment() {
         return !articlePicker && baseFragment instanceof ChatActivity && avatarPicker == 0
                 && !storyMediaPicker && !isPhotoPicker && !isSoundPicker && !isStickerMode;
     }
@@ -10353,13 +10353,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     releaseMediaHeaderDrag();
                     return false;
                 }
+                // A short article may have no forward scroll range. Let the same
+                // shared body solver expand it instead of requiring a header drag.
+                final boolean expandArticle = owner instanceof ChatAttachAlertRichLayout
+                        && totalY < -slop && -totalY > dx && step < 0f && !list.canScrollVertically(1)
+                        && sheetMetrics.sheetTop > sheetMetrics.insetTop + dp(1);
                 if (!sharedListBodyCanResize || sharedListBodyStopsAtFullscreen
-                        || totalY <= slop || totalY <= dx || step <= 0f) return false;
+                        || !expandArticle && (totalY <= slop || totalY <= dx || step <= 0f)) return false;
                 computeSheetMetrics();
                 final RecyclerView.ViewHolder first = list.findViewHolderForAdapterPosition(firstRow);
                 final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, location);
-                if (first == null || (sheetMetrics.sheetTop < minimumTop - dp(2)
-                        && list.canScrollVertically(-1) && first.itemView.getTop() < list.getPaddingTop() - dp(2))) {
+                if (!expandArticle && (first == null || (sheetMetrics.sheetTop < minimumTop - dp(2)
+                        && list.canScrollVertically(-1) && first.itemView.getTop() < list.getPaddingTop() - dp(2)))) {
                     return false;
                 }
                 attachmentHeaderDragging = true;
