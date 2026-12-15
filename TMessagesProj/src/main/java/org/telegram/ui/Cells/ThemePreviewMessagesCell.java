@@ -53,6 +53,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     public final static int TYPE_PEER_COLOR = 3;
     public final static int TYPE_GROUP_PEER_COLOR = 4;
     public final static int TYPE_ORIGRAM_WEATHER = 5;
+    public final static int TYPE_ORIGRAM_TRANSLATION = 6;
 
     private final Runnable invalidateRunnable = this::invalidate;
 
@@ -136,7 +137,23 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             cells = new ChatMessageCell[4];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
-        if (type == TYPE_ORIGRAM_WEATHER) {
+        if (type == TYPE_ORIGRAM_TRANSLATION) {
+            cells = new ChatMessageCell[1];
+            TLRPC.Message sample = new TLRPC.TL_message();
+            sample.message = org.telegram.ui.OriGramTranslationSettingsActivity.sampleOriginal();
+            sample.date = incomingDate;
+            sample.dialog_id = 1;
+            sample.flags = 257;
+            sample.id = 1;
+            sample.from_id = new TLRPC.TL_peerUser();
+            sample.peer_id = new TLRPC.TL_peerUser();
+            sample.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+            sample.media = new TLRPC.TL_messageMediaEmpty();
+            sample.out = false;
+            message2 = new MessageObject(currentAccount, sample, true, false);
+            message2.eventId = 1;
+            message2.setInlineTranslation(org.telegram.ui.OriGramTranslationSettingsActivity.sampleTranslation());
+        } else if (type == TYPE_ORIGRAM_WEATHER) {
             weatherButtonProvider = resourcesProvider;
             weatherButtonPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             weatherSoundIcon = ContextCompat.getDrawable(context, R.drawable.filled_sound_on);
@@ -348,7 +365,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 question.resetLayout();
                 TLRPC.Message ready = new TLRPC.TL_message();
                 ready.message = LocaleController.getString(R.string.OriGramPreviewReady) + " 😎";
-                ready.date = incomingDate - 120;
+                ready.date = incomingDate - 30;
                 ready.dialog_id = 1;
                 ready.flags = 257;
                 ready.from_id = new TLRPC.TL_peerUser();
@@ -357,6 +374,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 ready.id = 4;
                 ready.media = new TLRPC.TL_messageMediaEmpty();
                 ready.out = false;
+                ready.flags |= 8;
+                ready.reply_to = new TLRPC.TL_messageReplyHeader();
+                ready.reply_to.flags |= 16;
+                ready.reply_to.reply_to_msg_id = message.id;
                 // Local preview only: the account owner reacts to the incoming message.
                 TLRPC.TL_reactionEmoji confetti = new TLRPC.TL_reactionEmoji();
                 confetti.emoticon = "🎉";
@@ -374,6 +395,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 ready.flags |= 1 << 20;
                 readiness = new MessageObject(currentAccount, ready, true, false);
                 readiness.eventId = 1;
+                readiness.replyMessageObject = question;
                 readiness.resetLayout();
             }
 
@@ -642,14 +664,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             cells[a].isChat = type == TYPE_REACTIONS_DOUBLE_TAP || type == TYPE_GROUP_PEER_COLOR;
             cells[a].setFullyDraw(true);
             MessageObject messageObject = oriGramAppearance
-                    ? (a == 0 ? readiness : a == 1 ? question : a == 2 ? message2 : message1)
+                    ? (a == 0 ? question : a == 1 ? readiness : a == 2 ? message2 : message1)
                     : (a == 0 ? message2 : message1);
             if (messageObject == null) {
                 continue;
-            }
-            if (oriGramAppearance && a == 2) {
-                // Both strings are local examples. The preview never invokes a translator.
-                messageObject.setInlineTranslation(org.telegram.messenger.OriGramSettingsStrings.ogText("translation_sample"));
             }
             cells[a].setMessageObject(messageObject, null, false, false, false);
             LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);

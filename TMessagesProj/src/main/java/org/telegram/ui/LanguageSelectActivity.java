@@ -295,7 +295,11 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 //                            .show();
 //                            return;
 //                    }
-                    presentFragment(new RestrictedLanguagesSelectActivity());
+                    if (listView.getAdapter() == listAdapter && listAdapter.getItemViewType(position) == VIEW_TYPE_SETTINGS_2) {
+                        presentFragment(new OriGramTranslationSettingsActivity());
+                    } else {
+                        presentFragment(new RestrictedLanguagesSelectActivity());
+                    }
                     return;
                 }
                 if (getParentActivity() == null || parentLayout == null || !(view instanceof TextRadioCell)) {
@@ -616,7 +620,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                 }
                 return searchResult.size();
             } else {
-                int count = 0;
+                int count = 1; // OriGram translator settings
                 count++;
                 if (getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled()) {
                     count++;
@@ -769,6 +773,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                 case VIEW_TYPE_SETTINGS_2: {
                     TextSettingsCell settingsCell = (TextSettingsCell) holder.itemView;
                     settingsCell.updateRTL();
+                    settingsCell.setTextAndValue(org.telegram.messenger.OriGramSettingsStrings.ogText("translation_tools"), "", true, false);
 //                    if (translationModels != null) {
 //                        ArrayList<String> languages = new ArrayList<>();
 //                        for (int i = 0; i < translationModels.size(); ++i) {
@@ -843,6 +848,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 //                    if (translationModels != null) {
 //                        if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
 //                    }
+                    if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
                     settingsToPosition = position - i - 1;
                     if (i-- == 0) {
                         infoPosition1 = position;
@@ -859,6 +865,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                 } else {
                     settingsFromPosition = -1;
                     settingsToPosition = -1;
+                    if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
                 }
                 if (i-- == 0) return VIEW_TYPE_HEADER;
                 if (!unofficialLanguages.isEmpty() && (i == unofficialLanguages.size() || i == unofficialLanguages.size() + sortedLanguages.size() + 1) || unofficialLanguages.isEmpty() && i == sortedLanguages.size()) {
