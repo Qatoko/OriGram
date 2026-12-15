@@ -28,7 +28,6 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.OriGramUnreadOrder;
 import org.telegram.messenger.OriGramFolderLayout;
-import org.telegram.messenger.OriGramQuickSwipe;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -313,7 +312,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 int action = foldersOnly ? SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS
                         : SharedConfig.getConfiguredChatSwipeAction(account, dx > 0);
                 if (action == SharedConfig.CHAT_SWIPE_NONE
-                        || action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS && folderPreview == null
                         || swipeRow == null && action != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
                     previewVertical = true;
                     return false;
@@ -328,7 +326,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 list.stopScroll();
             }
             if (folderSwipe) {
-                int target = previewFolder + (dx < 0 ? 1 : -1);
+                int target = (previewFolder + (dx < 0 ? 1 : 3)) % 4;
                 if (target < 0 || target > 3 || dx == 0f) {
                     resetFolderDrag();
                 } else {
@@ -416,11 +414,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private ArrayList<Integer> folderOrder(int folder) {
-        ArrayList<Integer> order = buildPreviewOrder(russian);
-        if (folder == 1) order.removeIf(i -> i != 1);
-        else if (folder == 2) order.removeIf(i -> i != 3);
-        else if (folder == 3) order.removeIf(i -> i != 0 && i != 2);
-        return order;
+        // Folder swipes are only a visual demonstration: every page has the same four chats.
+        return buildPreviewOrder(russian);
     }
 
     private void setPreviewFolder(int folder) {
@@ -1052,7 +1047,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
         setPreviewFolder(0);
         controls.removeAllViews();
-        if (selected == 3 || selected == 4) {
+        if (selected == 4) {
             createFolderPreview();
             setPreviewFolder(rememberedPreviewFolder);
             folderPreview.selectTabWithId(rememberedPreviewFolder, 1f);
@@ -1148,35 +1143,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             rightSwipeDropdown = gestureDropdown(true, actions);
             addControl(leftSwipeDropdown);
             addControl(rightSwipeDropdown);
-            OriGramToggleButton channels = new OriGramToggleButton(getContext(), provider,
-                    tr("Свайп между каналами", "Swipe between channels"));
-            channels.setChecked(SharedConfig.isOriGramQuickChannelSwipe());
-            final HeaderGesturePreview channelExample = new HeaderGesturePreview(false);
-            channels.setOnClickListener(v -> {
-                SharedConfig.setOriGramQuickChannelSwipe(!SharedConfig.isOriGramQuickChannelSwipe());
-                channels.setChecked(SharedConfig.isOriGramQuickChannelSwipe());
-                channelExample.refresh();
-            });
-            addControl(channels);
-            OriGramToggleButton topics = new OriGramToggleButton(getContext(), provider,
-                    tr("Свайп между темами", "Swipe between topics"));
-            topics.setChecked(SharedConfig.isOriGramQuickTopicSwipe());
-            final HeaderGesturePreview topicExample = new HeaderGesturePreview(true);
-            topics.setOnClickListener(v -> {
-                SharedConfig.setOriGramQuickTopicSwipe(!SharedConfig.isOriGramQuickTopicSwipe());
-                topics.setChecked(SharedConfig.isOriGramQuickTopicSwipe());
-                topicExample.refresh();
-            });
-            addControl(topics);
-            addControl(channelExample);
-            addControl(topicExample);
-            TextView hint = new TextView(getContext());
-            hint.setText(tr("Смахивайте название в шапке чата влево или вправо", "Swipe the chat title left or right"));
-            hint.setTextColor(color(Theme.key_dialogTextGray2));
-            hint.setTextSize(13);
-            hint.setGravity(Gravity.CENTER);
-            hint.setPadding(dp(8), dp(2), dp(8), dp(4));
-            addControl(hint);
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
@@ -1298,10 +1264,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             View child = controls.getChildAt(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
-            if (i < 2) SharedConfig.updateChatListSwipeSetting(-1);
-            else if (i == 2) SharedConfig.setOriGramQuickChannelSwipe(false);
-            else if (i == 3) SharedConfig.setOriGramQuickTopicSwipe(false);
-            else return;
+            if (i >= 2) return;
+            SharedConfig.updateChatListSwipeSetting(-1);
             refreshPreview();
             queueRefreshReal();
             buildControls();
@@ -1513,82 +1477,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
     }
 
-    /** Local header demonstration. No ChatActivity or real peers are opened. */
-    private final class HeaderGesturePreview extends TextView {
-        private final boolean topic;
-        private int index = 1;
-        private float x, y;
-        private int direction;
-        private boolean vertical;
-        HeaderGesturePreview(boolean topic) {
-            super(OriGramChatListEditor.this.getContext());
-            this.topic = topic;
-            setTextSize(15);
-            setGravity(Gravity.CENTER);
-            setMinHeight(dp(54));
-            setPadding(dp(12), dp(6), dp(12), dp(6));
-            setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
-            refresh();
-        }
-        private boolean enabledGesture() {
-            return topic ? SharedConfig.isOriGramQuickTopicSwipe() : SharedConfig.isOriGramQuickChannelSwipe();
-        }
-        void refresh() {
-            String[] names = topic ? new String[]{tr("Общее", "General"), tr("Обсуждения", "Discussions"), tr("Идеи", "Ideas")}
-                    : new String[]{tr("Бумажные истории", "Paper stories"), tr("Бумажный город", "Paper town"), tr("Ночные мысли", "Night thoughts")};
-            setText(names[index] + "\n" + (topic ? tr("Тема форума", "Forum topic") : tr("Канал", "Channel")));
-            setTextColor(color(enabledGesture() ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteGrayText));
-        }
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            if (!enabledGesture()) return false;
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    animate().cancel();
-                    setTranslationX(0f);
-                    x = event.getRawX(); y = event.getRawY();
-                    direction = OriGramQuickSwipe.WAIT;
-                    vertical = false;
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    float dx = event.getRawX() - x, dy = event.getRawY() - y;
-                    if (direction == OriGramQuickSwipe.WAIT && !vertical) {
-                        int result = OriGramQuickSwipe.classify(dx, dy,
-                                Math.max(dp(12), ViewConfiguration.get(getContext()).getScaledTouchSlop()),
-                                event.getEventTime() - event.getDownTime(), ViewConfiguration.getLongPressTimeout());
-                        if (result == OriGramQuickSwipe.REJECT) vertical = true;
-                        else if (result != OriGramQuickSwipe.WAIT) {
-                            direction = result;
-                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                        }
-                    }
-                    if (!vertical && direction != OriGramQuickSwipe.WAIT) {
-                        int next = index + direction;
-                        setTranslationX(next < 0 || next > 2 || dx * direction >= 0 ? 0f
-                                : Math.max(-dp(24), Math.min(dp(24), dx * .35f)));
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    if (!vertical && OriGramQuickSwipe.shouldCommit(direction, event.getRawX() - x, event.getRawY() - y, dp(48))) {
-                        int next = index + direction;
-                        if (next >= 0 && next <= 2) { index = next; refresh(); }
-                    }
-                    // fall through to settle
-                case MotionEvent.ACTION_CANCEL:
-                case MotionEvent.ACTION_POINTER_DOWN:
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    direction = OriGramQuickSwipe.WAIT; vertical = true;
-                    animate().translationX(0f).setDuration(180).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-                    return true;
-                default: return true;
-            }
-        }
-        @Override protected void onDetachedFromWindow() {
-            animate().cancel();
-            setTranslationX(0f);
-            super.onDetachedFromWindow();
-        }
-    }
-
     private OriGramCapsuleSlider avatarRadiusSlider(boolean forum) {
         OriGramCapsuleSlider slider = new OriGramCapsuleSlider(getContext(), provider,
                 forum ? tr("Форумы", "Forums") : tr("Чаты", "Chats"),
@@ -1726,8 +1614,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (!foldersOnly && (all || selected == 2)) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
         if (!foldersOnly && (all || selected == 3)) {
             SharedConfig.updateChatListSwipeSetting(-1);
-            SharedConfig.setOriGramQuickChannelSwipe(false);
-            SharedConfig.setOriGramQuickTopicSwipe(false);
         }
         if (foldersOnly) {
             SharedConfig.resetOriGramFolderArrangement();

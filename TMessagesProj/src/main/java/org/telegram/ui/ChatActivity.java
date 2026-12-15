@@ -12544,9 +12544,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramQuickSwipeAllowed() {
-        if (!(isTopic ? SharedConfig.isOriGramQuickTopicSwipe() : SharedConfig.isOriGramQuickChannelSwipe())) return false;
-        if (currentAccount != UserConfig.selectedAccount || chatMode != MODE_DEFAULT || currentChat == null
-                || ChatObject.isNotInChat(currentChat) || isPaused || !openAnimationEnded
+        if (currentAccount != UserConfig.selectedAccount || chatMode != MODE_DEFAULT
+                || currentChat == null && currentUser == null || DialogObject.isEncryptedDialog(dialog_id)
+                || currentChat != null && ChatObject.isNotInChat(currentChat) || isPaused || !openAnimationEnded
                 || isInsideContainer || inBubbleMode || isInPreviewMode() || isReport()
                 || searching || hasTextSelection() || actionBar == null || actionBar.isActionModeShowed()
                 || avatarContainer == null || !avatarContainer.isShown()
@@ -12563,9 +12563,8 @@ public class ChatActivity extends BaseFragment implements
                 || chatActivityEnterView == null || chatActivityEnterView.isKeyboardVisible()
                 || chatActivityEnterView.isPopupShowing() || chatActivityEnterView.isRecordingAudioVideo()
                 || chatActivityEnterView.isRecordLocked() || chatActivityEnterView.isRichDraftActive()) return false;
-        return isTopic ? ChatObject.isForum(currentChat) && !ChatObject.isMonoForum(currentChat)
-                : !isThreadChat() && !ChatObject.isMonoForum(currentChat)
-                && ChatObject.isChannelAndNotMegaGroup(currentChat);
+        return isTopic ? currentChat != null && ChatObject.isForum(currentChat) && !ChatObject.isMonoForum(currentChat)
+                : !isThreadChat() && (currentChat == null || !ChatObject.isMonoForum(currentChat));
     }
 
     private final int[] oriGramQuickHeaderLocation = new int[2];
@@ -12582,7 +12581,7 @@ public class ChatActivity extends BaseFragment implements
         return x >= dp(48) && x < avatarContainer.getWidth() && y >= 0 && y < avatarContainer.getHeight();
     }
 
-    private ArrayList<TLRPC.Dialog> oriGramQuickChannelDialogs() {
+    private ArrayList<TLRPC.Dialog> oriGramQuickDialogs() {
         if (dialogFilterId != 0) {
             MessagesController.DialogFilter filter = getMessagesController().dialogFiltersById.get(dialogFilterId);
             return filter == null || filter.locked ? null : filter.dialogs;
@@ -12590,13 +12589,17 @@ public class ChatActivity extends BaseFragment implements
         return getMessagesController().getDialogs(dialogFolderId);
     }
 
-    private boolean oriGramEligibleQuickChannel(TLRPC.Dialog dialog) {
-        if (dialog == null || dialog.id >= 0 || dialog.id == dialog_id || dialog instanceof TLRPC.TL_dialogFolder
-                || !DialogObject.isChannel(dialog) || getMessagesController().isPromoDialog(dialog.id, false)
+    private boolean oriGramEligibleQuickDialog(TLRPC.Dialog dialog) {
+        if (dialog == null || dialog.id == 0 || dialog.id == dialog_id || dialog instanceof TLRPC.TL_dialogFolder
+                || DialogObject.isEncryptedDialog(dialog.id) || getMessagesController().isPromoDialog(dialog.id, false)
                 || getMessagesController().isNewsOnlyDialog(dialog.id)) return false;
+        if (DialogObject.isUserDialog(dialog.id)) {
+            TLRPC.User user = getMessagesController().getUser(dialog.id);
+            return user != null && TextUtils.isEmpty(getMessagesController().getRestrictionReason(user.restriction_reason));
+        }
         TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
-        return ChatObject.isChannelAndNotMegaGroup(chat) && !ChatObject.isMonoForum(chat)
-                && !ChatObject.isNotInChat(chat)
+        return chat != null && !ChatObject.isMonoForum(chat) && !ChatObject.isCommunity(chat)
+                && !ChatObject.isNotInChat(chat) && chat.migrated_to == null
                 && TextUtils.isEmpty(getMessagesController().getRestrictionReason(chat.restriction_reason));
     }
 
@@ -12612,8 +12615,8 @@ public class ChatActivity extends BaseFragment implements
                     topic -> topic != null && topic.id == getTopicId(), this::oriGramEligibleQuickTopic, direction);
             return next == null ? 0 : next.id;
         }
-        TLRPC.Dialog next = OriGramQuickSwipe.neighbor(oriGramQuickChannelDialogs(),
-                dialog -> dialog != null && dialog.id == dialog_id, this::oriGramEligibleQuickChannel, direction);
+        TLRPC.Dialog next = OriGramQuickSwipe.neighbor(oriGramQuickDialogs(),
+                dialog -> dialog != null && dialog.id == dialog_id, this::oriGramEligibleQuickDialog, direction);
         return next == null ? 0 : next.id;
     }
 
@@ -12623,6 +12626,10 @@ public class ChatActivity extends BaseFragment implements
             TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
             return topic == null ? null : topic.title;
         }
+        if (DialogObject.isUserDialog(target)) {
+            TLRPC.User user = getMessagesController().getUser(target);
+            return user == null ? null : UserObject.getUserName(user);
+        }
         TLRPC.Chat chat = getMessagesController().getChat(-target);
         return chat == null ? null : chat.title;
     }
@@ -12630,12 +12637,14 @@ public class ChatActivity extends BaseFragment implements
     private boolean oriGramOpenQuickNeighbor(long target) {
         if (!oriGramQuickSwipeAllowed()) return false;
         Bundle args = new Bundle();
-        args.putLong("chat_id", isTopic ? -dialog_id : -target);
+        if (!isTopic && DialogObject.isUserDialog(target)) args.putLong("user_id", target);
+        else args.putLong("chat_id", isTopic ? -dialog_id : -target);
         args.putInt("dialog_folder_id", dialogFolderId);
         args.putInt("dialog_filter_id", dialogFilterId);
-        ChatActivity next;
+        BaseFragment next;
         TLRPC.TL_forumTopic topic = null;
         TLRPC.Chat chat;
+        TLRPC.User user = null;
         if (isTopic) {
             topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
             if (!oriGramEligibleQuickTopic(topic) || !getMessagesController().checkCanOpenChat(args, this)) return false;
@@ -12644,20 +12653,36 @@ public class ChatActivity extends BaseFragment implements
             if (next == null) return false;
             addToPulledTopicsMyself();
         } else {
-            ArrayList<TLRPC.Dialog> dialogs = oriGramQuickChannelDialogs();
+            ArrayList<TLRPC.Dialog> dialogs = oriGramQuickDialogs();
             if (dialogs == null) return false;
             TLRPC.Dialog dialog = null;
             for (TLRPC.Dialog candidate : dialogs) {
                 if (candidate.id == target) { dialog = candidate; break; }
             }
-            if (!oriGramEligibleQuickChannel(dialog) || !getMessagesController().checkCanOpenChat(args, this)) return false;
-            chat = getMessagesController().getChat(-target);
-            next = new ChatActivity(args);
+            if (!oriGramEligibleQuickDialog(dialog) || !getMessagesController().checkCanOpenChat(args, this)) return false;
+            boolean userDialog = DialogObject.isUserDialog(target);
+            chat = userDialog ? null : getMessagesController().getChat(-target);
+            user = userDialog ? getMessagesController().getUser(target) : null;
+            if (chat != null && ChatObject.isForum(chat)) {
+                if (ChatObject.areTabsEnabled(chat)) {
+                    ChatActivity activity = new ChatActivity(args);
+                    ForumUtilities.applyTopic(activity, MessagesStorage.TopicKey.of(-chat.id, getMessagesController().getForumLastTopicId(chat.id)));
+                    next = activity;
+                } else {
+                    next = new TopicsFragment(args);
+                }
+            } else {
+                next = new ChatActivity(args);
+            }
             addToPulledDialogsMyself();
         }
         // Native replacement preserves the previous list in the navigation stack.
         // Do not set the vertical pull transition or clear the saved scroll position.
-        addToPulledDialogs(chat, topic, isTopic ? dialog_id : target, dialogFolderId, dialogFilterId);
+        if (next instanceof ChatActivity) {
+            int stackIndex = getParentLayout().getFragmentStack().indexOf(this);
+            BackButtonMenu.addToPulledDialogs(this, stackIndex, chat, user, topic,
+                    isTopic ? dialog_id : target, dialogFolderId, dialogFilterId);
+        }
         replacingChatActivity = true;
         if (!presentFragment(next, true)) {
             replacingChatActivity = false;
