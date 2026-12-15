@@ -142,7 +142,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject question = null;
         MessageObject readiness = null;
         if (oriGramAppearance) {
-            cells = new ChatMessageCell[4];
+            cells = new ChatMessageCell[3];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
         if (type == TYPE_ORIGRAM_TRANSLATION) {
@@ -349,26 +349,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             if (oriGramAppearance) {
                 message.date = incomingDate - 60;
             }
-            if (oriGramAppearance) {
-                TLRPC.TL_reactionEmoji emoji = new TLRPC.TL_reactionEmoji();
-                emoji.emoticon = "🤔";
-                TLRPC.TL_reactionCount count = new TLRPC.TL_reactionCount();
-                count.reaction = emoji;
-                count.count = 1;
-                message.reactions = new TLRPC.TL_messageReactions();
-                message.reactions.results.add(count);
-                TLRPC.TL_messagePeerReaction recent = new TLRPC.TL_messagePeerReaction();
-                recent.peer_id = new TLRPC.TL_peerUser();
-                recent.peer_id.user_id = 1;
-                recent.reaction = emoji;
-                message.reactions.recent_reactions.add(recent);
-                message.flags |= 1 << 20;
-            }
             MessageObject replyMessageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
             if (oriGramAppearance) {
                 question = replyMessageObject;
                 question.eventId = 1;
-                question.oriGramPreviewReactionAvatar = ContextCompat.getDrawable(context, R.drawable.origram_weather_preview_cat);
                 question.resetLayout();
                 TLRPC.Message ready = new TLRPC.TL_message();
                 ready.message = LocaleController.getString(R.string.OriGramPreviewReady) + " 😎";
@@ -393,6 +377,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 confettiCount.count = 1;
                 confettiCount.chosen = true;
                 ready.reactions = new TLRPC.TL_messageReactions();
+                ready.reactions.can_see_list = true;
                 ready.reactions.results.add(confettiCount);
                 TLRPC.TL_messagePeerReaction myReaction = new TLRPC.TL_messagePeerReaction();
                 myReaction.peer_id = new TLRPC.TL_peerUser();
@@ -442,6 +427,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.from_id = new TLRPC.TL_peerUser();
             message.from_id.user_id = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
             message.id = oriGramAppearance ? 3 : 1;
+            if (oriGramAppearance) {
+                message.flags |= TLRPC.MESSAGE_FLAG_EDITED;
+                message.edit_date = outgoingDate + 60;
+            }
             message.media = new TLRPC.TL_messageMediaEmpty();
             message.out = true;
             message.peer_id = new TLRPC.TL_peerUser();
@@ -472,7 +461,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message.from_id = new TLRPC.TL_peerUser();
             message.id = oriGramAppearance ? 2 : 1;
             if (oriGramAppearance) {
-                // The question is now a real visible row; avoid repeating it in a reply quote.
+                // The question is kept only as the quoted reply in readiness.
                 message.flags &= ~8;
             } else {
                 message.reply_to = new TLRPC.TL_messageReplyHeader();
@@ -671,7 +660,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             cells[a].isChat = type == TYPE_REACTIONS_DOUBLE_TAP || type == TYPE_GROUP_PEER_COLOR;
             cells[a].setFullyDraw(true);
             MessageObject messageObject = oriGramAppearance
-                    ? (a == 0 ? question : a == 1 ? readiness : a == 2 ? message2 : message1)
+                    ? (a == 0 ? readiness : a == 1 ? message2 : message1)
                     : (a == 0 ? message2 : message1);
             if (messageObject == null) {
                 continue;

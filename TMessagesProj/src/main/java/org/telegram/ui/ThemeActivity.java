@@ -114,6 +114,8 @@ import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.OriGramSheetMotion;
+import org.telegram.ui.Components.OriGramMessageMenuEditor;
+import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramPreviewTransition;
 import org.telegram.ui.Components.OriGramPreviewLayout;
@@ -810,6 +812,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int lastAccent = lastTheme == null ? -1 : lastTheme.currentAccentId;
         private int naturalWidth = -1;
         private int naturalHeight = -1;
+        private ChatMessageCell gestureCell, lastTapCell, indicatorCell;
+        private float gestureX, gestureY, lastTapX, lastTapY, indicatorX, indicatorY, indicatorAlpha;
+        private long lastTapTime;
+        private int gestureDirection;
+        private boolean gestureRejected;
+        private String gestureAction;
+        private Drawable gestureIcon;
+        private ValueAnimator gestureAnimator;
+        private final Paint gesturePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         ChatAppearancePreview(Context context) {
             super(context, ThemeActivity.this.parentLayout, 0, 0, null, true);
@@ -854,6 +865,203 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // Wallpaper/emoji changes still redraw the original renderer, without
             // rebuilding both message layouts when the geometry is unchanged.
             invalidate();
+        }
+
+
+        private String actionFor(ChatMessageCell cell, int gesture) {
+            return OriGramMessageMenuEditor.gestureAction(false, cell.getMessageObject().isOutOwner()
+                    || cell.getMessageObject().isOut(), gesture);
+        }
+
+        private boolean customGesture(String action) {
+            return !OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action)
+                    && !OriGramMessageMenuEditor.GESTURE_NONE.equals(action);
+        }
+
+        private ChatMessageCell bubbleAt(float x, float y) {
+            for (ChatMessageCell cell : getCells()) {
+                if (cell == null || cell.getMessageObject() == null) continue;
+                float cx = x - cell.getX(), cy = y - cell.getY();
+                if (cx >= cell.getBackgroundDrawableLeft() && cx <= cell.getBackgroundDrawableRight()
+                        && cy >= Math.max(0, cell.getBackgroundDrawableTop())
+                        && cy < Math.min(cell.getHeight(), cell.getBackgroundDrawableBottom())) return cell;
+            }
+            return null;
+        }
+
+        private void clearGestureAnimation() {
+            if (gestureAnimator != null) {
+                gestureAnimator.cancel();
+                gestureAnimator = null;
+            }
+            if (indicatorCell != null) indicatorCell.setSlidingOffset(0f);
+            indicatorCell = null;
+            indicatorAlpha = 0f;
+            gestureIcon = null;
+            invalidate();
+        }
+
+        private void setGestureIcon(String action) {
+            int icon = OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action) ? R.drawable.menu_reply
+                    : OriGramMessageMenuEditor.gestureIcon(false, action);
+            gestureIcon = icon == 0 ? null : getContext().getDrawable(icon);
+            if (gestureIcon != null) {
+                gestureIcon = gestureIcon.mutate();
+                gestureIcon.setTint(Theme.getColor(Theme.key_chat_serviceText));
+            }
+        }
+
+        private void togglePreviewReaction(ChatMessageCell cell) {
+            // Use only the synthetic MessageObject; never invoke ChatActivity or send a request.
+            final org.telegram.messenger.MessageObject message = cell.getMessageObject();
+            final int account = UserConfig.selectedAccount;
+            final String reaction = MediaDataController.getInstance(account).getDoubleTapReaction();
+            if (reaction == null) return;
+            if (message.messageOwner.reactions == null) {
+                message.messageOwner.reactions = new TLRPC.TL_messageReactions();
+                message.messageOwner.reactions.can_see_list = true;
+            }
+            message.messageOwner.flags |= 1 << 20;
+            message.selectReaction(ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction), false, false);
+            cell.setMessageObject(message, null, false, false, false);
+            cell.requestLayout();
+            naturalHeight = -1;
+            requestLayout();
+        }
+
+        private void settleGesture(ChatMessageCell cell, boolean commit) {
+            final float from = cell.getSlidingOffsetX();
+            if (commit && OriGramMessageMenuEditor.GESTURE_REACTION.equals(gestureAction)) {
+                togglePreviewReaction(cell);
+            }
+            gestureAnimator = ValueAnimator.ofFloat(1f, 0f);
+            gestureAnimator.setDuration(210);
+            gestureAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            gestureAnimator.addUpdateListener(a -> {
+                float f = (float) a.getAnimatedValue();
+                cell.setSlidingOffset(from * f);
+                indicatorAlpha = Math.min(1f, Math.abs(from * f) / dp(32));
+                indicatorX = from > 0 ? cell.getLeft() + dp(22) : cell.getRight() - dp(22);
+                invalidate();
+            });
+            gestureAnimator.start();
+        }
+
+        private void previewDoubleTap(ChatMessageCell cell, float x, float y) {
+            String action = actionFor(cell, OriGramMessageMenuEditor.GESTURE_DOUBLE_TAP);
+            if (OriGramMessageMenuEditor.GESTURE_NONE.equals(action)) return;
+            if (OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action)
+                    || OriGramMessageMenuEditor.GESTURE_REACTION.equals(action)) {
+                togglePreviewReaction(cell);
+                return;
+            }
+            indicatorCell = cell;
+            indicatorX = x;
+            indicatorY = y;
+            setGestureIcon(action);
+            gestureAnimator = ValueAnimator.ofFloat(1f, 0f);
+            gestureAnimator.setDuration(360);
+            gestureAnimator.addUpdateListener(a -> {
+                indicatorAlpha = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            gestureAnimator.start();
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            final int action = event.getActionMasked();
+            final float x = event.getX(), y = event.getY();
+            final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (action == MotionEvent.ACTION_DOWN) {
+                clearGestureAnimation();
+                gestureCell = bubbleAt(x, y);
+                gestureX = x;
+                gestureY = y;
+                gestureDirection = 0;
+                gestureRejected = false;
+                gestureAction = null;
+                if (gestureCell == null || gestureCell != lastTapCell) lastTapCell = null;
+                return gestureCell != null;
+            }
+            if (gestureCell == null) return false;
+            final float dx = x - gestureX, dy = y - gestureY;
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (gestureDirection == 0 && !gestureRejected) {
+                    if (Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
+                        gestureRejected = true;
+                        lastTapCell = null;
+                    } else if (Math.abs(dx) > slop && Math.abs(dx) > 1.8f * Math.abs(dy)) {
+                        String configured = actionFor(gestureCell, dx < 0
+                                ? OriGramMessageMenuEditor.GESTURE_LEFT : OriGramMessageMenuEditor.GESTURE_RIGHT);
+                        boolean allowed = dx < 0 ? !OriGramMessageMenuEditor.GESTURE_NONE.equals(configured)
+                                : customGesture(configured);
+                        lastTapCell = null;
+                        if (allowed) {
+                            gestureDirection = dx < 0 ? -1 : 1;
+                            gestureAction = configured;
+                            indicatorCell = gestureCell;
+                            indicatorY = gestureCell.getTop() + gestureCell.getHeight() / 2f;
+                            setGestureIcon(configured);
+                            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                        } else gestureRejected = true;
+                    }
+                }
+                if (gestureDirection != 0) {
+                    float offset = gestureDirection * Math.max(0f, Math.min(dp(80), gestureDirection * dx));
+                    gestureCell.setSlidingOffset(offset);
+                    indicatorX = gestureDirection > 0 ? gestureCell.getLeft() + dp(22) : gestureCell.getRight() - dp(22);
+                    indicatorAlpha = Math.max(0f, Math.min(1f, (Math.abs(offset) - dp(12)) / dp(20)));
+                    invalidate();
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                ChatMessageCell cell = gestureCell;
+                gestureCell = null;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if (gestureDirection != 0) {
+                    settleGesture(cell, action == MotionEvent.ACTION_UP && Math.abs(cell.getSlidingOffsetX()) >= dp(50));
+                } else if (action == MotionEvent.ACTION_UP && !gestureRejected
+                        && Math.abs(dx) <= slop && Math.abs(dy) <= slop
+                        && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
+                    if (lastTapCell == cell && event.getEventTime() - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
+                            && Math.hypot(x - lastTapX, y - lastTapY) <= ViewConfiguration.get(getContext()).getScaledDoubleTapSlop()) {
+                        lastTapCell = null;
+                        previewDoubleTap(cell, x, y);
+                    } else {
+                        lastTapCell = cell;
+                        lastTapTime = event.getEventTime();
+                        lastTapX = x;
+                        lastTapY = y;
+                    }
+                } else lastTapCell = null;
+                gestureDirection = 0;
+                return true;
+            }
+            return true;
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
+            if (gestureIcon == null || indicatorAlpha <= 0f) return;
+            final float radius = dp(16) * Math.min(1f, indicatorAlpha * 1.5f);
+            gesturePaint.setColor(Theme.getColor(Theme.key_chat_serviceBackground));
+            gesturePaint.setAlpha(Math.round(255 * indicatorAlpha));
+            canvas.drawCircle(indicatorX, indicatorY, radius, gesturePaint);
+            int size = Math.round(radius * .65f);
+            gestureIcon.setBounds(Math.round(indicatorX) - size, Math.round(indicatorY) - size,
+                    Math.round(indicatorX) + size, Math.round(indicatorY) + size);
+            gestureIcon.setAlpha(Math.round(255 * indicatorAlpha));
+            gestureIcon.draw(canvas);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            clearGestureAnimation();
+            lastTapCell = gestureCell = null;
+            super.onDetachedFromWindow();
         }
 
         int getNaturalHeight(int width) {
@@ -1396,17 +1604,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewBackground.setCornerRadius(dp(16));
             previewViewport.setBackground(previewBackground);
             previewViewport.setClickable(true);
-            preview = new ChatAppearancePreview(context) {
-                @Override
-                public boolean onInterceptTouchEvent(MotionEvent event) {
-                    return true;
-                }
-
-                @Override
-                public boolean onTouchEvent(MotionEvent event) {
-                    return true;
-                }
-            };
+            preview = new ChatAppearancePreview(context);
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
