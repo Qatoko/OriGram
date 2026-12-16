@@ -1143,5 +1143,15 @@
         <item>@drawable/origram_extended_tabler_msg_calls_minimize</item>
         <item>msg_call_minimize_shadow</item>
         <item>@drawable/origram_extended_tabler_msg_call_minimize_shadow</item>
+        <item>msg_blur_linear</item>
+        <item>@drawable/origram_extended_tabler_msg_blur_linear</item>
+        <item>msg_blur_off</item>
+        <item>@drawable/origram_extended_tabler_msg_blur_off</item>
+        <item>msg_blur_radial</item>
+        <item>@drawable/origram_extended_tabler_msg_blur_radial</item>
+        <item>msg_photo_back</item>
+        <item>@drawable/origram_extended_tabler_msg_photo_back</item>
+        <item>msg_photo_cropfix</item>
+        <item>@drawable/origram_extended_tabler_msg_photo_cropfix</item>
     </array>
 </resources>
