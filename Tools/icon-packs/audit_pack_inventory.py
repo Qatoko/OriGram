@@ -31,6 +31,9 @@ NATIVE_EXCEPTIONS = {
     "call_notification_line_rtl": "Call notification divider with RTL inset",
     "ic_call_notification_answer": "System notification bitmap wrapper with green answer tint",
     "ic_call_notification_decline": "System notification bitmap wrapper with red decline tint",
+    "ic_call": "Native system notification answer bitmap referenced by tinted layer-list",
+    "ic_call_end_white_24dp": "Native system notification end-call bitmap used by Notification.Builder and tinted layer-list",
+    "calls_pip_outershadow": "Stretchable nine-patch window shadow used by VoIPPiPView",
 }
 
 

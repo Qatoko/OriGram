@@ -362,3 +362,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Raster call controls, part one; original density-specific PNG artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | chat_calls_incoming chat_calls_outgoing msg_call_bluetooth msg_call_earpiece msg_call_speaker
+
+# Raster call minimize controls; paired geometry with dark edging retained.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_calls_minimize msg_call_minimize_shadow

@@ -1139,5 +1139,9 @@
         <item>@drawable/origram_extended_tabler_msg_call_earpiece</item>
         <item>msg_call_speaker</item>
         <item>@drawable/origram_extended_tabler_msg_call_speaker</item>
+        <item>msg_calls_minimize</item>
+        <item>@drawable/origram_extended_tabler_msg_calls_minimize</item>
+        <item>msg_call_minimize_shadow</item>
+        <item>@drawable/origram_extended_tabler_msg_call_minimize_shadow</item>
     </array>
 </resources>
