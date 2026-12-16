@@ -265,3 +265,7 @@ Seven related photo-text bitmap IDs have original Tabler and Solar counterparts:
 ## Message-prefix auto-delete timers (0.2.165)
 
 Eight remaining auto-delete bitmap source IDs now have original Tabler and Solar counterparts: the four fixed duration labels (1D, 2D, 1W, 1M), badge ring, mini dial, empty mini dial and filled mini timer. All 32 native bitmap headers were inspected; 64 density-specific PNG replacements retain the exact 24/22/21/12dp source sizes (including 32px at hdpi for the 21dp icons). The segmented rings, empty centers and negative-space timer hand remain distinct. The existing generic msg_autodelete mapping is unchanged. Both packs have 911 mappings; relative to checkpoint 0.2.162, 20 of 150 remaining msg_* IDs are mapped, leaving 130 msg_* and 760 unclassified IDs overall. Compilation and actual runtime interception remain unverified.
+
+## Message-prefix story privacy controls (0.2.166)
+
+Five remaining story stealth and visibility bitmap IDs have original Tabler and Solar counterparts: forward 25-minute and backward 5-minute timers, locked stealth, story stealth and own-story hiding with a segmented ring. Native headers confirm 24/36/48/72px in all four density variants; 40 PNGs preserve these sizes, opposite timer arrow directions and distinct crossed-eye silhouettes. Both packs have 916 unique mappings. Relative to checkpoint 0.2.162, 25 of 150 remaining msg_* IDs are mapped, leaving 125 msg_* and 755 unclassified IDs overall. Compilation and actual runtime interception remain unverified.

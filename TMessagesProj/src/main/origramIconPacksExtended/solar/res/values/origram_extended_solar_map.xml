@@ -1183,5 +1183,15 @@
         <item>@drawable/origram_extended_solar_msg_mini_autodelete_empty</item>
         <item>msg_mini_autodelete_timer</item>
         <item>@drawable/origram_extended_solar_msg_mini_autodelete_timer</item>
+        <item>msg_stealth_25min</item>
+        <item>@drawable/origram_extended_solar_msg_stealth_25min</item>
+        <item>msg_stealth_5min</item>
+        <item>@drawable/origram_extended_solar_msg_stealth_5min</item>
+        <item>msg_stealth_locked</item>
+        <item>@drawable/origram_extended_solar_msg_stealth_locked</item>
+        <item>msg_stories_stealth</item>
+        <item>@drawable/origram_extended_solar_msg_stories_stealth</item>
+        <item>msg_stories_myhide</item>
+        <item>@drawable/origram_extended_solar_msg_stories_myhide</item>
     </array>
 </resources>
