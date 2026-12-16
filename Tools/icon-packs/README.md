@@ -221,3 +221,7 @@ Fourteen unqualified mini_* XML resources now have original paired replacements,
 ## Miniature controls, part two
 
 Fifteen further mini_* XML resources have paired replacements: hidden states, timed gift lock, gift sorting, mention, replace, poll, dice, statistics, top-up and user. Native 10/14/16/18/48dp sizes are preserved, including the misleadingly named 48dp mini_replace_16. Five Gram currency marks remain native to preserve their brand silhouette, colors and translucent gradient; each is explicitly recorded in the inventory exceptions. Both packs have 852 unique mappings. All 34 miniature XML IDs are classified (29 mapped, five retained native); density-specific WebP resources remain a separate audit. Compilation and runtime appearance remain unverified.
+
+## Raster miniature controls, part one
+
+Four bitmap source IDs now have original Tabler and Solar counterparts: external link, outlined story forwarding, filled forwarding and story repost. Native WebP headers confirm 16/24/32/48px in mdpi/hdpi/xhdpi/xxhdpi; 32 density-qualified white-alpha PNGs retain these dimensions and distinguish outlined and filled actions. PNG rather than vector preserves compatibility with bitmap loading. Both packs have 856 unique mapped IDs; five of the 20 bitmap miniature IDs are mapped, including the earlier mini_quote. Compilation and actual runtime interception remain unverified.

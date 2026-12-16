@@ -344,3 +344,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Miniature controls, part two; native dimensions preserved. Currency marks intentionally excluded.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_ephemeral_hidden_14 mini_ephemeral_hidden_16 mini_gift_hidden mini_gift_lock mini_gift_sorting_date mini_gift_sorting_num mini_gift_sorting_price mini_mention_filled_16 mini_replace2 mini_replace_16 mini_reply_poll_16 mini_roll mini_stats mini_topup mini_user_channels_10
+
+# Raster miniature controls, part one; original density-specific PNG artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_external_link mini_forward_story mini_forwarded mini_repost_story

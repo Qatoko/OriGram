@@ -1065,5 +1065,13 @@
         <item>@drawable/origram_extended_tabler_mini_topup</item>
         <item>mini_user_channels_10</item>
         <item>@drawable/origram_extended_tabler_mini_user_channels_10</item>
+        <item>mini_external_link</item>
+        <item>@drawable/origram_extended_tabler_mini_external_link</item>
+        <item>mini_forward_story</item>
+        <item>@drawable/origram_extended_tabler_mini_forward_story</item>
+        <item>mini_forwarded</item>
+        <item>@drawable/origram_extended_tabler_mini_forwarded</item>
+        <item>mini_repost_story</item>
+        <item>@drawable/origram_extended_tabler_mini_repost_story</item>
     </array>
 </resources>
