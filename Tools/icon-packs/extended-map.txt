@@ -329,3 +329,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Article editor formatting, history and alignment; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | formatting_bold formatting_code formatting_italic formatting_marked formatting_math formatting_spoiler formatting_strikethrough formatting_underline iv_undo iv_redo iv_align_horiz_left iv_align_horiz_middle iv_align_horiz_right iv_align_vert_bottom iv_align_vert_middle iv_align_vert_top
+
+# Article editor headings, text, quotations and math; reviewed original pack-style artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | iv_h iv_h1 iv_h2 iv_h3 iv_h4 iv_h5 iv_h6 iv_text iv_text2 iv_quote iv_pullquote iv_code iv_formula iv_math iv_sub iv_super iv_footer iv_divider

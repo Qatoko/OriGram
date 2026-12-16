@@ -905,5 +905,41 @@
         <item>@drawable/origram_extended_solar_iv_align_vert_middle</item>
         <item>iv_align_vert_top</item>
         <item>@drawable/origram_extended_solar_iv_align_vert_top</item>
+        <item>iv_h</item>
+        <item>@drawable/origram_extended_solar_iv_h</item>
+        <item>iv_h1</item>
+        <item>@drawable/origram_extended_solar_iv_h1</item>
+        <item>iv_h2</item>
+        <item>@drawable/origram_extended_solar_iv_h2</item>
+        <item>iv_h3</item>
+        <item>@drawable/origram_extended_solar_iv_h3</item>
+        <item>iv_h4</item>
+        <item>@drawable/origram_extended_solar_iv_h4</item>
+        <item>iv_h5</item>
+        <item>@drawable/origram_extended_solar_iv_h5</item>
+        <item>iv_h6</item>
+        <item>@drawable/origram_extended_solar_iv_h6</item>
+        <item>iv_text</item>
+        <item>@drawable/origram_extended_solar_iv_text</item>
+        <item>iv_text2</item>
+        <item>@drawable/origram_extended_solar_iv_text2</item>
+        <item>iv_quote</item>
+        <item>@drawable/origram_extended_solar_iv_quote</item>
+        <item>iv_pullquote</item>
+        <item>@drawable/origram_extended_solar_iv_pullquote</item>
+        <item>iv_code</item>
+        <item>@drawable/origram_extended_solar_iv_code</item>
+        <item>iv_formula</item>
+        <item>@drawable/origram_extended_solar_iv_formula</item>
+        <item>iv_math</item>
+        <item>@drawable/origram_extended_solar_iv_math</item>
+        <item>iv_sub</item>
+        <item>@drawable/origram_extended_solar_iv_sub</item>
+        <item>iv_super</item>
+        <item>@drawable/origram_extended_solar_iv_super</item>
+        <item>iv_footer</item>
+        <item>@drawable/origram_extended_solar_iv_footer</item>
+        <item>iv_divider</item>
+        <item>@drawable/origram_extended_solar_iv_divider</item>
     </array>
 </resources>

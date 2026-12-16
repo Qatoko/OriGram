@@ -201,3 +201,7 @@ All sixteen news_* file-backed resources now have paired replacements, preservin
 ## Article editor and formatting, first batch
 
 Both alternate packs now cover all eight formatting_* candidates and eight iv_* candidates (undo/redo and six horizontal/vertical alignment operations). Native 24dp size is retained; marked text retains the 0.1-alpha background and spoiler formatting retains the partial A with a fading dot pattern. Alignment guides and paired undo/redo directions remain distinct. No qualified source variants were found. The two maps contain 772 unique IDs each. Of the 59 previously identified iv_* candidates, 51 remain. Runtime loading and rendering have not been verified.
+
+## Article editor text and math blocks
+
+Eighteen additional iv_* resources now have paired replacements: the shared H and H1–H6 heading family, Aa/T text variants, quote/pullquote, code, fx and boxed sigma, subscript/superscript, footer and divider. The original 23.33×17.33dp formula viewport is retained separately from the other 24dp icons; no qualified source variants were found. Both packs have 790 unique mappings. In the unqualified iv_* XML subset, 26 of 59 IDs are mapped and 33 remain. Source artwork and dimensions were reviewed; runtime call sites, compilation and visual review remain unverified.
