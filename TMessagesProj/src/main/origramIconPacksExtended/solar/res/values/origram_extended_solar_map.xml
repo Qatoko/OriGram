@@ -841,5 +841,37 @@
         <item>@drawable/origram_extended_solar_filled_video_group</item>
         <item>outline_community_remove_24</item>
         <item>@drawable/origram_extended_solar_outline_community_remove_24</item>
+        <item>news_added</item>
+        <item>@drawable/origram_extended_solar_news_added</item>
+        <item>news_arrow_up</item>
+        <item>@drawable/origram_extended_solar_news_arrow_up</item>
+        <item>news_chat_add</item>
+        <item>@drawable/origram_extended_solar_news_chat_add</item>
+        <item>news_chats</item>
+        <item>@drawable/origram_extended_solar_news_chats</item>
+        <item>news_chevron_down</item>
+        <item>@drawable/origram_extended_solar_news_chevron_down</item>
+        <item>news_compact</item>
+        <item>@drawable/origram_extended_solar_news_compact</item>
+        <item>news_customize</item>
+        <item>@drawable/origram_extended_solar_news_customize</item>
+        <item>news_expanded</item>
+        <item>@drawable/origram_extended_solar_news_expanded</item>
+        <item>news_menu_arrow</item>
+        <item>@drawable/origram_extended_solar_news_menu_arrow</item>
+        <item>news_menu_check</item>
+        <item>@drawable/origram_extended_solar_news_menu_check</item>
+        <item>news_menu_plus</item>
+        <item>@drawable/origram_extended_solar_news_menu_plus</item>
+        <item>news_muted</item>
+        <item>@drawable/origram_extended_solar_news_muted</item>
+        <item>news_plus</item>
+        <item>@drawable/origram_extended_solar_news_plus</item>
+        <item>news_reload</item>
+        <item>@drawable/origram_extended_solar_news_reload</item>
+        <item>news_removed</item>
+        <item>@drawable/origram_extended_solar_news_removed</item>
+        <item>news_unmuted</item>
+        <item>@drawable/origram_extended_solar_news_unmuted</item>
     </array>
 </resources>

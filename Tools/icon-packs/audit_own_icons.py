@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 HERE = Path(__file__).resolve().parent
 MAIN = HERE.parent.parent / "TMessagesProj/src/main"
 PACKS = ("tabler", "solar")
-PREFIXES = ("ori_native_", "ori_trial_", "origram_control_", "origram_menu_")
+PREFIXES = ("ori_native_", "ori_trial_", "origram_control_", "origram_menu_", "news_")
 PENDING = HERE / "own-icon-pending.json"
 
 

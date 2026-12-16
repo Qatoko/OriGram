@@ -22,8 +22,9 @@ class OwnIconCoverageTest(unittest.TestCase):
                 (root / name).mkdir()
                 (root / name / "ori_native_test.xml").touch()
             (root / "drawable" / "origram_menu_test.xml").touch()
+            (root / "drawable" / "news_test.xml").touch()
             (root / "drawable" / "origram_icon_dark_background.xml").touch()
-            self.assertEqual(drawable_ids(root), {"ori_native_test", "origram_menu_test"})
+            self.assertEqual(drawable_ids(root), {"ori_native_test", "origram_menu_test", "news_test"})
 
     def test_duplicate_mapping_rejected(self):
         with TemporaryDirectory() as tmp:
