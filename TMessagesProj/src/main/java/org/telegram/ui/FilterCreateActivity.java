@@ -1081,9 +1081,11 @@ public class FilterCreateActivity extends BaseFragment {
         if (getParentActivity() == null) return;
         Context context = getParentActivity();
         BottomSheet sheet = new BottomSheet(context, true, resourceProvider);
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramCompactHandlePadding(true);
         android.widget.LinearLayout grid = new android.widget.LinearLayout(context);
         grid.setOrientation(android.widget.LinearLayout.VERTICAL);
-        grid.setPadding(dp(12), dp(12), dp(12), dp(12));
+        grid.setPadding(dp(8), dp(4), dp(8), dp(8));
         int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resourceProvider);
         int normal = Theme.getColor(Theme.key_dialogTextBlack, resourceProvider);
         boolean russian = "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language());
@@ -1094,7 +1096,7 @@ public class FilterCreateActivity extends BaseFragment {
             if (i % columns == 0) {
                 row = new android.widget.LinearLayout(context);
                 row.setGravity(Gravity.CENTER);
-                grid.addView(row, new android.widget.LinearLayout.LayoutParams(-1, dp(48)));
+                grid.addView(row, new android.widget.LinearLayout.LayoutParams(-1, dp(46)));
             }
             if (i >= count) {
                 row.addView(new View(context), new android.widget.LinearLayout.LayoutParams(0, -1, 1));
@@ -1105,8 +1107,8 @@ public class FilterCreateActivity extends BaseFragment {
             FrameLayout cell = new FrameLayout(context);
             row.addView(cell, new android.widget.LinearLayout.LayoutParams(0, -1, 1));
             ImageView image = new ImageView(context);
-            image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            image.setPadding(dp(11), dp(11), dp(11), dp(11));
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setPadding(dp(8), dp(7), dp(8), dp(7));
             image.setImageResource(i == 0 ? R.drawable.msg_folders
                     : FilterTabsView.folderIconResource(choice, R.drawable.origram_filter_custom));
             image.setColorFilter(selected ? accent : normal, PorterDuff.Mode.SRC_IN);
