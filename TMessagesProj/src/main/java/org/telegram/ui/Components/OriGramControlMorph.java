@@ -119,14 +119,15 @@ public final class OriGramControlMorph {
                 }
             }
         }
-        // Capture text independently for both the named controls and other
-        // composite capsules. Never split a native viewport or a custom text row.
-        // Section transitions capture a complete centered row. Separating its
-        // glyphs and icon creates independent fades and stale text snapshots
-        // when a new tab is selected before the previous motion finishes.
-        boolean menuAction = !wholeMenuRow && view.getTag() instanceof String
+        // A section transition finishes before the next capture. Capture the
+        // centered caption and icon separately from changing side markers, so
+        // a common action keeps its text and icon opaque while it travels.
+        boolean menuAction = view.getTag() instanceof String
                 && ((String) view.getTag()).startsWith("morph:action:");
-        android.widget.TextView[] textViews = view instanceof OriGramCapsuleSlider
+        View menuTitle = wholeMenuRow && menuAction ? view.findViewWithTag("morph:menu-title") : null;
+        android.widget.TextView[] textViews = menuTitle instanceof android.widget.TextView
+                ? new android.widget.TextView[]{(android.widget.TextView) menuTitle}
+                : view instanceof OriGramCapsuleSlider
                 ? ((OriGramCapsuleSlider) view).morphLabels()
                 : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels()
                 : (menuAction || !wholeMenuRow && kind == CAPSULE && shape == null) ? findLabels(view) : null;
@@ -850,6 +851,17 @@ public final class OriGramControlMorph {
                 } else if (old != null && next != null && unchangedLabels.get(old) == next) {
                     drawLabel(canvas, old, bounds, mix(old.x, next.x, t),
                             mix(old.y, next.y, t), 1f, mix(a.alpha, b.alpha, t));
+                } else if (old != null && next != null && old.menuText == null && next.menuText == null
+                        && a.key != null && a.key.startsWith("morph:action:")) {
+                    // Same action icon with a different tint or raster size:
+                    // blend at one moving center, never fade the whole icon out.
+                    float x = mix(old.x, next.x, t), y = mix(old.y, next.y, t);
+                    int layer = canvas.saveLayer(bounds, null);
+                    drawLabel(canvas, old, bounds, x, y, 1f - t, a.alpha);
+                    labelPaint.setXfermode(additive);
+                    drawLabel(canvas, next, bounds, x, y, t, b.alpha);
+                    labelPaint.setXfermode(null);
+                    canvas.restoreToCount(layer);
                 } else if (t < .5f && old != null) {
                     drawLabel(canvas, old, bounds, old.x, old.y, ease(1f - 2f * t), a.alpha);
                 } else if (t >= .5f && next != null) {
@@ -862,10 +874,9 @@ public final class OriGramControlMorph {
             Tile a = slot.old, b = slot.next;
             if (a != null && b != null) {
                 if (!slot.sequential && sameRow(a, b)) {
-                    // Same action: keep identical pixels solid and interpolate
-                    // only the differing artwork (e.g. Saved Messages gesture
-                    // markers). Changed whole-row artwork must not expose two
-                    // different centered captions in the same frame.
+                    // Same action: the independent caption and icon stay
+                    // visible; only the side controls or other artwork blend.
+                    // Unsplit rows retain the safe sequential fallback.
                     int layer = canvas.save();
                     canvas.clipRect(bounds);
                     if (unchangedArtwork.get(a) == b) {

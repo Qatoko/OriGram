@@ -2569,6 +2569,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             iconView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(iconView, new LinearLayout.LayoutParams(dp(24), dp(24)));
             labelView = text("", 15, color(Theme.key_actionBarDefaultSubmenuItem));
+            labelView.setTag("morph:menu-title");
             labelView.setSingleLine(true);
             labelView.setEllipsize(android.text.TextUtils.TruncateAt.END);
             labelView.setGravity(Gravity.CENTER);
