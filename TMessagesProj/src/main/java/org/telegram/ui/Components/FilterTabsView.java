@@ -139,7 +139,7 @@ public class FilterTabsView extends FrameLayout {
         private int lastMeasuredContentWidth = -1;
         private CharSequence renderedTitle, renderedSource, renderedIcon;
         private String renderedIconChoice;
-        private int renderedIconRes;
+        private int renderedIconRes, renderedIconSize;
         private int renderedMode = -1;
         private OriGramFolderLayout.Geometry cachedGeometry;
         private CharSequence geometryName, geometryIcon;
@@ -148,29 +148,32 @@ public class FilterTabsView extends FrameLayout {
 
         private int iconWidth(int mode) {
             return mode == OriGramFolderLayout.TEXT ? 0
-                    : dp(FOLDER_ICON_SIZE_DP) + (mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0);
+                    : folderIconSize() + (mode == OriGramFolderLayout.TEXT_AND_ICONS ? dp(4) : 0);
         }
 
         private CharSequence iconTitle() {
-            if (renderedIcon != null && oriGramIconChoice.equals(renderedIconChoice) && renderedIconRes == oriGramIconRes) return renderedIcon;
+            final int iconSize = folderIconSize();
+            if (renderedIcon != null && oriGramIconChoice.equals(renderedIconChoice) && renderedIconRes == oriGramIconRes
+                    && renderedIconSize == iconSize) return renderedIcon;
             SpannableStringBuilder builder = new SpannableStringBuilder();
             if (oriGramIconChoice.startsWith("custom:")) {
                 builder.append("\uFFFC");
-                builder.setSpan(new AnimatedEmojiSpan(folderEmojiDocumentId(oriGramIconChoice), textPaint.getFontMetricsInt()).setSize(dp(FOLDER_ICON_SIZE_DP)),
+                builder.setSpan(new AnimatedEmojiSpan(folderEmojiDocumentId(oriGramIconChoice), textPaint.getFontMetricsInt()).setSize(iconSize),
                         0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (oriGramIconChoice.startsWith("emoji:")) {
                 builder.append(Emoji.replaceEmoji(oriGramIconChoice.substring(6), textPaint.getFontMetricsInt(), true));
                 for (Emoji.EmojiSpan span : builder.getSpans(0, builder.length(), Emoji.EmojiSpan.class)) {
-                    span.replaceFontMetrics(textPaint.getFontMetricsInt(), dp(FOLDER_ICON_SIZE_DP));
+                    span.replaceFontMetrics(textPaint.getFontMetricsInt(), iconSize);
                 }
             } else {
                 builder.append("\uFFFC");
                 Drawable icon = ContextCompat.getDrawable(getContext(), folderIconResource(oriGramIconChoice, oriGramIconRes));
-                if (icon != null) builder.setSpan(new FolderIconSpan(icon.mutate(), dp(FOLDER_ICON_SIZE_DP), 0),
+                if (icon != null) builder.setSpan(new FolderIconSpan(icon.mutate(), iconSize, 0),
                         0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             renderedIconChoice = oriGramIconChoice;
             renderedIconRes = oriGramIconRes;
+            renderedIconSize = iconSize;
             return renderedIcon = builder;
         }
 
@@ -214,10 +217,10 @@ public class FilterTabsView extends FrameLayout {
                     (float) Math.ceil(paint.measureText(badgeText())) + dp(compactBadge() ? 5 : 10)) : 0f;
             return cachedGeometry = OriGramFolderLayout.arrange(
                     icon ? (float) Math.ceil(HintView2.measureCorrectly(iconText, textPaint)) : 0f,
-                    icon ? dp(FOLDER_ICON_SIZE_DP) : 0f,
+                    icon ? folderIconSize() : 0f,
                     name ? (float) Math.ceil(HintView2.measureCorrectly(title, textPaint)) : 0f,
                     name ? dp(17) : 0f, badgeWidth, badge ? dp(compactBadge() ? 13 : TAB_COUNTER_HEIGHT) : 0f,
-                    dp(4), oriGramNamePosition, oriGramCounterPosition);
+                    dp(icon ? 2 : 4), oriGramNamePosition, oriGramCounterPosition);
         }
 
         public Tab(int i, CharSequence title, boolean noanimate) {
@@ -418,7 +421,8 @@ public class FilterTabsView extends FrameLayout {
 
     private static final float TAB_PADDING_WIDTH = 24;
     // Compact fitting changes padding and counters, never the icon artwork.
-    private static final int FOLDER_ICON_SIZE_DP = 24;
+    private static final int FOLDER_ICON_SIZE_DP = 29;
+    private static final float FOLDER_TAB_PADDING_WIDTH = 16;
     private static final float TAB_INTERNAL_PADDING = 12.5f;
     private static final float TAB_COUNTER_HEIGHT = 17.333f;
 
@@ -728,7 +732,7 @@ public class FilterTabsView extends FrameLayout {
                         final float badgeWidth = Math.max(dp(13), compactCounterPaint.measureText(badge) + dp(5));
                         final float badgeHeight = dp(13);
                         final float iconEdge = LocaleController.isRTL
-                                ? textX + currentTab.titleWidth - dp(FOLDER_ICON_SIZE_DP) : textX + dp(FOLDER_ICON_SIZE_DP);
+                                ? textX + currentTab.titleWidth - folderIconSize() : textX + folderIconSize();
                         // Anchor at the lower outside corner instead of covering the upper half
                         // of the full-size icon. Keep the badge inside the compact touch target.
                         final float anchor = iconEdge + (LocaleController.isRTL ? -dp(5) : dp(5));
@@ -1218,8 +1222,27 @@ public class FilterTabsView extends FrameLayout {
                 && (oriGramMode != OriGramFolderLayout.TEXT || oriGramCompact);
     }
 
+    private int folderIconSize() {
+        final int size = dp(FOLDER_ICON_SIZE_DP);
+        if (!oriGramCounterVisible || oriGramCounterPosition < OriGramFolderLayout.TOP_LEFT) return size;
+        // A corner badge adds half its height. Keep the existing row heights, even with a stacked name.
+        int available = dp(getFolderBarHeightDp()) - (dp(13) + 1) / 2;
+        if (getFolderBarHeightDp() != TABS_HEIGHT_DP) {
+            available -= dp(17) + (dp(2) + 1) / 2;
+        }
+        return Math.min(size, available);
+    }
+
+    private boolean hasOriGramFolderIcons() {
+        return oriGramFolderPresentationEnabled && effectiveFolderMode() != OriGramFolderLayout.TEXT;
+    }
+
+    private float regularTabPaddingDp() {
+        return hasOriGramFolderIcons() ? FOLDER_TAB_PADDING_WIDTH : TAB_PADDING_WIDTH;
+    }
+
     private int horizontalTabPadding(Tab tab) {
-        return compactActive ? tab.compactPadding : dp(TAB_PADDING_WIDTH) + additionalTabWidth;
+        return compactActive ? tab.compactPadding : dp(regularTabPaddingDp()) + additionalTabWidth;
     }
 
     public void setOriGramFolderPresentationEnabled(boolean enabled) {
@@ -1250,7 +1273,7 @@ public class FilterTabsView extends FrameLayout {
         allTabsWidth = 0;
         for (Tab tab : tabs) {
             tab.cachedGeometry = null;
-            allTabsWidth += tab.getWidth(false) + dp(TAB_PADDING_WIDTH);
+            allTabsWidth += tab.getWidth(false) + dp(regularTabPaddingDp());
         }
         for (int i = 0; i < listView.getChildCount(); i++) {
             if (!(listView.getChildAt(i) instanceof TabView)) continue;
@@ -1278,11 +1301,11 @@ public class FilterTabsView extends FrameLayout {
         int regularTotal = 0;
         for (int i = 0; i < widths.length; i++) {
             widths[i] = tabs.get(i).getWidth(false);
-            regularTotal += widths[i] + dp(TAB_PADDING_WIDTH);
+            regularTotal += widths[i] + dp(regularTabPaddingDp());
         }
         allTabsWidth = regularTotal;
         boolean tryCompact = oriGramFolderPresentationEnabled && oriGramCompact && !isEditing;
-        int[] fitted = tryCompact ? OriGramFolderLayout.fit(available, widths, dp(12), dp(44)) : null;
+        int[] fitted = tryCompact ? OriGramFolderLayout.fit(available, widths, dp(hasOriGramFolderIcons() ? 8 : 12), dp(44)) : null;
         if (first != null && effectiveFolderMode() != OriGramFolderLayout.ICONS
                 && fitted == null && regularTotal > available) {
             int index = tabs.indexOf(first);
@@ -1290,7 +1313,7 @@ public class FilterTabsView extends FrameLayout {
             int shortWidth = first.getWidth(false);
             regularTotal += shortWidth - widths[index];
             widths[index] = shortWidth;
-            if (tryCompact) fitted = OriGramFolderLayout.fit(available, widths, dp(12), dp(44));
+            if (tryCompact) fitted = OriGramFolderLayout.fit(available, widths, dp(hasOriGramFolderIcons() ? 8 : 12), dp(44));
         }
         boolean wasCompact = compactActive;
         compactActive = fitted != null;
@@ -1939,7 +1962,7 @@ public class FilterTabsView extends FrameLayout {
         tab.oriGramIconChoice = isDefault ? "" : validFolderIconChoice(iconChoice);
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
-        allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);
+        allTabsWidth += tab.getWidth(true) + dp(regularTabPaddingDp());
         tabs.add(tab);
     }
 
@@ -1959,7 +1982,7 @@ public class FilterTabsView extends FrameLayout {
         tab.oriGramIconRes = oriGramFolderIcon(0, isDefault);
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
-        allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);
+        allTabsWidth += tab.getWidth(true) + dp(regularTabPaddingDp());
         tabs.add(tab);
     }
 
@@ -2121,7 +2144,7 @@ public class FilterTabsView extends FrameLayout {
         Tab tab = tabs.get(position);
         // The extra minimum touch width (32dp) is not part of the icon artwork.
         float content = positionToWidth.get(position);
-        float padding = compactActive ? tab.compactPadding : 2f * dp(TAB_INTERNAL_PADDING) + additionalTabWidth;
+        float padding = compactActive ? tab.compactPadding : (hasOriGramFolderIcons() ? dp(FOLDER_TAB_PADDING_WIDTH) : 2f * dp(TAB_INTERNAL_PADDING)) + additionalTabWidth;
         return content + padding;
     }
 
@@ -2512,7 +2535,7 @@ public class FilterTabsView extends FrameLayout {
                     defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
                 }
                 for (int b = 0; b < N; b++) {
-                    allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
+                    allTabsWidth += tabs.get(b).getWidth(true) + dp(regularTabPaddingDp());
                 }
                 break;
             }
@@ -2548,7 +2571,7 @@ public class FilterTabsView extends FrameLayout {
                 defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
             }
             for (int b = 0, N = tabs.size(); b < N; b++) {
-                allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
+                allTabsWidth += tabs.get(b).getWidth(true) + dp(regularTabPaddingDp());
             }
         }
     }
