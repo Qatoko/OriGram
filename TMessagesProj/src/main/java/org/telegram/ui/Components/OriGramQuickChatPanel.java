@@ -2,6 +2,7 @@ package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -15,6 +16,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -63,7 +65,9 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private final ArrayList<Entry> entries;
     private final ArrayList<Entry> visible = new ArrayList<>();
     private final Consumer<Long> onSelected;
-    private final OriGramToggleButton[] tabs = new OriGramToggleButton[3];
+    private final TextView[] tabs = new TextView[3];
+    private final OriGramPreviewEditor.TabStrip tabStrip;
+    private ValueAnimator tabColorAnimator;
     private final EditText search;
     private final RecyclerView list;
     private final TextView empty;
@@ -84,27 +88,29 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         setPadding(dp(6), dp(6), dp(6), dp(6));
         setFocusableInTouchMode(true);
 
-        LinearLayout filters = new LinearLayout(context);
+        tabStrip = new OriGramPreviewEditor.TabStrip(context,
+                () -> color(Theme.key_windowBackgroundGray));
+        tabStrip.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
+        tabStrip.setClipToOutline(true);
+        tabStrip.setTabGestures(this::selectMode);
         String[] names = {topics ? tr("Темы", "Topics") : tr("Папка", "Folder"),
                 tr("Недавние", "Recent"), tr("Непрочит.", "Unread")};
         for (int i = 0; i < tabs.length; i++) {
             final int index = i;
-            OriGramToggleButton button = tabs[i] = new OriGramToggleButton(context, provider, names[i]);
-            button.setTextSize(12);
-            button.setMaxLines(1);
-            button.setMinHeight(dp(36));
-            button.setPadding(dp(2), dp(4), dp(2), dp(4));
-            button.setOnClickListener(v -> {
-                if (mode == index) return;
-                mode = index;
-                MessagesController.getMainSettings(account).edit().putInt(MODE_PREF, mode).apply();
-                refresh();
-            });
-            LayoutParams lp = new LayoutParams(0, dp(36), 1f);
-            if (i > 0) lp.leftMargin = dp(4);
-            filters.addView(button, lp);
+            TextView label = tabs[i] = new TextView(context);
+            label.setText(names[i]);
+            label.setTextSize(12);
+            label.setTypeface(AndroidUtilities.bold());
+            label.setGravity(Gravity.CENTER);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setPadding(dp(2), 0, dp(2), 0);
+            label.setFocusable(true);
+            label.setOnClickListener(v -> selectMode(index));
+            tabStrip.addView(label, new LayoutParams(0, -1, 1f));
         }
-        addView(filters, new LayoutParams(-1, -2));
+        addView(tabStrip, new LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT)));
+        updateTabSelection(false);
 
         search = new EditText(context);
         search.setTextSize(15);
@@ -174,8 +180,45 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private String tr(String ru, String en) { return russian ? ru : en; }
     private int color(int key) { return Theme.getColor(key, provider); }
 
+    private void selectMode(int index) {
+        if (index < 0 || index >= tabs.length || mode == index) return;
+        mode = index;
+        MessagesController.getMainSettings(account).edit().putInt(MODE_PREF, mode).apply();
+        updateTabSelection(true);
+        refresh();
+    }
+
+    private void updateTabSelection(boolean animate) {
+        tabStrip.select(mode, animate);
+        if (tabColorAnimator != null) {
+            tabColorAnimator.cancel();
+            tabColorAnimator = null;
+        }
+        int[] from = new int[tabs.length], to = new int[tabs.length];
+        for (int i = 0; i < tabs.length; i++) {
+            tabs[i].setSelected(i == mode);
+            from[i] = tabs[i].getCurrentTextColor();
+            to[i] = color(i == mode ? Theme.key_featuredStickers_addButton
+                    : Theme.key_windowBackgroundWhiteGrayText);
+            if (!animate || !isLaidOut()) tabs[i].setTextColor(to[i]);
+        }
+        if (animate && isLaidOut()) {
+            tabColorAnimator = OriGramPreviewEditor.selectionAnimator(null, animator -> {
+                float progress = (Float) animator.getAnimatedValue();
+                for (int i = 0; i < tabs.length; i++) {
+                    tabs[i].setTextColor(ColorUtils.blendARGB(from[i], to[i], progress));
+                }
+            });
+            tabColorAnimator.start();
+        }
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        updateTabSelection(false);
+        super.onDetachedFromWindow();
+    }
+
     private void refresh() {
-        for (int i = 0; i < tabs.length; i++) tabs[i].setChecked(i == mode);
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         visible.clear();
         for (Entry entry : entries) {
