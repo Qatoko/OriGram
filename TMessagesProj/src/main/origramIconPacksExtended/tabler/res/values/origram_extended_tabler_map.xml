@@ -1193,5 +1193,15 @@
         <item>@drawable/origram_extended_tabler_msg_stories_stealth</item>
         <item>msg_stories_myhide</item>
         <item>@drawable/origram_extended_tabler_msg_stories_myhide</item>
+        <item>origram_filter_cinema</item>
+        <item>@drawable/origram_extended_tabler_origram_filter_cinema</item>
+        <item>origram_filter_code</item>
+        <item>@drawable/origram_extended_tabler_origram_filter_code</item>
+        <item>origram_filter_camera</item>
+        <item>@drawable/origram_extended_tabler_origram_filter_camera</item>
+        <item>origram_filter_food</item>
+        <item>@drawable/origram_extended_tabler_origram_filter_food</item>
+        <item>origram_filter_shopping</item>
+        <item>@drawable/origram_extended_tabler_origram_filter_shopping</item>
     </array>
 </resources>

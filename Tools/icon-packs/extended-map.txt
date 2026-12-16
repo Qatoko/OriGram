@@ -377,3 +377,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Story privacy controls; original density-specific PNG artwork, timer directions and hidden states retained.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_stealth_25min msg_stealth_5min msg_stealth_locked msg_stories_stealth msg_stories_myhide
+
+# New folder categories; original style-specific vector artwork retained in seeds.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | origram_filter_cinema origram_filter_code origram_filter_camera origram_filter_food origram_filter_shopping
