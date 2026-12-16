@@ -1876,7 +1876,8 @@ public class FilterCreateActivity extends BaseFragment {
             super(context);
 
             imageView = new ImageView(context);
-            imageView.setScaleType(ImageView.ScaleType.CENTER);
+            // Fit oversized folder artwork without clipping; keep smaller icons at their native size.
+            imageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             addView(imageView, LayoutHelper.createFrame(24, 24, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 24, 0, 24, 0));
 
             textView = new TextView(context);
