@@ -860,6 +860,7 @@ public final class OriGramPreviewEditor {
         private int size, lastTab = -1;
         private Runnable tick;
         private TitleView owner;
+        private java.util.function.Consumer<Float> drivenFrame;
 
         public void show(TitleView view, CharSequence next, int nextSize, int tab) {
             show(view, next, nextSize, tab, new View[0], new boolean[0]);
@@ -867,6 +868,12 @@ public final class OriGramPreviewEditor {
 
         public void show(TitleView view, CharSequence next, int nextSize, int tab,
                          View[] buttons, boolean[] visible) {
+            show(view, next, nextSize, tab, buttons, visible, false);
+        }
+
+        /** Use the section morph clock for the header when supplied by a host. */
+        public void show(TitleView view, CharSequence next, int nextSize, int tab,
+                         View[] buttons, boolean[] visible, boolean driven) {
             int direction = lastTab >= 0 && tab < lastTab ? -1 : 1;
             lastTab = tab;
             boolean change = !TextUtils.equals(target, next) || size != nextSize;
@@ -899,6 +906,22 @@ public final class OriGramPreviewEditor {
                 headerButtonInteraction(button, visible[i]);
                 if (visible[i] || buttonAlpha[i] > 0f) button.setVisibility(View.VISIBLE);
             }
+            java.util.function.Consumer<Float> frame = t -> {
+                float p = t * t * (3f - 2f * t);
+                view.setMotionProgress(p);
+                for (int i = 0; i < buttons.length; i++) {
+                    View button = buttons[i];
+                    button.setAlpha(buttonAlpha[i] + ((visible[i] ? 1f : 0f) - buttonAlpha[i]) * p);
+                    float scale = buttonScale[i] + ((visible[i] ? 1f : HEADER_SCALE) - buttonScale[i]) * p;
+                    button.setScaleX(scale);
+                    button.setScaleY(scale);
+                    if (t >= 1f) finishHeaderButton(button, visible[i]);
+                }
+            };
+            if (driven) {
+                drivenFrame = frame;
+                return;
+            }
             owner = view;
             tick = new Runnable() {
                 long lastFrame;
@@ -914,27 +937,26 @@ public final class OriGramPreviewEditor {
                     if (lastFrame != 0L) elapsed += Math.min(32L, Math.max(0L, now - lastFrame));
                     lastFrame = now;
                     float t = Math.min(1f, elapsed / HEADER_DURATION);
-                    float p = t * t * (3f - 2f * t);
-                    view.setMotionProgress(p);
-                    for (int i = 0; i < buttons.length; i++) {
-                        View button = buttons[i];
-                        button.setAlpha(buttonAlpha[i] + ((visible[i] ? 1f : 0f) - buttonAlpha[i]) * p);
-                        float scale = buttonScale[i] + ((visible[i] ? 1f : HEADER_SCALE) - buttonScale[i]) * p;
-                        button.setScaleX(scale);
-                        button.setScaleY(scale);
-                    }
+                    frame.accept(t);
                     if (t < 1f) view.postOnAnimation(this);
                     else {
                         tick = null;
                         owner = null;
-                        for (int i = 0; i < buttons.length; i++) finishHeaderButton(buttons[i], visible[i]);
                     }
                 }
             };
             view.postOnAnimation(tick);
         }
 
+        public void advance(float progress) {
+            if (drivenFrame == null) return;
+            float t = Math.max(0f, Math.min(1f, progress));
+            drivenFrame.accept(t);
+            if (t >= 1f) drivenFrame = null;
+        }
+
         private void stopMotion() {
+            drivenFrame = null;
             if (tick != null && owner != null) owner.removeCallbacks(tick);
             tick = null;
             owner = null;

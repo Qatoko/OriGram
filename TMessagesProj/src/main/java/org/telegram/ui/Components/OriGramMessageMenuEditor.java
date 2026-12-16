@@ -1716,9 +1716,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void updateTabs() {
-        final int visualTarget = sectionTarget;
+        final int visualTarget = section;
         tabSurface.select(visualTarget, true);
-        for (int i = 0; i < tabs.length; i++) tabs[i].setSelected(i == sectionTarget);
+        for (int i = 0; i < tabs.length; i++) tabs[i].setSelected(i == visualTarget);
         if (tabAnimator != null) tabAnimator.cancel();
         float from = tabProgress, to = visualTarget;
         if (!tabSurface.isLaidOut() || from == to) {
@@ -2029,10 +2029,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 float t = (Float) animation.getAnimatedValue();
                 previewFrame(t);
                 bodyFrame(t);
+                titleMotion.advance(t);
             });
             motion.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
                     if (previewTransition != motion) return;
+                    titleMotion.advance(1f);
                     clearPreviewTransition();
                     sectionChanging = false;
                     if (!gestureMode) drag.attachToRecyclerView(preview);
@@ -2049,7 +2051,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (target < 0 || target >= tabs.length) return;
         if (modeChanging || sectionTarget == target) return;
         sectionTarget = target;
-        updateTabs();
         // Keep only the latest requested section, as in the chat list editor.
         // The current morph (including its pre-draw phase) must finish first.
         if (sectionChanging || section == target) return;
@@ -2065,6 +2066,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (previewMorph != null) previewMorph.setMenuRows(true);
         if (bodyMorph != null) bodyMorph.setMenuRows(true);
         section = target;
+        updateTabs();
         posts = section == POSTS;
         if (chatOverflow()) gestureMode = false;
         selectedGesture = -1;
@@ -2073,7 +2075,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         suspendPreviewAnimator();
         adapter.notifyDataSetChanged();
         ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
-        updateHeader();
+        updateHeader(true);
         rebuildAdditions();
         additionsScroll.scrollTo(0, 0);
         animateSection(generation);
@@ -2154,9 +2156,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void updateHeader() {
+        updateHeader(false);
+    }
+
+    private void updateHeader(boolean sectionDriven) {
         titleMotion.show(heading, gestureMode ? selectedGesture >= 0 ? tr("Выберите пункт", "Choose action")
                 : tr("Жесты", "Gestures") + " · " + sectionTitle(section) : sectionTitle(section), gestureMode ? 17 : 20, section,
-                new View[]{gestureButton}, new boolean[]{!chatOverflow()});
+                new View[]{gestureButton}, new boolean[]{!chatOverflow()}, sectionDriven);
         float from = headerProgress, to = gestureMode ? 1f : 0f;
         if (from != to) {
             headerAnimator = OriGramPreviewEditor.selectionAnimator(headerAnimator, animator -> {

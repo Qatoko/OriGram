@@ -864,13 +864,18 @@ public final class OriGramControlMorph {
                 if (!slot.sequential && sameRow(a, b)) {
                     // Same action: keep identical pixels solid and interpolate
                     // only the differing artwork (e.g. Saved Messages gesture
-                    // markers). Never switch the whole raster at the midpoint.
+                    // markers). Changed whole-row artwork must not expose two
+                    // different centered captions in the same frame.
                     int layer = canvas.save();
                     canvas.clipRect(bounds);
-                    // Interrupted snapshots already contain the visible row
-                    // artwork. Blend from that frame, never through zero.
                     if (unchangedArtwork.get(a) == b) {
                         image(canvas, a, bounds, 1f);
+                    } else if (a.key != null && a.key.startsWith("morph:action:")
+                            && a.labels == null && b.labels == null) {
+                        // A whole row may have different centered text or controls
+                        // in the other section. Never double-expose those glyphs.
+                        if (t < .5f) image(canvas, a, bounds, ease(1f - 2f * t));
+                        else image(canvas, b, bounds, ease(2f * t - 1f));
                     } else {
                         int blend = canvas.saveLayer(bounds, null);
                         image(canvas, a, bounds, 1f - t);
