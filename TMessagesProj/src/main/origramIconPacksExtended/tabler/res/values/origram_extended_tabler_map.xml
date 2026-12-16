@@ -803,5 +803,13 @@
         <item>@drawable/origram_extended_tabler_filled_calls_bluetooth_s</item>
         <item>filled_voice_comment_32</item>
         <item>@drawable/origram_extended_tabler_filled_voice_comment_32</item>
+        <item>filled_track_add</item>
+        <item>@drawable/origram_extended_tabler_filled_track_add</item>
+        <item>filled_suggest_chat_avatar</item>
+        <item>@drawable/origram_extended_tabler_filled_suggest_chat_avatar</item>
+        <item>media_live_on</item>
+        <item>@drawable/origram_extended_tabler_media_live_on</item>
+        <item>media_live_off</item>
+        <item>@drawable/origram_extended_tabler_media_live_off</item>
     </array>
 </resources>

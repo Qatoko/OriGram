@@ -314,3 +314,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Live auction and group call controls; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_gift_sell_24 filled_calls_bluetooth_s filled_voice_comment_32
+
+# Profile music, suggestion avatar and paired live photo controls; reviewed original pack-style artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_track_add filled_suggest_chat_avatar media_live_on media_live_off

@@ -181,3 +181,7 @@ StarGiftSheet.java uses outline_craft and filled_forge; ProfileActivity.java use
 ## Auction and group call controls
 
 ChatMessageCell.java uses filled_gift_sell_24 as a colored inline span; GroupCallActivity.java uses filled_calls_bluetooth_s and filled_voice_comment_32. Both alternate packs retain the auction gavel and base, Bluetooth signal marks, and filled comment bubble with two cutout text lines. Intrinsic sizes are 24, 24 and 32dp respectively; no qualified source variants were found. The maps have 721 unique IDs per pack. Android rendering and runtime interception of these call sites remain to be verified.
+
+## Profile music, suggestion avatar and live photo
+
+AudioPlayerAlert.java uses filled_track_add (music note plus profile silhouette); Theme.java loads filled_suggest_chat_avatar (bubble with bulb) and media_live_on. The 29x24dp media_live_off counterpart retains the layered frame, 0.3/0.5 alpha and a distinct crossed-out play marker; a direct caller of the off resource has not been confirmed. The profile and avatar vectors retain 24dp and 40dp intrinsic dimensions. No density-qualified variants were found. Existing brand exceptions for Premium, Stars and Wallet remain unchanged. Both maps contain 725 unique source IDs; Android rendering and runtime interception remain unverified.
