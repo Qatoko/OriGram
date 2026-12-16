@@ -236,7 +236,7 @@
         <item>menu_select_quote</item>
         <item>@drawable/origram_extended_solar_menu_select_quote</item>
         <item>menu_share_on_24</item>
-        <item>@drawable/origram_extended_solar_menu_share_on_24</item>
+        <item>@drawable/origram_extended_solar_reviewed_forward_check_24</item>
         <item>menu_unlock</item>
         <item>@drawable/origram_extended_solar_menu_unlock</item>
         <item>menu_verification</item>
@@ -657,5 +657,43 @@
         <item>@drawable/origram_extended_solar_reviewed_trash_timer_24_24</item>
         <item>msg_menu_stories</item>
         <item>@drawable/origram_extended_solar_reviewed_stories_24_24</item>
+        <item>filled_access_fingerprint</item>
+        <item>@drawable/origram_extended_solar_reviewed_fingerprint_24</item>
+        <item>filled_reply_quote</item>
+        <item>@drawable/origram_extended_solar_reviewed_reply_quote_28</item>
+        <item>fingerprint</item>
+        <item>@drawable/origram_extended_solar_reviewed_fingerprint_40</item>
+        <item>ic_chatlist_add_2</item>
+        <item>@drawable/origram_extended_solar_reviewed_chat_add_72</item>
+        <item>menu_call_create</item>
+        <item>@drawable/origram_extended_solar_reviewed_call_add_24</item>
+        <item>menu_clear_cookies</item>
+        <item>@drawable/origram_extended_solar_reviewed_cookies_clear_24</item>
+        <item>menu_invit_telegram</item>
+        <item>@drawable/origram_extended_solar_reviewed_invite_24</item>
+        <item>menu_quote_delete</item>
+        <item>@drawable/origram_extended_solar_reviewed_quote_delete_24</item>
+        <item>menu_quote_specific</item>
+        <item>@drawable/origram_extended_solar_reviewed_quote_lines_24</item>
+        <item>menu_share_off_24</item>
+        <item>@drawable/origram_extended_solar_reviewed_forward_off_24</item>
+        <item>menu_tag_delete</item>
+        <item>@drawable/origram_extended_solar_reviewed_tag_off_24</item>
+        <item>menu_tag_plus</item>
+        <item>@drawable/origram_extended_solar_reviewed_tag_plus_24</item>
+        <item>menu_unsave_story</item>
+        <item>@drawable/origram_extended_solar_reviewed_story_off_24</item>
+        <item>mini_quote</item>
+        <item>@drawable/origram_extended_solar_reviewed_quote_16</item>
+        <item>msg_screencast_off</item>
+        <item>@drawable/origram_extended_solar_reviewed_cast_off_24</item>
+        <item>msg_tone_add</item>
+        <item>@drawable/origram_extended_solar_reviewed_tone_download_24</item>
+        <item>msg_unfave</item>
+        <item>@drawable/origram_extended_solar_reviewed_star_off_24</item>
+        <item>msg_usersearch</item>
+        <item>@drawable/origram_extended_solar_reviewed_user_search_24</item>
+        <item>search_files_filled</item>
+        <item>@drawable/origram_extended_solar_reviewed_file_filled_24</item>
     </array>
 </resources>

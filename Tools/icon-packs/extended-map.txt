@@ -43,18 +43,18 @@ qrcode | Linear/Security/QR Code.svg | wallet_card_qr
 # Additional exteraGram coverage and OriGram-specific controls; "-" means no new equivalent in that pack.
 mail-opened | Linear/Messages, Conversation/Letter Opened.svg | community_requests_outline_24
 music | Linear/Video, Audio, Sound/Music Note.svg | files_music
-phone-plus | - | menu_call_create
+
 filled:pencil | Bold/Messages, Conversation/Pen New Square.svg | filled_fab_compose_32
 filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_premium_camera
 quote | !hand-authored Solar variant in checked-in extension | formatting_quote
-quote | - | mini_quote
+
 
 phone | Linear/Call/Phone Calling Rounded.svg | menu_call_create_2_24
 bolt | Linear/Essentional, UI/Bolt.svg | menu_instant_view
 
-tag-off | - | menu_tag_delete
-tag-plus | - | menu_tag_plus
-bookmark-off | - | menu_unsave_story
+
+
+
 
 
 arrow-right | Bold/Arrows/Arrow Right.svg | msg_arrowright
@@ -71,7 +71,7 @@ filled:settings | Bold/Settings, Fine Tuning/Settings.svg | filled_profile_setti
 filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_profile_photo
 filled:pencil | Bold/Messages, Conversation/Pen.svg | filled_profile_edit_24
 user-plus | Bold/Users/User Plus Rounded.svg | filled_profile_member_24
-quote | - | menu_quote_specific
+
 
 
 clock | Linear/Time/Clock Circle.svg | msg_mute_1h notifications_mute1h notifications_mute2d
@@ -94,13 +94,13 @@ arrow-forward-up | Bold/Arrows Action/Forward.svg | share_arrow
 filled:lock | Bold/Security/Lock Keyhole Minimalistic.svg | ic_lock_header list_secret
 filled:bolt | Bold/Essentional, UI/Bolt.svg | msg_instant
 pencil | Linear/Messages, Conversation/Pen.svg | group_edit_profile
-arrow-forward-up | Linear/Arrows Action/Forward.svg | menu_share_on_24
+
 cake | Linear/Essentional, UI/Gift.svg | menu_birthday
 help-circle | Linear/Essentional, UI/Question Circle.svg | msg_emoji_question
 filled:pencil | Bold/Messages, Conversation/Pen.svg | filled_fab_compose_32
 eraser | Linear/Text Formatting/Eraser.svg | msg_clear smiles_tab_clear
-message-circle-plus | !no semantic equivalent | ic_chatlist_add_2
-- | !no semantic equivalent | fingerprint menu_clear_cookies menu_invit_telegram search_files_filled msg_tone_add msg_ungroup
+
+- | !no semantic equivalent | msg_ungroup
 !no semantic equivalent | !no semantic equivalent | msg_mini_autodelete msg_mini_autodelete_empty filled_profile_story msg_viewintopic msg_report_violence
 !no semantic equivalent | - | msg_gif_add msg_topic_create msg_chats_remove
 !no semantic equivalent | - | msg_online msg_unvote msg_ungroup
@@ -122,7 +122,7 @@ arrows-sort | Linear/Arrows/Sort Vertical.svg | player_new_order
 photo | Linear/Video, Audio, Sound/Gallery.svg | ic_gallery_background
 filled:eye | Bold/Security/Eye.svg | filled_views
 filled:map-pin | Bold/Map & Location/Map Point.svg | filled_access_location filled_location
-fingerprint | - | filled_access_fingerprint
+
 filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_profile_photo_20
 camera-rotate | Linear/Video, Audio, Sound/Camera Rotate.svg | menu_camera_retake
 camera | Linear/Video, Audio, Sound/Camera.svg | outline_profile_photo
@@ -277,3 +277,25 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_addbio
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_delete_auto
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_menu_stories
+
+# Final cross-pack parity batch: reviewed native raster and alias artwork.
+- | !reviewed custom Solar variant in checked-in extension | filled_access_fingerprint
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_reply_quote
+- | !reviewed custom Solar variant in checked-in extension | fingerprint
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | ic_chatlist_add_2
+- | !reviewed custom Solar variant in checked-in extension | menu_call_create
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_clear_cookies
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_invit_telegram
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_quote_delete
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_quote_specific
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_share_off_24
+- | !reviewed custom Solar variant in checked-in extension | menu_tag_delete
+- | !reviewed custom Solar variant in checked-in extension | menu_tag_plus
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_unsave_story
+- | !reviewed custom Solar variant in checked-in extension | mini_quote
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_screencast_off
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_tone_add
+- | !reviewed custom Solar variant in checked-in extension | msg_unfave
+- | !reviewed custom Solar variant in checked-in extension | msg_usersearch
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | search_files_filled
+!reviewed paired Tabler forward action | !reviewed paired Solar forward action | menu_share_on_24

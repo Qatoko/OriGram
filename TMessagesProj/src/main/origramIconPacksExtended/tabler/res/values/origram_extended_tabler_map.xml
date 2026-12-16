@@ -164,7 +164,7 @@
         <item>filled_profile_photo_20</item>
         <item>@drawable/origram_extended_tabler_filled_profile_photo_20</item>
         <item>filled_reply_quote</item>
-        <item>@drawable/origram_extended_tabler_filled_reply_quote</item>
+        <item>@drawable/origram_extended_tabler_reviewed_reply_quote_28</item>
         <item>filled_reply_settings</item>
         <item>@drawable/origram_extended_tabler_filled_reply_settings</item>
         <item>filled_share</item>
@@ -188,7 +188,7 @@
         <item>group_edit_profile</item>
         <item>@drawable/origram_extended_tabler_group_edit_profile</item>
         <item>ic_chatlist_add_2</item>
-        <item>@drawable/origram_extended_tabler_ic_chatlist_add_2</item>
+        <item>@drawable/origram_extended_tabler_reviewed_chat_add_72</item>
         <item>ic_gallery_background</item>
         <item>@drawable/origram_extended_tabler_ic_gallery_background</item>
         <item>ic_lock_header</item>
@@ -224,7 +224,7 @@
         <item>menu_camera_retake</item>
         <item>@drawable/origram_extended_tabler_menu_camera_retake</item>
         <item>menu_clear_cookies</item>
-        <item>@drawable/origram_extended_tabler_menu_clear_cookies</item>
+        <item>@drawable/origram_extended_tabler_reviewed_cookies_clear_24</item>
         <item>menu_copy_s</item>
         <item>@drawable/origram_extended_tabler_menu_copy_s</item>
         <item>menu_devices</item>
@@ -248,7 +248,7 @@
         <item>menu_instant_view</item>
         <item>@drawable/origram_extended_tabler_menu_instant_view</item>
         <item>menu_invit_telegram</item>
-        <item>@drawable/origram_extended_tabler_menu_invit_telegram</item>
+        <item>@drawable/origram_extended_tabler_reviewed_invite_24</item>
         <item>menu_lightbulb</item>
         <item>@drawable/origram_extended_tabler_menu_lightbulb</item>
         <item>menu_premium_chatlink</item>
@@ -270,15 +270,15 @@
         <item>menu_quality_sd_filled</item>
         <item>@drawable/origram_extended_tabler_menu_quality_sd_filled</item>
         <item>menu_quote_delete</item>
-        <item>@drawable/origram_extended_tabler_menu_quote_delete</item>
+        <item>@drawable/origram_extended_tabler_reviewed_quote_delete_24</item>
         <item>menu_quote_specific</item>
-        <item>@drawable/origram_extended_tabler_menu_quote_specific</item>
+        <item>@drawable/origram_extended_tabler_reviewed_quote_lines_24</item>
         <item>menu_select_quote</item>
         <item>@drawable/origram_extended_tabler_menu_quote_specific</item>
         <item>menu_share_off_24</item>
-        <item>@drawable/origram_extended_tabler_menu_share_off_24</item>
+        <item>@drawable/origram_extended_tabler_reviewed_forward_off_24</item>
         <item>menu_share_on_24</item>
-        <item>@drawable/origram_extended_tabler_menu_share_on_24</item>
+        <item>@drawable/origram_extended_tabler_reviewed_forward_check_24</item>
         <item>menu_tag_delete</item>
         <item>@drawable/origram_extended_tabler_menu_tag_delete</item>
         <item>menu_tag_plus</item>
@@ -286,7 +286,7 @@
         <item>menu_unlock</item>
         <item>@drawable/origram_extended_tabler_menu_unlock</item>
         <item>menu_unsave_story</item>
-        <item>@drawable/origram_extended_tabler_menu_unsave_story</item>
+        <item>@drawable/origram_extended_tabler_reviewed_story_off_24</item>
         <item>menu_verification</item>
         <item>@drawable/origram_extended_tabler_menu_verification</item>
         <item>menu_video_chromecast</item>
@@ -458,13 +458,13 @@
         <item>msg_satellite</item>
         <item>@drawable/origram_extended_tabler_msg_satellite</item>
         <item>msg_screencast_off</item>
-        <item>@drawable/origram_extended_tabler_msg_screencast_off</item>
+        <item>@drawable/origram_extended_tabler_reviewed_cast_off_24</item>
         <item>msg_share_filled</item>
         <item>@drawable/origram_extended_tabler_filled_button_share</item>
         <item>msg_stories_stealth2</item>
         <item>@drawable/origram_extended_tabler_msg_stories_stealth2</item>
         <item>msg_tone_add</item>
-        <item>@drawable/origram_extended_tabler_msg_tone_add</item>
+        <item>@drawable/origram_extended_tabler_reviewed_tone_download_24</item>
         <item>msg_unfave</item>
         <item>@drawable/origram_extended_tabler_msg_unfave</item>
         <item>msg_unpin</item>
@@ -550,7 +550,7 @@
         <item>reactionbutton</item>
         <item>@drawable/origram_extended_tabler_reactionbutton</item>
         <item>search_files_filled</item>
-        <item>@drawable/origram_extended_tabler_search_files_filled</item>
+        <item>@drawable/origram_extended_tabler_reviewed_file_filled_24</item>
         <item>share</item>
         <item>@drawable/origram_extended_tabler_share</item>
         <item>share_arrow</item>

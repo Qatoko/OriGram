@@ -137,3 +137,13 @@ mark), message requests and location alerts are distinct. The corresponding prev
 reviewed Tabler mappings were corrected where necessary. Group creation preserves the
 30x24dp aspect ratio, bot input and the GIF tab preserve 28dp, ordinary controls use 24dp.
 Only glyphs with matching meaning and intrinsic dimensions share a replacement.
+
+## Cross-pack parity checkpoint
+
+Both alternate packs now map the same 667 source IDs. This is parity of
+existing mapped IDs, not complete Telegram interface coverage. Raster dimensions and
+native alias artwork were reviewed. Forward-on/off retain check/slash distinctions;
+quote actions, cookie clearing, invitation, story removal and tone download preserve
+their original semantic markers. The large chat-add, fingerprint and small quote retain
+their respective 72dp, 40dp and 16dp intrinsic sizes. Further work must classify currently
+unmapped resources and audit direct resource loading.

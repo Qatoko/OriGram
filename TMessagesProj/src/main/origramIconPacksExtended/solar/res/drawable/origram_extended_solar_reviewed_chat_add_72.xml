@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original OriGram artwork in Solar style; native semantic and intrinsic dimensions reviewed. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="72dp" android:height="72dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M5 5H14V8Q14 10 16 10H20V16.5Q20 18 22 20H5C3 20 2 18.5 2 16.5V8.5C2 6.3 3.2 5 5 5ZM5.9 9H11.1Q12 9 12 9.9V9.9Q12 10.8 11.1 10.8H5.9Q5 10.8 5 9.9V9.9Q5 9 5.9 9ZM5.9 13H13.1Q14 13 14 13.9V13.9Q14 14.8 13.1 14.8H5.9Q5 14.8 5 13.9V13.9Q5 13 5.9 13Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M18 1.8V8.2M14.8 5H21.2" />
+</vector>
