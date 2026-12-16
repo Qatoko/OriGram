@@ -1083,5 +1083,25 @@
         <item>@drawable/origram_extended_solar_mini_boost_profile_badge2</item>
         <item>mini_boost_remove</item>
         <item>@drawable/origram_extended_solar_mini_boost_remove</item>
+        <item>mini_gift</item>
+        <item>@drawable/origram_extended_solar_mini_gift</item>
+        <item>mini_giveaway</item>
+        <item>@drawable/origram_extended_solar_mini_giveaway</item>
+        <item>mini_like_filled</item>
+        <item>@drawable/origram_extended_solar_mini_like_filled</item>
+        <item>mini_more_dots</item>
+        <item>@drawable/origram_extended_solar_mini_more_dots</item>
+        <item>mini_reply_user</item>
+        <item>@drawable/origram_extended_solar_mini_reply_user</item>
+        <item>mini_stats_likes</item>
+        <item>@drawable/origram_extended_solar_mini_stats_likes</item>
+        <item>mini_stats_shares</item>
+        <item>@drawable/origram_extended_solar_mini_stats_shares</item>
+        <item>mini_switch_lock</item>
+        <item>@drawable/origram_extended_solar_mini_switch_lock</item>
+        <item>mini_viewonce</item>
+        <item>@drawable/origram_extended_solar_mini_viewonce</item>
+        <item>mini_views_likes</item>
+        <item>@drawable/origram_extended_solar_mini_views_likes</item>
     </array>
 </resources>

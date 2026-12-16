@@ -229,3 +229,7 @@ Four bitmap source IDs now have original Tabler and Solar counterparts: external
 ## Raster miniature boost controls
 
 All five mini_boost_* bitmap IDs now have original Tabler and Solar counterparts: the small badge, button, profile badge, double profile badge and remove action. The native filled lightning silhouettes, relative size differences, double-bolt marker and separated diagonal cancellation stroke are retained. Native WebP headers confirm 16/24/32/48px in mdpi/hdpi/xhdpi/xxhdpi, with 40 matching white-alpha PNGs. Both packs have 861 unique mapped IDs; ten of 20 bitmap miniature IDs are mapped. Compilation and actual runtime interception remain unverified.
+
+## Raster miniature controls, final batch
+
+The final ten mini_* bitmap IDs now have original Tabler and Solar counterparts: gift, giveaway trophy, filled like, more dots, reply user, outlined statistics heart and share arrow, lock, view-once circular arrow, and views likes. Native WebP headers confirm 16/24/32/48px across mdpi/hdpi/xhdpi/xxhdpi; 80 corresponding PNGs preserve white-alpha artwork and filled/outlined semantics. Both packs have 871 unique mapped IDs. All 20 raster miniature IDs have mappings and all 34 unqualified miniature XML IDs are classified (29 mapped and five Gram brand exceptions). This is static resource coverage only; compilation and runtime interception remain unverified.
