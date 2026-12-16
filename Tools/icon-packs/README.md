@@ -241,3 +241,7 @@ Eight additional photo_* vector IDs have paired replacements: diagonal drawing a
 ## Call vector controls
 
 Five remaining ordinary call vectors now have paired replacements: the filled 24dp handset and four 20dp dialog media call states (incoming/outgoing audio and video). Filled silhouettes, incoming/outgoing arrow direction and negative-space arrows in video camera bodies remain distinct. Six notification composite/background resources are explicitly retained native: branded notification composite, rounded background, LTR/RTL dividers, and green/red tinted bitmap answer/decline wrappers. Their referenced raster icons and other remaining call bitmaps require separate review. Both packs have 884 unique mapped IDs. Compilation and actual runtime interception remain unverified.
+
+## Raster call controls, part one
+
+Five bitmap source IDs now have original Tabler and Solar counterparts: incoming/outgoing call arrows at 14dp (14/21/28/42px), Bluetooth audio, earpiece and speaker at 24dp (24/36/48/72px). All four native density variants were inspected by WebP headers and replaced with corresponding white-alpha PNGs; direction, handset and audio waves remain distinct. Both packs have 889 unique mapped IDs. Minimize and its shadow, system notification answer/end bitmaps and the PIP nine-patch shadow remain for separate review. Compilation and actual runtime interception remain unverified.

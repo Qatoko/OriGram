@@ -359,3 +359,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Call vector controls; intrinsic dimensions, filled silhouettes and directions retained.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | call dialog_media_incoming_call_20 dialog_media_outgoing_call_20 dialog_media_incoming_video_call_20 dialog_media_outgoing_video_call_20
+
+# Raster call controls, part one; original density-specific PNG artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | chat_calls_incoming chat_calls_outgoing msg_call_bluetooth msg_call_earpiece msg_call_speaker

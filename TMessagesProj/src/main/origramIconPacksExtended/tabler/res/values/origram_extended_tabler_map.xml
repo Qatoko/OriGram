@@ -1129,5 +1129,15 @@
         <item>@drawable/origram_extended_tabler_dialog_media_incoming_video_call_20</item>
         <item>dialog_media_outgoing_video_call_20</item>
         <item>@drawable/origram_extended_tabler_dialog_media_outgoing_video_call_20</item>
+        <item>chat_calls_incoming</item>
+        <item>@drawable/origram_extended_tabler_chat_calls_incoming</item>
+        <item>chat_calls_outgoing</item>
+        <item>@drawable/origram_extended_tabler_chat_calls_outgoing</item>
+        <item>msg_call_bluetooth</item>
+        <item>@drawable/origram_extended_tabler_msg_call_bluetooth</item>
+        <item>msg_call_earpiece</item>
+        <item>@drawable/origram_extended_tabler_msg_call_earpiece</item>
+        <item>msg_call_speaker</item>
+        <item>@drawable/origram_extended_tabler_msg_call_speaker</item>
     </array>
 </resources>
