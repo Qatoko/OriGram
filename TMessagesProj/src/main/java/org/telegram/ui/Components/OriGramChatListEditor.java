@@ -1717,6 +1717,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     queueRefreshReal();
                 }, false, null);
         dropdown.setLabelIcon(right ? R.drawable.origram_control_swipe_right : R.drawable.origram_control_swipe_left);
+        dropdown.setChoiceIcons(R.drawable.msg_pin, R.drawable.msg_markread,
+                R.drawable.msg_archive, R.drawable.msg_mute, R.drawable.msg_delete,
+                R.drawable.msg_folders, R.drawable.msg_block);
         dropdown.setStandaloneOverlay(gestureOverlay);
         return dropdown;
     }
