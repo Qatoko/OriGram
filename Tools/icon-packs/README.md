@@ -147,3 +147,13 @@ quote actions, cookie clearing, invitation, story removal and tone download pres
 their original semantic markers. The large chat-add, fingerprint and small quote retain
 their respective 72dp, 40dp and 16dp intrinsic sizes. Further work must classify currently
 unmapped resources and audit direct resource loading.
+
+## Native alias audit
+
+The inventory now includes drawable aliases from all values configurations and separates
+pack implementation artwork (origram_pack_native_* and origram_pack_tabler_*) from
+interface source IDs. A mapped alias is not an unknown source merely because it has no
+same-name drawable file. Fifteen reviewed native aliases were mapped in both packs:
+sidebar placement, camera-off, add smile, compose topic (24/30dp), link position,
+poll order, date/number/value sorting and download-off. Native semantic markers, including
+the currency symbol and ascending arrow for value sorting, are retained.

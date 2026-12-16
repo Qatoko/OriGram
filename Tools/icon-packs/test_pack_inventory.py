@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
-from audit_pack_inventory import inventory
+from audit_pack_inventory import drawable_aliases, inventory
 
 
 class PackInventoryTest(unittest.TestCase):
@@ -31,13 +31,37 @@ class PackInventoryTest(unittest.TestCase):
                 ET.SubElement(node, "array", name="origram_icon_pack_extended_" + pack + "_map")
                 ET.ElementTree(node).write(ext / ("origram_extended_" + pack + "_map.xml"))
             ET.ElementTree(doc).write(base / "values/origram_builtin_icon_packs.xml")
+            values = root / "res/values"
+            values.mkdir()
+            (values / "aliases.xml").write_text(
+                '<resources><item type="drawable" name="menu_demo">'
+                '@drawable/origram_pack_native_menu_demo</item></resources>', encoding="utf-8")
+            (root / "res/drawable/origram_pack_native_menu_demo.xml").touch()
             report = inventory(root)
-            self.assertEqual(report["file_backed_drawables"], 3)
+            self.assertEqual(report["file_backed_drawables"], 4)
+            self.assertEqual(report["drawable_aliases"], 1)
+            self.assertEqual(report["source_inventory_ids"], 4)
+            self.assertEqual(report["pack_artwork_implementation_ids"], 1)
             self.assertEqual(report["tabler_only"], ["msg_demo"])
             self.assertEqual(report["solar_only"], [])
             self.assertIn("settings_premium", report["reviewed_native_exceptions"])
             self.assertEqual(report["packs"]["tabler"]["missing_target_files"], [])
             self.assertEqual(report["packs"]["solar"]["unclassified_by_prefix"],
-                             {"background": ["background_demo"], "msg": ["msg_demo"]})
+                             {"background": ["background_demo"], "menu": ["menu_demo"], "msg": ["msg_demo"]})
             (base / "drawable/replacement.xml").unlink()
             self.assertEqual(inventory(root)["packs"]["tabler"]["missing_target_files"], ["msg_demo"])
+
+    def test_drawable_alias_inventory(self):
+        with TemporaryDirectory() as tmp:
+            res = Path(tmp)
+            for qualifier, target in (("values", "origram_pack_native_menu_demo"),
+                                      ("values-night", "origram_pack_tabler_menu_demo")):
+                folder = res / qualifier
+                folder.mkdir()
+                (folder / "aliases.xml").write_text(
+                    '<resources><item type="drawable" name="menu_demo">'
+                    '@drawable/' + target + '</item>'
+                    '<item type="id" name="ignored"/></resources>', encoding="utf-8")
+            self.assertEqual(drawable_aliases(res), {
+                "menu_demo": {"origram_pack_native_menu_demo", "origram_pack_tabler_menu_demo"}
+            })

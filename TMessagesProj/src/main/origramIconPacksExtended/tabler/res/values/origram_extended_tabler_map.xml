@@ -695,5 +695,35 @@
         <item>@drawable/origram_extended_tabler_filled_topic_new_24</item>
         <item>filled_requests_24</item>
         <item>@drawable/origram_extended_tabler_filled_requests_24</item>
+        <item>menu_sidebar_left</item>
+        <item>@drawable/origram_extended_tabler_menu_sidebar_left</item>
+        <item>menu_sidebar_right</item>
+        <item>@drawable/origram_extended_tabler_menu_sidebar_right</item>
+        <item>menu_sidebar_top</item>
+        <item>@drawable/origram_extended_tabler_menu_sidebar_top</item>
+        <item>menu_sidebar_bottom</item>
+        <item>@drawable/origram_extended_tabler_menu_sidebar_bottom</item>
+        <item>menu_photo_off_24</item>
+        <item>@drawable/origram_extended_tabler_menu_photo_off_24</item>
+        <item>menu_smile_add</item>
+        <item>@drawable/origram_extended_tabler_menu_smile_add</item>
+        <item>menu_topic_add</item>
+        <item>@drawable/origram_extended_tabler_menu_topic_add</item>
+        <item>menu_topic_add_30</item>
+        <item>@drawable/origram_extended_tabler_menu_topic_add_30</item>
+        <item>menu_link_above</item>
+        <item>@drawable/origram_extended_tabler_menu_link_above</item>
+        <item>menu_link_below</item>
+        <item>@drawable/origram_extended_tabler_menu_link_below</item>
+        <item>menu_poll_order_24</item>
+        <item>@drawable/origram_extended_tabler_menu_poll_order_24</item>
+        <item>menu_sort_date</item>
+        <item>@drawable/origram_extended_tabler_menu_sort_date</item>
+        <item>menu_sort_number</item>
+        <item>@drawable/origram_extended_tabler_menu_sort_number</item>
+        <item>menu_sort_value</item>
+        <item>@drawable/origram_extended_tabler_menu_sort_value</item>
+        <item>menu_download_off_24</item>
+        <item>@drawable/origram_extended_tabler_menu_download_off_24</item>
     </array>
 </resources>

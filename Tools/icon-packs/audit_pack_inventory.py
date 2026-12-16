@@ -5,6 +5,7 @@ Raw drawable totals are not the denominator of ordinary interface icon coverage.
 """
 import json
 from collections import defaultdict
+from xml.etree import ElementTree as ET
 
 from audit_own_icons import MAIN, PACKS, all_drawable_ids, pack_map
 
@@ -18,8 +19,28 @@ NATIVE_EXCEPTIONS = {
 }
 
 
+def drawable_aliases(res):
+    """Include drawable references declared in every values configuration."""
+    aliases = defaultdict(set)
+    for folder in sorted(res.glob("values*")):
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.glob("*.xml")):
+            for node in ET.parse(path).getroot().findall("item"):
+                value = (node.text or "").strip()
+                name = node.get("name")
+                if node.get("type") == "drawable" and name and value.startswith("@drawable/"):
+                    aliases[name].add(value.split("/", 1)[1])
+    return dict(aliases)
+
+
 def inventory(main=MAIN):
-    sources = all_drawable_ids(main / "res")
+    files = all_drawable_ids(main / "res")
+    aliases = drawable_aliases(main / "res")
+    # These are artwork implementation IDs, not independent UI controls.
+    backing = {name for name in files
+               if name.startswith(("origram_pack_native_", "origram_pack_tabler_"))}
+    sources = (files | aliases.keys()) - backing
     maps = {pack: pack_map(main, pack) for pack in PACKS}
     base = all_drawable_ids(main / "origramIconPacks/res")
     exceptions = {name: reason for name, reason in NATIVE_EXCEPTIONS.items()
@@ -33,16 +54,22 @@ def inventory(main=MAIN):
             groups[name.split("_", 1)[0]].append(name)
         by_pack[pack] = {
             "unique_mappings": len(mapped),
-            "mapped_file_backed_sources": len(sources & mapped.keys()),
+            "mapped_file_backed_sources": len(files & mapped.keys()),
+            "mapped_alias_sources": len(aliases.keys() & mapped.keys()),
+            "mapped_source_ids": len(sources & mapped.keys()),
             "unique_replacement_drawables": len(set(mapped.values())),
-            "non_file_backed_source_ids": sorted(mapped.keys() - sources),
+            "non_file_backed_source_ids": sorted(mapped.keys() - files),
+            "unknown_source_ids": sorted(mapped.keys() - sources),
             "missing_target_files": sorted(name for name, target in mapped.items()
                                            if target not in targets),
             "mapped_native_exceptions": sorted(mapped.keys() & exceptions.keys()),
             "unclassified_by_prefix": dict(sorted(groups.items())),
         }
     return {
-        "file_backed_drawables": len(sources),
+        "file_backed_drawables": len(files),
+        "drawable_aliases": len(aliases),
+        "pack_artwork_implementation_ids": len(backing),
+        "source_inventory_ids": len(sources),
         "reviewed_native_exceptions": exceptions,
         "tabler_only": sorted(maps["tabler"].keys() - maps["solar"].keys()),
         "solar_only": sorted(maps["solar"].keys() - maps["tabler"].keys()),

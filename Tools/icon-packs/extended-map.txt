@@ -299,3 +299,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 - | !reviewed custom Solar variant in checked-in extension | msg_usersearch
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | search_files_filled
 !reviewed paired Tabler forward action | !reviewed paired Solar forward action | menu_share_on_24
+
+# Reviewed preserved native aliases: menu, editor and sorting controls.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_sidebar_left menu_sidebar_right menu_sidebar_top menu_sidebar_bottom menu_photo_off_24 menu_smile_add menu_topic_add menu_topic_add_30 menu_link_above menu_link_below menu_poll_order_24 menu_sort_date menu_sort_number menu_sort_value menu_download_off_24
