@@ -173,3 +173,7 @@ for post suggestions. All eight 24dp resources now have replacements in both pac
 paired actions remain distinct and filled silhouettes are retained. The generic resource
 inventory is not yet a full call-site audit: direct setImageResource and custom drawable
 loading still require runtime-path review. No conclusion of full visual coverage is made.
+
+## Craft and rating controls
+
+StarGiftSheet.java uses outline_craft and filled_forge; ProfileActivity.java uses filled_rating_crown. Both packs now provide 24dp counterparts preserving the hammer/anvil and three crown finials, with filled/outline distinctions. The density-qualified trees contain no variants of these three IDs. Currency branding remains native. The alternate maps have 718 source IDs each; Android rendering still needs verification.

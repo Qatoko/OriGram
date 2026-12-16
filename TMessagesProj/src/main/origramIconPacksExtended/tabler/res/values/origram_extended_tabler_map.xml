@@ -791,5 +791,11 @@
         <item>@drawable/origram_extended_tabler_filled_gift_send</item>
         <item>filled_paid_suggest_24</item>
         <item>@drawable/origram_extended_tabler_filled_paid_suggest_24</item>
+        <item>outline_craft</item>
+        <item>@drawable/origram_extended_tabler_outline_craft</item>
+        <item>filled_forge</item>
+        <item>@drawable/origram_extended_tabler_filled_forge</item>
+        <item>filled_rating_crown</item>
+        <item>@drawable/origram_extended_tabler_filled_rating_crown</item>
     </array>
 </resources>
