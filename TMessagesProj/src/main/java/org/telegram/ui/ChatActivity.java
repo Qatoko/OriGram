@@ -5582,7 +5582,11 @@ public class ChatActivity extends BaseFragment implements
                     slidingFillProgressSpring.animateToFinalPosition(completionTarget);
                     slidingOuterRingSpring.animateToFinalPosition(completionTarget);
                 }
-                float fillProgress = slidingFillProgress.getValue() / springMultiplier;
+                // Never let the completion spring hide the reversing arc.
+                // Keep its bounce at the actual threshold, but release the fill
+                // with the same rendered displacement as the arc below it.
+                float fillProgress = Math.max(0f, slidingFillProgress.getValue() / springMultiplier);
+                if (progress < 1f) fillProgress = Math.min(fillProgress, progress * progress);
                 float endVisibleValue = gestureDistance >= AndroidUtilities.dp(20) ? springMultiplier : 0f;
                 if (slidingVisibilityTarget != endVisibleValue) {
                     slidingVisibilityTarget = endVisibleValue;
@@ -5784,7 +5788,14 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            private void updateSwipeTarget(int dx) {
+            private void updateSwipeTarget(float pointerX) {
+                final int threshold = AndroidUtilities.dp(50);
+                final int raw = (int) (pointerX - startedTrackingX);
+                final int dx = oriGramSlidingDirection * Math.max(0, Math.min(threshold, oriGramSlidingDirection * raw));
+                // Rebase at either end of the range. Pulling past the action
+                // threshold must not create invisible travel to undo when the
+                // finger reverses; the follower still provides the easing.
+                if (raw != dx) startedTrackingX = (int) pointerX - dx;
                 if (Math.abs(dx) >= AndroidUtilities.dp(50)) {
                     if (!wasTrackingVibrate) {
                         try {
@@ -5886,14 +5897,12 @@ public class ChatActivity extends BaseFragment implements
                         messageSwipeFollow.snap(slidingViewGetOffsetX());
                         // Consume only the recognition slop, not the entire first MOVE.
                         startedTrackingX += oriGramSlidingDirection * (int) Math.ceil(AndroidUtilities.getPixelsInCM(0.4f, true));
-                        int initialDx = (int) (e.getX() - startedTrackingX);
-                        updateSwipeTarget(oriGramSlidingDirection * Math.min(AndroidUtilities.dp(80),
-                                Math.max(0, oriGramSlidingDirection * initialDx)));
+                        updateSwipeTarget(e.getX());
                         if (getParent() != null) {
                             getParent().requestDisallowInterceptTouchEvent(true);
                         }
                     } else if (startedTrackingSlidingView) {
-                        updateSwipeTarget(dx);
+                        updateSwipeTarget(e.getX());
                     }
                 } else if (slidingView != null && (e == null || e.getPointerId(0) == startedTrackingPointerId && (e.getAction() == MotionEvent.ACTION_CANCEL || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_POINTER_UP))) {
                     messageSwipeFollow.stop();
@@ -6092,7 +6101,7 @@ public class ChatActivity extends BaseFragment implements
                         // For a quick release, travel to the threshold for 80 ms and
                         // keep it visible for 32 ms before the normal 180 ms return.
                         float approach = slidingReleasePeakX != 0f ? 80f / 180f : 0f;
-                        float hold = slidingReleasePeakX != 0f ? 32f / 180f : 0f;
+                        float hold = 0f;
                         float returnStart = approach + hold;
                         if (approach > 0f && trackAnimationProgress < approach) {
                             float t = AndroidUtilities.decelerateInterpolator.getInterpolation(trackAnimationProgress / approach);
