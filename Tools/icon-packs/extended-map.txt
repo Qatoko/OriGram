@@ -207,3 +207,10 @@ menu-2 | Linear/Essentional, UI/Hamburger Menu.svg | origram_menu_reorder
 - | !hand-authored Solar variant in checked-in extension | ori_native_pine
 - | !hand-authored Solar variant in checked-in extension | ori_native_weather_density
 - | !hand-authored Solar variant in checked-in extension | ori_native_weather_targets
+
+# Reviewed Telegram monochrome 24dp interface controls.
+phone | Linear/Call/Phone Rounded.svg | settings_calls
+user-plus | Linear/Users/User Plus Rounded.svg | settings_invite
+link | Linear/Text Formatting/Link Minimalistic 2.svg | tabs_link_24
+link | Linear/Text Formatting/Link Minimalistic 2.svg | media_link_24
+paperclip | Linear/Messages, Conversation/Paperclip.svg | outline_poll_attach_24

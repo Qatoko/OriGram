@@ -535,5 +535,15 @@
         <item>@drawable/origram_extended_solar_ori_native_weather_targets</item>
         <item>ori_trial_garland</item>
         <item>@drawable/origram_extended_solar_ori_trial_garland</item>
+        <item>settings_calls</item>
+        <item>@drawable/origram_extended_solar_settings_calls</item>
+        <item>settings_invite</item>
+        <item>@drawable/origram_extended_solar_settings_invite</item>
+        <item>tabs_link_24</item>
+        <item>@drawable/origram_extended_solar_tabs_link_24</item>
+        <item>media_link_24</item>
+        <item>@drawable/origram_extended_solar_tabs_link_24</item>
+        <item>outline_poll_attach_24</item>
+        <item>@drawable/origram_extended_solar_outline_poll_attach_24</item>
     </array>
 </resources>
