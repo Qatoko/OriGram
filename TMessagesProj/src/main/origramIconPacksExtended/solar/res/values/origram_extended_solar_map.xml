@@ -1167,5 +1167,21 @@
         <item>@drawable/origram_extended_solar_msg_text_check</item>
         <item>msg_text_outlined</item>
         <item>@drawable/origram_extended_solar_msg_text_outlined</item>
+        <item>msg_autodelete_1d</item>
+        <item>@drawable/origram_extended_solar_msg_autodelete_1d</item>
+        <item>msg_autodelete_1m</item>
+        <item>@drawable/origram_extended_solar_msg_autodelete_1m</item>
+        <item>msg_autodelete_1w</item>
+        <item>@drawable/origram_extended_solar_msg_autodelete_1w</item>
+        <item>msg_autodelete_2d</item>
+        <item>@drawable/origram_extended_solar_msg_autodelete_2d</item>
+        <item>msg_autodelete_badge2</item>
+        <item>@drawable/origram_extended_solar_msg_autodelete_badge2</item>
+        <item>msg_mini_autodelete</item>
+        <item>@drawable/origram_extended_solar_msg_mini_autodelete</item>
+        <item>msg_mini_autodelete_empty</item>
+        <item>@drawable/origram_extended_solar_msg_mini_autodelete_empty</item>
+        <item>msg_mini_autodelete_timer</item>
+        <item>@drawable/origram_extended_solar_msg_mini_autodelete_timer</item>
     </array>
 </resources>

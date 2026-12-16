@@ -371,3 +371,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Photo text controls; original density-specific PNG artwork, preserving mask distinctions.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_photo_text2 msg_photo_text_framed msg_photo_text_framed2 msg_photo_text_framed3 msg_photo_text_regular msg_text_check msg_text_outlined
+
+# Auto-delete duration and timer states; exact density sizes and transparent centers preserved.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_autodelete_1d msg_autodelete_1m msg_autodelete_1w msg_autodelete_2d msg_autodelete_badge2 msg_mini_autodelete msg_mini_autodelete_empty msg_mini_autodelete_timer
