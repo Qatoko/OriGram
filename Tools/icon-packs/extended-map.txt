@@ -356,3 +356,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Photo editor controls; matched filled/outline geometry and intrinsic size.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | photo_arrowshape photo_circle photo_circle_fill photo_expand photo_rectangle photo_rectangle_fill photo_star_fill photo_zoomout
+
+# Call vector controls; intrinsic dimensions, filled silhouettes and directions retained.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | call dialog_media_incoming_call_20 dialog_media_outgoing_call_20 dialog_media_incoming_video_call_20 dialog_media_outgoing_video_call_20

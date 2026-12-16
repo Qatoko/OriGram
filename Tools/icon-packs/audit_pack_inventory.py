@@ -25,6 +25,12 @@ NATIVE_EXCEPTIONS = {
     "input_calendar2": "Independently tinted scheduled-message indicator",
     "photo_placeholder_in": "Translucent photo placeholder layer-list background",
     "photo_tooltip2": "Density-specific tooltip pointer background",
+    "call_custom_notification_icon": "Composite notification brand artwork with blue circular background",
+    "call_notification_bg": "Call notification rounded background",
+    "call_notification_line": "Call notification divider with LTR inset",
+    "call_notification_line_rtl": "Call notification divider with RTL inset",
+    "ic_call_notification_answer": "System notification bitmap wrapper with green answer tint",
+    "ic_call_notification_decline": "System notification bitmap wrapper with red decline tint",
 }
 
 

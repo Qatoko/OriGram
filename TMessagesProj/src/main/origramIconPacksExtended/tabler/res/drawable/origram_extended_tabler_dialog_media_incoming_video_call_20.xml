@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original OriGram tabler style; native dimensions and call direction retained. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="20dp" android:height="20dp" android:viewportWidth="20" android:viewportHeight="20">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3.3 3.3H11Q13.7 3.3 13.7 6V14Q13.7 16.7 11 16.7H3.3Q0.6 16.7 0.6 14V6Q0.6 3.3 3.3 3.3Z M9.7 6.5L10.7 7.5L6.2 12H9.4V13.5H3.6V7.7H5.1V10.9Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M14.7 7.4L18.6 4.7Q19.4 4.3 19.4 5.4V14.6Q19.4 15.7 18.6 15.3L14.7 12.6Z" />
+</vector>

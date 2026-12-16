@@ -1119,5 +1119,15 @@
         <item>@drawable/origram_extended_tabler_photo_star_fill</item>
         <item>photo_zoomout</item>
         <item>@drawable/origram_extended_tabler_photo_zoomout</item>
+        <item>call</item>
+        <item>@drawable/origram_extended_tabler_call</item>
+        <item>dialog_media_incoming_call_20</item>
+        <item>@drawable/origram_extended_tabler_dialog_media_incoming_call_20</item>
+        <item>dialog_media_outgoing_call_20</item>
+        <item>@drawable/origram_extended_tabler_dialog_media_outgoing_call_20</item>
+        <item>dialog_media_incoming_video_call_20</item>
+        <item>@drawable/origram_extended_tabler_dialog_media_incoming_video_call_20</item>
+        <item>dialog_media_outgoing_video_call_20</item>
+        <item>@drawable/origram_extended_tabler_dialog_media_outgoing_video_call_20</item>
     </array>
 </resources>

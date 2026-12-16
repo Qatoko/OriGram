@@ -237,3 +237,7 @@ The final ten mini_* bitmap IDs now have original Tabler and Solar counterparts:
 ## Photo editor controls
 
 Eight additional photo_* vector IDs have paired replacements: diagonal drawing arrow, circle and rounded rectangle outline/filled pairs, vertical expansion, filled star and zoom-out. Native 16/24dp sizes and inward/outward arrow directions are retained. The filled star uses the already shipped outline star geometry for each pack. The translucent photo_placeholder_in layer-list and density-specific photo_tooltip2 pointer are structural backgrounds, not action icons, and are explicitly retained native. All 14 file-backed photo_* IDs are classified (12 mapped and two native exceptions). Both packs have 879 unique mappings. Compilation and runtime appearance remain unverified.
+
+## Call vector controls
+
+Five remaining ordinary call vectors now have paired replacements: the filled 24dp handset and four 20dp dialog media call states (incoming/outgoing audio and video). Filled silhouettes, incoming/outgoing arrow direction and negative-space arrows in video camera bodies remain distinct. Six notification composite/background resources are explicitly retained native: branded notification composite, rounded background, LTR/RTL dividers, and green/red tinted bitmap answer/decline wrappers. Their referenced raster icons and other remaining call bitmaps require separate review. Both packs have 884 unique mapped IDs. Compilation and actual runtime interception remain unverified.
