@@ -164,3 +164,12 @@ controls. Their preserved native artwork was reviewed before authoring replaceme
 verification code, bidding refunds, gift wear/takeoff (crown), percentage effect and
 carryover retain distinct semantic markers. The carryover asset is 30x24dp and the
 bidder parachute is 24x24.333334dp. The native source map and brand assets are unchanged.
+
+## Live filled gift controls
+
+StarGiftSheet.java explicitly uses filled_card_add/remove, filled_crown_on/off,
+filled_gift_sell_on/off and filled_gift_send. ChatActivity.java uses filled_paid_suggest_24
+for post suggestions. All eight 24dp resources now have replacements in both packs;
+paired actions remain distinct and filled silhouettes are retained. The generic resource
+inventory is not yet a full call-site audit: direct setImageResource and custom drawable
+loading still require runtime-path review. No conclusion of full visual coverage is made.

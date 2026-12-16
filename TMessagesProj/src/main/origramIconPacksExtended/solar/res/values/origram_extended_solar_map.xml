@@ -775,5 +775,21 @@
         <item>@drawable/origram_extended_solar_menu_top_bidders_24</item>
         <item>menu_carryover_24</item>
         <item>@drawable/origram_extended_solar_menu_carryover_24</item>
+        <item>filled_card_add</item>
+        <item>@drawable/origram_extended_solar_filled_card_add</item>
+        <item>filled_card_remove</item>
+        <item>@drawable/origram_extended_solar_filled_card_remove</item>
+        <item>filled_crown_on</item>
+        <item>@drawable/origram_extended_solar_filled_crown_on</item>
+        <item>filled_crown_off</item>
+        <item>@drawable/origram_extended_solar_filled_crown_off</item>
+        <item>filled_gift_sell_on</item>
+        <item>@drawable/origram_extended_solar_filled_gift_sell_on</item>
+        <item>filled_gift_sell_off</item>
+        <item>@drawable/origram_extended_solar_filled_gift_sell_off</item>
+        <item>filled_gift_send</item>
+        <item>@drawable/origram_extended_solar_filled_gift_send</item>
+        <item>filled_paid_suggest_24</item>
+        <item>@drawable/origram_extended_solar_filled_paid_suggest_24</item>
     </array>
 </resources>

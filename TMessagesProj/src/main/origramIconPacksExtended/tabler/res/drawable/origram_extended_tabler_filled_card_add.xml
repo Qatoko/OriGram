@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original OriGram artwork in tabler style; native filled glyph and 24dp dimensions reviewed. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M4.3 4H20.7Q22 4 22 5.3V6.8Q22 8.1 20.7 8.1H4.3Q3 8.1 3 6.8V5.3Q3 4 4.3 4Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M3 9.5H22V18Q22 20 20 20H11.4Q12.4 15 8.3 13Q5.6 11.6 3 12.8Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M1.2000000000000002 18.3a4.8 4.8 0 1 0 9.6 0a4.8 4.8 0 1 0 -9.6 0ZM4.6 15.5L5.5 14.6L8.7 17.8Q9.2 18.3 8.7 18.8L5.5 22L4.6 21.1L6.6 19H2.9V17.7H6.6Z" />
+</vector>
