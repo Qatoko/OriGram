@@ -326,3 +326,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # News interface; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | news_added news_arrow_up news_chat_add news_chats news_chevron_down news_compact news_customize news_expanded news_menu_arrow news_menu_check news_menu_plus news_muted news_plus news_reload news_removed news_unmuted
+
+# Article editor formatting, history and alignment; reviewed original pack-style artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | formatting_bold formatting_code formatting_italic formatting_marked formatting_math formatting_spoiler formatting_strikethrough formatting_underline iv_undo iv_redo iv_align_horiz_left iv_align_horiz_middle iv_align_horiz_right iv_align_vert_bottom iv_align_vert_middle iv_align_vert_top

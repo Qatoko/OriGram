@@ -873,5 +873,37 @@
         <item>@drawable/origram_extended_tabler_news_removed</item>
         <item>news_unmuted</item>
         <item>@drawable/origram_extended_tabler_news_unmuted</item>
+        <item>formatting_bold</item>
+        <item>@drawable/origram_extended_tabler_formatting_bold</item>
+        <item>formatting_code</item>
+        <item>@drawable/origram_extended_tabler_formatting_code</item>
+        <item>formatting_italic</item>
+        <item>@drawable/origram_extended_tabler_formatting_italic</item>
+        <item>formatting_marked</item>
+        <item>@drawable/origram_extended_tabler_formatting_marked</item>
+        <item>formatting_math</item>
+        <item>@drawable/origram_extended_tabler_formatting_math</item>
+        <item>formatting_spoiler</item>
+        <item>@drawable/origram_extended_tabler_formatting_spoiler</item>
+        <item>formatting_strikethrough</item>
+        <item>@drawable/origram_extended_tabler_formatting_strikethrough</item>
+        <item>formatting_underline</item>
+        <item>@drawable/origram_extended_tabler_formatting_underline</item>
+        <item>iv_undo</item>
+        <item>@drawable/origram_extended_tabler_iv_undo</item>
+        <item>iv_redo</item>
+        <item>@drawable/origram_extended_tabler_iv_redo</item>
+        <item>iv_align_horiz_left</item>
+        <item>@drawable/origram_extended_tabler_iv_align_horiz_left</item>
+        <item>iv_align_horiz_middle</item>
+        <item>@drawable/origram_extended_tabler_iv_align_horiz_middle</item>
+        <item>iv_align_horiz_right</item>
+        <item>@drawable/origram_extended_tabler_iv_align_horiz_right</item>
+        <item>iv_align_vert_bottom</item>
+        <item>@drawable/origram_extended_tabler_iv_align_vert_bottom</item>
+        <item>iv_align_vert_middle</item>
+        <item>@drawable/origram_extended_tabler_iv_align_vert_middle</item>
+        <item>iv_align_vert_top</item>
+        <item>@drawable/origram_extended_tabler_iv_align_vert_top</item>
     </array>
 </resources>

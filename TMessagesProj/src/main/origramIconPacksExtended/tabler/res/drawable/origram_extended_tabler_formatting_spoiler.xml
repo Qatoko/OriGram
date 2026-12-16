@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original OriGram artwork in tabler style; source dimensions and semantics retained. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="1" android:fillType="nonZero" android:pathData="M5.2 19L10.5 5H12V9.1L10.1 14H12V16.2H9.2L8.1 19Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="1" android:fillType="nonZero" android:pathData="M14 5a1 1 0 1 1 0 2a1 1 0 1 1 0 -2Z M14 8a1 1 0 1 1 0 2a1 1 0 1 1 0 -2Z M14 11a1 1 0 1 1 0 2a1 1 0 1 1 0 -2Z M14 14a1 1 0 1 1 0 2a1 1 0 1 1 0 -2Z M14 17a1 1 0 1 1 0 2a1 1 0 1 1 0 -2Z M16.7 5.3a0.7 0.7 0 1 1 0 1.4a0.7 0.7 0 1 1 0 -1.4Z M16.7 8.3a0.7 0.7 0 1 1 0 1.4a0.7 0.7 0 1 1 0 -1.4Z M16.7 11.3a0.7 0.7 0 1 1 0 1.4a0.7 0.7 0 1 1 0 -1.4Z M16.7 14.3a0.7 0.7 0 1 1 0 1.4a0.7 0.7 0 1 1 0 -1.4Z M16.7 17.3a0.7 0.7 0 1 1 0 1.4a0.7 0.7 0 1 1 0 -1.4Z M19.4 5.6a0.4 0.4 0 1 1 0 0.8a0.4 0.4 0 1 1 0 -0.8Z M19.4 8.6a0.4 0.4 0 1 1 0 0.8a0.4 0.4 0 1 1 0 -0.8Z M19.4 11.6a0.4 0.4 0 1 1 0 0.8a0.4 0.4 0 1 1 0 -0.8Z M19.4 14.6a0.4 0.4 0 1 1 0 0.8a0.4 0.4 0 1 1 0 -0.8Z M19.4 17.6a0.4 0.4 0 1 1 0 0.8a0.4 0.4 0 1 1 0 -0.8Z" />
+</vector>

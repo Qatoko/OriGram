@@ -197,3 +197,7 @@ The ten remaining candidates in the unqualified drawable directory with filled_,
 ## News interface family
 
 All sixteen news_* file-backed resources now have paired replacements, preserving native sizes (12/16/18/20/24dp), original white/black/dark source colors, compact/expanded directions and distinct added/removed and muted/unmuted states. No qualified source variants were found. The strict own-icon audit now includes news_ alongside the four earlier prefixes, increasing its scope from 39 to 55 IDs with complete static mappings. The two alternate maps contain 756 IDs each. This is not a full call-site audit; Android rendering and Python tests still need confirmation.
+
+## Article editor and formatting, first batch
+
+Both alternate packs now cover all eight formatting_* candidates and eight iv_* candidates (undo/redo and six horizontal/vertical alignment operations). Native 24dp size is retained; marked text retains the 0.1-alpha background and spoiler formatting retains the partial A with a fading dot pattern. Alignment guides and paired undo/redo directions remain distinct. No qualified source variants were found. The two maps contain 772 unique IDs each. Of the 59 previously identified iv_* candidates, 51 remain. Runtime loading and rendering have not been verified.
