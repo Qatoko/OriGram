@@ -127,3 +127,13 @@ without counting a shared target multiple times as separate artwork.
 This batch adds filled color selectors (24/28dp), new topic, message requests, a Solar
 quote, SD badge and call-plus. The Tabler filled call-plus is distinct from its outline
 menu action. The SD badge uses the same Solar silhouette and D glyph as HD.
+
+## Raster control review
+
+Native mdpi WebP headers establish intrinsic size and xxhdpi images establish the glyph
+semantics before replacing a bitmap. Commands (slash), bot keyboard (four cells), bot
+addition (plus in a circle), ordinary and filled robots, channel actions, PSA (question
+mark), message requests and location alerts are distinct. The corresponding previously
+reviewed Tabler mappings were corrected where necessary. Group creation preserves the
+30x24dp aspect ratio, bot input and the GIF tab preserve 28dp, ordinary controls use 24dp.
+Only glyphs with matching meaning and intrinsic dimensions share a replacement.

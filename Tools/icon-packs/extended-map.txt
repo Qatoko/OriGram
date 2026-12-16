@@ -48,17 +48,17 @@ filled:pencil | Bold/Messages, Conversation/Pen New Square.svg | filled_fab_comp
 filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_premium_camera
 quote | !hand-authored Solar variant in checked-in extension | formatting_quote
 quote | - | mini_quote
-robot | Linear/Electronic, Devices/CPU.svg | input_bot1 msg_bots
+
 phone | Linear/Call/Phone Calling Rounded.svg | menu_call_create_2_24
 bolt | Linear/Essentional, UI/Bolt.svg | menu_instant_view
-badge-sd | - | menu_quality_sd
+
 tag-off | - | menu_tag_delete
 tag-plus | - | menu_tag_plus
 bookmark-off | - | menu_unsave_story
-user-edit | - | msg_addbio
-speakerphone | - | msg_channel msg_folders_channels
+
+
 arrow-right | Bold/Arrows/Arrow Right.svg | msg_arrowright
-gif | - | msg2_gif msg_gif smiles_tab_gif
+
 arrows-shuffle | Linear/Video, Audio, Sound/Shuffle.svg | player_new_shuffle
 lock | Linear/Security/Lock Keyhole.svg | outline_header_lock_24
 camera | Linear/Video, Audio, Sound/Camera.svg | outline_attach_camera_24 outline_fab_story_24
@@ -72,8 +72,8 @@ filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_profile_photo
 filled:pencil | Bold/Messages, Conversation/Pen.svg | filled_profile_edit_24
 user-plus | Bold/Users/User Plus Rounded.svg | filled_profile_member_24
 quote | - | menu_quote_specific
-pin-off | - | chats_unpin msg_unpin
-microphone-off | - | calls_mute_mini
+
+
 clock | Linear/Time/Clock Circle.svg | msg_mute_1h notifications_mute1h notifications_mute2d
 temperature-snow | Linear/Weather/Temperature.svg | ori_native_frost
 box-shapes | - | ori_native_weather_targets
@@ -100,11 +100,11 @@ help-circle | Linear/Essentional, UI/Question Circle.svg | msg_emoji_question
 filled:pencil | Bold/Messages, Conversation/Pen.svg | filled_fab_compose_32
 eraser | Linear/Text Formatting/Eraser.svg | msg_clear smiles_tab_clear
 message-circle-plus | !no semantic equivalent | ic_chatlist_add_2
-- | !no semantic equivalent | fingerprint input_bot1 input_bot2 msg_addbot msg_bot msg_bots msg_folders_bots menu_clear_cookies menu_invit_telegram msg_location_alert2 msg_menu_stories msg_groups_create msg_requests msg_folders_requests search_files_filled msg_tone_add msg_ungroup
+- | !no semantic equivalent | fingerprint menu_clear_cookies menu_invit_telegram search_files_filled msg_tone_add msg_ungroup
 !no semantic equivalent | !no semantic equivalent | msg_mini_autodelete msg_mini_autodelete_empty filled_profile_story msg_viewintopic msg_report_violence
 !no semantic equivalent | - | msg_gif_add msg_topic_create msg_chats_remove
 !no semantic equivalent | - | msg_online msg_unvote msg_ungroup
-- | !no semantic equivalent | msg_unvote msg_psa msg_hybrid
+- | !no semantic equivalent | msg_unvote msg_hybrid
 stopwatch | Linear/Time/Stopwatch.svg | msg2_autodelete msg_autodelete
 circle-x | Linear/Essentional, UI/Close Circle.svg | msg_remove
 !specialized states retain native artwork | !specialized states retain native artwork | verified_area verified_check verified_profile
@@ -251,3 +251,29 @@ filled:bell | Bold/Notifications/Bell.svg | filled_profile_mute_24
 # Reviewed filled controls at their native sizes.
 filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_color_28
 !hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_topic_new_24 filled_requests_24
+
+# Raster source semantics and intrinsic sizes verified from native mdpi / xxhdpi WebP files.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | input_bot1
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | input_bot2
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_addbot
+- | !reviewed custom Solar variant in checked-in extension | msg_bot
+- | !reviewed custom Solar variant in checked-in extension | msg_bots
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_folders_bots
+- | !reviewed custom Solar variant in checked-in extension | msg_channel
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_filled_menu_channels
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_folders_channels
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_psa
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_groups_create
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_location_alert2
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_folders_requests
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_requests
+- | !reviewed custom Solar variant in checked-in extension | calls_mute_mini
+- | !reviewed custom Solar variant in checked-in extension | chats_unpin
+- | !reviewed custom Solar variant in checked-in extension | msg_unpin
+- | !reviewed custom Solar variant in checked-in extension | msg2_gif
+- | !reviewed custom Solar variant in checked-in extension | msg_gif
+- | !reviewed custom Solar variant in checked-in extension | smiles_tab_gif
+- | !reviewed custom Solar variant in checked-in extension | menu_quality_sd
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_addbio
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_delete_auto
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | msg_menu_stories

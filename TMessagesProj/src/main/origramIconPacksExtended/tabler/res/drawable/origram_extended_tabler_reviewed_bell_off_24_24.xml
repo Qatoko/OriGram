@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original OriGram artwork in Tabler style; native semantic and mdpi dimensions reviewed. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.2 3.1Q10 2 12 2C16 2 18.7 5 18.7 9V10Q18.7 11 19.5 12.2L20.5 13.8Q21.3 15.2 20.6 16.4 M5.3 9V9.7Q5.3 11 4.6 12.1L3.5 13.8C2.5 15.4 3.2 17.5 5 18Q10 19.4 15.5 18.9 M9 20Q12 23 15 20.5" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 3L21 21" />
+</vector>

@@ -196,9 +196,9 @@
         <item>ic_masks_msk1</item>
         <item>@drawable/origram_extended_tabler_ic_masks_msk1</item>
         <item>input_bot1</item>
-        <item>@drawable/origram_extended_tabler_input_bot1</item>
+        <item>@drawable/origram_extended_tabler_reviewed_commands_28_28</item>
         <item>input_bot2</item>
-        <item>@drawable/origram_extended_tabler_input_bot1</item>
+        <item>@drawable/origram_extended_tabler_reviewed_keyboard_28_28</item>
         <item>input_schedule</item>
         <item>@drawable/origram_extended_tabler_input_schedule</item>
         <item>left_status_profile</item>
@@ -326,9 +326,9 @@
         <item>msg2_trending</item>
         <item>@drawable/origram_extended_tabler_msg2_trending</item>
         <item>msg_addbio</item>
-        <item>@drawable/origram_extended_tabler_msg_addbio</item>
+        <item>@drawable/origram_extended_tabler_reviewed_info_add_24_24</item>
         <item>msg_addbot</item>
-        <item>@drawable/origram_extended_tabler_msg_addbot</item>
+        <item>@drawable/origram_extended_tabler_reviewed_add_24_24</item>
         <item>msg_admins</item>
         <item>@drawable/origram_extended_tabler_msg_admins</item>
         <item>msg_arrowright</item>
@@ -356,7 +356,7 @@
         <item>msg_copy_filled</item>
         <item>@drawable/origram_extended_tabler_msg_copy_filled</item>
         <item>msg_delete_auto</item>
-        <item>@drawable/origram_extended_tabler_msg_delete_auto</item>
+        <item>@drawable/origram_extended_tabler_reviewed_trash_timer_24_24</item>
         <item>msg_delete_filled</item>
         <item>@drawable/origram_extended_tabler_msg_delete_filled</item>
         <item>msg_emoji_food</item>
@@ -374,7 +374,7 @@
         <item>msg_filled_data_videos</item>
         <item>@drawable/origram_extended_tabler_msg_filled_data_videos</item>
         <item>msg_filled_menu_channels</item>
-        <item>@drawable/origram_extended_tabler_msg_channel</item>
+        <item>@drawable/origram_extended_tabler_reviewed_megaphone_filled_24_24</item>
         <item>msg_filled_menu_groups</item>
         <item>@drawable/origram_extended_tabler_msg_filled_menu_groups</item>
         <item>msg_filled_menu_users</item>
@@ -384,19 +384,19 @@
         <item>msg_filled_shareout</item>
         <item>@drawable/origram_extended_tabler_msg_filled_shareout</item>
         <item>msg_folders_bots</item>
-        <item>@drawable/origram_extended_tabler_msg_addbot</item>
+        <item>@drawable/origram_extended_tabler_reviewed_robot_filled_24_24</item>
         <item>msg_folders_channels</item>
-        <item>@drawable/origram_extended_tabler_msg_channel</item>
+        <item>@drawable/origram_extended_tabler_reviewed_megaphone_filled_24_24</item>
         <item>msg_folders_private</item>
         <item>@drawable/origram_extended_tabler_msg_folders_private</item>
         <item>msg_folders_requests</item>
-        <item>@drawable/origram_extended_tabler_msg_folders_requests</item>
+        <item>@drawable/origram_extended_tabler_reviewed_question_filled_24_24</item>
         <item>msg_forward_replace</item>
         <item>@drawable/origram_extended_tabler_msg_forward_replace</item>
         <item>msg_gif</item>
         <item>@drawable/origram_extended_tabler_msg2_gif</item>
         <item>msg_groups_create</item>
-        <item>@drawable/origram_extended_tabler_msg_groups_create</item>
+        <item>@drawable/origram_extended_tabler_reviewed_groups_add_30_24</item>
         <item>msg_header_draw</item>
         <item>@drawable/origram_extended_tabler_msg_header_draw</item>
         <item>msg_instant</item>
@@ -404,11 +404,11 @@
         <item>msg_location_alert</item>
         <item>@drawable/origram_extended_tabler_msg_location_alert</item>
         <item>msg_location_alert2</item>
-        <item>@drawable/origram_extended_tabler_msg_location_alert</item>
+        <item>@drawable/origram_extended_tabler_reviewed_bell_off_24_24</item>
         <item>msg_mask</item>
         <item>@drawable/origram_extended_tabler_ic_masks_msk1</item>
         <item>msg_menu_stories</item>
-        <item>@drawable/origram_extended_tabler_msg_menu_stories</item>
+        <item>@drawable/origram_extended_tabler_reviewed_stories_24_24</item>
         <item>msg_msgbubble2</item>
         <item>@drawable/origram_extended_tabler_msg_msgbubble2</item>
         <item>msg_msgbubble3</item>
@@ -440,7 +440,7 @@
         <item>msg_pollstop</item>
         <item>@drawable/origram_extended_tabler_msg_pollstop</item>
         <item>msg_psa</item>
-        <item>@drawable/origram_extended_tabler_msg_channel</item>
+        <item>@drawable/origram_extended_tabler_reviewed_question_24_24</item>
         <item>msg_reactions_filled</item>
         <item>@drawable/origram_extended_tabler_media_like_active</item>
         <item>msg_remove</item>
@@ -454,7 +454,7 @@
         <item>msg_report_xxx</item>
         <item>@drawable/origram_extended_tabler_msg_report_xxx</item>
         <item>msg_requests</item>
-        <item>@drawable/origram_extended_tabler_msg_folders_requests</item>
+        <item>@drawable/origram_extended_tabler_reviewed_user_add_24_24</item>
         <item>msg_satellite</item>
         <item>@drawable/origram_extended_tabler_msg_satellite</item>
         <item>msg_screencast_off</item>
