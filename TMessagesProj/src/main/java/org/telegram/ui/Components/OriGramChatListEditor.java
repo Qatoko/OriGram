@@ -44,7 +44,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final LinearLayoutManager manager;
     private final RecyclerView.Adapter<RecyclerView.ViewHolder> adapter;
     private final LinearLayout controls;
-    private final LinearLayout panel;
+    private final OriGramPreviewEditor.Panel panel;
     private final FrameLayout previewArea;
     private final LinearLayout previewCard;
     private int previewFolder, rememberedPreviewFolder, folderTarget = -1;
