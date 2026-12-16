@@ -4,7 +4,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Region;
 import android.graphics.drawable.Drawable;
 
 import androidx.dynamicanimation.animation.FloatValueHolder;
@@ -114,7 +113,10 @@ public final class OriGramMessageSwipeIndicator {
         int wasDarkenColor = outlineActionBackgroundDarkenPaint.getColor();
 
         float gestureDistance = Math.max(0f, direction * translationX);
-        float progress = androidx.core.math.MathUtils.clamp((gestureDistance - AndroidUtilities.dp(20)) / AndroidUtilities.dp(30), 0f, 1f);
+        final float start = AndroidUtilities.dp(20);
+        final float threshold = AndroidUtilities.dp(50);
+        float progress = androidx.core.math.MathUtils.clamp((gestureDistance - start)
+                / Math.max(1f, threshold - start), 0f, 1f);
         // The arc is a reversible function of the rendered displacement.
         // Only the completion pulse is spring-driven, and it can reverse too.
         float completionTarget = progress >= 1f ? springMultiplier : 0f;
@@ -123,11 +125,14 @@ public final class OriGramMessageSwipeIndicator {
             slidingFillProgressSpring.animateToFinalPosition(completionTarget);
             slidingOuterRingSpring.animateToFinalPosition(completionTarget);
         }
-        // Never let the completion spring hide the reversing arc.
-        // Keep its bounce at the actual threshold, but release the fill
-        // with the same rendered displacement as the arc below it.
+        // The spring is a completion accent, not the progress indicator.
+        // Below the threshold the arc is authoritative in either direction.
+        // Drop the solid completion overlay quickly as the arc opens again.
         float fillProgress = Math.max(0f, slidingFillProgress.getValue() / springMultiplier);
-        if (progress < 1f) fillProgress = Math.min(fillProgress, progress * progress);
+        if (progress < 1f) {
+            float squared = progress * progress;
+            fillProgress = Math.min(fillProgress, squared * squared * squared);
+        }
         float endVisibleValue = gestureDistance >= AndroidUtilities.dp(20) ? springMultiplier : 0f;
         if (slidingVisibilityTarget != endVisibleValue) {
             slidingVisibilityTarget = endVisibleValue;
@@ -139,13 +144,15 @@ public final class OriGramMessageSwipeIndicator {
                 ? translationX * (!outgoing ? 0.5f : 1f)
                 : width + translationX * (outgoing ? 0.5f : 1f);
         float scale = iconProgress * Math.max(1f, fillProgress);
-        float clearScale = scale * (1f - Math.min(1f, fillProgress));
+        float solidFill = Math.min(1f, fillProgress);
 
         if (iconProgress != 0) {
             AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (x + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f));
             Theme.applyServiceShaderMatrix(width, AndroidUtilities.displaySize.y, 0, hostY + AndroidUtilities.rectTmp.top);
-            if (fillProgress < 1f) {
-                float arcAlpha = iconProgress * (1f - fillProgress);
+            if (progress < 1f || solidFill < 1f) {
+                // A returning arc must remain visible even if the fill spring
+                // still has a large value. Do not mask it with that spring.
+                float arcAlpha = iconProgress * (progress < 1f ? 1f : 1f - solidFill);
                 int outlineAlpha = outlineActionBackgroundPaint.getAlpha();
                 outlineActionBackgroundPaint.setAlpha((int) (outlineAlpha * arcAlpha));
                 canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundPaint);
@@ -158,6 +165,7 @@ public final class OriGramMessageSwipeIndicator {
                     }
                     outlineActionBackgroundDarkenPaint.setAlpha((int) (outlineAlpha * arcAlpha));
                     canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundDarkenPaint);
+                    outlineActionBackgroundDarkenPaint.setAlpha(outlineAlpha);
                 }
             }
         }
@@ -166,8 +174,11 @@ public final class OriGramMessageSwipeIndicator {
         path.rewind();
         path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
 
+        // Only a completed gesture earns the solid disc. A partially open
+        // indicator gets a faint background, not a second full circle.
+        float discAlpha = iconProgress * (0.12f * progress + 0.88f * solidFill);
         int wasAlpha = chatActionBackgroundPaint.getAlpha();
-        chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
+        chatActionBackgroundPaint.setAlpha((int) (discAlpha * wasAlpha));
         canvas.drawPath(path, chatActionBackgroundPaint);
         chatActionBackgroundPaint.setAlpha(wasAlpha);
 
@@ -176,43 +187,13 @@ public final class OriGramMessageSwipeIndicator {
             if (isDark) {
                 Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
             }
-            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
+            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (discAlpha * wasAlpha));
             canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
             Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
         }
 
-        if (clearScale != 0f) {
-            AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * clearScale), (int) (y - AndroidUtilities.dp(16) * clearScale), (int) (x + AndroidUtilities.dp(16) * clearScale), (int) (y + AndroidUtilities.dp(16) * clearScale));
-            path.rewind();
-            path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16), AndroidUtilities.dp(16), Path.Direction.CW);
-
-            canvas.save();
-            canvas.clipPath(path, Region.Op.DIFFERENCE);
-        }
-
-        AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale), (int) (y - AndroidUtilities.dp(16) * scale), (int) (x + AndroidUtilities.dp(16) * scale), (int) (y + AndroidUtilities.dp(16) * scale));
-        Theme.applyServiceShaderMatrix(width, AndroidUtilities.displaySize.y, 0, hostY + AndroidUtilities.rectTmp.top);
-        path.rewind();
-        path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
-
-        wasAlpha = chatActionBackgroundPaint.getAlpha();
-        chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
-        canvas.drawPath(path, chatActionBackgroundPaint);
-        chatActionBackgroundPaint.setAlpha(wasAlpha);
-
-        if (gradient) {
-            wasAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-            if (isDark) {
-                Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
-            }
-            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
-            canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
-        }
-        if (clearScale != 0f) {
-            canvas.restore();
-        }
-
+        // Draw the completion pulse only as an arc once the gesture reverses.
+        // A closed outer ring would otherwise look like a stuck 100% indicator.
         float outerRingProgress = slidingOuterRingProgress.getValue() / springMultiplier;
         if (outerRingProgress != 0 && outerRingProgress != 1) {
             float outScale = 1f + outerRingProgress;
@@ -227,7 +208,7 @@ public final class OriGramMessageSwipeIndicator {
                 outlineActionBackgroundPaint.setAlpha((int) (wasAlpha * iconProgress * progress * progress));
 
                 outlineActionBackgroundPaint.setStrokeWidth(ringWidth);
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * outScale, AndroidUtilities.dp(16) * outScale, outlineActionBackgroundPaint);
+                canvas.drawArc(AndroidUtilities.rectTmp, -90, 360f * progress, false, outlineActionBackgroundPaint);
                 outlineActionBackgroundPaint.setStrokeWidth(wasWidth);
 
                 outlineActionBackgroundPaint.setAlpha(wasAlpha);
@@ -240,8 +221,9 @@ public final class OriGramMessageSwipeIndicator {
                     outlineActionBackgroundDarkenPaint.setAlpha((int) (wasAlpha * iconProgress * progress * progress));
 
                     outlineActionBackgroundDarkenPaint.setStrokeWidth(ringWidth);
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * outScale, AndroidUtilities.dp(16) * outScale, outlineActionBackgroundDarkenPaint);
+                    canvas.drawArc(AndroidUtilities.rectTmp, -90, 360f * progress, false, outlineActionBackgroundDarkenPaint);
                     outlineActionBackgroundDarkenPaint.setStrokeWidth(wasWidth);
+                    outlineActionBackgroundDarkenPaint.setAlpha(wasAlpha);
                 }
             }
         }
