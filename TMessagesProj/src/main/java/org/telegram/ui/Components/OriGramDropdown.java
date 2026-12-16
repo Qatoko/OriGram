@@ -50,6 +50,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private android.animation.ValueAnimator accentAnimator;
     private android.graphics.drawable.GradientDrawable animatedSurface;
     private float[] choiceAccents;
+    private int[] choiceIcons;
     private java.util.function.IntFunction<String> multipleSummary;
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
@@ -142,6 +143,11 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
 
     /** Optional inline icon; the title and selected value retain their center alignment. */
     public void setLabelIcon(int resId) { OriGramInlineLabelIcon.apply(titleView, resId); }
+
+    /** Optional native drawable per menu choice; zero leaves a text-only row. */
+    public void setChoiceIcons(int... resources) {
+        choiceIcons = resources == null ? null : resources.clone();
+    }
 
     private TextView label(Context context, int size, boolean bold) {
         TextView text = new TextView(context);
@@ -403,6 +409,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
             ChoiceRow row = rows[i] = new ChoiceRow(getContext(), choices[i]);
+            if (choiceIcons != null && i < choiceIcons.length && choiceIcons[i] != 0) {
+                OriGramInlineLabelIcon.apply(row, choiceIcons[i]);
+            }
             row.setMinHeight(dp(46));
             row.setMinimumWidth(Math.max(dp(112), getWidth() - dp(10)));
             int sidePadding = dp(16);
