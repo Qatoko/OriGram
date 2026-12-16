@@ -5346,7 +5346,7 @@ public class ChatActivity extends BaseFragment implements
             private final ArrayList<ChatMessageCell> drawReactionsAfter = new ArrayList<>();
             private final ArrayList<MessageObject.GroupedMessages> drawingGroups = new ArrayList<>(10);
 
-            private int startedTrackingX;
+            private float startedTrackingX;
             private int startedTrackingY;
             private int startedTrackingPointerId;
             private long lastTrackingAnimationTime;
@@ -5495,7 +5495,7 @@ public class ChatActivity extends BaseFragment implements
                     return result;
                 }
                 processTouchEvent(e);
-                return result || topicsPanelSwiping;
+                return result || startedTrackingSlidingView || topicsPanelSwiping;
             }
 
             @Override
@@ -5587,12 +5587,17 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void updateSwipeTarget(float pointerX) {
-                final int raw = (int) (pointerX - startedTrackingX);
-                final int dx = (int) OriGramMessageSwipeIndicator.clampOffset(raw, oriGramSlidingDirection);
-                // Rebase at either end of the range. Pulling past the action
-                // threshold must not create invisible travel to undo when the
-                // finger reverses; the follower still provides the easing.
-                if (raw != dx) startedTrackingX = (int) pointerX - dx;
+                final float raw = pointerX - startedTrackingX;
+                final float dx = OriGramMessageSwipeIndicator.clampOffset(raw, oriGramSlidingDirection);
+                // Keep a small reserve beyond the threshold. Sub-pixel jitter
+                // at the stop must not immediately reverse a completed gesture.
+                final float distance = oriGramSlidingDirection * raw;
+                final float maxTravel = AndroidUtilities.dp(58);
+                if (distance > maxTravel) {
+                    startedTrackingX = pointerX - oriGramSlidingDirection * maxTravel;
+                } else if (distance < 0f) {
+                    startedTrackingX = pointerX;
+                }
                 if (Math.abs(dx) >= AndroidUtilities.dp(50)) {
                     if (!wasTrackingVibrate) {
                         try {
@@ -5600,7 +5605,7 @@ public class ChatActivity extends BaseFragment implements
                         } catch (Exception ignore) {}
                         wasTrackingVibrate = true;
                     }
-                } else {
+                } else if (Math.abs(dx) <= AndroidUtilities.dp(44)) {
                     wasTrackingVibrate = false;
                 }
                 messageSwipeFollow.setTarget(dx);
@@ -5661,18 +5666,19 @@ public class ChatActivity extends BaseFragment implements
                         }
                         startedTrackingPointerId = e.getPointerId(0);
                         maybeStartTrackingSlidingView = true;
-                        startedTrackingX = (int) e.getX();
+                        startedTrackingX = e.getX();
                         startedTrackingY = (int) e.getY();
                     }
                 } else if (slidingView != null && e != null && e.getAction() == MotionEvent.ACTION_MOVE && e.getPointerId(0) == startedTrackingPointerId) {
-                    int rawDx = (int) (e.getX() - startedTrackingX);
+                    float rawDx = e.getX() - startedTrackingX;
                     boolean allowLeft = !OriGramMessageMenuEditor.GESTURE_NONE.equals(oriGramSlidingLeft) && oriGramSlidingDirection <= 0;
                     boolean allowRight = oriGramSlidingRightAllowed && oriGramSlidingDirection >= 0;
-                    int dx = Math.max(allowLeft ? AndroidUtilities.dp(-80) : 0,
+                    float dx = Math.max(allowLeft ? AndroidUtilities.dp(-80) : 0,
                             Math.min(allowRight ? AndroidUtilities.dp(80) : 0, rawDx));
-                    int dy = Math.abs((int) e.getY() - startedTrackingY);
+                    float dy = Math.abs(e.getY() - startedTrackingY);
+                    final int swipeSlop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
                     if (getScrollState() == SCROLL_STATE_IDLE && maybeStartTrackingSlidingView && !startedTrackingSlidingView
-                            && Math.abs(dx) >= AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
+                            && Math.abs(dx) >= swipeSlop && Math.abs(dx) > dy * 1.5f) {
                         oriGramSlidingDirection = dx > 0 ? 1 : -1;
                         String action = dx > 0 ? oriGramSlidingRight : oriGramSlidingLeft;
                         int icon = OriGramMessageMenuEditor.gestureIcon(oriGramPostContext(), action);
@@ -5693,7 +5699,7 @@ public class ChatActivity extends BaseFragment implements
                         oriGramSwipeMessage = getSlidingMessageObject();
                         messageSwipeFollow.snap(slidingViewGetOffsetX());
                         // Consume only the recognition slop, not the entire first MOVE.
-                        startedTrackingX += oriGramSlidingDirection * (int) Math.ceil(AndroidUtilities.getPixelsInCM(0.4f, true));
+                        startedTrackingX += oriGramSlidingDirection * swipeSlop;
                         updateSwipeTarget(e.getX());
                         if (getParent() != null) {
                             getParent().requestDisallowInterceptTouchEvent(true);
@@ -5836,6 +5842,12 @@ public class ChatActivity extends BaseFragment implements
                 if (isFastScrollAnimationRunning()) {
                     return false;
                 }
+                // The recycler was cancelled when the horizontal gesture was
+                // claimed. Do not feed subsequent MOVE/UP back into scrolling.
+                if (startedTrackingSlidingView) {
+                    processTouchEvent(e);
+                    return true;
+                }
                 boolean result = super.onTouchEvent(e);
                 if (actionBar.isActionModeShowed() || isReport()) {
                     return result;
@@ -5848,7 +5860,8 @@ public class ChatActivity extends BaseFragment implements
             public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
                 super.requestDisallowInterceptTouchEvent(disallowIntercept);
                 // A widget holds its parents until it knows whether a swipe is its own: the swipe stays tracked.
-                if (slidingView != null && !(slidingView instanceof ChatMessageCell && ((ChatMessageCell) slidingView).widgetMayGiveSwipe())) {
+                if (disallowIntercept && !startedTrackingSlidingView && maybeStartTrackingSlidingView
+                        && slidingView != null && !(slidingView instanceof ChatMessageCell && ((ChatMessageCell) slidingView).widgetMayGiveSwipe())) {
                     processTouchEvent(null);
                 }
             }

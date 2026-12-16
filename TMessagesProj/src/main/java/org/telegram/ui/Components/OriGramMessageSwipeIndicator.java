@@ -80,6 +80,7 @@ public final class OriGramMessageSwipeIndicator {
             .addUpdateListener((animation, value, velocity) -> invalidate());
     private float slidingCompletionTarget, slidingVisibilityTarget;
     private float returningFill;
+    private boolean completionPulseArmed = true;
 
     public void reset() {
         slidingDrawableVisibilitySpring.cancel();
@@ -92,6 +93,7 @@ public final class OriGramMessageSwipeIndicator {
         slidingOuterRingSpring.getSpring().setFinalPosition(0f);
         slidingOuterRingProgress.setValue(0f);
         slidingCompletionTarget = slidingVisibilityTarget = returningFill = 0f;
+        completionPulseArmed = true;
     }
     private Path path = new Path();
 
@@ -122,13 +124,17 @@ public final class OriGramMessageSwipeIndicator {
         // Never run the completion springs backwards: that draws a second
         // ring over the primary arc after the finger has reversed.
         boolean complete = gestureDistance >= threshold;
+        if (gestureDistance <= threshold - AndroidUtilities.dp(6)) completionPulseArmed = true;
         float completionTarget = complete ? springMultiplier : 0f;
         if (slidingCompletionTarget != completionTarget) {
             slidingCompletionTarget = completionTarget;
             if (complete) {
                 returningFill = 0f;
                 slidingFillProgressSpring.animateToFinalPosition(springMultiplier);
-                slidingOuterRingSpring.animateToFinalPosition(springMultiplier);
+                if (completionPulseArmed) {
+                    completionPulseArmed = false;
+                    slidingOuterRingSpring.animateToFinalPosition(springMultiplier);
+                }
             } else {
                 returningFill = Math.min(1f, Math.max(0f, slidingFillProgress.getValue() / springMultiplier));
                 slidingFillProgressSpring.cancel();
