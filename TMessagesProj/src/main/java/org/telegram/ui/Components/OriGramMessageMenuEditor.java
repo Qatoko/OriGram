@@ -1103,17 +1103,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 return super.dispatchTouchEvent(event);
             }
 
-            private final Path clip = new Path();
-            private final RectF bounds = new RectF();
-            @Override protected void dispatchDraw(Canvas canvas) {
-                int save = canvas.save();
-                bounds.set(0, 0, getWidth(), getHeight());
-                clip.rewind();
-                clip.addRoundRect(bounds, dp(12), dp(12), Path.Direction.CW);
-                canvas.clipPath(clip);
-                super.dispatchDraw(canvas);
-                canvas.restoreToCount(save);
-            }
         };
         GridLayoutManager grid = new GridLayoutManager(context, GRID_SPANS);
         grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
@@ -1137,8 +1126,19 @@ public final class OriGramMessageMenuEditor extends Dialog {
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(menuWidth, 0, 1);
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
         previewHost = new FrameLayout(context) {
+            private final Path previewClip = new Path();
+            private final RectF previewBounds = new RectF();
+
             @Override protected void dispatchDraw(Canvas canvas) {
                 if (transferMorph != null) return;
+                // Both the live RecyclerView and its morph snapshots must use
+                // the same rounded viewport, including while its height changes.
+                int save = canvas.save();
+                previewBounds.set(0, 0, getWidth(), getHeight());
+                previewClip.rewind();
+                float radius = Math.min(dp(12), Math.min(getWidth(), getHeight()) / 2f);
+                previewClip.addRoundRect(previewBounds, radius, radius, Path.Direction.CW);
+                canvas.clipPath(previewClip);
                 if (previewMorph == null) {
                     super.dispatchDraw(canvas);
                     if (groupCandidate != null && groupReady) {
@@ -1151,11 +1151,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         groupHintPaint.setColor(color(Theme.key_featuredStickers_addButton));
                         canvas.drawText(hint, getWidth() / 2f, dp(22), groupHintPaint);
                     }
-                    return;
+                } else {
+                    previewMorph.draw(canvas);
                 }
-                int save = canvas.save();
-                canvas.clipRect(0, 0, getWidth(), getHeight());
-                previewMorph.draw(canvas);
                 canvas.restoreToCount(save);
             }
         };
