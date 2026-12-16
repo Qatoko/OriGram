@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
@@ -66,6 +67,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private final EditText search;
     private final RecyclerView list;
     private final TextView empty;
+    private static final String MODE_PREF = "oriGramQuickChatMode";
     private int mode;
 
     public OriGramQuickChatPanel(Context context, Theme.ResourcesProvider provider, int account,
@@ -74,6 +76,8 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         super(context);
         this.provider = provider;
         this.account = account;
+        mode = Math.max(0, Math.min(tabs.length - 1,
+                MessagesController.getMainSettings(account).getInt(MODE_PREF, 0)));
         this.entries = entries;
         this.onSelected = onSelected;
         setOrientation(VERTICAL);
@@ -91,7 +95,9 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             button.setMinHeight(dp(36));
             button.setPadding(dp(2), dp(4), dp(2), dp(4));
             button.setOnClickListener(v -> {
+                if (mode == index) return;
                 mode = index;
+                MessagesController.getMainSettings(account).edit().putInt(MODE_PREF, mode).apply();
                 refresh();
             });
             LayoutParams lp = new LayoutParams(0, dp(36), 1f);
@@ -260,9 +266,22 @@ public final class OriGramQuickChatPanel extends LinearLayout {
                 placeholder.setInfo(account, chat);
                 avatar.setRoundRadius(dp(ChatObject.isForum(chat) ? 13 : 18));
                 avatar.setForUserOrChat(chat, placeholder);
-                status = chat.participants_count > 0 ? LocaleController.formatPluralString(
-                        ChatObject.isChannelAndNotMegaGroup(chat) ? "Subscribers" : "Members", chat.participants_count)
-                        : ChatAvatarContainer.getChatSubtitle(chat, null, 0);
+                // The switcher is a local snapshot, so never display a loading
+                // subtitle that requires a network request to resolve.
+                TLRPC.ChatFull full = MessagesController.getInstance(account).getChatFull(chat.id);
+                if (full != null && full.participants_count > 0) {
+                    status = ChatAvatarContainer.getChatSubtitle(chat, full, 0);
+                } else if (chat.participants_count > 0) {
+                    status = LocaleController.formatPluralString(
+                            ChatObject.isChannelAndNotMegaGroup(chat) ? "Subscribers" : "Members",
+                            chat.participants_count);
+                } else if (full == null && ChatObject.isChannel(chat) && chat.megagroup) {
+                    status = LocaleController.getString(chat.has_geo ? R.string.MegaLocation
+                            : ChatObject.isPublic(chat) ? R.string.MegaPublic : R.string.MegaPrivate)
+                            .toLowerCase(Locale.getDefault());
+                } else {
+                    status = ChatAvatarContainer.getChatSubtitle(chat, full, 0);
+                }
             }
             subtitle.setText(status);
             subtitle.setVisibility(TextUtils.isEmpty(status) ? GONE : VISIBLE);
