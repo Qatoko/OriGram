@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OriGram solar style; native dimensions and paired shape states retained. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.2 18.8L17.6 6.4" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M13.2 5.2Q12.9 4.9 13.4 4.7L19.6 3.9Q20.2 3.8 20.1 4.4L19.3 10.6Q19.1 11.1 18.8 10.8Z" />
+</vector>

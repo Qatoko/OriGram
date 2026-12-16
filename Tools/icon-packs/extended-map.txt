@@ -353,3 +353,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Raster miniature controls, final batch; original density-specific PNG artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_gift mini_giveaway mini_like_filled mini_more_dots mini_reply_user mini_stats_likes mini_stats_shares mini_switch_lock mini_viewonce mini_views_likes
+
+# Photo editor controls; matched filled/outline geometry and intrinsic size.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | photo_arrowshape photo_circle photo_circle_fill photo_expand photo_rectangle photo_rectangle_fill photo_star_fill photo_zoomout

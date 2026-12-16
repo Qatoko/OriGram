@@ -1103,5 +1103,21 @@
         <item>@drawable/origram_extended_solar_mini_viewonce</item>
         <item>mini_views_likes</item>
         <item>@drawable/origram_extended_solar_mini_views_likes</item>
+        <item>photo_arrowshape</item>
+        <item>@drawable/origram_extended_solar_photo_arrowshape</item>
+        <item>photo_circle</item>
+        <item>@drawable/origram_extended_solar_photo_circle</item>
+        <item>photo_circle_fill</item>
+        <item>@drawable/origram_extended_solar_photo_circle_fill</item>
+        <item>photo_expand</item>
+        <item>@drawable/origram_extended_solar_photo_expand</item>
+        <item>photo_rectangle</item>
+        <item>@drawable/origram_extended_solar_photo_rectangle</item>
+        <item>photo_rectangle_fill</item>
+        <item>@drawable/origram_extended_solar_photo_rectangle_fill</item>
+        <item>photo_star_fill</item>
+        <item>@drawable/origram_extended_solar_photo_star_fill</item>
+        <item>photo_zoomout</item>
+        <item>@drawable/origram_extended_solar_photo_zoomout</item>
     </array>
 </resources>

@@ -233,3 +233,7 @@ All five mini_boost_* bitmap IDs now have original Tabler and Solar counterparts
 ## Raster miniature controls, final batch
 
 The final ten mini_* bitmap IDs now have original Tabler and Solar counterparts: gift, giveaway trophy, filled like, more dots, reply user, outlined statistics heart and share arrow, lock, view-once circular arrow, and views likes. Native WebP headers confirm 16/24/32/48px across mdpi/hdpi/xhdpi/xxhdpi; 80 corresponding PNGs preserve white-alpha artwork and filled/outlined semantics. Both packs have 871 unique mapped IDs. All 20 raster miniature IDs have mappings and all 34 unqualified miniature XML IDs are classified (29 mapped and five Gram brand exceptions). This is static resource coverage only; compilation and runtime interception remain unverified.
+
+## Photo editor controls
+
+Eight additional photo_* vector IDs have paired replacements: diagonal drawing arrow, circle and rounded rectangle outline/filled pairs, vertical expansion, filled star and zoom-out. Native 16/24dp sizes and inward/outward arrow directions are retained. The filled star uses the already shipped outline star geometry for each pack. The translucent photo_placeholder_in layer-list and density-specific photo_tooltip2 pointer are structural backgrounds, not action icons, and are explicitly retained native. All 14 file-backed photo_* IDs are classified (12 mapped and two native exceptions). Both packs have 879 unique mappings. Compilation and runtime appearance remain unverified.

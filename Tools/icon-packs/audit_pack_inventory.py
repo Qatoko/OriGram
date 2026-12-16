@@ -23,6 +23,8 @@ NATIVE_EXCEPTIONS = {
     "mini_gram_72": "Gram currency brand mark, blue and white 72dp",
     "mini_gram_72_white": "Gram currency brand mark, translucent white gradient 72dp",
     "input_calendar2": "Independently tinted scheduled-message indicator",
+    "photo_placeholder_in": "Translucent photo placeholder layer-list background",
+    "photo_tooltip2": "Density-specific tooltip pointer background",
 }
 
 
