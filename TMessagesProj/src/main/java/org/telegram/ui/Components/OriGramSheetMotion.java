@@ -369,17 +369,26 @@ public final class OriGramSheetMotion {
         if (android.os.Build.VERSION.SDK_INT < 34 || window == null) return () -> {};
         WindowBackRoute route = new WindowBackRoute(window, owner, begin, fallback);
         windowBackRoutes.add(route);
-        Runnable cleanup = PredictiveBackApi34.register(window, begin, fallback);
+        Runnable cleanup = PredictiveBackApi34.register(window, begin, fallback, false);
         return () -> {
             windowBackRoutes.remove(route);
             cleanup.run();
         };
     }
 
+    /** A non-focusable sheet above the host IME needs the Activity dispatcher
+     * at overlay priority. Do not add a second route: its dialog already owns one. */
+    public static Runnable registerActivityOverlayBack(android.app.Activity activity,
+            java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+        if (android.os.Build.VERSION.SDK_INT < 34 || activity == null
+                || activity.getWindow() == null) return () -> {};
+        return PredictiveBackApi34.register(activity.getWindow(), begin, fallback, true);
+    }
+
     @androidx.annotation.RequiresApi(34)
     private static final class PredictiveBackApi34 {
         static Runnable register(android.view.Window window,
-                java.util.function.Supplier<BackMotion> begin, Runnable fallback) {
+                java.util.function.Supplier<BackMotion> begin, Runnable fallback, boolean forceOverlay) {
             // Register on the dialog window itself, including before ViewRoot
             // attachment, then reassert after attachment and window focus.
             final View decor = window.getDecorView();
@@ -401,7 +410,7 @@ public final class OriGramSheetMotion {
                     // receive Back before the IME's callback from the screen below.
                     final boolean aboveIme = (flags & android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) != 0
                             && (flags & android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0;
-                    final int priority = aboveIme ? android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY
+                    final int priority = forceOverlay || aboveIme ? android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY
                             : android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT;
                     if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback(this);
                     dispatcher = next;

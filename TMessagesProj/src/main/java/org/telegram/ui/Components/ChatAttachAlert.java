@@ -3996,12 +3996,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     protected void onStart() {
         super.onStart();
+        oriGramBackWindowStarted = true;
         if (supportsOriGramAttachmentBack()) {
             if (oriGramBackCleanup != null) oriGramBackCleanup.run();
             oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(
                     getWindow(), baseFragment == null ? null : baseFragment.getParentActivity(),
                     this::createOriGramBackMotion, this::onBackPressed);
         }
+        updateOriGramHostPriorityBack();
 
         Context context = getContext();
         if (context instanceof ContextWrapper && !(context instanceof LaunchActivity)) {
@@ -4012,8 +4014,30 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    private void updateOriGramHostPriorityBack() {
+        // A non-focusable attachment is above the host IME, but the Activity
+        // still owns Android Back. Claim overlay priority only while the
+        // expanded chat attachment owns navigation, not while typing in its
+        // own search/caption or while a draft is minimized.
+        final Activity owner = baseFragment == null ? null : baseFragment.getParentActivity();
+        final boolean needed = oriGramBackWindowStarted && !isDismissed()
+                && isOriGramChatAttachment() && !isFocusable()
+                && !oriGramAttachmentMinimized && owner instanceof LaunchActivity;
+        if (!needed) {
+            if (oriGramHostPriorityBackCleanup != null) {
+                oriGramHostPriorityBackCleanup.run();
+                oriGramHostPriorityBackCleanup = null;
+            }
+        } else if (oriGramHostPriorityBackCleanup == null) {
+            oriGramHostPriorityBackCleanup = OriGramSheetMotion.registerActivityOverlayBack(owner,
+                    this::createOriGramBackMotion, this::onBackPressed);
+        }
+    }
+
     @Override
     protected void onStop() {
+        oriGramBackWindowStarted = false;
+        updateOriGramHostPriorityBack();
         cancelFullscreenTabsAnimation();
         releaseMediaHeaderDrag();
         oriGramChipFollow.stop();
@@ -4216,7 +4240,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             positionOriGramMinimizedChip();
         }
     }
-    private Runnable oriGramBackCleanup;
+    private Runnable oriGramBackCleanup, oriGramHostPriorityBackCleanup;
+    private boolean oriGramBackWindowStarted;
     private float oriGramBackCloseTarget = Float.NaN;
     private boolean oriGramPredictiveDismissHint;
     private boolean oriGramGalleryMinimizing, oriGramGalleryExpanding, oriGramRestoringChatDraft;
@@ -4509,6 +4534,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         setFocusable(false, false);
         oriGramAttachmentMinimized = true;
+        updateOriGramHostPriorityBack();
         backDrawable.setAlpha(0);
         setOriGramChatKeyboardPassthrough(true);
         ((ChatActivity) baseFragment).onOriGramAttachmentKeyboardModeChanged(true);
@@ -4560,6 +4586,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         oriGramAttachmentMinimized = false;
+        updateOriGramHostPriorityBack();
         oriGramMinimizedChipGesture = oriGramMinimizedChipSwipe = false;
         oriGramMinimizedRestoreTop = -1f;
         if (oriGramMinimizedToolbarField != null) {
@@ -4986,6 +5013,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public void setFocusable(boolean value, boolean showKeyboard) {
         if (value && oriGramChatKeyboardMode) finishOriGramChatKeyboard(true);
         super.setFocusable(value, showKeyboard);
+        updateOriGramHostPriorityBack();
     }
 
     private float oriGramChatKeyboardClipBottom(AttachSheetMetrics m) {
@@ -13033,8 +13061,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
         if (supportsOriGramAttachmentBack() && !isDismissed() && passcodeView.getVisibility() != View.VISIBLE
-                && (oriGramChatKeyboardMode || isOriGramAttachmentImeVisible())) {
+                && (isOriGramAttachmentImeVisible() || oriGramAttachmentMinimized && oriGramChatKeyboardMode)) {
             return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramAttachmentIme);
+        }
+        if (oriGramChatKeyboardMode && !oriGramAttachmentMinimized && !isDismissed()) {
+            return OriGramSheetMotion.BackMotion.consume(container, this::onBackPressed);
         }
         if (!supportsOriGramAttachmentBack() || isDismissed() || currentSheetAnimationType == 2
                 || currentAttachLayout == null || nextAttachLayout != null
@@ -13102,7 +13133,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return;
         }
-        if (oriGramChatKeyboardMode || supportsOriGramAttachmentBack() && isOriGramAttachmentImeVisible()) {
+        if (oriGramAttachmentMinimized && oriGramChatKeyboardMode
+                || supportsOriGramAttachmentBack() && isOriGramAttachmentImeVisible()) {
             hideOriGramAttachmentIme();
             return;
         }
@@ -13119,6 +13151,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (currentAttachLayout == null || currentAttachLayout.onBackPressed()) {
             return;
+        }
+        // Back exits the expanded attachment, not the underlying composer.
+        // Leave the host IME alone even when the attachment was docked to it.
+        if (oriGramChatKeyboardMode && !oriGramAttachmentMinimized) {
+            finishOriGramChatKeyboard(false);
         }
         if (minimizeOriGramGalleryOnBack()) {
             return;
@@ -13256,10 +13293,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         gramSendDismissalInProgress = currentAttachLayout == gramLayout && gramLayout != null && gramLayout.hasQueuedSend();
-        if (!gramSendDismissalInProgress && commentTextView != null) {
+        final boolean ownsInput = !isOriGramChatAttachment() || isFocusable();
+        if (ownsInput && !gramSendDismissalInProgress && commentTextView != null) {
             hideSoftInput(commentTextView.getEditText());
         }
-        if (!gramSendDismissalInProgress && topCommentTextView != null) {
+        if (ownsInput && !gramSendDismissalInProgress && topCommentTextView != null) {
             hideSoftInput(topCommentTextView.getEditText());
         }
         BaseFragment baseFragment = this.baseFragment;

@@ -37539,8 +37539,12 @@ public class ChatActivity extends BaseFragment implements
             return false;
         }
         final boolean minimizedGallery = chatAttachAlert != null && chatAttachAlert.isOriGramAttachmentMinimized();
-        if (chatAttachAlert != null && chatAttachAlert.isOriGramChatKeyboardMode()
-                && (!minimizedGallery || isKeyboardVisible())) {
+        if (chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
+                && chatAttachAlert.isOriGramChatAttachment() && !minimizedGallery) {
+            if (invoked) chatAttachAlert.onBackPressed();
+            return false;
+        }
+        if (minimizedGallery && chatAttachAlert.isOriGramChatKeyboardMode() && isKeyboardVisible()) {
             if (invoked) chatAttachAlert.hideOriGramChatKeyboard();
             return false;
         }
