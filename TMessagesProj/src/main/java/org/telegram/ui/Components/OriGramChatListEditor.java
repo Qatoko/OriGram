@@ -850,7 +850,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         DialogCell.CustomDialog d = new DialogCell.CustomDialog();
         d.id = 100 + index;
         d.date = (int) (System.currentTimeMillis() / 1000) - index * 137;
-        d.previewAvatarRes = R.drawable.origram_weather_preview_cat;
+        d.previewAvatarRes = OriGramPreviewAvatars.forSample(index);
         switch (index) {
             case 0:
                 d.name = tr(russian, "Мастерская", "Workshop");

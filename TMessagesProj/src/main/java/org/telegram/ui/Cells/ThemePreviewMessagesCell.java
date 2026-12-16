@@ -168,9 +168,6 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             if (weatherSoundIcon != null) weatherSoundIcon = weatherSoundIcon.mutate();
             if (weatherMutedIcon != null) weatherMutedIcon = weatherMutedIcon.mutate();
             weatherAvatars = new org.telegram.messenger.ImageReceiver[2];
-            TLRPC.TL_user ghost = new TLRPC.TL_user();
-            ghost.id = 0;
-            ghost.deleted = true;
             TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
             for (int i = 0; i < weatherAvatars.length; i++) {
                 org.telegram.messenger.ImageReceiver image = weatherAvatars[i] = new org.telegram.messenger.ImageReceiver(this);
@@ -179,10 +176,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 image.setSuppressOriGramAvatarSnow(true);
                 AvatarDrawable avatar = new AvatarDrawable(resourcesProvider);
                 if (i == 0) {
-                    image.setImageBitmap(android.graphics.BitmapFactory.decodeResource(context.getResources(), R.drawable.origram_weather_preview_cat));
+                    image.setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(context, org.telegram.ui.Components.OriGramPreviewAvatars.ORIGINAL));
                 } else if (self == null) {
-                    avatar.setInfo(currentAccount, ghost);
-                    image.setImageBitmap(avatar);
+                    image.setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(context, org.telegram.ui.Components.OriGramPreviewAvatars.forSample(4)));
                 } else {
                     avatar.setInfo(currentAccount, self);
                     image.setForUserOrChat(self, avatar);

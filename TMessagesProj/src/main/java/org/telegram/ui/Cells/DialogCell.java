@@ -3510,7 +3510,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (isShareToStoryCell) {
                 avatarImage.setImage(null, "50_50", repostStoryDrawable, null, 0);
             } else if (customDialog.previewAvatarRes != 0) {
-                avatarImage.setImageBitmap(getContext().getDrawable(customDialog.previewAvatarRes));
+                avatarImage.setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(getContext(), customDialog.previewAvatarRes));
             } else {
                 avatarImage.setImage(null, "50_50", avatarDrawable, null, 0);
             }
