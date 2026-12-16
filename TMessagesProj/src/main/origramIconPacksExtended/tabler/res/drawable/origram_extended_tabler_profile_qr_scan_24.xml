@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original OriGram artwork in Tabler style. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.2 3.5H8.8Q9.5 3.5 9.5 4.2V8.8Q9.5 9.5 8.8 9.5H4.2Q3.5 9.5 3.5 8.8V4.2Q3.5 3.5 4.2 3.5Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M15.2 3.5H19.8Q20.5 3.5 20.5 4.2V8.8Q20.5 9.5 19.8 9.5H15.2Q14.5 9.5 14.5 8.8V4.2Q14.5 3.5 15.2 3.5Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.2 14.5H8.8Q9.5 14.5 9.5 15.2V19.8Q9.5 20.5 8.8 20.5H4.2Q3.5 20.5 3.5 19.8V15.2Q3.5 14.5 4.2 14.5Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M13.4 13H15.1Q15.5 13 15.5 13.4V15.1Q15.5 15.5 15.1 15.5H13.4Q13 15.5 13 15.1V13.4Q13 13 13.4 13ZM18.4 13H20.1Q20.5 13 20.5 13.4V15.1Q20.5 15.5 20.1 15.5H18.4Q18 15.5 18 15.1V13.4Q18 13 18.4 13ZM13.4 18H15.1Q15.5 18 15.5 18.4V20.1Q15.5 20.5 15.1 20.5H13.4Q13 20.5 13 20.1V18.4Q13 18 13.4 18ZM18.4 18H20.1Q20.5 18 20.5 18.4V20.1Q20.5 20.5 20.1 20.5H18.4Q18 20.5 18 20.1V18.4Q18 18 18.4 18ZM16.099999999999998 15.7H17.3Q17.7 15.7 17.7 16.099999999999998V17.3Q17.7 17.7 17.3 17.7H16.099999999999998Q15.7 17.7 15.7 17.3V16.099999999999998Q15.7 15.7 16.099999999999998 15.7Z" />
+</vector>

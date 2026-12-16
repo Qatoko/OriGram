@@ -214,3 +214,20 @@ user-plus | Linear/Users/User Plus Rounded.svg | settings_invite
 link | Linear/Text Formatting/Link Minimalistic 2.svg | tabs_link_24
 link | Linear/Text Formatting/Link Minimalistic 2.svg | media_link_24
 paperclip | Linear/Messages, Conversation/Paperclip.svg | outline_poll_attach_24
+
+# Telegram poll and other ordinary 24dp controls; custom variants are seeded.
+users | Linear/Users/Users Group Rounded.svg | settings_group
+mood-smile | Linear/Faces, Emotions, Stickers/Smile Circle.svg | outline_poll_emoji_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | settings_channel
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | tabs_news_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | outline_poll_add_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | outline_profile_stop_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | profile_qr_scan_24
+filled:circle-plus | Bold/Essentional, UI/Add Circle.svg | filled_poll_add_24
+filled:circle-plus | Bold/Essentional, UI/Add Circle.svg | filled_add_album
+filled:square-check | Bold/Essentional, UI/Check Square.svg | filled_poll_correct_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_deadline_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_multiple_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_revote_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_shuffle_24
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_view_24

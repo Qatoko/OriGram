@@ -545,5 +545,35 @@
         <item>@drawable/origram_extended_solar_tabs_link_24</item>
         <item>outline_poll_attach_24</item>
         <item>@drawable/origram_extended_solar_outline_poll_attach_24</item>
+        <item>settings_group</item>
+        <item>@drawable/origram_extended_solar_settings_group</item>
+        <item>outline_poll_emoji_24</item>
+        <item>@drawable/origram_extended_solar_outline_poll_emoji_24</item>
+        <item>settings_channel</item>
+        <item>@drawable/origram_extended_solar_settings_channel</item>
+        <item>tabs_news_24</item>
+        <item>@drawable/origram_extended_solar_tabs_news_24</item>
+        <item>outline_poll_add_24</item>
+        <item>@drawable/origram_extended_solar_outline_poll_add_24</item>
+        <item>outline_profile_stop_24</item>
+        <item>@drawable/origram_extended_solar_outline_profile_stop_24</item>
+        <item>profile_qr_scan_24</item>
+        <item>@drawable/origram_extended_solar_profile_qr_scan_24</item>
+        <item>filled_poll_add_24</item>
+        <item>@drawable/origram_extended_solar_filled_poll_add_24</item>
+        <item>filled_add_album</item>
+        <item>@drawable/origram_extended_solar_filled_poll_add_24</item>
+        <item>filled_poll_correct_24</item>
+        <item>@drawable/origram_extended_solar_filled_poll_correct_24</item>
+        <item>filled_poll_deadline_24</item>
+        <item>@drawable/origram_extended_solar_filled_poll_deadline_24</item>
+        <item>filled_poll_multiple_24</item>
+        <item>@drawable/origram_extended_solar_filled_poll_multiple_24</item>
+        <item>filled_poll_revote_24</item>
+        <item>@drawable/origram_extended_solar_filled_poll_revote_24</item>
+        <item>filled_poll_shuffle_24</item>
+        <item>@drawable/origram_extended_solar_filled_poll_shuffle_24</item>
+        <item>filled_poll_view_24</item>
+        <item>@drawable/origram_extended_solar_filled_poll_view_24</item>
     </array>
 </resources>

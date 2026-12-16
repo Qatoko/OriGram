@@ -94,3 +94,11 @@ lists are empty. Weather and decoration controls without sufficiently precise up
 analogs use original OriGram artwork in each pack's line style. The coverage guard also
 checks that each mapped own icon has a real drawable file in the corresponding shipped
 resource trees, rather than counting a dangling mapping as covered.
+
+## Telegram controls — second batch
+
+The reviewed 24dp controls include group settings, poll options, media tabs and profile
+buttons. Filled poll controls preserve their filled glyph semantics; the shared plus-in-circle
+artwork is used for both album and poll addition. Other original pack-style vectors are
+seeded in the extension. Source resources in this batch have no density or theme-qualified
+variants. Specialized stateful assets remain outside this batch.
