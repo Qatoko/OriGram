@@ -1204,10 +1204,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         // Match DialogsActivity: the native rounded clip requires these insets.
         strip.setPadding(0, dp(7), 0, dp(7));
         strip.setOriGramFolderPresentationEnabled(true);
-        final int[] counts = extended ? new int[]{3, 0, 60, 128, 28, 98, 15, 9999}
-                : new int[]{10130, 0, 9999, 131};
+        final int[] counts = extended ? new int[]{123, 1, 60, 128, 28, 98, 15, 9999}
+                : new int[]{10130, 1, 9999, 131};
+        final int[] unmuted = extended ? new int[]{3, 1, 0, 2, 0, 0, 0, 0}
+                : new int[]{3, 1, 0, 2};
         strip.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
             @Override public int getTabCounter(int id) { return id >= 0 && id < counts.length ? counts[id] : 0; }
+            @Override public int getUnmutedTabCounter(int id) { return id >= 0 && id < unmuted.length ? unmuted[id] : 0; }
             @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
                 if (onSelected != null) onSelected.accept(tab.id);
             }
@@ -1289,6 +1292,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(dp(8), 0, dp(8), dp(4));
         addControl(hint);
+        OriGramToggleButton onlyUnmuted = new OriGramToggleButton(getContext(), provider,
+                tr("Только с уведомлениями", "Only chats with notifications"));
+        onlyUnmuted.setLabelIcon(R.drawable.msg_notifications);
+        onlyUnmuted.setChecked(SharedConfig.isOriGramFolderCounterUnmutedOnly());
+        onlyUnmuted.setOnClickListener(v -> {
+            boolean enabled = !SharedConfig.isOriGramFolderCounterUnmutedOnly();
+            SharedConfig.setOriGramFolderCounterUnmutedOnly(enabled);
+            onlyUnmuted.setChecked(enabled);
+            refreshFolderPreview();
+            queueRefreshReal();
+        });
+        addControl(onlyUnmuted);
         OriGramToggleButton remember = new OriGramToggleButton(getContext(), provider,
                 OriGramSettingsStrings.ogText("remember_folder_scroll"));
         remember.setLabelIcon(R.drawable.msg_stories_timer);
@@ -1332,7 +1347,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i <= 2) SharedConfig.resetOriGramFolderArrangement();
-            else if (i == 3) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
+            else if (i == 3) SharedConfig.setOriGramFolderCounterUnmutedOnly(false);
+            else if (i == 4) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
             else return;
             queueRefreshReal();
             buildControls();

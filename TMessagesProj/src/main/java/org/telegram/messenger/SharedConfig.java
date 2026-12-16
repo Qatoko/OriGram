@@ -319,6 +319,7 @@ public class SharedConfig {
     private static volatile int oriGramFolderMode;
     private static volatile boolean oriGramCompactFolders;
     private static volatile boolean oriGramFolderCounterVisible = true;
+    private static volatile boolean oriGramFolderCounterUnmutedOnly;
     private static volatile int oriGramFolderNamePosition = OriGramFolderLayout.RIGHT;
     private static volatile int oriGramFolderCounterPosition = OriGramFolderLayout.RIGHT;
     public enum MessageOption {
@@ -736,6 +737,7 @@ public class SharedConfig {
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
             oriGramFolderCounterVisible = preferences.getBoolean("oriGramFolderCounterVisible", true);
+            oriGramFolderCounterUnmutedOnly = preferences.getBoolean("oriGramFolderCounterUnmutedOnly", false);
             oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(
                     preferences.getInt("oriGramFolderNamePosition", OriGramFolderLayout.RIGHT));
             oriGramFolderCounterPosition = OriGramFolderLayout.normalizeCounterPosition(
@@ -1594,6 +1596,12 @@ public class SharedConfig {
     }
 
     public static boolean isOriGramFolderCounterVisible() { return oriGramFolderCounterVisible; }
+    public static boolean isOriGramFolderCounterUnmutedOnly() { return oriGramFolderCounterUnmutedOnly; }
+    public static void setOriGramFolderCounterUnmutedOnly(boolean value) {
+        oriGramFolderCounterUnmutedOnly = value;
+        MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("oriGramFolderCounterUnmutedOnly", value).apply();
+    }
     public static int getOriGramFolderNamePosition() { return oriGramFolderNamePosition; }
     public static int getOriGramFolderCounterPosition() { return oriGramFolderCounterPosition; }
 
@@ -1610,6 +1618,7 @@ public class SharedConfig {
     }
 
     public static void resetOriGramFolderArrangement() {
+        setOriGramFolderCounterUnmutedOnly(false);
         setOriGramFolderArrangement(OriGramFolderLayout.TEXT, true, OriGramFolderLayout.RIGHT, OriGramFolderLayout.RIGHT);
     }
 

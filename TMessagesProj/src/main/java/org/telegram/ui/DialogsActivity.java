@@ -3853,6 +3853,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
 
                 @Override
+                public int getUnmutedTabCounter(int tabId) {
+                    if (initialDialogsType == DIALOGS_TYPE_FORWARD) return 0;
+                    if (tabId == filterTabsView.getDefaultTabId()) return getMessagesStorage().getOriGramUnmutedFolderCount(0);
+                    ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
+                    return tabId >= 0 && tabId < filters.size()
+                            ? getMessagesStorage().getOriGramUnmutedFolderCount(filters.get(tabId).id) : 0;
+                }
+
+                @Override
                 public boolean didSelectTab(FilterTabsView.TabView tabView, boolean selected) {
                     if (initialDialogsType != DIALOGS_TYPE_DEFAULT) {
                         return false;

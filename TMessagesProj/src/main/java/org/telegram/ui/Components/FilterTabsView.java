@@ -114,6 +114,8 @@ public class FilterTabsView extends FrameLayout {
 
         int getTabCounter(int tabId);
 
+        default int getUnmutedTabCounter(int tabId) { return -1; }
+
         boolean didSelectTab(TabView tabView, boolean selected);
 
         boolean isTabMenuVisible();
@@ -130,6 +132,7 @@ public class FilterTabsView extends FrameLayout {
         public CharSequence title;
         public int titleWidth;
         public int counter;
+        private int unmutedCounter = -1;
         public boolean isDefault;
         public boolean isLocked;
         public boolean noanimate;
@@ -232,7 +235,8 @@ public class FilterTabsView extends FrameLayout {
         public int getWidth(boolean store) {
             int c;
             if (store) {
-                c = delegate.getTabCounter(id);
+                c = displayedCounter(id);
+                unmutedCounter = delegate.getUnmutedTabCounter(id);
                 if (c < 0) {
                     c = 0;
                 }
@@ -725,6 +729,7 @@ public class FilterTabsView extends FrameLayout {
                     counterPaint.setColor(textPaint.getColor());
                 }
 
+                counterPaint.setColor(folderBadgeColor(currentTab, counterPaint.getColor()));
                 if (badgeCounter) {
                     if (currentTab.counter > 0) {
                         final String badge = currentTab.counter > 999 ? "999+" : Integer.toString(currentTab.counter);
@@ -918,7 +923,7 @@ public class FilterTabsView extends FrameLayout {
                         && (currentTab.id == id1 || currentTab.id == id2)) {
                     badgeColor = ColorUtils.blendARGB(Theme.getColor(unreadOtherKey, resourcesProvider), badgeColor, animatingIndicatorProgress);
                 }
-                counterPaint.setColor(badgeColor);
+                counterPaint.setColor(folderBadgeColor(currentTab, badgeColor));
                 counterPaint.setAlpha(255);
                 TextPaint paint = compactBadge() ? compactCounterPaint : textCounterPaint;
                 paint.setColor(aBackgroundColorKey < 0 ? Theme.getColor(backgroundColorKey, resourcesProvider)
@@ -1190,13 +1195,26 @@ public class FilterTabsView extends FrameLayout {
     private int extraTabWidth;
     private boolean oriGramFolderPresentationEnabled, oriGramCompact, compactActive;
     private int oriGramMode;
-    private boolean oriGramCounterVisible = true;
+    private boolean oriGramCounterVisible = true, oriGramCounterUnmutedOnly;
     private int oriGramNamePosition = OriGramFolderLayout.RIGHT, oriGramCounterPosition = OriGramFolderLayout.RIGHT;
 
     private boolean usesCustomFolderArrangement() {
         return oriGramFolderPresentationEnabled && !isEditing
                 && (oriGramMode != OriGramFolderLayout.TEXT || !oriGramCounterVisible
                 || oriGramCounterPosition != OriGramFolderLayout.RIGHT);
+    }
+
+    private int displayedCounter(int id) {
+        int total = delegate.getTabCounter(id);
+        int unmuted = delegate.getUnmutedTabCounter(id);
+        if (total < 0 || unmuted < 0 || !oriGramFolderPresentationEnabled || isEditing || !oriGramCounterUnmutedOnly) return total;
+        return Math.max(0, Math.min(total, unmuted));
+    }
+
+    private int folderBadgeColor(Tab tab, int fallback) {
+        if (!oriGramFolderPresentationEnabled || isEditing || tab.unmutedCounter < 0) return fallback;
+        return Theme.getColor(tab.unmutedCounter > 0 ? Theme.key_chats_tabUnreadActiveBackground
+                : Theme.key_chats_tabUnreadUnactiveBackground, resourcesProvider);
     }
 
     private boolean compactBadge() {
@@ -1249,13 +1267,16 @@ public class FilterTabsView extends FrameLayout {
         int mode = oriGramFolderPresentationEnabled ? SharedConfig.getOriGramFolderMode() : OriGramFolderLayout.TEXT;
         boolean compact = oriGramFolderPresentationEnabled;
         boolean counter = SharedConfig.isOriGramFolderCounterVisible();
+        boolean unmutedOnly = SharedConfig.isOriGramFolderCounterUnmutedOnly();
         int namePosition = SharedConfig.getOriGramFolderNamePosition();
         int counterPosition = SharedConfig.getOriGramFolderCounterPosition();
         if (oriGramMode == mode && oriGramCompact == compact && oriGramCounterVisible == counter
-                && oriGramNamePosition == namePosition && oriGramCounterPosition == counterPosition) return;
+                && oriGramNamePosition == namePosition && oriGramCounterPosition == counterPosition
+                && oriGramCounterUnmutedOnly == unmutedOnly) return;
         oriGramMode = mode;
         oriGramCompact = compact;
         oriGramCounterVisible = counter;
+        oriGramCounterUnmutedOnly = unmutedOnly;
         oriGramNamePosition = namePosition;
         oriGramCounterPosition = counterPosition;
         invalidateOriGramFolderPresentation();
@@ -1267,7 +1288,7 @@ public class FilterTabsView extends FrameLayout {
         allTabsWidth = 0;
         for (Tab tab : tabs) {
             tab.cachedGeometry = null;
-            allTabsWidth += tab.getWidth(false) + dp(regularTabPaddingDp());
+            allTabsWidth += tab.getWidth(true) + dp(regularTabPaddingDp());
         }
         for (int i = 0; i < listView.getChildCount(); i++) {
             if (!(listView.getChildAt(i) instanceof TabView)) continue;
@@ -2514,7 +2535,7 @@ public class FilterTabsView extends FrameLayout {
         boolean changed = false;
         for (int a = 0, N = tabs.size(); a < N; a++) {
             Tab tab = tabs.get(a);
-            if (tab.counter == delegate.getTabCounter(tab.id) || delegate.getTabCounter(tab.id) < 0) {
+            if ((tab.counter == displayedCounter(tab.id) && tab.unmutedCounter == delegate.getUnmutedTabCounter(tab.id)) || displayedCounter(tab.id) < 0) {
                 continue;
             }
             changed = true;
@@ -2535,6 +2556,7 @@ public class FilterTabsView extends FrameLayout {
             }
         }
         if (changed) {
+            listView.invalidateViews();
             listView.setItemAnimator(itemAnimator);
             adapter.notifyDataSetChanged();
         }
@@ -2546,7 +2568,7 @@ public class FilterTabsView extends FrameLayout {
             return;
         }
         Tab tab = tabs.get(position);
-        if (tab.counter == delegate.getTabCounter(tab.id) || delegate.getTabCounter(tab.id) < 0) {
+        if ((tab.counter == displayedCounter(tab.id) && tab.unmutedCounter == delegate.getUnmutedTabCounter(tab.id)) || displayedCounter(tab.id) < 0) {
             return;
         }
         listView.invalidateViews();

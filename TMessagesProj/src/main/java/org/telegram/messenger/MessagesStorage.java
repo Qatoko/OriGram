@@ -109,6 +109,8 @@ public class MessagesStorage extends BaseController {
     private final SparseArray<MessagesController.DialogFilter> dialogFiltersMap = new SparseArray<>();
     private final LongSparseArray<Boolean> unknownDialogsIds = new LongSparseArray<>();
     private int mainUnreadCount;
+    private final OriGramFolderUnreadIndex oriGramUnmutedIndex = new OriGramFolderUnreadIndex();
+    private volatile java.util.Map<Integer, Integer> oriGramUnmutedCounts = java.util.Collections.emptyMap();
     private int archiveUnreadCount;
     private volatile int pendingMainUnreadCount;
     private volatile int pendingArchiveUnreadCount;
@@ -1272,6 +1274,8 @@ public class MessagesStorage extends BaseController {
     }
 
     public void clearDatabaseValues() {
+        oriGramUnmutedIndex.clear();
+        oriGramUnmutedCounts = java.util.Collections.emptyMap();
         lastDateValue = 0;
         lastSeqValue = 0;
         lastPtsValue = 0;
@@ -3529,6 +3533,38 @@ public class MessagesStorage extends BaseController {
     private LongSparseArray<Integer> dialogsWithMentions = new LongSparseArray<>();
     private LongSparseArray<Integer> dialogsWithUnread = new LongSparseArray<>();
 
+    /** Published on the storage queue; the UI only reads the immutable snapshot. */
+    public int getOriGramUnmutedFolderCount(int filterId) {
+        Integer count = oriGramUnmutedCounts.get(filterId);
+        return count == null ? 0 : count;
+    }
+
+    private void publishOriGramUnmutedFolderCounts() {
+        java.util.HashMap<Integer, Integer> counts = new java.util.HashMap<>();
+        counts.put(0, oriGramUnmutedIndex.count(MessagesController.DIALOG_FILTER_FLAG_ALL_CHATS
+                | MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED, null, null));
+        for (MessagesController.DialogFilter filter : dialogFilters) {
+            if (filter.id != 0) counts.put(filter.id,
+                    oriGramUnmutedIndex.count(filter.flags, filter.alwaysShow, filter.neverShow));
+        }
+        oriGramUnmutedCounts = java.util.Collections.unmodifiableMap(counts);
+    }
+
+    private int oriGramUnreadUserCategory(TLRPC.User user, boolean secret) {
+        if (!secret && user.bot) return MessagesController.DIALOG_FILTER_FLAG_BOTS;
+        return user.self || user.contact ? MessagesController.DIALOG_FILTER_FLAG_CONTACTS
+                : MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
+    }
+
+    private int oriGramUnreadChatCategory(TLRPC.Chat chat) {
+        return ChatObject.isChannel(chat) && !chat.megagroup
+                ? MessagesController.DIALOG_FILTER_FLAG_CHANNELS : MessagesController.DIALOG_FILTER_FLAG_GROUPS;
+    }
+
+    private boolean oriGramStillUnread(long did) {
+        return dialogsWithUnread.indexOfKey(did) >= 0 || dialogsWithMentions.indexOfKey(did) >= 0;
+    }
+
     private void calcUnreadCounters(boolean apply) {
         SQLiteCursor cursor = null;
         try {
@@ -3539,6 +3575,7 @@ public class MessagesStorage extends BaseController {
             }
             dialogsWithMentions.clear();
             dialogsWithUnread.clear();
+            oriGramUnmutedIndex.clear();
 
             ArrayList<TLRPC.User> users = new ArrayList<>();
             ArrayList<TLRPC.User> encUsers = new ArrayList<>();
@@ -3628,7 +3665,9 @@ public class MessagesStorage extends BaseController {
                     if (idx1 == 1) {
                         archivedDialogs.put(user.id, true);
                     }
-                    if (isUserCollapsedInCommunity(chatsDict, user)) {
+                    final boolean collapsed = isUserCollapsedInCommunity(chatsDict, user);
+                    if (!muted && !collapsed) oriGramUnmutedIndex.put(user.id, user.id, oriGramUnreadUserCategory(user, false), idx1 != 0);
+                    if (collapsed) {
                         communities[idx1][idx2]++;
                     } else if (user.bot) {
                         bots[idx1][idx2]++;
@@ -3660,6 +3699,7 @@ public class MessagesStorage extends BaseController {
                         boolean muted = getMessagesController().isDialogMuted(did, 0);
                         int idx1 = dialogsByFolders.get(did);
                         int idx2 = muted ? 1 : 0;
+                        if (!muted) oriGramUnmutedIndex.put(did, user.id, oriGramUnreadUserCategory(user, true), idx1 != 0);
                         if (muted) {
                             mutedDialogs.put(user.id, true);
                         }
@@ -3698,9 +3738,11 @@ public class MessagesStorage extends BaseController {
                         archivedDialogs.put(-chat.id, true);
                     }
 
+                    final boolean collapsed = isChatCollapsedInCommunity(chatsDict, chat);
+                    if (!muted && !collapsed) oriGramUnmutedIndex.put(-chat.id, -chat.id, oriGramUnreadChatCategory(chat), idx1 != 0);
                     if (ChatObject.isCommunity(chat)) {
 
-                    } else if (isChatCollapsedInCommunity(chatsDict, chat)) {
+                    } else if (collapsed) {
                         communities[idx1][idx2]++;
                     } else if (ChatObject.isChannel(chat) && !chat.megagroup) {
                         channels[idx1][idx2]++;
@@ -3719,6 +3761,7 @@ public class MessagesStorage extends BaseController {
                     FileLog.d("bots = " + bots[b][0] + ", " + bots[b][1]);
                 }
             }*/
+            publishOriGramUnmutedFolderCounts();
             for (int a = 0, N = dialogFilters.size(); a < N + 2; a++) {
                 final boolean isFilter = a < N;
                 final boolean isMain = a == N;
@@ -7078,7 +7121,12 @@ public class MessagesStorage extends BaseController {
                 if (idx1 == 1) {
                     archivedDialogs.put(user.id, true);
                 }
-                if (isUserCollapsedInCommunity(chatsDict, user)) {
+                final boolean collapsed = isUserCollapsedInCommunity(chatsDict, user);
+                oriGramUnmutedIndex.remove(user.id);
+                if (!muted && !collapsed && oriGramStillUnread(user.id)) {
+                    oriGramUnmutedIndex.put(user.id, user.id, oriGramUnreadUserCategory(user, false), idx1 != 0);
+                }
+                if (collapsed) {
                     communities[idx1][idx2]++;
                 } else if (user.bot) {
                     bots[idx1][idx2]++;
@@ -7111,6 +7159,10 @@ public class MessagesStorage extends BaseController {
                     Integer folderId = dialogsByFolders.get(did);
                     int idx1 = folderId == null || folderId < 0 || folderId > 1 ? 0 : folderId;
                     int idx2 = muted ? 1 : 0;
+                    oriGramUnmutedIndex.remove(did);
+                    if (!muted && oriGramStillUnread(did)) {
+                        oriGramUnmutedIndex.put(did, user.id, oriGramUnreadUserCategory(user, true), idx1 != 0);
+                    }
                     if (muted) {
                         mutedDialogs.put(user.id, true);
                     }
@@ -7135,6 +7187,7 @@ public class MessagesStorage extends BaseController {
                     continue;
                 }
 
+                oriGramUnmutedIndex.remove(-chat.id);
                 if (chat.migrated_to instanceof TLRPC.TL_inputChannel || ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {
                     continue;
                 }
@@ -7151,9 +7204,13 @@ public class MessagesStorage extends BaseController {
                     archivedDialogs.put(-chat.id, true);
                 }
 
+                final boolean collapsed = isChatCollapsedInCommunity(chatsDict, chat);
+                if (!muted && !collapsed && (hasUnread || hasMention)) {
+                    oriGramUnmutedIndex.put(-chat.id, -chat.id, oriGramUnreadChatCategory(chat), idx1 != 0);
+                }
                 if (ChatObject.isCommunity(chat)) {
 
-                } else if (isChatCollapsedInCommunity(chatsDict, chat)) {
+                } else if (collapsed) {
                     communities[idx1][idx2]++;
                 } else {
                     if (muted && dialogsToUpdateMentions != null && dialogsToUpdateMentions.indexOfKey(-chat.id) >= 0) {
@@ -7619,6 +7676,7 @@ public class MessagesStorage extends BaseController {
                 pendingArchiveUnreadCount = unreadCount;
             }
         }
+        publishOriGramUnmutedFolderCounts();
         AndroidUtilities.runOnUIThread(() -> {
             ArrayList<MessagesController.DialogFilter> filters = getMessagesController().dialogFilters;
             for (int a = 0, N = filters.size(); a < N; a++) {
