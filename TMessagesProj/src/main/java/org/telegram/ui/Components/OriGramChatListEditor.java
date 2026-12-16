@@ -1093,6 +1093,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             ensureGestureOverlay();
             OriGramToggleButton unmuted = new OriGramToggleButton(getContext(), provider,
                     tr("Приоритет только с уведомлениями", "Prioritize unmuted chats only"));
+            unmuted.setLabelIcon(R.drawable.msg_notifications);
             unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
             unmuted.setEnabled(SharedConfig.getOriGramUnreadPriority() != 0);
             unmuted.setAlpha(unmuted.isEnabled() ? 1f : .45f);
@@ -1107,6 +1108,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         refreshPreview();
                         queueRefreshReal();
                     }, false, null);
+            priorityDropdown.setLabelIcon(R.drawable.msg_markunread);
+            priorityDropdown.setChoiceIcons(R.drawable.origram_control_list, R.drawable.msg_pin, R.drawable.msg_pinnedlist);
             priorityDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(priorityDropdown);
 
@@ -1128,6 +1131,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             addControl(pair);
             OriGramToggleButton senders = new OriGramToggleButton(getContext(), provider,
                     tr("Мини-аватарки отправителей", "Sender mini avatars"));
+            senders.setLabelIcon(R.drawable.msg_groups);
             senders.setChecked(SharedConfig.isOriGramSenderAvatars());
             senders.setOnClickListener(v -> {
                 SharedConfig.setOriGramSenderAvatars(!SharedConfig.isOriGramSenderAvatars());
@@ -1138,6 +1142,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             addControl(senders);
             OriGramToggleButton online = new OriGramToggleButton(getContext(), provider,
                     tr("Индикатор онлайна", "Online indicator"));
+            online.setLabelIcon(R.drawable.msg_online);
             online.setChecked(SharedConfig.isOriGramOnlineIndicator());
             online.setOnClickListener(v -> {
                 SharedConfig.setOriGramOnlineIndicator(!SharedConfig.isOriGramOnlineIndicator());
@@ -1224,6 +1229,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         OriGramToggleButton name = new OriGramToggleButton(getContext(), provider, tr("Название", "Name"));
         OriGramToggleButton icon = new OriGramToggleButton(getContext(), provider, tr("Иконка", "Icon"));
         OriGramToggleButton counter = new OriGramToggleButton(getContext(), provider, tr("Счётчик", "Counter"));
+        name.setLabelIcon(R.drawable.origram_control_text);
+        icon.setLabelIcon(R.drawable.msg_folders);
+        counter.setLabelIcon(R.drawable.msg_markunread);
         OriGramToggleButton[] buttons = {name, icon, counter};
         for (int i = 0; i < buttons.length; i++) {
             buttons[i].setPadding(dp(4), dp(8), dp(4), dp(8));
@@ -1266,6 +1274,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         addControl(hint);
         OriGramToggleButton remember = new OriGramToggleButton(getContext(), provider,
                 OriGramSettingsStrings.ogText("remember_folder_scroll"));
+        remember.setLabelIcon(R.drawable.msg_stories_timer);
         remember.setChecked(org.telegram.ui.DialogsActivity.isOriFolderScrollEnabled());
         remember.setOnClickListener(v -> {
             boolean enabled = !org.telegram.ui.DialogsActivity.isOriFolderScrollEnabled();
@@ -1694,6 +1703,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     queueRefreshReal();
                 }, true, true);
         slider.setCompact(true);
+        slider.setLabelIcon(forum ? R.drawable.msg_topics : R.drawable.msg_message);
         slider.setState(0, 28, forum ? DialogCell.getOriGramForumAvatarRadius() : DialogCell.getOriGramAvatarRadius());
         return slider;
     }
