@@ -341,3 +341,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Miniature controls, part one; original pack-style artwork, 16dp.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_attach mini_call_in_16 mini_call_join mini_call_out_16 mini_casting_fill mini_checklist_add mini_checklist_done mini_checklist_done_outline mini_checklist_undone mini_collage mini_inline_arrow_16 mini_inline_copy_16 mini_inline_profile_16 mini_inline_switch_16
+
+# Miniature controls, part two; native dimensions preserved. Currency marks intentionally excluded.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_ephemeral_hidden_14 mini_ephemeral_hidden_16 mini_gift_hidden mini_gift_lock mini_gift_sorting_date mini_gift_sorting_num mini_gift_sorting_price mini_mention_filled_16 mini_replace2 mini_replace_16 mini_reply_poll_16 mini_roll mini_stats mini_topup mini_user_channels_10

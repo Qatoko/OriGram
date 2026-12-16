@@ -17,6 +17,11 @@ NATIVE_EXCEPTIONS = {
     "settings_wallet_dark": "Multicolor Wallet brand mark, dark variant",
     "outline_gram_24": "Gram currency brand mark, outline",
     "settings_gram_24": "Gram currency brand mark, filled",
+    "mini_gram_14": "Gram currency brand mark, monochrome 14dp",
+    "mini_gram_16": "Gram currency brand mark, blue and white 16dp",
+    "mini_gram_24": "Gram currency brand mark, monochrome 24dp",
+    "mini_gram_72": "Gram currency brand mark, blue and white 72dp",
+    "mini_gram_72_white": "Gram currency brand mark, translucent white gradient 72dp",
     "input_calendar2": "Independently tinted scheduled-message indicator",
 }
 

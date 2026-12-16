@@ -217,3 +217,7 @@ The final twelve iv_* candidates have paired replacements: the table and its 17.
 ## Miniature controls, part one
 
 Fourteen unqualified mini_* XML resources now have original paired replacements, retaining their 16dp intrinsic size: attachment, incoming/outgoing/join call, casting, four checklist states, collage and four inline actions. Filled cutouts and outline states remain distinct. Both packs have 837 unique source mappings; 14 of 34 miniature XML resources are mapped. Density-specific WebP miniature resources are a separate audit, with mini_quote already mapped. No qualified variant of these fourteen source IDs was found in the repository tree. Android compilation and runtime appearance remain unverified.
+
+## Miniature controls, part two
+
+Fifteen further mini_* XML resources have paired replacements: hidden states, timed gift lock, gift sorting, mention, replace, poll, dice, statistics, top-up and user. Native 10/14/16/18/48dp sizes are preserved, including the misleadingly named 48dp mini_replace_16. Five Gram currency marks remain native to preserve their brand silhouette, colors and translucent gradient; each is explicitly recorded in the inventory exceptions. Both packs have 852 unique mappings. All 34 miniature XML IDs are classified (29 mapped, five retained native); density-specific WebP resources remain a separate audit. Compilation and runtime appearance remain unverified.

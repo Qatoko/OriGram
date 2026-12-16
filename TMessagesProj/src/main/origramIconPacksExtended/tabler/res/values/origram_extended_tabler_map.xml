@@ -1035,5 +1035,35 @@
         <item>@drawable/origram_extended_tabler_mini_inline_profile_16</item>
         <item>mini_inline_switch_16</item>
         <item>@drawable/origram_extended_tabler_mini_inline_switch_16</item>
+        <item>mini_ephemeral_hidden_14</item>
+        <item>@drawable/origram_extended_tabler_mini_ephemeral_hidden_14</item>
+        <item>mini_ephemeral_hidden_16</item>
+        <item>@drawable/origram_extended_tabler_mini_ephemeral_hidden_16</item>
+        <item>mini_gift_hidden</item>
+        <item>@drawable/origram_extended_tabler_mini_gift_hidden</item>
+        <item>mini_gift_lock</item>
+        <item>@drawable/origram_extended_tabler_mini_gift_lock</item>
+        <item>mini_gift_sorting_date</item>
+        <item>@drawable/origram_extended_tabler_mini_gift_sorting_date</item>
+        <item>mini_gift_sorting_num</item>
+        <item>@drawable/origram_extended_tabler_mini_gift_sorting_num</item>
+        <item>mini_gift_sorting_price</item>
+        <item>@drawable/origram_extended_tabler_mini_gift_sorting_price</item>
+        <item>mini_mention_filled_16</item>
+        <item>@drawable/origram_extended_tabler_mini_mention_filled_16</item>
+        <item>mini_replace2</item>
+        <item>@drawable/origram_extended_tabler_mini_replace2</item>
+        <item>mini_replace_16</item>
+        <item>@drawable/origram_extended_tabler_mini_replace_16</item>
+        <item>mini_reply_poll_16</item>
+        <item>@drawable/origram_extended_tabler_mini_reply_poll_16</item>
+        <item>mini_roll</item>
+        <item>@drawable/origram_extended_tabler_mini_roll</item>
+        <item>mini_stats</item>
+        <item>@drawable/origram_extended_tabler_mini_stats</item>
+        <item>mini_topup</item>
+        <item>@drawable/origram_extended_tabler_mini_topup</item>
+        <item>mini_user_channels_10</item>
+        <item>@drawable/origram_extended_tabler_mini_user_channels_10</item>
     </array>
 </resources>
