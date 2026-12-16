@@ -73,3 +73,18 @@ Install Pillow and CairoSVG in the Python environment, then run:
 Omit `--apply` to audit without writing tracked resources. The command writes a JSON report to stdout and validates both staged trees before installing either. Existing reviewed extensions are preserved, including when using the optional Gradle archive properties. The report distinguishes already shipped IDs, additions and skips. Camera overlays with multiple colors or baked shadows, named vectors and compound indicators remain native. Before committing, run the generator tests and the normal pre-commit build.
 
     python3 -m unittest discover -s Tools/icon-packs
+
+## OriGram interface coverage guard
+
+Run `python3 Tools/icon-packs/audit_own_icons.py --strict` without any upstream ZIPs.
+The report counts unique shipped map IDs and the subset of file-backed interface drawables
+with the prefixes `ori_native_`, `ori_trial_`, `origram_control_`, and `origram_menu_`.
+Launcher artwork, splash branding and other resource families are outside this first audit.
+`own-icon-pending.json` tracks existing omissions, not intentional exceptions.
+The unittest suite rejects a new omission in either pack and rejects stale pending entries.
+When adding a new interface icon, add both shipped mappings in the same change; remove
+completed IDs from the pending list. Keep the original dimensions, state behavior and tint.
+The Solar roundness, text-size and close variants are original OriGram artwork, preserved
+by the extension seed mechanism. All other additions use the upstream icons identified in
+`extended-map.txt`.
+This audit checks the resource maps, not every Android call site; visual verification remains required.

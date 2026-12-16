@@ -182,3 +182,16 @@ leaf | Linear/Nature, Travel/Leaf.svg | ori_native_leaf_types
 
 # Keep the independently tinted scheduled-message indicator, not a calendar glyph.
 !native scheduled-message indicator | !native scheduled-message indicator | input_calendar2
+
+# OriGram interface controls (reviewed, seeded in the shipped extensions).
+wand | Linear/Essentional, UI/Magic Stick 3.svg | ori_native_settings_fun
+schema | Linear/Network, IT, Programming/Structure.svg | ori_native_settings_logic
+list | Linear/List/List-1.svg | origram_control_list
+border-radius | !hand-authored Solar variant in checked-in extension | origram_control_roundness
+arrow-left | Linear/Arrows/Arrow Left.svg | origram_control_swipe_left
+arrow-right | Linear/Arrows/Arrow Right.svg | origram_control_swipe_right
+text-size | !hand-authored Solar variant in checked-in extension | origram_control_text
+arrow-down | Linear/Arrows/Arrow Down.svg | origram_menu_arrow_down
+arrow-up | Linear/Arrows/Arrow Up.svg | origram_menu_arrow_up
+x | !hand-authored Solar variant in checked-in extension | origram_menu_close
+menu-2 | Linear/Essentional, UI/Hamburger Menu.svg | origram_menu_reorder

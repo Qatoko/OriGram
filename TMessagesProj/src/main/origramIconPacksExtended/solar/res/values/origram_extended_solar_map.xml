@@ -493,5 +493,27 @@
         <item>@drawable/origram_extended_solar_wallet_transaction_out</item>
         <item>wallet_transaction_swap</item>
         <item>@drawable/origram_extended_solar_wallet_transaction_swap</item>
+        <item>ori_native_settings_fun</item>
+        <item>@drawable/origram_extended_solar_ori_native_settings_fun</item>
+        <item>ori_native_settings_logic</item>
+        <item>@drawable/origram_extended_solar_ori_native_settings_logic</item>
+        <item>origram_control_list</item>
+        <item>@drawable/origram_extended_solar_origram_control_list</item>
+        <item>origram_control_roundness</item>
+        <item>@drawable/origram_extended_solar_origram_control_roundness</item>
+        <item>origram_control_swipe_left</item>
+        <item>@drawable/origram_extended_solar_origram_control_swipe_left</item>
+        <item>origram_control_swipe_right</item>
+        <item>@drawable/origram_extended_solar_origram_control_swipe_right</item>
+        <item>origram_control_text</item>
+        <item>@drawable/origram_extended_solar_origram_control_text</item>
+        <item>origram_menu_arrow_down</item>
+        <item>@drawable/origram_extended_solar_origram_menu_arrow_down</item>
+        <item>origram_menu_arrow_up</item>
+        <item>@drawable/origram_extended_solar_origram_menu_arrow_up</item>
+        <item>origram_menu_close</item>
+        <item>@drawable/origram_extended_solar_origram_menu_close</item>
+        <item>origram_menu_reorder</item>
+        <item>@drawable/origram_extended_solar_origram_menu_reorder</item>
     </array>
 </resources>
