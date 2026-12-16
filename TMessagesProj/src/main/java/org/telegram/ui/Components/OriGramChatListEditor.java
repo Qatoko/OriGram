@@ -1346,6 +1346,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final android.graphics.RectF releaseFrom = new android.graphics.RectF();
         private final Runnable hold = () -> {
             if (held < 0) return;
+            // The panel has a manual dispatch-level drag recognizer. Lock
+            // that recognizer as well as Android's normal parent interception.
+            panel.claimChildDrag();
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             dragging = true;
             dragMoved = false;
             prepareDropTargets();
@@ -1363,7 +1367,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 invalidate();
             });
             floatAnimator.start();
-            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             invalidate();
         };

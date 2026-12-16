@@ -400,6 +400,13 @@ public final class OriGramPreviewEditor {
             if (velocity != null) { velocity.recycle(); velocity = null; }
         }
 
+        /** An explicit child drag owns this pointer sequence after its long
+         * press. Unlike ordinary scroll interception, the sheet's manual
+         * dispatch must also stop considering the gesture a sheet drag. */
+        public void claimChildDrag() {
+            if (tracking && !dragging) clearGesture();
+        }
+
         private void track(android.view.MotionEvent event) {
             if (velocity == null) return;
             android.view.MotionEvent raw = android.view.MotionEvent.obtain(event);
