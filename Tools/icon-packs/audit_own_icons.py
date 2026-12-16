@@ -18,6 +18,18 @@ def drawable_ids(res):
             if path.is_file() and path.name.startswith(PREFIXES)}
 
 
+def all_drawable_ids(res):
+    return {path.name.split(".")[0] for folder in res.glob("drawable*")
+            if folder.is_dir() for path in folder.iterdir() if path.is_file()}
+
+
+def missing_targets(main, pack, own, mapped):
+    available = all_drawable_ids(main / "origramIconPacks/res")
+    available |= all_drawable_ids(main / "origramIconPacksExtended" / pack / "res")
+    return sorted(name for name in own & mapped.keys()
+                  if mapped[name] not in available)
+
+
 def read_map(path, name):
     array = ET.parse(path).getroot().find("./array[@name='" + name + "']")
     if array is None or len(array) % 2:
@@ -59,6 +71,7 @@ def audit(main=MAIN, pending_path=PENDING):
             "own_total": len(own),
             "own_mapped": len(own & mapped.keys()),
             "missing": sorted(missing),
+            "missing_targets": missing_targets(main, pack, own, mapped),
             "unexpected": sorted(missing - pending),
             "stale_pending": sorted(pending - missing),
         }
@@ -67,6 +80,7 @@ def audit(main=MAIN, pending_path=PENDING):
 
 def clean(report):
     return all(not r["unexpected"] and not r["stale_pending"]
+               and not r["missing_targets"]
                for r in report.values())
 
 

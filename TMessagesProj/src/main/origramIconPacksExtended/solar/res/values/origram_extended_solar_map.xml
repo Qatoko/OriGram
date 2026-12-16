@@ -515,5 +515,25 @@
         <item>@drawable/origram_extended_solar_origram_menu_close</item>
         <item>origram_menu_reorder</item>
         <item>@drawable/origram_extended_solar_origram_menu_reorder</item>
+        <item>ori_native_avatar_decoration</item>
+        <item>@drawable/origram_extended_solar_ori_native_avatar_decoration</item>
+        <item>ori_native_duck</item>
+        <item>@drawable/origram_extended_solar_ori_native_duck</item>
+        <item>ori_native_ice_break</item>
+        <item>@drawable/origram_extended_solar_ori_native_ice_break</item>
+        <item>ori_native_opacity</item>
+        <item>@drawable/origram_extended_solar_ori_native_opacity</item>
+        <item>ori_native_pine</item>
+        <item>@drawable/origram_extended_solar_ori_native_pine</item>
+        <item>ori_native_refraction</item>
+        <item>@drawable/origram_extended_solar_ori_native_refraction</item>
+        <item>ori_native_snow_cap</item>
+        <item>@drawable/origram_extended_solar_ori_native_snow_cap</item>
+        <item>ori_native_weather_density</item>
+        <item>@drawable/origram_extended_solar_ori_native_weather_density</item>
+        <item>ori_native_weather_targets</item>
+        <item>@drawable/origram_extended_solar_ori_native_weather_targets</item>
+        <item>ori_trial_garland</item>
+        <item>@drawable/origram_extended_solar_ori_trial_garland</item>
     </array>
 </resources>

@@ -1,23 +1,5 @@
 {
   "description": "Known pending work, not coverage exemptions. Remove each ID when its shipped mapping is added.",
-  "tabler": [
-    "ori_native_avatar_decoration",
-    "ori_native_duck",
-    "ori_native_ice_break",
-    "ori_native_refraction",
-    "ori_native_snow_cap",
-    "ori_trial_garland"
-  ],
-  "solar": [
-    "ori_native_avatar_decoration",
-    "ori_native_duck",
-    "ori_native_ice_break",
-    "ori_native_opacity",
-    "ori_native_pine",
-    "ori_native_refraction",
-    "ori_native_snow_cap",
-    "ori_native_weather_density",
-    "ori_native_weather_targets",
-    "ori_trial_garland"
-  ]
+  "tabler": [],
+  "solar": []
 }

@@ -195,3 +195,15 @@ arrow-down | Linear/Arrows/Arrow Down.svg | origram_menu_arrow_down
 arrow-up | Linear/Arrows/Arrow Up.svg | origram_menu_arrow_up
 x | !hand-authored Solar variant in checked-in extension | origram_menu_close
 menu-2 | Linear/Essentional, UI/Hamburger Menu.svg | origram_menu_reorder
+
+# Weather and decoration glyphs: original pack-style artwork, seeded in shipped extensions.
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | ori_native_avatar_decoration
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | ori_native_duck
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | ori_native_ice_break
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | ori_native_refraction
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | ori_native_snow_cap
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | ori_trial_garland
+- | !hand-authored Solar variant in checked-in extension | ori_native_opacity
+- | !hand-authored Solar variant in checked-in extension | ori_native_pine
+- | !hand-authored Solar variant in checked-in extension | ori_native_weather_density
+- | !hand-authored Solar variant in checked-in extension | ori_native_weather_targets

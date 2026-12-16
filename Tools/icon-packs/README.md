@@ -88,3 +88,9 @@ The Solar roundness, text-size and close variants are original OriGram artwork, 
 by the extension seed mechanism. All other additions use the upstream icons identified in
 `extended-map.txt`.
 This audit checks the resource maps, not every Android call site; visual verification remains required.
+
+The first interface resource inventory is now complete in both shipped packs. The pending
+lists are empty. Weather and decoration controls without sufficiently precise upstream
+analogs use original OriGram artwork in each pack's line style. The coverage guard also
+checks that each mapped own icon has a real drawable file in the corresponding shipped
+resource trees, rather than counting a dangling mapping as covered.

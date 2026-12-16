@@ -617,5 +617,17 @@
         <item>@drawable/origram_extended_tabler_origram_menu_close</item>
         <item>origram_menu_reorder</item>
         <item>@drawable/origram_extended_tabler_origram_menu_reorder</item>
+        <item>ori_native_avatar_decoration</item>
+        <item>@drawable/origram_extended_tabler_ori_native_avatar_decoration</item>
+        <item>ori_native_duck</item>
+        <item>@drawable/origram_extended_tabler_ori_native_duck</item>
+        <item>ori_native_ice_break</item>
+        <item>@drawable/origram_extended_tabler_ori_native_ice_break</item>
+        <item>ori_native_refraction</item>
+        <item>@drawable/origram_extended_tabler_ori_native_refraction</item>
+        <item>ori_native_snow_cap</item>
+        <item>@drawable/origram_extended_tabler_ori_native_snow_cap</item>
+        <item>ori_trial_garland</item>
+        <item>@drawable/origram_extended_tabler_ori_trial_garland</item>
     </array>
 </resources>
