@@ -387,6 +387,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final LinearLayout root, panel, additions;
     private final ScrollView additionsScroll;
     private int maxBodyHeight = Integer.MAX_VALUE;
+    private int sectionViewportFrom, sectionViewportTo;
+    private int sectionViewportOverride = -1;
     private boolean closingFromDrag;
     private Runnable settingsDismiss, settingsPrepareDismiss;
     private Runnable oriGramBackCleanup;
@@ -955,8 +957,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 // Keep the editable menu's five-row body cap, but use the same
                 // space budget as the other fullscreen preview editors.
                 int reserve = OriGramPreviewLayout.fitPreview(available, dp(128), chrome, bottomPadding + dp(48));
-                maxBodyHeight = Math.min(OriGramPreviewLayout.bodyHeight(available, reserve, chrome),
+                int legacyBody = Math.min(OriGramPreviewLayout.bodyHeight(available, reserve, chrome),
                         dp(288) + Math.max(0, navigationInset));
+                int limit = Math.max(0, available - chrome - legacyBody - OriGramPreviewLayout.previewGap());
+                int desired = adapter == null ? limit : Math.min(limit, desiredMenuViewportHeight());
+                int viewport = sectionViewportOverride < 0 ? desired
+                        : Math.max(0, Math.min(limit, sectionViewportOverride));
+                // No unused space below a short menu. The lower panel owns the
+                // remainder; long menus retain their scrollable viewport limit.
+                maxBodyHeight = OriGramPreviewLayout.bodyHeight(available, viewport, chrome);
                 super.onMeasure(widthSpec, heightSpec);
             }
 
@@ -1472,6 +1481,22 @@ public final class OriGramMessageMenuEditor extends Dialog {
         super.dismiss();
     }
 
+    private int desiredMenuViewportHeight() {
+        int height = reactionInPreview() ? dp(48) + dp(6) : 0;
+        for (int first = 0; first < active.size();) {
+            int last = groupEnd(first);
+            height += dp(adapter.needsTwoLines(first, last) ? 64 : 48);
+            first = last + 1;
+        }
+        return height;
+    }
+
+    private void setSectionViewportHeight(int height) {
+        if (sectionViewportOverride == height) return;
+        sectionViewportOverride = height;
+        root.requestLayout();
+    }
+
     private void applyNavigationInsetToContent() {
         OriGramPreviewLayout.setBottomPadding(additionsScroll, OriGramPreviewLayout.contentBottom(navigationInset));
     }
@@ -1812,6 +1837,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ValueAnimator motion = previewTransition;
         previewTransition = null;
         if (motion != null) motion.cancel();
+        setSectionViewportHeight(-1);
         previewMorph = null;
         transferMorph = null;
         transferGlyphReady = false;
@@ -2016,15 +2042,34 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void animateSection(int generation) {
-        androidx.core.view.OneShotPreDrawListener.add(root, () -> {
-            if (generation != sectionGeneration || !root.isAttachedToWindow()) return;
-            preparePreviewMorph();
-            prepareBodyMorph();
+        // Capture the real target layout, then restore the starting geometry
+        // before any frame is drawn. Both lists and the header use one clock.
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (generation != sectionGeneration || !root.isAttachedToWindow()) return true;
+                preparePreviewMorph();
+                prepareBodyMorph();
+                sectionViewportTo = previewHost.getHeight();
+                boolean resize = sectionViewportFrom != sectionViewportTo;
+                if (resize) setSectionViewportHeight(sectionViewportFrom);
+                runSectionMotion(generation);
+                return !resize;
+            }
+        });
+    }
+
+    private void runSectionMotion(int generation) {
             ValueAnimator motion = OriGramControlMorph.animator();
             previewTransition = motion;
             motion.addUpdateListener(animation -> {
                 if (generation != sectionGeneration || previewTransition != motion) return;
                 float t = (Float) animation.getAnimatedValue();
+                if (sectionViewportFrom != sectionViewportTo) {
+                    float eased = t * t * (3f - 2f * t);
+                    setSectionViewportHeight(Math.round(sectionViewportFrom
+                            + (sectionViewportTo - sectionViewportFrom) * eased));
+                }
                 previewFrame(t);
                 bodyFrame(t);
                 titleMotion.advance(t);
@@ -2037,12 +2082,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     sectionChanging = false;
                     if (!gestureMode) drag.attachToRecyclerView(preview);
                     if (sectionTarget != section && root.isAttachedToWindow()) {
-                        startSectionTransition(sectionTarget);
+                        androidx.core.view.OneShotPreDrawListener.add(root, () -> {
+                            if (!sectionChanging && !modeChanging && sectionTarget != section
+                                    && root.isAttachedToWindow()) startSectionTransition(sectionTarget);
+                        });
                     }
                 }
             });
             motion.start();
-        });
     }
 
     private void selectSection(int target) {
@@ -2062,9 +2109,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
         int generation = ++sectionGeneration;
         clearPreviewTransition();
         sectionChanging = true;
+        sectionViewportFrom = previewHost.getHeight();
         beginPreviewMorph();
         beginBodyMorph();
-        if (previewMorph != null) previewMorph.setMenuRows(true);
+        if (previewMorph != null) {
+            previewMorph.setMenuRows(true);
+            previewMorph.setJoinedMenuSurface("morph:action:" + GESTURE_REACTION);
+        }
         if (bodyMorph != null) bodyMorph.setMenuRows(true);
         section = target;
         posts = section == POSTS;

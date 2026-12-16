@@ -367,11 +367,17 @@ public final class OriGramControlMorph {
         private boolean flyingBehind;
         private boolean orderedSlots;
         private boolean menuRows;
+        private String detachedMenuSurfaceKey;
+        private final RectF joinedMenuFrom = new RectF(), joinedMenuTo = new RectF();
+        private int joinedMenuFromColor, joinedMenuToColor;
         private final ArrayList<MenuSlot> menuSlots = new ArrayList<>();
         private boolean reorderedMenuRows;
 
         /** Section rows move as indivisible surfaces and artwork. */
         public void setMenuRows(boolean value) { menuRows = value; }
+
+        /** The editor's action card is one surface; the reaction capsule is separate. */
+        public void setJoinedMenuSurface(String detachedKey) { detachedMenuSurfaceKey = detachedKey; }
 
         /** Section switches change the list itself; do not send unrelated rows through one another. */
         public void setOrderedSlots(boolean value) { orderedSlots = value; }
@@ -401,6 +407,10 @@ public final class OriGramControlMorph {
                 // The sequential slots already ensure that its old and new artwork
                 // are never visible simultaneously, while the other rows still morph.
                 buildMenuSlots();
+                if (detachedMenuSurfaceKey != null) {
+                    joinedMenuFromColor = collectJoinedMenuBounds(from, joinedMenuFrom);
+                    joinedMenuToColor = collectJoinedMenuBounds(to, joinedMenuTo);
+                }
                 return;
             }
             if (orderedSlots && flyingKey == null) {
@@ -906,7 +916,57 @@ public final class OriGramControlMorph {
             return Math.max(a, b);
         }
 
+        private boolean inJoinedMenu(Tile tile) {
+            return tile != null && tile.shaped && tile.key != null
+                    && tile.key.startsWith("morph:action:") && !tile.key.equals(detachedMenuSurfaceKey);
+        }
+
+        private int collectJoinedMenuBounds(ArrayList<Tile> tiles, RectF bounds) {
+            bounds.setEmpty();
+            int color = Color.TRANSPARENT;
+            for (Tile tile : tiles) {
+                if (!inJoinedMenu(tile)) continue;
+                bounds.union(tile.bounds);
+                color = tile.surface;
+            }
+            return color;
+        }
+
+        private void drawJoinedMenuSlots(Canvas canvas, float t) {
+            RectF bounds = new RectF(mix(joinedMenuFrom.left, joinedMenuTo.left, t),
+                    mix(joinedMenuFrom.top, joinedMenuTo.top, t),
+                    mix(joinedMenuFrom.right, joinedMenuTo.right, t),
+                    mix(joinedMenuFrom.bottom, joinedMenuTo.bottom, t));
+            int save = canvas.save();
+            // The common outer contour is independent of row/cell insertion,
+            // including the banded grid fallback. No seams between cells.
+            rowSurface(canvas, bounds, dp(12), dp(12),
+                    androidx.core.graphics.ColorUtils.blendARGB(joinedMenuFromColor, joinedMenuToColor, t), 1f);
+            for (MenuSlot slot : menuSlots) {
+                Tile tile = slot.old != null ? slot.old : slot.next;
+                if (!inJoinedMenu(tile)) continue;
+                RectF cell = menuBounds(slot, t);
+                float opacity = menuOpacity(slot, t);
+                if (cell.isEmpty() || opacity <= 0f) continue;
+                int rowSave = canvas.save();
+                canvas.clipRect(cell);
+                drawMenuArtwork(canvas, slot, cell, t, opacity);
+                canvas.restoreToCount(rowSave);
+            }
+            canvas.restoreToCount(save);
+            // The detached reaction capsule and any other non-card artwork
+            // keep their own geometry, opacity and spacing.
+            for (MenuSlot slot : menuSlots) {
+                Tile tile = slot.old != null ? slot.old : slot.next;
+                if (!inJoinedMenu(tile)) drawMenuSlot(canvas, slot, t);
+            }
+        }
+
         private void drawMenuSlots(Canvas canvas, float t) {
+            if (detachedMenuSurfaceKey != null && !joinedMenuFrom.isEmpty() && !joinedMenuTo.isEmpty()) {
+                drawJoinedMenuSlots(canvas, t);
+                return;
+            }
             if (reorderedMenuRows || !singleColumn(from) || !singleColumn(to)) {
                 for (MenuSlot slot : menuSlots) drawMenuSlot(canvas, slot, t);
                 return;
