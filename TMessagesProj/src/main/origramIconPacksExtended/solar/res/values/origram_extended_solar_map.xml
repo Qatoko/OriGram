@@ -1153,5 +1153,19 @@
         <item>@drawable/origram_extended_solar_msg_photo_back</item>
         <item>msg_photo_cropfix</item>
         <item>@drawable/origram_extended_solar_msg_photo_cropfix</item>
+        <item>msg_photo_text2</item>
+        <item>@drawable/origram_extended_solar_msg_photo_text2</item>
+        <item>msg_photo_text_framed</item>
+        <item>@drawable/origram_extended_solar_msg_photo_text_framed</item>
+        <item>msg_photo_text_framed2</item>
+        <item>@drawable/origram_extended_solar_msg_photo_text_framed2</item>
+        <item>msg_photo_text_framed3</item>
+        <item>@drawable/origram_extended_solar_msg_photo_text_framed3</item>
+        <item>msg_photo_text_regular</item>
+        <item>@drawable/origram_extended_solar_msg_photo_text_regular</item>
+        <item>msg_text_check</item>
+        <item>@drawable/origram_extended_solar_msg_text_check</item>
+        <item>msg_text_outlined</item>
+        <item>@drawable/origram_extended_solar_msg_text_outlined</item>
     </array>
 </resources>

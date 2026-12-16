@@ -257,3 +257,7 @@ The repository tree and drawable aliases across all 36 values XML files were rev
 ## Message-prefix photo editing controls (0.2.163)
 
 Five remaining msg_* source IDs now have original Tabler and Solar counterparts: linear blur, blur off, radial blur, photo-editor back and crop correction. Native bitmap headers confirm 24/36/48/72px across mdpi/hdpi/xhdpi/xxhdpi. Forty corresponding white-alpha PNGs retain these sizes, the blur dot patterns and directional back arrow. Both packs have 896 unique mapped IDs; relative to the 0.2.162 inventory checkpoint, 145 msg_* and 775 total IDs remain unclassified. The historical inventory snapshot remains unchanged. The related seven photo text resources are the next batch. Compilation and actual runtime interception remain unverified.
+
+## Message-prefix photo text controls (0.2.164)
+
+Seven related photo-text bitmap IDs have original Tabler and Solar counterparts: add text, three framed/background states, regular text, outline text and confirmation. All native density headers confirm 24/36/48/72px; 56 PNGs preserve sizes, transparent cutouts and the dark edge of the add-text control. Both packs have 903 unique mappings. Relative to the 0.2.162 inventory checkpoint, 12 of 150 remaining msg_* IDs are mapped, leaving 138 msg_* and 768 unclassified IDs overall. Compilation and runtime appearance remain unverified.
