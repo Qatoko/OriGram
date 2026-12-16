@@ -240,18 +240,14 @@ public final class OriGramControlMorph {
         // For ordinary one-line labels, capture glyphs directly. A newly laid
         // out TextView can still have stale drawing state on the first pre-draw.
         CharSequence value = text.getText();
-        if (menuAction && text.getLayout() != null
-                && android.text.TextUtils.equals(text.getLayout().getText(), value)) {
-            // A valid native layout is the source of truth for both ends of a
-            // morph. Rebuilding an already laid-out one-line caption can round
-            // its centered glyph origin differently by one physical pixel.
-            text.draw(labelCanvas);
-        } else if (menuAction && value.toString().indexOf('\n') < 0) {
-            // Only rebuild when a recycled/new TextView still has a stale
-            // drawing layout. Use the actual text and baseline in that case.
+        if (menuAction && value.toString().indexOf('\n') < 0) {
+            // A TextView can have the correct layout but stale drawing state
+            // during RecyclerView rebinding or pre-draw. Rasterize the actual
+            // caption with a fresh paint for both ends of a section morph.
             android.text.TextPaint ink = new android.text.TextPaint(text.getPaint());
             ink.setShader(null);
             ink.setXfermode(null);
+            ink.setColorFilter(null);
             ink.setColor(text.getCurrentTextColor());
             ink.setTextAlign(Paint.Align.LEFT);
             int left = text.getCompoundPaddingLeft();
@@ -264,7 +260,7 @@ public final class OriGramControlMorph {
                     .setIncludePad(text.getIncludeFontPadding())
                     .build();
             int baseline = text.getBaseline();
-            if (baseline < 0) baseline = Math.round(text.getHeight() / 2f
+            if (baseline < 0 || baseline > text.getHeight()) baseline = Math.round(text.getHeight() / 2f
                     - (ink.ascent() + ink.descent()) / 2f);
             labelCanvas.translate(left, baseline - line.getLineBaseline(0));
             line.draw(labelCanvas);
@@ -832,22 +828,12 @@ public final class OriGramControlMorph {
                 Label old = labelAt(a, i), next = labelAt(b, i);
                 if (old != null && next != null && old.menuText != null
                         && old.menuText.equals(next.menuText)) {
-                    // One title, one position, one alpha. In particular do not
-                    // crossfade two rasterizations of an identical caption.
-                    // Keep the same glyph raster throughout whenever possible.
-                    // If the layout width changes, blend both at the same
-                    // interpolated center without a midpoint raster swap.
+                    // Keep one opaque raster for an unchanged caption. Blending
+                    // two glyph masks through an additive offscreen layer can
+                    // lose fine text on hardware canvases during the morph.
                     float x = mix(old.x, next.x, t), y = mix(old.y, next.y, t);
-                    if (unchangedLabels.get(old) == next && old.alpha == next.alpha) {
-                        drawLabel(canvas, old, bounds, x, y, 1f, mix(a.alpha, b.alpha, t));
-                    } else {
-                        int layer = canvas.saveLayer(bounds, null);
-                        drawLabel(canvas, old, bounds, x, y, 1f - t, a.alpha);
-                        labelPaint.setXfermode(additive);
-                        drawLabel(canvas, next, bounds, x, y, t, b.alpha);
-                        labelPaint.setXfermode(null);
-                        canvas.restoreToCount(layer);
-                    }
+                    Label stable = old.alpha >= next.alpha ? old : next;
+                    drawLabel(canvas, stable, bounds, x, y, 1f, mix(a.alpha, b.alpha, t));
                 } else if (old != null && next != null && unchangedLabels.get(old) == next) {
                     drawLabel(canvas, old, bounds, mix(old.x, next.x, t),
                             mix(old.y, next.y, t), 1f, mix(a.alpha, b.alpha, t));

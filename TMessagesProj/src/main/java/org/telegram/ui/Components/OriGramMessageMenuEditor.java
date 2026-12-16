@@ -1716,7 +1716,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void updateTabs() {
-        final int visualTarget = section;
+        final int visualTarget = sectionTarget;
         tabSurface.select(visualTarget, true);
         for (int i = 0; i < tabs.length; i++) tabs[i].setSelected(i == visualTarget);
         if (tabAnimator != null) tabAnimator.cancel();
@@ -2051,6 +2051,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (target < 0 || target >= tabs.length) return;
         if (modeChanging || sectionTarget == target) return;
         sectionTarget = target;
+        // Acknowledge the tap immediately, even while the menu and its title
+        // finish the current transition. Only the latest request is retained.
+        updateTabs();
         // Keep only the latest requested section, as in the chat list editor.
         // The current morph (including its pre-draw phase) must finish first.
         if (sectionChanging || section == target) return;
@@ -2066,7 +2069,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (previewMorph != null) previewMorph.setMenuRows(true);
         if (bodyMorph != null) bodyMorph.setMenuRows(true);
         section = target;
-        updateTabs();
         posts = section == POSTS;
         if (chatOverflow()) gestureMode = false;
         selectedGesture = -1;
