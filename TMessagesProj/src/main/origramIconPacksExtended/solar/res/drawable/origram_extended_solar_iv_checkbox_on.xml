@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original OriGram artwork in solar style; source dimensions and semantics retained. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="17.3dp" android:height="17.3dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M6.5 2H17.5Q22 2 22 6.5V17.5Q22 22 17.5 22H6.5Q2 22 2 17.5V6.5Q2 2 6.5 2Z M6 12Q5.5 11.5 6.3 10.7Q7 10 7.7 10.6L10.5 13.2L16.6 6.7Q17.3 6 18 6.7Q18.8 7.5 18.1 8.3L11.4 15.7Q10.6 16.5 9.8 15.8Z" />
+</vector>

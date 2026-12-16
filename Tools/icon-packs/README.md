@@ -205,3 +205,7 @@ Both alternate packs now cover all eight formatting_* candidates and eight iv_* 
 ## Article editor text and math blocks
 
 Eighteen additional iv_* resources now have paired replacements: the shared H and H1–H6 heading family, Aa/T text variants, quote/pullquote, code, fx and boxed sigma, subscript/superscript, footer and divider. The original 23.33×17.33dp formula viewport is retained separately from the other 24dp icons; no qualified source variants were found. Both packs have 790 unique mappings. In the unqualified iv_* XML subset, 26 of 59 IDs are mapped and 33 remain. Source artwork and dimensions were reviewed; runtime call sites, compilation and visual review remain unverified.
+
+## Article editor media, list and interactive blocks
+
+Twenty-one additional iv_* resources now have paired replacements, covering audio/preview, button, checkbox states, details, fullscreen, lists and indentation, location, media, collage, slideshow, add/delete/dots, prompt and todo. Native intrinsic sizes (24dp, 17.3dp, 17.33dp) are preserved, including filled preview and checkbox cutouts. The source glyphs and direction of paired operations were reviewed, and no qualified source variants were found. Both packs have 811 unique mappings; 47 of 59 unqualified iv_* XML resources are mapped and the remaining twelve are table operations. Runtime call sites, compilation and visual review remain unverified.

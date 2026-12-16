@@ -941,5 +941,47 @@
         <item>@drawable/origram_extended_solar_iv_footer</item>
         <item>iv_divider</item>
         <item>@drawable/origram_extended_solar_iv_divider</item>
+        <item>iv_audio</item>
+        <item>@drawable/origram_extended_solar_iv_audio</item>
+        <item>iv_audio_preview</item>
+        <item>@drawable/origram_extended_solar_iv_audio_preview</item>
+        <item>iv_button</item>
+        <item>@drawable/origram_extended_solar_iv_button</item>
+        <item>iv_checkbox_off</item>
+        <item>@drawable/origram_extended_solar_iv_checkbox_off</item>
+        <item>iv_checkbox_on</item>
+        <item>@drawable/origram_extended_solar_iv_checkbox_on</item>
+        <item>iv_details</item>
+        <item>@drawable/origram_extended_solar_iv_details</item>
+        <item>iv_fullscreen</item>
+        <item>@drawable/origram_extended_solar_iv_fullscreen</item>
+        <item>iv_list</item>
+        <item>@drawable/origram_extended_solar_iv_list</item>
+        <item>iv_list_tab</item>
+        <item>@drawable/origram_extended_solar_iv_list_tab</item>
+        <item>iv_list_untab</item>
+        <item>@drawable/origram_extended_solar_iv_list_untab</item>
+        <item>iv_lists</item>
+        <item>@drawable/origram_extended_solar_iv_lists</item>
+        <item>iv_location</item>
+        <item>@drawable/origram_extended_solar_iv_location</item>
+        <item>iv_media</item>
+        <item>@drawable/origram_extended_solar_iv_media</item>
+        <item>iv_media_add</item>
+        <item>@drawable/origram_extended_solar_iv_media_add</item>
+        <item>iv_media_collage</item>
+        <item>@drawable/origram_extended_solar_iv_media_collage</item>
+        <item>iv_media_delete</item>
+        <item>@drawable/origram_extended_solar_iv_media_delete</item>
+        <item>iv_media_dots</item>
+        <item>@drawable/origram_extended_solar_iv_media_dots</item>
+        <item>iv_media_slideshow</item>
+        <item>@drawable/origram_extended_solar_iv_media_slideshow</item>
+        <item>iv_ordered_list</item>
+        <item>@drawable/origram_extended_solar_iv_ordered_list</item>
+        <item>iv_prompt</item>
+        <item>@drawable/origram_extended_solar_iv_prompt</item>
+        <item>iv_todo</item>
+        <item>@drawable/origram_extended_solar_iv_todo</item>
     </array>
 </resources>

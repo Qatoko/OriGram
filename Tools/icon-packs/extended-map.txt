@@ -332,3 +332,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Article editor headings, text, quotations and math; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | iv_h iv_h1 iv_h2 iv_h3 iv_h4 iv_h5 iv_h6 iv_text iv_text2 iv_quote iv_pullquote iv_code iv_formula iv_math iv_sub iv_super iv_footer iv_divider
+
+# Article editor media, lists and interactive blocks; reviewed original pack-style artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | iv_audio iv_audio_preview iv_button iv_checkbox_off iv_checkbox_on iv_details iv_fullscreen iv_list iv_list_tab iv_list_untab iv_lists iv_location iv_media iv_media_add iv_media_collage iv_media_delete iv_media_dots iv_media_slideshow iv_ordered_list iv_prompt iv_todo
