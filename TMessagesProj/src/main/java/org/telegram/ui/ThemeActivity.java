@@ -1157,7 +1157,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
                         gestureRejected = true;
                         lastTapCell = null;
-                    } else if (Math.abs(dx) >= AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3f > Math.abs(dy)) {
+                    } else if (Math.abs(dx) >= slop && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                         String configured = actionFor(gestureCell, dx < 0
                                 ? OriGramMessageMenuEditor.GESTURE_LEFT : OriGramMessageMenuEditor.GESTURE_RIGHT);
                         boolean allowed = dx < 0 ? !OriGramMessageMenuEditor.GESTURE_NONE.equals(configured)
@@ -1167,7 +1167,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             gestureDirection = dx < 0 ? -1 : 1;
                             indicatorDirection = gestureDirection;
                             gestureAction = configured;
-                            gestureX += gestureDirection * (int) Math.ceil(AndroidUtilities.getPixelsInCM(0.4f, true));
+                            gestureX += gestureDirection * slop;
                             indicatorCell = gestureCell;
                             messageGestureFollow.snap(0f);
                             indicatorY = gestureCell.getTop() + gestureCell.getHeight() / 2f;
@@ -1180,7 +1180,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     float raw = x - gestureX;
                     float offset = OriGramMessageSwipeIndicator.clampOffset(raw, gestureDirection);
                     if (raw != offset) gestureX = x - offset;
-                    messageGestureFollow.setTarget(offset);
+                    messageGestureFollow.setTarget(swipeIndicator.updateDrag(offset, gestureDirection, this));
                 }
                 return true;
             }
@@ -1189,7 +1189,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 gestureCell = null;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 if (gestureDirection != 0) {
-                    settleGesture(cell, action == MotionEvent.ACTION_UP && gestureDirection * dx >= dp(50));
+                    if (action == MotionEvent.ACTION_UP) {
+                        float offset = OriGramMessageSwipeIndicator.clampOffset(dx, gestureDirection);
+                        swipeIndicator.updateDrag(offset, gestureDirection, this);
+                    }
+                    boolean commit = action == MotionEvent.ACTION_UP && swipeIndicator.isDragComplete();
+                    if (!commit) swipeIndicator.cancelPendingPulse();
+                    settleGesture(cell, commit);
                 } else if (action == MotionEvent.ACTION_UP && !gestureRejected
                         && Math.abs(dx) <= slop && Math.abs(dy) <= slop
                         && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {

@@ -5351,7 +5351,6 @@ public class ChatActivity extends BaseFragment implements
             private int startedTrackingPointerId;
             private long lastTrackingAnimationTime;
             private float trackAnimationProgress;
-            private boolean wasTrackingVibrate;
 
             private final OriGramMessageSwipeIndicator swipeIndicator = new OriGramMessageSwipeIndicator(this::invalidate);
             private float slidingReleasePeakX;
@@ -5588,27 +5587,10 @@ public class ChatActivity extends BaseFragment implements
 
             private void updateSwipeTarget(float pointerX) {
                 final float raw = pointerX - startedTrackingX;
-                final float dx = OriGramMessageSwipeIndicator.clampOffset(raw, oriGramSlidingDirection);
-                // Keep a small reserve beyond the threshold. Sub-pixel jitter
-                // at the stop must not immediately reverse a completed gesture.
-                final float distance = oriGramSlidingDirection * raw;
-                final float maxTravel = AndroidUtilities.dp(58);
-                if (distance > maxTravel) {
-                    startedTrackingX = pointerX - oriGramSlidingDirection * maxTravel;
-                } else if (distance < 0f) {
-                    startedTrackingX = pointerX;
-                }
-                if (Math.abs(dx) >= AndroidUtilities.dp(50)) {
-                    if (!wasTrackingVibrate) {
-                        try {
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                        } catch (Exception ignore) {}
-                        wasTrackingVibrate = true;
-                    }
-                } else if (Math.abs(dx) <= AndroidUtilities.dp(44)) {
-                    wasTrackingVibrate = false;
-                }
-                messageSwipeFollow.setTarget(dx);
+                final float bounded = OriGramMessageSwipeIndicator.clampOffset(raw, oriGramSlidingDirection);
+                // No invisible overtravel: a short deliberate reversal can immediately re-arm.
+                if (raw != bounded) startedTrackingX = pointerX - bounded;
+                messageSwipeFollow.setTarget(swipeIndicator.updateDrag(bounded, oriGramSlidingDirection, this));
             }
 
             private void processTouchEvent(MotionEvent e) {
@@ -5650,7 +5632,6 @@ public class ChatActivity extends BaseFragment implements
                         oriGramSlidingRight = OriGramMessageMenuEditor.GESTURE_NATIVE;
                         oriGramSlidingDirection = 0;
                         oriGramSlidingIcon = null;
-                        wasTrackingVibrate = false;
                         resetSlidingIndicator();
                         oriGramSlidingRightAllowed = false;
                         if (view instanceof ChatMessageCell) {
@@ -5708,10 +5689,12 @@ public class ChatActivity extends BaseFragment implements
                         updateSwipeTarget(e.getX());
                     }
                 } else if (slidingView != null && (e == null || e.getPointerId(0) == startedTrackingPointerId && (e.getAction() == MotionEvent.ACTION_CANCEL || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_POINTER_UP))) {
+                    boolean validRelease = e != null && e.getActionMasked() == MotionEvent.ACTION_UP && startedTrackingSlidingView
+                            && getSlidingMessageObject() == oriGramSwipeMessage;
+                    if (validRelease) updateSwipeTarget(e.getX());
                     messageSwipeFollow.stop();
-                    boolean completedSwipe = e != null && e.getActionMasked() == MotionEvent.ACTION_UP && startedTrackingSlidingView
-                            && getSlidingMessageObject() == oriGramSwipeMessage
-                            && oriGramSlidingDirection * (e.getX() - startedTrackingX) >= AndroidUtilities.dp(50);
+                    boolean completedSwipe = validRelease && swipeIndicator.isDragComplete();
+                    if (!completedSwipe) swipeIndicator.cancelPendingPulse();
                     if (completedSwipe) {
                         MessageObject message = getSlidingMessageObject();
                         String gestureAction = oriGramSlidingDirection > 0 ? oriGramSlidingRight : oriGramSlidingLeft;

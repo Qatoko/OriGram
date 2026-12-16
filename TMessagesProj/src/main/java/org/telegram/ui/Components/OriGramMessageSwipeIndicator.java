@@ -5,6 +5,9 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.drawable.Drawable;
+import android.view.View;
+import android.view.HapticFeedbackConstants;
+import org.telegram.messenger.OriGramSwipeCompletion;
 
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
@@ -80,7 +83,30 @@ public final class OriGramMessageSwipeIndicator {
             .addUpdateListener((animation, value, velocity) -> invalidate());
     private float slidingCompletionTarget, slidingVisibilityTarget;
     private float returningFill;
-    private boolean completionPulseArmed = true;
+    private final OriGramSwipeCompletion completion = new OriGramSwipeCompletion();
+    private boolean pendingPulse;
+
+    /** Raw input decides confirmation; the visual follower may still be catching up. */
+    public float updateDrag(float offset, int direction, View host) {
+        final float threshold = AndroidUtilities.dp(50);
+        final float distance = Math.max(0f, direction * offset);
+        if (completion.update(distance, threshold, AndroidUtilities.dpf2(2f))) {
+            pendingPulse = true;
+            try {
+                host.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
+                        HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            } catch (Exception ignored) {}
+            invalidate();
+        } else if (!completion.isComplete()) {
+            pendingPulse = false;
+        }
+        // Hold the visual completion through the small noise band only.
+        return direction * (completion.isComplete() ? threshold : Math.min(distance, threshold));
+    }
+
+    public boolean isDragComplete() { return completion.isComplete(); }
+
+    public void cancelPendingPulse() { pendingPulse = false; }
 
     public void reset() {
         slidingDrawableVisibilitySpring.cancel();
@@ -93,7 +119,8 @@ public final class OriGramMessageSwipeIndicator {
         slidingOuterRingSpring.getSpring().setFinalPosition(0f);
         slidingOuterRingProgress.setValue(0f);
         slidingCompletionTarget = slidingVisibilityTarget = returningFill = 0f;
-        completionPulseArmed = true;
+        completion.reset();
+        pendingPulse = false;
     }
     private Path path = new Path();
 
@@ -124,17 +151,12 @@ public final class OriGramMessageSwipeIndicator {
         // Never run the completion springs backwards: that draws a second
         // ring over the primary arc after the finger has reversed.
         boolean complete = gestureDistance >= threshold;
-        if (gestureDistance <= threshold - AndroidUtilities.dp(6)) completionPulseArmed = true;
         float completionTarget = complete ? springMultiplier : 0f;
         if (slidingCompletionTarget != completionTarget) {
             slidingCompletionTarget = completionTarget;
             if (complete) {
                 returningFill = 0f;
                 slidingFillProgressSpring.animateToFinalPosition(springMultiplier);
-                if (completionPulseArmed) {
-                    completionPulseArmed = false;
-                    slidingOuterRingSpring.animateToFinalPosition(springMultiplier);
-                }
             } else {
                 returningFill = Math.min(1f, Math.max(0f, slidingFillProgress.getValue() / springMultiplier));
                 slidingFillProgressSpring.cancel();
@@ -144,6 +166,16 @@ public final class OriGramMessageSwipeIndicator {
                 slidingOuterRingSpring.getSpring().setFinalPosition(0f);
                 slidingOuterRingProgress.setValue(0f);
             }
+        }
+        // A new raw crossing can occur while the smoothed offset is still
+        // close to its previous peak. Restart the ring independently of the
+        // drawn fill transition; do not require a second visual threshold crossing.
+        if (complete && pendingPulse) {
+            pendingPulse = false;
+            slidingOuterRingSpring.cancel();
+            slidingOuterRingSpring.getSpring().setFinalPosition(0f);
+            slidingOuterRingProgress.setValue(0f);
+            slidingOuterRingSpring.animateToFinalPosition(springMultiplier);
         }
         // The completed disc opens over the first 4dp of reverse travel,
         // without waiting for a spring or reappearing on a partial reversal.
