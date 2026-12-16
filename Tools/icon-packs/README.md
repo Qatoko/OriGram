@@ -157,3 +157,10 @@ same-name drawable file. Fifteen reviewed native aliases were mapped in both pac
 sidebar placement, camera-off, add smile, compose topic (24/30dp), link position,
 poll order, date/number/value sorting and download-off. Native semantic markers, including
 the currency symbol and ascending arrow for value sorting, are retained.
+
+All 75 stable drawable aliases in origram_icon_pack.xml now have corresponding
+Tabler and Solar mappings. The last 25 include editor, stories, gift and paid-feature
+controls. Their preserved native artwork was reviewed before authoring replacements;
+verification code, bidding refunds, gift wear/takeoff (crown), percentage effect and
+carryover retain distinct semantic markers. The carryover asset is 30x24dp and the
+bidder parachute is 24x24.333334dp. The native source map and brand assets are unchanged.

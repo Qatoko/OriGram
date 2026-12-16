@@ -302,3 +302,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Reviewed preserved native aliases: menu, editor and sorting controls.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_sidebar_left menu_sidebar_right menu_sidebar_top menu_sidebar_bottom menu_photo_off_24 menu_smile_add menu_topic_add menu_topic_add_30 menu_link_above menu_link_below menu_poll_order_24 menu_sort_date menu_sort_number menu_sort_value menu_download_off_24
+
+# Remaining preserved native menu aliases, with semantic markers and intrinsic dimensions reviewed.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | menu_feature_code menu_feature_hourglass menu_welcome_messages menu_stream_comments_24 menu_proofread menu_rewrite menu_add_stories menu_bid_refund_24 menu_refund menu_comments_arrow menu_delete_paid menu_high_price menu_feature_cover_24 menu_face menu_feature_hands menu_feature_tradable menu_feature_unique menu_gift_add menu_reaction_delete_24 menu_wear menu_takeoff menu_feature_affect menu_paid_off menu_top_bidders_24 menu_carryover_24

@@ -725,5 +725,55 @@
         <item>@drawable/origram_extended_tabler_menu_sort_value</item>
         <item>menu_download_off_24</item>
         <item>@drawable/origram_extended_tabler_menu_download_off_24</item>
+        <item>menu_feature_code</item>
+        <item>@drawable/origram_extended_tabler_menu_feature_code</item>
+        <item>menu_feature_hourglass</item>
+        <item>@drawable/origram_extended_tabler_menu_feature_hourglass</item>
+        <item>menu_welcome_messages</item>
+        <item>@drawable/origram_extended_tabler_menu_welcome_messages</item>
+        <item>menu_stream_comments_24</item>
+        <item>@drawable/origram_extended_tabler_menu_stream_comments_24</item>
+        <item>menu_proofread</item>
+        <item>@drawable/origram_extended_tabler_menu_proofread</item>
+        <item>menu_rewrite</item>
+        <item>@drawable/origram_extended_tabler_menu_rewrite</item>
+        <item>menu_add_stories</item>
+        <item>@drawable/origram_extended_tabler_menu_add_stories</item>
+        <item>menu_bid_refund_24</item>
+        <item>@drawable/origram_extended_tabler_menu_bid_refund_24</item>
+        <item>menu_refund</item>
+        <item>@drawable/origram_extended_tabler_menu_refund</item>
+        <item>menu_comments_arrow</item>
+        <item>@drawable/origram_extended_tabler_menu_comments_arrow</item>
+        <item>menu_delete_paid</item>
+        <item>@drawable/origram_extended_tabler_menu_delete_paid</item>
+        <item>menu_high_price</item>
+        <item>@drawable/origram_extended_tabler_menu_high_price</item>
+        <item>menu_feature_cover_24</item>
+        <item>@drawable/origram_extended_tabler_menu_feature_cover_24</item>
+        <item>menu_face</item>
+        <item>@drawable/origram_extended_tabler_menu_face</item>
+        <item>menu_feature_hands</item>
+        <item>@drawable/origram_extended_tabler_menu_feature_hands</item>
+        <item>menu_feature_tradable</item>
+        <item>@drawable/origram_extended_tabler_menu_feature_tradable</item>
+        <item>menu_feature_unique</item>
+        <item>@drawable/origram_extended_tabler_menu_feature_unique</item>
+        <item>menu_gift_add</item>
+        <item>@drawable/origram_extended_tabler_menu_gift_add</item>
+        <item>menu_reaction_delete_24</item>
+        <item>@drawable/origram_extended_tabler_menu_reaction_delete_24</item>
+        <item>menu_wear</item>
+        <item>@drawable/origram_extended_tabler_menu_wear</item>
+        <item>menu_takeoff</item>
+        <item>@drawable/origram_extended_tabler_menu_takeoff</item>
+        <item>menu_feature_affect</item>
+        <item>@drawable/origram_extended_tabler_menu_feature_affect</item>
+        <item>menu_paid_off</item>
+        <item>@drawable/origram_extended_tabler_menu_paid_off</item>
+        <item>menu_top_bidders_24</item>
+        <item>@drawable/origram_extended_tabler_menu_top_bidders_24</item>
+        <item>menu_carryover_24</item>
+        <item>@drawable/origram_extended_tabler_menu_carryover_24</item>
     </array>
 </resources>
