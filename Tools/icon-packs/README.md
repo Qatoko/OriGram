@@ -213,3 +213,7 @@ Twenty-one additional iv_* resources now have paired replacements, covering audi
 ## Article editor table operations
 
 The final twelve iv_* candidates have paired replacements: the table and its 17.33dp preview, add/remove, highlight/clear, four directional insertion operations, and merge/unmerge. Other controls retain 24dp; arrow directions, the add badge, and the interrupted highlight-off geometry are preserved. No qualified source variants were found. Both packs have 823 unique source IDs. All 59 unqualified iv_* XML and nine formatting_* XML resources (including the previously mapped formatting_quote) have mappings. This is static resource coverage, not verified runtime interception or visual parity; Android compilation and rendering remain unverified.
+
+## Miniature controls, part one
+
+Fourteen unqualified mini_* XML resources now have original paired replacements, retaining their 16dp intrinsic size: attachment, incoming/outgoing/join call, casting, four checklist states, collage and four inline actions. Filled cutouts and outline states remain distinct. Both packs have 837 unique source mappings; 14 of 34 miniature XML resources are mapped. Density-specific WebP miniature resources are a separate audit, with mini_quote already mapped. No qualified variant of these fourteen source IDs was found in the repository tree. Android compilation and runtime appearance remain unverified.

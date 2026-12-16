@@ -1007,5 +1007,33 @@
         <item>@drawable/origram_extended_tabler_iv_table_remove</item>
         <item>iv_table_unmerge</item>
         <item>@drawable/origram_extended_tabler_iv_table_unmerge</item>
+        <item>mini_attach</item>
+        <item>@drawable/origram_extended_tabler_mini_attach</item>
+        <item>mini_call_in_16</item>
+        <item>@drawable/origram_extended_tabler_mini_call_in_16</item>
+        <item>mini_call_join</item>
+        <item>@drawable/origram_extended_tabler_mini_call_join</item>
+        <item>mini_call_out_16</item>
+        <item>@drawable/origram_extended_tabler_mini_call_out_16</item>
+        <item>mini_casting_fill</item>
+        <item>@drawable/origram_extended_tabler_mini_casting_fill</item>
+        <item>mini_checklist_add</item>
+        <item>@drawable/origram_extended_tabler_mini_checklist_add</item>
+        <item>mini_checklist_done</item>
+        <item>@drawable/origram_extended_tabler_mini_checklist_done</item>
+        <item>mini_checklist_done_outline</item>
+        <item>@drawable/origram_extended_tabler_mini_checklist_done_outline</item>
+        <item>mini_checklist_undone</item>
+        <item>@drawable/origram_extended_tabler_mini_checklist_undone</item>
+        <item>mini_collage</item>
+        <item>@drawable/origram_extended_tabler_mini_collage</item>
+        <item>mini_inline_arrow_16</item>
+        <item>@drawable/origram_extended_tabler_mini_inline_arrow_16</item>
+        <item>mini_inline_copy_16</item>
+        <item>@drawable/origram_extended_tabler_mini_inline_copy_16</item>
+        <item>mini_inline_profile_16</item>
+        <item>@drawable/origram_extended_tabler_mini_inline_profile_16</item>
+        <item>mini_inline_switch_16</item>
+        <item>@drawable/origram_extended_tabler_mini_inline_switch_16</item>
     </array>
 </resources>

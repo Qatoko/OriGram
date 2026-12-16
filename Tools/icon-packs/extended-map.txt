@@ -338,3 +338,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Article editor table operations; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | iv_preview_table iv_table iv_table_add iv_table_highlight iv_table_highlight_remove iv_table_insert_bottom iv_table_insert_left iv_table_insert_right iv_table_insert_top iv_table_merge iv_table_remove iv_table_unmerge
+
+# Miniature controls, part one; original pack-style artwork, 16dp.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_attach mini_call_in_16 mini_call_join mini_call_out_16 mini_casting_fill mini_checklist_add mini_checklist_done mini_checklist_done_outline mini_checklist_undone mini_collage mini_inline_arrow_16 mini_inline_copy_16 mini_inline_profile_16 mini_inline_switch_16
