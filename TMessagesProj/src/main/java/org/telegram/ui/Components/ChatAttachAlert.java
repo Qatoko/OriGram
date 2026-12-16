@@ -4020,8 +4020,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // expanded chat attachment owns navigation, not while typing in its
         // own search/caption or while a draft is minimized.
         final Activity owner = baseFragment == null ? null : baseFragment.getParentActivity();
+        final boolean hostOwnsWindowFocus = getWindow() != null
+                && (getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0;
         final boolean needed = oriGramBackWindowStarted && !isDismissed()
-                && isOriGramChatAttachment() && !isFocusable()
+                && isOriGramChatAttachment() && !isFocusable() && hostOwnsWindowFocus
                 && !oriGramAttachmentMinimized && owner instanceof LaunchActivity;
         if (!needed) {
             if (oriGramHostPriorityBackCleanup != null) {
@@ -4671,7 +4673,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         photoLayout.gridView.setVisibility(View.VISIBLE);
         // The returning sheet covers the bump naturally; do not collapse
         // the chat's composer or remove its pending selection foreground.
+        updateOriGramAttachmentWindowBackOwner();
         clearOriGramMinimizedAttachment(true);
+        updateOriGramHostPriorityBack();
         computeSheetMetrics();
         if (Math.abs(from - target) < .5f) {
             oriGramGalleryExpanding = false;
@@ -4890,6 +4894,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramChatKeyboardStarted = android.os.SystemClock.uptimeMillis();
         oriGramChatKeyboardDockTop = getOriGramHeaderDockTop(sheetMetrics);
         setOriGramChatKeyboardPassthrough(true);
+        updateOriGramHostPriorityBack();
         ((ChatActivity) baseFragment).onOriGramAttachmentKeyboardModeChanged(true);
         animateOriGramChatKeyboard(1f);
         followOriGramChatKeyboard();
@@ -5003,6 +5008,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (input != null) input.closeKeyboard();
         }
         setOriGramChatKeyboardPassthrough(false);
+        updateOriGramHostPriorityBack();
         if (baseFragment instanceof ChatActivity) ((ChatActivity) baseFragment).onOriGramAttachmentKeyboardModeChanged(false);
         if (containerView != null && !isDismissed()) {
             computeSheetMetrics();
@@ -5311,6 +5317,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean oriGramShowWithoutAnimation, oriGramSkipCurrentOpenAnimation;
 
+    private void updateOriGramAttachmentWindowBackOwner() {
+        final ChatActivityEnterView input = getOriGramChatInput();
+        final View field = input == null ? null : input.getEditField();
+        final WindowInsetsCompat insets = field == null ? null : ViewCompat.getRootWindowInsets(field);
+        final boolean hostIme = isOriGramChatAttachment() && input != null
+                && (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())
+                || ((ChatActivity) baseFragment).isKeyboardVisible());
+        // If the host IME is already visible, use the native focusable,
+        // ALT_FOCUSABLE_IM window above it. Android then routes Back to the
+        // sheet's own overlay callback, rather than the host IME dispatcher.
+        // This does not give the sheet an input connection or hide the IME.
+        setOriGramActivityBackRouting(!hostIme && supportsOriGramAttachmentBack() && baseFragment != null
+                && baseFragment.getParentActivity() instanceof LaunchActivity);
+    }
+
     public void setShowWithoutAnimation(boolean value) {
         oriGramShowWithoutAnimation = value;
     }
@@ -5320,11 +5341,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // AttachSheetDialog starts its open after layout/insets. Latch the
         // request here, because the caller resets it as soon as show returns.
         oriGramSkipCurrentOpenAnimation = oriGramShowWithoutAnimation;
-        // A separate floating, focusable Dialog may receive only Back invoked
-        // (no progress) on OEM firmware. Keep the Activity focused until an
-        // attachment editor explicitly requests input focus.
-        setOriGramActivityBackRouting(supportsOriGramAttachmentBack() && baseFragment != null
-                && baseFragment.getParentActivity() instanceof LaunchActivity);
+        // Keep the Activity dispatcher for keyboard-free opens, but prefer
+        // native dialog Back ownership while a host keyboard is already open.
+        updateOriGramAttachmentWindowBackOwner();
         if (isOriGramChatAttachment()) {
             dimBehind = true;
             // Keep the chat IME owned by the Activity while the sheet opens.
