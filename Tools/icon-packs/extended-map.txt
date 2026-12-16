@@ -347,3 +347,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Raster miniature controls, part one; original density-specific PNG artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_external_link mini_forward_story mini_forwarded mini_repost_story
+
+# Raster miniature boost controls; original density-specific PNG artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | mini_boost_badge mini_boost_button mini_boost_profile_badge mini_boost_profile_badge2 mini_boost_remove

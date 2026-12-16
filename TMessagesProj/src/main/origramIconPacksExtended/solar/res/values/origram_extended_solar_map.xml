@@ -1073,5 +1073,15 @@
         <item>@drawable/origram_extended_solar_mini_forwarded</item>
         <item>mini_repost_story</item>
         <item>@drawable/origram_extended_solar_mini_repost_story</item>
+        <item>mini_boost_badge</item>
+        <item>@drawable/origram_extended_solar_mini_boost_badge</item>
+        <item>mini_boost_button</item>
+        <item>@drawable/origram_extended_solar_mini_boost_button</item>
+        <item>mini_boost_profile_badge</item>
+        <item>@drawable/origram_extended_solar_mini_boost_profile_badge</item>
+        <item>mini_boost_profile_badge2</item>
+        <item>@drawable/origram_extended_solar_mini_boost_profile_badge2</item>
+        <item>mini_boost_remove</item>
+        <item>@drawable/origram_extended_solar_mini_boost_remove</item>
     </array>
 </resources>

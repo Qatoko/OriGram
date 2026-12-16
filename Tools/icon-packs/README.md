@@ -225,3 +225,7 @@ Fifteen further mini_* XML resources have paired replacements: hidden states, ti
 ## Raster miniature controls, part one
 
 Four bitmap source IDs now have original Tabler and Solar counterparts: external link, outlined story forwarding, filled forwarding and story repost. Native WebP headers confirm 16/24/32/48px in mdpi/hdpi/xhdpi/xxhdpi; 32 density-qualified white-alpha PNGs retain these dimensions and distinguish outlined and filled actions. PNG rather than vector preserves compatibility with bitmap loading. Both packs have 856 unique mapped IDs; five of the 20 bitmap miniature IDs are mapped, including the earlier mini_quote. Compilation and actual runtime interception remain unverified.
+
+## Raster miniature boost controls
+
+All five mini_boost_* bitmap IDs now have original Tabler and Solar counterparts: the small badge, button, profile badge, double profile badge and remove action. The native filled lightning silhouettes, relative size differences, double-bolt marker and separated diagonal cancellation stroke are retained. Native WebP headers confirm 16/24/32/48px in mdpi/hdpi/xhdpi/xxhdpi, with 40 matching white-alpha PNGs. Both packs have 861 unique mapped IDs; ten of 20 bitmap miniature IDs are mapped. Compilation and actual runtime interception remain unverified.
