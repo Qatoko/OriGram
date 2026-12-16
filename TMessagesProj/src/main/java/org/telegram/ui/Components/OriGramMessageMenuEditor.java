@@ -2047,28 +2047,21 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private void selectSection(int target) {
         if (target < 0 || target >= tabs.length) return;
-        if (modeChanging || sectionTarget == target) {
-            updateTabs();
-            return;
-        }
+        if (modeChanging || sectionTarget == target) return;
         sectionTarget = target;
         updateTabs();
-        if (section == target) return;
+        // Keep only the latest requested section, as in the chat list editor.
+        // The current morph (including its pre-draw phase) must finish first.
+        if (sectionChanging || section == target) return;
         startSectionTransition(target);
     }
 
     private void startSectionTransition(int target) {
         int generation = ++sectionGeneration;
-        // A new tab can be selected before the previous morph ends. Preserve
-        // the frame currently on screen, not the already rebuilt live target.
-        ArrayList<OriGramControlMorph.Tile> previewFrom = sectionChanging && previewMorph != null
-                ? previewMorph.snapshotMenuRows() : null;
-        ArrayList<OriGramControlMorph.Tile> bodyFrom = sectionChanging && bodyMorph != null
-                ? bodyMorph.snapshotMenuRows() : null;
         clearPreviewTransition();
         sectionChanging = true;
-        beginPreviewMorph(previewFrom);
-        beginBodyMorph(bodyFrom);
+        beginPreviewMorph();
+        beginBodyMorph();
         if (previewMorph != null) previewMorph.setMenuRows(true);
         if (bodyMorph != null) bodyMorph.setMenuRows(true);
         section = target;
