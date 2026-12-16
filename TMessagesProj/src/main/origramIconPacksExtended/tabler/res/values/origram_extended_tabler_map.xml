@@ -797,5 +797,11 @@
         <item>@drawable/origram_extended_tabler_filled_forge</item>
         <item>filled_rating_crown</item>
         <item>@drawable/origram_extended_tabler_filled_rating_crown</item>
+        <item>filled_gift_sell_24</item>
+        <item>@drawable/origram_extended_tabler_filled_gift_sell_24</item>
+        <item>filled_calls_bluetooth_s</item>
+        <item>@drawable/origram_extended_tabler_filled_calls_bluetooth_s</item>
+        <item>filled_voice_comment_32</item>
+        <item>@drawable/origram_extended_tabler_filled_voice_comment_32</item>
     </array>
 </resources>

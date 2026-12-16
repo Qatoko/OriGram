@@ -311,3 +311,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Live crafting and rating controls; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | outline_craft filled_forge filled_rating_crown
+
+# Live auction and group call controls; reviewed original pack-style artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_gift_sell_24 filled_calls_bluetooth_s filled_voice_comment_32

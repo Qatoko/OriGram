@@ -177,3 +177,7 @@ loading still require runtime-path review. No conclusion of full visual coverage
 ## Craft and rating controls
 
 StarGiftSheet.java uses outline_craft and filled_forge; ProfileActivity.java uses filled_rating_crown. Both packs now provide 24dp counterparts preserving the hammer/anvil and three crown finials, with filled/outline distinctions. The density-qualified trees contain no variants of these three IDs. Currency branding remains native. The alternate maps have 718 source IDs each; Android rendering still needs verification.
+
+## Auction and group call controls
+
+ChatMessageCell.java uses filled_gift_sell_24 as a colored inline span; GroupCallActivity.java uses filled_calls_bluetooth_s and filled_voice_comment_32. Both alternate packs retain the auction gavel and base, Bluetooth signal marks, and filled comment bubble with two cutout text lines. Intrinsic sizes are 24, 24 and 32dp respectively; no qualified source variants were found. The maps have 721 unique IDs per pack. Android rendering and runtime interception of these call sites remain to be verified.
