@@ -10,7 +10,7 @@
         <item>filled_profile_message_24</item>
         <item>@drawable/origram_extended_tabler_filled_profile_message_24</item>
         <item>filled_profile_unmute_24</item>
-        <item>@drawable/origram_extended_tabler_filled_profile_unmute_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_mute_24</item>
         <item>filled_profile_photo</item>
         <item>@drawable/origram_extended_tabler_filled_profile_photo</item>
         <item>filled_profile_video_24</item>
@@ -28,7 +28,7 @@
         <item>filled_chatlist_reaction</item>
         <item>@drawable/origram_extended_tabler_filled_chatlist_reaction</item>
         <item>filled_profile_mute_24</item>
-        <item>@drawable/origram_extended_tabler_filled_profile_mute_24</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_unmute_24</item>
         <item>filled_profile_stop_24</item>
         <item>@drawable/origram_extended_tabler_filled_profile_stop_24</item>
         <item>settings_account</item>
@@ -520,11 +520,11 @@
         <item>outline_profile_message_24</item>
         <item>@drawable/origram_extended_tabler_outline_profile_message_24</item>
         <item>outline_profile_mute_24</item>
-        <item>@drawable/origram_extended_tabler_outline_profile_mute_24</item>
+        <item>@drawable/origram_extended_tabler_outline_profile_unmute_24</item>
         <item>outline_profile_photo</item>
         <item>@drawable/origram_extended_tabler_outline_attach_camera_24</item>
         <item>outline_profile_unmute_24</item>
-        <item>@drawable/origram_extended_tabler_outline_profile_unmute_24</item>
+        <item>@drawable/origram_extended_tabler_outline_profile_mute_24</item>
         <item>outline_profile_video_24</item>
         <item>@drawable/origram_extended_tabler_outline_profile_video_24</item>
         <item>outline_question_mark</item>
@@ -669,5 +669,23 @@
         <item>@drawable/origram_extended_tabler_filled_poll_shuffle_24</item>
         <item>filled_poll_view_24</item>
         <item>@drawable/origram_extended_tabler_filled_poll_view_24</item>
+        <item>filled_bot_approve_24</item>
+        <item>@drawable/origram_extended_tabler_filled_bot_approve_24</item>
+        <item>filled_bot_decline_24</item>
+        <item>@drawable/origram_extended_tabler_filled_bot_decline_24</item>
+        <item>filled_bot_suggest_24</item>
+        <item>@drawable/origram_extended_tabler_filled_bot_suggest_24</item>
+        <item>filled_reactions</item>
+        <item>@drawable/origram_extended_tabler_filled_reactions</item>
+        <item>filled_widget_captions</item>
+        <item>@drawable/origram_extended_tabler_filled_widget_captions</item>
+        <item>input_dictation</item>
+        <item>@drawable/origram_extended_tabler_input_dictation</item>
+        <item>filled_calls_users</item>
+        <item>@drawable/origram_extended_tabler_filled_calls_users</item>
+        <item>player_new_repeat_off</item>
+        <item>@drawable/origram_extended_tabler_player_new_repeat_off</item>
+        <item>player_new_shuffle_off</item>
+        <item>@drawable/origram_extended_tabler_player_new_shuffle_off</item>
     </array>
 </resources>

@@ -130,8 +130,8 @@ user-plus | Linear/Users/User Plus Rounded.svg | outline_profile_member_24 fille
 phone | Linear/Call/Phone.svg | outline_profile_call_24
 video | Linear/Video, Audio, Sound/Videocamera.svg | outline_profile_video_24
 message-circle | Linear/Messages, Conversation/Chat Round.svg | outline_profile_message_24
-bell-off | - | outline_profile_mute_24
-bell | Linear/Notifications/Bell.svg | outline_profile_unmute_24
+bell | Linear/Notifications/Bell.svg | outline_profile_mute_24
+bell-off | !hand-authored Solar slash variant in checked-in extension | outline_profile_unmute_24
 language | Linear/Network, IT, Programming/Translation.svg | outline_ai_translate2 menu_feature_translate
 qrcode | Linear/Security/QR Code.svg | outline_header_qr_24
 clock | Linear/Time/Clock Circle.svg | outline_message_time_24
@@ -231,3 +231,18 @@ filled:square-check | Bold/Essentional, UI/Check Square.svg | filled_poll_correc
 !hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_revote_24
 !hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_shuffle_24
 !hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_poll_view_24
+
+# Preserve the exact player glyph in the inactive state, at 40% opacity.
+!derived from shipped repeatall vector | !derived from shipped repeatall vector | player_new_repeat_off
+!derived from shipped shuffle vector | !derived from shipped shuffle vector | player_new_shuffle_off
+
+# Filled controls and corrected profile bell action semantics.
+filled:circle-check | Bold/Essentional, UI/Check Circle.svg | filled_bot_approve_24
+filled:circle-x | Bold/Essentional, UI/Close Circle.svg | filled_bot_decline_24
+filled:pencil | Bold/Messages, Conversation/Pen.svg | filled_bot_suggest_24
+filled:thumb-up | Bold/Like/Like.svg | filled_reactions
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_widget_captions
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | input_dictation
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_calls_users
+filled:bell | Bold/Notifications/Bell.svg | filled_profile_mute_24
+!reviewed filled muted bell in checked-in extension | !hand-authored Solar slash variant in checked-in extension | filled_profile_unmute_24

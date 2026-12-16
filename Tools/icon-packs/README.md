@@ -102,3 +102,13 @@ buttons. Filled poll controls preserve their filled glyph semantics; the shared 
 artwork is used for both album and poll addition. Other original pack-style vectors are
 seeded in the extension. Source resources in this batch have no density or theme-qualified
 variants. Specialized stateful assets remain outside this batch.
+
+## Telegram player states and filled controls
+
+Repeat-off and shuffle-off are exact copies of their active pack vector geometry with
+root alpha 0.4; both preserve the native 28dp size. The profile action named mute displays
+a normal bell, while unmute displays a muted bell, matching the original resource semantics.
+The existing Tabler profile mappings were corrected, and Solar now includes explicit muted
+bell glyphs. Bot approval, rejection, suggestion and reactions use official filled artwork;
+captions, dictation and group calls use dedicated pack-style glyphs. The dictation icon retains
+the speech waveform rather than replacing it with a voice-message microphone.
