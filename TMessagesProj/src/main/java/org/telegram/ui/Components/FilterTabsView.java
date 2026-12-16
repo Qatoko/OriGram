@@ -160,6 +160,9 @@ public class FilterTabsView extends FrameLayout {
                         0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (oriGramIconChoice.startsWith("emoji:")) {
                 builder.append(Emoji.replaceEmoji(oriGramIconChoice.substring(6), textPaint.getFontMetricsInt(), true));
+                for (Emoji.EmojiSpan span : builder.getSpans(0, builder.length(), Emoji.EmojiSpan.class)) {
+                    span.replaceFontMetrics(textPaint.getFontMetricsInt(), dp(FOLDER_ICON_SIZE_DP));
+                }
             } else {
                 builder.append("\uFFFC");
                 Drawable icon = ContextCompat.getDrawable(getContext(), folderIconResource(oriGramIconChoice, oriGramIconRes));
@@ -415,7 +418,7 @@ public class FilterTabsView extends FrameLayout {
 
     private static final float TAB_PADDING_WIDTH = 24;
     // Compact fitting changes padding and counters, never the icon artwork.
-    private static final int FOLDER_ICON_SIZE_DP = 18;
+    private static final int FOLDER_ICON_SIZE_DP = 24;
     private static final float TAB_INTERNAL_PADDING = 12.5f;
     private static final float TAB_COUNTER_HEIGHT = 17.333f;
 
