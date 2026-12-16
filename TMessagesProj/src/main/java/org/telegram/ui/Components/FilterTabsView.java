@@ -1223,14 +1223,8 @@ public class FilterTabsView extends FrameLayout {
     }
 
     private int folderIconSize() {
-        final int size = dp(FOLDER_ICON_SIZE_DP);
-        if (!oriGramCounterVisible || oriGramCounterPosition < OriGramFolderLayout.TOP_LEFT) return size;
-        // A corner badge adds half its height. Keep the existing row heights, even with a stacked name.
-        int available = dp(getFolderBarHeightDp()) - (dp(13) + 1) / 2;
-        if (getFolderBarHeightDp() != TABS_HEIGHT_DP) {
-            available -= dp(17) + (dp(2) + 1) / 2;
-        }
-        return Math.min(size, available);
+        // A corner counter is an overlay, not part of the icon's measurement.
+        return dp(FOLDER_ICON_SIZE_DP);
     }
 
     private boolean hasOriGramFolderIcons() {

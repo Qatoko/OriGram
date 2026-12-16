@@ -48,6 +48,29 @@ public class OriGramFolderLayoutTest {
         }
     }
 
+    @Test public void cornerCounterDoesNotChangeHeightOrShrinkIcon() {
+        for (int name = 0; name <= 3; name++) {
+            for (int corner = 4; corner <= 7; corner++) {
+                for (int width : new int[]{13, 19, 29, 34}) {
+                    for (int nameWidth : new int[]{0, 60}) {
+                        float nameHeight = nameWidth == 0 ? 0 : 17;
+                        OriGramFolderLayout.Geometry plain = OriGramFolderLayout.arrange(
+                                29, 29, nameWidth, nameHeight, 0, 0, 2, name, corner);
+                        OriGramFolderLayout.Geometry badge = OriGramFolderLayout.arrange(
+                                29, 29, nameWidth, nameHeight, width, 13, 2, name, corner);
+                        assertEquals(plain.height, badge.height, .01f);
+                        assertEquals(29, badge.icon.height, .01f);
+                        assertTrue(badge.counter.y >= badge.icon.y);
+                        assertTrue(badge.counter.y + badge.counter.height <= badge.icon.y + badge.icon.height);
+                        assertTrue(badge.counter.x < badge.icon.x + badge.icon.width);
+                        assertTrue(badge.counter.x + badge.counter.width > badge.icon.x);
+                        if (width <= 29) assertEquals(plain.width, badge.width, .01f);
+                    }
+                }
+            }
+        }
+    }
+
     @Test public void fitsExactlyWithoutChangingSource() {
         int[] widths = {18, 30, 60, 82};
         int[] before = widths.clone();

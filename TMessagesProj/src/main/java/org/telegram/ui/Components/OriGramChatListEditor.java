@@ -1186,19 +1186,26 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 clearPreviewSwipe();
                 setPreviewFolder(id);
             }
-        }, () -> !previewSwiping && previewSwipeAnimator == null);
+        }, () -> !previewSwiping && previewSwipeAnimator == null, foldersOnly);
         previewCard.addView(folderPreview, 0, new LayoutParams(-1, -2));
     }
 
     /** Native folder strip, reusable in the main folder settings without any chat rows. */
     public static FilterTabsView createFolderStripPreview(Context context, Theme.ResourcesProvider provider,
             boolean russian, java.util.function.IntConsumer onSelected, java.util.function.BooleanSupplier canSelect) {
+        return createFolderStripPreview(context, provider, russian, onSelected, canSelect, true);
+    }
+
+    private static FilterTabsView createFolderStripPreview(Context context, Theme.ResourcesProvider provider,
+            boolean russian, java.util.function.IntConsumer onSelected, java.util.function.BooleanSupplier canSelect,
+            boolean extended) {
         FilterTabsView strip = new FilterTabsView(context, provider);
         strip.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
         // Match DialogsActivity: the native rounded clip requires these insets.
         strip.setPadding(0, dp(7), 0, dp(7));
         strip.setOriGramFolderPresentationEnabled(true);
-        final int[] counts = {10130, 0, 9999, 131};
+        final int[] counts = extended ? new int[]{3, 0, 60, 128, 28, 98, 15, 9999}
+                : new int[]{10130, 0, 9999, 131};
         strip.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
             @Override public int getTabCounter(int id) { return id >= 0 && id < counts.length ? counts[id] : 0; }
             @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
@@ -1219,6 +1226,16 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 R.drawable.origram_filter_channels);
         strip.addTab(3, 3, tr(russian, "Группы", "Groups"), null, false, false, false,
                 R.drawable.origram_filter_group);
+        if (extended) {
+            strip.addTab(4, 4, tr(russian, "Мемы", "Memes"), null, false, false, false,
+                    R.drawable.origram_filter_mask);
+            strip.addTab(5, 5, tr(russian, "Развлечения", "Fun"), null, false, false, false,
+                    R.drawable.origram_filter_party);
+            strip.addTab(6, 6, tr(russian, "Работа", "Work"), null, false, false, false,
+                    R.drawable.origram_filter_work);
+            strip.addTab(7, 7, tr(russian, "Боты", "Bots"), null, false, false, false,
+                    R.drawable.origram_filter_bots);
+        }
         strip.finishAddingTabs(false);
         return strip;
     }
@@ -1390,9 +1407,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             float nw = showName ? paint.measureText(label) : 0;
             paint.setTextSize(dp(corner ? 10 : 12));
             float cw = showCounter ? Math.max(dp(corner ? 13 : 17), paint.measureText(number) + dp(corner ? 5 : 10)) : 0;
-            return OriGramFolderLayout.arrange(showIcon ? dp(18) : 0, showIcon ? dp(18) : 0,
+            return OriGramFolderLayout.arrange(showIcon ? dp(29) : 0, showIcon ? dp(29) : 0,
                     nw, showName ? dp(17) : 0, cw, showCounter ? dp(corner ? 13 : 17.333f) : 0,
-                    dp(4), np, cp);
+                    dp(showIcon ? 2 : 4), np, cp);
         }
 
         @Override protected void onMeasure(int w, int h) {
@@ -1580,6 +1597,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
 
         private int hitPart(float x, float y) {
+            // The counter is painted above the icon, so the exact badge
+            // bounds take priority when the two interactive areas overlap.
+            float px = (x - originX) / scale, py = (y - originY) / scale;
+            OriGramFolderLayout.Element badge = layout.counter;
+            if (badge.visible() && px >= badge.x && px <= badge.x + badge.width
+                    && py >= badge.y && py <= badge.y + badge.height) return 2;
             int result = -1;
             float best = Float.MAX_VALUE;
             OriGramFolderLayout.Element[] parts = {layout.icon, layout.name, layout.counter};

@@ -62,8 +62,12 @@ public final class OriGramFolderLayout {
         if (corner) {
             boolean left = counterPosition == TOP_LEFT || counterPosition == BOTTOM_LEFT;
             boolean top = counterPosition == TOP_LEFT || counterPosition == TOP_RIGHT;
-            badge.x = (left ? 0 : icon.width) - badge.width / 2f;
-            badge.y = (top ? 0 : icon.height) - badge.height / 2f;
+            // Anchor the counter inside the icon vertically: a corner badge
+            // must not change row height or reduce the artwork size.
+            // If a wide number exceeds the icon, share the excess on both sides.
+            float spare = icon.width - badge.width;
+            badge.x = spare < 0f ? spare / 2f : left ? 0f : spare;
+            badge.y = top ? 0f : Math.max(0f, icon.height - badge.height);
         }
         if (name.visible() && icon.visible()) {
             float verticalGap = gap / 2f;
