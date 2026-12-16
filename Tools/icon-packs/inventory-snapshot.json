@@ -1,0 +1,2631 @@
+{
+  "description": "Static inventory of main/res drawable IDs and drawable aliases (all values configurations checked). Classification is not runtime interface coverage. No resource changes between baseline and this audit commit.",
+  "baseline_commit": "6cdc7917f686b7d52a0ddaebcb02f8dea9988a1b",
+  "baseline_version": "0.2.161",
+  "audit_version": "0.2.162",
+  "file_backed_drawables": 1812,
+  "drawable_aliases": 75,
+  "pack_artwork_implementation_ids": 193,
+  "source_inventory_ids": 1694,
+  "reviewed_native_exceptions": {
+    "settings_premium": "Telegram Premium brand mark",
+    "settings_stars": "Telegram Stars brand mark",
+    "settings_wallet": "Multicolor Wallet brand mark",
+    "settings_wallet_dark": "Multicolor Wallet brand mark, dark variant",
+    "outline_gram_24": "Gram currency brand mark, outline",
+    "settings_gram_24": "Gram currency brand mark, filled",
+    "mini_gram_14": "Gram currency brand mark, monochrome 14dp",
+    "mini_gram_16": "Gram currency brand mark, blue and white 16dp",
+    "mini_gram_24": "Gram currency brand mark, monochrome 24dp",
+    "mini_gram_72": "Gram currency brand mark, blue and white 72dp",
+    "mini_gram_72_white": "Gram currency brand mark, translucent white gradient 72dp",
+    "input_calendar2": "Independently tinted scheduled-message indicator",
+    "photo_placeholder_in": "Translucent photo placeholder layer-list background",
+    "photo_tooltip2": "Density-specific tooltip pointer background",
+    "call_custom_notification_icon": "Composite notification brand artwork with blue circular background",
+    "call_notification_bg": "Call notification rounded background",
+    "call_notification_line": "Call notification divider with LTR inset",
+    "call_notification_line_rtl": "Call notification divider with RTL inset",
+    "ic_call_notification_answer": "System notification bitmap wrapper with green answer tint",
+    "ic_call_notification_decline": "System notification bitmap wrapper with red decline tint",
+    "ic_call": "Native system notification answer bitmap referenced by tinted layer-list",
+    "ic_call_end_white_24dp": "Native system notification end-call bitmap used by Notification.Builder and tinted layer-list",
+    "calls_pip_outershadow": "Stretchable nine-patch window shadow used by VoIPPiPView"
+  },
+  "tabler_only": [],
+  "solar_only": [],
+  "packs": {
+    "tabler": {
+      "unique_mappings": 891,
+      "valid_mapped_source_ids": 891,
+      "native_only_source_ids": 23,
+      "classified_source_ids": 914,
+      "unresolved_source_ids": 780,
+      "unclassified_source_ids": 780,
+      "unknown_source_ids": [],
+      "missing_target_files": [],
+      "mapped_native_exceptions": [],
+      "unclassified_by_prefix_counts": {
+        "msg": 150,
+        "origram": 52,
+        "profile": 40,
+        "menu": 38,
+        "filled": 27,
+        "ic": 25,
+        "wallet": 23,
+        "intro": 22,
+        "media": 22,
+        "icon": 20,
+        "large": 19,
+        "device": 13,
+        "widget": 13,
+        "pip": 9,
+        "search": 9,
+        "speech": 7,
+        "bot": 6,
+        "chats": 6,
+        "input": 6,
+        "list": 6,
+        "map": 6,
+        "premium": 6,
+        "preview": 6,
+        "star": 6,
+        "zoom": 6,
+        "book": 5,
+        "poll": 5,
+        "stickers": 5,
+        "dialog": 4,
+        "floating": 4,
+        "ft": 4,
+        "gradient": 4,
+        "other": 4,
+        "popup": 4,
+        "video": 4,
+        "voice": 4,
+        "ads": 3,
+        "bar": 3,
+        "flash": 3,
+        "gift": 3,
+        "googlepay": 3,
+        "greydivider": 3,
+        "location": 3,
+        "paint": 3,
+        "photos": 3,
+        "player": 3,
+        "qr": 3,
+        "send": 3,
+        "smiles": 3,
+        "sms": 3,
+        "tooltip": 3,
+        "verified": 3,
+        "voicechat": 3,
+        "attach": 2,
+        "avd": 2,
+        "caption": 2,
+        "circle": 2,
+        "cocoon": 2,
+        "groups": 2,
+        "header": 2,
+        "loading": 2,
+        "login": 2,
+        "minibubble": 2,
+        "no": 2,
+        "nocover": 2,
+        "notification": 2,
+        "notifications": 2,
+        "round": 2,
+        "scrollbar": 2,
+        "shadow": 2,
+        "shadowed": 2,
+        "shortcut": 2,
+        "slide": 2,
+        "story": 2,
+        "stream": 2,
+        "summary": 2,
+        "telegram": 2,
+        "verified2": 2,
+        "": 1,
+        "ab": 1,
+        "account": 1,
+        "album": 1,
+        "animationpin": 1,
+        "animationpinleft": 1,
+        "animationpinright": 1,
+        "arrow": 1,
+        "arrows": 1,
+        "authorize": 1,
+        "background": 1,
+        "bg": 1,
+        "blockpanel": 1,
+        "bluecounter": 1,
+        "boxshadow": 1,
+        "buy": 1,
+        "calendar": 1,
+        "camera": 1,
+        "cancel": 1,
+        "cards": 1,
+        "checkbig": 1,
+        "community": 1,
+        "compose": 1,
+        "contacts": 1,
+        "delete": 1,
+        "diamond": 1,
+        "dice": 1,
+        "dice1": 1,
+        "dice2": 1,
+        "dice3": 1,
+        "dice4": 1,
+        "dice5": 1,
+        "dice6": 1,
+        "dino": 1,
+        "emoji": 1,
+        "fast": 1,
+        "field": 1,
+        "forward": 1,
+        "fragment": 1,
+        "gif": 1,
+        "heart": 1,
+        "icplaceholder": 1,
+        "knob": 1,
+        "layer": 1,
+        "live": 1,
+        "livepin": 1,
+        "load": 1,
+        "lock": 1,
+        "logo": 1,
+        "managed": 1,
+        "mentionbutton": 1,
+        "miniplayer": 1,
+        "minithumb": 1,
+        "msg2": 1,
+        "music": 1,
+        "nav": 1,
+        "newmsg": 1,
+        "newyear": 1,
+        "nophotos": 1,
+        "nophotos3": 1,
+        "pagedown": 1,
+        "passcode": 1,
+        "permission": 1,
+        "phone": 1,
+        "photobadge": 1,
+        "photoview": 1,
+        "play": 1,
+        "proxy": 1,
+        "reactions": 1,
+        "redcircle": 1,
+        "selectphoto": 1,
+        "settings": 1,
+        "shadowdown": 1,
+        "sheet": 1,
+        "smallanimationpin": 1,
+        "smallanimationpinleft": 1,
+        "smallanimationpinright": 1,
+        "stats": 1,
+        "sticker": 1,
+        "system": 1,
+        "tg": 1,
+        "theme": 1,
+        "timeline": 1,
+        "toast": 1,
+        "tone": 1,
+        "transparent": 1,
+        "videopreview": 1,
+        "warning": 1,
+        "widgets": 1
+      },
+      "unclassified_by_prefix": {
+        "": [
+          "_menu_stream_comments_off_24"
+        ],
+        "ab": [
+          "ab_progress"
+        ],
+        "account": [
+          "account_check"
+        ],
+        "ads": [
+          "ads_info_lock",
+          "ads_info_rocket",
+          "ads_info_target"
+        ],
+        "album": [
+          "album_shadow"
+        ],
+        "animationpin": [
+          "animationpin"
+        ],
+        "animationpinleft": [
+          "animationpinleft"
+        ],
+        "animationpinright": [
+          "animationpinright"
+        ],
+        "arrow": [
+          "arrow_newchat"
+        ],
+        "arrows": [
+          "arrows_select"
+        ],
+        "attach": [
+          "attach_arrow_left",
+          "attach_arrow_right"
+        ],
+        "authorize": [
+          "authorize"
+        ],
+        "avd": [
+          "avd_flip",
+          "avd_speed"
+        ],
+        "background": [
+          "background_selected"
+        ],
+        "bar": [
+          "bar_selector_lock",
+          "bar_selector_style",
+          "bar_selector_white"
+        ],
+        "bg": [
+          "bg_rotate_large"
+        ],
+        "blockpanel": [
+          "blockpanel_shadow"
+        ],
+        "bluecounter": [
+          "bluecounter"
+        ],
+        "book": [
+          "book_bot",
+          "book_channel",
+          "book_group",
+          "book_logo",
+          "book_user"
+        ],
+        "bot": [
+          "bot_card",
+          "bot_invite",
+          "bot_lines",
+          "bot_link",
+          "bot_music",
+          "bot_webview"
+        ],
+        "boxshadow": [
+          "boxshadow"
+        ],
+        "buy": [
+          "buy_with_googlepay_button_content"
+        ],
+        "calendar": [
+          "calendar_date"
+        ],
+        "camera": [
+          "camera_btn"
+        ],
+        "cancel": [
+          "cancel_big"
+        ],
+        "caption": [
+          "caption_arrow_down",
+          "caption_arrow_up"
+        ],
+        "cards": [
+          "cards_chat"
+        ],
+        "chats": [
+          "chats_archive_arrow",
+          "chats_archive_box",
+          "chats_archive_muted",
+          "chats_archive_pin",
+          "chats_undo",
+          "chats_widget_preview"
+        ],
+        "checkbig": [
+          "checkbig"
+        ],
+        "circle": [
+          "circle",
+          "circle_big"
+        ],
+        "cocoon": [
+          "cocoon_logo",
+          "cocoon_text"
+        ],
+        "community": [
+          "community_cards"
+        ],
+        "compose": [
+          "compose_panel_shadow"
+        ],
+        "contacts": [
+          "contacts_widget_preview"
+        ],
+        "delete": [
+          "delete"
+        ],
+        "device": [
+          "device_desktop_osx",
+          "device_desktop_other",
+          "device_desktop_win",
+          "device_phone_android",
+          "device_phone_ios",
+          "device_tablet_android",
+          "device_tablet_ios",
+          "device_web_chrome",
+          "device_web_edge",
+          "device_web_firefox",
+          "device_web_opera",
+          "device_web_other",
+          "device_web_safari"
+        ],
+        "dialog": [
+          "dialog_gram_transfer",
+          "dialog_media_checklist_20",
+          "dialog_media_game_20",
+          "dialog_media_poll_20"
+        ],
+        "diamond": [
+          "diamond"
+        ],
+        "dice": [
+          "dice"
+        ],
+        "dice1": [
+          "dice1"
+        ],
+        "dice2": [
+          "dice2"
+        ],
+        "dice3": [
+          "dice3"
+        ],
+        "dice4": [
+          "dice4"
+        ],
+        "dice5": [
+          "dice5"
+        ],
+        "dice6": [
+          "dice6"
+        ],
+        "dino": [
+          "dino_pic"
+        ],
+        "emoji": [
+          "emoji_love"
+        ],
+        "fast": [
+          "fast_scroll_shadow"
+        ],
+        "field": [
+          "field_carret_empty"
+        ],
+        "filled": [
+          "filled_access_sleeping",
+          "filled_add_sticker",
+          "filled_affiliate",
+          "filled_boost_plus",
+          "filled_chatlink_large",
+          "filled_clear",
+          "filled_directions",
+          "filled_earn_stars",
+          "filled_extend_location",
+          "filled_forward",
+          "filled_forward_settings",
+          "filled_giveaway_premium",
+          "filled_giveaway_stars",
+          "filled_limit_boost",
+          "filled_location_forever",
+          "filled_premium_away",
+          "filled_premium_bots",
+          "filled_premium_business",
+          "filled_premium_chatlink",
+          "filled_premium_hours",
+          "filled_premium_intro",
+          "filled_premium_status2",
+          "filled_sensitive",
+          "filled_star_plus",
+          "filled_stop_location",
+          "filled_unclaimed",
+          "filled_username"
+        ],
+        "flash": [
+          "flash_auto",
+          "flash_off",
+          "flash_on"
+        ],
+        "floating": [
+          "floating_check",
+          "floating_pencil",
+          "floating_shadow",
+          "floating_shadow_profile"
+        ],
+        "forward": [
+          "forward_to_stories"
+        ],
+        "fragment": [
+          "fragment"
+        ],
+        "ft": [
+          "ft_avd_toarrow",
+          "ft_avd_toarrow_animation",
+          "ft_avd_tooverflow",
+          "ft_avd_tooverflow_animation"
+        ],
+        "gif": [
+          "gif_empty"
+        ],
+        "gift": [
+          "gift_message_bubble_24",
+          "gift_message_bubble_border_24",
+          "gift_unpack"
+        ],
+        "googlepay": [
+          "googlepay_button_no_shadow_background",
+          "googlepay_button_no_shadow_background_image",
+          "googlepay_button_overlay"
+        ],
+        "gradient": [
+          "gradient_bottom",
+          "gradient_left",
+          "gradient_right",
+          "gradient_top"
+        ],
+        "greydivider": [
+          "greydivider",
+          "greydivider_bottom",
+          "greydivider_top"
+        ],
+        "groups": [
+          "groups_limit1",
+          "groups_overview_check"
+        ],
+        "header": [
+          "header_shadow",
+          "header_shadow_reverse"
+        ],
+        "heart": [
+          "heart_confetti"
+        ],
+        "ic": [
+          "ic_ab_new",
+          "ic_ab_reply",
+          "ic_ab_reply2",
+          "ic_again",
+          "ic_againinline",
+          "ic_chevron_right_black_18dp",
+          "ic_close_white",
+          "ic_gofullscreen",
+          "ic_goinline",
+          "ic_gram",
+          "ic_launcher_dr",
+          "ic_layer_close",
+          "ic_lock_white",
+          "ic_outfullscreen",
+          "ic_outinline",
+          "ic_pause",
+          "ic_pauseinline",
+          "ic_play",
+          "ic_player",
+          "ic_playinline",
+          "ic_rating_star",
+          "ic_rating_star_filled",
+          "ic_reply_icon",
+          "ic_share_video",
+          "ic_video"
+        ],
+        "icon": [
+          "icon_2_background",
+          "icon_2_background_round",
+          "icon_3_background",
+          "icon_3_background_round",
+          "icon_3_background_sa",
+          "icon_4_background",
+          "icon_4_background_round",
+          "icon_4_background_sa",
+          "icon_5_background",
+          "icon_5_background_round",
+          "icon_5_background_sa",
+          "icon_6_background",
+          "icon_6_background_round",
+          "icon_6_background_sa",
+          "icon_background",
+          "icon_background_clip",
+          "icon_background_clip_round",
+          "icon_background_round",
+          "icon_background_sa",
+          "icon_plane"
+        ],
+        "icplaceholder": [
+          "icplaceholder"
+        ],
+        "input": [
+          "input_ai",
+          "input_ai_star",
+          "input_clear",
+          "input_done",
+          "input_video_story",
+          "input_video_story_remove"
+        ],
+        "intro": [
+          "intro_fast_arrow",
+          "intro_fast_arrow_shadow",
+          "intro_fast_body",
+          "intro_fast_spiral",
+          "intro_ic_bubble",
+          "intro_ic_bubble_dot",
+          "intro_ic_cam",
+          "intro_ic_cam_lens",
+          "intro_ic_pencil",
+          "intro_ic_pin",
+          "intro_ic_smile",
+          "intro_ic_smile_eye",
+          "intro_ic_videocam",
+          "intro_knot_down",
+          "intro_knot_up",
+          "intro_powerful_infinity",
+          "intro_powerful_infinity_white",
+          "intro_powerful_mask",
+          "intro_powerful_star",
+          "intro_private_door",
+          "intro_private_screw",
+          "intro_tg_plane"
+        ],
+        "knob": [
+          "knob_shadow"
+        ],
+        "large": [
+          "large_ads_info",
+          "large_archive",
+          "large_article",
+          "large_away",
+          "large_boosts",
+          "large_forge",
+          "large_greeting",
+          "large_hashtags",
+          "large_hidden",
+          "large_income",
+          "large_locked_post",
+          "large_log_actions",
+          "large_monetize",
+          "large_notes",
+          "large_quickreplies",
+          "large_repost_story",
+          "large_stealth",
+          "large_unsupported",
+          "large_user_tag"
+        ],
+        "layer": [
+          "layer_shadow"
+        ],
+        "list": [
+          "list_check",
+          "list_circle",
+          "list_halfcheck",
+          "list_selector_ex",
+          "list_unmute",
+          "list_warning_sign"
+        ],
+        "live": [
+          "live_loc"
+        ],
+        "livepin": [
+          "livepin"
+        ],
+        "load": [
+          "load_big"
+        ],
+        "loading": [
+          "loading_animation",
+          "loading_animation2"
+        ],
+        "location": [
+          "location_city",
+          "location_country",
+          "location_empty"
+        ],
+        "lock": [
+          "lock_round_shadow"
+        ],
+        "login": [
+          "login_arrow1",
+          "login_phone1"
+        ],
+        "logo": [
+          "logo_middle"
+        ],
+        "managed": [
+          "managed_bot"
+        ],
+        "map": [
+          "map_pin",
+          "map_pin2",
+          "map_pin3",
+          "map_pin_circle",
+          "map_pin_cone2",
+          "map_pin_photo"
+        ],
+        "media": [
+          "media_button_erase",
+          "media_button_restore",
+          "media_doc_blue",
+          "media_doc_blue_b",
+          "media_doc_green",
+          "media_doc_green_b",
+          "media_doc_red",
+          "media_doc_red_b",
+          "media_doc_yellow",
+          "media_doc_yellow_b",
+          "media_download",
+          "media_dual_camera2",
+          "media_dual_camera2_shadow",
+          "media_magic_cut",
+          "media_more",
+          "media_mute",
+          "media_photo_flash_auto2",
+          "media_photo_flash_off2",
+          "media_photo_flash_on2",
+          "media_repost",
+          "media_sticker_stroke",
+          "media_unmute"
+        ],
+        "mentionbutton": [
+          "mentionbutton"
+        ],
+        "menu": [
+          "menu_browser_arrowup",
+          "menu_cashtag",
+          "menu_contact_existing",
+          "menu_copy",
+          "menu_cover_stories",
+          "menu_delete_old",
+          "menu_edited_stamp",
+          "menu_factcheck",
+          "menu_feature_cover",
+          "menu_feature_custombg",
+          "menu_feature_intro",
+          "menu_feature_links",
+          "menu_feature_links2",
+          "menu_feature_noads",
+          "menu_feature_pack",
+          "menu_feature_premium",
+          "menu_feature_reliable",
+          "menu_feature_simple",
+          "menu_feature_split",
+          "menu_feature_status",
+          "menu_feature_stories",
+          "menu_feature_transparent",
+          "menu_feature_voice",
+          "menu_feature_withdrawals",
+          "menu_forward_stamp",
+          "menu_gram_24",
+          "menu_premium_away",
+          "menu_premium_chatbot",
+          "menu_premium_effects",
+          "menu_premium_location",
+          "menu_premium_main",
+          "menu_premium_seen",
+          "menu_premium_tools",
+          "menu_profile_colors_locked",
+          "menu_quickreply",
+          "menu_random",
+          "menu_stars_gift",
+          "menu_sticker_select"
+        ],
+        "minibubble": [
+          "minibubble_in",
+          "minibubble_out"
+        ],
+        "miniplayer": [
+          "miniplayer_close"
+        ],
+        "minithumb": [
+          "minithumb_play"
+        ],
+        "msg2": [
+          "msg2_speech"
+        ],
+        "msg": [
+          "msg_actions",
+          "msg_archive_archive",
+          "msg_archive_show",
+          "msg_arrow_avatar",
+          "msg_autodelete_1d",
+          "msg_autodelete_1m",
+          "msg_autodelete_1w",
+          "msg_autodelete_2d",
+          "msg_autodelete_badge2",
+          "msg_blur_linear",
+          "msg_blur_off",
+          "msg_blur_radial",
+          "msg_channel_create",
+          "msg_chats_remove",
+          "msg_check_s",
+          "msg_contact",
+          "msg_customize_s",
+          "msg_disable",
+          "msg_download_settings",
+          "msg_emoji_gem",
+          "msg_expand",
+          "msg_filled_general",
+          "msg_filled_general_large",
+          "msg_filled_lockedrecord",
+          "msg_filled_plus",
+          "msg_filled_stories",
+          "msg_filled_unlockedrecord",
+          "msg_gallery_locked1",
+          "msg_gallery_locked2",
+          "msg_gif_add",
+          "msg_go_down",
+          "msg_go_up",
+          "msg_halfcheck",
+          "msg_halfcheck_s",
+          "msg_handdown",
+          "msg_hybrid",
+          "msg_input_like",
+          "msg_inputarrow",
+          "msg_limit_accounts",
+          "msg_limit_chats",
+          "msg_limit_folder",
+          "msg_limit_groups",
+          "msg_limit_links",
+          "msg_limit_pin",
+          "msg_limit_stories",
+          "msg_maxvideo",
+          "msg_media_gallery",
+          "msg_members_list2",
+          "msg_message_s",
+          "msg_mini_addemoji",
+          "msg_mini_addstory",
+          "msg_mini_arrow_mediabold",
+          "msg_mini_arrow_mediathin",
+          "msg_mini_autodelete",
+          "msg_mini_autodelete_empty",
+          "msg_mini_autodelete_timer",
+          "msg_mini_bomb",
+          "msg_mini_checks",
+          "msg_mini_close_tooltip",
+          "msg_mini_closefriends",
+          "msg_mini_download",
+          "msg_mini_fireoff",
+          "msg_mini_fireon",
+          "msg_mini_forumarrow",
+          "msg_mini_lock2",
+          "msg_mini_lock3",
+          "msg_mini_lockedemoji",
+          "msg_mini_premiumlock",
+          "msg_mini_replystory",
+          "msg_mini_replystory2",
+          "msg_mini_stickerstar",
+          "msg_mini_topicarrow",
+          "msg_mini_upload",
+          "msg_minvideo",
+          "msg_online",
+          "msg_other_new_filled",
+          "msg_other_new_filled_text",
+          "msg_other_new_outline",
+          "msg_panel_clear",
+          "msg_photo_back",
+          "msg_photo_cropfix",
+          "msg_photo_text2",
+          "msg_photo_text_framed",
+          "msg_photo_text_framed2",
+          "msg_photo_text_framed3",
+          "msg_photo_text_regular",
+          "msg_pin_filled",
+          "msg_premium_ads",
+          "msg_premium_avatar",
+          "msg_premium_badge",
+          "msg_premium_emoji",
+          "msg_premium_icons",
+          "msg_premium_limits",
+          "msg_premium_liststar",
+          "msg_premium_lock2",
+          "msg_premium_normal",
+          "msg_premium_prolfilestar",
+          "msg_premium_reactions",
+          "msg_premium_speed",
+          "msg_premium_stickers",
+          "msg_premium_translate",
+          "msg_premium_uploads",
+          "msg_premium_voice",
+          "msg_qr_scan",
+          "msg_reactions_expand",
+          "msg_reorder",
+          "msg_report_violence",
+          "msg_round_cancel_m",
+          "msg_round_gif_m",
+          "msg_round_load_m",
+          "msg_round_pause_m",
+          "msg_round_play_m",
+          "msg_seen",
+          "msg_settings_premium",
+          "msg_speed_0_2",
+          "msg_speed_fast",
+          "msg_speed_medium",
+          "msg_speed_normal",
+          "msg_speed_slow",
+          "msg_speed_superfast",
+          "msg_speed_veryfast",
+          "msg_spoiler",
+          "msg_spoiler_off",
+          "msg_stealth_25min",
+          "msg_stealth_5min",
+          "msg_stealth_locked",
+          "msg_stories_caption",
+          "msg_stories_link",
+          "msg_stories_myhide",
+          "msg_stories_order",
+          "msg_stories_stealth",
+          "msg_stories_timer",
+          "msg_stories_views",
+          "msg_tabs_mic1",
+          "msg_tabs_mic2",
+          "msg_text_check",
+          "msg_text_outlined",
+          "msg_topic_create",
+          "msg_topic_restart",
+          "msg_ungroup",
+          "msg_unvote",
+          "msg_user_search",
+          "msg_video",
+          "msg_viewintopic",
+          "msg_voice_muted",
+          "msg_voice_unmuted",
+          "msg_voiceclose",
+          "msg_voiceshare",
+          "msg_warning",
+          "msg_zoomout_stats"
+        ],
+        "music": [
+          "music_empty"
+        ],
+        "nav": [
+          "nav_edit_attach"
+        ],
+        "newmsg": [
+          "newmsg_divider"
+        ],
+        "newyear": [
+          "newyear"
+        ],
+        "no": [
+          "no_passport",
+          "no_password"
+        ],
+        "nocover": [
+          "nocover_big",
+          "nocover_small"
+        ],
+        "nophotos": [
+          "nophotos"
+        ],
+        "nophotos3": [
+          "nophotos3"
+        ],
+        "notification": [
+          "notification",
+          "notification_telegram"
+        ],
+        "notifications": [
+          "notifications_off",
+          "notifications_settings"
+        ],
+        "origram": [
+          "origram_filter_airplane",
+          "origram_filter_all",
+          "origram_filter_book",
+          "origram_filter_bots",
+          "origram_filter_cat",
+          "origram_filter_channels",
+          "origram_filter_crown",
+          "origram_filter_custom",
+          "origram_filter_favorite",
+          "origram_filter_flower",
+          "origram_filter_game",
+          "origram_filter_group",
+          "origram_filter_home",
+          "origram_filter_light",
+          "origram_filter_like",
+          "origram_filter_love",
+          "origram_filter_mask",
+          "origram_filter_money",
+          "origram_filter_note",
+          "origram_filter_palette",
+          "origram_filter_party",
+          "origram_filter_private",
+          "origram_filter_setup",
+          "origram_filter_sport",
+          "origram_filter_study",
+          "origram_filter_trade",
+          "origram_filter_travel",
+          "origram_filter_unmuted",
+          "origram_filter_unread",
+          "origram_filter_work",
+          "origram_icon_dark_background",
+          "origram_icon_dark_foreground",
+          "origram_icon_light_background",
+          "origram_icon_light_foreground",
+          "origram_icon_monochrome",
+          "origram_icon_retro_background",
+          "origram_icon_retro_foreground",
+          "origram_icon_shadow_background",
+          "origram_icon_shadow_foreground",
+          "origram_icon_sky_background",
+          "origram_icon_sky_foreground",
+          "origram_icon_vintage_background",
+          "origram_icon_vintage_foreground",
+          "origram_intro_bird",
+          "origram_splash_dark",
+          "origram_splash_light",
+          "origram_splash_retro",
+          "origram_splash_shadow",
+          "origram_splash_sky",
+          "origram_splash_vintage",
+          "origram_weather_preview",
+          "origram_weather_preview_cat"
+        ],
+        "other": [
+          "other_2x_large",
+          "other_chats",
+          "other_lockedfolders",
+          "other_lockedfolders2"
+        ],
+        "pagedown": [
+          "pagedown"
+        ],
+        "paint": [
+          "paint_elliptical_brush",
+          "paint_neon_brush",
+          "paint_radial_brush"
+        ],
+        "passcode": [
+          "passcode_check"
+        ],
+        "permission": [
+          "permission_locked"
+        ],
+        "phone": [
+          "phone_activate"
+        ],
+        "photobadge": [
+          "photobadge"
+        ],
+        "photos": [
+          "photos_arrow",
+          "photos_header_shadow",
+          "photos_rounded"
+        ],
+        "photoview": [
+          "photoview_placeholder"
+        ],
+        "pip": [
+          "pip_camera_off",
+          "pip_camera_on",
+          "pip_close",
+          "pip_enlarge",
+          "pip_pause_large",
+          "pip_play_large",
+          "pip_replay_large",
+          "pip_video_close",
+          "pip_video_expand"
+        ],
+        "play": [
+          "play_mini_video"
+        ],
+        "player": [
+          "player",
+          "player_new_repeat_reverse",
+          "player_new_repeat_shuffle"
+        ],
+        "poll": [
+          "poll_add_circle",
+          "poll_add_plus",
+          "poll_remove",
+          "poll_right",
+          "poll_wrong"
+        ],
+        "popup": [
+          "popup_fixed_alert",
+          "popup_fixed_alert2",
+          "popup_fixed_alert3",
+          "popup_fixed_alert4"
+        ],
+        "premium": [
+          "premium_ai_editor",
+          "premium_colors",
+          "premium_rich_editor",
+          "premium_status",
+          "premium_tags",
+          "premium_wallpaper"
+        ],
+        "preview": [
+          "preview_arrow",
+          "preview_back",
+          "preview_custom",
+          "preview_dots",
+          "preview_mic",
+          "preview_smile"
+        ],
+        "profile": [
+          "profile_balance_gram",
+          "profile_balance_gram_color",
+          "profile_level10_inner",
+          "profile_level10_outer",
+          "profile_level1_inner",
+          "profile_level1_outer",
+          "profile_level20_inner",
+          "profile_level20_outer",
+          "profile_level2_inner",
+          "profile_level2_outer",
+          "profile_level30_inner",
+          "profile_level30_outer",
+          "profile_level3_inner",
+          "profile_level3_outer",
+          "profile_level40_inner",
+          "profile_level40_outer",
+          "profile_level4_inner",
+          "profile_level4_outer",
+          "profile_level50_inner",
+          "profile_level50_outer",
+          "profile_level5_inner",
+          "profile_level5_outer",
+          "profile_level60_inner",
+          "profile_level60_outer",
+          "profile_level6_inner",
+          "profile_level6_outer",
+          "profile_level70_inner",
+          "profile_level70_outer",
+          "profile_level7_inner",
+          "profile_level7_outer",
+          "profile_level80_inner",
+          "profile_level80_outer",
+          "profile_level8_inner",
+          "profile_level8_outer",
+          "profile_level90_inner",
+          "profile_level90_outer",
+          "profile_level9_inner",
+          "profile_level9_outer",
+          "profile_level_minus_inner",
+          "profile_level_minus_outer"
+        ],
+        "proxy": [
+          "proxy_check"
+        ],
+        "qr": [
+          "qr_at_large",
+          "qr_at_medium",
+          "qr_at_small"
+        ],
+        "reactions": [
+          "reactions_bubble_shadow"
+        ],
+        "redcircle": [
+          "redcircle"
+        ],
+        "round": [
+          "round_check2",
+          "round_warn"
+        ],
+        "scrollbar": [
+          "scrollbar_vertical_thumb",
+          "scrollbar_vertical_thumb_inset"
+        ],
+        "search": [
+          "search_arrow",
+          "search_dark",
+          "search_dark_activated",
+          "search_date_filled",
+          "search_links_filled",
+          "search_media_filled",
+          "search_music_filled",
+          "search_users_filled",
+          "search_voice_filled"
+        ],
+        "selectphoto": [
+          "selectphoto_large"
+        ],
+        "send": [
+          "send_outline",
+          "send_plane_24",
+          "send_plane_26"
+        ],
+        "settings": [
+          "settings_arrow"
+        ],
+        "shadow": [
+          "shadow_story_bottom",
+          "shadow_story_top"
+        ],
+        "shadowdown": [
+          "shadowdown"
+        ],
+        "shadowed": [
+          "shadowed_bubble1",
+          "shadowed_bubble2_half"
+        ],
+        "sheet": [
+          "sheet_shadow_round"
+        ],
+        "shortcut": [
+          "shortcut_compose",
+          "shortcut_user"
+        ],
+        "slide": [
+          "slide_dot_big",
+          "slide_dot_small"
+        ],
+        "smallanimationpin": [
+          "smallanimationpin"
+        ],
+        "smallanimationpinleft": [
+          "smallanimationpinleft"
+        ],
+        "smallanimationpinright": [
+          "smallanimationpinright"
+        ],
+        "smiles": [
+          "smiles_info",
+          "smiles_popup",
+          "smiles_tab_search"
+        ],
+        "sms": [
+          "sms_bubble",
+          "sms_code",
+          "sms_devices"
+        ],
+        "speech": [
+          "speech_plate_mic",
+          "speech_privacy_cube",
+          "speech_privacy_download",
+          "speech_privacy_lock",
+          "speech_row_captions",
+          "speech_row_lock",
+          "speech_row_mic"
+        ],
+        "star": [
+          "star",
+          "star_premium",
+          "star_premium_cutout",
+          "star_reaction",
+          "star_small_inner",
+          "star_small_outline"
+        ],
+        "stats": [
+          "stats_tooltip"
+        ],
+        "sticker": [
+          "sticker_added"
+        ],
+        "stickers": [
+          "stickers_back_all",
+          "stickers_back_arrow",
+          "stickers_back_center",
+          "stickers_back_left",
+          "stickers_back_right"
+        ],
+        "story": [
+          "story_camera",
+          "story_link"
+        ],
+        "stream": [
+          "stream_flip",
+          "stream_settings"
+        ],
+        "summary": [
+          "summary_arrow",
+          "summary_stars"
+        ],
+        "system": [
+          "system"
+        ],
+        "telegram": [
+          "telegram_logo",
+          "telegram_logo_2"
+        ],
+        "tg": [
+          "tg_splash_320"
+        ],
+        "theme": [
+          "theme_preview_image"
+        ],
+        "timeline": [
+          "timeline"
+        ],
+        "toast": [
+          "toast_pallete"
+        ],
+        "tone": [
+          "tone_create"
+        ],
+        "tooltip": [
+          "tooltip_arrow",
+          "tooltip_arrow_up",
+          "tooltip_sound"
+        ],
+        "transparent": [
+          "transparent"
+        ],
+        "verified2": [
+          "verified2_bg",
+          "verified2_fg"
+        ],
+        "verified": [
+          "verified_area",
+          "verified_check",
+          "verified_profile"
+        ],
+        "video": [
+          "video_actions",
+          "video_mute",
+          "video_muted",
+          "video_settings"
+        ],
+        "videopreview": [
+          "videopreview"
+        ],
+        "voice": [
+          "voice_expand",
+          "voice_field_send_text",
+          "voice_minimize",
+          "voice_volume_mini"
+        ],
+        "voicechat": [
+          "voicechat_active",
+          "voicechat_muted",
+          "voicechat_screencast"
+        ],
+        "wallet": [
+          "wallet_action_card_gradient",
+          "wallet_buy",
+          "wallet_card_diamond",
+          "wallet_currency_exchange",
+          "wallet_gram_14",
+          "wallet_gram_large",
+          "wallet_gram_small",
+          "wallet_intro_arrow",
+          "wallet_intro_chats",
+          "wallet_intro_store",
+          "wallet_intro_telegram",
+          "wallet_intro_trade",
+          "wallet_learn_fees",
+          "wallet_nft",
+          "wallet_nft_placeholder",
+          "wallet_provider_moonpay",
+          "wallet_provider_wallet",
+          "wallet_sell",
+          "wallet_tooltip_arrow",
+          "wallet_transaction_reprice",
+          "wallet_transaction_topup",
+          "wallet_transaction_walt",
+          "wallet_transfer"
+        ],
+        "warning": [
+          "warning_sign"
+        ],
+        "widget": [
+          "widget_avatar_1",
+          "widget_avatar_2",
+          "widget_avatar_3",
+          "widget_avatar_4",
+          "widget_avatar_5",
+          "widget_avatar_7",
+          "widget_background",
+          "widget_badge_background",
+          "widget_badge_muted_background",
+          "widget_bg",
+          "widget_counter",
+          "widget_counter_muted",
+          "widget_edit"
+        ],
+        "widgets": [
+          "widgets_light_badgebg"
+        ],
+        "zoom": [
+          "zoom_minus",
+          "zoom_plus",
+          "zoom_round",
+          "zoom_round_b",
+          "zoom_slide",
+          "zoom_slide_a"
+        ]
+      }
+    },
+    "solar": {
+      "unique_mappings": 891,
+      "valid_mapped_source_ids": 891,
+      "native_only_source_ids": 23,
+      "classified_source_ids": 914,
+      "unresolved_source_ids": 780,
+      "unclassified_source_ids": 780,
+      "unknown_source_ids": [],
+      "missing_target_files": [],
+      "mapped_native_exceptions": [],
+      "unclassified_by_prefix_counts": {
+        "msg": 150,
+        "origram": 52,
+        "profile": 40,
+        "menu": 38,
+        "filled": 27,
+        "ic": 25,
+        "wallet": 23,
+        "intro": 22,
+        "media": 22,
+        "icon": 20,
+        "large": 19,
+        "device": 13,
+        "widget": 13,
+        "pip": 9,
+        "search": 9,
+        "speech": 7,
+        "bot": 6,
+        "chats": 6,
+        "input": 6,
+        "list": 6,
+        "map": 6,
+        "premium": 6,
+        "preview": 6,
+        "star": 6,
+        "zoom": 6,
+        "book": 5,
+        "poll": 5,
+        "stickers": 5,
+        "dialog": 4,
+        "floating": 4,
+        "ft": 4,
+        "gradient": 4,
+        "other": 4,
+        "popup": 4,
+        "video": 4,
+        "voice": 4,
+        "ads": 3,
+        "bar": 3,
+        "flash": 3,
+        "gift": 3,
+        "googlepay": 3,
+        "greydivider": 3,
+        "location": 3,
+        "paint": 3,
+        "photos": 3,
+        "player": 3,
+        "qr": 3,
+        "send": 3,
+        "smiles": 3,
+        "sms": 3,
+        "tooltip": 3,
+        "verified": 3,
+        "voicechat": 3,
+        "attach": 2,
+        "avd": 2,
+        "caption": 2,
+        "circle": 2,
+        "cocoon": 2,
+        "groups": 2,
+        "header": 2,
+        "loading": 2,
+        "login": 2,
+        "minibubble": 2,
+        "no": 2,
+        "nocover": 2,
+        "notification": 2,
+        "notifications": 2,
+        "round": 2,
+        "scrollbar": 2,
+        "shadow": 2,
+        "shadowed": 2,
+        "shortcut": 2,
+        "slide": 2,
+        "story": 2,
+        "stream": 2,
+        "summary": 2,
+        "telegram": 2,
+        "verified2": 2,
+        "": 1,
+        "ab": 1,
+        "account": 1,
+        "album": 1,
+        "animationpin": 1,
+        "animationpinleft": 1,
+        "animationpinright": 1,
+        "arrow": 1,
+        "arrows": 1,
+        "authorize": 1,
+        "background": 1,
+        "bg": 1,
+        "blockpanel": 1,
+        "bluecounter": 1,
+        "boxshadow": 1,
+        "buy": 1,
+        "calendar": 1,
+        "camera": 1,
+        "cancel": 1,
+        "cards": 1,
+        "checkbig": 1,
+        "community": 1,
+        "compose": 1,
+        "contacts": 1,
+        "delete": 1,
+        "diamond": 1,
+        "dice": 1,
+        "dice1": 1,
+        "dice2": 1,
+        "dice3": 1,
+        "dice4": 1,
+        "dice5": 1,
+        "dice6": 1,
+        "dino": 1,
+        "emoji": 1,
+        "fast": 1,
+        "field": 1,
+        "forward": 1,
+        "fragment": 1,
+        "gif": 1,
+        "heart": 1,
+        "icplaceholder": 1,
+        "knob": 1,
+        "layer": 1,
+        "live": 1,
+        "livepin": 1,
+        "load": 1,
+        "lock": 1,
+        "logo": 1,
+        "managed": 1,
+        "mentionbutton": 1,
+        "miniplayer": 1,
+        "minithumb": 1,
+        "msg2": 1,
+        "music": 1,
+        "nav": 1,
+        "newmsg": 1,
+        "newyear": 1,
+        "nophotos": 1,
+        "nophotos3": 1,
+        "pagedown": 1,
+        "passcode": 1,
+        "permission": 1,
+        "phone": 1,
+        "photobadge": 1,
+        "photoview": 1,
+        "play": 1,
+        "proxy": 1,
+        "reactions": 1,
+        "redcircle": 1,
+        "selectphoto": 1,
+        "settings": 1,
+        "shadowdown": 1,
+        "sheet": 1,
+        "smallanimationpin": 1,
+        "smallanimationpinleft": 1,
+        "smallanimationpinright": 1,
+        "stats": 1,
+        "sticker": 1,
+        "system": 1,
+        "tg": 1,
+        "theme": 1,
+        "timeline": 1,
+        "toast": 1,
+        "tone": 1,
+        "transparent": 1,
+        "videopreview": 1,
+        "warning": 1,
+        "widgets": 1
+      },
+      "unclassified_by_prefix": {
+        "": [
+          "_menu_stream_comments_off_24"
+        ],
+        "ab": [
+          "ab_progress"
+        ],
+        "account": [
+          "account_check"
+        ],
+        "ads": [
+          "ads_info_lock",
+          "ads_info_rocket",
+          "ads_info_target"
+        ],
+        "album": [
+          "album_shadow"
+        ],
+        "animationpin": [
+          "animationpin"
+        ],
+        "animationpinleft": [
+          "animationpinleft"
+        ],
+        "animationpinright": [
+          "animationpinright"
+        ],
+        "arrow": [
+          "arrow_newchat"
+        ],
+        "arrows": [
+          "arrows_select"
+        ],
+        "attach": [
+          "attach_arrow_left",
+          "attach_arrow_right"
+        ],
+        "authorize": [
+          "authorize"
+        ],
+        "avd": [
+          "avd_flip",
+          "avd_speed"
+        ],
+        "background": [
+          "background_selected"
+        ],
+        "bar": [
+          "bar_selector_lock",
+          "bar_selector_style",
+          "bar_selector_white"
+        ],
+        "bg": [
+          "bg_rotate_large"
+        ],
+        "blockpanel": [
+          "blockpanel_shadow"
+        ],
+        "bluecounter": [
+          "bluecounter"
+        ],
+        "book": [
+          "book_bot",
+          "book_channel",
+          "book_group",
+          "book_logo",
+          "book_user"
+        ],
+        "bot": [
+          "bot_card",
+          "bot_invite",
+          "bot_lines",
+          "bot_link",
+          "bot_music",
+          "bot_webview"
+        ],
+        "boxshadow": [
+          "boxshadow"
+        ],
+        "buy": [
+          "buy_with_googlepay_button_content"
+        ],
+        "calendar": [
+          "calendar_date"
+        ],
+        "camera": [
+          "camera_btn"
+        ],
+        "cancel": [
+          "cancel_big"
+        ],
+        "caption": [
+          "caption_arrow_down",
+          "caption_arrow_up"
+        ],
+        "cards": [
+          "cards_chat"
+        ],
+        "chats": [
+          "chats_archive_arrow",
+          "chats_archive_box",
+          "chats_archive_muted",
+          "chats_archive_pin",
+          "chats_undo",
+          "chats_widget_preview"
+        ],
+        "checkbig": [
+          "checkbig"
+        ],
+        "circle": [
+          "circle",
+          "circle_big"
+        ],
+        "cocoon": [
+          "cocoon_logo",
+          "cocoon_text"
+        ],
+        "community": [
+          "community_cards"
+        ],
+        "compose": [
+          "compose_panel_shadow"
+        ],
+        "contacts": [
+          "contacts_widget_preview"
+        ],
+        "delete": [
+          "delete"
+        ],
+        "device": [
+          "device_desktop_osx",
+          "device_desktop_other",
+          "device_desktop_win",
+          "device_phone_android",
+          "device_phone_ios",
+          "device_tablet_android",
+          "device_tablet_ios",
+          "device_web_chrome",
+          "device_web_edge",
+          "device_web_firefox",
+          "device_web_opera",
+          "device_web_other",
+          "device_web_safari"
+        ],
+        "dialog": [
+          "dialog_gram_transfer",
+          "dialog_media_checklist_20",
+          "dialog_media_game_20",
+          "dialog_media_poll_20"
+        ],
+        "diamond": [
+          "diamond"
+        ],
+        "dice": [
+          "dice"
+        ],
+        "dice1": [
+          "dice1"
+        ],
+        "dice2": [
+          "dice2"
+        ],
+        "dice3": [
+          "dice3"
+        ],
+        "dice4": [
+          "dice4"
+        ],
+        "dice5": [
+          "dice5"
+        ],
+        "dice6": [
+          "dice6"
+        ],
+        "dino": [
+          "dino_pic"
+        ],
+        "emoji": [
+          "emoji_love"
+        ],
+        "fast": [
+          "fast_scroll_shadow"
+        ],
+        "field": [
+          "field_carret_empty"
+        ],
+        "filled": [
+          "filled_access_sleeping",
+          "filled_add_sticker",
+          "filled_affiliate",
+          "filled_boost_plus",
+          "filled_chatlink_large",
+          "filled_clear",
+          "filled_directions",
+          "filled_earn_stars",
+          "filled_extend_location",
+          "filled_forward",
+          "filled_forward_settings",
+          "filled_giveaway_premium",
+          "filled_giveaway_stars",
+          "filled_limit_boost",
+          "filled_location_forever",
+          "filled_premium_away",
+          "filled_premium_bots",
+          "filled_premium_business",
+          "filled_premium_chatlink",
+          "filled_premium_hours",
+          "filled_premium_intro",
+          "filled_premium_status2",
+          "filled_sensitive",
+          "filled_star_plus",
+          "filled_stop_location",
+          "filled_unclaimed",
+          "filled_username"
+        ],
+        "flash": [
+          "flash_auto",
+          "flash_off",
+          "flash_on"
+        ],
+        "floating": [
+          "floating_check",
+          "floating_pencil",
+          "floating_shadow",
+          "floating_shadow_profile"
+        ],
+        "forward": [
+          "forward_to_stories"
+        ],
+        "fragment": [
+          "fragment"
+        ],
+        "ft": [
+          "ft_avd_toarrow",
+          "ft_avd_toarrow_animation",
+          "ft_avd_tooverflow",
+          "ft_avd_tooverflow_animation"
+        ],
+        "gif": [
+          "gif_empty"
+        ],
+        "gift": [
+          "gift_message_bubble_24",
+          "gift_message_bubble_border_24",
+          "gift_unpack"
+        ],
+        "googlepay": [
+          "googlepay_button_no_shadow_background",
+          "googlepay_button_no_shadow_background_image",
+          "googlepay_button_overlay"
+        ],
+        "gradient": [
+          "gradient_bottom",
+          "gradient_left",
+          "gradient_right",
+          "gradient_top"
+        ],
+        "greydivider": [
+          "greydivider",
+          "greydivider_bottom",
+          "greydivider_top"
+        ],
+        "groups": [
+          "groups_limit1",
+          "groups_overview_check"
+        ],
+        "header": [
+          "header_shadow",
+          "header_shadow_reverse"
+        ],
+        "heart": [
+          "heart_confetti"
+        ],
+        "ic": [
+          "ic_ab_new",
+          "ic_ab_reply",
+          "ic_ab_reply2",
+          "ic_again",
+          "ic_againinline",
+          "ic_chevron_right_black_18dp",
+          "ic_close_white",
+          "ic_gofullscreen",
+          "ic_goinline",
+          "ic_gram",
+          "ic_launcher_dr",
+          "ic_layer_close",
+          "ic_lock_white",
+          "ic_outfullscreen",
+          "ic_outinline",
+          "ic_pause",
+          "ic_pauseinline",
+          "ic_play",
+          "ic_player",
+          "ic_playinline",
+          "ic_rating_star",
+          "ic_rating_star_filled",
+          "ic_reply_icon",
+          "ic_share_video",
+          "ic_video"
+        ],
+        "icon": [
+          "icon_2_background",
+          "icon_2_background_round",
+          "icon_3_background",
+          "icon_3_background_round",
+          "icon_3_background_sa",
+          "icon_4_background",
+          "icon_4_background_round",
+          "icon_4_background_sa",
+          "icon_5_background",
+          "icon_5_background_round",
+          "icon_5_background_sa",
+          "icon_6_background",
+          "icon_6_background_round",
+          "icon_6_background_sa",
+          "icon_background",
+          "icon_background_clip",
+          "icon_background_clip_round",
+          "icon_background_round",
+          "icon_background_sa",
+          "icon_plane"
+        ],
+        "icplaceholder": [
+          "icplaceholder"
+        ],
+        "input": [
+          "input_ai",
+          "input_ai_star",
+          "input_clear",
+          "input_done",
+          "input_video_story",
+          "input_video_story_remove"
+        ],
+        "intro": [
+          "intro_fast_arrow",
+          "intro_fast_arrow_shadow",
+          "intro_fast_body",
+          "intro_fast_spiral",
+          "intro_ic_bubble",
+          "intro_ic_bubble_dot",
+          "intro_ic_cam",
+          "intro_ic_cam_lens",
+          "intro_ic_pencil",
+          "intro_ic_pin",
+          "intro_ic_smile",
+          "intro_ic_smile_eye",
+          "intro_ic_videocam",
+          "intro_knot_down",
+          "intro_knot_up",
+          "intro_powerful_infinity",
+          "intro_powerful_infinity_white",
+          "intro_powerful_mask",
+          "intro_powerful_star",
+          "intro_private_door",
+          "intro_private_screw",
+          "intro_tg_plane"
+        ],
+        "knob": [
+          "knob_shadow"
+        ],
+        "large": [
+          "large_ads_info",
+          "large_archive",
+          "large_article",
+          "large_away",
+          "large_boosts",
+          "large_forge",
+          "large_greeting",
+          "large_hashtags",
+          "large_hidden",
+          "large_income",
+          "large_locked_post",
+          "large_log_actions",
+          "large_monetize",
+          "large_notes",
+          "large_quickreplies",
+          "large_repost_story",
+          "large_stealth",
+          "large_unsupported",
+          "large_user_tag"
+        ],
+        "layer": [
+          "layer_shadow"
+        ],
+        "list": [
+          "list_check",
+          "list_circle",
+          "list_halfcheck",
+          "list_selector_ex",
+          "list_unmute",
+          "list_warning_sign"
+        ],
+        "live": [
+          "live_loc"
+        ],
+        "livepin": [
+          "livepin"
+        ],
+        "load": [
+          "load_big"
+        ],
+        "loading": [
+          "loading_animation",
+          "loading_animation2"
+        ],
+        "location": [
+          "location_city",
+          "location_country",
+          "location_empty"
+        ],
+        "lock": [
+          "lock_round_shadow"
+        ],
+        "login": [
+          "login_arrow1",
+          "login_phone1"
+        ],
+        "logo": [
+          "logo_middle"
+        ],
+        "managed": [
+          "managed_bot"
+        ],
+        "map": [
+          "map_pin",
+          "map_pin2",
+          "map_pin3",
+          "map_pin_circle",
+          "map_pin_cone2",
+          "map_pin_photo"
+        ],
+        "media": [
+          "media_button_erase",
+          "media_button_restore",
+          "media_doc_blue",
+          "media_doc_blue_b",
+          "media_doc_green",
+          "media_doc_green_b",
+          "media_doc_red",
+          "media_doc_red_b",
+          "media_doc_yellow",
+          "media_doc_yellow_b",
+          "media_download",
+          "media_dual_camera2",
+          "media_dual_camera2_shadow",
+          "media_magic_cut",
+          "media_more",
+          "media_mute",
+          "media_photo_flash_auto2",
+          "media_photo_flash_off2",
+          "media_photo_flash_on2",
+          "media_repost",
+          "media_sticker_stroke",
+          "media_unmute"
+        ],
+        "mentionbutton": [
+          "mentionbutton"
+        ],
+        "menu": [
+          "menu_browser_arrowup",
+          "menu_cashtag",
+          "menu_contact_existing",
+          "menu_copy",
+          "menu_cover_stories",
+          "menu_delete_old",
+          "menu_edited_stamp",
+          "menu_factcheck",
+          "menu_feature_cover",
+          "menu_feature_custombg",
+          "menu_feature_intro",
+          "menu_feature_links",
+          "menu_feature_links2",
+          "menu_feature_noads",
+          "menu_feature_pack",
+          "menu_feature_premium",
+          "menu_feature_reliable",
+          "menu_feature_simple",
+          "menu_feature_split",
+          "menu_feature_status",
+          "menu_feature_stories",
+          "menu_feature_transparent",
+          "menu_feature_voice",
+          "menu_feature_withdrawals",
+          "menu_forward_stamp",
+          "menu_gram_24",
+          "menu_premium_away",
+          "menu_premium_chatbot",
+          "menu_premium_effects",
+          "menu_premium_location",
+          "menu_premium_main",
+          "menu_premium_seen",
+          "menu_premium_tools",
+          "menu_profile_colors_locked",
+          "menu_quickreply",
+          "menu_random",
+          "menu_stars_gift",
+          "menu_sticker_select"
+        ],
+        "minibubble": [
+          "minibubble_in",
+          "minibubble_out"
+        ],
+        "miniplayer": [
+          "miniplayer_close"
+        ],
+        "minithumb": [
+          "minithumb_play"
+        ],
+        "msg2": [
+          "msg2_speech"
+        ],
+        "msg": [
+          "msg_actions",
+          "msg_archive_archive",
+          "msg_archive_show",
+          "msg_arrow_avatar",
+          "msg_autodelete_1d",
+          "msg_autodelete_1m",
+          "msg_autodelete_1w",
+          "msg_autodelete_2d",
+          "msg_autodelete_badge2",
+          "msg_blur_linear",
+          "msg_blur_off",
+          "msg_blur_radial",
+          "msg_channel_create",
+          "msg_chats_remove",
+          "msg_check_s",
+          "msg_contact",
+          "msg_customize_s",
+          "msg_disable",
+          "msg_download_settings",
+          "msg_emoji_gem",
+          "msg_expand",
+          "msg_filled_general",
+          "msg_filled_general_large",
+          "msg_filled_lockedrecord",
+          "msg_filled_plus",
+          "msg_filled_stories",
+          "msg_filled_unlockedrecord",
+          "msg_gallery_locked1",
+          "msg_gallery_locked2",
+          "msg_gif_add",
+          "msg_go_down",
+          "msg_go_up",
+          "msg_halfcheck",
+          "msg_halfcheck_s",
+          "msg_handdown",
+          "msg_hybrid",
+          "msg_input_like",
+          "msg_inputarrow",
+          "msg_limit_accounts",
+          "msg_limit_chats",
+          "msg_limit_folder",
+          "msg_limit_groups",
+          "msg_limit_links",
+          "msg_limit_pin",
+          "msg_limit_stories",
+          "msg_maxvideo",
+          "msg_media_gallery",
+          "msg_members_list2",
+          "msg_message_s",
+          "msg_mini_addemoji",
+          "msg_mini_addstory",
+          "msg_mini_arrow_mediabold",
+          "msg_mini_arrow_mediathin",
+          "msg_mini_autodelete",
+          "msg_mini_autodelete_empty",
+          "msg_mini_autodelete_timer",
+          "msg_mini_bomb",
+          "msg_mini_checks",
+          "msg_mini_close_tooltip",
+          "msg_mini_closefriends",
+          "msg_mini_download",
+          "msg_mini_fireoff",
+          "msg_mini_fireon",
+          "msg_mini_forumarrow",
+          "msg_mini_lock2",
+          "msg_mini_lock3",
+          "msg_mini_lockedemoji",
+          "msg_mini_premiumlock",
+          "msg_mini_replystory",
+          "msg_mini_replystory2",
+          "msg_mini_stickerstar",
+          "msg_mini_topicarrow",
+          "msg_mini_upload",
+          "msg_minvideo",
+          "msg_online",
+          "msg_other_new_filled",
+          "msg_other_new_filled_text",
+          "msg_other_new_outline",
+          "msg_panel_clear",
+          "msg_photo_back",
+          "msg_photo_cropfix",
+          "msg_photo_text2",
+          "msg_photo_text_framed",
+          "msg_photo_text_framed2",
+          "msg_photo_text_framed3",
+          "msg_photo_text_regular",
+          "msg_pin_filled",
+          "msg_premium_ads",
+          "msg_premium_avatar",
+          "msg_premium_badge",
+          "msg_premium_emoji",
+          "msg_premium_icons",
+          "msg_premium_limits",
+          "msg_premium_liststar",
+          "msg_premium_lock2",
+          "msg_premium_normal",
+          "msg_premium_prolfilestar",
+          "msg_premium_reactions",
+          "msg_premium_speed",
+          "msg_premium_stickers",
+          "msg_premium_translate",
+          "msg_premium_uploads",
+          "msg_premium_voice",
+          "msg_qr_scan",
+          "msg_reactions_expand",
+          "msg_reorder",
+          "msg_report_violence",
+          "msg_round_cancel_m",
+          "msg_round_gif_m",
+          "msg_round_load_m",
+          "msg_round_pause_m",
+          "msg_round_play_m",
+          "msg_seen",
+          "msg_settings_premium",
+          "msg_speed_0_2",
+          "msg_speed_fast",
+          "msg_speed_medium",
+          "msg_speed_normal",
+          "msg_speed_slow",
+          "msg_speed_superfast",
+          "msg_speed_veryfast",
+          "msg_spoiler",
+          "msg_spoiler_off",
+          "msg_stealth_25min",
+          "msg_stealth_5min",
+          "msg_stealth_locked",
+          "msg_stories_caption",
+          "msg_stories_link",
+          "msg_stories_myhide",
+          "msg_stories_order",
+          "msg_stories_stealth",
+          "msg_stories_timer",
+          "msg_stories_views",
+          "msg_tabs_mic1",
+          "msg_tabs_mic2",
+          "msg_text_check",
+          "msg_text_outlined",
+          "msg_topic_create",
+          "msg_topic_restart",
+          "msg_ungroup",
+          "msg_unvote",
+          "msg_user_search",
+          "msg_video",
+          "msg_viewintopic",
+          "msg_voice_muted",
+          "msg_voice_unmuted",
+          "msg_voiceclose",
+          "msg_voiceshare",
+          "msg_warning",
+          "msg_zoomout_stats"
+        ],
+        "music": [
+          "music_empty"
+        ],
+        "nav": [
+          "nav_edit_attach"
+        ],
+        "newmsg": [
+          "newmsg_divider"
+        ],
+        "newyear": [
+          "newyear"
+        ],
+        "no": [
+          "no_passport",
+          "no_password"
+        ],
+        "nocover": [
+          "nocover_big",
+          "nocover_small"
+        ],
+        "nophotos": [
+          "nophotos"
+        ],
+        "nophotos3": [
+          "nophotos3"
+        ],
+        "notification": [
+          "notification",
+          "notification_telegram"
+        ],
+        "notifications": [
+          "notifications_off",
+          "notifications_settings"
+        ],
+        "origram": [
+          "origram_filter_airplane",
+          "origram_filter_all",
+          "origram_filter_book",
+          "origram_filter_bots",
+          "origram_filter_cat",
+          "origram_filter_channels",
+          "origram_filter_crown",
+          "origram_filter_custom",
+          "origram_filter_favorite",
+          "origram_filter_flower",
+          "origram_filter_game",
+          "origram_filter_group",
+          "origram_filter_home",
+          "origram_filter_light",
+          "origram_filter_like",
+          "origram_filter_love",
+          "origram_filter_mask",
+          "origram_filter_money",
+          "origram_filter_note",
+          "origram_filter_palette",
+          "origram_filter_party",
+          "origram_filter_private",
+          "origram_filter_setup",
+          "origram_filter_sport",
+          "origram_filter_study",
+          "origram_filter_trade",
+          "origram_filter_travel",
+          "origram_filter_unmuted",
+          "origram_filter_unread",
+          "origram_filter_work",
+          "origram_icon_dark_background",
+          "origram_icon_dark_foreground",
+          "origram_icon_light_background",
+          "origram_icon_light_foreground",
+          "origram_icon_monochrome",
+          "origram_icon_retro_background",
+          "origram_icon_retro_foreground",
+          "origram_icon_shadow_background",
+          "origram_icon_shadow_foreground",
+          "origram_icon_sky_background",
+          "origram_icon_sky_foreground",
+          "origram_icon_vintage_background",
+          "origram_icon_vintage_foreground",
+          "origram_intro_bird",
+          "origram_splash_dark",
+          "origram_splash_light",
+          "origram_splash_retro",
+          "origram_splash_shadow",
+          "origram_splash_sky",
+          "origram_splash_vintage",
+          "origram_weather_preview",
+          "origram_weather_preview_cat"
+        ],
+        "other": [
+          "other_2x_large",
+          "other_chats",
+          "other_lockedfolders",
+          "other_lockedfolders2"
+        ],
+        "pagedown": [
+          "pagedown"
+        ],
+        "paint": [
+          "paint_elliptical_brush",
+          "paint_neon_brush",
+          "paint_radial_brush"
+        ],
+        "passcode": [
+          "passcode_check"
+        ],
+        "permission": [
+          "permission_locked"
+        ],
+        "phone": [
+          "phone_activate"
+        ],
+        "photobadge": [
+          "photobadge"
+        ],
+        "photos": [
+          "photos_arrow",
+          "photos_header_shadow",
+          "photos_rounded"
+        ],
+        "photoview": [
+          "photoview_placeholder"
+        ],
+        "pip": [
+          "pip_camera_off",
+          "pip_camera_on",
+          "pip_close",
+          "pip_enlarge",
+          "pip_pause_large",
+          "pip_play_large",
+          "pip_replay_large",
+          "pip_video_close",
+          "pip_video_expand"
+        ],
+        "play": [
+          "play_mini_video"
+        ],
+        "player": [
+          "player",
+          "player_new_repeat_reverse",
+          "player_new_repeat_shuffle"
+        ],
+        "poll": [
+          "poll_add_circle",
+          "poll_add_plus",
+          "poll_remove",
+          "poll_right",
+          "poll_wrong"
+        ],
+        "popup": [
+          "popup_fixed_alert",
+          "popup_fixed_alert2",
+          "popup_fixed_alert3",
+          "popup_fixed_alert4"
+        ],
+        "premium": [
+          "premium_ai_editor",
+          "premium_colors",
+          "premium_rich_editor",
+          "premium_status",
+          "premium_tags",
+          "premium_wallpaper"
+        ],
+        "preview": [
+          "preview_arrow",
+          "preview_back",
+          "preview_custom",
+          "preview_dots",
+          "preview_mic",
+          "preview_smile"
+        ],
+        "profile": [
+          "profile_balance_gram",
+          "profile_balance_gram_color",
+          "profile_level10_inner",
+          "profile_level10_outer",
+          "profile_level1_inner",
+          "profile_level1_outer",
+          "profile_level20_inner",
+          "profile_level20_outer",
+          "profile_level2_inner",
+          "profile_level2_outer",
+          "profile_level30_inner",
+          "profile_level30_outer",
+          "profile_level3_inner",
+          "profile_level3_outer",
+          "profile_level40_inner",
+          "profile_level40_outer",
+          "profile_level4_inner",
+          "profile_level4_outer",
+          "profile_level50_inner",
+          "profile_level50_outer",
+          "profile_level5_inner",
+          "profile_level5_outer",
+          "profile_level60_inner",
+          "profile_level60_outer",
+          "profile_level6_inner",
+          "profile_level6_outer",
+          "profile_level70_inner",
+          "profile_level70_outer",
+          "profile_level7_inner",
+          "profile_level7_outer",
+          "profile_level80_inner",
+          "profile_level80_outer",
+          "profile_level8_inner",
+          "profile_level8_outer",
+          "profile_level90_inner",
+          "profile_level90_outer",
+          "profile_level9_inner",
+          "profile_level9_outer",
+          "profile_level_minus_inner",
+          "profile_level_minus_outer"
+        ],
+        "proxy": [
+          "proxy_check"
+        ],
+        "qr": [
+          "qr_at_large",
+          "qr_at_medium",
+          "qr_at_small"
+        ],
+        "reactions": [
+          "reactions_bubble_shadow"
+        ],
+        "redcircle": [
+          "redcircle"
+        ],
+        "round": [
+          "round_check2",
+          "round_warn"
+        ],
+        "scrollbar": [
+          "scrollbar_vertical_thumb",
+          "scrollbar_vertical_thumb_inset"
+        ],
+        "search": [
+          "search_arrow",
+          "search_dark",
+          "search_dark_activated",
+          "search_date_filled",
+          "search_links_filled",
+          "search_media_filled",
+          "search_music_filled",
+          "search_users_filled",
+          "search_voice_filled"
+        ],
+        "selectphoto": [
+          "selectphoto_large"
+        ],
+        "send": [
+          "send_outline",
+          "send_plane_24",
+          "send_plane_26"
+        ],
+        "settings": [
+          "settings_arrow"
+        ],
+        "shadow": [
+          "shadow_story_bottom",
+          "shadow_story_top"
+        ],
+        "shadowdown": [
+          "shadowdown"
+        ],
+        "shadowed": [
+          "shadowed_bubble1",
+          "shadowed_bubble2_half"
+        ],
+        "sheet": [
+          "sheet_shadow_round"
+        ],
+        "shortcut": [
+          "shortcut_compose",
+          "shortcut_user"
+        ],
+        "slide": [
+          "slide_dot_big",
+          "slide_dot_small"
+        ],
+        "smallanimationpin": [
+          "smallanimationpin"
+        ],
+        "smallanimationpinleft": [
+          "smallanimationpinleft"
+        ],
+        "smallanimationpinright": [
+          "smallanimationpinright"
+        ],
+        "smiles": [
+          "smiles_info",
+          "smiles_popup",
+          "smiles_tab_search"
+        ],
+        "sms": [
+          "sms_bubble",
+          "sms_code",
+          "sms_devices"
+        ],
+        "speech": [
+          "speech_plate_mic",
+          "speech_privacy_cube",
+          "speech_privacy_download",
+          "speech_privacy_lock",
+          "speech_row_captions",
+          "speech_row_lock",
+          "speech_row_mic"
+        ],
+        "star": [
+          "star",
+          "star_premium",
+          "star_premium_cutout",
+          "star_reaction",
+          "star_small_inner",
+          "star_small_outline"
+        ],
+        "stats": [
+          "stats_tooltip"
+        ],
+        "sticker": [
+          "sticker_added"
+        ],
+        "stickers": [
+          "stickers_back_all",
+          "stickers_back_arrow",
+          "stickers_back_center",
+          "stickers_back_left",
+          "stickers_back_right"
+        ],
+        "story": [
+          "story_camera",
+          "story_link"
+        ],
+        "stream": [
+          "stream_flip",
+          "stream_settings"
+        ],
+        "summary": [
+          "summary_arrow",
+          "summary_stars"
+        ],
+        "system": [
+          "system"
+        ],
+        "telegram": [
+          "telegram_logo",
+          "telegram_logo_2"
+        ],
+        "tg": [
+          "tg_splash_320"
+        ],
+        "theme": [
+          "theme_preview_image"
+        ],
+        "timeline": [
+          "timeline"
+        ],
+        "toast": [
+          "toast_pallete"
+        ],
+        "tone": [
+          "tone_create"
+        ],
+        "tooltip": [
+          "tooltip_arrow",
+          "tooltip_arrow_up",
+          "tooltip_sound"
+        ],
+        "transparent": [
+          "transparent"
+        ],
+        "verified2": [
+          "verified2_bg",
+          "verified2_fg"
+        ],
+        "verified": [
+          "verified_area",
+          "verified_check",
+          "verified_profile"
+        ],
+        "video": [
+          "video_actions",
+          "video_mute",
+          "video_muted",
+          "video_settings"
+        ],
+        "videopreview": [
+          "videopreview"
+        ],
+        "voice": [
+          "voice_expand",
+          "voice_field_send_text",
+          "voice_minimize",
+          "voice_volume_mini"
+        ],
+        "voicechat": [
+          "voicechat_active",
+          "voicechat_muted",
+          "voicechat_screencast"
+        ],
+        "wallet": [
+          "wallet_action_card_gradient",
+          "wallet_buy",
+          "wallet_card_diamond",
+          "wallet_currency_exchange",
+          "wallet_gram_14",
+          "wallet_gram_large",
+          "wallet_gram_small",
+          "wallet_intro_arrow",
+          "wallet_intro_chats",
+          "wallet_intro_store",
+          "wallet_intro_telegram",
+          "wallet_intro_trade",
+          "wallet_learn_fees",
+          "wallet_nft",
+          "wallet_nft_placeholder",
+          "wallet_provider_moonpay",
+          "wallet_provider_wallet",
+          "wallet_sell",
+          "wallet_tooltip_arrow",
+          "wallet_transaction_reprice",
+          "wallet_transaction_topup",
+          "wallet_transaction_walt",
+          "wallet_transfer"
+        ],
+        "warning": [
+          "warning_sign"
+        ],
+        "widget": [
+          "widget_avatar_1",
+          "widget_avatar_2",
+          "widget_avatar_3",
+          "widget_avatar_4",
+          "widget_avatar_5",
+          "widget_avatar_7",
+          "widget_background",
+          "widget_badge_background",
+          "widget_badge_muted_background",
+          "widget_bg",
+          "widget_counter",
+          "widget_counter_muted",
+          "widget_edit"
+        ],
+        "widgets": [
+          "widgets_light_badgebg"
+        ],
+        "zoom": [
+          "zoom_minus",
+          "zoom_plus",
+          "zoom_round",
+          "zoom_round_b",
+          "zoom_slide",
+          "zoom_slide_a"
+        ]
+      }
+    }
+  }
+}

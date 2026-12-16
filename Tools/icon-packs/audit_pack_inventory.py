@@ -66,12 +66,24 @@ def inventory(main=MAIN):
     by_pack = {}
     for pack, mapped in maps.items():
         targets = base | all_drawable_ids(main / "origramIconPacksExtended" / pack / "res")
-        unresolved = sources - mapped.keys() - exceptions.keys()
+        # A map entry alone does not establish a valid replacement.
+        valid_mapped = {name for name, target in mapped.items()
+                        if name in sources and target in targets and name not in exceptions}
+        native_only = exceptions.keys() - mapped.keys()
+        unclassified = sources - mapped.keys() - exceptions.keys()
+        classified = valid_mapped | native_only
+        unresolved = sources - classified
         groups = defaultdict(list)
-        for name in sorted(unresolved):
+        for name in sorted(unclassified):
             groups[name.split("_", 1)[0]].append(name)
         by_pack[pack] = {
             "unique_mappings": len(mapped),
+            "valid_mapped_source_ids": len(valid_mapped),
+            "native_only_source_ids": len(native_only),
+            "classified_source_ids": len(classified),
+            "unresolved_source_ids": len(unresolved),
+            "unclassified_source_ids": len(unclassified),
+            "invalid_mapped_source_ids": sorted((sources & mapped.keys()) - valid_mapped),
             "mapped_file_backed_sources": len(files & mapped.keys()),
             "mapped_alias_sources": len(aliases.keys() & mapped.keys()),
             "mapped_source_ids": len(sources & mapped.keys()),
@@ -81,6 +93,8 @@ def inventory(main=MAIN):
             "missing_target_files": sorted(name for name, target in mapped.items()
                                            if target not in targets),
             "mapped_native_exceptions": sorted(mapped.keys() & exceptions.keys()),
+            "unclassified_by_prefix_counts": {prefix: len(names) for prefix, names in
+                                              sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))},
             "unclassified_by_prefix": dict(sorted(groups.items())),
         }
     return {

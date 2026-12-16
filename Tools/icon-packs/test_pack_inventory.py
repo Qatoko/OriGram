@@ -64,10 +64,36 @@ class PackInventoryTest(unittest.TestCase):
             self.assertIn("ic_call_end_white_24dp", report["reviewed_native_exceptions"])
             self.assertIn("calls_pip_outershadow", report["reviewed_native_exceptions"])
             self.assertEqual(report["packs"]["tabler"]["missing_target_files"], [])
+            self.assertEqual(report["packs"]["tabler"]["valid_mapped_source_ids"], 1)
+            self.assertEqual(report["packs"]["tabler"]["native_only_source_ids"], 19)
+            self.assertEqual(report["packs"]["tabler"]["classified_source_ids"], 20)
+            self.assertEqual(report["packs"]["tabler"]["unresolved_source_ids"], 2)
+            self.assertEqual(report["packs"]["tabler"]["unclassified_source_ids"], 2)
+            self.assertEqual(report["packs"]["solar"]["valid_mapped_source_ids"], 0)
+            self.assertEqual(report["packs"]["solar"]["unresolved_source_ids"], 3)
+            self.assertEqual(report["packs"]["tabler"]["unclassified_by_prefix_counts"],
+                             {"background": 1, "menu": 1})
             self.assertEqual(report["packs"]["solar"]["unclassified_by_prefix"],
                              {"background": ["background_demo"], "menu": ["menu_demo"], "msg": ["msg_demo"]})
             (base / "drawable/replacement.xml").unlink()
             self.assertEqual(inventory(root)["packs"]["tabler"]["missing_target_files"], ["msg_demo"])
+            broken = inventory(root)["packs"]["tabler"]
+            self.assertEqual(broken["valid_mapped_source_ids"], 0)
+            self.assertEqual(broken["classified_source_ids"], 19)
+            self.assertEqual(broken["unclassified_source_ids"], 2)
+            self.assertEqual(broken["unresolved_source_ids"], 3)
+            self.assertEqual(broken["invalid_mapped_source_ids"], ["msg_demo"])
+            (base / "drawable/replacement.xml").touch()
+            array = doc.find("./array[@name='origram_icon_pack_builtin_tabler_map']")
+            ET.SubElement(array, "item").text = "settings_premium"
+            ET.SubElement(array, "item").text = "@drawable/replacement"
+            ET.ElementTree(doc).write(base / "values/origram_builtin_icon_packs.xml")
+            overlap = inventory(root)["packs"]["tabler"]
+            self.assertEqual(overlap["mapped_native_exceptions"], ["settings_premium"])
+            self.assertEqual(overlap["invalid_mapped_source_ids"], ["settings_premium"])
+            self.assertEqual(overlap["valid_mapped_source_ids"], 1)
+            self.assertEqual(overlap["native_only_source_ids"], 18)
+            self.assertEqual(overlap["unresolved_source_ids"], 3)
 
     def test_drawable_alias_inventory(self):
         with TemporaryDirectory() as tmp:
