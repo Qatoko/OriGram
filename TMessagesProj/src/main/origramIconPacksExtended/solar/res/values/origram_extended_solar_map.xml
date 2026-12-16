@@ -983,5 +983,29 @@
         <item>@drawable/origram_extended_solar_iv_prompt</item>
         <item>iv_todo</item>
         <item>@drawable/origram_extended_solar_iv_todo</item>
+        <item>iv_preview_table</item>
+        <item>@drawable/origram_extended_solar_iv_preview_table</item>
+        <item>iv_table</item>
+        <item>@drawable/origram_extended_solar_iv_table</item>
+        <item>iv_table_add</item>
+        <item>@drawable/origram_extended_solar_iv_table_add</item>
+        <item>iv_table_highlight</item>
+        <item>@drawable/origram_extended_solar_iv_table_highlight</item>
+        <item>iv_table_highlight_remove</item>
+        <item>@drawable/origram_extended_solar_iv_table_highlight_remove</item>
+        <item>iv_table_insert_bottom</item>
+        <item>@drawable/origram_extended_solar_iv_table_insert_bottom</item>
+        <item>iv_table_insert_left</item>
+        <item>@drawable/origram_extended_solar_iv_table_insert_left</item>
+        <item>iv_table_insert_right</item>
+        <item>@drawable/origram_extended_solar_iv_table_insert_right</item>
+        <item>iv_table_insert_top</item>
+        <item>@drawable/origram_extended_solar_iv_table_insert_top</item>
+        <item>iv_table_merge</item>
+        <item>@drawable/origram_extended_solar_iv_table_merge</item>
+        <item>iv_table_remove</item>
+        <item>@drawable/origram_extended_solar_iv_table_remove</item>
+        <item>iv_table_unmerge</item>
+        <item>@drawable/origram_extended_solar_iv_table_unmerge</item>
     </array>
 </resources>

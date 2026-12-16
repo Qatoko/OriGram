@@ -209,3 +209,7 @@ Eighteen additional iv_* resources now have paired replacements: the shared H an
 ## Article editor media, list and interactive blocks
 
 Twenty-one additional iv_* resources now have paired replacements, covering audio/preview, button, checkbox states, details, fullscreen, lists and indentation, location, media, collage, slideshow, add/delete/dots, prompt and todo. Native intrinsic sizes (24dp, 17.3dp, 17.33dp) are preserved, including filled preview and checkbox cutouts. The source glyphs and direction of paired operations were reviewed, and no qualified source variants were found. Both packs have 811 unique mappings; 47 of 59 unqualified iv_* XML resources are mapped and the remaining twelve are table operations. Runtime call sites, compilation and visual review remain unverified.
+
+## Article editor table operations
+
+The final twelve iv_* candidates have paired replacements: the table and its 17.33dp preview, add/remove, highlight/clear, four directional insertion operations, and merge/unmerge. Other controls retain 24dp; arrow directions, the add badge, and the interrupted highlight-off geometry are preserved. No qualified source variants were found. Both packs have 823 unique source IDs. All 59 unqualified iv_* XML and nine formatting_* XML resources (including the previously mapped formatting_quote) have mappings. This is static resource coverage, not verified runtime interception or visual parity; Android compilation and rendering remain unverified.
