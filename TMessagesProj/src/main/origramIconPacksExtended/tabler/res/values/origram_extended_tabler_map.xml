@@ -821,5 +821,25 @@
         <item>@drawable/origram_extended_tabler_filled_profile_story</item>
         <item>outline_profile_story</item>
         <item>@drawable/origram_extended_tabler_outline_profile_story</item>
+        <item>filled_birthday</item>
+        <item>@drawable/origram_extended_tabler_filled_birthday</item>
+        <item>filled_chatlist2</item>
+        <item>@drawable/origram_extended_tabler_filled_chatlist2</item>
+        <item>filled_gift_transfer</item>
+        <item>@drawable/origram_extended_tabler_filled_gift_transfer</item>
+        <item>filled_sharing_off2_24</item>
+        <item>@drawable/origram_extended_tabler_filled_sharing_off2_24</item>
+        <item>filled_stream_crown</item>
+        <item>@drawable/origram_extended_tabler_filled_stream_crown</item>
+        <item>filled_stream_crown_outline</item>
+        <item>@drawable/origram_extended_tabler_filled_stream_crown_outline</item>
+        <item>filled_understood</item>
+        <item>@drawable/origram_extended_tabler_filled_understood</item>
+        <item>filled_verify_age</item>
+        <item>@drawable/origram_extended_tabler_filled_verify_age</item>
+        <item>filled_video_group</item>
+        <item>@drawable/origram_extended_tabler_filled_video_group</item>
+        <item>outline_community_remove_24</item>
+        <item>@drawable/origram_extended_tabler_outline_community_remove_24</item>
     </array>
 </resources>

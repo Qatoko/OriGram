@@ -320,3 +320,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Earnings, paid-message and story-add controls; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_gram_earnings filled_messages_paid filled_paid_broadcast filled_profile_story outline_profile_story
+
+# Last primary unqualified XML candidates; reviewed original pack-style artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_birthday filled_chatlist2 filled_gift_transfer filled_sharing_off2_24 filled_stream_crown filled_stream_crown_outline filled_understood filled_verify_age filled_video_group outline_community_remove_24
