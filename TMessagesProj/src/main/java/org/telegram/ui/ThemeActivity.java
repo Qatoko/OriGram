@@ -35,6 +35,7 @@ import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 import org.telegram.messenger.MessageObject;
+import org.telegram.ui.Components.OriGramMessageSwipeIndicator;
 import org.telegram.ui.Components.Reactions.ReactionsUtils;
 import org.telegram.ui.Components.Reactions.ReactionsEffectOverlay;
 import android.view.KeyEvent;
@@ -829,47 +830,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         });
         private final Paint gesturePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int indicatorDirection;
-        private final float springMultiplier = 2000f;
-        private final Paint outlineActionBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint outlineActionBackgroundDarkenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final FloatValueHolder slidingDrawableVisibilityProgress = new FloatValueHolder(0);
-        private final SpringAnimation slidingDrawableVisibilitySpring = new SpringAnimation(slidingDrawableVisibilityProgress)
-                .setMinValue(0f).setMaxValue(springMultiplier)
-                .setSpring(new SpringForce(0).setStiffness(SpringForce.STIFFNESS_MEDIUM)
-                        .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
-                .addUpdateListener((animation, value, velocity) -> invalidate());
-        private final FloatValueHolder slidingFillProgress = new FloatValueHolder(0);
-        private final SpringAnimation slidingFillProgressSpring = new SpringAnimation(slidingFillProgress)
-                .setMinValue(0f).setSpring(new SpringForce(0).setStiffness(400f)
-                        .setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY))
-                .addUpdateListener((animation, value, velocity) -> invalidate());
-        private final FloatValueHolder slidingOuterRingProgress = new FloatValueHolder(0);
-        private final SpringAnimation slidingOuterRingSpring = new SpringAnimation(slidingOuterRingProgress)
-                .setMinValue(0f).setSpring(new SpringForce(0).setStiffness(200f)
-                        .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
-                .addUpdateListener((animation, value, velocity) -> invalidate());
-        private boolean slidingBeyondMax;
-        private final Path path = new Path();
-
-        {
-            for (Paint paint : new Paint[]{outlineActionBackgroundPaint, outlineActionBackgroundDarkenPaint}) {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setStrokeWidth(dp(2));
-            }
-        }
+        private final OriGramMessageSwipeIndicator swipeIndicator = new OriGramMessageSwipeIndicator(this::invalidate);
 
         private void resetSwipeIndicator() {
-            slidingDrawableVisibilitySpring.cancel();
-            slidingDrawableVisibilitySpring.getSpring().setFinalPosition(0);
-            slidingDrawableVisibilityProgress.setValue(0f);
-            slidingFillProgressSpring.cancel();
-            slidingFillProgressSpring.getSpring().setFinalPosition(0);
-            slidingFillProgress.setValue(0f);
-            slidingOuterRingSpring.cancel();
-            slidingOuterRingSpring.getSpring().setFinalPosition(0);
-            slidingOuterRingProgress.setValue(0f);
-            slidingBeyondMax = false;
+            swipeIndicator.reset();
         }
 
         ChatAppearancePreview(Context context) {
@@ -968,8 +932,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void setGestureIcon(String action) {
-            int icon = OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action) ? R.drawable.menu_reply
-                    : OriGramMessageMenuEditor.gestureIcon(false, action);
+            int icon = OriGramMessageMenuEditor.gestureIcon(false, action);
             gestureIcon = icon == 0 ? null : getContext().getDrawable(icon);
             if (gestureIcon != null) {
                 gestureIcon = gestureIcon.mutate();
@@ -1092,12 +1055,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (commit && OriGramMessageMenuEditor.GESTURE_REACTION.equals(gestureAction)) {
                 togglePreviewReaction(cell);
             }
-            gestureAnimator = ValueAnimator.ofFloat(1f, 0f);
-            gestureAnimator.setDuration(180);
-            gestureAnimator.setInterpolator(AndroidUtilities.decelerateInterpolator);
+            final float peak = OriGramMessageSwipeIndicator.releasePeak(from, indicatorDirection, commit);
+            final int duration = OriGramMessageSwipeIndicator.releaseDuration(peak);
+            gestureAnimator = ValueAnimator.ofFloat(0f, duration);
+            gestureAnimator.setDuration(duration);
+            gestureAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
             gestureAnimator.addUpdateListener(a -> {
-                float f = (float) a.getAnimatedValue();
-                cell.setSlidingOffset(from * f);
+                cell.setSlidingOffset(OriGramMessageSwipeIndicator.releaseOffset(from, peak, (float) a.getAnimatedValue()));
                 invalidate();
             });
             gestureAnimator.addListener(new AnimatorListenerAdapter() {
@@ -1200,18 +1164,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             gestureDirection = dx < 0 ? -1 : 1;
                             indicatorDirection = gestureDirection;
                             gestureAction = configured;
-                            gestureX = x;
+                            gestureX += gestureDirection * (int) Math.ceil(AndroidUtilities.getPixelsInCM(0.4f, true));
                             indicatorCell = gestureCell;
                             messageGestureFollow.snap(0f);
                             indicatorY = gestureCell.getTop() + gestureCell.getHeight() / 2f;
                             setGestureIcon(configured);
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                            return true;
                         } else gestureRejected = true;
                     }
                 }
                 if (gestureDirection != 0) {
-                    float offset = gestureDirection * Math.max(0f, Math.min(dp(80), gestureDirection * dx));
+                    float raw = x - gestureX;
+                    float offset = OriGramMessageSwipeIndicator.clampOffset(raw, gestureDirection);
+                    if (raw != offset) gestureX = x - offset;
                     messageGestureFollow.setTarget(offset);
                 }
                 return true;
@@ -1259,190 +1224,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void drawSwipeIndicator(Canvas canvas) {
-            if (indicatorCell == null || Thread.currentThread() != Looper.getMainLooper().getThread()) {
-                return;
-            }
-            Paint chatActionBackgroundPaint = ThemeActivity.this.getThemedPaint(Theme.key_paint_chatActionBackground);
-            Paint chatActionBackgroundDarkenPaint = Theme.chat_actionBackgroundGradientDarkenPaint;
-            if (outlineActionBackgroundPaint.getColor() != chatActionBackgroundPaint.getColor()) {
-                outlineActionBackgroundPaint.setColor(chatActionBackgroundPaint.getColor());
-            }
-            if (outlineActionBackgroundDarkenPaint.getColor() != chatActionBackgroundDarkenPaint.getColor()) {
-                outlineActionBackgroundDarkenPaint.setColor(chatActionBackgroundDarkenPaint.getColor());
-            }
-            if (outlineActionBackgroundPaint.getShader() != chatActionBackgroundPaint.getShader()) {
-                outlineActionBackgroundPaint.setShader(chatActionBackgroundPaint.getShader());
-            }
-            if (outlineActionBackgroundDarkenPaint.getShader() != chatActionBackgroundDarkenPaint.getShader()) {
-                outlineActionBackgroundDarkenPaint.setShader(chatActionBackgroundDarkenPaint.getShader());
-            }
-
-            float fillProgress = slidingFillProgress.getValue() / springMultiplier;
-            int wasDarkenColor = outlineActionBackgroundDarkenPaint.getColor();
-
-            if (fillProgress > 1) {
-                slidingBeyondMax = true;
-            }
-
-            float translationX = gestureIcon != null ? indicatorCell.getSlidingOffsetX() : indicatorCell.getSlidingOffsetX();
-            float gestureDistance = indicatorDirection > 0 ? Math.max(0, translationX) : Math.max(0, -translationX);
-            if (slidingDrawableVisibilityProgress.getValue() == 0) {
-                slidingFillProgressSpring.cancel();
-                slidingFillProgressSpring.getSpring().setFinalPosition(0);
-                slidingFillProgress.setValue(0f);
-                slidingOuterRingSpring.cancel();
-                slidingOuterRingSpring.getSpring().setFinalPosition(0);
-                slidingOuterRingProgress.setValue(0f);
-                slidingBeyondMax = false;
-            }
-            float progress;
-            if (slidingFillProgressSpring.getSpring().getFinalPosition() != springMultiplier) {
-                progress = androidx.core.math.MathUtils.clamp((gestureDistance - AndroidUtilities.dp(20)) / AndroidUtilities.dp(30), 0, 1);
-            } else {
-                progress = 1f;
-            }
-
-            if (progress == 1f && slidingFillProgressSpring.getSpring().getFinalPosition() != springMultiplier) {
-                slidingFillProgressSpring.getSpring().setFinalPosition(springMultiplier);
-                slidingFillProgressSpring.start();
-
-                slidingOuterRingSpring.getSpring().setFinalPosition(springMultiplier);
-                slidingOuterRingSpring.start();
-            }
-
-            boolean visible = gestureDistance >= AndroidUtilities.dp(20);
-            float endVisibleValue = visible ? springMultiplier : 0;
-            if (endVisibleValue != slidingDrawableVisibilitySpring.getSpring().getFinalPosition()) {
-                slidingDrawableVisibilitySpring.getSpring().setFinalPosition(endVisibleValue);
-                if (!slidingDrawableVisibilitySpring.isRunning()) {
-                    slidingDrawableVisibilitySpring.start();
-                }
-            }
-
-            float iconProgress = slidingDrawableVisibilityProgress.getValue() / springMultiplier;
-            MessageObject slidingMsg = indicatorCell.getMessageObject();
-            float x = indicatorDirection > 0
-                    ? translationX * (slidingMsg != null && !slidingMsg.isOut() ? 0.5f : 1f)
-                    : getMeasuredWidth() + translationX * (slidingMsg != null && slidingMsg.isOut() ? 0.5f : 1f);
-            float y = indicatorCell.getTop() + indicatorCell.getMeasuredHeight() / 2f;
-            float scale = slidingBeyondMax ? fillProgress : iconProgress;
-
-            float clearScale = slidingBeyondMax ? 0f : 1f - fillProgress;
-
-            boolean isDark = ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhite)) <= 0.5f;
-            if (iconProgress != 0) {
-                AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (x + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f));
-                Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
-                if (fillProgress == 0) {
-                    int outlineAlpha = outlineActionBackgroundPaint.getAlpha();
-                    outlineActionBackgroundPaint.setAlpha((int) (outlineAlpha * iconProgress));
-                    canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundPaint);
-                    outlineActionBackgroundPaint.setAlpha(outlineAlpha);
-
-                    if (Theme.hasGradientService()) {
-                        outlineAlpha = outlineActionBackgroundDarkenPaint.getAlpha();
-                        if (isDark) {
-                            outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
-                        }
-                        outlineActionBackgroundDarkenPaint.setAlpha((int) (outlineAlpha * iconProgress));
-                        canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundDarkenPaint);
-                    }
-                }
-            }
-            AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale), (int) (y - AndroidUtilities.dp(16) * scale), (int) (x + AndroidUtilities.dp(16) * scale), (int) (y + AndroidUtilities.dp(16) * scale));
-            Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
-            path.rewind();
-            path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
-
-            int wasAlpha = chatActionBackgroundPaint.getAlpha();
-            chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
-            canvas.drawPath(path, chatActionBackgroundPaint);
-            chatActionBackgroundPaint.setAlpha(wasAlpha);
-
-            if (Theme.hasGradientService()) {
-                wasAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                if (isDark) {
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
-                }
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
-                canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
-            }
-
-            if (clearScale != 0f) {
-                AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * clearScale), (int) (y - AndroidUtilities.dp(16) * clearScale), (int) (x + AndroidUtilities.dp(16) * clearScale), (int) (y + AndroidUtilities.dp(16) * clearScale));
-                path.rewind();
-                path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16), AndroidUtilities.dp(16), Path.Direction.CW);
-
-                canvas.save();
-                canvas.clipPath(path, Region.Op.DIFFERENCE);
-            }
-
-            AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale), (int) (y - AndroidUtilities.dp(16) * scale), (int) (x + AndroidUtilities.dp(16) * scale), (int) (y + AndroidUtilities.dp(16) * scale));
-            Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
-            path.rewind();
-            path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
-
-            wasAlpha = chatActionBackgroundPaint.getAlpha();
-            chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
-            canvas.drawPath(path, chatActionBackgroundPaint);
-            chatActionBackgroundPaint.setAlpha(wasAlpha);
-
-            if (Theme.hasGradientService()) {
-                wasAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                if (isDark) {
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
-                }
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
-                canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
-            }
-            if (clearScale != 0f) {
-                canvas.restore();
-            }
-
-            float outerRingProgress = slidingOuterRingProgress.getValue() / springMultiplier;
-            if (outerRingProgress != 0 && outerRingProgress != 1) {
-                float outScale = 1f + outerRingProgress;
-
-                float wasWidth = outlineActionBackgroundPaint.getStrokeWidth();
-                float width = (1f - outerRingProgress) * wasWidth;
-                if (width != 0f) {
-                    AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * outScale + width), (int) (y - AndroidUtilities.dp(16) * outScale + width), (int) (x + AndroidUtilities.dp(16) * outScale - width), (int) (y + AndroidUtilities.dp(16) * outScale - width));
-                    Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
-
-                    wasAlpha = outlineActionBackgroundPaint.getAlpha();
-                    outlineActionBackgroundPaint.setAlpha((int) (wasAlpha * iconProgress));
-
-                    outlineActionBackgroundPaint.setStrokeWidth(width);
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * outScale, AndroidUtilities.dp(16) * outScale, outlineActionBackgroundPaint);
-                    outlineActionBackgroundPaint.setStrokeWidth(wasWidth);
-
-                    outlineActionBackgroundPaint.setAlpha(wasAlpha);
-
-                    if (Theme.hasGradientService()) {
-                        wasAlpha = outlineActionBackgroundDarkenPaint.getAlpha();
-                        if (isDark) {
-                            outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
-                        }
-                        outlineActionBackgroundDarkenPaint.setAlpha((int) (wasAlpha * iconProgress));
-
-                        outlineActionBackgroundDarkenPaint.setStrokeWidth(width);
-                        canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * outScale, AndroidUtilities.dp(16) * outScale, outlineActionBackgroundDarkenPaint);
-                        outlineActionBackgroundDarkenPaint.setStrokeWidth(wasWidth);
-                    }
-                }
-            }
-
-            int alpha = (int) (iconProgress * 0xFF);
-            Drawable replyIconDrawable = gestureIcon != null ? gestureIcon : ThemeActivity.this.getThemedDrawable(Theme.key_drawable_replyIcon);
-            replyIconDrawable.setAlpha(alpha);
-            replyIconDrawable.setBounds((int) (x - replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y - replyIconDrawable.getIntrinsicHeight() / 2 * scale), (int) (x + replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y + replyIconDrawable.getIntrinsicHeight() / 2 * scale));
-            replyIconDrawable.draw(canvas);
-            replyIconDrawable.setAlpha(255);
-
-            outlineActionBackgroundDarkenPaint.setColor(wasDarkenColor);
-            chatActionBackgroundDarkenPaint.setColor(wasDarkenColor);
+            if (indicatorCell == null || Thread.currentThread() != Looper.getMainLooper().getThread()) return;
+            MessageObject message = indicatorCell.getMessageObject();
+            swipeIndicator.draw(canvas, indicatorCell.getSlidingOffsetX(), indicatorDirection,
+                    message != null && message.isOut(), getMeasuredWidth(), getY(),
+                    indicatorCell.getTop() + indicatorCell.getMeasuredHeight() / 2f,
+                    ThemeActivity.this.getThemedPaint(Theme.key_paint_chatActionBackground), Theme.hasGradientService(),
+                    ColorUtils.calculateLuminance(ThemeActivity.this.getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.5f,
+                    gestureIcon != null ? gestureIcon : ThemeActivity.this.getThemedDrawable(Theme.key_drawable_replyIcon));
         }
 
         @Override
