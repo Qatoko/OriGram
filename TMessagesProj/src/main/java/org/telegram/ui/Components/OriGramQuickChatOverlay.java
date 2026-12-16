@@ -108,12 +108,12 @@ public final class OriGramQuickChatOverlay extends FrameLayout {
     }
 
     private int listHeight(int height) {
-        return Math.max(dp(52), Math.min(dp(280), height - panelTop - dp(114 + HANDLE_HEIGHT)));
+        return Math.max(dp(52), Math.min(dp(280), height - panelTop - dp(114 + HANDLE_HEIGHT + OriGramPreviewEditor.TAB_HEIGHT - 36)));
     }
 
     private int fullHeight() {
         return Math.max(1, surface.getHeight() > 0 ? surface.getHeight()
-                : listHeight(host.getHeight()) + dp(102 + HANDLE_HEIGHT));
+                : listHeight(host.getHeight()) + dp(102 + HANDLE_HEIGHT + OriGramPreviewEditor.TAB_HEIGHT - 36));
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
