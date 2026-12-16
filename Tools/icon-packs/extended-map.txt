@@ -46,7 +46,8 @@ music | Linear/Video, Audio, Sound/Music Note.svg | files_music
 phone-plus | - | menu_call_create
 filled:pencil | Bold/Messages, Conversation/Pen New Square.svg | filled_fab_compose_32
 filled:camera | Bold/Video, Audio, Sound/Camera.svg | filled_premium_camera
-quote | - | formatting_quote mini_quote
+quote | !hand-authored Solar variant in checked-in extension | formatting_quote
+quote | - | mini_quote
 robot | Linear/Electronic, Devices/CPU.svg | input_bot1 msg_bots
 phone | Linear/Call/Phone Calling Rounded.svg | menu_call_create_2_24
 bolt | Linear/Essentional, UI/Bolt.svg | menu_instant_view
@@ -113,7 +114,7 @@ clock | Linear/Time/Clock Circle.svg | emoji_tabs_new1
 mood-smile | Linear/Faces, Emotions, Stickers/Smile Circle.svg | emoji_tabs_new2
 sticker | Linear/Faces, Emotions, Stickers/Sticker Smile Circle 2.svg | emoji_tabs_new3
 at | Bold/Essentional, UI/Mention Circle.svg | filled_chatlist_mention
-phone-plus | - | filled_calls_plus
+!hand-authored filled Tabler variant in checked-in extension | !hand-authored filled Solar variant in checked-in extension | filled_calls_plus
 users-group | Bold/Users/Users Group Rounded.svg | msg_filled_menu_groups
 picture-in-picture-on | Linear/Video, Audio, Sound/To PIP.svg | ic_goinline
 - | Linear/Video, Audio, Sound/Quit PIP.svg | ic_outinline
@@ -149,7 +150,7 @@ folder-plus | Bold/Folders/Add Folder.svg | filled_folder_new
 filled:folder | Bold/Folders/Folder.svg | filled_folder_existing
 filled:badge-hd | Bold/Essentional, UI/High Definition.svg | menu_quality_hd_filled
 badge-hd | Linear/Essentional, UI/High Definition.svg | menu_quality_hd2
-filled:badge-sd | - | menu_quality_sd_filled
+filled:badge-sd | !hand-authored Solar variant matched to HD badge | menu_quality_sd_filled
 bulb | Linear/Electronic, Devices/Lightbulb.svg | menu_lightbulb
 hash | Linear/Network, IT, Programming/Hashtag.svg | menu_hashtag
 lock-open | Linear/Security/Lock Keyhole Unlocked.svg | menu_unlock
@@ -246,3 +247,7 @@ filled:thumb-up | Bold/Like/Like.svg | filled_reactions
 !hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_calls_users
 filled:bell | Bold/Notifications/Bell.svg | filled_profile_mute_24
 !reviewed filled muted bell in checked-in extension | !hand-authored Solar slash variant in checked-in extension | filled_profile_unmute_24
+
+# Reviewed filled controls at their native sizes.
+filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_color_28
+!hand-authored Tabler variant in checked-in extension | !hand-authored Solar variant in checked-in extension | filled_topic_new_24 filled_requests_24

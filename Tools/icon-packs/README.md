@@ -112,3 +112,18 @@ The existing Tabler profile mappings were corrected, and Solar now includes expl
 bell glyphs. Bot approval, rejection, suggestion and reactions use official filled artwork;
 captions, dictation and group calls use dedicated pack-style glyphs. The dictation icon retains
 the speech waveform rather than replacing it with a voice-message microphone.
+
+## Cross-pack coverage inventory
+
+Run `python3 Tools/icon-packs/audit_pack_inventory.py` to enumerate file-backed drawable
+IDs across density and other qualified directories, compare shipped mappings, and report
+mapped sources or target files that are missing. Unclassified resources are reported as
+candidates, not required icons; the raw inventory includes illustrations, backgrounds and
+other non-icon assets. Known native exceptions are explicit and carry a reason. Do not
+interpret the raw drawable counts as interface coverage percentages. The report also
+lists Tabler-only and Solar-only mappings, so the two alternate packs can be compared
+without counting a shared target multiple times as separate artwork.
+
+This batch adds filled color selectors (24/28dp), new topic, message requests, a Solar
+quote, SD badge and call-plus. The Tabler filled call-plus is distinct from its outline
+menu action. The SD badge uses the same Solar silhouette and D glyph as HD.

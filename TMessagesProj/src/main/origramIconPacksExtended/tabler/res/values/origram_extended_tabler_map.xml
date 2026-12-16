@@ -130,7 +130,7 @@
         <item>filled_button_share</item>
         <item>@drawable/origram_extended_tabler_filled_button_share</item>
         <item>filled_calls_plus</item>
-        <item>@drawable/origram_extended_tabler_filled_calls_plus</item>
+        <item>@drawable/origram_extended_tabler_filled_calls_plus_solid</item>
         <item>filled_chatlist_mention</item>
         <item>@drawable/origram_extended_tabler_filled_chatlist_mention</item>
         <item>filled_fab_compose_32</item>
@@ -687,5 +687,13 @@
         <item>@drawable/origram_extended_tabler_player_new_repeat_off</item>
         <item>player_new_shuffle_off</item>
         <item>@drawable/origram_extended_tabler_player_new_shuffle_off</item>
+        <item>filled_card_color</item>
+        <item>@drawable/origram_extended_tabler_filled_card_color</item>
+        <item>filled_card_color_28</item>
+        <item>@drawable/origram_extended_tabler_filled_card_color_28</item>
+        <item>filled_topic_new_24</item>
+        <item>@drawable/origram_extended_tabler_filled_topic_new_24</item>
+        <item>filled_requests_24</item>
+        <item>@drawable/origram_extended_tabler_filled_requests_24</item>
     </array>
 </resources>

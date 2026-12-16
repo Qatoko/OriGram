@@ -595,5 +595,19 @@
         <item>@drawable/origram_extended_solar_player_new_shuffle_off</item>
         <item>outline_profile_mute_24</item>
         <item>@drawable/origram_extended_solar_outline_profile_unmute_24</item>
+        <item>filled_card_color</item>
+        <item>@drawable/origram_extended_solar_filled_card_color</item>
+        <item>filled_card_color_28</item>
+        <item>@drawable/origram_extended_solar_filled_card_color_28</item>
+        <item>filled_topic_new_24</item>
+        <item>@drawable/origram_extended_solar_filled_topic_new_24</item>
+        <item>filled_requests_24</item>
+        <item>@drawable/origram_extended_solar_filled_requests_24</item>
+        <item>filled_calls_plus</item>
+        <item>@drawable/origram_extended_solar_filled_calls_plus</item>
+        <item>formatting_quote</item>
+        <item>@drawable/origram_extended_solar_formatting_quote</item>
+        <item>menu_quality_sd_filled</item>
+        <item>@drawable/origram_extended_solar_menu_quality_sd_filled</item>
     </array>
 </resources>
