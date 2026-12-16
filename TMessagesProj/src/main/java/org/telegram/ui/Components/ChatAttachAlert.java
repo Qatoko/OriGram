@@ -4609,8 +4609,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         releaseMediaHeaderDrag();
         cancelKeyboardPin();
         photoLayout.gridView.stopScroll();
-        final ChatActivityEnterView input = getOriGramChatInput();
-        if (input != null) input.closeKeyboard();
 
         // Restore the edge that was visible before the collapse, not the
         // default opening height. Keep the hidden list and the edge independent
@@ -5300,8 +5298,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && baseFragment.getParentActivity() instanceof LaunchActivity);
         if (isOriGramChatAttachment()) {
             dimBehind = true;
-            final ChatActivityEnterView input = getOriGramChatInput();
-            if (input != null) input.closeKeyboard();
+            // Keep the chat IME owned by the Activity while the sheet opens.
         }
         openTransitionFinished = false;
         super.show();
@@ -11742,7 +11739,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramRestoringChatDraft = false;
         cancelGalleryListFling();
         clearOriGramMinimizedAttachment();
-        finishOriGramChatKeyboard(true);
+        finishOriGramChatKeyboard(false);
         oriGramComposerRestInset = oriGramRestClipBottom = 0f;
         stopMediaHeaderFling();
         releaseMediaHeaderDrag();
