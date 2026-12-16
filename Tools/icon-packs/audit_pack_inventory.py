@@ -15,6 +15,8 @@ NATIVE_EXCEPTIONS = {
     "settings_stars": "Telegram Stars brand mark",
     "settings_wallet": "Multicolor Wallet brand mark",
     "settings_wallet_dark": "Multicolor Wallet brand mark, dark variant",
+    "outline_gram_24": "Gram currency brand mark, outline",
+    "settings_gram_24": "Gram currency brand mark, filled",
     "input_calendar2": "Independently tinted scheduled-message indicator",
 }
 

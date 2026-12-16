@@ -317,3 +317,6 @@ filled:palette | Bold/Design, Tools/Palette.svg | filled_card_color filled_card_
 
 # Profile music, suggestion avatar and paired live photo controls; reviewed original pack-style artwork.
 !reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_track_add filled_suggest_chat_avatar media_live_on media_live_off
+
+# Earnings, paid-message and story-add controls; reviewed original pack-style artwork.
+!reviewed custom Tabler variant in checked-in extension | !reviewed custom Solar variant in checked-in extension | filled_gram_earnings filled_messages_paid filled_paid_broadcast filled_profile_story outline_profile_story

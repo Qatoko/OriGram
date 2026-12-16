@@ -811,5 +811,15 @@
         <item>@drawable/origram_extended_tabler_media_live_on</item>
         <item>media_live_off</item>
         <item>@drawable/origram_extended_tabler_media_live_off</item>
+        <item>filled_gram_earnings</item>
+        <item>@drawable/origram_extended_tabler_filled_gram_earnings</item>
+        <item>filled_messages_paid</item>
+        <item>@drawable/origram_extended_tabler_filled_messages_paid</item>
+        <item>filled_paid_broadcast</item>
+        <item>@drawable/origram_extended_tabler_filled_paid_broadcast</item>
+        <item>filled_profile_story</item>
+        <item>@drawable/origram_extended_tabler_filled_profile_story</item>
+        <item>outline_profile_story</item>
+        <item>@drawable/origram_extended_tabler_outline_profile_story</item>
     </array>
 </resources>

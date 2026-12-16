@@ -185,3 +185,7 @@ ChatMessageCell.java uses filled_gift_sell_24 as a colored inline span; GroupCal
 ## Profile music, suggestion avatar and live photo
 
 AudioPlayerAlert.java uses filled_track_add (music note plus profile silhouette); Theme.java loads filled_suggest_chat_avatar (bubble with bulb) and media_live_on. The 29x24dp media_live_off counterpart retains the layered frame, 0.3/0.5 alpha and a distinct crossed-out play marker; a direct caller of the off resource has not been confirmed. The profile and avatar vectors retain 24dp and 40dp intrinsic dimensions. No density-qualified variants were found. Existing brand exceptions for Premium, Stars and Wallet remain unchanged. Both maps contain 725 unique source IDs; Android rendering and runtime interception remain unverified.
+
+## Paid messages, earnings and story controls
+
+SettingsActivity.java uses filled_gram_earnings, an ordinary chart rather than a currency logo. The 24dp chart is mapped in both packs. The paid message and broadcast candidates retain the original dollar and Stars cutouts in new pack-style bubbles (24/28dp); the story-add pair retains the segmented ring and filled/outline plus distinctions (24/72dp). These four candidates are source-artwork reviewed, not confirmed live call sites. No qualified source variants were found. The two Gram currency logo IDs remain native and are recorded as exceptions in the inventory and its test fixture. Both packs have 730 unique source mappings. Runtime interception, Android rendering and Python tests remain unverified.
