@@ -149,13 +149,13 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
         // The cell's own time text (ChatMessageCell#measureTime): "today at …" in Saved Messages, the edit date.
         boolean edited = !object.scheduled && !object.messageOwner.edit_hide
                 && ((object.messageOwner.flags & org.telegram.tgnet.TLRPC.MESSAGE_FLAG_EDITED) != 0 || object.isEditing());
-        String time = ChatMessageCell.timeString(object, object, edited, object.messageOwner.edit_date);
-        Paint paint = Theme.chat_timePaint;
+        android.text.TextPaint paint = Theme.chat_timePaint;
         if (paint == null) {
-            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
             paint.setTextSize(dp(12));
         }
-        int width = (int) Math.ceil(paint.measureText(time));
+        CharSequence time = ChatMessageCell.timeText(object, object, edited, object.messageOwner.edit_date, paint);
+        int width = (int) Math.ceil(android.text.Layout.getDesiredWidth(time, paint));
         // A channel post's views, as measureTime adds them.
         if ((object.messageOwner.flags & org.telegram.tgnet.TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 && Theme.chat_msgInViewsDrawable != null) {
             String views = LocaleController.formatShortNumber(Math.max(1, object.messageOwner.views), null);

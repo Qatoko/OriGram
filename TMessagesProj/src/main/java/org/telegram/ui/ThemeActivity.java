@@ -807,6 +807,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int lastFontSize = SharedConfig.fontSize;
         private int lastRadius = SharedConfig.bubbleRadius;
         private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
+        private boolean lastEditedIcon = MessageOption.EDITED_ICON.enabled();
         private boolean lastTail = MessageOption.NO_TAILS.enabled();
         private boolean lastForwardDate = MessageOption.FORWARD_DATE.enabled();
         private boolean lastCompact = SharedConfig.compactMode;
@@ -853,6 +854,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     || lastTail != MessageOption.NO_TAILS.enabled()
                     || lastForwardDate != MessageOption.FORWARD_DATE.enabled()
                     || lastSeconds != SharedConfig.oriGramChatSeconds
+                    || lastEditedIcon != MessageOption.EDITED_ICON.enabled()
                     || lastCompact != SharedConfig.compactMode
                     || last24Hour != LocaleController.is24HourFormat
                     || lastTheme != theme || lastAccent != accent;
@@ -862,6 +864,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 lastTail = MessageOption.NO_TAILS.enabled();
                 lastForwardDate = MessageOption.FORWARD_DATE.enabled();
                 lastSeconds = SharedConfig.oriGramChatSeconds;
+                lastEditedIcon = MessageOption.EDITED_ICON.enabled();
                 lastCompact = SharedConfig.compactMode;
                 last24Hour = LocaleController.is24HourFormat;
                 lastTheme = theme;
@@ -1741,6 +1744,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return cell;
         }
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
+        final org.telegram.ui.Components.OriGramToggleButton editedIcon;
         final ColorDrawable editorBackground = new ColorDrawable();
         final GradientDrawable panelBackground = new GradientDrawable();
         final GradientDrawable previewBackground = new GradientDrawable();
@@ -1977,6 +1981,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             });
             content.addView(seconds, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            editedIcon = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(MessageOption.EDITED_ICON.key));
+            editedIcon.setLabelIcon(R.drawable.msg_edit);
+            editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
+            editedIcon.setOnClickListener(v -> {
+                MessageOption.EDITED_ICON.set(!MessageOption.EDITED_ICON.enabled());
+                editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
+                refreshChatAppearancePreview();
+                notifyEditedIconChanged();
+            });
+            content.addView(editedIcon, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             tails = appearanceSwitch(context, MessageOption.NO_TAILS);
             forwardDate = appearanceSwitch(context, MessageOption.FORWARD_DATE);
             content.addView(tails, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
@@ -2024,8 +2038,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updatePanelTitle();
         }
 
+        private void notifyEditedIconChanged() {
+            for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                if (UserConfig.getInstance(account).isClientActivated()) {
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+                }
+            }
+        }
+
         private int findResetControl(float x, float y) {
-            View[] controls = {fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects};
+            View[] controls = {fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -2043,6 +2065,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 3) MessageOption.NO_TAILS.set(false);
             if (which == -1 || which == 4) MessageOption.FORWARD_DATE.set(false);
             if (which == -1 || which == 5) MessageOption.LARGE_REACTION_EFFECTS.set(false);
+            if ((which == -1 || which == 6) && MessageOption.EDITED_ICON.enabled()) {
+                MessageOption.EDITED_ICON.set(false);
+                notifyEditedIconChanged();
+            }
             if ((which == -1 || which == 2) && SharedConfig.oriGramChatSeconds) {
                 SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
@@ -2372,6 +2398,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             tails.setChecked(MessageOption.NO_TAILS.enabled());
             forwardDate.setChecked(MessageOption.FORWARD_DATE.enabled());
             largeReactionEffects.setChecked(MessageOption.LARGE_REACTION_EFFECTS.enabled());
+            editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
+            editedIcon.updateColors();
             updateSecondsButton();
             updateTabColors();
 

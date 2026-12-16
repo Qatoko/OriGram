@@ -6286,6 +6286,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 | (SharedConfig.MessageOption.EXACT_COUNTS.enabled() ? 2 : 0)
                 | (SharedConfig.MessageOption.POLL_RESULTS.enabled() ? 4 : 0)
                 | (SharedConfig.MessageOption.ZALGO.enabled() ? 8 : 0)
+                | (SharedConfig.MessageOption.EDITED_ICON.enabled() ? 1 << 8 : 0)
                 | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
         dataChanged |= options != messageDisplayOptions;
         messageDisplayOptions = options;
@@ -15641,6 +15642,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
 
+    static final String EDITED_ICON_MARKER = "\u270e";
+
     /**
      * The text of a message's time (measureTime): `current` is the message the cell shows, `message` the one whose
      * time it is (an album's), `editDate` the latest edit. Also a widget's estimate of the corner its time takes
@@ -15660,9 +15663,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (editDate == 0 && current.isEditing()) {
                     editDate = ConnectionsManager.getInstance(current.currentAccount).getCurrentTime();
                 }
+                if (SharedConfig.MessageOption.EDITED_ICON.enabled()) {
+                    return EDITED_ICON_MARKER + " " + LocaleController.formatDate(editDate, true) + ", "
+                            + LocaleController.getInstance().getFormatterDay(SharedConfig.SECONDS_CHAT).format((long) editDate * 1000);
+                }
                 return LocaleController.formatPmEditedDate(editDate, SharedConfig.SECONDS_CHAT);
             }
-            return getString(R.string.EditedMessage) + " " + LocaleController.getInstance().getFormatterDay(SharedConfig.SECONDS_CHAT).format((long) (message.messageOwner.date) * 1000);
+            return (SharedConfig.MessageOption.EDITED_ICON.enabled() ? EDITED_ICON_MARKER : getString(R.string.EditedMessage))
+                    + " " + LocaleController.getInstance().getFormatterDay(SharedConfig.SECONDS_CHAT).format((long) (message.messageOwner.date) * 1000);
         } else if (current.isSaved && current.messageOwner.fwd_from != null && (current.messageOwner.fwd_from.date != 0 || current.messageOwner.fwd_from.saved_date != 0)
                 // A widget keeps its time alone in Saved Messages: the pill over its corner stays short.
                 && !(MessageObject.getMedia(current.messageOwner) instanceof TLRPC.TL_messageMediaWidget)) {
@@ -15673,6 +15681,24 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return LocaleController.formatSeenDate(date, SharedConfig.SECONDS_CHAT);
         }
         return LocaleController.getInstance().getFormatterDay(SharedConfig.SECONDS_CHAT).format((long) (message.messageOwner.date) * 1000);
+    }
+
+    /** Use the current icon pack and timestamp paint, including media overlays and animation alpha. */
+    private static CharSequence withEditedIcon(CharSequence text, Paint paint) {
+        final int index = text.toString().indexOf(EDITED_ICON_MARKER);
+        if (index < 0) return text;
+        SpannableString result = new SpannableString(text);
+        ColoredImageSpan icon = new ColoredImageSpan(R.drawable.msg_edit, ColoredImageSpan.ALIGN_CENTER);
+        icon.setSize(Math.max(1, Math.round(paint.getTextSize())));
+        result.setSpan(icon, index, index + EDITED_ICON_MARKER.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return result;
+    }
+
+    /** The same icon-aware timestamp used to reserve space in rich widgets. */
+    public static CharSequence timeText(MessageObject current, MessageObject message, boolean edited, int editDate, Paint paint) {
+        String text = timeString(current, message, edited, editDate);
+        return edited && SharedConfig.MessageOption.EDITED_ICON.enabled() && text.startsWith(EDITED_ICON_MARKER)
+                ? withEditedIcon(text, paint) : text;
     }
 
     void measureTime(MessageObject messageObject) {
@@ -15756,6 +15782,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else {
             currentTimeString = timeString;
         }
+        final boolean drawEditedIcon = edited && SharedConfig.MessageOption.EDITED_ICON.enabled() && timeString.contains(EDITED_ICON_MARKER);
+        if (drawEditedIcon) currentTimeString = withEditedIcon(currentTimeString, Theme.chat_timePaint);
         if (currentMessageObject.isStakedDice()) {
             currentTimeString = TextUtils.concat("💎", StarsIntroActivity.formatTON(currentMessageObject.getStakedDiceAmount()), "  ", currentTimeString);
             currentTimeString = StarsIntroActivity.replaceDiamond(currentTimeString, 0.55f, null, 0, dp(-.33f), 1.05f);
@@ -15785,7 +15813,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentTimeString = TextUtils.concat(formatString(R.string.MessageScheduledRepeatSeconds, period), ", ", currentTimeString);
             }
         }
-        timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
+        timeTextWidth = timeWidth = (int) Math.ceil(drawEditedIcon
+                ? Layout.getDesiredWidth(currentTimeString, Theme.chat_timePaint)
+                : Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
         if (currentMessageObject.scheduled && currentMessageObject.messageOwner.date == 0x7FFFFFFE || currentMessageObject.notime) {
             timeWidth -= dp(8);
         }

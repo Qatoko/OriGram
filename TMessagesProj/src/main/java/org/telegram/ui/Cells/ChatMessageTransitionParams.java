@@ -541,8 +541,9 @@ public class ChatMessageTransitionParams {
             String editedStr = getString("EditedMessage", R.string.EditedMessage);
             CharSequence text = cell.timeLayout.getText();
             int i = text.toString().indexOf(editedStr);
-            if (i >= 0) {
-                if (i == 0) {
+            boolean icon = text.toString().contains(ChatMessageCell.EDITED_ICON_MARKER);
+            if (i >= 0 || icon) {
+                if (i == 0 && !icon) {
                     animateEditedLayout = new StaticLayout(editedStr, Theme.chat_timePaint, cell.timeTextWidth + dp(100), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                     SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
                     spannableStringBuilder.append(editedStr);
@@ -551,7 +552,7 @@ public class ChatMessageTransitionParams {
                     animateTimeLayout = new StaticLayout(spannableStringBuilder, Theme.chat_timePaint, cell.timeTextWidth + dp(100), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                     animateEditedWidthDiff = cell.timeWidth - lastTimeWidth;
                 } else {
-                    animateEditedWidthDiff = 0;
+                    animateEditedWidthDiff = icon ? cell.timeWidth - lastTimeWidth : 0;
                     animateEditedLayout = null;
                     animateTimeLayout = lastTimeLayout;
                 }
