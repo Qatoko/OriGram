@@ -79,6 +79,7 @@ public final class OriGramMessageSwipeIndicator {
                     .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
             .addUpdateListener((animation, value, velocity) -> invalidate());
     private float slidingCompletionTarget, slidingVisibilityTarget;
+    private float returningFill;
 
     public void reset() {
         slidingDrawableVisibilitySpring.cancel();
@@ -90,7 +91,7 @@ public final class OriGramMessageSwipeIndicator {
         slidingOuterRingSpring.cancel();
         slidingOuterRingSpring.getSpring().setFinalPosition(0f);
         slidingOuterRingProgress.setValue(0f);
-        slidingCompletionTarget = slidingVisibilityTarget = 0f;
+        slidingCompletionTarget = slidingVisibilityTarget = returningFill = 0f;
     }
     private Path path = new Path();
 
@@ -117,22 +118,40 @@ public final class OriGramMessageSwipeIndicator {
         final float threshold = AndroidUtilities.dp(50);
         float progress = androidx.core.math.MathUtils.clamp((gestureDistance - start)
                 / Math.max(1f, threshold - start), 0f, 1f);
-        // The arc is a reversible function of the rendered displacement.
-        // Only the completion pulse is spring-driven, and it can reverse too.
-        float completionTarget = progress >= 1f ? springMultiplier : 0f;
+        // Use the same threshold for the arc and the completion pulse.
+        // Never run the completion springs backwards: that draws a second
+        // ring over the primary arc after the finger has reversed.
+        boolean complete = gestureDistance >= threshold;
+        float completionTarget = complete ? springMultiplier : 0f;
         if (slidingCompletionTarget != completionTarget) {
             slidingCompletionTarget = completionTarget;
-            slidingFillProgressSpring.animateToFinalPosition(completionTarget);
-            slidingOuterRingSpring.animateToFinalPosition(completionTarget);
+            if (complete) {
+                returningFill = 0f;
+                slidingFillProgressSpring.animateToFinalPosition(springMultiplier);
+                slidingOuterRingSpring.animateToFinalPosition(springMultiplier);
+            } else {
+                returningFill = Math.min(1f, Math.max(0f, slidingFillProgress.getValue() / springMultiplier));
+                slidingFillProgressSpring.cancel();
+                slidingFillProgressSpring.getSpring().setFinalPosition(0f);
+                slidingFillProgress.setValue(0f);
+                slidingOuterRingSpring.cancel();
+                slidingOuterRingSpring.getSpring().setFinalPosition(0f);
+                slidingOuterRingProgress.setValue(0f);
+            }
         }
-        // The spring is a completion accent, not the progress indicator.
-        // Below the threshold the arc is authoritative in either direction.
-        // Drop the solid completion overlay quickly as the arc opens again.
-        float fillProgress = Math.max(0f, slidingFillProgress.getValue() / springMultiplier);
-        if (progress < 1f) {
-            float squared = progress * progress;
-            fillProgress = Math.min(fillProgress, squared * squared * squared);
+        // The completed disc opens over the first 4dp of reverse travel,
+        // without waiting for a spring or reappearing on a partial reversal.
+        float fillProgress;
+        if (complete) {
+            fillProgress = Math.max(0f, slidingFillProgress.getValue() / springMultiplier);
+        } else {
+            returningFill = Math.min(returningFill, Math.max(0f,
+                    1f - (threshold - gestureDistance) / Math.max(1f, AndroidUtilities.dp(4))));
+            fillProgress = returningFill;
         }
+        // Round stroke caps can visually close a nearly complete circle.
+        // Leave a visible opening until the real threshold is reached.
+        float arcSweep = complete ? 360f : Math.min(345f, 360f * progress);
         float endVisibleValue = gestureDistance >= AndroidUtilities.dp(20) ? springMultiplier : 0f;
         if (slidingVisibilityTarget != endVisibleValue) {
             slidingVisibilityTarget = endVisibleValue;
@@ -149,13 +168,13 @@ public final class OriGramMessageSwipeIndicator {
         if (iconProgress != 0) {
             AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (x + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f));
             Theme.applyServiceShaderMatrix(width, AndroidUtilities.displaySize.y, 0, hostY + AndroidUtilities.rectTmp.top);
-            if (progress < 1f || solidFill < 1f) {
+            if (!complete || solidFill < 1f) {
                 // A returning arc must remain visible even if the fill spring
                 // still has a large value. Do not mask it with that spring.
-                float arcAlpha = iconProgress * (progress < 1f ? 1f : 1f - solidFill);
+                float arcAlpha = iconProgress * (complete ? 1f - solidFill : 1f);
                 int outlineAlpha = outlineActionBackgroundPaint.getAlpha();
                 outlineActionBackgroundPaint.setAlpha((int) (outlineAlpha * arcAlpha));
-                canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundPaint);
+                canvas.drawArc(AndroidUtilities.rectTmp, -90, arcSweep, false, outlineActionBackgroundPaint);
                 outlineActionBackgroundPaint.setAlpha(outlineAlpha);
 
                 if (gradient) {
@@ -164,7 +183,7 @@ public final class OriGramMessageSwipeIndicator {
                         outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
                     }
                     outlineActionBackgroundDarkenPaint.setAlpha((int) (outlineAlpha * arcAlpha));
-                    canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundDarkenPaint);
+                    canvas.drawArc(AndroidUtilities.rectTmp, -90, arcSweep, false, outlineActionBackgroundDarkenPaint);
                     outlineActionBackgroundDarkenPaint.setAlpha(outlineAlpha);
                 }
             }
@@ -192,10 +211,10 @@ public final class OriGramMessageSwipeIndicator {
             Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
         }
 
-        // Draw the completion pulse only as an arc once the gesture reverses.
-        // A closed outer ring would otherwise look like a stuck 100% indicator.
+        // The extra ring is exclusively a threshold confirmation pulse.
+        // During partial travel there is exactly one progress contour.
         float outerRingProgress = slidingOuterRingProgress.getValue() / springMultiplier;
-        if (outerRingProgress != 0 && outerRingProgress != 1) {
+        if (complete && outerRingProgress > 0f && outerRingProgress < 1f) {
             float outScale = 1f + outerRingProgress;
 
             float wasWidth = outlineActionBackgroundPaint.getStrokeWidth();
@@ -208,7 +227,7 @@ public final class OriGramMessageSwipeIndicator {
                 outlineActionBackgroundPaint.setAlpha((int) (wasAlpha * iconProgress * progress * progress));
 
                 outlineActionBackgroundPaint.setStrokeWidth(ringWidth);
-                canvas.drawArc(AndroidUtilities.rectTmp, -90, 360f * progress, false, outlineActionBackgroundPaint);
+                canvas.drawArc(AndroidUtilities.rectTmp, -90, 360f, false, outlineActionBackgroundPaint);
                 outlineActionBackgroundPaint.setStrokeWidth(wasWidth);
 
                 outlineActionBackgroundPaint.setAlpha(wasAlpha);
@@ -221,7 +240,7 @@ public final class OriGramMessageSwipeIndicator {
                     outlineActionBackgroundDarkenPaint.setAlpha((int) (wasAlpha * iconProgress * progress * progress));
 
                     outlineActionBackgroundDarkenPaint.setStrokeWidth(ringWidth);
-                    canvas.drawArc(AndroidUtilities.rectTmp, -90, 360f * progress, false, outlineActionBackgroundDarkenPaint);
+                    canvas.drawArc(AndroidUtilities.rectTmp, -90, 360f, false, outlineActionBackgroundDarkenPaint);
                     outlineActionBackgroundDarkenPaint.setStrokeWidth(wasWidth);
                     outlineActionBackgroundDarkenPaint.setAlpha(wasAlpha);
                 }
