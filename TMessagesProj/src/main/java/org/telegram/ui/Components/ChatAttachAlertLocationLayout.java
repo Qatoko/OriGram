@@ -150,7 +150,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     private boolean checkPermission = true;
 
     private boolean searching;
-    private boolean returnStopsAtFullscreen;
+    private boolean returningFromFullscreen;
     private boolean searchWas;
     private boolean searchInProgress;
 
@@ -469,7 +469,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    returnStopsAtFullscreen = shouldStopBodyReturnAtFullscreen();
+                    returningFromFullscreen = shouldStopBodyReturnAtFullscreen();
                 }
                 // the map is under the list: above the cards the touches are its own, but for a strip along the top of
                 // the sheet that pulls it, see MAP_GRAB_HEIGHT
@@ -485,7 +485,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 }
                 if (parentAlert.usesSharedAttachmentSheet()
                         && parentAlert.onOriGramSharedListGesture(ChatAttachAlertLocationLayout.this,
-                        this, ev, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
+                        this, ev, cancel -> super.dispatchTouchEvent(cancel), returningFromFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(ev);
             }
         };
@@ -501,26 +501,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         listView.setVerticalScrollBarEnabled(false);
         listView.setSections();
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, 0, listView) {
-            @Override
-            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
-                if (dy < 0 && returnStopsAtFullscreen && !searching && !parentAlert.hasManualLocationHeight()) {
-                    final View edgeRow = findViewByPosition(0);
-                    if (edgeRow != null) {
-                        dy = Math.max(dy, -Math.max(0, nonClipSize - edgeRow.getTop()));
-                        if (dy == 0) return 0;
-                    }
-                }
-                int consumed = super.scrollVerticallyBy(dy, recycler, state);
-                if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching
-                        && !parentAlert.hasManualLocationHeight()) {
-                    final View first = findViewByPosition(0);
-                    if (first != null) {
-                        final int excess = first.getTop() - nonClipSize;
-                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
-                    }
-                }
-                return consumed;
-            }
 
             @Override
             protected void calculateExtraLayoutSpace(@NonNull RecyclerView.State state, @NonNull int[] extraLayoutSpace) {
@@ -1173,7 +1153,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     ActionBarMenuItem getHeightTapMapTypeItem() { return mapTypeButton; }
 
     void restoreAutomaticSheetHeight(int top) {
-        returnStopsAtFullscreen = false;
+        returningFromFullscreen = false;
         listView.stopScroll();
         pendingAutomaticTop = Math.max(0, top + nonClipSize);
         // The native list must be able to represent every permitted height,
@@ -2042,7 +2022,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
-        returnStopsAtFullscreen = false;
+        returningFromFullscreen = false;
         final boolean returning = parentAlert.isReturningToSharedAttachment(this);
         if (!returning) {
             automaticPaddingFloor = 0;

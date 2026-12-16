@@ -160,7 +160,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     private boolean searching;
     private final boolean sharedSheet;
-    private boolean returnStopsAtFullscreen, heightLocked, openingHeightPending, automaticRestorePending;
+    private boolean returningFromFullscreen, heightLocked, openingHeightPending, automaticRestorePending;
     private int lockedItemTop = -1, resizeAnchorPadding = -1;
     private int preSearchPosition = RecyclerView.NO_POSITION, preSearchOffset;
 
@@ -353,11 +353,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     parentAlert.computeSheetMetrics();
                     final AttachSheetMetrics m = parentAlert.getSheetMetrics();
                     final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
-                    returnStopsAtFullscreen = !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
+                    returningFromFullscreen = !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
                 if (sharedSheet && parentAlert.onOriGramSharedListGesture(ChatAttachAlertDocumentLayout.this,
-                        this, event, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
+                        this, event, cancel -> super.dispatchTouchEvent(cancel), returningFromFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(event);
             }
 
@@ -392,25 +392,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         listView.setSectionsType(RecyclerListView.SECTIONS_TYPE_DATE);
         listView.setVerticalScrollBarEnabled(false);
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, sharedSheet ? dp(9) + sharedHeaderExtra() : AndroidUtilities.dp(56) + parentAlert.getSafeInsetTop(), listView) {
-            @Override
-            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
-                if (dy < 0 && sharedSheet && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
-                    final View edgeRow = findViewByPosition(0);
-                    if (edgeRow != null) {
-                        dy = Math.max(dy, -Math.max(0, fullscreenFirstRowTop() - edgeRow.getTop()));
-                        if (dy == 0) return 0;
-                    }
-                }
-                int consumed = super.scrollVerticallyBy(dy, recycler, state);
-                if (sharedSheet && dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
-                    final View first = findViewByPosition(0);
-                    if (first != null) {
-                        final int excess = first.getTop() - fullscreenFirstRowTop();
-                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
-                    }
-                }
-                return consumed;
-            }
 
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
@@ -1366,7 +1347,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         if (usesOriGramDocumentSheet() && parentAlert.isReturningToSharedAttachment(this)) {
-            returnStopsAtFullscreen = false;
+            returningFromFullscreen = false;
             selectedFiles.clear();
             selectedMessages.clear();
             selectedFilesOrder.clear();
@@ -1378,7 +1359,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             return;
         }
         lockedItemTop = resizeAnchorPadding = -1;
-        heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
+        heightLocked = automaticRestorePending = returningFromFullscreen = false;
         openingHeightPending = usesOriGramDocumentSheet();
         selectedFiles.clear();
         selectedMessages.clear();

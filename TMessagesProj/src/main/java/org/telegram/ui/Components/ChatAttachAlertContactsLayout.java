@@ -66,7 +66,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     private final EmptyTextProgressView emptyView;
     private final ActionBarMenuItem headerSearchItem;
     private boolean searching;
-    private boolean returnStopsAtFullscreen;
+    private boolean returningFromFullscreen;
     // Temporary manual geometry also exists during an automatic-mode header drag.
     private int lockedItemTop = -1;
     private boolean heightLocked;
@@ -404,12 +404,12 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                     parentAlert.computeSheetMetrics();
                     final AttachSheetMetrics m = parentAlert.getSheetMetrics();
                     final RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
-                    returnStopsAtFullscreen = parentAlert.isOriGramChatAttachment()
+                    returningFromFullscreen = parentAlert.isOriGramChatAttachment()
                             && !searching && !hasManualHeight() && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
                 if (parentAlert.isOriGramChatAttachment() && parentAlert.onOriGramSharedListGesture(ChatAttachAlertContactsLayout.this,
-                        this, event, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
+                        this, event, cancel -> super.dispatchTouchEvent(cancel), returningFromFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(event);
             }
 
@@ -426,25 +426,6 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         listView.setSections();
         listView.setClipToPadding(false);
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(getContext(), LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(9), listView) {
-            @Override
-            public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
-                if (dy < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
-                    final View edgeRow = findViewByPosition(0);
-                    if (edgeRow != null) {
-                        dy = Math.max(dy, -Math.max(0, fullscreenFirstRowTop() - edgeRow.getTop()));
-                        if (dy == 0) return 0;
-                    }
-                }
-                int consumed = super.scrollVerticallyBy(dy, recycler, state);
-                if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !searching && !hasManualHeight()) {
-                    final View first = findViewByPosition(0);
-                    if (first != null) {
-                        final int excess = first.getTop() - fullscreenFirstRowTop();
-                        if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
-                    }
-                }
-                return consumed;
-            }
 
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
@@ -961,12 +942,12 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         if (parentAlert.isReturningToSharedAttachment(this)) {
-            returnStopsAtFullscreen = false;
+            returningFromFullscreen = false;
             requestLayout();
             return;
         }
         lockedItemTop = -1;
-        heightLocked = automaticRestorePending = returnStopsAtFullscreen = false;
+        heightLocked = automaticRestorePending = returningFromFullscreen = false;
         openingHeightPending = true;
         resizeAnchorPadding = -1;
         layoutManager.scrollToPositionWithOffset(0, 0);

@@ -72,7 +72,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     private final boolean sharedSheet;
     private final ActionBarMenuItem headerSearchItem;
-    private boolean headerSearching, returnStopsAtFullscreen, heightLocked, openingHeightPending, automaticRestorePending;
+    private boolean headerSearching, returningFromFullscreen, heightLocked, openingHeightPending, automaticRestorePending;
     private int lockedItemTop = -1, resizeAnchorPadding = -1;
     // Loading/profile callbacks may rebuild the list before its first stable layout.
     // Keep the opening anchor until the user actually interacts with the picker.
@@ -240,12 +240,12 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     parentAlert.computeSheetMetrics();
                     AttachSheetMetrics m = parentAlert.getSheetMetrics();
                     RecyclerView.ViewHolder first = findViewHolderForAdapterPosition(0);
-                    returnStopsAtFullscreen = !headerSearching && !hasManualHeight()
+                    returningFromFullscreen = !headerSearching && !hasManualHeight()
                             && m.sheetTop <= m.insetTop + dp(1)
                             && (first == null || first.itemView.getTop() < fullscreenFirstRowTop() - 1);
                 }
                 if (sharedSheet && parentAlert.onOriGramSharedListGesture(ChatAttachAlertAudioLayout.this,
-                        this, event, cancel -> super.dispatchTouchEvent(cancel), returnStopsAtFullscreen, 0)) return true;
+                        this, event, cancel -> super.dispatchTouchEvent(cancel), returningFromFullscreen, 0)) return true;
                 return super.dispatchTouchEvent(event);
             }
 
@@ -270,25 +270,6 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         if (sharedSheet) {
             FillLastLinearLayoutManager manager = new FillLastLinearLayoutManager(context,
                     androidx.recyclerview.widget.LinearLayoutManager.VERTICAL, false, dp(9), listView) {
-                @Override
-                public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
-                    if (dy < 0 && returnStopsAtFullscreen && !headerSearching && !hasManualHeight()) {
-                        final View edgeRow = findViewByPosition(0);
-                        if (edgeRow != null) {
-                            dy = Math.max(dy, -Math.max(0, fullscreenFirstRowTop() - edgeRow.getTop()));
-                            if (dy == 0) return 0;
-                        }
-                    }
-                    int consumed = super.scrollVerticallyBy(dy, recycler, state);
-                    if (dy < 0 && consumed < 0 && returnStopsAtFullscreen && !headerSearching && !hasManualHeight()) {
-                        View first = findViewByPosition(0);
-                        if (first != null) {
-                            int excess = first.getTop() - fullscreenFirstRowTop();
-                            if (excess > 0) consumed += super.scrollVerticallyBy(Math.min(-consumed, excess), recycler, state);
-                        }
-                    }
-                    return consumed;
-                }
             };
             // Audio cells require a bound MessageObject even during measurement.
             // Measure the real row (including any highlighted caption), not an empty cell.
@@ -926,7 +907,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         if (sharedSheet) {
-            returnStopsAtFullscreen = false;
+            returningFromFullscreen = false;
             keepOpeningAnchor = !parentAlert.isReturningToSharedAttachment(this);
             if (keepOpeningAnchor) {
                 lockedItemTop = -1;
