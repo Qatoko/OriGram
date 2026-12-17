@@ -401,6 +401,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private long origramRestoreTargetId;
         private boolean origramHasUserScroll;
         private boolean origramFolderTouchActive, origramFolderTopStop;
+        private boolean origramStoryPullGesture;
 
         private RecyclerListView animationSupportListView;
         private DialogsAdapter animationSupportDialogsAdapter;
@@ -2088,6 +2089,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         : parentPage.layoutManager.findViewByPosition(origramFolderFirstRow(parentPage));
                 parentPage.origramFolderTopStop = origramCanStopAtFolders(parentPage)
                         && (first == null || first.getTop() < getPaddingTop() + scrollYOffset - dp(1));
+                parentPage.origramStoryPullGesture = origramIndependentHeader() && hasStories
+                        && viewPages[0] == parentPage && !origramSwitchingFolders()
+                        && !searching && !searchIsShowed && progressToActionMode == 0
+                        && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
+                        && first != null && first.getTop() >= getPaddingTop() + scrollYOffset - dp(1);
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 parentPage.origramFolderTouchActive = false;
             }
@@ -2100,6 +2106,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 parentPage.origramFolderTopStop = false;
             }
             return handled;
+        }
+
+        @Override
+        public boolean fling(int velocityX, int velocityY) {
+            // A pull starting at the first chat reveals the header by finger travel,
+            // not by the velocity of the release. The idle-state snap still settles it.
+            if (velocityY < 0 && parentPage.origramStoryPullGesture && hasStories
+                    && (scrollYOffset < 0f || storiesOverscroll > 0f)) {
+                return false;
+            }
+            return super.fling(velocityX, velocityY);
         }
 
         private boolean drawMovingViewsOverlayed() {
@@ -7086,6 +7103,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         page.origramScrollDirty = false;
         page.origramHasUserScroll = false;
         page.origramFolderTouchActive = page.origramFolderTopStop = false;
+        page.origramStoryPullGesture = false;
         page.origramLastScrollSave = 0;
         page.origramRestoreRetries = 0;
         page.origramRestoreTarget = RecyclerView.NO_POSITION;
