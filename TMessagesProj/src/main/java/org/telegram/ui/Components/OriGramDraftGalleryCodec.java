@@ -68,8 +68,8 @@ final class OriGramDraftGalleryCodec {
 
     /**
      * Supported gallery group: owned camera files, crop and ordinary video
-     * edits. Existing MediaStore originals are never copied. Nested overlay
-     * assets remain excluded until their path graph can be preserved.
+     * edits, including text and sticker layers. Existing MediaStore originals
+     * are never copied; nested layer paths are included in the asset plan.
      */
     static ArrayList<String> assetPaths(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft) {
         if (draft == null || draft.order.isEmpty() || draft.photos.size() != draft.order.size()) return null;
@@ -85,8 +85,8 @@ final class OriGramDraftGalleryCodec {
             if (!(key instanceof Integer) || (Integer) key != entry.imageId || entry.path == null
                     || entry.coverPhoto != null || entry.coverPhotoParentObject != null
                     || entry.emojiMarkup != null
-                    || (entry.mediaEntities != null && !entry.mediaEntities.isEmpty())
-                    || (entry.croppedMediaEntities != null && !entry.croppedMediaEntities.isEmpty())) return null;
+                    || !OriGramDraftPhotoCodec.collectMediaAssets(entry.mediaEntities, paths)
+                    || !OriGramDraftPhotoCodec.collectMediaAssets(entry.croppedMediaEntities, paths)) return null;
             GalleryItem row = draft.pool.itemOf(entry);
             if (camera.contains(entry)) {
                 if (row != null || entry.imageId >= 0 || !entry.canDeleteAfter) return null;
@@ -108,7 +108,7 @@ final class OriGramDraftGalleryCodec {
                         || video.hdrInfo != null || video.collage != null || video.collageParts != null
                         || !video.mixedSoundInfos.isEmpty() || video.isStory || video.isSticker
                         || video.notReadyYet || video.alreadyScheduledConverting || video.canceled
-                        || (video.mediaEntities != null && !video.mediaEntities.isEmpty())) return null;
+                        || !OriGramDraftPhotoCodec.collectMediaAssets(video.mediaEntities, paths)) return null;
                 // The video source must be the same original or a known
                 // generated image of this entry, never an arbitrary path.
                 if (video.originalPath != null && !video.originalPath.equals(entry.path)

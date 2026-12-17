@@ -75,8 +75,8 @@ final class OriGramDraftPhotoCodec {
             text(out, remap(photo.croppedPaintPath, paths));
             text(out, remap(photo.fullPaintPath, paths));
             filter(out, photo.savedFilterState);
-            media(out, photo.mediaEntities);
-            media(out, photo.croppedMediaEntities);
+            media(out, photo.mediaEntities, paths);
+            media(out, photo.croppedMediaEntities, paths);
             objects(out, photo.stickers);
             video(out, photo.editedInfo, paths);
             out.writeInt64(photo.averageDuration);
@@ -180,6 +180,8 @@ final class OriGramDraftPhotoCodec {
         photo.paintPath = remap(photo.paintPath, paths);
         photo.croppedPaintPath = remap(photo.croppedPaintPath, paths);
         photo.fullPaintPath = remap(photo.fullPaintPath, paths);
+        remapMediaFiles(photo.mediaEntities, paths);
+        remapMediaFiles(photo.croppedMediaEntities, paths);
         if (photo.editedInfo != null) {
             VideoEditedInfo v = photo.editedInfo;
             v.originalPath = remap(v.originalPath, paths);
@@ -188,6 +190,7 @@ final class OriGramDraftPhotoCodec {
             v.messagePath = remap(v.messagePath, paths);
             v.messageVideoMaskPath = remap(v.messageVideoMaskPath, paths);
             v.backgroundPath = remap(v.backgroundPath, paths);
+            remapMediaFiles(v.mediaEntities, paths);
         }
     }
 
@@ -274,24 +277,98 @@ final class OriGramDraftPhotoCodec {
         return state;
     }
 
-    private static void media(SerializedData out, ArrayList<VideoEditedInfo.MediaEntity> list) {
-        size(out, list);
+    // A negative marker other than -1 introduces the extended overlay format.
+    // Older positive counts (and null lists) remain readable.
+    private static final int EXTENDED_MEDIA = -2;
+
+    static boolean collectMediaAssets(ArrayList<VideoEditedInfo.MediaEntity> list,
+                                      java.util.Set<String> paths) {
+        if (list == null) return true;
+        if (list.size() > MAX_ITEMS) return false;
+        for (VideoEditedInfo.MediaEntity item : list) {
+            if (item == null || item.text == null || item.entities == null
+                    || item.entities.size() > MAX_ITEMS || item.crop != null
+                    || (item.segmentedPath != null && !item.segmentedPath.isEmpty())
+                    || !OriGramDraftPollMediaCodec.supportsStickerParent(item.parentObject)) return false;
+            if (item.type == VideoEditedInfo.MediaEntity.TYPE_STICKER) {
+                if (item.document == null || !addAsset(paths, item.text)) return false;
+            } else if (item.type != VideoEditedInfo.MediaEntity.TYPE_TEXT) {
+                return false;
+            }
+            for (VideoEditedInfo.EmojiEntity emoji : item.entities) {
+                if (emoji == null) return false;
+                if (item.type == VideoEditedInfo.MediaEntity.TYPE_TEXT
+                        && (emoji.offset < 0 || emoji.length < 0
+                        || emoji.offset > item.text.length()
+                        || emoji.length > item.text.length() - emoji.offset)) return false;
+                if (emoji.documentAbsolutePath != null && !emoji.documentAbsolutePath.isEmpty()
+                        && !addAsset(paths, emoji.documentAbsolutePath)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean addAsset(java.util.Set<String> paths, String path) {
+        if (path == null || path.isEmpty() || !new java.io.File(path).isAbsolute()) return false;
+        paths.add(path);
+        return true;
+    }
+
+    private static void remapMediaFiles(ArrayList<VideoEditedInfo.MediaEntity> list,
+                                       java.util.Map<String, String> paths) {
         if (list == null) return;
         for (VideoEditedInfo.MediaEntity item : list) {
-            // Only ordinary sticker and text overlays are supported by this revision.
-            require(item.type == VideoEditedInfo.MediaEntity.TYPE_STICKER
-                    || item.type == VideoEditedInfo.MediaEntity.TYPE_TEXT, "Unsupported media overlay");
-            require(item.parentObject == null && item.crop == null, "Unsupported overlay parent or crop");
-            item.serializeTo(out, true);
+            if (item.type == VideoEditedInfo.MediaEntity.TYPE_STICKER) {
+                item.text = remap(item.text, paths);
+            }
+            for (VideoEditedInfo.EmojiEntity emoji : item.entities) {
+                emoji.documentAbsolutePath = remap(emoji.documentAbsolutePath, paths);
+            }
+        }
+    }
+
+    private static void media(SerializedData out, ArrayList<VideoEditedInfo.MediaEntity> list,
+                              java.util.Map<String, String> paths) {
+        require(collectMediaAssets(list, new java.util.HashSet<>()), "Unsupported media overlay");
+        if (list == null || list.isEmpty()) {
+            size(out, list);
+            return;
+        }
+        out.writeInt32(EXTENDED_MEDIA);
+        size(out, list);
+        for (VideoEditedInfo.MediaEntity item : list) {
+            // The native copy shares emoji entries; detach them before rewriting
+            // paths so the live editor and any other snapshot stay untouched.
+            VideoEditedInfo.MediaEntity detached = item.copy();
+            detached.entities = new ArrayList<>(item.entities.size());
+            for (VideoEditedInfo.EmojiEntity original : item.entities) {
+                VideoEditedInfo.EmojiEntity emoji = new VideoEditedInfo.EmojiEntity();
+                emoji.offset = original.offset;
+                emoji.length = original.length;
+                emoji.document_id = original.document_id;
+                emoji.subType = original.subType;
+                emoji.documentAbsolutePath = remap(original.documentAbsolutePath, paths);
+                detached.entities.add(emoji);
+            }
+            if (item.type == VideoEditedInfo.MediaEntity.TYPE_STICKER) {
+                detached.text = remap(item.text, paths);
+            }
+            detached.serializeTo(out, true);
             out.writeFloat(item.additionalWidth);
             out.writeFloat(item.additionalHeight);
             out.writeFloat(item.roundRadius);
             out.writeBool(item.customTextView);
+            OriGramDraftPollMediaCodec.writeStickerParent(out, item.parentObject);
+            // The base EmojiEntity serializer stores the id, not its document.
+            for (VideoEditedInfo.EmojiEntity emoji : item.entities) object(out, emoji.document);
         }
     }
 
     private static ArrayList<VideoEditedInfo.MediaEntity> media(SerializedData in) {
-        int n = count(in);
+        int n = in.readInt32(true);
+        boolean extended = n == EXTENDED_MEDIA;
+        if (extended) n = count(in);
+        require(n >= -1 && n <= MAX_ITEMS, "Invalid overlay count");
         if (n < 0) return null;
         ArrayList<VideoEditedInfo.MediaEntity> result = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
@@ -302,8 +379,17 @@ final class OriGramDraftPhotoCodec {
             item.additionalHeight = in.readFloat(true);
             item.roundRadius = in.readFloat(true);
             item.customTextView = in.readBool(true);
+            if (extended) {
+                item.parentObject = OriGramDraftPollMediaCodec.readStickerParent(in);
+                for (VideoEditedInfo.EmojiEntity emoji : item.entities) {
+                    if (in.readBool(true)) {
+                        emoji.document = TLRPC.Document.TLdeserialize(in, in.readInt32(true), true);
+                    }
+                }
+            }
             result.add(item);
         }
+        require(collectMediaAssets(result, new java.util.HashSet<>()), "Invalid restored overlay");
         return result;
     }
 
@@ -347,7 +433,7 @@ final class OriGramDraftPhotoCodec {
         text(out, remap(v.messagePath, paths));
         text(out, remap(v.messageVideoMaskPath, paths));
         text(out, remap(v.backgroundPath, paths));
-        media(out, v.mediaEntities);
+        media(out, v.mediaEntities, paths);
         object(out, v.cropState);
         out.writeBool(v.isPhoto);
         out.writeBool(v.gradientTopColor != null);

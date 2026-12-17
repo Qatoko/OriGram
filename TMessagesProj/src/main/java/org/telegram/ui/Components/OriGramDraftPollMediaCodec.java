@@ -273,7 +273,13 @@ final class OriGramDraftPollMediaCodec {
         return info;
     }
 
-    private static void writeStickerParent(SerializedData out, Object parent) {
+    static boolean supportsStickerParent(Object parent) {
+        return parent == null || parent instanceof TLRPC.InputStickerSet
+                || parent instanceof TLRPC.StickerSet || parent instanceof TLRPC.StickerSetCovered
+                || parent instanceof TLRPC.TL_messages_stickerSet || parent instanceof String;
+    }
+
+    static void writeStickerParent(SerializedData out, Object parent) {
         if (parent == null) {
             out.writeInt32(0);
         } else if (parent instanceof TLRPC.InputStickerSet) {
@@ -288,18 +294,22 @@ final class OriGramDraftPollMediaCodec {
         } else if (parent instanceof TLRPC.TL_messages_stickerSet) {
             out.writeInt32(4);
             ((TLRPC.TL_messages_stickerSet) parent).serializeToStream(out);
+        } else if (parent instanceof String) {
+            out.writeInt32(5);
+            out.writeString((String) parent);
         } else {
             throw new IllegalArgumentException("Unsupported sticker parent");
         }
     }
 
-    private static Object readStickerParent(SerializedData in) {
+    static Object readStickerParent(SerializedData in) {
         switch (in.readInt32(true)) {
             case 0: return null;
             case 1: return TLRPC.InputStickerSet.TLdeserialize(in, in.readInt32(true), true);
             case 2: return TLRPC.StickerSet.TLdeserialize(in, in.readInt32(true), true);
             case 3: return TLRPC.StickerSetCovered.TLdeserialize(in, in.readInt32(true), true);
             case 4: return TLRPC.messages_StickerSet.TLdeserialize(in, in.readInt32(true), true);
+            case 5: return in.readString(true);
             default: throw new IllegalArgumentException("Unknown sticker parent");
         }
     }
