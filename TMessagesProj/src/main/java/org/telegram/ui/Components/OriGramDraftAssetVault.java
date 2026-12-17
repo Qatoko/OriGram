@@ -18,6 +18,8 @@ import java.util.UUID;
  * may rename/delete files. Restore working copies before transferring ownership.
  */
 final class OriGramDraftAssetVault {
+    // Reserved at the generation root; named user documents live in item-N slots.
+    private static final String UNCLAIMED_MARKER = ".origram-unclaimed-v1";
     static final class Plan {
         final String generation;
         private final File root;
@@ -120,6 +122,12 @@ final class OriGramDraftAssetVault {
                     copyWorkingAsset(source, staging, target, generation, file.getName(), paths);
                 }
             }
+            // A crash after publication but before UI handoff must not leak
+            // this otherwise complete working copy. A marker is removed
+            // durably before any path can escape to the editor.
+            File marker = new File(staging, UNCLAIMED_MARKER);
+            if (!marker.createNewFile()) throw new IOException("Cannot mark unclaimed working copy");
+            syncDirectory(staging);
             if (!staging.renameTo(target)) throw new IOException("Cannot publish draft working copy");
             success = true;
             return paths;
@@ -173,6 +181,39 @@ final class OriGramDraftAssetVault {
         return directory.getName();
     }
 
+    /** Must succeed on the disk queue before paths can be exposed to the UI. */
+    void claimWorkingCopy(java.util.Map<String, String> paths) throws IOException {
+        File directory = checkedWorkingDirectory(paths);
+        if (directory == null) throw new IOException("Empty working copy");
+        File marker = new File(directory, UNCLAIMED_MARKER);
+        if (!isUnclaimedMarker(marker) || !marker.delete()) {
+            throw new IOException("Cannot claim draft working copy");
+        }
+        // Persist the marker removal and directory rename. Never hand off
+        // paths if the filesystem could resurrect an unclaimed marker after
+        // an abrupt shutdown while a persisted message still uses the copy.
+        syncDirectory(directory);
+        syncDirectory(directory.getParentFile());
+    }
+
+    private static boolean isUnclaimedMarker(File marker) throws IOException {
+        return marker.equals(marker.getCanonicalFile()) && marker.isFile() && marker.length() == 0;
+    }
+
+    private static void syncDirectory(File directory) throws IOException {
+        try {
+            java.io.FileDescriptor descriptor = android.system.Os.open(directory.getAbsolutePath(),
+                    android.system.OsConstants.O_RDONLY | android.system.OsConstants.O_DIRECTORY, 0);
+            try {
+                android.system.Os.fsync(descriptor);
+            } finally {
+                android.system.Os.close(descriptor);
+            }
+        } catch (android.system.ErrnoException error) {
+            throw new IOException("Cannot sync draft working directory", error);
+        }
+    }
+
     private File checkedWorkingDirectory(java.util.Map<String, String> paths) throws IOException {
         if (paths == null || paths.isEmpty()) return null;
         File workRoot = checkedWorkingRoot();
@@ -194,17 +235,22 @@ final class OriGramDraftAssetVault {
         return directory;
     }
 
-    /** Incomplete working copies were never published to the editor. */
-    void sweepWorkingStaging() throws IOException {
+    /** Staging and marked copies never escaped to the editor. */
+    void sweepWorkingStaging(java.util.Set<String> sessionGenerations) throws IOException {
         File workRoot = checkedWorkingRoot();
         if (!workRoot.exists()) return;
         File[] children = workRoot.listFiles();
         if (children == null) throw new IOException("Cannot list working drafts");
         for (File directory : children) {
             String name = directory.getName();
-            if (!name.endsWith(".part") || !workingGenerationName(name.substring(0, name.length() - 5))) continue;
+            boolean staging = name.endsWith(".part")
+                    && workingGenerationName(name.substring(0, name.length() - 5));
+            if (!staging && (!workingGenerationName(name) || sessionGenerations.contains(name))) continue;
             try {
-                if (directory.equals(directory.getCanonicalFile()) && directory.isDirectory()) {
+                if (!directory.equals(directory.getCanonicalFile()) || !directory.isDirectory()) continue;
+                // Old unmarked UUID directories may have been used by sends;
+                // their absence from an incomplete reference scan is not proof.
+                if (staging || isUnclaimedMarker(new File(directory, UNCLAIMED_MARKER))) {
                     removeFlatDirectory(directory);
                 }
             } catch (IOException | RuntimeException error) {

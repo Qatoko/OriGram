@@ -50,7 +50,7 @@ final class OriGramDraftDiskQueue {
             retained.addAll(readGenerations);
             OriGramDraftAssetVault assets = vault();
             assets.sweepUnreferenced(retained);
-            assets.sweepWorkingStaging();
+            assets.sweepWorkingStaging(workingSessionGenerations);
         } catch (java.io.IOException | RuntimeException error) {
             // A failed reference query must not be interpreted as no drafts.
             FileLog.e(error);
@@ -149,11 +149,18 @@ final class OriGramDraftDiskQueue {
                 result = assets.workingCopy(generation);
                 try {
                     workingSessionGenerations.add(assets.workingGeneration(result));
+                    assets.claimWorkingCopy(result);
                 } catch (java.io.IOException | RuntimeException error) {
-                    // Handoff may still be useful, but a future published-copy
-                    // sweep must not rely on an incomplete session inventory.
+                    // No path has been exposed yet. On an uncertain claim
+                    // fail closed; never allow a marked directory into a send.
                     workingLeaseUnknown = true;
                     FileLog.e(error);
+                    try {
+                        assets.removeUnclaimedWorkingCopy(result);
+                    } catch (java.io.IOException | RuntimeException cleanupError) {
+                        FileLog.e(cleanupError);
+                    }
+                    result = null;
                 }
             } catch (java.io.IOException | RuntimeException error) {
                 FileLog.e(error);
