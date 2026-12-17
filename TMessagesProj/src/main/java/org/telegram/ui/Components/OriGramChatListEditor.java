@@ -1474,7 +1474,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             android.graphics.RectF part = slots[held];
             float hw = part.width() / 2f, hh = part.height() / 2f;
             float cx = (fingerFollowX.get() - getWidth() / 2f) / scale + grabX;
-            float cy = (fingerFollowY.get() - getHeight() / 2f) / scale + grabY - dp(32) / scale * lift;
+            // Lift a little farther above the fingertip, independent of preview scale.
+            float cy = (fingerFollowY.get() - getHeight() / 2f) / scale + grabY - dp(44) / scale * lift;
             float maxX = Math.max(0, (getWidth() / 2f - dp(4)) / scale - hw);
             float maxY = Math.max(0, (getHeight() / 2f - dp(4)) / scale - hh);
             cx = Math.max(-maxX, Math.min(maxX, cx));
