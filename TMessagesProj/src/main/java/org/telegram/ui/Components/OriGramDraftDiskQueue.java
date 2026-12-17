@@ -26,6 +26,27 @@ final class OriGramDraftDiskQueue {
     private static final ExecutorService queue = Executors.newSingleThreadExecutor(
             runnable -> new Thread(runnable, "OriGramDraftDisk"));
     private static OriGramAttachmentDraftStore store;
+    // Worker-owned, conservative session leases. A preview or image loader
+    // may retain an immutable file even after its draft was removed.
+    private static final java.util.HashSet<String> readGenerations = new java.util.HashSet<>();
+    private static boolean sweepEnabled;
+    private static long lastSweep = -1;
+    private static final long SWEEP_INTERVAL = 60_000L;
+
+    private static void maybeSweep(boolean force) {
+        if (!sweepEnabled) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!force && lastSweep >= 0 && now - lastSweep < SWEEP_INTERVAL) return;
+        lastSweep = now;
+        try {
+            java.util.Set<String> retained = store().readAssetGenerations();
+            retained.addAll(readGenerations);
+            vault().sweepUnreferenced(retained);
+        } catch (java.io.IOException | RuntimeException error) {
+            // A failed reference query must not be interpreted as no drafts.
+            FileLog.e(error);
+        }
+    }
 
     private OriGramDraftDiskQueue() {}
 
@@ -41,11 +62,15 @@ final class OriGramDraftDiskQueue {
             List<OriGramAttachmentDraftStore.Header> result = null;
             try {
                 result = store().readHeaders(key);
+                // Only chat-driven loading enables the cleaner; do not run
+                // it from an isolated account/widget cleanup operation.
+                sweepEnabled = true;
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
             final List<OriGramAttachmentDraftStore.Header> headers = result;
             AndroidUtilities.runOnUIThread(() -> callback.onLoaded(headers));
+            maybeSweep(false);
         });
     }
 
@@ -54,6 +79,9 @@ final class OriGramDraftDiskQueue {
             OriGramAttachmentDraftStore.Entry result = null;
             try {
                 result = store().readEntry(key, id);
+                if (result != null && result.assetGeneration != null) {
+                    readGenerations.add(result.assetGeneration);
+                }
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
@@ -74,6 +102,7 @@ final class OriGramDraftDiskQueue {
             }
             final boolean saved = success;
             AndroidUtilities.runOnUIThread(() -> callback.onSaved(saved));
+            maybeSweep(false);
         });
     }
 
@@ -106,6 +135,7 @@ final class OriGramDraftDiskQueue {
         queue.execute(() -> {
             java.util.Map<String, String> result = null;
             try {
+                readGenerations.add(generation);
                 result = vault().workingCopy(generation);
             } catch (java.io.IOException | RuntimeException error) {
                 FileLog.e(error);
@@ -140,6 +170,7 @@ final class OriGramDraftDiskQueue {
             }
             final boolean saved = success;
             AndroidUtilities.runOnUIThread(() -> callback.onSaved(saved));
+            maybeSweep(false);
         });
     }
 
@@ -151,6 +182,7 @@ final class OriGramDraftDiskQueue {
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
+            maybeSweep(false);
         });
     }
 
@@ -161,6 +193,7 @@ final class OriGramDraftDiskQueue {
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
+            maybeSweep(true);
         });
     }
 }

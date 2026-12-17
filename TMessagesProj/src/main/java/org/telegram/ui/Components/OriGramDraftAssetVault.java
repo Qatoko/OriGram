@@ -254,6 +254,36 @@ final class OriGramDraftAssetVault {
     }
 
     /**
+     * Called on the serial disk queue only, after a successful complete
+     * reference query. The caller also keeps all generations read during
+     * this process: previews may outlive their list entries.
+     * Never inspect the mutable working directory or original media here.
+     */
+    void sweepUnreferenced(java.util.Set<String> retained) throws IOException {
+        if (retained == null) throw new IllegalArgumentException("Missing draft references");
+        File expected = new File(root.getParentFile().getCanonicalFile(), root.getName());
+        if (!expected.equals(root.getCanonicalFile())) throw new IOException("Unexpected asset root link");
+        if (!expected.exists()) return;
+        File[] children = expected.listFiles();
+        if (children == null) throw new IOException("Cannot list draft asset vault");
+        for (File directory : children) {
+            String name = directory.getName();
+            if (!name.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\\.part)?")) continue;
+            if (retained.contains(name)) continue;
+            String generation = name.endsWith(".part") ? name.substring(0, name.length() - 5) : name;
+            if (retained.contains(generation)) continue;
+            try {
+                if (!directory.equals(directory.getCanonicalFile()) || !directory.isDirectory()) continue;
+                // Staging is never in flight here: materialization and the
+                // sweep run on the same single-thread executor.
+                removeFlatDirectory(child(name));
+            } catch (IOException | RuntimeException error) {
+                org.telegram.messenger.FileLog.e(error);
+            }
+        }
+    }
+
+    /**
      * Only for a generation proven unreferenced by the DB and by active readers.
      * Never follows directory links or deletes a source file outside the vault.
      */

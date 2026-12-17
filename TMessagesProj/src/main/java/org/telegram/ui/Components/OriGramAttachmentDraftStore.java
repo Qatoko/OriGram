@@ -232,6 +232,18 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
                 new String[]{chatKey, Long.toString(id)});
     }
 
+    /** Read references from every account and every codec version, without BLOBs. */
+    java.util.Set<String> readAssetGenerations() {
+        checkThread();
+        java.util.HashSet<String> result = new java.util.HashSet<>();
+        try (Cursor cursor = helper.getReadableDatabase().query(true, TABLE,
+                new String[]{"asset_generation"}, "asset_generation IS NOT NULL",
+                null, null, null, null, null)) {
+            while (cursor.moveToNext()) result.add(cursor.getString(0));
+        }
+        return result;
+    }
+
     /** Reference check for a later vault sweep; unknown rows must count too. */
     boolean referencesAssetGeneration(String generation) {
         checkThread();
