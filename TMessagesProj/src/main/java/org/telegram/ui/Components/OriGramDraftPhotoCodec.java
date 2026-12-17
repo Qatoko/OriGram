@@ -78,7 +78,7 @@ final class OriGramDraftPhotoCodec {
             media(out, photo.mediaEntities);
             media(out, photo.croppedMediaEntities);
             objects(out, photo.stickers);
-            video(out, photo.editedInfo);
+            video(out, photo.editedInfo, paths);
             out.writeInt64(photo.averageDuration);
             out.writeBool(photo.isFiltered);
             out.writeBool(photo.isPainted);
@@ -180,6 +180,15 @@ final class OriGramDraftPhotoCodec {
         photo.paintPath = remap(photo.paintPath, paths);
         photo.croppedPaintPath = remap(photo.croppedPaintPath, paths);
         photo.fullPaintPath = remap(photo.fullPaintPath, paths);
+        if (photo.editedInfo != null) {
+            VideoEditedInfo v = photo.editedInfo;
+            v.originalPath = remap(v.originalPath, paths);
+            v.paintPath = remap(v.paintPath, paths);
+            v.blurPath = remap(v.blurPath, paths);
+            v.messagePath = remap(v.messagePath, paths);
+            v.messageVideoMaskPath = remap(v.messageVideoMaskPath, paths);
+            v.backgroundPath = remap(v.backgroundPath, paths);
+        }
     }
 
     private static void require(boolean valid, String reason) {
@@ -253,6 +262,15 @@ final class OriGramDraftPhotoCodec {
         require(in.readInt32(true) == MediaController.CropState.constructor, "Invalid crop state");
         MediaController.CropState state = new MediaController.CropState();
         state.readParams(in, true);
+        // Telegram's CropState codec writes nine zeroes for a null matrix
+        // and reads them as a singular matrix. Restore the absent state.
+        if (state.matrix != null) {
+            float[] values = new float[9];
+            state.matrix.getValues(values);
+            boolean allZero = true;
+            for (float value : values) allZero &= value == 0f;
+            if (allZero) state.matrix = null;
+        }
         return state;
     }
 
@@ -290,6 +308,10 @@ final class OriGramDraftPhotoCodec {
     }
 
     static void video(SerializedData out, VideoEditedInfo v) {
+        video(out, v, java.util.Collections.emptyMap());
+    }
+
+    private static void video(SerializedData out, VideoEditedInfo v, java.util.Map<String, String> paths) {
         out.writeBool(v != null);
         if (v == null) return;
         require(v.file == null && v.encryptedFile == null && v.key == null && v.iv == null
@@ -311,7 +333,7 @@ final class OriGramDraftPhotoCodec {
         out.writeInt32(v.resultHeight);
         out.writeInt32(v.bitrate);
         out.writeInt32(v.framerate);
-        text(out, v.originalPath);
+        text(out, remap(v.originalPath, paths));
         out.writeInt64(v.videoOffset);
         out.writeInt64(v.estimatedSize);
         out.writeInt64(v.estimatedDuration);
@@ -320,11 +342,11 @@ final class OriGramDraftPhotoCodec {
         out.writeFloat(v.volume);
         out.writeInt64(v.originalDuration);
         filter(out, v.filterState);
-        text(out, v.paintPath);
-        text(out, v.blurPath);
-        text(out, v.messagePath);
-        text(out, v.messageVideoMaskPath);
-        text(out, v.backgroundPath);
+        text(out, remap(v.paintPath, paths));
+        text(out, remap(v.blurPath, paths));
+        text(out, remap(v.messagePath, paths));
+        text(out, remap(v.messageVideoMaskPath, paths));
+        text(out, remap(v.backgroundPath, paths));
         media(out, v.mediaEntities);
         object(out, v.cropState);
         out.writeBool(v.isPhoto);

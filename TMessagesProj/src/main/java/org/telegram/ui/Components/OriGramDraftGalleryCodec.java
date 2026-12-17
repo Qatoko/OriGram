@@ -67,9 +67,9 @@ final class OriGramDraftGalleryCodec {
     }
 
     /**
-     * Supported asset-backed group: owned camera stills and simple photo edit
-     * files. Existing MediaStore originals are never copied. Nested overlay,
-     * video-editor and crop states remain excluded until lossless round trips.
+     * Supported gallery group: owned camera files, crop and ordinary video
+     * edits. Existing MediaStore originals are never copied. Nested overlay
+     * assets remain excluded until their path graph can be preserved.
      */
     static ArrayList<String> assetPaths(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft) {
         if (draft == null || draft.order.isEmpty() || draft.photos.size() != draft.order.size()) return null;
@@ -83,13 +83,13 @@ final class OriGramDraftGalleryCodec {
             if (!(value instanceof MediaController.PhotoEntry) || !selected.add(value)) return null;
             MediaController.PhotoEntry entry = (MediaController.PhotoEntry) value;
             if (!(key instanceof Integer) || (Integer) key != entry.imageId || entry.path == null
-                    || entry.editedInfo != null || entry.coverPhoto != null || entry.coverPhotoParentObject != null
-                    || entry.cropState != null || entry.isCropped || entry.emojiMarkup != null
+                    || entry.coverPhoto != null || entry.coverPhotoParentObject != null
+                    || entry.emojiMarkup != null
                     || (entry.mediaEntities != null && !entry.mediaEntities.isEmpty())
                     || (entry.croppedMediaEntities != null && !entry.croppedMediaEntities.isEmpty())) return null;
             GalleryItem row = draft.pool.itemOf(entry);
             if (camera.contains(entry)) {
-                if (row != null || entry.imageId >= 0 || !entry.canDeleteAfter || entry.isVideo) return null;
+                if (row != null || entry.imageId >= 0 || !entry.canDeleteAfter) return null;
                 paths.add(entry.path);
             } else {
                 if (row == null || entry.imageId <= 0 || entry.canDeleteAfter
@@ -99,9 +99,27 @@ final class OriGramDraftGalleryCodec {
                     entry.paintPath, entry.croppedPaintPath, entry.fullPaintPath};
             for (String path : assets) {
                 if (path == null) continue;
-                // Video edit assets and unowned original aliases are not supported here.
-                if (entry.isVideo || (!camera.contains(entry) && path.equals(entry.path))) return null;
+                if (!camera.contains(entry) && path.equals(entry.path)) return null;
                 paths.add(path);
+            }
+            org.telegram.messenger.VideoEditedInfo video = entry.editedInfo;
+            if (video != null) {
+                if (video.file != null || video.encryptedFile != null || video.key != null || video.iv != null
+                        || video.hdrInfo != null || video.collage != null || video.collageParts != null
+                        || !video.mixedSoundInfos.isEmpty() || video.isStory || video.isSticker
+                        || video.notReadyYet || video.alreadyScheduledConverting || video.canceled
+                        || (video.mediaEntities != null && !video.mediaEntities.isEmpty())) return null;
+                // The video source must be the same original or a known
+                // generated image of this entry, never an arbitrary path.
+                if (video.originalPath != null && !video.originalPath.equals(entry.path)
+                        && !video.originalPath.equals(entry.imagePath)) return null;
+                String[] videoAssets = {video.paintPath, video.blurPath, video.messagePath,
+                        video.messageVideoMaskPath, video.backgroundPath};
+                for (String path : videoAssets) {
+                    if (path == null) continue;
+                    if (!camera.contains(entry) && path.equals(entry.path)) return null;
+                    paths.add(path);
+                }
             }
         }
         if (!selected.containsAll(camera)) return null;

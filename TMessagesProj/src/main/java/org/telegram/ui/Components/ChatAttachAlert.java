@@ -4313,7 +4313,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         if (entry.header.codecVersion != OriGramDraftGalleryCodec.VERSION) continue;
                         draft.gallery = OriGramDraftGalleryCodec.decode(entry.copyPayload());
                         if (entry.assetGeneration == null) {
-                            if (!OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery)) continue;
+                            if (!OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery)) {
+                                java.util.ArrayList<String> assets = OriGramDraftGalleryCodec.assetPaths(draft.gallery);
+                                if (assets == null || !assets.isEmpty()) continue;
+                                draft.assetBackedGallery = true;
+                            }
                         } else {
                             java.util.ArrayList<String> assets = OriGramDraftGalleryCodec.assetPaths(draft.gallery);
                             if (assets == null || assets.isEmpty()) continue;
@@ -4393,9 +4397,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static void persistOriGramDraft(String key, OriGramAttachmentDraft draft, long replacedId) {
         final boolean form = canPersistOriGramForm(draft.poll);
         final boolean contacts = canPersistOriGramContacts(draft.contacts);
-        final boolean gallery = OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery);
-        final java.util.ArrayList<String> assets = gallery ? null : OriGramDraftGalleryCodec.assetPaths(draft.gallery);
+        final boolean originals = OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery);
+        final java.util.ArrayList<String> assets = originals ? null : OriGramDraftGalleryCodec.assetPaths(draft.gallery);
         final boolean assetGallery = assets != null && !assets.isEmpty();
+        final boolean gallery = originals || assets != null;
         if (!form && !contacts && !gallery && !assetGallery) {
             // Explicit replacement removes the old draft, even if the new
             // candidate currently has only process-local storage.
@@ -4412,9 +4417,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 OriGramAttachmentDraftStore.Header header = new OriGramAttachmentDraftStore.Header(
                         draft.info.id, OriGramDraftDiskQueue.GALLERY, draft.info.count,
                         OriGramDraftGalleryCodec.VERSION, draft.info.title);
+                draft.savingAssets = true;
                 OriGramDraftDiskQueue.putWithAssets(key,
                         new OriGramAttachmentDraftStore.Entry(header, payload, plan.generation),
-                        replacedId, saved -> { /* The process-local selection remains usable on failure. */ });
+                        replacedId, saved -> {
+                            draft.savingAssets = false;
+                            if (draft.discardAfterSave) {
+                                draft.discard();
+                                return;
+                            }
+                            Runnable ready = draft.afterAssetSave;
+                            draft.afterAssetSave = null;
+                            if (ready != null && findOriGramDraft(key, draft.info.id) == draft) ready.run();
+                        });
                 return;
             }
             byte[] payload = gallery ? OriGramDraftGalleryCodec.encode(draft.gallery, account)
@@ -4527,7 +4542,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         ChatAttachAlertPollLayout.OriGramPollDraft poll;
         ChatAttachAlertContactsLayout.OriGramContactsDraft contacts;
         boolean restoredGalleryFromDisk;
-        boolean assetBackedGallery, preparingWorkingCopy;
+        boolean assetBackedGallery, preparingWorkingCopy, savingAssets, discardAfterSave;
+        Runnable afterAssetSave;
         String protectedAssetGeneration;
 
         boolean hasCurrentGalleryOriginals() {
@@ -4540,6 +4556,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
 
         void discard() {
+            if (savingAssets) {
+                discardAfterSave = true;
+                afterAssetSave = null;
+                return;
+            }
             // A disk-backed preview may still use the immutable snapshot.
             // Only the vault sweeper may delete committed generations.
             if (gallery != null && protectedAssetGeneration == null) gallery.discard();
@@ -4570,7 +4591,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Returns true when a restored gallery must first obtain mutable files. */
     public static boolean prepareOriGramDraftForEditing(String key, long id, Runnable ready) {
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
-        if (draft == null || draft.protectedAssetGeneration == null) return false;
+        if (draft == null) return false;
+        if (draft.savingAssets) {
+            draft.afterAssetSave = ready;
+            return true;
+        }
+        if (draft.protectedAssetGeneration == null) return false;
         if (draft.preparingWorkingCopy) return true;
         draft.preparingWorkingCopy = true;
         OriGramDraftDiskQueue.prepareWorkingCopy(draft.protectedAssetGeneration, paths -> {
@@ -5003,7 +5029,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (key == null || !isShowing() || isDismissed() || restrictEphemeralMessageTypes
                 || editingMessageObject != null || currentAttachLayout != photoLayout) return false;
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
-        if (draft == null || draft.protectedAssetGeneration != null || !draft.hasCurrentGalleryOriginals()) return false;
+        if (draft == null || draft.savingAssets || draft.protectedAssetGeneration != null || !draft.hasCurrentGalleryOriginals()) return false;
         sent = false;
         if (draft.poll != null) {
             final ChatAttachAlertPollLayout form;

@@ -1856,6 +1856,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     } catch (Exception ignore) {}
                     MediaController.PhotoEntry photoEntry = new MediaController.PhotoEntry(0, lastImageId--, 0, outputFile.getAbsolutePath(), 0, true, width, height, 0);
                     photoEntry.duration = (int) (duration / 1000f);
+                    // This is the file created by our own recorder, not a
+                    // video returned by an external camera or MediaStore.
+                    if (parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach) {
+                        photoEntry.canDeleteAfter = true;
+                    }
                     photoEntry.thumbPath = thumbPath;
                     if (parentAlert.avatarPicker != 0 && cameraView.isFrontface()) {
                         photoEntry.cropState = new MediaController.CropState();
