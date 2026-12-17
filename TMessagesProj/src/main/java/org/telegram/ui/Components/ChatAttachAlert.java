@@ -5591,43 +5591,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    // A tab's state belongs to this open attachment session, not the next fresh open.
-    private final HashMap<AttachAlertLayout, android.os.Parcelable> sharedTabScroll = new HashMap<>();
-    private float savedLocationTabTop = -1f;
-    private boolean savedLocationTabLocked;
+    // Only remember which file picker was visited, not its scroll/height geometry.
+    private final java.util.HashSet<AttachAlertLayout> sharedVisitedTabs = new java.util.HashSet<>();
 
     boolean isReturningToSharedAttachment(AttachAlertLayout layout) {
-        return usesSharedAttachmentSheet() && sharedTabScroll.containsKey(layout);
+        return usesSharedAttachmentSheet() && sharedVisitedTabs.contains(layout);
     }
 
-    private void saveSharedAttachmentTab(AttachAlertLayout layout) {
+    private void leaveSharedAttachmentTab(AttachAlertLayout layout) {
         if (!usesSharedAttachmentSheet() || layout == null
                 || !(layout == locationLayout || isSharedListAttachment(layout))) return;
         final RecyclerView list = layout.getKeyboardList();
-        final boolean searching = simpleActionBar != null && simpleActionBar.isSearchFieldVisible();
-        android.os.Parcelable state = null;
-        if (!searching && list != null && list.getLayoutManager() != null) {
-            list.stopScroll();
-            state = list.getLayoutManager().onSaveInstanceState();
-        }
-        sharedTabScroll.put(layout, state);
-        if (layout == locationLayout) {
-            computeSheetMetrics();
-            savedLocationTabLocked = locationHeightLocked;
-            savedLocationTabTop = locationHeightLocked || manualLocationTop >= 0f || locationSearchTop >= 0f
-                    ? clampManualTop(locationSearchTop >= 0f && !locationSearchManualResize
-                            ? locationSearchTop : sheetMetrics.sheetTop, sheetMetrics, true) : -1f;
-        }
-    }
-
-    private void restoreSharedAttachmentTab(AttachAlertLayout layout) {
-        if (!isReturningToSharedAttachment(layout)) return;
-        final android.os.Parcelable state = sharedTabScroll.get(layout);
-        final RecyclerView list = layout.getKeyboardList();
-        if (state != null && list != null && list.getLayoutManager() != null) {
-            list.getLayoutManager().onRestoreInstanceState(state);
-            list.requestLayout();
-        }
+        if (list != null) list.stopScroll();
+        sharedVisitedTabs.add(layout);
     }
 
     private void showLayout(AttachAlertLayout layout, long newId, boolean animated) {
@@ -5649,12 +5625,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && !usesUnifiedMediaSheet(layout)) {
             cancelGalleryListFling();
             stopMediaHeaderFling();
-            computeSheetMetrics();
-            savedGalleryTabTop = manualMediaTop >= 0f
-                    ? clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false) : -1f;
-            savedGalleryTabAnchor = manualGalleryAnchorTop;
-            savedGalleryTabAutomatic = isGalleryHeightAutomatic(photoLayout);
-            hasSavedGalleryTabGeometry = true;
         }
 
         // A tab change ends the previous header gesture; never combine taps across tabs.
@@ -5663,7 +5633,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             settleSharedListHeader((SharedListHeight) currentAttachLayout,
                     clampManualTop(sheetMetrics.sheetTop, sheetMetrics, false));
         }
-        saveSharedAttachmentTab(currentAttachLayout);
+        leaveSharedAttachmentTab(currentAttachLayout);
         releaseMediaHeaderDrag();
         oriGramLastHeaderTap = 0L;
 
@@ -5717,8 +5687,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             refreshDetachedLayoutColors(nextAttachLayout);
             containerView.addView(nextAttachLayout, nextAttachLayout == locationLayout ? index : index + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
-
-        restoreSharedAttachmentTab(nextAttachLayout);
 
         Runnable onEnd = () -> {
             viewChangeAnimator = null;
@@ -6936,36 +6904,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 m.insetBottom, m.headerRowHeight), getGalleryNaturalTopForItem(m, photoLayout.getOriGramNativeOpeningItemTop()));
     }
 
-    private float getGallerySavedNaturalTop(AttachSheetMetrics m) {
-        return getGalleryNaturalTopForItem(m, photoLayout.getOriGramSavedItemTop());
-    }
-
     private float getGalleryTabReturnTop(AttachSheetMetrics m) {
-        if (!hasSavedGalleryTabGeometry) return getGalleryNativeOpeningTop(m);
-        if (savedGalleryTabTop < 0f) return getGallerySavedNaturalTop(m);
-        return Math.max(m.insetTop, Math.min(savedGalleryTabTop,
-                getGalleryMinimumTop(m.containerHeight, m.insetTop, m.insetBottom, m.headerRowHeight)));
+        return getGalleryNativeOpeningTop(m);
     }
 
     private float getGalleryTabReturnAnchor(AttachSheetMetrics m) {
-        return hasSavedGalleryTabGeometry && savedGalleryTabTop >= 0f && savedGalleryTabAnchor >= 0f
-                ? savedGalleryTabAnchor : getGallerySavedNaturalTop(m);
+        return getGalleryNativeOpeningTop(m);
     }
 
     /** A layout switch ended: the tabs follow the layout shown; a keyboard up pins the sheet there too. */
     private void onLayoutSwitchEnd() {
         if (currentAttachLayout == photoLayout && photoLayout != null && photoLayout.isOriGramGalleryReturning()) {
-            if (hasSavedGalleryTabGeometry && savedGalleryTabTop < 0f) {
-                // A native automatic list needs no artificial height anchor.
-                manualMediaTop = manualGalleryAnchorTop = -1f;
-                mediaSheetOffset = 0f;
-                galleryListControlsHeight = false;
-            } else {
-                manualGalleryAnchorTop = getGalleryTabReturnAnchor(sheetMetrics);
-                manualMediaTop = getGalleryTabReturnTop(sheetMetrics);
-                galleryListControlsHeight = !hasSavedGalleryTabGeometry || savedGalleryTabAutomatic;
-            }
-            hasSavedGalleryTabGeometry = false;
+            manualMediaTop = manualGalleryAnchorTop = -1f;
+            mediaSheetOffset = 0f;
+            galleryListControlsHeight = false;
             photoLayout.finishOriGramGalleryReturn();
             updateLayout(photoLayout, false, 0);
             computeSheetMetrics();
@@ -6974,14 +6926,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             manualMediaTop = -1f;
             manualGalleryAnchorTop = -1f;
             galleryListControlsHeight = false;
-        }
-        if (currentAttachLayout == locationLayout && isReturningToSharedAttachment(locationLayout)) {
-            locationHeightLocked = savedLocationTabLocked;
-            manualLocationTop = savedLocationTabTop < 0f ? -1f
-                    : clampManualTop(savedLocationTabTop, sheetMetrics, true);
-            if (manualLocationTop >= 0f && !locationHeightLocked) {
-                restoreAutomaticLocationHeight(manualLocationTop);
-            }
         }
         if (currentAttachLayout != locationLayout) {
             cancelLocationSearchReturn();
@@ -8802,9 +8746,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 m.restTop[i] = i == 1 && layout == photoLayout && photoLayout.isOriGramGalleryReturning()
                         ? getGalleryTabReturnTop(m) : manualMediaTop >= 0f
                         ? manualMediaTop : Math.max(m.insetTop, m.restTop[i] - dp(12));
-            } else if (i == 1 && layout != null && layout == locationLayout
-                    && isReturningToSharedAttachment(layout) && savedLocationTabTop >= 0f) {
-                m.restTop[i] = clampManualTop(savedLocationTabTop, m, true);
             } else if (isSharedListAttachment(layout)) {
                 // Shared list attachments have a real header-sized spacer. Do not count the old
                 // Telegram half-band again on top of the shared header.
@@ -9634,8 +9575,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean locationHeightLocked;
     // A tab switch is not a new gallery session. Retain the actual height
     // mode and the translation anchor separately from the other attachment.
-    private boolean hasSavedGalleryTabGeometry, savedGalleryTabAutomatic;
-    private float savedGalleryTabTop = -1f, savedGalleryTabAnchor = -1f;
     // Explicit header resize locks an intermediate height. A gallery-driven
     // resize keeps automatic expansion enabled, even with a translated grid.
     private boolean galleryListControlsHeight;
@@ -11871,11 +11810,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         manualMediaTop = manualLocationTop = -1f;
         locationHeightLocked = false;
         manualGalleryAnchorTop = -1f;
-        hasSavedGalleryTabGeometry = false;
-        savedGalleryTabTop = savedGalleryTabAnchor = -1f;
-        sharedTabScroll.clear();
-        savedLocationTabTop = -1f;
-        savedLocationTabLocked = false;
+        sharedVisitedTabs.clear();
         galleryListControlsHeight = false;
         galleryReturnStopsAtMinimum = false;
         attachmentGestureMayDismiss = false;

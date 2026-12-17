@@ -159,6 +159,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private boolean allowMusic;
 
     private boolean searching;
+    private boolean searchAnchorPending;
     private final boolean sharedSheet;
     private boolean returningFromFullscreen, heightLocked, openingHeightPending, automaticRestorePending;
     private int lockedItemTop = -1, resizeAnchorPadding = -1;
@@ -250,12 +251,20 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 preSearchPosition = holder != null ? holder.getAdapterPosition() : RecyclerView.NO_POSITION;
                 preSearchOffset = child != null ? child.getTop() - listView.getPaddingTop() : 0;
                 sortItem.setVisibility(View.GONE);
+                if (usesOriGramDocumentSheet()) {
+                    searchAnchorPending = true;
+                    listView.stopScroll();
+                    listView.setClipToPadding(true);
+                    requestLayout();
+                }
                 parentAlert.makeFocusable(searchItem.getSearchField(), true);
             }
 
             @Override
             public void onSearchCollapse() {
                 searching = false;
+                searchAnchorPending = false;
+                if (usesOriGramDocumentSheet()) listView.setClipToPadding(false);
                 sortItem.setVisibility(headerOwned ? View.VISIBLE : View.GONE);
                 if (listView.getAdapter() != listAdapter) {
                     listView.setAdapter(listAdapter);
@@ -888,7 +897,16 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         final int filterRoom = searching && filtersView != null && filtersView.getTag() != null ? dp(44) : 0;
         listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom + filterRoom);
         parentAlert.setAllowNestedScroll(!keyboard && !searching && !manual);
-        if (searching || keyboard && !restoringSearch) return;
+        if (searching) {
+            // The old first row belonged to the half-height spacer. Do not retain
+            // that absolute coordinate when switching to compact search padding.
+            if (searchAnchorPending || oldPadding != padding) {
+                searchAnchorPending = false;
+                layoutManager.scrollToPositionWithOffset(0, 0);
+            }
+            return;
+        }
+        if (keyboard && !restoringSearch) return;
         if (openingHeightPending) {
             openingHeightPending = false;
             final int opening = inset + (int) ((availableHeight - inset) * (parentAlert.isLandscapeSheet() ? 1f / 3.5f : .4f));
@@ -1346,8 +1364,12 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
+        lockedItemTop = resizeAnchorPadding = -1;
+        heightLocked = automaticRestorePending = returningFromFullscreen = false;
+        openingHeightPending = usesOriGramDocumentSheet();
+        searchAnchorPending = false;
         if (usesOriGramDocumentSheet() && parentAlert.isReturningToSharedAttachment(this)) {
-            returningFromFullscreen = false;
+            layoutManager.scrollToPositionWithOffset(0, 0);
             selectedFiles.clear();
             selectedMessages.clear();
             selectedFilesOrder.clear();
@@ -1358,9 +1380,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             requestLayout();
             return;
         }
-        lockedItemTop = resizeAnchorPadding = -1;
-        heightLocked = automaticRestorePending = returningFromFullscreen = false;
-        openingHeightPending = usesOriGramDocumentSheet();
         selectedFiles.clear();
         selectedMessages.clear();
         searchAdapter.currentSearchFilters.clear();
@@ -1908,6 +1927,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 }
                 if (listView.getAdapter() != listAdapter) {
                     listView.setAdapter(listAdapter);
+                    if (searching && usesOriGramDocumentSheet()) layoutManager.scrollToPositionWithOffset(0, 0);
                 }
                 notifyDataSetChanged();
             } else {
@@ -2371,6 +2391,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 if (searching) {
                     if (listView.getAdapter() != searchAdapter) {
                         listView.setAdapter(searchAdapter);
+                        if (usesOriGramDocumentSheet()) layoutManager.scrollToPositionWithOffset(0, 0);
                     }
                 }
                 searchResult = result;

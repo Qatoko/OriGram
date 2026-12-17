@@ -5094,14 +5094,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         updateHeaderTitle(previousLayout instanceof ChatAttachAlertPhotoLayoutPreview);
 
         if (!(previousLayout instanceof ChatAttachAlertPhotoLayoutPreview)) {
-            oriGramGalleryReturning = previousLayout != null && parentAlert.usesUnifiedMediaSheet(this)
-                    && oriGramGallerySavedPosition != RecyclerView.NO_POSITION;
-            if (oriGramGalleryReturning) {
-                restoreOriGramGalleryPosition();
-            } else {
-                beginGalleryOpening();
-                layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
-            }
+            oriGramGalleryReturning = previousLayout != null && parentAlert.usesUnifiedMediaSheet(this);
+            oriGramGalleryRestorePending = false;
+            beginGalleryOpening();
+            layoutManager.scrollToPositionWithOffset(0, -galleryAutomaticExtraPadding);
         }
         // back from the preview the gallery keeps its own scroll: it stayed in the sheet meanwhile, and the slide brings
         // the sheet's edge back to it (see ChatAttachAlertPhotoLayoutPreview.setAnchor for the way in)
@@ -5148,7 +5144,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (!(parentAlert.getNextAttachLayout() instanceof ChatAttachAlertPhotoLayoutPreview)
                 && parentAlert.usesUnifiedMediaSheet(this)) {
             gridView.stopScroll();
-            rememberOriGramGalleryPosition();
         }
         resetGalleryScrollThumb();
         cancelCameraVisibilityWork();

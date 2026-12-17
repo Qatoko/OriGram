@@ -908,13 +908,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         if (sharedSheet) {
             returningFromFullscreen = false;
-            keepOpeningAnchor = !parentAlert.isReturningToSharedAttachment(this);
-            if (keepOpeningAnchor) {
-                lockedItemTop = -1;
-                heightLocked = automaticRestorePending = false;
-                openingHeightPending = true;
-                resizeAnchorPadding = -1;
-            }
+            keepOpeningAnchor = true;
+            lockedItemTop = -1;
+            heightLocked = automaticRestorePending = false;
+            openingHeightPending = true;
+            resizeAnchorPadding = -1;
         }
         searchChats();
         savedMusicList.load();
