@@ -15399,9 +15399,11 @@ public class ChatActivity extends BaseFragment implements
 
     public void refreshOriGramAttachmentDrafts() {
         if (chatInputViewsContainer == null) return;
+        final String key = oriGramChatMediaDraftKey();
+        final ArrayList<ChatAttachAlert.OriGramAttachmentDraftInfo> infos = ChatAttachAlert.getOriGramChatAttachmentDrafts(key);
+        if (chatAttachAlert != null) chatAttachAlert.appendOriGramOpenedDraft(key, infos);
         chatInputViewsContainer.setOriGramAttachmentDrafts(
-                ChatAttachAlert.getOriGramChatAttachmentDrafts(oriGramChatMediaDraftKey()),
-                this::onOriGramAttachmentDraftBump, themeDelegate);
+                infos, this::onOriGramAttachmentDraftBump, themeDelegate);
         chatInputViewsContainer.setOriGramDraftReplacement(
                 ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey()));
     }

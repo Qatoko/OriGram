@@ -363,7 +363,27 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (same) for (int i = 0; i < drafts.size(); i++) {
             if (oriGramDrafts.get(i).id != drafts.get(i).id) { same = false; break; }
         }
-        if (same) return;
+        if (same) {
+            // Live counters can change while a restored editor is open.
+            // Keep the row identity and all its animations intact.
+            boolean changed = false;
+            for (int i = 0; i < drafts.size(); i++) {
+                final org.telegram.ui.Components.ChatAttachAlert.OriGramAttachmentDraftInfo old = oriGramDrafts.get(i), now = drafts.get(i);
+                if (old.count != now.count || old.poll != now.poll || old.todo != now.todo
+                        || !java.util.Objects.equals(old.title, now.title)) {
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) {
+                oriGramDrafts.clear();
+                oriGramDrafts.addAll(drafts);
+                oriGramDrawnDrafts.clear();
+                oriGramDrawnDrafts.addAll(drafts);
+                postInvalidateOnAnimation();
+            }
+            return;
+        }
         // Capture the last actually rendered row by identity, not slot index.
         // Start only once the row is visible (the picker can cover it).
         if (oriGramDraftRowAnimator != null) {
@@ -455,6 +475,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         // the same contour to indicate restoring the attachment.
         private Drawable draftIcon;
         private String draftLabel = "";
+        private int boundCount = -1;
+        private String boundTitle;
         private boolean settlingDiscard;
 
         private void setGestureCollapseProgress(float progress) {
@@ -730,7 +752,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 final org.telegram.ui.Components.ChatAttachAlert.OriGramAttachmentDraftInfo draft = oriGramDrawnDrafts.get(i);
                 final int overflowCount = overflow && i == count - 1 ? oriGramDrawnDrafts.size() - i : 0;
                 final long id = overflowCount > 0 ? 0 : draft.id;
-                if (!view.bound || view.draftId != id || view.overflowCount != overflowCount || view.iconColor != color) {
+                if (!view.bound || view.draftId != id || view.overflowCount != overflowCount || view.iconColor != color
+                        || view.boundCount != draft.count || !java.util.Objects.equals(view.boundTitle, draft.title)) {
                     if (overflowCount > 0) {
                         final String label = "+" + overflowCount;
                         view.bind(0, label, 0, label, color);
@@ -746,6 +769,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     }
                     view.bound = true;
                     view.overflowCount = overflowCount;
+                    view.boundCount = draft.count;
+                    view.boundTitle = draft.title;
                 }
                 final float targetCenter = start + i * spacing;
                 final Float oldCenter = oriGramDraftRowProgress < 1f ? oriGramPreviousDraftCenters.get(id) : null;
