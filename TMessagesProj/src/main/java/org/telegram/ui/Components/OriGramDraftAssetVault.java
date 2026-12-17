@@ -202,9 +202,14 @@ final class OriGramDraftAssetVault {
 
     private static void syncDirectory(File directory) throws IOException {
         try {
+            // O_DIRECTORY is not exposed by the public Android SDK.
+            // Verify the opened descriptor itself before syncing it instead.
             java.io.FileDescriptor descriptor = android.system.Os.open(directory.getAbsolutePath(),
-                    android.system.OsConstants.O_RDONLY | android.system.OsConstants.O_DIRECTORY, 0);
+                    android.system.OsConstants.O_RDONLY, 0);
             try {
+                if (!android.system.OsConstants.S_ISDIR(android.system.Os.fstat(descriptor).st_mode)) {
+                    throw new IOException("Expected draft working directory");
+                }
                 android.system.Os.fsync(descriptor);
             } finally {
                 android.system.Os.close(descriptor);
