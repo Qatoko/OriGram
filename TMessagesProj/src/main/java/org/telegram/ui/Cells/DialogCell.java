@@ -3056,13 +3056,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
         int activityWidth = reserveOriGramActivityWidth(messageWidth);
-        if (activityWidth > 0) {
+        boolean activityThreeLines = activityWidth > 0 && (useForceThreeLines || SharedConfig.useThreeLinesLayout);
+        boolean activitySecondLine = activityThreeLines && messageNameString == null;
+        int activityFirstLineWidth = messageWidth;
+        if (activityWidth > 0 && !activitySecondLine) {
             messageWidth -= activityWidth;
             if (LocaleController.isRTL) {
                 messageLeft += activityWidth;
                 typingLeft += activityWidth;
                 buttonLeft += activityWidth;
-                messageNameLeft += activityWidth;
+                if (!activityThreeLines) messageNameLeft += activityWidth;
             }
         }
         messageWidth = Math.max(dp(12), messageWidth);
@@ -3083,8 +3086,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         messageNameString = s;
                     }
                 }
-                messageNameString = prependOriGramSender(messageNameString, oriGramSenderPeer, messageWidth);
-                messageNameLayout = StaticLayoutEx.createStaticLayout(messageNameString, Theme.dialogs_messageNamePaint, messageWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false, TextUtils.TruncateAt.END, messageWidth, 1);
+                int senderWidth = activityThreeLines ? activityFirstLineWidth : messageWidth;
+                messageNameString = prependOriGramSender(messageNameString, oriGramSenderPeer, senderWidth);
+                messageNameLayout = StaticLayoutEx.createStaticLayout(messageNameString, Theme.dialogs_messageNamePaint, senderWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false, TextUtils.TruncateAt.END, senderWidth, 1);
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -3177,7 +3181,24 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (thumbsCount > 0 && messageNameString != null) {
                     messageWidth += dp(5);
                 }
-                messageLayout = StaticLayoutEx.createStaticLayout(messageStringFinal, currentMessagePaint, messageWidth, align, 1.0f, dp(1), false, TextUtils.TruncateAt.END, messageWidth, messageNameString != null ? 1 : 2);
+                if (activitySecondLine) {
+                    // The activity label is at the bottom of the row. Reserve only the second
+                    // line, leaving the first line at the normal message preview width.
+                    int[] insets = {0, activityWidth};
+                    messageLayout = StaticLayout.Builder.obtain(messageStringFinal, 0, messageStringFinal.length(), currentMessagePaint, messageWidth)
+                            .setAlignment(LocaleController.isRTL ? StaticLayoutEx.ALIGN_RIGHT() : StaticLayoutEx.ALIGN_LEFT())
+                            .setLineSpacing(dp(1), 1.0f)
+                            .setIncludePad(false)
+                            .setEllipsize(TextUtils.TruncateAt.END)
+                            .setEllipsizedWidth(messageWidth)
+                            .setMaxLines(2)
+                            .setBreakStrategy(StaticLayout.BREAK_STRATEGY_SIMPLE)
+                            .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
+                            .setIndents(LocaleController.isRTL ? insets : null, LocaleController.isRTL ? null : insets)
+                            .build();
+                } else {
+                    messageLayout = StaticLayoutEx.createStaticLayout(messageStringFinal, currentMessagePaint, messageWidth, align, 1.0f, dp(1), false, TextUtils.TruncateAt.END, messageWidth, messageNameString != null ? 1 : 2);
+                }
             } else {
                 if (thumbsCount > 0) {
                     messageWidth += dp((thumbsCount * (thumbSize + 2) - 2) + 5);
@@ -3236,7 +3257,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
             }
-            if (messageLayout != null) {
+            if (messageLayout != null && !activitySecondLine) {
                 int lineCount = messageLayout.getLineCount();
                 if (lineCount > 0) {
                     int w = Integer.MAX_VALUE;
@@ -3278,8 +3299,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 left = messageNameLayout.getLineLeft(0);
                 if (left == 0) {
                     widthpx = Math.ceil(messageNameLayout.getLineWidth(0));
-                    if (widthpx < messageWidth) {
-                        messageNameLeft += (messageWidth - widthpx);
+                    if (widthpx < messageNameLayout.getWidth()) {
+                        messageNameLeft += (messageNameLayout.getWidth() - widthpx);
                     }
                 }
             }
@@ -3322,7 +3343,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
             }
-            if (messageLayout != null) {
+            if (messageLayout != null && !activitySecondLine) {
                 int lineCount = messageLayout.getLineCount();
                 if (lineCount > 0) {
                     left = Integer.MAX_VALUE;
