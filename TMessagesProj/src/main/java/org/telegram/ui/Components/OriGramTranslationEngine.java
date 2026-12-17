@@ -52,10 +52,15 @@ public final class OriGramTranslationEngine {
     private static final HashMap<String, Request> ACTIVE = new HashMap<>();
     private static final AtomicLongArray PAUSED_UNTIL = new AtomicLongArray(SharedConfig.TRANSLATE_DEEPL + 1);
 
+    /** Failure is a safe diagnostic code, never a request URL, text or server body. */
+    public interface DetailedCallback {
+        void run(String value, String failure);
+    }
+
     private static final class Subscriber {
         final CancellationSignal signal;
-        final Utilities.Callback<String> callback;
-        Subscriber(CancellationSignal signal, Utilities.Callback<String> callback) {
+        final DetailedCallback callback;
+        Subscriber(CancellationSignal signal, DetailedCallback callback) {
             this.signal = signal;
             this.callback = callback;
         }
@@ -67,6 +72,7 @@ public final class OriGramTranslationEngine {
         final CancellationSignal transport = new CancellationSignal();
         final ArrayList<Subscriber> subscribers = new ArrayList<>();
         Runnable task;
+        volatile String failure;
         Request(String cacheKey, String transportKey, int provider) {
             this.cacheKey = cacheKey;
             this.transportKey = transportKey;
@@ -76,7 +82,7 @@ public final class OriGramTranslationEngine {
 
     /** Changes when the implementation or the user's DeepL credentials change. No secret in the key. */
     public static String transportKey(int provider) {
-        return "v2:" + provider + (provider == SharedConfig.TRANSLATE_DEEPL
+        return (provider == SharedConfig.TRANSLATE_MICROSOFT ? "v3:" : "v2:") + provider + (provider == SharedConfig.TRANSLATE_DEEPL
                 ? ":" + preferences().getLong(REVISION, 0) : "");
     }
 
@@ -127,7 +133,8 @@ public final class OriGramTranslationEngine {
             // Never call a subscriber while holding the request lock.
             for (Subscriber subscriber : subscribers) {
                 subscriber.signal.setOnCancelListener(null);
-                if (!subscriber.signal.isCanceled()) subscriber.callback.run(result);
+                if (!subscriber.signal.isCanceled()) subscriber.callback.run(result,
+                        result != null ? null : request.failure == null ? "empty" : request.failure);
             }
         });
     }
@@ -261,9 +268,14 @@ public final class OriGramTranslationEngine {
     /** Source language may be null or "auto". No implicit provider fallback. */
     public static void translate(int account, int provider, String text, String from, String to,
                                  CancellationSignal signal, Utilities.Callback<String> done) {
+        translateDetailed(account, provider, text, from, to, signal, (value, failure) -> done.run(value));
+    }
+
+    public static void translateDetailed(int account, int provider, String text, String from, String to,
+                                         CancellationSignal signal, DetailedCallback done) {
         if (signal.isCanceled()) return;
         if (TextUtils.isEmpty(text) || text.length() > 16000 || !OriGramTranslationLanguages.supports(provider, to)) {
-            AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(null); });
+            AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(null, "invalid"); });
             return;
         }
         // An unsupported detection result can still be translated using the provider's own autodetection.
@@ -293,12 +305,15 @@ public final class OriGramTranslationEngine {
         }
         if (existing != null) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (!signal.isCanceled()) done.run(transportKey.equals(transportKey(provider)) ? existing : null);
+                if (!signal.isCanceled()) {
+                    boolean current = transportKey.equals(transportKey(provider));
+                    done.run(current ? existing : null, current ? null : "changed");
+                }
             });
             return;
         }
         if (request == null) {
-            AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(null); });
+            AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(null, "busy"); });
             return;
         }
         final Request shared = request;
@@ -344,6 +359,7 @@ public final class OriGramTranslationEngine {
                 Runnable task = () -> {
                     if (signal.isCanceled()) return;
                     if (paused(provider) || !request.transportKey.equals(transportKey(provider))) {
+                        request.failure = paused(provider) ? "paused" : "changed";
                         finish.run(null);
                         return;
                     }
@@ -367,8 +383,21 @@ public final class OriGramTranslationEngine {
                             }
                         }
                     } catch (HttpStatusException error) {
+                        request.failure = "HTTP " + error.status;
                         if (error.status == 429 || error.status == 503) pause(provider, error.retryAfterMs);
-                    } catch (Exception ignored) {}
+                    } catch (java.net.SocketTimeoutException error) {
+                        request.failure = "timeout";
+                    } catch (java.net.UnknownHostException error) {
+                        request.failure = "dns";
+                    } catch (javax.net.ssl.SSLException error) {
+                        request.failure = "tls";
+                    } catch (org.json.JSONException error) {
+                        request.failure = "response";
+                    } catch (java.io.IOException error) {
+                        request.failure = "network";
+                    } catch (Exception error) {
+                        request.failure = "unknown";
+                    }
                     finish.run(result);
                 };
                 synchronized (REQUEST_LOCK) {
@@ -377,6 +406,7 @@ public final class OriGramTranslationEngine {
                     HTTP.execute(task);
                 }
             } catch (java.util.concurrent.RejectedExecutionException busy) {
+                request.failure = "busy";
                 finish.run(null);
             }
         }
@@ -411,9 +441,9 @@ public final class OriGramTranslationEngine {
                 start = end;
                 continue;
             }
-            String url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="
+            String url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&ie=UTF-8&oe=UTF-8&sl="
                     + Uri.encode(googleLanguage(from)) + "&tl=" + Uri.encode(googleLanguage(to)) + "&q=" + Uri.encode(part.substring(left, right));
-            JSONArray rows = new JSONArray(http(url, null, null, null, signal)).getJSONArray(0);
+            JSONArray rows = new JSONArray(http(url, null, new String[]{"Accept", "application/json"}, null, signal)).getJSONArray(0);
             StringBuilder output = new StringBuilder();
             for (int i = 0; i < rows.length(); i++) {
                 JSONArray row = rows.optJSONArray(i);
@@ -452,41 +482,16 @@ public final class OriGramTranslationEngine {
         return result.getJSONArray("text").getString(0);
     }
 
-    // Obtain a short-lived token from the public Edge translation service, as NagramXF does.
-    // Keep it in memory only. Do not retry denied requests or switch providers silently.
-    private static String microsoftToken;
-    private static long microsoftTokenUntil;
-    private static synchronized String microsoftToken(CancellationSignal signal) throws Exception {
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (!TextUtils.isEmpty(microsoftToken) && now < microsoftTokenUntil) return microsoftToken;
-        if (signal.isCanceled()) return null;
-        String token = http("https://edge.microsoft.com/translate/auth", null, null, null, signal).trim();
-        if (TextUtils.isEmpty(token) || token.length() > 8192 || token.indexOf('\n') >= 0 || token.indexOf('\r') >= 0) return null;
-        microsoftToken = token;
-        microsoftTokenUntil = now + 5 * 60 * 1000L;
-        return token;
-    }
-
+    // Edge page-translation endpoint; unofficial, no embedded key or bearer token.
+    // The old /translate/auth endpoint was retired. Do not retry denied requests.
     private static String microsoft(String text, String from, String to, CancellationSignal signal) throws Exception {
-        String token = microsoftToken(signal);
-        if (TextUtils.isEmpty(token) || signal.isCanceled()) return null;
-        String url = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=" + Uri.encode(to);
-        if (!"auto".equals(from)) url += "&from=" + Uri.encode(from);
-        try {
-            return new JSONArray(http(url, new JSONArray().put(new JSONObject().put("Text", text)).toString(),
-                    new String[]{"Authorization", "Bearer " + token}, null, signal))
-                    .getJSONObject(0).getJSONArray("translations").getJSONObject(0).getString("text");
-        } catch (HttpStatusException error) {
-            if (error.status == 401) {
-                synchronized (OriGramTranslationEngine.class) {
-                    if (token.equals(microsoftToken)) {
-                        microsoftToken = null;
-                        microsoftTokenUntil = 0;
-                    }
-                }
-            }
-            throw error;
-        }
+        if (signal.isCanceled()) return null;
+        String url = "https://edge.microsoft.com/translate/translatetext?isEnterpriseClient=false&to="
+                + Uri.encode(to) + "&from=" + Uri.encode("auto".equals(from) ? "" : from);
+        JSONArray result = new JSONArray(http(url, new JSONArray().put(text).toString(),
+                new String[]{"Accept", "application/json"}, null, signal));
+        if (result.length() != 1) throw new org.json.JSONException("Unexpected translation count");
+        return result.getJSONObject(0).getJSONArray("translations").getJSONObject(0).getString("text");
     }
 
     private static String deepLPublic(String text, String from, String to, CancellationSignal signal) throws Exception {

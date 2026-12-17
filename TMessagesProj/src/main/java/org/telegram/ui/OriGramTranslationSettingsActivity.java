@@ -67,13 +67,36 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         signal = null;
     }
 
-    private void finishPreview(int id, String value, String engine) {
+    private String failureLabel(String code) {
+        if (code == null) code = "empty";
+        switch (code) {
+            case "HTTP 429": return tr("Слишком много запросов (HTTP 429).", "Too many requests (HTTP 429).");
+            case "HTTP 401": case "HTTP 403":
+                return tr("Доступ отклонён", "Access denied") + " (" + code + ").";
+            case "HTTP 404": case "HTTP 410":
+                return tr("Адрес API недоступен", "API endpoint unavailable") + " (" + code + ").";
+            case "timeout": return tr("Время ожидания истекло.", "Request timed out.");
+            case "dns": return tr("Не удалось найти сервер (DNS).", "Server not found (DNS).");
+            case "tls": return tr("Ошибка защищённого соединения (TLS).", "Secure connection failed (TLS).");
+            case "network": return tr("Ошибка соединения.", "Connection error.");
+            case "response": return tr("Некорректный ответ сервера.", "Invalid server response.");
+            case "paused": return tr("Поставщик временно на паузе. Повторите позже.", "Provider temporarily paused. Retry later.");
+            case "busy": return tr("Очередь запросов занята.", "Request queue is busy.");
+            case "invalid": return tr("Неподдерживаемый запрос.", "Unsupported request.");
+            case "changed": return tr("Настройки переводчика изменились.", "Translator settings changed.");
+            default:
+                return code.startsWith("HTTP ") ? tr("Ошибка сервера", "Server error") + " (" + code + ")."
+                        : tr("Перевод недоступен.", "Translation unavailable.");
+        }
+    }
+
+    private void finishPreview(int id, String value, String engine, String failure) {
         if (id != generation || previewHost == null) return;
         cancelPending();
         result = TextUtils.isEmpty(value) || value.length() > 16384 ? null : value;
         failed = result == null;
         status = engine + " · " + (failed
-                ? tr("Перевод недоступен. Нажмите для повтора.", "Translation unavailable. Tap to retry.")
+                ? failureLabel(failure) + " " + tr("Нажмите для повтора.", "Tap to retry.")
                 : tr("Результат переводчика", "Translator result"));
         renderPreview();
     }
@@ -111,18 +134,18 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         }
         status = engine + " · " + tr("Переводим…", "Translating…");
         renderPreview();
-        timeout = () -> finishPreview(id, null, engine);
+        timeout = () -> finishPreview(id, null, engine, "timeout");
         AndroidUtilities.runOnUIThread(timeout, 20000);
         if (!OriGramTranslationEngine.configured(provider)) {
-            finishPreview(id, null, engine);
+            finishPreview(id, null, engine, "invalid");
             status = engine + " · " + tr("Нужен API-ключ", "API key required");
             failed = false;
             renderPreview();
             return;
         }
         signal = new CancellationSignal();
-        OriGramTranslationEngine.translate(currentAccount, provider, text, from, target, signal,
-                value -> finishPreview(id, value, engine));
+        OriGramTranslationEngine.translateDetailed(currentAccount, provider, text, from, target, signal,
+                (value, failure) -> finishPreview(id, value, engine, failure));
     }
 
     private int[] providerIds() {
