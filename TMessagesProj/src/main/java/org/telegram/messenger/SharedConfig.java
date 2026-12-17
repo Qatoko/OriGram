@@ -313,7 +313,6 @@ public class SharedConfig {
     public static boolean pauseMusicOnMedia = false;
     public static boolean compactMode = false;
     private static volatile int oriGramUnreadPriority;
-    private static volatile boolean oriGramUnreadUnmutedOnly;
     private static volatile boolean oriGramSenderAvatars;
     private static volatile boolean oriGramOnlineIndicator = true;
     private static volatile int oriGramFolderMode;
@@ -731,7 +730,6 @@ public class SharedConfig {
             // compact mode is still in development: private beta only
             compactMode = preferences.getBoolean("compactMode", false);
             oriGramUnreadPriority = OriGramUnreadOrder.normalize(preferences.getInt("oriGramUnreadPriority", 0));
-            oriGramUnreadUnmutedOnly = preferences.getBoolean("oriGramUnreadUnmutedOnly", false);
             oriGramSenderAvatars = preferences.getBoolean("oriGramSenderAvatars", false);
             oriGramOnlineIndicator = preferences.getBoolean("oriGramOnlineIndicator", true);
             oriGramFolderMode = OriGramFolderLayout.normalize(preferences.getInt("oriGramFolderMode", 0));
@@ -1549,20 +1547,15 @@ public class SharedConfig {
         return oriGramUnreadPriority;
     }
 
+    /** Unread priority always excludes muted chats, including on existing installs. */
     public static boolean isOriGramUnreadUnmutedOnly() {
-        return oriGramUnreadUnmutedOnly;
+        return true;
     }
 
     public static void setOriGramUnreadPriority(int mode) {
         oriGramUnreadPriority = OriGramUnreadOrder.normalize(mode);
         MessagesController.getGlobalMainSettings().edit()
                 .putInt("oriGramUnreadPriority", oriGramUnreadPriority).apply();
-    }
-
-    public static void setOriGramUnreadUnmutedOnly(boolean enabled) {
-        oriGramUnreadUnmutedOnly = enabled;
-        MessagesController.getGlobalMainSettings().edit()
-                .putBoolean("oriGramUnreadUnmutedOnly", enabled).apply();
     }
 
     public static boolean isOriGramSenderAvatars() {

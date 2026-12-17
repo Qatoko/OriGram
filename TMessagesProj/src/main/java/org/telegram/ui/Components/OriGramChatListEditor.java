@@ -1091,20 +1091,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             });
             addControl(expanded);
             ensureGestureOverlay();
-            OriGramToggleButton unmuted = new OriGramToggleButton(getContext(), provider,
-                    tr("Приоритет только с уведомлениями", "Prioritize unmuted chats only"));
-            unmuted.setLabelIcon(R.drawable.msg_notifications);
-            unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
-            unmuted.setEnabled(SharedConfig.getOriGramUnreadPriority() != 0);
-            unmuted.setAlpha(unmuted.isEnabled() ? 1f : .45f);
             priorityDropdown = new OriGramDropdown(getContext(), provider,
                     tr("Приоритет непрочитанных", "Unread priority"),
                     new String[]{tr("Стандартный порядок", "Standard order"),
                             tr("Под закреплёнными", "Below pinned"), tr("Над закреплёнными", "Above pinned")},
                     i -> SharedConfig.getOriGramUnreadPriority() == i, i -> {
                         SharedConfig.setOriGramUnreadPriority(i);
-                        unmuted.setEnabled(i != 0);
-                        unmuted.setAlpha(i != 0 ? 1f : .45f);
                         refreshPreview();
                         queueRefreshReal();
                     }, false, null);
@@ -1113,13 +1105,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             priorityDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(priorityDropdown);
 
-            unmuted.setOnClickListener(v -> {
-                SharedConfig.setOriGramUnreadUnmutedOnly(!SharedConfig.isOriGramUnreadUnmutedOnly());
-                unmuted.setChecked(SharedConfig.isOriGramUnreadUnmutedOnly());
-                refreshPreview();
-                queueRefreshReal();
-            });
-            addControl(unmuted);
         } else if (selected == 1) {
             LinearLayout pair = new LinearLayout(getContext());
             pair.setOrientation(HORIZONTAL);
@@ -1823,7 +1808,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i == 0) SharedConfig.setUseThreeLinesLayout(false);
             else if (i == 1) SharedConfig.setOriGramUnreadPriority(0);
-            else if (i == 2) SharedConfig.setOriGramUnreadUnmutedOnly(false);
             refreshPreview();
             queueRefreshReal();
             buildControls();
@@ -1863,7 +1847,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (!foldersOnly && (all || selected == 0)) {
             SharedConfig.setUseThreeLinesLayout(false);
             SharedConfig.setOriGramUnreadPriority(0);
-            SharedConfig.setOriGramUnreadUnmutedOnly(false);
         }
         if (!foldersOnly && (all || selected == 1)) {
             DialogCell.setOriGramAvatarRadius(28);
