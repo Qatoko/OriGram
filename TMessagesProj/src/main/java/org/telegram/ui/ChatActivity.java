@@ -3742,7 +3742,7 @@ public class ChatActivity extends BaseFragment implements
                 && !chatAttachAlert.isDismissed()) {
             chatAttachAlert.dismissForHostRecreation();
         }
-        ChatAttachAlert.releaseOriGramDraftContent(oriGramChatMediaDraftKey());
+        ChatAttachAlert.releaseOriGramDraftContent(oriGramChatMediaDraftKey(), this, false);
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
@@ -15470,6 +15470,7 @@ public class ChatActivity extends BaseFragment implements
     public void refreshOriGramAttachmentDrafts() {
         if (chatInputViewsContainer == null) return;
         final String key = oriGramChatMediaDraftKey();
+        if (isFullyVisible) ChatAttachAlert.retainOriGramDraftCache(key, this);
         ChatAttachAlert.loadOriGramAttachmentDrafts(key, this);
         final ArrayList<ChatAttachAlert.OriGramAttachmentDraftInfo> infos = ChatAttachAlert.getOriGramChatAttachmentDrafts(key);
         if (chatAttachAlert != null) chatAttachAlert.appendOriGramOpenedDraft(key, infos);
@@ -30050,7 +30051,9 @@ public class ChatActivity extends BaseFragment implements
             chatAttachAlert.dismiss(true);
         }
         cancelOriGramDraftReplacement();
-        ChatAttachAlert.releaseOriGramDraftContent(oriGramChatMediaDraftKey());
+        isFullyVisible = false;
+        ChatAttachAlert.releaseOriGramDraftContent(oriGramChatMediaDraftKey(), this,
+                chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed());
         hideTagSelector();
         if (!getMessagesController().premiumFeaturesBlocked() && getMessagesController().transcribeAudioTrialWeeklyNumber <= 0 && !getMessagesController().didPressTranscribeButtonEnough() && !getUserConfig().isPremium() && messages != null) {
             for (int i = 0; i < messages.size(); ++i) {

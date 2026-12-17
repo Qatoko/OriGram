@@ -4271,6 +4271,55 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static final java.util.HashMap<String, java.util.WeakHashMap<ChatActivity, Boolean>>
             oriGramDiskLoading = new java.util.HashMap<>();
     private static final java.util.HashMap<String, Long> oriGramDiskRetryAfter = new java.util.HashMap<>();
+    private static final int ORIGRAM_INACTIVE_DRAFT_CACHE = 12;
+    private static final java.util.LinkedHashSet<String> oriGramInactiveDraftKeys = new java.util.LinkedHashSet<>();
+    private static final java.util.HashMap<String, java.util.WeakHashMap<ChatActivity, Boolean>>
+            oriGramDraftHosts = new java.util.HashMap<>();
+
+    public static void retainOriGramDraftCache(String key, ChatActivity host) {
+        if (key == null || host == null) return;
+        oriGramInactiveDraftKeys.remove(key);
+        oriGramDraftHosts.computeIfAbsent(key, k -> new java.util.WeakHashMap<>()).put(host, Boolean.TRUE);
+    }
+
+    private static boolean hasOriGramDraftHost(String key) {
+        java.util.WeakHashMap<ChatActivity, Boolean> hosts = oriGramDraftHosts.get(key);
+        if (hosts == null) return false;
+        if (!hosts.isEmpty()) return true;
+        oriGramDraftHosts.remove(key);
+        return false;
+    }
+
+    private static boolean canEvictOriGramDraftHeaders(String key) {
+        if (hasOriGramDraftHost(key) || oriGramPendingDraftReplacements.containsKey(key)) return false;
+        java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
+        if (drafts == null) return true;
+        for (OriGramAttachmentDraft draft : drafts) {
+            if (!draft.diskCommitted || draft.savingAssets || draft.loadingContent
+                    || draft.preparingWorkingCopy || draft.hasContent()) return false;
+        }
+        return true;
+    }
+
+    private static void trimOriGramDraftCache() {
+        java.util.Iterator<String> iterator = oriGramInactiveDraftKeys.iterator();
+        while (oriGramInactiveDraftKeys.size() > ORIGRAM_INACTIVE_DRAFT_CACHE && iterator.hasNext()) {
+            String key = iterator.next();
+            if (!canEvictOriGramDraftHeaders(key)) continue;
+            iterator.remove();
+            oriGramChatMediaDrafts.remove(key);
+            oriGramDiskLoaded.remove(key);
+            oriGramDiskLoading.remove(key);
+            oriGramDiskRetryAfter.remove(key);
+        }
+    }
+
+    private static void touchOriGramInactiveDraftKey(String key) {
+        if (key == null || hasOriGramDraftHost(key)) return;
+        oriGramInactiveDraftKeys.remove(key);
+        oriGramInactiveDraftKeys.add(key);
+        trimOriGramDraftCache();
+    }
 
     public static void loadOriGramAttachmentDrafts(String key, ChatActivity chat) {
         if (key == null || oriGramDiskLoaded.contains(key)) return;
@@ -4299,6 +4348,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramDiskLoading.remove(key);
             if (entries == null) {
                 oriGramDiskRetryAfter.put(key, android.os.SystemClock.elapsedRealtime() + 5000L);
+                touchOriGramInactiveDraftKey(key);
                 return;
             }
             oriGramDiskRetryAfter.remove(key);
@@ -4324,6 +4374,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             for (ChatActivity target : new java.util.ArrayList<>(token.keySet())) {
                 if (target != null) target.refreshOriGramAttachmentDrafts();
             }
+            touchOriGramInactiveDraftKey(key);
         });
     }
 
@@ -4395,6 +4446,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
         if (draft == null || draft.hasContent() || !draft.diskCommitted) return false;
         // The latest explicit request wins. Do not retain a chain of activities.
+        draft.releaseWhenSaved = false;
         draft.afterContentLoad = ready;
         if (draft.loadingContent) return true;
         draft.loadingContent = true;
@@ -4402,7 +4454,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             draft.loadingContent = false;
             Runnable callback = draft.afterContentLoad;
             draft.afterContentLoad = null;
-            if (entry == null || callback == null || findOriGramDraft(key, id) != draft) return;
+            if (entry == null || callback == null || findOriGramDraft(key, id) != draft) {
+                trimOriGramDraftCache();
+                return;
+            }
             try {
                 int account = Integer.parseInt(key.substring(0, key.indexOf(':')));
                 OriGramAttachmentDraft decoded = decodeOriGramDraft(entry, account);
@@ -4429,15 +4484,27 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     /** Evict decoded snapshots, never delete files or uncommitted content. */
-    public static void releaseOriGramDraftContent(String key) {
-        java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
-        if (drafts == null) return;
-        for (OriGramAttachmentDraft draft : drafts) {
-            draft.afterContentLoad = null;
-            draft.afterAssetSave = null;
-            draft.releaseWhenSaved = true;
-            draft.releaseCommittedContent();
+    public static void releaseOriGramDraftContent(String key, ChatActivity host, boolean keepHeaders) {
+        if (key == null) return;
+        java.util.WeakHashMap<ChatActivity, Boolean> hosts = oriGramDraftHosts.get(key);
+        // A hidden editor can still own a DB row removed from the list.
+        // Keep its header cache pinned until the host actually releases it.
+        if (keepHeaders) {
+            retainOriGramDraftCache(key, host);
+        } else if (hosts != null) {
+            hosts.remove(host);
         }
+        if (!keepHeaders && hasOriGramDraftHost(key)) return;
+        java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
+        if (drafts != null) {
+            for (OriGramAttachmentDraft draft : drafts) {
+                draft.afterContentLoad = null;
+                draft.afterAssetSave = null;
+                draft.releaseWhenSaved = true;
+                draft.releaseCommittedContent();
+            }
+        }
+        if (!keepHeaders) touchOriGramInactiveDraftKey(key);
     }
 
     private static boolean canPersistOriGramContacts(ChatAttachAlertContactsLayout.OriGramContactsDraft draft) {
@@ -4503,6 +4570,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             draft.afterAssetSave = null;
                             if (ready != null && findOriGramDraft(key, draft.info.id) == draft) ready.run();
                             else if (draft.releaseWhenSaved) draft.releaseCommittedContent();
+                            trimOriGramDraftCache();
                         });
                 return;
             }
@@ -4526,6 +4594,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 draft.afterAssetSave = null;
                 if (ready != null && findOriGramDraft(key, draft.info.id) == draft) ready.run();
                 else if (draft.releaseWhenSaved) draft.releaseCommittedContent();
+                trimOriGramDraftCache();
             });
         } catch (RuntimeException error) {
             // Keep the in-memory draft and any previously saved snapshot.
@@ -4637,6 +4706,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         boolean assetBackedGallery, preparingWorkingCopy, savingAssets, discardAfterSave;
         Runnable afterAssetSave, afterContentLoad;
         boolean diskCommitted, loadingContent, releaseWhenSaved;
+        long previewEpoch;
         String protectedAssetGeneration;
 
         boolean hasContent() {
@@ -4706,6 +4776,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
         if (draft == null) return false;
         draft.releaseWhenSaved = false;
+        ++draft.previewEpoch;
         if (loadOriGramDraftContent(key, id, ready)) return true;
         if (draft.savingAssets) {
             draft.afterAssetSave = ready;
@@ -4716,9 +4787,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         draft.preparingWorkingCopy = true;
         OriGramDraftDiskQueue.prepareWorkingCopy(draft.protectedAssetGeneration, paths -> {
             draft.preparingWorkingCopy = false;
-            if (paths == null || findOriGramDraft(key, id) != draft) return;
+            if (paths == null || findOriGramDraft(key, id) != draft) {
+                if (draft.releaseWhenSaved) draft.releaseCommittedContent();
+                trimOriGramDraftCache();
+                return;
+            }
             if (draft.releaseWhenSaved) {
                 draft.releaseCommittedContent();
+                trimOriGramDraftCache();
                 return;
             }
             try {
@@ -4764,6 +4840,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Called on the UI thread after the account's authorization is cleared. */
     public static void clearOriGramChatMediaDrafts(int account) {
         final String prefix = account + ":";
+        oriGramInactiveDraftKeys.removeIf(key -> key.startsWith(prefix));
+        oriGramDraftHosts.keySet().removeIf(key -> key.startsWith(prefix));
         oriGramDiskLoaded.removeIf(key -> key.startsWith(prefix));
         oriGramDiskLoading.keySet().removeIf(key -> key.startsWith(prefix));
         oriGramDiskRetryAfter.keySet().removeIf(key -> key.startsWith(prefix));
@@ -5147,6 +5225,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         preview.setReleaseTouchesOnDismiss(true);
         preview.setSendButton((ChatActivityEnterView.SendButton) anchor, false, v -> {});
         preview.setMessageObjects(messages);
+        final long previewEpoch = ++draft.previewEpoch;
+        preview.setOnDismissListener(dialog -> {
+            if (findOriGramDraft(key, id) == draft && draft.previewEpoch == previewEpoch
+                    && !draft.loadingContent && !draft.preparingWorkingCopy && draft.afterAssetSave == null) {
+                // The fading dialog owns its own MessageObjects. Never discard
+                // media here: another reader or uploader may still use the files.
+                draft.releaseCommittedContent();
+                trimOriGramDraftCache();
+            }
+        });
         preview.show();
         return true;
     }
