@@ -28,7 +28,11 @@ final class OriGramDraftAssetVault {
         private Plan(File root, List<String> paths, java.util.Map<String, String> originalNames,
                      java.util.Set<String> trustedWorkingSources) {
             this.trustedWorkingSources = Collections.unmodifiableSet(new java.util.HashSet<>(trustedWorkingSources));
-            this.namedSources = Collections.unmodifiableSet(new java.util.HashSet<>(originalNames.keySet()));
+            java.util.HashSet<String> named = new java.util.HashSet<>();
+            for (java.util.Map.Entry<String, String> entry : originalNames.entrySet()) {
+                if (entry.getValue() != null) named.add(entry.getKey());
+            }
+            this.namedSources = Collections.unmodifiableSet(named);
             if (paths == null || paths.isEmpty()) throw new IllegalArgumentException("Empty draft asset plan");
             this.root = root;
             generation = UUID.randomUUID().toString();
@@ -36,7 +40,7 @@ final class OriGramDraftAssetVault {
             ArrayList<String> nameList = new ArrayList<>();
             for (String path : paths) {
                 if (path == null || (!new File(path).isAbsolute()
-                        && !(path.startsWith("content://") && originalNames.containsKey(path)))) {
+                        && !(path.startsWith("content://") && namedSources.contains(path)))) {
                     throw new IllegalArgumentException("Invalid asset path");
                 }
                 if (sourceList.contains(path)) continue;
@@ -51,7 +55,7 @@ final class OriGramDraftAssetVault {
                 }
                 // Independent slots keep the original basename even when
                 // two selected documents have exactly the same name.
-                nameList.add(originalNames.containsKey(path)
+                nameList.add(namedSources.contains(path)
                         ? "item-" + sourceList.size() + "/" + destinationName : destinationName);
                 sourceList.add(path);
             }

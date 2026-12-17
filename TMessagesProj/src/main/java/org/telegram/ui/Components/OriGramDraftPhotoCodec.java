@@ -166,7 +166,7 @@ final class OriGramDraftPhotoCodec {
         }
     }
 
-    private static String remap(String path, java.util.Map<String, String> paths) {
+    static String remap(String path, java.util.Map<String, String> paths) {
         return path == null ? null : paths.getOrDefault(path, path);
     }
 
@@ -182,8 +182,11 @@ final class OriGramDraftPhotoCodec {
         photo.fullPaintPath = remap(photo.fullPaintPath, paths);
         remapMediaFiles(photo.mediaEntities, paths);
         remapMediaFiles(photo.croppedMediaEntities, paths);
-        if (photo.editedInfo != null) {
-            VideoEditedInfo v = photo.editedInfo;
+        remapVideoFiles(photo.editedInfo, paths);
+    }
+
+    static void remapVideoFiles(VideoEditedInfo v, java.util.Map<String, String> paths) {
+        if (v != null) {
             v.originalPath = remap(v.originalPath, paths);
             v.paintPath = remap(v.paintPath, paths);
             v.blurPath = remap(v.blurPath, paths);
@@ -192,6 +195,49 @@ final class OriGramDraftPhotoCodec {
             v.backgroundPath = remap(v.backgroundPath, paths);
             remapMediaFiles(v.mediaEntities, paths);
         }
+    }
+
+    /** Shared path graph for both standalone gallery and poll media. */
+    static boolean collectPhotoAssets(MediaController.PhotoEntry entry, boolean owned,
+                                      java.util.Set<String> paths) {
+        if (entry == null || entry.path == null || !new java.io.File(entry.path).isAbsolute()
+                || entry.coverPhoto != null || entry.coverPhotoParentObject != null
+                || entry.emojiMarkup != null
+                || !collectMediaAssets(entry.mediaEntities, paths)
+                || !collectMediaAssets(entry.croppedMediaEntities, paths)) return false;
+        if (owned) {
+            if (entry.imageId >= 0 || !entry.canDeleteAfter) return false;
+            paths.add(entry.path);
+        } else if (entry.imageId <= 0 || entry.canDeleteAfter) {
+            return false;
+        }
+        String[] assets = {entry.thumbPath, entry.coverPath, entry.imagePath, entry.filterPath,
+                entry.paintPath, entry.croppedPaintPath, entry.fullPaintPath};
+        for (String path : assets) {
+            if (path == null) continue;
+            if ((!owned && path.equals(entry.path)) || !addAsset(paths, path)) return false;
+        }
+        if (!collectVideoAssets(entry.editedInfo, entry.path, entry.imagePath, owned, paths)) return false;
+        return owned || !paths.contains(entry.path);
+    }
+
+    static boolean collectVideoAssets(VideoEditedInfo video, String original, String edited,
+                                      boolean owned, java.util.Set<String> paths) {
+        if (video == null) return true;
+        if (video.file != null || video.encryptedFile != null || video.key != null || video.iv != null
+                || video.hdrInfo != null || video.collage != null || video.collageParts != null
+                || !video.mixedSoundInfos.isEmpty() || video.isStory || video.isSticker
+                || video.notReadyYet || video.alreadyScheduledConverting || video.canceled
+                || !collectMediaAssets(video.mediaEntities, paths)) return false;
+        if (video.originalPath != null && !video.originalPath.equals(original)
+                && !video.originalPath.equals(edited)) return false;
+        String[] assets = {video.paintPath, video.blurPath, video.messagePath,
+                video.messageVideoMaskPath, video.backgroundPath};
+        for (String path : assets) {
+            if (path == null) continue;
+            if ((!owned && path.equals(original)) || !addAsset(paths, path)) return false;
+        }
+        return true;
     }
 
     private static void require(boolean valid, String reason) {
@@ -397,7 +443,7 @@ final class OriGramDraftPhotoCodec {
         video(out, v, java.util.Collections.emptyMap());
     }
 
-    private static void video(SerializedData out, VideoEditedInfo v, java.util.Map<String, String> paths) {
+    static void video(SerializedData out, VideoEditedInfo v, java.util.Map<String, String> paths) {
         out.writeBool(v != null);
         if (v == null) return;
         require(v.file == null && v.encryptedFile == null && v.key == null && v.iv == null

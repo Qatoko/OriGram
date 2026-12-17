@@ -105,7 +105,11 @@ final class OriGramDraftPollMediaCodec {
             if (!(factory instanceof Snapshot)) return null;
             Snapshot s = (Snapshot) factory;
             if (s.kind == GALLERY) {
-                if (!canReferenceGalleryOriginal(s.gallery)) return null;
+                java.util.LinkedHashSet<String> mediaPaths = new java.util.LinkedHashSet<>();
+                if (!collectGalleryAssets(s.gallery, mediaPaths)) return null;
+                for (String mediaPath : mediaPaths) {
+                    if (!assets.containsKey(mediaPath)) assets.put(mediaPath, null);
+                }
                 continue;
             }
             String path;
@@ -130,36 +134,48 @@ final class OriGramDraftPollMediaCodec {
             if (name.isEmpty()) return null;
             assets.put(path, name);
         }
+        // A document attachment must not cause another attachment's
+        // MediaStore original to be remapped into the temporary vault.
+        for (int i = 0; i < form.medias.size(); i++) {
+            if (!(form.medias.valueAt(i) instanceof Snapshot)) return null;
+            Snapshot s = (Snapshot) form.medias.valueAt(i);
+            if (s.kind == GALLERY && s.gallery.originalPhotoEntry.imageId > 0
+                    && assets.containsKey(s.gallery.originalPhotoEntry.path)) return null;
+        }
         return assets;
     }
 
-    /** First gallery group: MediaStore originals with no file-backed edits. */
-    private static boolean canReferenceGalleryOriginal(SendMessagesHelper.SendingMediaInfo info) {
+    private static boolean collectGalleryAssets(SendMessagesHelper.SendingMediaInfo info,
+                                                java.util.Set<String> paths) {
         if (info == null || info.originalPhotoEntry == null || info.uri != null
-                || info.searchImage != null || info.inlineResult != null || info.canDeleteAfter
-                || info.imagePath != null || info.thumbPath != null || info.coverPath != null
-                || info.paintPath != null || info.coverPhoto != null || info.videoEditedInfo != null
-                || info.emojiMarkup != null || info.isLivePhoto || info.discardLivePhoto
+                || info.searchImage != null || info.inlineResult != null
+                || info.coverPhoto != null || info.emojiMarkup != null || info.isLivePhoto
                 || (info.params != null && !info.params.isEmpty())) return false;
         org.telegram.messenger.MediaController.PhotoEntry photo = info.originalPhotoEntry;
-        return photo.imageId > 0 && !photo.canDeleteAfter && photo.path != null
-                && photo.path.equals(info.path) && new java.io.File(photo.path).isAbsolute()
-                && photo.imagePath == null && photo.thumbPath == null && photo.coverPath == null
-                && photo.filterPath == null && photo.paintPath == null
-                && photo.croppedPaintPath == null && photo.fullPaintPath == null
-                && photo.coverPhoto == null && photo.coverPhotoParentObject == null
-                && photo.savedFilterState == null && photo.cropState == null && photo.editedInfo == null
-                && !photo.isFiltered && !photo.isPainted && !photo.isCropped
-                && !photo.isLivePhoto && photo.emojiMarkup == null
-                && (photo.mediaEntities == null || photo.mediaEntities.isEmpty())
-                && (photo.croppedMediaEntities == null || photo.croppedMediaEntities.isEmpty());
+        boolean owned = photo.imageId < 0 && photo.canDeleteAfter;
+        if (info.canDeleteAfter && !owned) return false;
+        if (photo.isLivePhoto) return false;
+        if (!OriGramDraftPhotoCodec.collectPhotoAssets(photo, owned, paths)) return false;
+        // The send object may refer to a flattened edit rather than the
+        // original PhotoEntry. Accept only paths emitted by the picker.
+        if (info.path == null || (!info.path.equals(photo.path) && !paths.contains(info.path))) return false;
+        String[] extra = {info.imagePath, info.thumbPath, info.coverPath, info.paintPath};
+        for (String path : extra) {
+            if (path == null) continue;
+            if (!paths.contains(path)) return false;
+        }
+        return OriGramDraftPhotoCodec.collectVideoAssets(info.videoEditedInfo, photo.path,
+                photo.imagePath, owned, paths) && (owned || !paths.contains(photo.path));
     }
 
     static boolean hasGalleryOriginals(ChatAttachAlertPollLayout.OriGramPollDraft form) {
         if (form == null) return false;
         for (int i = 0; i < form.medias.size(); i++) {
-            if (form.medias.valueAt(i) instanceof Snapshot
-                    && ((Snapshot) form.medias.valueAt(i)).kind == GALLERY) return true;
+            if (form.medias.valueAt(i) instanceof Snapshot) {
+                Snapshot s = (Snapshot) form.medias.valueAt(i);
+                if (s.kind == GALLERY && s.gallery != null && s.gallery.originalPhotoEntry != null
+                        && s.gallery.originalPhotoEntry.imageId > 0) return true;
+            }
         }
         return false;
     }
@@ -172,8 +188,9 @@ final class OriGramDraftPollMediaCodec {
             if (!(form.medias.valueAt(i) instanceof Snapshot)) return false;
             Snapshot s = (Snapshot) form.medias.valueAt(i);
             if (s.kind != GALLERY) continue;
-            if (!canReferenceGalleryOriginal(s.gallery)) return false;
+            if (!collectGalleryAssets(s.gallery, new java.util.HashSet<>())) return false;
             org.telegram.messenger.MediaController.PhotoEntry photo = s.gallery.originalPhotoEntry;
+            if (photo.imageId < 0) continue;
             org.telegram.utils.gallery.GalleryItem row = snapshot.find(photo.imageId, photo.isVideo);
             if (row == null || !photo.path.equals(row.path) || photo.size != row.size
                     || photo.dateTaken != row.date || photo.bucketId != row.bucketId) return false;
@@ -200,7 +217,16 @@ final class OriGramDraftPollMediaCodec {
         require(expected != null && paths.keySet().containsAll(expected.keySet()), "Incomplete poll working copy");
         for (int i = 0; i < form.medias.size(); i++) {
             Snapshot s = (Snapshot) form.medias.valueAt(i);
-            if (s.kind == FILE) {
+            if (s.kind == GALLERY) {
+                SendMessagesHelper.SendingMediaInfo info = s.gallery;
+                OriGramDraftPhotoCodec.remapWorkingFiles(info.originalPhotoEntry, paths);
+                info.path = OriGramDraftPhotoCodec.remap(info.path, paths);
+                info.imagePath = OriGramDraftPhotoCodec.remap(info.imagePath, paths);
+                info.thumbPath = OriGramDraftPhotoCodec.remap(info.thumbPath, paths);
+                info.coverPath = OriGramDraftPhotoCodec.remap(info.coverPath, paths);
+                info.paintPath = OriGramDraftPhotoCodec.remap(info.paintPath, paths);
+                OriGramDraftPhotoCodec.remapVideoFiles(info.videoEditedInfo, paths);
+            } else if (s.kind == FILE) {
                 s.path = paths.get(s.path);
                 s.uri = null;
                 s.trustedWorkingFile = true;
@@ -223,7 +249,7 @@ final class OriGramDraftPollMediaCodec {
         out.writeInt32(s.kind);
         switch (s.kind) {
             case GALLERY:
-                writeGallery(out, s.gallery, account);
+                writeGallery(out, s.gallery, account, paths);
                 break;
             case FILE:
                 require(s.path != null || s.uri != null, "Missing document reference");
@@ -315,23 +341,24 @@ final class OriGramDraftPollMediaCodec {
         return s;
     }
 
-    private static void writeGallery(SerializedData out, SendMessagesHelper.SendingMediaInfo info, int account) {
+    private static void writeGallery(SerializedData out, SendMessagesHelper.SendingMediaInfo info, int account,
+                                     java.util.Map<String, String> paths) {
         require(info != null && info.originalPhotoEntry != null
                 && info.searchImage == null && info.inlineResult == null, "Unsupported poll gallery item");
-        out.writeByteArray(OriGramDraftPhotoCodec.encode(info.originalPhotoEntry, account));
+        out.writeByteArray(OriGramDraftPhotoCodec.encode(info.originalPhotoEntry, account, paths));
         text(out, info.uri == null ? null : info.uri.toString());
-        text(out, info.imagePath);
-        text(out, info.path);
+        text(out, OriGramDraftPhotoCodec.remap(info.imagePath, paths));
+        text(out, OriGramDraftPhotoCodec.remap(info.path, paths));
         text(out, info.caption);
-        text(out, info.thumbPath);
-        text(out, info.coverPath);
+        text(out, OriGramDraftPhotoCodec.remap(info.thumbPath, paths));
+        text(out, OriGramDraftPhotoCodec.remap(info.coverPath, paths));
         out.writeBool(info.coverPhoto != null);
         if (info.coverPhoto != null) info.coverPhoto.serializeToStream(out);
-        text(out, info.paintPath);
+        text(out, OriGramDraftPhotoCodec.remap(info.paintPath, paths));
         out.writeInt32(info.ttl);
         OriGramDraftPhotoCodec.objects(out, info.entities);
         OriGramDraftPhotoCodec.objects(out, info.masks);
-        OriGramDraftPhotoCodec.video(out, info.videoEditedInfo);
+        OriGramDraftPhotoCodec.video(out, info.videoEditedInfo, paths);
         out.writeInt32(info.params == null ? -1 : info.params.size());
         if (info.params != null) {
             require(info.params.size() <= MAX_ITEMS, "Too many poll media parameters");

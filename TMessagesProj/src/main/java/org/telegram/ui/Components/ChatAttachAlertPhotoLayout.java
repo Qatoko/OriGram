@@ -1858,7 +1858,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     photoEntry.duration = (int) (duration / 1000f);
                     // This is the file created by our own recorder, not a
                     // video returned by an external camera or MediaStore.
-                    if (parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach) {
+                    if (parentAlert.isOriGramChatAttachment() || parentAlert.isPollAttach) {
                         photoEntry.canDeleteAfter = true;
                     }
                     photoEntry.thumbPath = thumbPath;

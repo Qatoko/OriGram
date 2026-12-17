@@ -82,45 +82,16 @@ final class OriGramDraftGalleryCodec {
             Object value = draft.photos.get(key);
             if (!(value instanceof MediaController.PhotoEntry) || !selected.add(value)) return null;
             MediaController.PhotoEntry entry = (MediaController.PhotoEntry) value;
-            if (!(key instanceof Integer) || (Integer) key != entry.imageId || entry.path == null
-                    || entry.coverPhoto != null || entry.coverPhotoParentObject != null
-                    || entry.emojiMarkup != null
-                    || !OriGramDraftPhotoCodec.collectMediaAssets(entry.mediaEntities, paths)
-                    || !OriGramDraftPhotoCodec.collectMediaAssets(entry.croppedMediaEntities, paths)) return null;
+            if (!(key instanceof Integer) || (Integer) key != entry.imageId) return null;
             GalleryItem row = draft.pool.itemOf(entry);
-            if (camera.contains(entry)) {
-                if (row != null || entry.imageId >= 0 || !entry.canDeleteAfter) return null;
-                paths.add(entry.path);
+            boolean owned = camera.contains(entry);
+            if (owned) {
+                if (row != null) return null;
             } else {
-                if (row == null || entry.imageId <= 0 || entry.canDeleteAfter
-                        || !entry.path.equals(row.path) || row.size != entry.size || row.date != entry.dateTaken) return null;
+                if (row == null || entry.path == null || !entry.path.equals(row.path)
+                        || row.size != entry.size || row.date != entry.dateTaken) return null;
             }
-            String[] assets = {entry.thumbPath, entry.coverPath, entry.imagePath, entry.filterPath,
-                    entry.paintPath, entry.croppedPaintPath, entry.fullPaintPath};
-            for (String path : assets) {
-                if (path == null) continue;
-                if (!camera.contains(entry) && path.equals(entry.path)) return null;
-                paths.add(path);
-            }
-            org.telegram.messenger.VideoEditedInfo video = entry.editedInfo;
-            if (video != null) {
-                if (video.file != null || video.encryptedFile != null || video.key != null || video.iv != null
-                        || video.hdrInfo != null || video.collage != null || video.collageParts != null
-                        || !video.mixedSoundInfos.isEmpty() || video.isStory || video.isSticker
-                        || video.notReadyYet || video.alreadyScheduledConverting || video.canceled
-                        || !OriGramDraftPhotoCodec.collectMediaAssets(video.mediaEntities, paths)) return null;
-                // The video source must be the same original or a known
-                // generated image of this entry, never an arbitrary path.
-                if (video.originalPath != null && !video.originalPath.equals(entry.path)
-                        && !video.originalPath.equals(entry.imagePath)) return null;
-                String[] videoAssets = {video.paintPath, video.blurPath, video.messagePath,
-                        video.messageVideoMaskPath, video.backgroundPath};
-                for (String path : videoAssets) {
-                    if (path == null) continue;
-                    if (!camera.contains(entry) && path.equals(entry.path)) return null;
-                    paths.add(path);
-                }
-            }
+            if (!OriGramDraftPhotoCodec.collectPhotoAssets(entry, owned, paths)) return null;
         }
         if (!selected.containsAll(camera)) return null;
         // Never allow a temporary path to alias any selected user's original.
