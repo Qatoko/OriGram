@@ -2360,16 +2360,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
             editor.putString(gesturePreference(gesture * 2), other ? GESTURE_NONE : key);
         } else {
             int ownSlot = gestureSlot(true, gesture), otherSlot = gestureSlot(false, gesture);
-            // None -> own -> others -> none. If both were set in the detailed editor,
-            // collapse to own first. Leave unrelated actions on the opposite slot intact.
-            if (own && !other) {
+            // None -> own -> others -> both -> none.
+            // Only clear a slot already assigned to this action; preserve unrelated
+            // actions until the user explicitly assigns their slot.
+            if (own && other) {
+                editor.putString(gesturePreference(ownSlot), GESTURE_NONE);
+                editor.putString(gesturePreference(otherSlot), GESTURE_NONE);
+            } else if (own) {
                 editor.putString(gesturePreference(ownSlot), GESTURE_NONE);
                 editor.putString(gesturePreference(otherSlot), key);
-            } else if (other && !own) {
-                editor.putString(gesturePreference(otherSlot), GESTURE_NONE);
             } else {
                 editor.putString(gesturePreference(ownSlot), key);
-                if (other) editor.putString(gesturePreference(otherSlot), GESTURE_NONE);
             }
         }
         editor.apply();
