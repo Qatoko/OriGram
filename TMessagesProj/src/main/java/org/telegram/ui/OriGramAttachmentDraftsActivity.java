@@ -1,0 +1,252 @@
+package org.telegram.ui;
+
+import android.content.Context;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.messenger.R;
+import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Cells.HeaderCell;
+import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.OriGramDraftInventory;
+import org.telegram.ui.Components.RecyclerListView;
+
+import java.util.ArrayList;
+
+/** Device-local attachment drafts, separate from Telegram cloud text drafts. */
+public final class OriGramAttachmentDraftsActivity extends BaseFragment {
+    private static final int HEADER = 0, VALUE = 1, INFO = 2;
+    private final ArrayList<Row> rows = new ArrayList<>();
+    private RecyclerListView list;
+    private Adapter adapter;
+    private int request;
+    private boolean destroyed, loading;
+
+    private static class Row {
+        final int type;
+        final String text, value;
+        final Runnable action;
+
+        Row(int type, String text, String value, Runnable action) {
+            this.type = type;
+            this.text = text;
+            this.value = value;
+            this.action = action;
+        }
+    }
+
+    private static String tr(String ru, String en) {
+        return "ru".equals(OriGramSettingsStrings.language()) ? ru : en;
+    }
+
+    static String title() {
+        return tr("Черновики вложений", "Attachment drafts");
+    }
+
+    private static String bytes(long value) {
+        return value < 0 ? tr("Недоступно", "Unavailable") : OriGramSettingsStrings.formatFileSize(value);
+    }
+
+    @Override protected boolean useSimpleActionBar() { return true; }
+    @Override public boolean isSupportEdgeToEdge() { return true; }
+    @Override protected RecyclerListView getListViewForSimpleGlass() { return list; }
+
+    @Override public View createView(Context context) {
+        setHasOwnBackground(true);
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(title());
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
+        });
+        FrameLayout root = new FrameLayout(context);
+        fragmentView = root;
+        list = new RecyclerListView(context);
+        list.setSections();
+        list.setSectionsDrawBackground(true);
+        list.setVerticalScrollBarEnabled(false);
+        list.setLayoutManager(new LinearLayoutManager(context));
+        list.setAdapter(adapter = new Adapter(context));
+        list.setOnItemClickListener((v, position) -> {
+            if (position >= 0 && position < rows.size()) {
+                Runnable action = rows.get(position).action;
+                if (action != null) action.run();
+            }
+        });
+        root.addView(list, LayoutHelper.createFrame(-1, -1));
+        reload();
+        return root;
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        if (adapter != null && !loading) reload();
+    }
+
+    @Override public void onFragmentDestroy() {
+        destroyed = true;
+        request++;
+        super.onFragmentDestroy();
+    }
+
+    private void header(String text) { rows.add(new Row(HEADER, text, null, null)); }
+    private void info(String text) { rows.add(new Row(INFO, text, null, null)); }
+    private void value(String text, String value, Runnable action) {
+        rows.add(new Row(VALUE, text, value, action));
+    }
+
+    private void reload() {
+        if (destroyed || loading || adapter == null) return;
+        loading = true;
+        final int token = ++request;
+        rows.clear();
+        info(tr("Загрузка сохранённых черновиков…", "Loading saved drafts…"));
+        adapter.notifyDataSetChanged();
+        OriGramDraftInventory.load(currentAccount, snapshot -> {
+            if (destroyed || request != token || adapter == null) return;
+            loading = false;
+            render(snapshot);
+        });
+    }
+
+    private void render(OriGramDraftInventory.Snapshot snapshot) {
+        rows.clear();
+        if (snapshot == null) {
+            info(tr("Не удалось прочитать хранилище черновиков.", "Could not read draft storage."));
+            value(tr("Повторить", "Retry"), "", this::reload);
+        } else {
+            header(tr("Текущий аккаунт", "Current account"));
+            value(tr("Сохранено черновиков", "Saved drafts"), Integer.toString(snapshot.items.size()), null);
+            value(tr("Данные черновиков", "Draft data"), bytes(snapshot.payloadBytes), null);
+            value(tr("Копии вложений", "Attachment copies"),
+                    (snapshot.assetBytesComplete ? "" : "≥ ") + bytes(snapshot.assetBytes), null);
+            if (!snapshot.assetBytesComplete) {
+                info(tr("Часть файлов недоступна, размер указан не полностью.",
+                        "Some files are unavailable; the size is incomplete."));
+            }
+            header(tr("На устройстве", "On this device"));
+            value(tr("Рабочие копии всех аккаунтов", "Working copies, all accounts"),
+                    bytes(snapshot.deviceWorkingBytes), null);
+            info(tr("Рабочие файлы могут использоваться отправкой. Это не объём, который можно гарантированно освободить. Оригиналы медиа и служебные расходы SQLite не учитываются.",
+                    "Working files may be used by sends. This is not guaranteed reclaimable space. Original media and SQLite overhead are excluded."));
+            value(tr("Обновить список", "Refresh list"), "", this::reload);
+            if (snapshot.items.isEmpty()) {
+                info(tr("Нет сохранённых черновиков вложений.", "No saved attachment drafts."));
+            } else {
+                String lastKey = null;
+                for (OriGramDraftInventory.Item item : snapshot.items) {
+                    if (!item.chatKey.equals(lastKey)) {
+                        lastKey = item.chatKey;
+                        header(chatLabel(lastKey));
+                    }
+                    String name = kindLabel(item.kind);
+                    if (item.title != null && !item.title.trim().isEmpty()) {
+                        name += " · " + oneLine(item.title);
+                    }
+                    value(name, Integer.toString(item.count), () -> showDetails(item));
+                }
+            }
+            info(tr("Показаны только записи, сохранённые на устройстве. Несохранённые вложения и облачные текстовые черновики не входят в этот список.",
+                    "Only committed local records are shown. Unsaved attachments and cloud text drafts are not included."));
+        }
+        adapter.notifyDataSetChanged();
+    }
+
+    private static String oneLine(String text) {
+        String line = text.replace('\n', ' ').replace('\r', ' ').trim();
+        return line.length() > 80 ? line.substring(0, 80) + "…" : line;
+    }
+
+    private String chatLabel(String key) {
+        try {
+            String[] parts = key.split(":", -1);
+            if (parts.length != 5) throw new IllegalArgumentException();
+            long dialog = Long.parseLong(parts[2]);
+            long thread = Long.parseLong(parts[3]);
+            int mode = Integer.parseInt(parts[4]);
+            String name = null;
+            if (DialogObject.isUserDialog(dialog)) {
+                TLRPC.User user = getMessagesController().getUser(dialog);
+                if (user != null) name = UserObject.getUserName(user);
+            } else if (DialogObject.isChatDialog(dialog)) {
+                TLRPC.Chat chat = getMessagesController().getChat(-dialog);
+                if (chat != null) name = chat.title;
+            }
+            if (name == null || name.trim().isEmpty()) name = tr("Чат ", "Chat ") + dialog;
+            if (thread != 0) name += " · " + tr("Тема ", "Topic ") + thread;
+            if (mode != 0) name += " · " + tr("Режим ", "Mode ") + mode;
+            return oneLine(name);
+        } catch (RuntimeException error) {
+            return tr("Неизвестный чат", "Unknown chat");
+        }
+    }
+
+    private static String kindLabel(int kind) {
+        switch (kind) {
+            case OriGramDraftInventory.POLL: return LocaleController.getString(R.string.Poll);
+            case OriGramDraftInventory.TODO: return LocaleController.getString(R.string.Todo);
+            case OriGramDraftInventory.CONTACTS: return LocaleController.getString(R.string.AttachContact);
+            case OriGramDraftInventory.GALLERY: return LocaleController.getString(R.string.ChatGallery);
+            default: return tr("Вложение", "Attachment");
+        }
+    }
+
+    private void showDetails(OriGramDraftInventory.Item item) {
+        if (getParentActivity() == null) return;
+        String message = chatLabel(item.chatKey)
+                + "\n" + tr("Элементов: ", "Items: ") + item.count
+                + "\n" + tr("Данные: ", "Data: ") + bytes(item.payloadBytes)
+                + "\n" + tr("Копии файлов: ", "File copies: ") + bytes(item.assetBytes);
+        if (item.title != null && !item.title.trim().isEmpty()) message += "\n\n" + oneLine(item.title);
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(kindLabel(item.kind));
+        builder.setMessage(message);
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        showDialog(builder.create());
+    }
+
+    private final class Adapter extends RecyclerListView.SelectionAdapter {
+        private final Context context;
+
+        Adapter(Context context) { this.context = context; }
+
+        @Override public int getItemCount() { return rows.size(); }
+        @Override public int getItemViewType(int position) { return rows.get(position).type; }
+        @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            int p = holder.getAdapterPosition();
+            return p >= 0 && p < rows.size() && rows.get(p).action != null;
+        }
+
+        @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            View view = type == HEADER ? new HeaderCell(context)
+                    : type == INFO ? new TextInfoPrivacyCell(context) : new TextSettingsCell(context);
+            view.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            return new RecyclerListView.Holder(view);
+        }
+
+        @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            Row row = rows.get(position);
+            if (row.type == HEADER) {
+                ((HeaderCell) holder.itemView).setText(row.text);
+            } else if (row.type == INFO) {
+                ((TextInfoPrivacyCell) holder.itemView).setText(row.text);
+            } else {
+                boolean divider = position + 1 < rows.size() && rows.get(position + 1).type == VALUE;
+                ((TextSettingsCell) holder.itemView).setTextAndValue(row.text, row.value, divider);
+            }
+        }
+    }
+}

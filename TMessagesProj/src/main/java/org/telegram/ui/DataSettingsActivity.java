@@ -84,6 +84,7 @@ public class DataSettingsActivity extends BaseFragment {
     private int usageSectionRow;
     private int storageUsageRow;
     private int galleryCacheRow;
+    private int attachmentDraftsRow;
     private int dataUsageRow;
     private int usageSection2Row;
     private int streamSectionRow;
@@ -483,6 +484,7 @@ public class DataSettingsActivity extends BaseFragment {
         usageSectionRow = rowCount++;
         storageUsageRow = rowCount++;
         galleryCacheRow = rowCount++;
+        attachmentDraftsRow = rowCount++;
         dataUsageRow = rowCount++;
         storageNumRow = -1;
         storageDirs = AndroidUtilities.getRootDirs();
@@ -777,6 +779,10 @@ public class DataSettingsActivity extends BaseFragment {
                 if (button != null) {
                     ThemeBind.textColor(button, Theme.key_text_RedBold);
                 }
+            } else if (position == attachmentDraftsRow) {
+                OriGramAttachmentDraftsActivity page = new OriGramAttachmentDraftsActivity();
+                page.setCurrentAccount(currentAccount);
+                presentFragment(page);
             } else if (position == storageUsageRow) {
                 presentFragment(new CacheControlActivity());
             } else if (position == useLessDataForCallsRow) {
@@ -1072,6 +1078,9 @@ public class DataSettingsActivity extends BaseFragment {
                         }
                         textCell.setTextAndValue(LocaleController.getString(R.string.VoipUseLessData), value, updateVoipUseLessData, true);
                         updateVoipUseLessData = false;
+                    } else if (position == attachmentDraftsRow) {
+                        textCell.setIcon(0);
+                        textCell.setText(OriGramAttachmentDraftsActivity.title(), true);
                     } else if (position == proxyRow) {
                         textCell.setIcon(0);
                         textCell.setText(LocaleController.getString(R.string.ProxySettings), false);
@@ -1240,7 +1249,7 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         public boolean isRowEnabled(int position) {
-            return position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
+            return position == attachmentDraftsRow || position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
                     position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayVideoRow || position == autoplayGifsRow ||
                     position == storageNumRow || position == saveToGalleryGroupsRow || position == saveToGalleryPeerRow || position == saveToGalleryChannelsRow || position == resetDownloadRow;
         }
