@@ -4284,10 +4284,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void updateOriGramOpenedDraftCount() {
-        if (oriGramOpenedDraftInfo == null || oriGramOpenedDraftOwner != photoLayout || photoLayout == null) return;
-        final int count = photoLayout.getSelectedItemsCount();
+        if (oriGramOpenedDraftInfo == null || oriGramOpenedDraftOwner == null
+                || (oriGramOpenedDraftOwner != photoLayout && oriGramOpenedDraftOwner != contactsLayout)) return;
+        final int count = oriGramOpenedDraftOwner.getSelectedItemsCount();
         if (count == oriGramOpenedDraftInfo.count) return;
-        oriGramOpenedDraftInfo = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id, false, false, count, null);
+        oriGramOpenedDraftInfo = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id, false, false,
+                oriGramOpenedDraftInfo.contacts, count, null);
         if (baseFragment instanceof ChatActivity) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
     }
     void updateOriGramOpenedFormDraftCount(ChatAttachAlertPollLayout form) {
@@ -4327,12 +4329,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     public static final class OriGramAttachmentDraftInfo {
         public final long id;
-        public final boolean poll, todo;
+        public final boolean poll, todo, contacts;
         public final int count;
         public final String title;
 
         private OriGramAttachmentDraftInfo(long id, boolean poll, boolean todo, int count, String title) {
+            this(id, poll, todo, false, count, title);
+        }
+
+        private OriGramAttachmentDraftInfo(long id, boolean poll, boolean todo, boolean contacts, int count, String title) {
             this.id = id;
+            this.contacts = contacts;
             this.poll = poll;
             this.todo = todo;
             this.count = count;
@@ -4344,6 +4351,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         OriGramAttachmentDraftInfo info;
         ChatAttachAlertPhotoLayout.OriGramGalleryDraft gallery;
         ChatAttachAlertPollLayout.OriGramPollDraft poll;
+        ChatAttachAlertContactsLayout.OriGramContactsDraft contacts;
 
         void discard() {
             if (gallery != null) gallery.discard();
@@ -4419,12 +4427,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private AttachAlertLayout oriGramDraftOwner(AttachAlertLayout layout) {
         if (layout == null) return null;
         if (layout == photoLayout || layout == photoPreviewLayout) return photoLayout;
-        return layout == pollLayout || layout == todoLayout ? layout : null;
+        return layout == pollLayout || layout == todoLayout || layout == contactsLayout ? layout : null;
     }
 
     private boolean hasOriGramDraftContent(AttachAlertLayout owner) {
         if (owner == null) return false;
-        if (owner == photoLayout) return photoLayout.getSelectedItemsCount() > 0;
+        if (owner == photoLayout || owner == contactsLayout) return owner.getSelectedItemsCount() > 0;
         return owner instanceof ChatAttachAlertPollLayout && ((ChatAttachAlertPollLayout) owner).hasOriGramPollDraft();
     }
 
@@ -4476,7 +4484,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && java.util.Objects.equals(key, oriGramOpenedDraftKey)) {
             final OriGramAttachmentDraftInfo info = draft.info;
             draft.info = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id,
-                    info.poll, info.todo, info.count, info.title);
+                    info.poll, info.todo, info.contacts, info.count, info.title);
             drafts.add(Math.min(oriGramOpenedDraftIndex, drafts.size()), draft);
             clearOriGramOpenedDraft();
         } else {
@@ -4504,6 +4512,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return true;
     }
 
+    private OriGramAttachmentDraft captureOriGramContactsDraft(ChatAttachAlertContactsLayout layout, CharSequence caption) {
+        final ChatAttachAlertContactsLayout.OriGramContactsDraft snapshot = layout.captureOriGramContactsDraft(caption);
+        if (snapshot == null) return null;
+        final OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
+        draft.contacts = snapshot;
+        draft.info = new OriGramAttachmentDraftInfo(oriGramNextAttachmentDraftId++, false, false, true, snapshot.contacts.size(), null);
+        return draft;
+    }
+
     public boolean saveOriGramChatMediaDraft() {
         if (!isShowing() || isDismissed() || sent || editingMessageObject != null
                 || restrictEphemeralMessageTypes || isPollAttach) return false;
@@ -4512,7 +4529,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final ChatAttachAlertPollLayout form = currentAttachLayout == pollLayout ? pollLayout
                 : currentAttachLayout == todoLayout ? todoLayout : null;
         final boolean hasForm = form != null && form.hasOriGramPollDraft();
-        if (!gallery && !hasForm) return false;
+        final boolean hasContacts = contactsLayout != null && currentAttachLayout == contactsLayout
+                && contactsLayout.getSelectedItemsCount() > 0;
+        if (!gallery && !hasForm && !hasContacts) return false;
         final String key = oriGramChatDraftKey();
         if (key == null) {
             if (gallery && isOriGramChatAttachment() && !UserConfig.getInstance(currentAccount).isClientActivated()) {
@@ -4529,6 +4548,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (draft == null) return false;
             oriGramFormDraftTransferred = form;
             oriGramDraftReservations.remove(form);
+        } else if (hasContacts) {
+            draft = captureOriGramContactsDraft(contactsLayout, getCommentView().getText());
+            if (draft == null) return false;
+            oriGramDraftReservations.remove(contactsLayout);
         } else {
             final int count = photoLayout.getSelectedItemsCount();
             if (!oriGramAttachmentMinimized && !oriGramGalleryMinimizing && currentAttachLayout == photoLayout) {
@@ -4659,7 +4682,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Read-only preview uses the same chat cells and blur as the picker counter. */
     public static boolean showOriGramAttachmentDraftPreview(String key, long id, ChatActivity chat, Theme.ResourcesProvider resources) {
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
-        if (draft == null || (draft.gallery == null && draft.poll == null) || chat.getParentActivity() == null
+        if (draft == null || (draft.gallery == null && draft.poll == null && draft.contacts == null) || chat.getParentActivity() == null
                 || chat.getChatActivityEnterView() == null) return false;
         final View anchor = chat.getChatActivityEnterView().getSendButtonInternal();
         if (!(anchor instanceof ChatActivityEnterView.SendButton) || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) return false;
@@ -4667,6 +4690,42 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final ArrayList<MessageObject> messages = new ArrayList<>();
         if (draft.poll != null) {
             messages.add(buildOriGramFormDraftPreview(draft, chat));
+        } else if (draft.contacts != null) {
+            if (!TextUtils.isEmpty(draft.contacts.caption)) {
+                final TLRPC.TL_message msg = new TLRPC.TL_message();
+                msg.id = messages.size() + 1;
+                msg.out = true;
+                msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
+                msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
+                final CharSequence[] caption = { new android.text.SpannableStringBuilder(draft.contacts.caption) };
+                msg.entities = MediaDataController.getInstance(account).getEntities(caption, true);
+                msg.message = caption[0].toString();
+                final MessageObject object = new MessageObject(account, msg, true, false);
+                object.sendPreview = true;
+                object.notime = true;
+                object.isOutOwnerCached = true;
+                messages.add(object);
+            }
+            for (TLRPC.User contact : ChatAttachAlertContactsLayout.getOriGramDraftPreviewUsers(draft.contacts, account)) {
+                final TLRPC.TL_message msg = new TLRPC.TL_message();
+                msg.id = messages.size() + 1;
+                msg.out = true;
+                msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
+                msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
+                msg.media = new TLRPC.TL_messageMediaContact();
+                msg.media.phone_number = contact.phone == null ? "" : contact.phone;
+                msg.media.first_name = contact.first_name == null ? "" : contact.first_name;
+                msg.media.last_name = contact.last_name == null ? "" : contact.last_name;
+                msg.media.user_id = contact.id;
+                msg.media.vcard = !contact.restriction_reason.isEmpty()
+                        && contact.restriction_reason.get(0).text.startsWith("BEGIN:VCARD")
+                        ? contact.restriction_reason.get(0).text : "";
+                final MessageObject object = new MessageObject(account, msg, true, false);
+                object.sendPreview = true;
+                object.notime = true;
+                object.isOutOwnerCached = true;
+                messages.add(object);
+            }
         } else {
             long group = 0;
             for (Object selected : draft.gallery.order) {
@@ -4743,6 +4802,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 form = pollLayout;
             }
             if (form == null || currentAttachLayout != form || !form.restoreOriGramPollDraft(draft.poll)) return false;
+        } else if (draft.contacts != null) {
+            if (!plainTextEnabled) return false;
+            final TLRPC.Chat currentChat = ((ChatActivity) baseFragment).getCurrentChat();
+            if (currentChat != null && !ChatObject.hasAdminRights(currentChat) && currentChat.slowmode_enabled) return false;
+            openContactsLayout(false);
+            if (contactsLayout == null || currentAttachLayout != contactsLayout
+                    || !contactsLayout.restoreOriGramContactsDraft(draft.contacts)) return false;
+            updateCountButton(0);
+            getCommentView().setText(draft.contacts.caption);
         } else if (draft.gallery != null) {
             if (!photosEnabled && !videosEnabled) return false;
             photoLayout.restoreOriGramGalleryDraft(draft.gallery);
@@ -8143,6 +8211,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void openContactsLayout() {
+        openContactsLayout(true);
+    }
+
+    private void openContactsLayout(boolean animated) {
         if (!plainTextEnabled) {
             restrictedLayout = new ChatAttachRestrictedLayout(5, this, getContext(), resourcesProvider);
             showLayout(restrictedLayout);
@@ -8166,7 +8238,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             TLRPC.Chat currentChat = chatActivity.getCurrentChat();
             contactsLayout.setMultipleSelectionAllowed(!(currentChat != null && !ChatObject.hasAdminRights(currentChat) && currentChat.slowmode_enabled));
         }
-        showLayout(contactsLayout);
+        showLayout(contactsLayout, LAYOUT_TYPE_CONTACTS, animated);
     }
 
     private void openQuickRepliesLayout() {
@@ -11063,7 +11135,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean dismissSharedListFromHeader(float edgeSpeed) {
-        if (currentAttachLayout instanceof ChatAttachAlertPollLayout && saveOriGramChatMediaDraft()) return true;
+        if ((currentAttachLayout instanceof ChatAttachAlertPollLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout)
+                && saveOriGramChatMediaDraft()) return true;
         if (currentAttachLayout instanceof ChatAttachAlertPollLayout
                 && !((ChatAttachAlertPollLayout) currentAttachLayout).confirmHeaderDismiss()
                 || currentAttachLayout instanceof ChatAttachAlertRichLayout
@@ -13510,6 +13583,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (todoLayout != null && currentAttachLayout != todoLayout && oriGramFormDraftTransferred != todoLayout) {
                 stored |= storeOriGramPollDraft(key, todoLayout);
             }
+            if (key != null && contactsLayout != null && currentAttachLayout != contactsLayout
+                    && contactsLayout.getSelectedItemsCount() > 0 && reserveOriGramDraftSlot(contactsLayout)) {
+                // The comment field is shared between tabs; do not attach another tab's text.
+                final OriGramAttachmentDraft contacts = captureOriGramContactsDraft(contactsLayout, null);
+                if (contacts != null) {
+                    storeOriGramDraft(key, contacts, contactsLayout);
+                    oriGramDraftReservations.remove(contactsLayout);
+                    stored = true;
+                }
+            }
             if (stored) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
         }
         oriGramFormDraftTransferred = null;
@@ -13812,7 +13895,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public void dismiss() {
         // An ordinary dismissal of the minimized gallery is navigation,
         // not the explicit downward swipe (which calls dismiss(true)).
-        if (!allowPassConfirmationAlert && (oriGramAttachmentMinimized || currentAttachLayout instanceof ChatAttachAlertPollLayout)
+        if (!allowPassConfirmationAlert && (oriGramAttachmentMinimized || currentAttachLayout instanceof ChatAttachAlertPollLayout
+                || currentAttachLayout instanceof ChatAttachAlertContactsLayout)
                 && saveOriGramChatMediaDraft()) return;
         if (!allowPassConfirmationAlert && currentAttachLayout instanceof ChatAttachAlertPollLayout
                 && hasOriGramDraftContent(currentAttachLayout) && isOriGramDraftLimitReached(currentAttachLayout)

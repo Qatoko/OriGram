@@ -605,7 +605,57 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         new AlertDialog.Builder(getContext(), resourcesProvider).setTitle(LocaleController.getString(R.string.AppName)).setMessage(error).setPositiveButton(LocaleController.getString(R.string.OK), null).show();
     }
 
+    static final class OriGramContactsDraft {
+        final ArrayList<Object> contacts;
+        final CharSequence caption;
+
+        OriGramContactsDraft(ArrayList<Object> contacts, CharSequence caption) {
+            this.contacts = contacts;
+            this.caption = caption;
+        }
+    }
+
+    OriGramContactsDraft captureOriGramContactsDraft(CharSequence caption) {
+        if (selectedContactsOrder.isEmpty()) return null;
+        final ArrayList<Object> contacts = new ArrayList<>(selectedContactsOrder.size());
+        for (ListItemID id : selectedContactsOrder) {
+            final Object item = selectedContacts.get(id);
+            if (item != null) contacts.add(item);
+        }
+        if (contacts.isEmpty()) return null;
+        return new OriGramContactsDraft(contacts, caption == null ? "" : new android.text.SpannableString(caption));
+    }
+
+    boolean restoreOriGramContactsDraft(OriGramContactsDraft draft) {
+        if (draft == null || draft.contacts.isEmpty() || !multipleSelectionAllowed) return false;
+        selectedContacts.clear();
+        selectedContactsOrder.clear();
+        for (Object item : draft.contacts) {
+            final ListItemID id = ListItemID.of(item);
+            if (id != null && !selectedContacts.containsKey(id)) {
+                selectedContacts.put(id, item);
+                selectedContactsOrder.add(id);
+            }
+        }
+        sendPressed = false;
+        listAdapter.notifyDataSetChanged();
+        searchAdapter.notifyDataSetChanged();
+        return !selectedContactsOrder.isEmpty();
+    }
+
+    static ArrayList<TLRPC.User> getOriGramDraftPreviewUsers(OriGramContactsDraft draft, int account) {
+        final ArrayList<TLRPC.User> users = new ArrayList<>(draft.contacts.size());
+        for (Object item : draft.contacts) {
+            users.add(prepareContact(item, account));
+        }
+        return users;
+    }
+
     private TLRPC.User prepareContact(Object object) {
+        return prepareContact(object, parentAlert.currentAccount);
+    }
+
+    private static TLRPC.User prepareContact(Object object, int account) {
         ContactsController.Contact contact;
         String firstName;
         String lastName;
@@ -635,7 +685,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         ArrayList<TLRPC.RestrictionReason> vcard = null;
         if (contact.key != null) {
             Uri uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_VCARD_URI, contact.key);
-            result = AndroidUtilities.loadVCardFromStream(uri, parentAlert.currentAccount, true, items, name);
+            result = AndroidUtilities.loadVCardFromStream(uri, account, true, items, name);
         } else {
             AndroidUtilities.VcardItem item = new AndroidUtilities.VcardItem();
             item.type = 0;
@@ -746,7 +796,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         }
         return AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), users.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
             delegate.didSelectContacts(users, parentAlert.getCommentView().getText().toString(), notify, scheduleDate, effectId, invertMedia, payStars);
-            parentAlert.dismiss();
+            parentAlert.dismiss(true);
         });
     }
 

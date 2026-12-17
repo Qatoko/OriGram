@@ -382,7 +382,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             boolean changed = false;
             for (int i = 0; i < drafts.size(); i++) {
                 final org.telegram.ui.Components.ChatAttachAlert.OriGramAttachmentDraftInfo old = oriGramDrafts.get(i), now = drafts.get(i);
-                if (old.count != now.count || old.poll != now.poll || old.todo != now.todo
+                if (old.count != now.count || old.poll != now.poll || old.todo != now.todo || old.contacts != now.contacts
                         || !java.util.Objects.equals(old.title, now.title)) {
                     changed = true;
                     break;
@@ -773,10 +773,12 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                         final boolean form = draft.poll || draft.todo;
                         final String type = org.telegram.messenger.LocaleController.getString(draft.todo
                                 ? org.telegram.messenger.R.string.Todo : draft.poll
-                                ? org.telegram.messenger.R.string.Poll : org.telegram.messenger.R.string.ChatGallery);
+                                ? org.telegram.messenger.R.string.Poll : draft.contacts
+                                ? org.telegram.messenger.R.string.AttachContact : org.telegram.messenger.R.string.ChatGallery);
                         view.bind(draft.id, draft.count > 0 ? Integer.toString(draft.count) : "",
                                 draft.todo ? org.telegram.messenger.R.drawable.dialog_media_checklist_20
-                                : draft.poll ? org.telegram.messenger.R.drawable.dialog_media_poll_20 : org.telegram.messenger.R.drawable.msg_media_gallery,
+                                : draft.poll ? org.telegram.messenger.R.drawable.dialog_media_poll_20
+                                : draft.contacts ? org.telegram.messenger.R.drawable.menu_contact_existing : org.telegram.messenger.R.drawable.msg_media_gallery,
                                 type + (draft.count > 0 ? ", " + draft.count : "")
                                         + (form && draft.title != null ? ", " + draft.title : ""), color);
                     }
