@@ -13,7 +13,7 @@ import java.util.concurrent.Executors;
 final class OriGramDraftDiskQueue {
     // The existing numeric kinds remain readable; polls may now include
     // supported attachments that do not reference local files.
-    static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3;
+    static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3, GALLERY = 4;
 
     interface Loaded {
         void onLoaded(List<OriGramAttachmentDraftStore.Entry> entries);
@@ -38,7 +38,7 @@ final class OriGramDraftDiskQueue {
             try {
                 ArrayList<OriGramAttachmentDraftStore.Entry> entries = new ArrayList<>();
                 for (OriGramAttachmentDraftStore.Header header : store().readHeaders(key)) {
-                    if (header.kind != TEXT_POLL && header.kind != TEXT_TODO && header.kind != CONTACTS) continue;
+                    if (header.kind != TEXT_POLL && header.kind != TEXT_TODO && header.kind != CONTACTS && header.kind != GALLERY) continue;
                     OriGramAttachmentDraftStore.Entry entry = store().readEntry(key, header.id);
                     if (entry != null) entries.add(entry);
                 }

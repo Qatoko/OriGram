@@ -22,6 +22,50 @@ final class OriGramDraftGalleryCodec {
 
     private OriGramDraftGalleryCodec() {}
 
+    /**
+     * First durable gallery group: references to existing MediaStore originals.
+     * Camera captures and temporary edit assets are deliberately excluded until
+     * they can be transferred into a non-cache, reference-counted directory.
+     * This check is metadata-only and does not read media on the UI thread.
+     */
+    static boolean canPersistOriginals(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft) {
+        if (draft == null || !draft.camera.isEmpty() || draft.order.isEmpty()
+                || draft.order.size() != draft.photos.size()) return false;
+        for (Object key : draft.order) {
+            Object value = draft.photos.get(key);
+            if (!(value instanceof MediaController.PhotoEntry)) return false;
+            MediaController.PhotoEntry entry = (MediaController.PhotoEntry) value;
+            GalleryItem row = draft.pool.itemOf(entry);
+            if (row == null || !(key instanceof Integer) || (Integer) key != entry.imageId
+                    || entry.imageId <= 0 || entry.canDeleteAfter || entry.path == null
+                    || !entry.path.equals(row.path) || row.size != entry.size
+                    || row.date != entry.dateTaken
+                    || entry.imagePath != null || entry.thumbPath != null || entry.coverPath != null
+                    || entry.filterPath != null || entry.paintPath != null
+                    || entry.croppedPaintPath != null || entry.fullPaintPath != null
+                    || entry.editedInfo != null || entry.coverPhoto != null
+                    || entry.coverPhotoParentObject != null || entry.savedFilterState != null
+                    || entry.cropState != null || entry.isFiltered || entry.isPainted || entry.isCropped
+                    || (entry.mediaEntities != null && !entry.mediaEntities.isEmpty())
+                    || (entry.croppedMediaEntities != null && !entry.croppedMediaEntities.isEmpty())
+                    || entry.emojiMarkup != null) return false;
+        }
+        return true;
+    }
+
+    /** Do not rebind a restored selection to a reused MediaStore row. */
+    static boolean matchesCurrentOriginals(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft,
+            org.telegram.utils.gallery.GallerySnapshot snapshot) {
+        if (snapshot == null || !canPersistOriginals(draft)) return false;
+        for (Object key : draft.order) {
+            MediaController.PhotoEntry entry = (MediaController.PhotoEntry) draft.photos.get(key);
+            GalleryItem row = draft.pool.itemOf(entry);
+            GalleryItem current = snapshot.find(row.id, row.video);
+            if (current == null || !row.sameContent(current)) return false;
+        }
+        return true;
+    }
+
     static byte[] encode(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft, int account) {
         require(draft.photos.size() == draft.order.size(), "Selection/order mismatch");
         checkCount(draft.order.size());

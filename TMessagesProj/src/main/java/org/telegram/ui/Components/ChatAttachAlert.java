@@ -4265,7 +4265,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return id;
     }
 
-    // File-free forms and Telegram contacts are the first disk-backed groups.
+    // File-free forms, Telegram contacts and unedited MediaStore selections are disk-backed.
     // These maps are UI-thread owned. The token invalidates in-flight loads on logout.
     private static final java.util.HashSet<String> oriGramDiskLoaded = new java.util.HashSet<>();
     private static final java.util.HashMap<String, java.util.WeakHashMap<ChatActivity, Boolean>>
@@ -4308,14 +4308,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             for (OriGramAttachmentDraftStore.Entry entry : entries) {
                 try {
                     if (findOriGramDraft(key, entry.header.id) != null) continue;
-                    if (entry.header.codecVersion > OriGramDraftFormCodec.VERSION) continue;
                     OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
-                    if (entry.header.kind == OriGramDraftDiskQueue.CONTACTS) {
+                    if (entry.header.kind == OriGramDraftDiskQueue.GALLERY) {
+                        if (entry.header.codecVersion != OriGramDraftGalleryCodec.VERSION) continue;
+                        draft.gallery = OriGramDraftGalleryCodec.decode(entry.copyPayload());
+                        if (!OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery)) continue;
+                        draft.restoredGalleryFromDisk = true;
+                        draft.info = new OriGramAttachmentDraftInfo(entry.header.id, false, false,
+                                draft.gallery.order.size(), null);
+                    } else if (entry.header.kind == OriGramDraftDiskQueue.CONTACTS) {
+                        if (entry.header.codecVersion > OriGramDraftFormCodec.VERSION) continue;
                         draft.contacts = OriGramDraftFormCodec.decodeContacts(entry.copyPayload());
                         if (!canPersistOriGramContacts(draft.contacts)) continue;
                         draft.info = new OriGramAttachmentDraftInfo(entry.header.id, false, false, true,
                                 draft.contacts.contacts.size(), null);
                     } else {
+                        if (entry.header.codecVersion > OriGramDraftFormCodec.VERSION) continue;
                         ChatAttachAlertPollLayout.OriGramPollDraft form =
                                 OriGramDraftFormCodec.decodePoll(entry.copyPayload(), account);
                         if (!canPersistOriGramForm(form)
@@ -4331,6 +4339,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
             }
             if (!restored.isEmpty()) {
+                for (OriGramAttachmentDraft draft : restored) {
+                    if (draft.restoredGalleryFromDisk
+                            && org.telegram.utils.gallery.GalleryStore.getInstance().snapshot() == null) {
+                        MediaController.loadGalleryPhotosAlbums(0);
+                        break;
+                    }
+                }
                 if (existing != null) restored.addAll(existing);
                 oriGramChatMediaDrafts.put(key, restored);
             }
@@ -4363,7 +4378,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static void persistOriGramDraft(String key, OriGramAttachmentDraft draft, long replacedId) {
         final boolean form = canPersistOriGramForm(draft.poll);
         final boolean contacts = canPersistOriGramContacts(draft.contacts);
-        if (!form && !contacts) {
+        final boolean gallery = OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery);
+        if (!form && !contacts && !gallery) {
             // Explicit replacement removes the old draft, even if the new
             // candidate currently has only process-local storage.
             if (replacedId != 0) OriGramDraftDiskQueue.delete(key, replacedId);
@@ -4371,12 +4387,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         try {
             int account = Integer.parseInt(key.substring(0, key.indexOf(':')));
-            byte[] payload = form ? OriGramDraftFormCodec.encodePoll(draft.poll, account)
+            byte[] payload = gallery ? OriGramDraftGalleryCodec.encode(draft.gallery, account)
+                    : form ? OriGramDraftFormCodec.encodePoll(draft.poll, account)
                     : OriGramDraftFormCodec.encodeContacts(draft.contacts, account);
-            int kind = contacts ? OriGramDraftDiskQueue.CONTACTS
+            int kind = gallery ? OriGramDraftDiskQueue.GALLERY : contacts ? OriGramDraftDiskQueue.CONTACTS
                     : draft.poll.todo ? OriGramDraftDiskQueue.TEXT_TODO : OriGramDraftDiskQueue.TEXT_POLL;
+            int version = gallery ? OriGramDraftGalleryCodec.VERSION : OriGramDraftFormCodec.VERSION;
             OriGramAttachmentDraftStore.Header header = new OriGramAttachmentDraftStore.Header(
-                    draft.info.id, kind, draft.info.count, OriGramDraftFormCodec.VERSION, draft.info.title);
+                    draft.info.id, kind, draft.info.count, version, draft.info.title);
             OriGramDraftDiskQueue.put(key, new OriGramAttachmentDraftStore.Entry(header, payload), replacedId);
         } catch (RuntimeException error) {
             // Keep the in-memory draft and any previously saved snapshot.
@@ -4478,6 +4496,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         ChatAttachAlertPhotoLayout.OriGramGalleryDraft gallery;
         ChatAttachAlertPollLayout.OriGramPollDraft poll;
         ChatAttachAlertContactsLayout.OriGramContactsDraft contacts;
+        boolean restoredGalleryFromDisk;
+
+        boolean hasCurrentGalleryOriginals() {
+            if (!restoredGalleryFromDisk) return true;
+            org.telegram.utils.gallery.GallerySnapshot snapshot =
+                    org.telegram.utils.gallery.GalleryStore.getInstance().snapshot();
+            if (snapshot == null) MediaController.loadGalleryPhotosAlbums(0);
+            return OriGramDraftGalleryCodec.matchesCurrentOriginals(gallery, snapshot);
+        }
 
         void discard() {
             if (gallery != null) gallery.discard();
@@ -4816,6 +4843,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
         if (draft == null || (draft.gallery == null && draft.poll == null && draft.contacts == null) || chat.getParentActivity() == null
                 || chat.getChatActivityEnterView() == null) return false;
+        if (!draft.hasCurrentGalleryOriginals()) return false;
         final View anchor = chat.getChatActivityEnterView().getSendButtonInternal();
         if (!(anchor instanceof ChatActivityEnterView.SendButton) || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) return false;
         final int account = chat.getCurrentAccount();
@@ -4920,7 +4948,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (key == null || !isShowing() || isDismissed() || restrictEphemeralMessageTypes
                 || editingMessageObject != null || currentAttachLayout != photoLayout) return false;
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
-        if (draft == null) return false;
+        if (draft == null || !draft.hasCurrentGalleryOriginals()) return false;
         sent = false;
         if (draft.poll != null) {
             final ChatAttachAlertPollLayout form;
