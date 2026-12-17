@@ -6904,6 +6904,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 m.insetBottom, m.headerRowHeight), getGalleryNaturalTopForItem(m, photoLayout.getOriGramNativeOpeningItemTop()));
     }
 
+    // Chat draft and minimized gallery restoration still need the saved grid anchor.
+    private float getGallerySavedNaturalTop(AttachSheetMetrics m) {
+        return getGalleryNaturalTopForItem(m, photoLayout.getOriGramSavedItemTop());
+    }
+
     private float getGalleryTabReturnTop(AttachSheetMetrics m) {
         return getGalleryNativeOpeningTop(m);
     }
@@ -9573,8 +9578,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float manualGalleryAnchorTop = -1f;
     private float manualMediaTop = -1f, manualLocationTop = -1f;
     private boolean locationHeightLocked;
-    // A tab switch is not a new gallery session. Retain the actual height
-    // mode and the translation anchor separately from the other attachment.
     // Explicit header resize locks an intermediate height. A gallery-driven
     // resize keeps automatic expansion enabled, even with a translated grid.
     private boolean galleryListControlsHeight;
