@@ -1034,6 +1034,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 dragTouchX = x;
                 dragTouchY = y;
                 if (groupingDrag != null) {
+                    // Once the hold has lifted a row, ItemTouchHelper owns the rest
+                    // of this touch sequence. Never turn its movement into a quick gesture.
+                    quickKey = lastTapKey = null;
+                    quickHorizontal = false;
                     if (type == MotionEvent.ACTION_MOVE) updateGroupCandidate(groupingDrag);
                     else if (type == MotionEvent.ACTION_UP) {
                         pendingGroup = groupReady ? groupCandidate : null;
@@ -1044,6 +1048,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         groupReleased = false;
                         clearGroupHint();
                     }
+                    return super.dispatchTouchEvent(event);
                 }
                 if (type == MotionEvent.ACTION_DOWN) {
                     quickHorizontal = false;
@@ -1235,9 +1240,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 });
             }
             @Override public boolean isLongPressDragEnabled() {
-                // In message/post editors the row body is the gesture surface.
-                // Reordering and horizontal grouping start from the grip.
-                return !gestureMode && chatOverflow();
+                // The explicit body long-click starts drag in every section.
+                // Do not also start automatically on the remove or position control.
+                return false;
             }
             @Override public int getMovementFlags(RecyclerView recycler, RecyclerView.ViewHolder holder) {
                 int position = holder.getAdapterPosition();
@@ -2994,12 +2999,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 drag.startDrag(holder);
                 return true;
             });
-            item.setOnLongClickListener(v -> {
-                if (!chatOverflow()) return false;
+            View.OnLongClickListener holdToDrag = v -> {
                 int pos = holder.getAdapterPosition();
-                if (!gestureMode && pos != RecyclerView.NO_POSITION && !isReactionPosition(pos)) drag.startDrag(holder);
-                return true;
-            });
+                if (sectionChanging || modeChanging || gestureMode || groupingDrag != null
+                        || pos == RecyclerView.NO_POSITION || isReactionPosition(pos)) return false;
+                drag.startDrag(holder);
+                return groupingDrag == holder;
+            };
+            // Both the central label/icon and unused space in the row are valid
+            // hold targets. The grip and remove button keep their own listeners.
+            item.setOnLongClickListener(holdToDrag);
+            row.setOnLongClickListener(holdToDrag);
             item.setOnClickListener(v -> {
                 int pos = holder.getAdapterPosition();
                 if (gestureMode && selectedGesture >= 0 && pos != RecyclerView.NO_POSITION) {
