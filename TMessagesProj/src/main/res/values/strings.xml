@@ -12294,4 +12294,7 @@
     <string name="OriGramPostReactionPaid">Include paid reactions in total</string>
     <string name="OriGramPostSampleOne">A little origami for your feed ✨</string>
     <string name="OriGramPostSampleTwo">What should we fold next?</string>
+    <string name="OriGramAttachmentDraftLimitTitle">Attachment draft limit</string>
+    <string name="OriGramAttachmentDraftLimit">All draft slots are occupied. Send or delete a saved draft to free up space.</string>
+    <string name="OriGramAttachmentDraftLimitDiscard">There is no room for another draft. Discard these unsaved changes or keep editing to send the attachment.</string>
 </resources>

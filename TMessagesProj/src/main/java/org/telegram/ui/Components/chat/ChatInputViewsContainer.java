@@ -284,6 +284,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private final java.util.ArrayList<org.telegram.ui.Components.ChatAttachAlert.OriGramAttachmentDraftInfo> oriGramDrawnDrafts = new java.util.ArrayList<>();
     private final java.util.ArrayList<DraftBumpView> oriGramDraftViews = new java.util.ArrayList<>();
     private final RectF oriGramDraftAnchor = new RectF();
+    private final RectF oriGramDraftSlotRange = new RectF();
     private OriGramAttachmentDraftListener oriGramDraftListener;
     private Theme.ResourcesProvider oriGramDraftResources;
     private float oriGramDraftProgress;
@@ -426,22 +427,40 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         return drawInputBackground ? Math.round(dp(32) * oriGramDraftProgress) : 0;
     }
 
+    /** One geometry calculation for both drawing and admission of drafts. */
+    private int calculateOriGramDraftCapacity(RectF anchor, RectF range) {
+        final float center = anchor.centerX();
+        final float min = anchor.left + dp(INPUT_BUBBLE_RADIUS + 29);
+        final float max = anchor.right - dp(INPUT_BUBBLE_RADIUS + 29);
+        float left = min, right = max;
+        if (oriGramLeftBumpProgress > .25f) {
+            left = Math.max(left, Math.max(min, Math.min(center, oriGramLeftBumpX)) + dp(58));
+        }
+        if (oriGramRightBumpProgress > .25f) {
+            right = Math.min(right, Math.min(max, Math.max(center, oriGramRightBumpX)) - dp(58));
+        }
+        if (left > right) left = right = center;
+        range.set(left, 0, right, 0);
+        return Math.min(32, Math.max(1, 1 + (int) ((right - left) / dp(60))));
+    }
+
+    public int getOriGramAttachmentDraftCapacity() {
+        if (!getOriGramMediaBumpAnchor(oriGramDraftAnchor)) {
+            final int width = getMeasuredWidth() > 0 ? getMeasuredWidth()
+                    : org.telegram.messenger.AndroidUtilities.displaySize.x;
+            oriGramDraftAnchor.set(Math.round(inputBubbleOffsetLeft) + dp(7), 0,
+                    width - Math.round(inputBubbleOffsetRight) - dp(7), 0);
+        }
+        return calculateOriGramDraftCapacity(oriGramDraftAnchor, oriGramDraftSlotRange);
+    }
+
     private void layoutOriGramDraftBumps(boolean show) {
         oriGramVisibleDraftSlots = 0;
         if (show && !oriGramDrawnDrafts.isEmpty() && getOriGramDraftBumpHeight() > 0
                 && getOriGramMediaBumpAnchor(oriGramDraftAnchor)) {
+            final int capacity = calculateOriGramDraftCapacity(oriGramDraftAnchor, oriGramDraftSlotRange);
             final float center = oriGramDraftAnchor.centerX();
-            final float min = oriGramDraftAnchor.left + dp(INPUT_BUBBLE_RADIUS + 29);
-            final float max = oriGramDraftAnchor.right - dp(INPUT_BUBBLE_RADIUS + 29);
-            float left = min, right = max;
-            if (oriGramLeftBumpProgress > .25f) {
-                left = Math.max(left, Math.max(min, Math.min(center, oriGramLeftBumpX)) + dp(58));
-            }
-            if (oriGramRightBumpProgress > .25f) {
-                right = Math.min(right, Math.min(max, Math.max(center, oriGramRightBumpX)) - dp(58));
-            }
-            if (left > right) left = right = center;
-            final int capacity = Math.max(1, 1 + (int) ((right - left) / dp(60)));
+            final float left = oriGramDraftSlotRange.left, right = oriGramDraftSlotRange.right;
             final int count = Math.min(oriGramDraftViews.size(), Math.min(capacity, oriGramDrawnDrafts.size()));
             oriGramVisibleDraftSlots = count;
             final boolean overflow = oriGramDrawnDrafts.size() > count;

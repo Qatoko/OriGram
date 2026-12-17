@@ -4254,6 +4254,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean oriGramPredictiveDismissHint;
     private boolean oriGramGalleryMinimizing, oriGramGalleryExpanding;
     private ChatAttachAlertPollLayout oriGramFormDraftTransferred;
+    private final java.util.HashSet<AttachAlertLayout> oriGramDraftReservations = new java.util.HashSet<>();
     // Detached drafts belong to a chat/topic, not to the current attachment window.
     private static final java.util.HashMap<String, java.util.ArrayList<OriGramAttachmentDraft>> oriGramChatMediaDrafts = new java.util.HashMap<>();
     private static long oriGramNextAttachmentDraftId = 1;
@@ -4340,6 +4341,54 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    private AttachAlertLayout oriGramDraftOwner(AttachAlertLayout layout) {
+        if (layout == null) return null;
+        if (layout == photoLayout || layout == photoPreviewLayout) return photoLayout;
+        return layout == pollLayout || layout == todoLayout ? layout : null;
+    }
+
+    private boolean hasOriGramDraftContent(AttachAlertLayout owner) {
+        if (owner == null) return false;
+        if (owner == photoLayout) return photoLayout.getSelectedItemsCount() > 0;
+        return owner instanceof ChatAttachAlertPollLayout && ((ChatAttachAlertPollLayout) owner).hasOriGramPollDraft();
+    }
+
+    private boolean usesOriGramDraftLimit() {
+        return isOriGramChatAttachment() && !isPollAttach && !restrictEphemeralMessageTypes
+                && editingMessageObject == null && oriGramChatDraftKey() != null;
+    }
+
+    // Reserve room while an editor is open, including across a width change.
+    private boolean reserveOriGramDraftSlot(AttachAlertLayout layout) {
+        final AttachAlertLayout owner = oriGramDraftOwner(layout);
+        if (owner == null || !usesOriGramDraftLimit()) return false;
+        final java.util.Iterator<AttachAlertLayout> iterator = oriGramDraftReservations.iterator();
+        while (iterator.hasNext()) {
+            final AttachAlertLayout other = iterator.next();
+            if (other != owner && !hasOriGramDraftContent(other)) iterator.remove();
+        }
+        if (oriGramDraftReservations.contains(owner)) return true;
+        final java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(oriGramChatDraftKey());
+        final int count = drafts == null ? 0 : drafts.size();
+        if (count + oriGramDraftReservations.size()
+                >= ((ChatActivity) baseFragment).getOriGramAttachmentDraftCapacity()) return false;
+        oriGramDraftReservations.add(owner);
+        return true;
+    }
+
+    boolean isOriGramDraftLimitReached(AttachAlertLayout layout) {
+        return usesOriGramDraftLimit() && oriGramDraftOwner(layout) != null && !reserveOriGramDraftSlot(layout);
+    }
+
+    private void showOriGramDraftLimitNotice() {
+        BulletinFactory.of(sizeNotifierFrameLayout, resourcesProvider)
+                .createErrorBulletin(getString(R.string.OriGramAttachmentDraftLimit), resourcesProvider).show();
+    }
+
+    public void notifyOriGramDraftLimitOnOpen() {
+        if (isOriGramDraftLimitReached(currentAttachLayout)) showOriGramDraftLimitNotice();
+    }
+
     private void storeOriGramDraft(String key, OriGramAttachmentDraft draft) {
         java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
         if (drafts == null) {
@@ -4350,13 +4399,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private boolean storeOriGramPollDraft(String key, ChatAttachAlertPollLayout layout) {
-        if (key == null || layout == null || !layout.hasOriGramPollDraft()) return false;
+        if (key == null || layout == null || !layout.hasOriGramPollDraft() || !reserveOriGramDraftSlot(layout)) return false;
         final ChatAttachAlertPollLayout.OriGramPollDraft snapshot = layout.captureOriGramPollDraft();
         if (snapshot == null) return false;
         final OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
         draft.poll = snapshot;
         draft.info = new OriGramAttachmentDraftInfo(oriGramNextAttachmentDraftId++, !snapshot.todo, snapshot.todo, 0, snapshot.title);
         storeOriGramDraft(key, draft);
+        oriGramDraftReservations.remove(layout);
         return true;
     }
 
@@ -4376,6 +4426,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return false;
         }
+        if (!reserveOriGramDraftSlot(currentAttachLayout)) return false;
         if (hasForm) {
             if (!storeOriGramPollDraft(key, form)) return false;
             oriGramFormDraftTransferred = form;
@@ -4389,6 +4440,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             draft.gallery = photoLayout.takeOriGramGalleryDraft();
             draft.info = new OriGramAttachmentDraftInfo(oriGramNextAttachmentDraftId++, false, false, count, null);
             storeOriGramDraft(key, draft);
+            oriGramDraftReservations.remove(photoLayout);
         }
         // Transfer ownership before removing the window. The chat can open an
         // entirely new attachment session while the saved draft remains in its composer.
@@ -4424,6 +4476,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return false;
         }
         removeOriGramDraft(key, draft);
+        // A reopened draft retains its slot even after a width reduction.
+        oriGramDraftReservations.clear();
+        final AttachAlertLayout owner = oriGramDraftOwner(currentAttachLayout);
+        if (owner != null) oriGramDraftReservations.add(owner);
         ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
         return true;
     }
@@ -4530,6 +4586,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramGalleryMinimizing) return true;
         if (oriGramAttachmentMinimized || !canMinimizeOriGramGallery()
                 || photoLayout.getSelectedItemsCount() <= 0) return false;
+        if (isOriGramDraftLimitReached(photoLayout)) {
+            oriGramDeferredComposerTarget = null;
+            dismiss();
+            return true;
+        }
         computeSheetMetrics();
         // Capture the intended landing before cancelling its animation. The
         // currently drawn edge can still be in the non-resting fullscreen morph.
@@ -4553,6 +4614,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         if (oriGramGalleryMinimizing || oriGramAttachmentMinimized) return;
+        if (isOriGramDraftLimitReached(photoLayout)) {
+            oriGramDeferredComposerTarget = null;
+            computeSheetMetrics();
+            setAttachmentHeaderTop(clampManualTop(Float.MAX_VALUE, sheetMetrics, false));
+            dismiss();
+            return;
+        }
         // Keep the actual release edge, including the overshoot below the
         // minimum. Do not clamp it back to the minimum before the exit.
         final float from = sheetMetrics.sheetTop;
@@ -4609,6 +4677,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // A minimized draft no longer needs its own modal window. Its bump is
         // owned by the chat, allowing a fresh picker and other saved drafts.
         if (saveOriGramChatMediaDraft()) return;
+        if (isOriGramDraftLimitReached(photoLayout)) {
+            oriGramDeferredComposerTarget = null;
+            computeSheetMetrics();
+            setAttachmentHeaderTop(clampManualTop(Float.MAX_VALUE, sheetMetrics, false));
+            dismiss();
+            return;
+        }
         final float minimumTop = clampManualTop(Float.MAX_VALUE, sheetMetrics, false);
         if (manualMediaTop < 0f || manualGalleryAnchorTop < 0f) {
             manualGalleryAnchorTop = getGallerySavedNaturalTop(sheetMetrics);
@@ -5439,6 +5514,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         openTransitionFinished = false;
         super.show();
+        reserveOriGramDraftSlot(currentAttachLayout);
         // Dialog.show applies its final window flags after onStart. Check the
         // actual owner again rather than relying on pre-attachment attributes.
         refreshOriGramHostPriorityBack();
@@ -5696,11 +5772,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             currentAttachLayout.scrollToTop();
             return;
         }
+        if (isShowing() && usesOriGramDraftLimit()) {
+            final AttachAlertLayout from = oriGramDraftOwner(currentAttachLayout);
+            final AttachAlertLayout to = oriGramDraftOwner(layout);
+            if (from != to && hasOriGramDraftContent(from) && !reserveOriGramDraftSlot(from)) {
+                showOriGramDraftLimitNotice();
+                return;
+            }
+        }
         finishOriGramChatKeyboard(true);
         if (layout == todoLayout && !UserConfig.getInstance(currentAccount).isPremium()) {
             new PremiumFeatureBottomSheet(baseFragment, PremiumPreviewFragment.PREMIUM_FEATURE_TODO, false).show();
             return;
         }
+
+        if (isShowing() && usesOriGramDraftLimit()) reserveOriGramDraftSlot(layout);
 
         if (currentAttachLayout == photoLayout && usesUnifiedMediaSheet(photoLayout)
                 && !usesUnifiedMediaSheet(layout)) {
@@ -11884,6 +11970,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         clearSharedSearchHeight();
         oriGramComposerTapTarget = oriGramDeferredComposerTarget = null;
         oriGramFormDraftTransferred = null;
+        oriGramDraftReservations.clear();
         cancelGalleryListFling();
         clearOriGramMinimizedAttachment();
         finishOriGramChatKeyboard(false);
@@ -13119,6 +13206,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (stored) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
         }
         oriGramFormDraftTransferred = null;
+        oriGramDraftReservations.clear();
         contactsLayout = null;
         quickRepliesLayout = null;
         audioLayout = null;
@@ -13415,6 +13503,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // not the explicit downward swipe (which calls dismiss(true)).
         if (!allowPassConfirmationAlert && (oriGramAttachmentMinimized || currentAttachLayout instanceof ChatAttachAlertPollLayout)
                 && saveOriGramChatMediaDraft()) return;
+        if (!allowPassConfirmationAlert && currentAttachLayout instanceof ChatAttachAlertPollLayout
+                && hasOriGramDraftContent(currentAttachLayout) && isOriGramDraftLimitReached(currentAttachLayout)
+                && !((ChatAttachAlertPollLayout) currentAttachLayout).confirmHeaderDismiss()) return;
         stopMediaHeaderFling();
         releaseMediaHeaderDrag();
         if (locationSearchReturnAnimator != null) {
@@ -13444,8 +13535,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             confirmationAlertShown = true;
             final AlertDialog dialog =
                 new AlertDialog.Builder(baseFragment.getParentActivity(), resourcesProvider)
-                    .setTitle(getString(R.string.DiscardSelectionAlertTitle))
-                    .setMessage(getString(R.string.DiscardSelectionAlertMessage))
+                    .setTitle(getString(isOriGramDraftLimitReached(currentAttachLayout)
+                            ? R.string.OriGramAttachmentDraftLimitTitle : R.string.DiscardSelectionAlertTitle))
+                    .setMessage(getString(isOriGramDraftLimitReached(currentAttachLayout)
+                            ? R.string.OriGramAttachmentDraftLimitDiscard : R.string.DiscardSelectionAlertMessage))
                     .setPositiveButton(getString(R.string.Discard), (dialogInterface, i) -> {
                         allowPassConfirmationAlert = true;
                         dismiss();

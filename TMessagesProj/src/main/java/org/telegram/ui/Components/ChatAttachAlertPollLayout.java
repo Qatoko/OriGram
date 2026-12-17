@@ -1717,9 +1717,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         boolean allowDiscard = isDraftEmptyForBack();
         if (!allowDiscard) {
             AlertDialog.Builder builder = new AlertDialog.Builder(parentAlert.baseFragment.getParentActivity());
-            builder.setTitle(getString(todo ? R.string.CancelTodoAlertTitle : R.string.CancelPollAlertTitle));
-            builder.setMessage(getString(todo ? R.string.CancelTodoAlertText : R.string.CancelPollAlertText));
-            builder.setPositiveButton(getString(R.string.PassportDiscard), (dialogInterface, i) -> parentAlert.dismiss());
+            final boolean limit = parentAlert.isOriGramDraftLimitReached(this);
+            builder.setTitle(getString(limit ? R.string.OriGramAttachmentDraftLimitTitle : todo ? R.string.CancelTodoAlertTitle : R.string.CancelPollAlertTitle));
+            builder.setMessage(getString(limit ? R.string.OriGramAttachmentDraftLimitDiscard : todo ? R.string.CancelTodoAlertText : R.string.CancelPollAlertText));
+            builder.setPositiveButton(getString(R.string.PassportDiscard), (dialogInterface, i) -> parentAlert.dismiss(true));
             builder.setNegativeButton(getString(R.string.Cancel), (dialogInterface, i) -> parentAlert.onDismissPromptCancelled());
             builder.setOnCancelListener(dialogInterface -> parentAlert.onDismissPromptCancelled());
             builder.setOnPreDismissListener(dialogInterface -> {

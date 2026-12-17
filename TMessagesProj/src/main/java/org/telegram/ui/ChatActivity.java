@@ -15392,6 +15392,10 @@ public class ChatActivity extends BaseFragment implements
         refreshOriGramAttachmentDrafts();
     }
 
+    public int getOriGramAttachmentDraftCapacity() {
+        return chatInputViewsContainer != null ? chatInputViewsContainer.getOriGramAttachmentDraftCapacity() : 1;
+    }
+
     public void refreshOriGramAttachmentDrafts() {
         if (chatInputViewsContainer == null) return;
         chatInputViewsContainer.setOriGramAttachmentDrafts(
@@ -15478,10 +15482,14 @@ public class ChatActivity extends BaseFragment implements
         chatAttachAlert.getCommentView().setText(chatActivityEnterView.getFieldText());
         chatAttachAlert.parentThemeDelegate = themeDelegate;
         chatAttachAlert.setShowWithoutAnimation(false);
-        if (showDialog(chatAttachAlert) != null && draftId != 0) {
-            if (!chatAttachAlert.restoreOriGramAttachmentDraft(draftId)) {
-                // A restriction changed: keep the draft, don't consume it into an empty picker.
-                chatAttachAlert.dismiss(true);
+        if (showDialog(chatAttachAlert) != null) {
+            if (draftId != 0) {
+                if (!chatAttachAlert.restoreOriGramAttachmentDraft(draftId)) {
+                    // A restriction changed: keep the draft, don't consume it into an empty picker.
+                    chatAttachAlert.dismiss(true);
+                }
+            } else {
+                chatAttachAlert.notifyOriGramDraftLimitOnOpen();
             }
         }
         refreshOriGramAttachmentDrafts();
