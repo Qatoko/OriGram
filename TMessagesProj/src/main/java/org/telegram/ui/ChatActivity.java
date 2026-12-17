@@ -15470,9 +15470,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void openAttachMenuForDraft(long draftId) {
-        // Keep the pending replacement until the user chooses a slot,
-        // explicitly cancels it, or leaves this chat.
-        if (ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey())) return;
+        // Opening a fresh picker does not cancel the pending replacement.
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
         }
@@ -37681,7 +37679,8 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey())) {
+        if (ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey())
+                && (chatAttachAlert == null || !chatAttachAlert.isShowing() || chatAttachAlert.isDismissed())) {
             if (invoked) cancelOriGramDraftReplacement();
             return false;
         }

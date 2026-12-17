@@ -4448,11 +4448,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void showOriGramDraftLimitNotice() {
         BulletinFactory.of(sizeNotifierFrameLayout, resourcesProvider)
-                .createErrorBulletin(getString(R.string.OriGramAttachmentDraftLimit), resourcesProvider).show();
+                .createErrorBulletin(getString(R.string.OriGramAttachmentDraftLimitTitle), resourcesProvider).show();
     }
 
     public void notifyOriGramDraftLimitOnOpen() {
-        if (isOriGramDraftLimitReached(currentAttachLayout)) showOriGramDraftLimitNotice();
+        // Reserve capacity if available, but don't cover the picker with an
+        // advisory bulletin. A replacement is offered when saving instead.
+        reserveOriGramDraftSlot(currentAttachLayout);
     }
 
     private void storeOriGramDraft(String key, OriGramAttachmentDraft draft, AttachAlertLayout owner) {
