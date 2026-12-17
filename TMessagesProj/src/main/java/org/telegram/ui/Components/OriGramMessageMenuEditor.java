@@ -68,12 +68,21 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     public static String gestureAction(boolean posts, boolean own, int gesture) {
-        return prefs(posts).getString(gesturePreference(gestureSlot(own, gesture)), GESTURE_NATIVE);
+        String action = prefs(posts).getString(gesturePreference(gestureSlot(own, gesture)), GESTURE_NATIVE);
+        return isGestureSideAllowed(action, own) ? action : GESTURE_NATIVE;
     }
 
-    // Translation has its own asynchronous popup handler, not a processSelectedOption case.
     private static boolean canAssign(Entry e) {
-        return e != null && !e.key.equals("translate");
+        return e != null;
+    }
+
+    private static boolean isGestureSideAllowed(String action, boolean own) {
+        return (!"edit".equals(action) || own) && (!"report".equals(action) || !own);
+    }
+
+    private boolean canAssignToSelectedSide(Entry e) {
+        return canAssignCurrent(e) && (selectedGesture < 0 || chatOverflow()
+                || isGestureSideAllowed(e.key, selectedGesture % 2 == 1));
     }
 
     public static int gestureOption(boolean posts, String action, ArrayList<Integer> available) {
@@ -1089,7 +1098,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                             quickHorizontal = false;
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                             if (Math.abs(dx) >= dp(24) && Math.abs(dx) > Math.abs(dy) * 1.3f) {
-                                cycleQuickGesture(key, dx < 0 ? GESTURE_LEFT : GESTURE_RIGHT);
+                                showQuickGestureChooser(key, dx < 0 ? GESTURE_LEFT : GESTURE_RIGHT);
                             }
                             return true;
                         }
@@ -1100,7 +1109,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                                     && Math.hypot(x - lastTapX, y - lastTapY) <= doubleSlop) {
                                 lastTapKey = null;
                                 cancelQuickNative(event);
-                                cycleQuickGesture(key, GESTURE_DOUBLE_TAP);
+                                showQuickGestureChooser(key, GESTURE_DOUBLE_TAP);
                                 return true;
                             }
                             lastTapKey = key;
@@ -2354,40 +2363,72 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     /** Direct preview gestures share exactly the same slots as the settings panel. */
-    private void cycleQuickGesture(String key, int gesture) {
+    private void showQuickGestureChooser(String key, int gesture) {
         if (chatOverflow() || sectionChanging || modeChanging || selectedGesture >= 0) return;
         if (!(GESTURE_REACTION.equals(key) && !chatOverflow()) && !canAssignCurrent(currentEntry(key))) return;
-        SharedPreferences.Editor editor = currentPrefs().edit();
-        int bit = 1 << gesture;
-        boolean other = (gestureMarkers(key, false) & bit) != 0;
-        boolean own = (gestureMarkers(key, true) & bit) != 0;
-        if (chatOverflow()) {
-            editor.putString(gesturePreference(gesture * 2), other ? GESTURE_NONE : key);
-        } else {
-            int ownSlot = gestureSlot(true, gesture), otherSlot = gestureSlot(false, gesture);
-            // None -> own -> others -> both -> none.
-            // Only clear a slot already assigned to this action; preserve unrelated
-            // actions until the user explicitly assigns their slot.
-            if (own && other) {
-                editor.putString(gesturePreference(ownSlot), GESTURE_NONE);
-                editor.putString(gesturePreference(otherSlot), GESTURE_NONE);
-            } else if (own) {
-                editor.putString(gesturePreference(ownSlot), GESTURE_NONE);
-                editor.putString(gesturePreference(otherSlot), key);
-            } else {
-                editor.putString(gesturePreference(ownSlot), key);
-            }
+        final View anchor = preview.findViewWithTag("morph:action:" + key);
+        if (anchor == null || !anchor.isAttachedToWindow()) return;
+        final int openedSection = section;
+        final int bit = 1 << gesture;
+        final boolean own = (gestureMarkers(key, true) & bit) != 0;
+        final boolean other = (gestureMarkers(key, false) & bit) != 0;
+        final int currentMask = (own ? 1 : 0) | (other ? 2 : 0);
+        final LinearLayout choices = new LinearLayout(getContext());
+        choices.setOrientation(LinearLayout.VERTICAL);
+        choices.setPadding(dp(4), dp(4), dp(4), dp(4));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color(Theme.key_actionBarDefaultSubmenuBackground));
+        bg.setCornerRadius(dp(14));
+        choices.setBackground(bg);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(choices,
+                dp(208), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        final int[] masks = {1, 2, 3};
+        final String[] labels = {tr("Свои", "Own"), tr("Чужие", "Others"), tr("Оба", "Both")};
+        for (int i = 0; i < masks.length; i++) {
+            final int mask = masks[i];
+            if ((mask & 1) != 0 && !isGestureSideAllowed(key, true)
+                    || (mask & 2) != 0 && !isGestureSideAllowed(key, false)) continue;
+            final boolean selected = currentMask == mask;
+            TextView choice = text((selected ? "✓  " : "") + labels[i], 14,
+                    color(selected ? Theme.key_featuredStickers_addButton : Theme.key_actionBarDefaultSubmenuItem));
+            choice.setGravity(Gravity.CENTER);
+            choice.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10),
+                    color(Theme.key_actionBarDefaultSubmenuBackground), color(Theme.key_listSelector), 0xff000000));
+            choices.addView(choice, new LinearLayout.LayoutParams(-1, dp(42)));
+            choice.setOnClickListener(v -> {
+                popup.dismiss();
+                if (section != openedSection || sectionChanging || modeChanging) return;
+                int target = selected ? 0 : mask;
+                SharedPreferences.Editor editor = currentPrefs().edit();
+                for (int side = 0; side < 2; side++) {
+                    int flag = 1 << side;
+                    int slot = gestureSlot(side == 0, gesture);
+                    if ((target & flag) != 0) editor.putString(gesturePreference(slot), key);
+                    else if ((currentMask & flag) != 0) editor.putString(gesturePreference(slot), GESTURE_NONE);
+                }
+                editor.apply();
+                adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+                int scrollY = additionsScroll.getScrollY();
+                rebuildAdditions();
+                additionsScroll.post(() -> additionsScroll.scrollTo(0, scrollY));
+            });
         }
-        editor.apply();
-        adapter.notifyItemRangeChanged(0, adapter.getItemCount());
-        int scrollY = additionsScroll.getScrollY();
-        rebuildAdditions();
-        additionsScroll.post(() -> additionsScroll.scrollTo(0, scrollY));
+        popup.showAsDropDown(anchor, (anchor.getWidth() - dp(208)) / 2, -dp(4));
+        choices.setPivotX(dp(104));
+        choices.setPivotY(0);
+        choices.setScaleX(.92f);
+        choices.setScaleY(.88f);
+        choices.setAlpha(0f);
+        choices.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(180)
+                .setInterpolator(CubicBezierInterpolator.DEFAULT).start();
     }
 
     private void assignGesture(String key) {
         if (chatOverflow() || sectionChanging || modeChanging || !gestureMode || selectedGesture < 0) return;
-        if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssignCurrent(currentEntry(key))) return;
+        if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssignToSelectedSide(currentEntry(key))) return;
         currentPrefs().edit().putString(gesturePreference(selectedGesture), key).apply();
         selectGestureSlot(-1);
         additionsScroll.smoothScrollTo(0, 0);
@@ -2514,7 +2555,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
             boolean hiddenHeading = false;
             for (Entry entry : currentEntries()) {
-                if (active.contains(entry) || !canAssignCurrent(entry)) continue;
+                if (active.contains(entry) || !canAssignToSelectedSide(entry)) continue;
                 if (!hiddenHeading) {
                     addHiddenHeading();
                     hiddenHeading = true;
@@ -3089,7 +3130,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     && (reaction ? GESTURE_REACTION : e.key).equals(holder.boundAction) && holder.itemView.isAttachedToWindow();
             animateRowControls(holder, sameAction, reaction || active.size() > 1);
             holder.remove.setEnabled(!gestureMode && (reaction || active.size() > 1));
-            holder.item.setAlpha(gestureMode && selectedGesture >= 0 && !reaction && !canAssignCurrent(e) ? .35f : 1f);
+            holder.item.setAlpha(gestureMode && selectedGesture >= 0 && !reaction && !canAssignToSelectedSide(e) ? .35f : 1f);
             String action = reaction ? GESTURE_REACTION : e.key;
             int others = gestureMarkers(action, false), own = gestureMarkers(action, true);
             boolean animate = sameAction;

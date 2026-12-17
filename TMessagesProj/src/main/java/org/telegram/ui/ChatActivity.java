@@ -1166,7 +1166,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramGestureEligible(MessageObject message) {
-        return chatMode == MODE_DEFAULT && getParentActivity() != null && chatActivityEnterView != null
+        return (chatMode == MODE_DEFAULT || chatMode == MODE_SCHEDULED) && getParentActivity() != null && chatActivityEnterView != null
                 && actionBar != null && !actionBar.isActionModeShowed() && !isReport()
                 && !isInPreviewMode() && !isSecretChat() && !hasTextSelection()
                 && scrimPopupWindow == null && message != null && message.messageOwner != null
@@ -1182,9 +1182,26 @@ public class ChatActivity extends BaseFragment implements
         return ChatObject.isChannelAndNotMegaGroup(currentChat);
     }
 
+    private boolean oriGramGestureOwn(MessageObject message) {
+        if (message.isOutOwner() || message.isOut()) return true;
+        TLRPC.Peer sender = message.messageOwner.from_id;
+        if (sender instanceof TLRPC.TL_peerUser) {
+            return sender.user_id == getUserConfig().getClientUserId();
+        }
+        // Channel-signed posts do not necessarily expose the human author.
+        // For those, use the native right to manage the post, not bubble alignment.
+        return (oriGramPostContext() && message.messageOwner.post || isInScheduleMode())
+                && message.canEditMessage(currentChat);
+    }
+
     private String oriGramGestureAction(MessageObject message, int gesture) {
         if (!oriGramGestureEligible(message)) return OriGramMessageMenuEditor.GESTURE_NATIVE;
-        return OriGramMessageMenuEditor.gestureAction(oriGramPostContext(), message.isOutOwner() || message.isOut(), gesture);
+        String action = OriGramMessageMenuEditor.gestureAction(oriGramPostContext(), oriGramGestureOwn(message), gesture);
+        if (isInScheduleMode() && (OriGramMessageMenuEditor.GESTURE_REACTION.equals(action)
+                || OriGramMessageMenuEditor.GESTURE_NATIVE.equals(action) && gesture != OriGramMessageMenuEditor.GESTURE_RIGHT)) {
+            return OriGramMessageMenuEditor.GESTURE_NONE;
+        }
+        return action;
     }
 
     private boolean oriGramCustomAction(String action) {
@@ -1206,7 +1223,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramOwnsRightSwipe(MotionEvent event, boolean requireAction) {
-        if (chatListView == null || chatMode != MODE_DEFAULT) return false;
+        if (chatListView == null || chatMode != MODE_DEFAULT && chatMode != MODE_SCHEDULED) return false;
         boolean posts = oriGramPostContext();
         String incoming = OriGramMessageMenuEditor.gestureAction(posts, false, OriGramMessageMenuEditor.GESTURE_RIGHT);
         String outgoing = OriGramMessageMenuEditor.gestureAction(posts, true, OriGramMessageMenuEditor.GESTURE_RIGHT);
@@ -1261,7 +1278,9 @@ public class ChatActivity extends BaseFragment implements
 
     private void runOriGramMessageGesture(MessageObject message, MessageObject primary, String action) {
         if (!oriGramCustomAction(action) || !oriGramGestureEligible(message)) return;
+        if ("edit".equals(action) && (!oriGramGestureOwn(message) || !message.canEditMessage(currentChat))) return;
         if (OriGramMessageMenuEditor.GESTURE_REACTION.equals(action)) {
+            if (isInScheduleMode()) return;
             MessageObject target = primary != null ? primary : message;
             View cell = findMessageCell(target.getId(), true);
             if (cell == null) cell = findMessageCell(message.getId(), true);
@@ -1284,6 +1303,10 @@ public class ChatActivity extends BaseFragment implements
             fillMessageMenu(primary != null ? primary : message, icons, items, options);
             int option = OriGramMessageMenuEditor.gestureOption(oriGramPostContext(), action, options);
             if (option < 0) return;
+            if (option == OPTION_TRANSLATE) {
+                runOriGramGestureTranslation(message, selectedObjectGroup);
+                return;
+            }
             dispatched = true;
             oriGramExecutingGesture = true;
             processSelectedOption(option);
@@ -1298,6 +1321,48 @@ public class ChatActivity extends BaseFragment implements
                 selectedObjectGroup = null;
                 selectedObjectToEditCaption = null;
             }
+        }
+    }
+
+    private void runOriGramGestureTranslation(MessageObject message, MessageObject.GroupedMessages group) {
+        final boolean protectedContent = isPeerNoForwards() || message.messageOwner.noforwards
+                || getDialogId() == UserObject.VERIFY || message.type == MessageObject.TYPE_PAID_MEDIA;
+        if (group != null) {
+            for (MessageObject member : group.messages) {
+                if (member.messageOwner == null || member.messageOwner.noforwards
+                        || member.type == MessageObject.TYPE_PAID_MEDIA) return;
+            }
+        }
+        if (!protectedContent && group == null && (message.hasInlineTranslation()
+                || SharedConfig.translationInline() && OriGramInlineTranslation.supported(message))) {
+            toggleInlineTranslation(message);
+            return;
+        }
+        if (!getMessagesController().getTranslateController().isContextTranslateEnabled()) return;
+        final int[] id = {message.getId()};
+        final CharSequence text = message.getMessageTextToTranslate(group, id);
+        MessageObject source = message;
+        if (group != null) {
+            for (MessageObject member : group.messages) if (member.getId() == id[0]) source = member;
+        }
+        if (source.getId() != id[0]) return;
+        final MessageObject target = source;
+        final String from = target.messageOwner.originalLanguage == null ? "und" : target.messageOwner.originalLanguage;
+        final String preferred = TranslateAlert2.getToLanguage();
+        final String to = from.equals(preferred) ? LocaleController.getInstance().getCurrentLocale().getLanguage() : preferred;
+        final TLRPC.InputPeer peer = target.isPoll() || target.isVoiceTranscriptionOpen() || target.scheduled
+                ? null : getMessagesController().getInputPeer(target.getDialogId());
+        Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress = link -> {
+            View view = findMessageCell(target.getId(), true);
+            didPressMessageUrl(link, false, target, view instanceof ChatMessageCell ? (ChatMessageCell) view : null);
+            return true;
+        };
+        if (target.type == MessageObject.TYPE_ARTICLE && target.messageOwner.rich_message != null) {
+            TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, peer, id[0],
+                    from, to, target.messageOwner.rich_message, protectedContent, onLinkPress, null);
+        } else if (!TextUtils.isEmpty(text)) {
+            TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, peer, id[0],
+                    target.summarized, from, to, text, target.messageOwner.entities, protectedContent, onLinkPress, null);
         }
     }
 
@@ -2253,7 +2318,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onDoubleTap(View view, int position, float x, float y) {
-            if (getParentActivity() == null || isSecretChat() || isInScheduleMode() || isInPreviewMode() || isQuickRepliesOrWelcomeMessagesMode()) {
+            if (getParentActivity() == null || isSecretChat() || isInPreviewMode() || isQuickRepliesOrWelcomeMessagesMode()) {
                 return;
             }
             MessageObject messageObject;
@@ -2275,7 +2340,7 @@ public class ChatActivity extends BaseFragment implements
                     return;
                 }
             }
-            oriGramApplyQuickReaction(view, messageObject, x, y);
+            if (!isInScheduleMode()) oriGramApplyQuickReaction(view, messageObject, x, y);
         }
     };
 
@@ -5684,7 +5749,7 @@ public class ChatActivity extends BaseFragment implements
                         MessageObject message = getSlidingMessageObject();
                         boolean allowReplyOnOpenTopic = canSendMessageToTopic(message);
                         if (
-                            chatMode != 0 && chatMode != MODE_QUICK_REPLIES && chatMode != MODE_SUGGESTIONS && (chatMode != MODE_SAVED || threadMessageId != getUserConfig().getClientUserId()) ||
+                            chatMode != 0 && chatMode != MODE_SCHEDULED && chatMode != MODE_QUICK_REPLIES && chatMode != MODE_SUGGESTIONS && (chatMode != MODE_SAVED || threadMessageId != getUserConfig().getClientUserId()) ||
                             threadMessageObjects != null && threadMessageObjects.contains(message) ||
                             getMessageType(message) == 1 && (message.getDialogId() == mergeDialogId || message.needDrawBluredPreview()) ||
                             currentEncryptedChat == null && message.getId() < 0 ||
@@ -5707,6 +5772,9 @@ public class ChatActivity extends BaseFragment implements
                             oriGramSlidingRight = oriGramGestureAction(message, OriGramMessageMenuEditor.GESTURE_RIGHT);
                             oriGramSlidingRightAllowed = oriGramCustomAction(oriGramSlidingRight)
                                     && oriGramRightGestureHit((ChatMessageCell) view, e);
+                            if (isInScheduleMode() && OriGramMessageMenuEditor.GESTURE_NATIVE.equals(oriGramSlidingLeft)) {
+                                oriGramSlidingLeft = OriGramMessageMenuEditor.GESTURE_NONE;
+                            }
                         }
                         if (OriGramMessageMenuEditor.GESTURE_NONE.equals(oriGramSlidingLeft) && !oriGramSlidingRightAllowed) {
                             slidingViewSetOffset(0);
