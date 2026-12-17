@@ -134,6 +134,9 @@ public final class OriGramWeatherAudio {
     private static final float GAIN_EPSILON = .002f;
     private static long lastWater;
     private static long lastRain;
+    // Keep silent prepared players only through a bounded host handoff.
+    private static final long HOST_REUSE_MS=2200L;
+    private static long hostReuseUntil;
     private static boolean tickPosted;
     private static SharedPreferences settings;
     private static int volume = -1;
@@ -213,7 +216,7 @@ public final class OriGramWeatherAudio {
     }
     private static float clamp(float x) { return Math.max(0f, Math.min(1f, x)); }
     private static boolean allowed() {
-        if (ApplicationLoader.mainInterfacePaused || isMuted() || getVolume() == 0) return false;
+        if (ApplicationLoader.mainInterfacePaused || OriGramSnowEngine.cameraActive() || isMuted() || getVolume() == 0) return false;
         MediaController media = MediaController.getInstance();
         if (media.isRecordingAudio()) return false;
         AudioManager manager = (AudioManager) ApplicationLoader.applicationContext.getSystemService(Context.AUDIO_SERVICE);
@@ -845,7 +848,8 @@ public final class OriGramWeatherAudio {
                     else clip.loopPauseArmed = true;
                 }
             }
-            if (!layer.keepWarm && !clip.loopPlaying && now - layer.quietSince >= (water ? 1800L : 900L)) release(layer.clip);
+            if (!layer.keepWarm && now>=hostReuseUntil && !clip.loopPlaying
+                    && now - layer.quietSince >= (water ? 1800L : 900L)) release(layer.clip);
         } else {
             layer.quietSince = 0L;
             clip.loopPauseArmed = false;
@@ -879,7 +883,7 @@ public final class OriGramWeatherAudio {
     // Only warm categories whose visual effect is active. Calibration and
     // decoding run asynchronously, with no delay imposed on a cold first tap.
     static void warmActiveEffects(long now) {
-        if (now - lastWarmCheck < 250L) return;
+        if (hostInactive || now - lastWarmCheck < 250L) return;
         lastWarmCheck = now;
         // A strike must not wait behind a cold rain or water decoder.
         if (OriGramStormEngine.enabled() && getOption(THUNDER) && allowed()) warmThunder();
@@ -1013,14 +1017,18 @@ public final class OriGramWeatherAudio {
         float power = (near ? .95f : .65f) * (.35f + .65f * clamp(strength));
         playThunder(near ? nearBag : farBag, power, .12f + .76f * clamp(pan), 0, thunderGeneration);
     }
-    static void cancelThunder() {
+    static void cancelThunder() { cancelThunder(false); }
+    static void transferThunder() { cancelThunder(true); }
+    private static void cancelThunder(boolean keepAudibleTail) {
         ++thunderGeneration;
         lastThunderWarm = 0L;
-        release(nearBag.warm);
-        release(farBag.warm);
+        if(!keepAudibleTail){
+            release(nearBag.warm);
+            release(farBag.warm);
+        }
         for (int i = active.size() - 1; i >= 0; i--) {
             Clip clip = active.get(i);
-            if (THUNDER.equals(clip.key)) release(clip);
+            if (THUNDER.equals(clip.key) && (!keepAudibleTail || clip.startedAt==0L)) release(clip);
         }
     }
     public static void rain(float strength) {
@@ -1075,8 +1083,8 @@ public final class OriGramWeatherAudio {
                     // Do not pause a decoder while its muted startup is in progress.
                     if (keepRainWarm && rain.loopPlaying && rainGain <= .0008f && targetRain <= .0008f) gain(rain,0f);
                     else if (targetRain <= .0008f || effectiveTarget > .0008f) syncLoop(rain,rainGain);
-                    if (rain!=null&&!keepRainWarm && targetRain <= 0f && rainGain <= .0008f) release(rain);
-                    else if(rain!=null&&targetRain<=0f&&rainGain<=.0008f&&!rain.cachedLoop
+                    if (rain!=null&&!keepRainWarm && now>=hostReuseUntil && targetRain <= 0f && rainGain <= .0008f) release(rain);
+                    else if(rain!=null&&keepRainWarm&&targetRain<=0f&&rainGain<=.0008f&&!rain.cachedLoop
                             &&!rejectedLoopCache.contains(rain.file)&&OriGramWeatherAudioProfile.loopFile(rain.file)!=null){
                         release(rain);rainRetryAt=0L;prepareRain(now);
                     }
@@ -1084,19 +1092,56 @@ public final class OriGramWeatherAudio {
             }
             for (MotionLayer layer : motionLayers) tickMotion(layer, now, dt);
             updateShortVoices(now);
+            if(hostReuseUntil!=0L&&now>=hostReuseUntil){
+                hostReuseUntil=0L;
+                // Do not keep a long thunder tail playing on a screen without weather.
+                for(Clip c:active)if(c.fadeEnd==0L){
+                    c.fadeDuration=350L;c.fadeEnd=now+c.fadeDuration;
+                }
+                releaseIdleWeather();
+            }
+            if(hostInactive&&hostReuseUntil==0L&&shortVoices.isEmpty()&&shortPool!=null)releaseShortPool();
             boolean pending = targetRain > .0008f && !missing.contains("rain_loop_giddster");
             for (MotionLayer layer : motionLayers)
                 pending |= layer.target > 0f && !missing.contains(layer.file);
-            if (rain != null || hasMotion() || pending || !active.isEmpty() || !shortVoices.isEmpty()) ensureTick();
+            if (rain != null || hasMotion() || pending || hostReuseUntil!=0L || !active.isEmpty() || !shortVoices.isEmpty()) ensureTick();
             else { lastTick = 0L; mixGain=1f; }
         }
     };
-    static void fadeWeather() {
+    private static boolean hostInactive;
+    static void hostSeen() {
+        if(!hostInactive)return;
+        hostInactive=false;
+        hostReuseUntil=0L;
+        lastWarmCheck=0L;
+    }
+    private static void releaseIdleWeather() {
+        for(VariantBag bag:variantBags)release(bag.warm);
+        if(shortVoices.isEmpty())releaseShortPool();
+    }
+    private static void fadeTargets() {
         targetRain=0f;keepRainWarm=false;
         for(MotionLayer layer:motionLayers){layer.target=0f;layer.keepWarm=false;}
+    }
+    static void suspendWeather() {
+        // Called only after the visual host grace period, not on every draw.
+        if(!hostInactive){
+            hostInactive=true;
+            hostReuseUntil=SystemClock.uptimeMillis()+HOST_REUSE_MS;
+        }
+        fadeTargets();
+        ensureTick();
+    }
+    static void fadeWeather() {
+        hostInactive=true;
+        hostReuseUntil=0L;
+        fadeTargets();
+        releaseIdleWeather();
         if(rain!=null||hasMotion()||!active.isEmpty()||!shortVoices.isEmpty())ensureTick();
     }
     public static void pause() {
+        hostInactive=false;
+        hostReuseUntil=0L;
         releaseShortPool();
         cancelThunder();
         for (VariantBag bag : variantBags) release(bag.warm);

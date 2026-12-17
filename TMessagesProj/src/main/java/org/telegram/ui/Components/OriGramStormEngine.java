@@ -157,11 +157,14 @@ public final class OriGramStormEngine {
                 : 8500 + random.nextInt(10001);
     }
 
-    static void pause() {
+    static void pause() { pause(false); }
+    static void pauseForHostTransfer() { pause(true); }
+    private static void pause(boolean transfer) {
         nextStrike = strikeStart = lastDraw = cycleStart = 0L;
         illuminationCache.evictAll();
         currentLight = 0f;
-        OriGramWeatherAudio.cancelThunder();
+        if(transfer)OriGramWeatherAudio.transferThunder();
+        else OriGramWeatherAudio.cancelThunder();
         OriGramWeatherHaptics.cancelThunder();
     }
 

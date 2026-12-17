@@ -152,6 +152,7 @@ public final class OriGramSnowEngine {
 
     private static void registerFallHost(View host) {
         lastWeatherHostAt = SystemClock.uptimeMillis();
+        OriGramWeatherAudio.hostSeen();
         fallHosts.put(host, lastWeatherHostAt);
         if (!fallFramePosted) {
             fallFramePosted = true;
@@ -178,7 +179,8 @@ public final class OriGramSnowEngine {
         }
         final long now = SystemClock.uptimeMillis();
         if (!settingsPreviewActive()) OriGramWeatherMediaFilter.update(now);
-        OriGramWeatherAudio.warmActiveEffects(now);
+        // Do not allocate new audio while waiting for the next visible host.
+        if(now-lastWeatherHostAt<=500L)OriGramWeatherAudio.warmActiveEffects(now);
         final int fps = frameRateFps(frameRateMode);
         final long interval = fps == 0 ? 0L : Math.round(1000000000.0 / fps);
         final boolean due = interval == 0 || nextFallFrameNanos == 0
@@ -215,13 +217,13 @@ public final class OriGramSnowEngine {
             Choreographer.getInstance().postFrameCallback(FALL_FRAME);
         } else {
             OriGramFloodEngine.pause();
-            OriGramStormEngine.pause();
+            OriGramStormEngine.pauseForHostTransfer();
             OriGramFrostEngine.pause();
             OriGramLeafEngine.pause();
             OriGramFogEngine.pause();
             OriGramWeatherMediaFilter.clear();
             if (ApplicationLoader.mainInterfacePaused || cameraActive()) OriGramWeatherAudio.pause();
-            else OriGramWeatherAudio.fadeWeather();
+            else OriGramWeatherAudio.suspendWeather();
             GLOBAL_FALL.pause();
             nextFallFrameNanos = 0;
         }
@@ -1576,13 +1578,14 @@ public final class OriGramSnowEngine {
     public static void setCameraActive(View owner, boolean active) {
         if (active) {
             cameraOwner = new WeakReference<>(owner);
+            OriGramWeatherAudio.pause();
             resetMotion();
         }
         else if (cameraOwner != null && cameraOwner.get() == owner) cameraOwner = null;
         invalidateWatchers();
     }
 
-    private static boolean cameraActive() {
+    static boolean cameraActive() {
         View owner = cameraOwner == null ? null : cameraOwner.get();
         return owner != null && owner.isAttachedToWindow() && owner.isShown();
     }
@@ -2173,7 +2176,7 @@ public final class OriGramSnowEngine {
         fallHosts.clear();
         OriGramFloodRefraction.clear();
         OriGramWeatherMediaFilter.clear();
-        OriGramStormEngine.pause();
+        OriGramStormEngine.pauseForHostTransfer();
         invalidateWeatherHosts();
         host.invalidate();
     }
@@ -2187,7 +2190,7 @@ public final class OriGramSnowEngine {
         releaseWeatherOverlay(host);
         settingsPreviewHost = settingsPreviewPanel = null;
         OriGramFloodRefraction.clear();
-        OriGramStormEngine.pause();
+        OriGramStormEngine.pauseForHostTransfer();
         invalidateWeatherHosts();
     }
 
