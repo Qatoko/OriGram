@@ -15448,7 +15448,7 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         if (preview) {
-            ChatAttachAlert.showOriGramGalleryDraftPreview(key, id, this, themeDelegate);
+            ChatAttachAlert.showOriGramAttachmentDraftPreview(key, id, this, themeDelegate);
             return;
         }
         if (replacing) {

@@ -590,8 +590,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             setOnClickListener(v -> activate(false));
             setOnLongClickListener(v -> {
                 if (oriGramDraftListener == null || oriGramDrafts.isEmpty()) return false;
-                // Preview the original without consuming it. Polls and lists
-                // deliberately have no media preview until their own design.
+                // Preview the original without consuming it, including forms.
                 oriGramDraftListener.onDraft(draftId, false, true);
                 return true;
             });

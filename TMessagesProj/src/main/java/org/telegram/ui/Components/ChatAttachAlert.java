@@ -4544,59 +4544,153 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return true;
     }
 
+    private static TLRPC.TL_textWithEntities oriGramFormPreviewText(CharSequence text, int account) {
+        final TLRPC.TL_textWithEntities result = new TLRPC.TL_textWithEntities();
+        final CharSequence fixed = ChatAttachAlertPollLayout.getFixedString(text);
+        if (TextUtils.isEmpty(fixed)) {
+            result.text = "";
+            result.entities = new ArrayList<>();
+            return result;
+        }
+        // Entity extraction operates on an independent copy, never on a saved draft.
+        final CharSequence[] copy = {AnimatedEmojiSpan.cloneSpans(new SpannableStringBuilder(fixed))};
+        final ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(account).getEntities(copy, true);
+        result.text = copy[0].toString();
+        result.entities = entities == null ? new ArrayList<>() : entities;
+        for (int i = result.entities.size() - 1; i >= 0; i--) {
+            final TLRPC.MessageEntity entity = result.entities.get(i);
+            if (entity.offset < 0 || entity.offset >= result.text.length()) {
+                result.entities.remove(i);
+            } else {
+                entity.length = Math.min(entity.length, result.text.length() - entity.offset);
+                if (entity.length <= 0) result.entities.remove(i);
+            }
+        }
+        return result;
+    }
+
+    private static MessageObject buildOriGramFormDraftPreview(OriGramAttachmentDraft draft, ChatActivity chat) {
+        final ChatAttachAlertPollLayout.OriGramPollDraft form = draft.poll;
+        final int account = chat.getCurrentAccount();
+        final TLRPC.TL_message msg = new TLRPC.TL_message();
+        msg.id = -1;
+        msg.date = (int) (System.currentTimeMillis() / 1000L);
+        msg.out = true;
+        msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
+        msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
+        msg.message = "";
+        final TLRPC.TL_textWithEntities title = oriGramFormPreviewText(form.question, account);
+        if (TextUtils.isEmpty(title.text)) title.text = getString(form.todo ? R.string.Todo : R.string.Poll);
+        final ArrayList<TLRPC.TL_textWithEntities> answers = new ArrayList<>();
+        if (form.answers != null) {
+            for (int i = 0; i < Math.min(form.answersCount, form.answers.length); i++) {
+                final TLRPC.TL_textWithEntities answer = oriGramFormPreviewText(form.answers[i], account);
+                if (!TextUtils.isEmpty(answer.text)) answers.add(answer);
+            }
+        }
+        if (form.todo) {
+            final TLRPC.TL_messageMediaToDo media = new TLRPC.TL_messageMediaToDo();
+            media.todo = new TLRPC.TodoList();
+            media.todo.title = title;
+            media.todo.others_can_append = form.allowMarking && form.allowAdding;
+            media.todo.others_can_complete = form.allowMarking;
+            for (TLRPC.TL_textWithEntities answer : answers) {
+                final TLRPC.TodoItem task = new TLRPC.TodoItem();
+                task.title = answer;
+                task.id = media.todo.list.size() + 1;
+                media.todo.list.add(task);
+            }
+            msg.media = media;
+        } else {
+            final TLRPC.TL_messageMediaPoll media = new TLRPC.TL_messageMediaPoll();
+            media.poll = new TLRPC.TL_poll();
+            media.poll.id = -draft.info.id;
+            media.poll.question = title;
+            media.poll.public_voters = !form.anonymousPoll;
+            media.poll.multiple_choice = form.multipleChoice;
+            media.poll.quiz = form.quizPoll;
+            media.poll.open_answers = form.allowAddingOptions;
+            media.poll.revoting_disabled = !form.allowRevoting;
+            media.poll.shuffle_answers = form.shuffleOptions;
+            media.poll.subscribers_only = form.subscribersOnly;
+            media.poll.creator = true;
+            media.poll.hide_results_until_close = form.hideResults;
+            for (TLRPC.TL_textWithEntities text : answers) {
+                final TLRPC.PollAnswer answer = new TLRPC.TL_pollAnswer();
+                answer.text = text;
+                answer.option = new byte[] {(byte) (48 + media.poll.answers.size())};
+                media.poll.answers.add(answer);
+            }
+            media.results = new TLRPC.TL_pollResults();
+            final TLRPC.TL_textWithEntities description = oriGramFormPreviewText(form.description, account);
+            msg.message = description.text;
+            msg.entities = description.entities;
+            msg.media = media;
+        }
+        final MessageObject object = new MessageObject(account, msg, true, false);
+        object.sendPreview = true;
+        object.notime = true;
+        object.isOutOwnerCached = true;
+        return object;
+    }
+
     /** Read-only preview uses the same chat cells and blur as the picker counter. */
-    public static boolean showOriGramGalleryDraftPreview(String key, long id, ChatActivity chat, Theme.ResourcesProvider resources) {
+    public static boolean showOriGramAttachmentDraftPreview(String key, long id, ChatActivity chat, Theme.ResourcesProvider resources) {
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
-        if (draft == null || draft.gallery == null || chat.getParentActivity() == null
+        if (draft == null || (draft.gallery == null && draft.poll == null) || chat.getParentActivity() == null
                 || chat.getChatActivityEnterView() == null) return false;
         final View anchor = chat.getChatActivityEnterView().getSendButtonInternal();
         if (!(anchor instanceof ChatActivityEnterView.SendButton) || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) return false;
         final int account = chat.getCurrentAccount();
         final ArrayList<MessageObject> messages = new ArrayList<>();
-        long group = 0;
-        for (Object selected : draft.gallery.order) {
-            final Object entry = draft.gallery.photos.get(selected);
-            if (!(entry instanceof MediaController.PhotoEntry)) continue;
-            final MediaController.PhotoEntry photo = (MediaController.PhotoEntry) entry;
-            final String path = !photo.isVideo && photo.imagePath != null ? photo.imagePath : photo.path;
-            if (TextUtils.isEmpty(path)) continue;
-            if (messages.size() % 10 == 0) group = Utilities.random.nextLong();
-            final TLRPC.TL_message msg = new TLRPC.TL_message();
-            msg.id = messages.size() + 1;
-            msg.out = true;
-            msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
-            msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
-            msg.attachPath = path;
-            msg.grouped_id = draft.gallery.order.size() > 1 ? group : 0;
-            final int orientation = photo.isVideo && photo.videoOrientation >= 0 ? photo.videoOrientation : photo.orientation;
-            final int w = Math.max(1, orientation / 90 % 2 != 0 ? photo.height : photo.width);
-            final int h = Math.max(1, orientation / 90 % 2 != 0 ? photo.width : photo.height);
-            if (photo.isVideo) {
-                msg.media = new TLRPC.TL_messageMediaDocument();
-                msg.media.document = new TLRPC.TL_document();
-                msg.media.document.mime_type = "video/mp4";
-                final TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
-                attr.w = w;
-                attr.h = h;
-                attr.duration = photo.duration;
-                msg.media.document.attributes.add(attr);
-            } else {
-                msg.media = new TLRPC.TL_messageMediaPhoto();
-                msg.media.photo = new TLRPC.TL_photo();
-                final TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
-                size.w = w;
-                size.h = h;
-                size.location = new TLRPC.TL_fileLocationToBeDeprecated();
-                msg.media.photo.sizes.add(size);
+        if (draft.poll != null) {
+            messages.add(buildOriGramFormDraftPreview(draft, chat));
+        } else {
+            long group = 0;
+            for (Object selected : draft.gallery.order) {
+                final Object entry = draft.gallery.photos.get(selected);
+                if (!(entry instanceof MediaController.PhotoEntry)) continue;
+                final MediaController.PhotoEntry photo = (MediaController.PhotoEntry) entry;
+                final String path = !photo.isVideo && photo.imagePath != null ? photo.imagePath : photo.path;
+                if (TextUtils.isEmpty(path)) continue;
+                if (messages.size() % 10 == 0) group = Utilities.random.nextLong();
+                final TLRPC.TL_message msg = new TLRPC.TL_message();
+                msg.id = messages.size() + 1;
+                msg.out = true;
+                msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
+                msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
+                msg.attachPath = path;
+                msg.grouped_id = draft.gallery.order.size() > 1 ? group : 0;
+                final int orientation = photo.isVideo && photo.videoOrientation >= 0 ? photo.videoOrientation : photo.orientation;
+                final int w = Math.max(1, orientation / 90 % 2 != 0 ? photo.height : photo.width);
+                final int h = Math.max(1, orientation / 90 % 2 != 0 ? photo.width : photo.height);
+                if (photo.isVideo) {
+                    msg.media = new TLRPC.TL_messageMediaDocument();
+                    msg.media.document = new TLRPC.TL_document();
+                    msg.media.document.mime_type = "video/mp4";
+                    final TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
+                    attr.w = w;
+                    attr.h = h;
+                    attr.duration = photo.duration;
+                    msg.media.document.attributes.add(attr);
+                } else {
+                    msg.media = new TLRPC.TL_messageMediaPhoto();
+                    msg.media.photo = new TLRPC.TL_photo();
+                    final TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
+                    size.w = w;
+                    size.h = h;
+                    size.location = new TLRPC.TL_fileLocationToBeDeprecated();
+                    msg.media.photo.sizes.add(size);
+                }
+                msg.media.spoiler = photo.hasSpoiler;
+                msg.message = photo.caption == null ? "" : photo.caption.toString();
+                final MessageObject object = new MessageObject(account, msg, true, false);
+                object.sendPreviewEntry = photo;
+                object.sendPreview = true;
+                object.notime = true;
+                object.isOutOwnerCached = true;
+                messages.add(object);
             }
-            msg.media.spoiler = photo.hasSpoiler;
-            msg.message = photo.caption == null ? "" : photo.caption.toString();
-            final MessageObject object = new MessageObject(account, msg, true, false);
-            object.sendPreviewEntry = photo;
-            object.sendPreview = true;
-            object.notime = true;
-            object.isOutOwnerCached = true;
-            messages.add(object);
         }
         if (messages.isEmpty()) return false;
         final MessageSendPreview preview = new MessageSendPreview(chat.getParentActivity(), resources);
