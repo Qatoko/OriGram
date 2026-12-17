@@ -320,10 +320,21 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             oriGramDraftReplacementLabel.setPadding(dp(12), 0, 0, 0);
             oriGramDraftReplacementHint.addView(oriGramDraftReplacementLabel,
                     new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
-            oriGramDraftReplacementClose = new TextView(getContext());
-            oriGramDraftReplacementClose.setText("×");
-            oriGramDraftReplacementClose.setTextSize(20);
-            oriGramDraftReplacementClose.setGravity(Gravity.CENTER);
+            oriGramDraftReplacementClose = new TextView(getContext()) {
+                private final Paint closePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    final float cx = getWidth() / 2f;
+                    final float cy = getHeight() / 2f;
+                    final float radius = dp(3.5f);
+                    closePaint.setColor(getCurrentTextColor());
+                    closePaint.setStrokeWidth(dp(1.5f));
+                    closePaint.setStrokeCap(Paint.Cap.ROUND);
+                    canvas.drawLine(cx - radius, cy - radius, cx + radius, cy + radius, closePaint);
+                    canvas.drawLine(cx + radius, cy - radius, cx - radius, cy + radius, closePaint);
+                }
+            };
             oriGramDraftReplacementClose.setContentDescription(org.telegram.messenger.LocaleController.getString(
                     org.telegram.messenger.R.string.Cancel));
             oriGramDraftReplacementClose.setOnClickListener(v -> {
