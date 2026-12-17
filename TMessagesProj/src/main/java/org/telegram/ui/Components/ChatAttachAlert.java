@@ -8372,10 +8372,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return true;
     }
 
+    /** The immediate caption path must settle the same tabs as the animated path. */
+    private void settleCaptionTypeButtons(boolean show) {
+        if (!typeButtonsAvailable || (currentAttachLayout != null && !currentAttachLayout.shouldHideBottomButtons())) {
+            return;
+        }
+        cancelFullscreenTabsAnimation();
+        final boolean pinned = header.isPinned();
+        final boolean hidden = show || pinned;
+        buttonsRecyclerViewWrapper.setAlpha(hidden ? 0f : 1f);
+        buttonsRecyclerViewWrapper.setTranslationY(show ? dp(36) : pinned ? dp(44) : 0f);
+        buttonsRecyclerViewWrapper.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+    }
+
     private boolean showCommentTextView(boolean show, boolean animated) {
-        animatorCaptionVisible.setValue(show, true);
+        animatorCaptionVisible.setValue(show, animated);
 
         if (show == (frameLayout2.getTag() != null)) {
+            if (show && !animated && commentsAnimator == null) {
+                settleCaptionTypeButtons(true);
+            }
             return false;
         }
         cancelFullscreenTabsAnimation();
@@ -8480,11 +8496,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             writeButton.setScaleY(show ? 1.0f : 0.2f);
             if (header.isPinned()) {
                 frameLayout2.setTranslationY(show ? 0.0f : dp(48));
-            } else if (typeButtonsAvailable) {
-                if (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons()) {
-                    buttonsRecyclerViewWrapper.setTranslationY(show ? dp(84) : 0);
-                }
             }
+            settleCaptionTypeButtons(show);
             if (!show) {
                 frameLayout2.setVisibility(View.INVISIBLE);
                 writeButtonContainer.setVisibility(View.INVISIBLE);
@@ -9341,6 +9354,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
+    private float attachmentBottomFadeWeight(AttachAlertLayout layout) {
+        return layout.disableBottomFade() || (isOriGramChatAttachment() && usesUnifiedMediaSheet(layout)) ? 0f : 1f;
+    }
+
     /** The panels' glass as they are now (translation and alpha applied) and the fades sized from them. */
     private void computeSheetPanels(AttachSheetMetrics m) {
         final int glass = dp(7);
@@ -9388,10 +9405,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     : headerOwner == photoLayout ? galleryFullscreenProgress(m) : isSharedListAttachment(headerOwner) ? m.pin : 0f;
             m.headerRowTop += dp(12) * (1f - full);
         }
-        float bottomWeight = currentAttachLayout.disableBottomFade() ? 0f : 1f;
+        // The chat gallery and its preview use independently backed caption/send
+        // capsules. Do not shade the grid behind them, including restored drafts.
+        float bottomWeight = attachmentBottomFadeWeight(currentAttachLayout);
         if (nextAttachLayout != null) {
             final float t = m.switching ? m.switchFade : m.sliding ? m.slide : 1f;
-            bottomWeight = AttachSheetMetrics.lerp(bottomWeight, nextAttachLayout.disableBottomFade() ? 0f : 1f, t);
+            bottomWeight = AttachSheetMetrics.lerp(bottomWeight, attachmentBottomFadeWeight(nextAttachLayout), t);
         }
         final boolean sharedListGlass = isSharedListAttachment(headerOwner) && usesSharedAttachmentSheet();
         final float noPanelBottom = usesUnifiedMediaSheet(headerOwner) || sharedListGlass
