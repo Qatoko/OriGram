@@ -33,7 +33,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     private final ArrayList<Row> rows = new ArrayList<>();
     private RecyclerListView list;
     private Adapter adapter;
-    private int request;
+    private int request, previewRequest;
     private boolean destroyed, loading, deleting;
     private String deletionNotice;
 
@@ -100,6 +100,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     @Override public void onFragmentDestroy() {
         destroyed = true;
         request++;
+        previewRequest++;
         super.onFragmentDestroy();
     }
 
@@ -112,6 +113,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     private void reload() {
         if (destroyed || loading || deleting || adapter == null) return;
         loading = true;
+        previewRequest++;
         final int token = ++request;
         rows.clear();
         info(tr("Загрузка сохранённых черновиков…", "Loading saved drafts…"));
@@ -247,12 +249,95 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
         builder.setTitle(kindLabel(item.kind));
         builder.setMessage(message);
-        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        if (item.persisted && item.state == OriGramDraftInventory.State.SAVED) {
+            builder.setPositiveButton(tr("Предпросмотр", "Preview"), (dialog, which) -> openPreview(item));
+        } else {
+            builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        }
         if (item.canDelete()) {
             builder.setNegativeButton(LocaleController.getString(R.string.Delete),
                     (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
         }
         showDialog(builder.create());
+    }
+
+    private void openPreview(OriGramDraftInventory.Item item) {
+        if (destroyed || loading || deleting || getParentActivity() == null) return;
+        final int token = ++previewRequest;
+        OriGramDraftInventory.loadPreview(currentAccount, item, preview -> {
+            if (destroyed || token != previewRequest || loading || deleting || getParentActivity() == null) return;
+            if (preview == null) {
+                AlertDialog.Builder failure = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+                failure.setTitle(tr("Предпросмотр недоступен", "Preview unavailable"));
+                failure.setMessage(tr("Черновик занят, удалён или сохранён в неподдерживаемом формате.",
+                        "The draft is busy, deleted or uses an unsupported format."));
+                failure.setPositiveButton(LocaleController.getString(R.string.OK), null);
+                showDialog(failure.create());
+                return;
+            }
+            showPreview(item, preview);
+        });
+    }
+
+    private void showPreview(OriGramDraftInventory.Item item, OriGramDraftInventory.Preview preview) {
+        final Context context = getParentActivity();
+        if (context == null) return;
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        scroll.setFillViewport(false);
+        android.widget.LinearLayout content = new android.widget.LinearLayout(context);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(8), dp(20), dp(12));
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        if (preview.sourcesUnavailable) {
+            addPreviewText(content, tr("Некоторые исходные файлы или контакты недоступны. Черновик не изменён.",
+                    "Some source files or contacts are unavailable. The draft has not been changed."));
+        }
+        for (OriGramDraftInventory.PreviewLine line : preview.lines) {
+            if (item.kind == OriGramDraftInventory.GALLERY) {
+                android.widget.LinearLayout row = new android.widget.LinearLayout(context);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(4), 0, dp(4));
+                if (line.thumbnail != null && !line.spoiler) {
+                    org.telegram.ui.Components.BackupImageView image = new org.telegram.ui.Components.BackupImageView(context);
+                    image.setRoundRadius(dp(10));
+                    image.setImage(line.thumbnail, "72_72", (android.graphics.drawable.Drawable) null);
+                    row.addView(image, new android.widget.LinearLayout.LayoutParams(dp(72), dp(72)));
+                }
+                android.widget.TextView label = previewText(context,
+                        (line.spoiler ? tr("Спойлер", "Spoiler") : line.video ? tr("Видео", "Video") : tr("Фото", "Photo"))
+                                + (line.text.isEmpty() ? "" : "\n" + line.text));
+                label.setPadding(dp(8), 0, 0, 0);
+                row.addView(label, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+                content.addView(row, new android.widget.LinearLayout.LayoutParams(-1, -2));
+            } else if (line.attachments > 0) {
+                addPreviewText(content, tr("Вложения в опросе: ", "Poll attachments: ") + line.attachments);
+            } else if (!line.text.isEmpty()) {
+                addPreviewText(content, line.text);
+            }
+        }
+        if (preview.omitted > 0) addPreviewText(content, tr("Ещё элементов: ", "More items: ") + preview.omitted);
+        if (content.getChildCount() == 0) addPreviewText(content, tr("Нет доступного содержимого.", "No available content."));
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
+        builder.setTitle(kindLabel(item.kind));
+        builder.setView(scroll);
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        showDialog(builder.create());
+    }
+
+    private static int dp(float value) { return org.telegram.messenger.AndroidUtilities.dp(value); }
+
+    private android.widget.TextView previewText(Context context, String text) {
+        android.widget.TextView view = new android.widget.TextView(context);
+        view.setTextSize(15);
+        view.setTextColor(getThemedColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        view.setText(text);
+        return view;
+    }
+
+    private void addPreviewText(android.widget.LinearLayout content, String text) {
+        android.widget.TextView view = previewText(content.getContext(), text);
+        view.setPadding(0, dp(6), 0, dp(6));
+        content.addView(view, new android.widget.LinearLayout.LayoutParams(-1, -2));
     }
 
     private void confirmDelete(java.util.List<OriGramDraftInventory.Item> items) {
@@ -275,6 +360,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     private void deleteSelected(java.util.List<OriGramDraftInventory.Item> selected) {
         if (destroyed || loading || deleting) return;
         deleting = true;
+        previewRequest++;
         rows.clear();
         info(tr("Удаление черновиков…", "Deleting drafts…"));
         adapter.notifyDataSetChanged();

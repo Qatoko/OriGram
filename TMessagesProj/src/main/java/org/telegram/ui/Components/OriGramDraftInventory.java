@@ -84,7 +84,48 @@ public final class OriGramDraftInventory {
         }
     }
 
+    public static final class PreviewLine {
+        public final String text, thumbnail;
+        public final boolean video, spoiler;
+        public final int attachments;
+
+        PreviewLine(CharSequence text, String thumbnail, boolean video, boolean spoiler, int attachments) {
+            this.text = text == null ? "" : text.toString();
+            this.thumbnail = thumbnail;
+            this.video = video;
+            this.spoiler = spoiler;
+            this.attachments = attachments;
+        }
+    }
+
+    public static final class Preview {
+        public final List<PreviewLine> lines;
+        public final int omitted;
+        public final boolean sourcesUnavailable;
+
+        Preview(List<PreviewLine> lines, int omitted, boolean sourcesUnavailable) {
+            this.lines = Collections.unmodifiableList(new ArrayList<>(lines));
+            this.omitted = omitted;
+            this.sourcesUnavailable = sourcesUnavailable;
+        }
+    }
+
     private OriGramDraftInventory() {}
+
+    /** Read one immutable saved payload; never restore a picker or make a working copy. */
+    public static void loadPreview(int account, Item item, Consumer<Preview> callback) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || item == null
+                || !item.persisted || item.state != State.SAVED) {
+            callback.accept(null);
+            return;
+        }
+        long userId = UserConfig.getInstance(account).getClientUserId();
+        if (userId <= 0L || !item.chatKey.startsWith(account + ":" + userId + ":")) {
+            callback.accept(null);
+            return;
+        }
+        ChatAttachAlert.loadOriGramInventoryPreview(account, userId, item, callback);
+    }
 
     /** Only selected committed records belonging to the current authorization. */
     public static void delete(int account, List<Item> items, Consumer<DeletionResult> callback) {

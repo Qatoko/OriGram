@@ -4864,6 +4864,112 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         draft.discard();
     }
 
+    /** Independent read-only preview. Disk queue retains immutable asset leases
+     * before handing the entry to the UI. No editor receives any of these paths. */
+    static void loadOriGramInventoryPreview(int account, long userId, OriGramDraftInventory.Item item,
+            java.util.function.Consumer<OriGramDraftInventory.Preview> callback) {
+        if (isOriGramManagementDeleting(item.chatKey, item.id)) {
+            callback.accept(null);
+            return;
+        }
+        OriGramDraftDiskQueue.loadEntry(item.chatKey, item.id, entry -> {
+            OriGramDraftInventory.Preview result = null;
+            if (entry != null && UserConfig.getInstance(account).getClientUserId() == userId
+                    && !isOriGramManagementDeleting(item.chatKey, item.id)) {
+                try {
+                    // Unknown kinds are visible in inventory, not decoded as forms.
+                    if (entry.header.kind == OriGramDraftDiskQueue.GALLERY
+                            || entry.header.kind == OriGramDraftDiskQueue.CONTACTS
+                            || entry.header.kind == OriGramDraftDiskQueue.TEXT_POLL
+                            || entry.header.kind == OriGramDraftDiskQueue.TEXT_TODO) {
+                        OriGramAttachmentDraft draft = decodeOriGramDraft(entry, account);
+                        if (draft != null) result = buildOriGramInventoryPreview(draft, account);
+                    }
+                } catch (RuntimeException error) {
+                    FileLog.e(error);
+                }
+            }
+            callback.accept(result);
+        });
+    }
+
+    private static OriGramDraftInventory.Preview buildOriGramInventoryPreview(OriGramAttachmentDraft draft, int account) {
+        final int limit = 48;
+        java.util.ArrayList<OriGramDraftInventory.PreviewLine> lines = new java.util.ArrayList<>();
+        int omitted = 0;
+        boolean unavailable = false;
+        if (draft.gallery != null) {
+            boolean originalsValid = draft.hasCurrentGalleryOriginals();
+            unavailable = !originalsValid;
+            for (Object selected : draft.gallery.order) {
+                if (lines.size() >= limit) {
+                    omitted++;
+                    continue;
+                }
+                Object value = draft.gallery.photos.get(selected);
+                if (!(value instanceof MediaController.PhotoEntry)) {
+                    unavailable = true;
+                    continue;
+                }
+                MediaController.PhotoEntry photo = (MediaController.PhotoEntry) value;
+                String thumbnail = null;
+                if (originalsValid && !photo.hasSpoiler) {
+                    if (photo.isVideo) {
+                        thumbnail = photo.coverPath != null ? photo.coverPath : photo.thumbPath;
+                        if (TextUtils.isEmpty(thumbnail) && !TextUtils.isEmpty(photo.path)) {
+                            thumbnail = "vthumb://" + photo.imageId + ":" + photo.path;
+                        }
+                    } else {
+                        thumbnail = photo.imagePath != null ? photo.imagePath : photo.path;
+                    }
+                }
+                lines.add(new OriGramDraftInventory.PreviewLine(photo.caption, thumbnail,
+                        photo.isVideo, photo.hasSpoiler, 0));
+            }
+        } else if (draft.poll != null) {
+            ChatAttachAlertPollLayout.OriGramPollDraft form = draft.poll;
+            lines.add(new OriGramDraftInventory.PreviewLine(form.question, null, false, false, 0));
+            if (!TextUtils.isEmpty(form.description)) {
+                lines.add(new OriGramDraftInventory.PreviewLine(form.description, null, false, false, 0));
+            }
+            if (form.answers != null) {
+                for (int i = 0; i < Math.min(form.answersCount, form.answers.length); i++) {
+                    if (TextUtils.isEmpty(form.answers[i]) && form.medias.get(i) == null) continue;
+                    if (lines.size() >= limit) {
+                        omitted++;
+                        continue;
+                    }
+                    String answer = (form.todo ? "☐ " : "• ") + (form.answers[i] == null ? "" : form.answers[i]);
+                    lines.add(new OriGramDraftInventory.PreviewLine(answer, null, false, false, 0));
+                }
+            }
+            if (!TextUtils.isEmpty(form.solution) && lines.size() < limit) {
+                lines.add(new OriGramDraftInventory.PreviewLine(form.solution, null, false, false, 0));
+            }
+            if (form.medias.size() > 0) {
+                lines.add(new OriGramDraftInventory.PreviewLine("", null, false, false, form.medias.size()));
+            }
+        } else if (draft.contacts != null) {
+            if (!TextUtils.isEmpty(draft.contacts.caption)) {
+                lines.add(new OriGramDraftInventory.PreviewLine(draft.contacts.caption, null, false, false, 0));
+            }
+            ChatAttachAlertContactsLayout.OriGramContactsDraft resolved = draft.contactsForUse(account);
+            if (resolved == null) {
+                unavailable = true;
+            } else {
+                for (TLRPC.User contact : ChatAttachAlertContactsLayout.getOriGramDraftPreviewUsers(resolved, account)) {
+                    if (lines.size() >= limit) {
+                        omitted++;
+                        continue;
+                    }
+                    lines.add(new OriGramDraftInventory.PreviewLine(
+                            org.telegram.messenger.UserObject.getUserName(contact), null, false, false, 0));
+                }
+            }
+        }
+        return new OriGramDraftInventory.Preview(lines, omitted, unavailable);
+    }
+
     /** Combine the disk snapshot and current UI-owned headers without decoding any payload. */
     static OriGramDraftInventory.Snapshot mergeOriGramLiveInventory(int account, long userId,
                                                                     OriGramDraftInventory.Snapshot disk) {
