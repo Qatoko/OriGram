@@ -301,6 +301,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private int oriGramVisibleDraftSlots;
     private float oriGramDraftScroll, oriGramDraftScrollMax;
     private boolean oriGramDraftRevealEnd, oriGramDraftTouchCandidate, oriGramDraftScrolling;
+    private boolean oriGramDraftConsumeTouch;
+    private DraftBumpView oriGramDraftTouchTarget;
     private float oriGramDraftTouchX, oriGramDraftTouchY, oriGramDraftScrollStart;
     private android.view.VelocityTracker oriGramDraftVelocity;
     private android.widget.OverScroller oriGramDraftScroller;
@@ -372,8 +374,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private boolean hitsOriGramDraftView(View view, float rawX, float rawY) {
         if (view == null || !view.isShown() || view.getAlpha() <= .01f) return false;
         view.getLocationOnScreen(oriGramDraftTouchLocation);
-        return rawX >= oriGramDraftTouchLocation[0] && rawX < oriGramDraftTouchLocation[0] + view.getWidth()
-                && rawY >= oriGramDraftTouchLocation[1] && rawY < oriGramDraftTouchLocation[1] + view.getHeight();
+        final float width = view.getWidth() * Math.abs(view.getScaleX());
+        final float height = view.getHeight() * Math.abs(view.getScaleY());
+        return rawX >= oriGramDraftTouchLocation[0] && rawX < oriGramDraftTouchLocation[0] + width
+                && rawY >= oriGramDraftTouchLocation[1] && rawY < oriGramDraftTouchLocation[1] + height;
     }
 
     public boolean hitsOriGramDraftReplacement(float rawX, float rawY) {
@@ -425,6 +429,26 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     break;
                 }
             }
+        }
+        // Keep a surviving visible identity stationary if entries before it
+        // were removed/reinserted. Appending intentionally reveals the end.
+        if (!appended && oriGramDraftScrollMax > 0f) {
+            float bestDistance = Float.MAX_VALUE;
+            int shift = 0;
+            for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
+                final DraftBumpView candidate = oriGramDraftViews.get(i);
+                if (candidate.getVisibility() != VISIBLE || candidate.draftId == 0) continue;
+                final float distance = Math.abs(candidate.center - oriGramDraftAnchor.centerX());
+                if (distance >= bestDistance) continue;
+                for (int j = 0; j < drafts.size(); j++) {
+                    if (drafts.get(j).id == candidate.draftId) {
+                        bestDistance = distance;
+                        shift = j - i;
+                        break;
+                    }
+                }
+            }
+            oriGramDraftScroll += shift * dp(BlurredBackgroundDrawable.COMPOSER_BUMP_SPACING_DP);
         }
         oriGramDraftRevealEnd |= appended;
         if (drafts.isEmpty()) {
@@ -516,7 +540,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         private int iconRes, iconColor, overflowCount = -1;
         private boolean bound;
         private float startX, startY;
-        private boolean swiping;
+        private boolean swiping, previewClaimed, touchIdentityValid;
         private float gestureCollapseProgress;
         private ValueAnimator gestureRestoreAnimator;
 
@@ -626,7 +650,9 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             setOnClickListener(v -> activate(false));
             setOnLongClickListener(v -> {
                 if (oriGramDraftListener == null || oriGramDrafts.isEmpty()) return false;
-                // Preview the original without consuming it, including forms.
+                // A long press owns this stream; subsequent movement must
+                // not turn a preview into a scroll or a destructive swipe.
+                previewClaimed = true;
                 oriGramDraftListener.onDraft(draftId, false, true);
                 return true;
             });
@@ -641,6 +667,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
         void bind(long id, String label, int icon, String description, int color) {
             if (draftId != id) {
+                touchIdentityValid = false;
+                swiping = false;
+                cancelLongPress();
+                setPressed(false);
                 settlingDiscard = false;
                 stopGestureRestore();
                 gestureCollapseProgress = 0f;
@@ -697,9 +727,21 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             if (action == MotionEvent.ACTION_DOWN) {
                 startX = event.getRawX();
                 startY = event.getRawY();
+                previewClaimed = false;
+                touchIdentityValid = true;
                 swiping = false;
                 stopGestureRestore();
                 setGestureCollapseProgress(0f);
+            } else if (action != MotionEvent.ACTION_CANCEL && (!touchIdentityValid || previewClaimed)) {
+                if (action == MotionEvent.ACTION_UP) {
+                    setPressed(false);
+                    final MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.onTouchEvent(cancel);
+                    cancel.recycle();
+                    restoreGestureCollapseProgress();
+                }
+                return true;
             } else if (action == MotionEvent.ACTION_MOVE) {
                 final float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
                 if (!swiping && Math.abs(dy) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()
@@ -737,6 +779,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 return true;
             } else if (action == MotionEvent.ACTION_CANCEL) {
                 swiping = false;
+                touchIdentityValid = false;
                 restoreGestureCollapseProgress();
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             }
@@ -761,8 +804,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         final float left = getOriGramComposerSideCenter(anchor, true) + spacing;
         final float right = getOriGramComposerSideCenter(anchor, false) - spacing;
         if (left > right) {
-            // No new drafts fit. An existing draft can still be accessed
-            // via a single overflow control when the window becomes narrow.
+            // A single overflow control still exposes all drafts when
+            // the window becomes too narrow for a separate row.
             range.set(anchor.centerX(), 0, anchor.centerX(), 0);
             return 0;
         }
@@ -790,12 +833,30 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     private void resetOriGramDraftTouch() {
+        if ((oriGramDraftTouchCandidate || oriGramDraftScrolling || oriGramDraftConsumeTouch) && getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(false);
+        }
         if (oriGramDraftVelocity != null) {
             oriGramDraftVelocity.recycle();
             oriGramDraftVelocity = null;
         }
         oriGramDraftTouchCandidate = false;
         oriGramDraftScrolling = false;
+        oriGramDraftConsumeTouch = false;
+        oriGramDraftTouchTarget = null;
+    }
+
+    private void cancelOriGramDraftChild(MotionEvent event) {
+        final MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(cancel);
+        cancel.recycle();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        resetOriGramDraftTouch();
+        if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
+        super.onDetachedFromWindow();
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -803,50 +864,72 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (action == MotionEvent.ACTION_DOWN) {
             resetOriGramDraftTouch();
             if (oriGramDraftScrollMax > 0f) {
-                for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
-                    if (hitsOriGramDraftView(oriGramDraftViews.get(i), event.getRawX(), event.getRawY())) {
+                // Same top-to-bottom order as normal child hit dispatch.
+                for (int i = oriGramVisibleDraftSlots - 1; i >= 0; i--) {
+                    final DraftBumpView candidate = oriGramDraftViews.get(i);
+                    if (candidate.isEnabled() && hitsOriGramDraftView(candidate, event.getRawX(), event.getRawY())) {
+                        oriGramDraftTouchTarget = candidate;
                         oriGramDraftTouchCandidate = true;
                         break;
                     }
                 }
             }
             if (oriGramDraftTouchCandidate) {
+                final boolean wasMoving = oriGramDraftScroller != null && !oriGramDraftScroller.isFinished();
                 if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
-                oriGramDraftTouchX = event.getX();
-                oriGramDraftTouchY = event.getY();
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                oriGramDraftTouchX = event.getRawX();
+                oriGramDraftTouchY = event.getRawY();
                 oriGramDraftScrollStart = oriGramDraftScroll;
                 oriGramDraftVelocity = android.view.VelocityTracker.obtain();
                 oriGramDraftVelocity.addMovement(event);
+                if (wasMoving) {
+                    // A tap on an inertial row only stops movement.
+                    oriGramDraftConsumeTouch = true;
+                    return true;
+                }
             }
-        } else if (oriGramDraftTouchCandidate) {
+        } else if (oriGramDraftTouchCandidate || oriGramDraftConsumeTouch) {
             if (oriGramDraftVelocity != null) oriGramDraftVelocity.addMovement(event);
-            if (action == MotionEvent.ACTION_MOVE) {
-                final float dx = event.getX() - oriGramDraftTouchX;
-                final float dy = event.getY() - oriGramDraftTouchY;
+            if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                if (!oriGramDraftConsumeTouch && !oriGramDraftScrolling) cancelOriGramDraftChild(event);
+                oriGramDraftConsumeTouch = true;
+                oriGramDraftTouchCandidate = false;
+                oriGramDraftScrolling = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+            if (oriGramDraftTouchCandidate && action == MotionEvent.ACTION_MOVE) {
+                final float dx = event.getRawX() - oriGramDraftTouchX;
+                final float dy = event.getRawY() - oriGramDraftTouchY;
                 final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
-                if (!oriGramDraftScrolling && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+                if (!oriGramDraftScrolling && oriGramDraftTouchTarget != null && oriGramDraftTouchTarget.previewClaimed) {
+                    oriGramDraftTouchCandidate = false;
+                } else if (!oriGramDraftScrolling && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
                     oriGramDraftScrolling = true;
-                    // Cancel click/long press on the exact child that got DOWN.
-                    final MotionEvent cancel = MotionEvent.obtain(event);
-                    cancel.setAction(MotionEvent.ACTION_CANCEL);
-                    super.dispatchTouchEvent(cancel);
-                    cancel.recycle();
+                    if (!oriGramDraftConsumeTouch) cancelOriGramDraftChild(event);
+                    oriGramDraftConsumeTouch = true;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     if (oriGramDraftRowAnimator != null) oriGramDraftRowAnimator.cancel();
                     oriGramDraftRowPending = false;
                     oriGramDraftRowProgress = 1f;
+                    postInvalidateOnAnimation();
                 } else if (!oriGramDraftScrolling && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
-                    resetOriGramDraftTouch();
+                    if (oriGramDraftConsumeTouch) {
+                        oriGramDraftTouchCandidate = false;
+                    } else {
+                        // Vertical gesture belongs to the original child.
+                        resetOriGramDraftTouch();
+                    }
                 }
                 if (oriGramDraftScrolling) {
                     setOriGramDraftScroll(oriGramDraftScrollStart - dx);
                     return true;
                 }
             }
-            if (oriGramDraftScrolling) {
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
-                        || action == MotionEvent.ACTION_POINTER_DOWN) {
-                    if (action == MotionEvent.ACTION_UP && oriGramDraftVelocity != null) {
+            if (oriGramDraftConsumeTouch) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (action == MotionEvent.ACTION_UP && oriGramDraftScrolling && oriGramDraftVelocity != null) {
                         final android.view.ViewConfiguration config = android.view.ViewConfiguration.get(getContext());
                         oriGramDraftVelocity.computeCurrentVelocity(1000, config.getScaledMaximumFlingVelocity());
                         final int velocity = Math.round(-oriGramDraftVelocity.getXVelocity());
@@ -857,15 +940,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                             postInvalidateOnAnimation();
                         }
                     }
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    // Keep consuming a multi-touch stream until its final UP.
-                    if (action == MotionEvent.ACTION_POINTER_DOWN) return true;
                     resetOriGramDraftTouch();
                 }
                 return true;
             }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
-                    || action == MotionEvent.ACTION_POINTER_DOWN) resetOriGramDraftTouch();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) resetOriGramDraftTouch();
         }
         return super.dispatchTouchEvent(event);
     }
@@ -886,11 +965,17 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             final float maxScroll = Math.max(0f, span - range);
             if (oriGramDraftScrollMax != maxScroll && oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
             oriGramDraftScrollMax = maxScroll;
-            if (oriGramDraftRevealEnd && capacity > 0) {
-                oriGramDraftScroll = maxScroll;
-                oriGramDraftRevealEnd = false;
-            }
             oriGramDraftScroll = Math.max(0f, Math.min(maxScroll, oriGramDraftScroll));
+            if (oriGramDraftRevealEnd && capacity > 0) {
+                oriGramDraftRevealEnd = false;
+                final int from = Math.round(oriGramDraftScroll);
+                final int to = Math.round(maxScroll);
+                if (from != to && !oriGramDraftTouchCandidate && !oriGramDraftConsumeTouch) {
+                    if (oriGramDraftScroller == null) oriGramDraftScroller = new android.widget.OverScroller(getContext());
+                    oriGramDraftScroller.startScroll(from, 0, to - from, 0, 260);
+                    postInvalidateOnAnimation();
+                }
+            }
             final float start = span > range ? left - oriGramDraftScroll : center - span / 2f;
             final int color = Theme.getColor(Theme.key_glass_defaultIcon, oriGramDraftResources);
             startOriGramDraftRowAnimation();
@@ -944,7 +1029,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                         - view.getTop() - dp(28) / 2f);
                 view.setAlpha(1f);
                 final boolean visible = view.viewportVisibility > .01f;
-                view.setEnabled(visible && !oriGramDrafts.isEmpty());
+                // The visual and touch widths shrink together at the edge.
+                // Full-size adjacent targets also must not overlap.
+                view.setScaleX(Math.min(1f, spacing / Math.max(1f, dp(48))) * view.viewportVisibility);
+                view.setEnabled(visible && view.viewportVisibility >= .5f && !oriGramDrafts.isEmpty());
                 view.setVisibility(visible ? VISIBLE : INVISIBLE);
             }
         }
