@@ -102,10 +102,11 @@ final class OriGramDraftAssetVault {
         File source = child(generation);
         File[] files = source.listFiles();
         if (files == null || files.length == 0) throw new IOException("Missing draft asset generation");
-        File workRoot = new File(root.getParentFile(), "origram_draft_work");
+        File workRoot = checkedWorkingRoot();
         if (!workRoot.isDirectory() && !workRoot.mkdirs()) throw new IOException("Cannot create draft working directory");
-        File target = new File(workRoot.getCanonicalFile(), UUID.randomUUID().toString());
-        if (!target.mkdir()) throw new IOException("Cannot create draft working copy");
+        File target = new File(workRoot, UUID.randomUUID().toString());
+        File staging = new File(workRoot, target.getName() + ".part");
+        if (target.exists() || !staging.mkdir()) throw new IOException("Cannot create draft working copy");
         java.util.HashMap<String, String> paths = new java.util.HashMap<>();
         boolean success = false;
         try {
@@ -114,15 +115,16 @@ final class OriGramDraftAssetVault {
                 if (file.isDirectory() && slotName(file.getName())) {
                     File[] children = file.listFiles();
                     if (children == null || children.length != 1) throw new IOException("Invalid asset slot");
-                    copyWorkingAsset(source, target, generation, file.getName() + "/" + children[0].getName(), paths);
+                    copyWorkingAsset(source, staging, target, generation, file.getName() + "/" + children[0].getName(), paths);
                 } else {
-                    copyWorkingAsset(source, target, generation, file.getName(), paths);
+                    copyWorkingAsset(source, staging, target, generation, file.getName(), paths);
                 }
             }
+            if (!staging.renameTo(target)) throw new IOException("Cannot publish draft working copy");
             success = true;
             return paths;
         } finally {
-            if (!success) removeFlatDirectory(target);
+            if (!success) removeFlatDirectory(staging);
         }
     }
 
@@ -130,17 +132,73 @@ final class OriGramDraftAssetVault {
         return name != null && name.matches("item-[0-9]+");
     }
 
-    private void copyWorkingAsset(File source, File target, String generation, String relative,
+    private void copyWorkingAsset(File source, File staging, File target, String generation, String relative,
                                   java.util.Map<String, String> paths) throws IOException {
         File file = new File(source, relative);
         if (!file.equals(file.getCanonicalFile()) || !file.isFile() || !validName(file.getName())) {
             throw new IOException("Unexpected committed draft asset");
         }
-        File copy = new File(target, relative);
+        File copy = new File(staging, relative);
         File parent = copy.getParentFile();
         if (!parent.isDirectory() && !parent.mkdir()) throw new IOException("Cannot create asset slot");
         copyChecked(file, copy);
-        paths.put(new File(new File(root, generation), relative).getAbsolutePath(), copy.getAbsolutePath());
+        paths.put(new File(new File(root, generation), relative).getAbsolutePath(),
+                new File(target, relative).getAbsolutePath());
+    }
+
+    private File checkedWorkingRoot() throws IOException {
+        File expected = new File(root.getParentFile().getCanonicalFile(), "origram_draft_work");
+        if (!expected.equals(expected.getCanonicalFile())) throw new IOException("Unexpected working root link");
+        return expected;
+    }
+
+    private static boolean workingGenerationName(String name) {
+        return name != null && name.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    }
+
+    /**
+     * Only the map returned by workingCopy, before any of its paths have
+     * been attached to a draft, preview, or send operation, may be used here.
+     * All destinations must belong to one verified private directory.
+     */
+    void removeUnclaimedWorkingCopy(java.util.Map<String, String> paths) throws IOException {
+        if (paths == null || paths.isEmpty()) return;
+        File workRoot = checkedWorkingRoot();
+        File directory = null;
+        for (String path : paths.values()) {
+            File file = new File(path);
+            if (!file.equals(file.getCanonicalFile()) || !file.isFile()) {
+                throw new IOException("Unexpected unclaimed working file");
+            }
+            File parent = file.getParentFile();
+            if (parent != null && slotName(parent.getName())) parent = parent.getParentFile();
+            if (parent == null || !workingGenerationName(parent.getName())
+                    || !workRoot.equals(parent.getParentFile())
+                    || (directory != null && !directory.equals(parent))) {
+                throw new IOException("Invalid unclaimed working directory");
+            }
+            directory = parent;
+        }
+        if (directory != null) removeFlatDirectory(directory);
+    }
+
+    /** Incomplete working copies were never published to the editor. */
+    void sweepWorkingStaging() throws IOException {
+        File workRoot = checkedWorkingRoot();
+        if (!workRoot.exists()) return;
+        File[] children = workRoot.listFiles();
+        if (children == null) throw new IOException("Cannot list working drafts");
+        for (File directory : children) {
+            String name = directory.getName();
+            if (!name.endsWith(".part") || !workingGenerationName(name.substring(0, name.length() - 5))) continue;
+            try {
+                if (directory.equals(directory.getCanonicalFile()) && directory.isDirectory()) {
+                    removeFlatDirectory(directory);
+                }
+            } catch (IOException | RuntimeException error) {
+                org.telegram.messenger.FileLog.e(error);
+            }
+        }
     }
 
     /** Lexical membership only; actual existence is checked on the disk queue. */

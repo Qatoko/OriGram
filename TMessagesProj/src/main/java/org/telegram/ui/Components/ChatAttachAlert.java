@@ -4500,6 +4500,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             for (OriGramAttachmentDraft draft : drafts) {
                 draft.afterContentLoad = null;
                 draft.afterAssetSave = null;
+                draft.afterWorkingCopy = null;
                 draft.releaseWhenSaved = true;
                 draft.releaseCommittedContent();
             }
@@ -4704,7 +4705,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     : contacts;
         }
         boolean assetBackedGallery, preparingWorkingCopy, savingAssets, discardAfterSave;
-        Runnable afterAssetSave, afterContentLoad;
+        Runnable afterAssetSave, afterContentLoad, afterWorkingCopy;
         boolean diskCommitted, loadingContent, releaseWhenSaved;
         long previewEpoch;
         String protectedAssetGeneration;
@@ -4783,17 +4784,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return true;
         }
         if (draft.protectedAssetGeneration == null) return false;
+        draft.afterWorkingCopy = ready;
         if (draft.preparingWorkingCopy) return true;
         draft.preparingWorkingCopy = true;
         OriGramDraftDiskQueue.prepareWorkingCopy(draft.protectedAssetGeneration, paths -> {
             draft.preparingWorkingCopy = false;
-            if (paths == null || findOriGramDraft(key, id) != draft) {
+            Runnable callback = draft.afterWorkingCopy;
+            draft.afterWorkingCopy = null;
+            if (paths == null || callback == null || draft.releaseWhenSaved
+                    || findOriGramDraft(key, id) != draft || !draft.hasContent()) {
+                // No paths were handed to the editor: this copy cannot be
+                // referenced by a pending send or a preview.
+                OriGramDraftDiskQueue.discardUnclaimedWorkingCopy(paths);
                 if (draft.releaseWhenSaved) draft.releaseCommittedContent();
-                trimOriGramDraftCache();
-                return;
-            }
-            if (draft.releaseWhenSaved) {
-                draft.releaseCommittedContent();
                 trimOriGramDraftCache();
                 return;
             }
@@ -4806,7 +4809,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     return;
                 }
                 draft.protectedAssetGeneration = null;
-                ready.run();
+                callback.run();
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }

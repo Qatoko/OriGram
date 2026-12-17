@@ -41,7 +41,9 @@ final class OriGramDraftDiskQueue {
         try {
             java.util.Set<String> retained = store().readAssetGenerations();
             retained.addAll(readGenerations);
-            vault().sweepUnreferenced(retained);
+            OriGramDraftAssetVault assets = vault();
+            assets.sweepUnreferenced(retained);
+            assets.sweepWorkingStaging();
         } catch (java.io.IOException | RuntimeException error) {
             // A failed reference query must not be interpreted as no drafts.
             FileLog.e(error);
@@ -142,6 +144,19 @@ final class OriGramDraftDiskQueue {
             }
             final java.util.Map<String, String> paths = result;
             AndroidUtilities.runOnUIThread(() -> callback.onReady(paths));
+        });
+    }
+
+    /** Only for a working copy whose UI handoff was cancelled before remapping. */
+    static void discardUnclaimedWorkingCopy(java.util.Map<String, String> paths) {
+        if (paths == null || paths.isEmpty()) return;
+        java.util.Map<String, String> detached = new java.util.HashMap<>(paths);
+        queue.execute(() -> {
+            try {
+                vault().removeUnclaimedWorkingCopy(detached);
+            } catch (java.io.IOException | RuntimeException error) {
+                FileLog.e(error);
+            }
         });
     }
 
