@@ -130,6 +130,38 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         return result;
     }
 
+    static final class InventoryRow {
+        final String key, generation;
+        final Header header;
+        final long payloadBytes;
+
+        InventoryRow(String key, String generation, Header header, long payloadBytes) {
+            this.key = key;
+            this.generation = generation;
+            this.header = header;
+            this.payloadBytes = payloadBytes;
+        }
+    }
+
+    /** Header-only management inventory, scoped to a specific authorization. */
+    List<InventoryRow> readInventory(int account, long userId) {
+        checkThread();
+        if (account < 0 || userId <= 0) throw new IllegalArgumentException("Invalid draft account");
+        List<InventoryRow> result = new ArrayList<>();
+        try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
+                new String[]{"draft_id", "kind", "item_count", "codec_version", "title",
+                        "chat_key", "asset_generation", "length(payload)"},
+                "chat_key LIKE ?", new String[]{account + ":" + userId + ":%"},
+                null, null, "chat_key ASC, position ASC, draft_id ASC")) {
+            while (cursor.moveToNext()) {
+                result.add(new InventoryRow(cursor.getString(5),
+                        cursor.isNull(6) ? null : cursor.getString(6),
+                        readHeader(cursor), cursor.getLong(7)));
+            }
+        }
+        return result;
+    }
+
     /** Load one draft only when its editor or preview needs the full state. */
     Entry readEntry(String chatKey, long id) {
         checkThread();

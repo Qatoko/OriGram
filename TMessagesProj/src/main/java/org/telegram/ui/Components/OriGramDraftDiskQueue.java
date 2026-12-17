@@ -66,6 +66,53 @@ final class OriGramDraftDiskQueue {
         return store;
     }
 
+    static void loadInventory(int account, long userId,
+                              java.util.function.Consumer<OriGramDraftInventory.Snapshot> callback) {
+        queue.execute(() -> {
+            OriGramDraftInventory.Snapshot result = null;
+            try {
+                List<OriGramAttachmentDraftStore.InventoryRow> stored = store().readInventory(account, userId);
+                OriGramDraftAssetVault assets = vault();
+                java.util.HashMap<String, Long> measured = new java.util.HashMap<>();
+                List<OriGramDraftInventory.Item> items = new ArrayList<>();
+                long payloadBytes = 0L, assetBytes = 0L;
+                boolean complete = true;
+                for (OriGramAttachmentDraftStore.InventoryRow row : stored) {
+                    long bytes = 0L;
+                    if (row.generation != null) {
+                        Long known = measured.get(row.generation);
+                        if (known == null) {
+                            try {
+                                known = assets.measureGeneration(row.generation);
+                            } catch (java.io.IOException | RuntimeException error) {
+                                FileLog.e(error);
+                                known = -1L;
+                            }
+                            measured.put(row.generation, known);
+                            if (known >= 0L) assetBytes = Math.addExact(assetBytes, known);
+                        }
+                        bytes = known;
+                        if (bytes < 0L) complete = false;
+                    }
+                    payloadBytes = Math.addExact(payloadBytes, row.payloadBytes);
+                    items.add(new OriGramDraftInventory.Item(row.key, row.header.id, row.header.kind,
+                            row.header.count, row.header.codecVersion, row.header.title, row.payloadBytes, bytes));
+                }
+                long workingBytes = -1L;
+                try {
+                    workingBytes = assets.measureWorkingCopies();
+                } catch (java.io.IOException | RuntimeException error) {
+                    FileLog.e(error);
+                }
+                result = new OriGramDraftInventory.Snapshot(items, payloadBytes, assetBytes, complete, workingBytes);
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+            final OriGramDraftInventory.Snapshot snapshot = result;
+            AndroidUtilities.runOnUIThread(() -> callback.accept(snapshot));
+        });
+    }
+
     static void loadHeaders(String key, HeadersLoaded callback) {
         queue.execute(() -> {
             List<OriGramAttachmentDraftStore.Header> result = null;

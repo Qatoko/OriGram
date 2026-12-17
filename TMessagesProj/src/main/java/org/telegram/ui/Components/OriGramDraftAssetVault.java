@@ -240,6 +240,59 @@ final class OriGramDraftAssetVault {
         return directory;
     }
 
+    /** Logical file sizes only, without opening media or following links. */
+    long measureGeneration(String generation) throws IOException {
+        if (!workingGenerationName(generation)) throw new IOException("Invalid asset generation");
+        File expected = new File(root.getParentFile().getCanonicalFile(), root.getName());
+        if (!expected.equals(root.getCanonicalFile())) throw new IOException("Unexpected asset root link");
+        File directory = child(generation);
+        if (!directory.isDirectory()) throw new IOException("Missing asset generation");
+        return measureFlatGeneration(directory);
+    }
+
+    /** Device-wide working copies are not attributable to a single account. */
+    long measureWorkingCopies() throws IOException {
+        File directory = checkedWorkingRoot();
+        if (!directory.exists()) return 0L;
+        File[] children = directory.listFiles();
+        if (children == null) throw new IOException("Cannot list working drafts");
+        long bytes = 0L;
+        for (File child : children) {
+            String name = child.getName();
+            if (!workingGenerationName(name) && !(name.endsWith(".part")
+                    && workingGenerationName(name.substring(0, name.length() - 5)))) continue;
+            bytes = Math.addExact(bytes, measureFlatGeneration(child));
+        }
+        return bytes;
+    }
+
+    private static long measureFlatGeneration(File directory) throws IOException {
+        if (!directory.equals(directory.getCanonicalFile()) || !directory.isDirectory()) {
+            throw new IOException("Unexpected draft asset directory");
+        }
+        File[] files = directory.listFiles();
+        if (files == null) throw new IOException("Cannot list draft assets");
+        long bytes = 0L;
+        for (File file : files) {
+            if (!file.equals(file.getCanonicalFile())) throw new IOException("Unexpected asset link");
+            if (file.isDirectory() && slotName(file.getName())) {
+                File[] children = file.listFiles();
+                if (children == null) throw new IOException("Cannot list draft slot");
+                for (File child : children) {
+                    if (!child.equals(child.getCanonicalFile()) || !child.isFile()) {
+                        throw new IOException("Unexpected nested asset");
+                    }
+                    bytes = Math.addExact(bytes, child.length());
+                }
+            } else if (file.isFile()) {
+                bytes = Math.addExact(bytes, file.length());
+            } else {
+                throw new IOException("Unexpected asset entry");
+            }
+        }
+        return bytes;
+    }
+
     /** Staging and marked copies never escaped to the editor. */
     void sweepWorkingStaging(java.util.Set<String> sessionGenerations) throws IOException {
         File workRoot = checkedWorkingRoot();
