@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="OriGramRoundVideoAdaptiveBitrate">Adaptive (up to 2 Mbps)</string>
-    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Adaptive bitrate adjusts recording quality to the available file size budget without changing resolution or frame rate.</string>
-</resources>

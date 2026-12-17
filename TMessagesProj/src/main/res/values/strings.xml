@@ -12246,6 +12246,8 @@
     <string name="OriGramChatTabColors">Colors</string>
     <string name="OriGramChatTabActions">Actions</string>
     <string name="OriGramPreviewReady">I\'m fully ready!</string>
+    <string name="OriGramRoundVideoAdaptiveBitrate">Adaptive (up to 2 Mbps)</string>
+    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Adaptive bitrate adjusts recording quality to the available file size budget without changing resolution or frame rate.</string>
     <string name="OriGramRoundVideoKeepZoom">Keep zoom</string>
     <string name="OriGramRoundVideoKeepZoomInfo">Keep the zoom level after releasing your fingers</string>
     <string name="OriGramRoundVideoDoubleTap">Double tap</string>

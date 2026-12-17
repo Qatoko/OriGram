@@ -334,6 +334,8 @@
     <string name="OriGramChatTabColors">Цвета</string>
     <string name="OriGramChatTabActions">Действия</string>
     <string name="OriGramPreviewReady">Я в полной готовности!</string>
+    <string name="OriGramRoundVideoAdaptiveBitrate">Адаптивный (до 2 Мбит/с)</string>
+    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Адаптивный битрейт регулирует качество записи с учётом допустимого размера файла, не меняя разрешение и частоту кадров.</string>
     <string name="OriGramRoundVideoKeepZoom">Сохранять масштаб</string>
     <string name="OriGramRoundVideoKeepZoomInfo">Не сбрасывать приближение после отпускания пальцев</string>
     <string name="OriGramRoundVideoDoubleTap">Двойное нажатие</string>
