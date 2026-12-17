@@ -15879,11 +15879,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     && (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() || SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled())) {
                 SpannableStringBuilder counters = new SpannableStringBuilder(currentViewsString);
                 if (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() && messageObject.messageOwner.forwards > 0) {
-                    appendOriGramPostCounter(counters, R.drawable.msg_forward, messageObject.messageOwner.forwards);
+                    appendOriGramPostCounter(counters, R.drawable.msg_share_filled, messageObject.messageOwner.forwards);
                 }
                 if (SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled()) {
                     long total = oriGramPostReactionTotal(primaryMessageObject);
-                    if (total > 0) appendOriGramPostCounter(counters, R.drawable.msg_reactions, total);
+                    if (total > 0) appendOriGramPostCounter(counters, R.drawable.msg_reactions_filled, total);
                 }
                 currentViewsString = counters;
             }
