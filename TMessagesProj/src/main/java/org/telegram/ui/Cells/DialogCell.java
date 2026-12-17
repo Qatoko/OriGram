@@ -615,6 +615,136 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    private String oriGramActivityText, oriGramActivityLaidOutText;
+    private boolean oriGramActivityOnline, oriGramActivityRefreshPending;
+    private StaticLayout oriGramActivityLayout;
+    private TextPaint oriGramActivityPaint;
+    private long oriGramActivityLayoutDialogId;
+    private int oriGramActivityLayoutAccount;
+    private CustomDialog oriGramActivityLayoutPreview;
+    private final Runnable oriGramActivityRefresh = () -> {
+        oriGramActivityRefreshPending = false;
+        if (!isAttachedToWindow() || !visibleOnScreen || !isShown()
+                || getWindowVisibility() != View.VISIBLE) return;
+        String oldText = oriGramActivityText;
+        boolean oldOnline = oriGramActivityOnline;
+        updateOriGramActivityText();
+        if (!Objects.equals(oldText, oriGramActivityText)
+                || !Objects.equals(oriGramActivityLaidOutText, oriGramActivityText)) {
+            buildLayout();
+            invalidate();
+        } else if (oldOnline != oriGramActivityOnline) {
+            invalidate();
+        }
+        scheduleOriGramActivityRefresh();
+    };
+
+    private boolean oriGramActivityEligible() {
+        if (!SharedConfig.MessageOption.DIALOG_ACTIVITY_STATUS.enabled() || isTransitionSupport) return false;
+        if (customDialog != null) {
+            return customDialog.previewAvatarRes != 0 && customDialog.previewOnline && !customDialog.previewForum;
+        }
+        return isOriGramChatListCell() && currentDialogId > 0 && currentDialogFolderId == 0
+                && currentDialogCommunityId == 0 && !isSavedDialog && !isSavedDialogCell && !useFromUserAsAvatar;
+    }
+
+    private void updateOriGramActivityText() {
+        oriGramActivityText = null;
+        oriGramActivityOnline = false;
+        if (!oriGramActivityEligible()) return;
+        if (customDialog != null) {
+            oriGramActivityOnline = true;
+            oriGramActivityText = getString(R.string.Online);
+            return;
+        }
+        MessagesController controller = MessagesController.getInstance(currentAccount);
+        TLRPC.User peer = controller.getUser(currentDialogId);
+        if (peer == null || peer.self || peer.bot || UserObject.isDeleted(peer)
+                || UserObject.isReplyUser(peer) || UserObject.isAnonymous(peer) || peer.status == null) return;
+        int expiry = peer.status.expires;
+        int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
+        if (expiry > now || expiry <= 0 && controller.onlinePrivacy.containsKey(peer.id)) {
+            oriGramActivityOnline = true;
+            oriGramActivityText = getString(R.string.Online);
+        } else if (expiry > 0) {
+            // Use only the exact timestamp supplied by Telegram, never infer a hidden one.
+            java.util.Calendar seen = java.util.Calendar.getInstance();
+            seen.setTimeInMillis(expiry * 1000L);
+            java.util.Calendar today = java.util.Calendar.getInstance();
+            LocaleController locale = LocaleController.getInstance();
+            java.util.Date date = seen.getTime();
+            String time = locale.getFormatterDay().format(date);
+            boolean sameYear = seen.get(java.util.Calendar.YEAR) == today.get(java.util.Calendar.YEAR);
+            if (sameYear && seen.get(java.util.Calendar.DAY_OF_YEAR) == today.get(java.util.Calendar.DAY_OF_YEAR)) {
+                oriGramActivityText = time;
+            } else {
+                oriGramActivityText = (sameYear ? locale.getFormatterDayMonth() : locale.getFormatterYear()).format(date)
+                        + " " + time;
+            }
+        } else if (expiry == -100 || expiry == -1000 || peer.status instanceof TLRPC.TL_userStatusRecently) {
+            oriGramActivityText = getString(R.string.Lately);
+        } else if (expiry == -101 || expiry == -1001 || peer.status instanceof TLRPC.TL_userStatusLastWeek) {
+            oriGramActivityText = getString(R.string.WithinAWeek);
+        } else if (expiry == -102 || expiry == -1002 || peer.status instanceof TLRPC.TL_userStatusLastMonth) {
+            oriGramActivityText = getString(R.string.WithinAMonth);
+        } else if (expiry == -1) {
+            oriGramActivityText = getString(R.string.Invisible);
+        } else {
+            oriGramActivityText = getString(R.string.ALongTimeAgo);
+        }
+    }
+
+    private boolean oriGramActivitySpaceAvailable() {
+        return !drawError && !drawCount && !drawMention && !drawReactionMention
+                && !drawPollVotesMention && !drawGramTransfer && !openBot && !getIsPinned()
+                && !drawReorder && !hasTags() && !twoLinesForName;
+    }
+
+    private int reserveOriGramActivityWidth(int messageWidth) {
+        oriGramActivityLayout = null;
+        oriGramActivityLaidOutText = oriGramActivityText;
+        oriGramActivityLayoutDialogId = currentDialogId;
+        oriGramActivityLayoutAccount = currentAccount;
+        oriGramActivityLayoutPreview = customDialog;
+        if (TextUtils.isEmpty(oriGramActivityText) || !oriGramActivitySpaceAvailable()) return 0;
+        int maxWidth = Math.min(dp(150), Math.min((int) (getMeasuredWidth() * .36f), messageWidth - dp(65)));
+        if (maxWidth < dp(35)) return 0;
+        if (oriGramActivityPaint == null) oriGramActivityPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        oriGramActivityPaint.setTextSize(dp(11));
+        CharSequence text = TextUtils.ellipsize(oriGramActivityText, oriGramActivityPaint, maxWidth, TextUtils.TruncateAt.END);
+        int width = Math.max(1, (int) Math.ceil(Layout.getDesiredWidth(text, oriGramActivityPaint)));
+        oriGramActivityLayout = StaticLayout.Builder.obtain(text, 0, text.length(), oriGramActivityPaint, width)
+                .setIncludePad(false).setMaxLines(1).build();
+        return width + dp(22);
+    }
+
+    private void scheduleOriGramActivityRefresh() {
+        if (customDialog != null || oriGramActivityRefreshPending || !isAttachedToWindow()
+                || !visibleOnScreen || !isShown() || getWindowVisibility() != View.VISIBLE
+                || !oriGramActivityEligible() && oriGramActivityLaidOutText == null) return;
+        oriGramActivityRefreshPending = true;
+        postDelayed(oriGramActivityRefresh, 2000L);
+    }
+
+    private void drawOriGramActivityStatus(Canvas canvas) {
+        if (oriGramActivityLayout == null || !oriGramActivityEligible() || !oriGramActivitySpaceAvailable()
+                || oriGramActivityLayoutDialogId != currentDialogId || oriGramActivityLayoutAccount != currentAccount
+                || oriGramActivityLayoutPreview != customDialog || countChangeProgress != 1f
+                || reactionsMentionsChangeProgress != 1f || animatorPollVotesMentionVisible.getFloatValue() > 0f
+                || translationX != 0f || clipProgress != 0f || rightFragmentOpenedProgress != 0f
+                || collapseOffset != 0f || translateY != 0f || reorderIconProgress != 0f
+                || buttonLayout != null) return;
+        oriGramActivityPaint.setColor(Theme.getColor(oriGramActivityOnline
+                ? Theme.key_chats_onlineCircle : Theme.key_chats_message, resourcesProvider));
+        float x = LocaleController.isRTL ? dp(15) : getMeasuredWidth() - dp(15) - oriGramActivityLayout.getWidth();
+        float y = getMeasuredHeight() - dp(9) - oriGramActivityLayout.getHeight();
+        if (y < 0) return;
+        canvas.save();
+        canvas.translate(x, y);
+        oriGramActivityLayout.draw(canvas);
+        canvas.restore();
+    }
+
     private boolean isOriGramChatListCell() {
         return parentFragment != null && isDialogCell && !isTopic
                 && parentFragment.isOriGramUnreadPriorityAvailable(dialogsType);
@@ -1121,6 +1251,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeCallbacks(oriGramActivityRefresh);
+        oriGramActivityRefreshPending = false;
         clearOriGramRawSwipeOffset();
         isSliding = false;
         drawRevealBackground = false;
@@ -1456,9 +1588,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (isTransitionSupport) {
             return;
         }
+        updateOriGramActivityText();
+        boolean activityChanged = !Objects.equals(oriGramActivityLaidOutText, oriGramActivityText)
+                || oriGramActivityLayoutDialogId != currentDialogId || oriGramActivityLayoutAccount != currentAccount;
         if (isDialogCell) {
             boolean needUpdate = updateHelper.update();
-            if (!needUpdate && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && encryptedChat == null) {
+            if (!needUpdate && !activityChanged && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && encryptedChat == null) {
                 return;
             }
         }
@@ -2920,6 +3055,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
             }
         }
+        int activityWidth = reserveOriGramActivityWidth(messageWidth);
+        if (activityWidth > 0) {
+            messageWidth -= activityWidth;
+            if (LocaleController.isRTL) {
+                messageLeft += activityWidth;
+                typingLeft += activityWidth;
+                buttonLeft += activityWidth;
+                messageNameLeft += activityWidth;
+            }
+        }
         messageWidth = Math.max(dp(12), messageWidth);
         buttonTop = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 58 : 62);
         if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
@@ -4092,6 +4237,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return;
         }
 
+        scheduleOriGramActivityRefresh();
         boolean needInvalidate = false;
 
         if (drawArchive && (currentDialogFolderId != 0 || isTopic && forumTopic != null && forumTopic.id == 1) && archivedChatsDrawable != null && archivedChatsDrawable.outProgress == 0.0f && translationX == 0.0f) {
@@ -5011,6 +5157,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     canvas.restore();
                 }
             }
+
+            drawOriGramActivityStatus(canvas);
 
             if (tags != null && !tags.isEmpty()) {
                 canvas.save();

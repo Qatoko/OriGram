@@ -269,6 +269,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                             else if (selected == 0) resetLayoutAt(event.getRawY());
                             else if (selected == 4) resetFolderAt(event.getRawY());
                             else if (selected == 3) resetGestureAt(event.getRawY());
+                            else if (selected == 2) resetDisplayAt(event.getRawY());
                             else resetSettings(false);
                         }
                         return true;
@@ -1143,6 +1144,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 queueRefreshReal();
             });
             addControl(seconds);
+            OriGramToggleButton activity = new OriGramToggleButton(getContext(), provider,
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("dialog_activity_status"));
+            activity.setLabelIcon(R.drawable.msg_stories_timer);
+            activity.setChecked(SharedConfig.MessageOption.DIALOG_ACTIVITY_STATUS.enabled());
+            activity.setOnClickListener(v -> {
+                SharedConfig.MessageOption option = SharedConfig.MessageOption.DIALOG_ACTIVITY_STATUS;
+                option.set(!option.enabled());
+                activity.setChecked(option.enabled());
+                refreshPreview();
+                queueRefreshReal();
+            });
+            addControl(activity);
         } else if (selected == 4) {
             addFolderControls();
         } else {
@@ -1843,6 +1856,21 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         buildControls();
     }
 
+    private void resetDisplayAt(float y) {
+        int[] location = new int[2];
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            child.getLocationOnScreen(location);
+            if (y < location[1] || y >= location[1] + child.getHeight()) continue;
+            if (i == 0) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
+            else if (i == 1) SharedConfig.MessageOption.DIALOG_ACTIVITY_STATUS.set(false);
+            refreshPreview();
+            queueRefreshReal();
+            buildControls();
+            break;
+        }
+    }
+
     private void resetSettings(boolean all) {
         if (!foldersOnly && (all || selected == 0)) {
             SharedConfig.setUseThreeLinesLayout(false);
@@ -1854,7 +1882,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.setOriGramSenderAvatars(false);
             SharedConfig.setOriGramOnlineIndicator(true);
         }
-        if (!foldersOnly && (all || selected == 2)) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
+        if (!foldersOnly && (all || selected == 2)) {
+            SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
+            SharedConfig.MessageOption.DIALOG_ACTIVITY_STATUS.set(false);
+        }
         if (!foldersOnly && (all || selected == 3)) {
             SharedConfig.updateChatListSwipeSetting(-1);
         }
