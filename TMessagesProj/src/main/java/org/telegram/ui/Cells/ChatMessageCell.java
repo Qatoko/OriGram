@@ -15697,12 +15697,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return LocaleController.getInstance().getFormatterDay(SharedConfig.SECONDS_CHAT).format((long) (message.messageOwner.date) * 1000);
     }
 
-    /** Use the current icon pack and timestamp paint, including media overlays and animation alpha. */
+    /** Use a filled pencil and timestamp paint, including media overlays and animation alpha. */
     private static CharSequence withEditedIcon(CharSequence text, Paint paint) {
         final int index = text.toString().indexOf(EDITED_ICON_MARKER);
         if (index < 0) return text;
         SpannableString result = new SpannableString(text);
-        ColoredImageSpan icon = new ColoredImageSpan(R.drawable.msg_edit, ColoredImageSpan.ALIGN_CENTER);
+        ColoredImageSpan icon = new ColoredImageSpan(R.drawable.group_edit, ColoredImageSpan.ALIGN_CENTER);
         icon.setSize(Math.max(1, Math.round(paint.getTextSize())));
         result.setSpan(icon, index, index + EDITED_ICON_MARKER.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return result;
