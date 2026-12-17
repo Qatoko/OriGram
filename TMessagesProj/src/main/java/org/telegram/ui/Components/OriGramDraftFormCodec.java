@@ -13,7 +13,7 @@ import java.util.HashSet;
 
 /** Local, versioned snapshots of attachment form state. Not yet connected to the store. */
 final class OriGramDraftFormCodec {
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     private static final int POLL = 1;
     private static final int CONTACTS = 2;
     private static final int MAX_ITEMS = 4096;
@@ -21,8 +21,6 @@ final class OriGramDraftFormCodec {
     private OriGramDraftFormCodec() {}
 
     static byte[] encodePoll(ChatAttachAlertPollLayout.OriGramPollDraft draft, int account) {
-        // Until the attachment codec is connected, never persist a partial poll.
-        require(draft.medias.size() == 0, "Poll attachments require the media codec");
         require(draft.answers != null && draft.checks != null
                 && draft.answers.length == draft.checks.length
                 && draft.answersCount >= 0 && draft.answersCount <= draft.answers.length,
@@ -57,16 +55,20 @@ final class OriGramDraftFormCodec {
             out.writeBool(draft.limitByCountry);
             strings(out, draft.countries);
             text(out, draft.title);
-            // Reserve a count for attachment records. Zero is the only supported
-            // value in this codec revision.
-            out.writeInt32(0);
+            size(out, draft.medias.size());
+            for (int i = 0; i < draft.medias.size(); i++) {
+                int index = draft.medias.keyAt(i);
+                require(index >= -3 && index < draft.answers.length, "Invalid poll attachment index");
+                out.writeInt32(index);
+                OriGramDraftPollMediaCodec.write(out, draft.medias.valueAt(i), account);
+            }
             return out.toByteArray();
         } finally {
             out.cleanup();
         }
     }
 
-    static ChatAttachAlertPollLayout.OriGramPollDraft decodePoll(byte[] bytes) {
+    static ChatAttachAlertPollLayout.OriGramPollDraft decodePoll(byte[] bytes, int account) {
         SerializedData in = new SerializedData(bytes);
         try {
             header(in, POLL);
@@ -100,7 +102,13 @@ final class OriGramDraftFormCodec {
             draft.limitByCountry = in.readBool(true);
             draft.countries = strings(in);
             draft.title = text(in);
-            require(in.readInt32(true) == 0, "Unsupported poll attachment records");
+            int attachments = count(in);
+            for (int i = 0; i < attachments; i++) {
+                int index = in.readInt32(true);
+                require(index >= -3 && index < n && draft.medias.indexOfKey(index) < 0,
+                        "Invalid or duplicate poll attachment index");
+                draft.medias.put(index, OriGramDraftPollMediaCodec.read(in, account));
+            }
             require(in.remaining() == 0, "Trailing poll draft data");
             return draft;
         } finally {
@@ -206,7 +214,9 @@ final class OriGramDraftFormCodec {
     }
 
     private static void header(SerializedData in, int type) {
-        require(in.readInt32(true) == VERSION, "Unknown form draft version");
+        int version = in.readInt32(true);
+        // Version 1 used the same layout with zero poll attachments.
+        require(version == 1 || version == VERSION, "Unknown form draft version");
         require(in.readInt32(true) == type, "Wrong form draft type");
     }
 

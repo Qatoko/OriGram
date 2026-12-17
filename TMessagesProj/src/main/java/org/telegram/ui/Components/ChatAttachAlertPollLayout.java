@@ -1568,7 +1568,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     // Snapshot values, not cells, views, image receivers or the poll window.
-    private interface DraftMediaFactory {
+    interface DraftMediaFactory {
         PollAttachedMedia build();
     }
 
@@ -1659,29 +1659,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     private static DraftMediaFactory snapshotOriGramPollMedia(PollAttachedMedia media) {
-        if (media instanceof PollAttachedMediaGallery) {
-            final org.telegram.messenger.SendMessagesHelper.SendingMediaInfo info = ((PollAttachedMediaGallery) media).sendingMediaInfo;
-            return () -> new PollAttachedMediaGallery(info);
-        } else if (media instanceof PollAttachedMediaFile) {
-            final String path = ((PollAttachedMediaFile) media).path;
-            final android.net.Uri uri = ((PollAttachedMediaFile) media).uri;
-            return path != null ? () -> new PollAttachedMediaFile(path) : uri != null ? () -> new PollAttachedMediaFile(uri) : null;
-        } else if (media instanceof PollAttachedMediaMusic) {
-            final org.telegram.messenger.MessageObject message = ((PollAttachedMediaMusic) media).messageObject;
-            return () -> new PollAttachedMediaMusic(message);
-        } else if (media instanceof PollAttachedMediaSticker) {
-            final PollAttachedMediaSticker sticker = (PollAttachedMediaSticker) media;
-            final TLRPC.Document document = sticker.sticker;
-            final Object parent = sticker.parent instanceof org.telegram.tgnet.TLObject ? sticker.parent : null;
-            return () -> new PollAttachedMediaSticker(document, parent);
-        } else if (media instanceof PollAttachedMediaLocation) {
-            final TLRPC.MessageMedia location = ((PollAttachedMediaLocation) media).media;
-            return () -> new PollAttachedMediaLocation(location);
-        } else if (media instanceof PollAttachedMediaLink) {
-            final String url = ((PollAttachedMediaLink) media).url;
-            return () -> new PollAttachedMediaLink(url);
-        }
-        return null;
+        return OriGramDraftPollMediaCodec.Snapshot.capture(media);
     }
 
     OriGramPollDraft captureOriGramPollDraft() {

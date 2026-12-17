@@ -166,12 +166,12 @@ final class OriGramDraftPhotoCodec {
         if (!valid) throw new IllegalArgumentException(reason);
     }
 
-    private static void text(SerializedData out, String value) {
+    static void text(SerializedData out, String value) {
         out.writeBool(value != null);
         if (value != null) out.writeString(value);
     }
 
-    private static String text(SerializedData in) {
+    static String text(SerializedData in) {
         return in.readBool(true) ? in.readString(true) : null;
     }
 
@@ -195,18 +195,18 @@ final class OriGramDraftPhotoCodec {
         out.writeInt32(list == null ? -1 : list.size());
     }
 
-    private static int count(SerializedData in) {
+    static int count(SerializedData in) {
         int value = in.readInt32(true);
         require(value >= -1 && value <= MAX_ITEMS, "Invalid draft entity count");
         return value;
     }
 
-    private static void objects(SerializedData out, ArrayList<? extends TLObject> list) {
+    static void objects(SerializedData out, ArrayList<? extends TLObject> list) {
         size(out, list);
         if (list != null) for (TLObject item : list) item.serializeToStream(out);
     }
 
-    private static ArrayList<TLRPC.MessageEntity> entities(SerializedData in) {
+    static ArrayList<TLRPC.MessageEntity> entities(SerializedData in) {
         int n = count(in);
         if (n < 0) return null;
         ArrayList<TLRPC.MessageEntity> result = new ArrayList<>(n);
@@ -269,7 +269,7 @@ final class OriGramDraftPhotoCodec {
         return result;
     }
 
-    private static void video(SerializedData out, VideoEditedInfo v) {
+    static void video(SerializedData out, VideoEditedInfo v) {
         out.writeBool(v != null);
         if (v == null) return;
         require(v.file == null && v.encryptedFile == null && v.key == null && v.iv == null
@@ -320,7 +320,7 @@ final class OriGramDraftPhotoCodec {
         out.writeBool(v.fromCamera);
     }
 
-    private static VideoEditedInfo video(SerializedData in) {
+    static VideoEditedInfo video(SerializedData in) {
         if (!in.readBool(true)) return null;
         VideoEditedInfo v = new VideoEditedInfo();
         v.startTime = in.readInt64(true);
