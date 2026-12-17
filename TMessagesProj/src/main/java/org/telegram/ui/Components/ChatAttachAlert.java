@@ -4427,7 +4427,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 draft.savingAssets = true;
                 OriGramDraftDiskQueue.putWithAssets(key,
                         new OriGramAttachmentDraftStore.Entry(header, payload, plan.generation),
-                        replacedId, saved -> {
+                        replacedId, plan, saved -> {
                             draft.savingAssets = false;
                             if (draft.discardAfterSave) {
                                 draft.discard();
