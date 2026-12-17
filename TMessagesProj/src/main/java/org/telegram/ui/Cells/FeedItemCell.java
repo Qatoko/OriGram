@@ -183,6 +183,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         setWillNotDraw(false);
         avatar = new BackupImageView(context);
         avatar.setRoundRadius(dp(8));
+        avatar.getImageReceiver().setOriGramAvatarHatOverflowAllowed(true);
         addView(avatar);
         // Drawn at the expanded size and scaled down in compact, so the morph only scales it (the source name keeps its
         // own size; preview 15 follows the chat list; name and time 13 in compact).
@@ -567,6 +568,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     private static int expandedAvatarDp() {
         return 20 + SharedConfig.fontSize;
+    }
+
+    private static int avatarDecorationInset(int avatarSize) {
+        return Math.max(dp(8), (int) Math.ceil(avatarSize * .16f));
     }
 
     private static int expandedColumn() {
@@ -1659,7 +1664,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         // [NEWS-MORPH] The avatar keeps its expanded box and only scales (compact size at p=0): a size measured in whole
         // pixels stepped visibly as the spring slowed into the end.
         int avatarSize = dp(expandedAvatarDp());
-        avatar.measure(MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY));
+        // Reserve room for decorations inside the avatar view, without disabling
+        // the clipping of the post's text and gallery children.
+        int avatarBoxSize = avatarSize + 2 * avatarDecorationInset(avatarSize);
+        if (avatar.getMeasuredWidth() != avatarBoxSize) avatar.setSize(avatarSize, avatarSize);
+        avatar.measure(MeasureSpec.makeMeasureSpec(avatarBoxSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarBoxSize, MeasureSpec.EXACTLY));
         for (int i = 0; i < thumbnails.length; i++) {
             int w = mediaCount >= 3 ? half : mediaCount == 2 ? dp(PAIR_WIDTH) : dp(72), h = mediaCount >= 3 && i > 0 ? half : dp(72);
             if (i < mediaCount && i < itemW.length && p > 0) {
@@ -1713,8 +1722,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float expandedHeaderCY = dp(12) + Math.max(dp(20), Math.max(title.getMeasuredHeight(), Math.max(date.getMeasuredHeight(), views.getMeasuredHeight()))) / 2f;
         float headerCY = lerp(compactHeaderCY, expandedHeaderCY, p);
 
-        avatar.setRoundRadius(dp(expandedAvatar) / 2);
-        place(avatar, dp(14), lerp(compactHeaderCY - dp(compactAvatar) / 2f, dp(12), p), lerp((float) compactAvatar, (float) expandedAvatar, p) / expandedAvatar);
+        int avatarSize = dp(expandedAvatar);
+        avatar.setRoundRadius(avatarSize / 2);
+        float avatarScale = lerp((float) compactAvatar, (float) expandedAvatar, p) / expandedAvatar;
+        float avatarInset = avatarDecorationInset(avatarSize) * avatarScale;
+        place(avatar, dp(14) - avatarInset, lerp(compactHeaderCY - dp(compactAvatar) / 2f, dp(12), p) - avatarInset, avatarScale);
 
         float scale = titleScale();
         float titleWidth = title.getMeasuredWidth() * scale;
