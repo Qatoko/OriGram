@@ -1141,6 +1141,18 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             super(context, currentAccount, canDrawBackgroundInParent, sharedResources, resourcesProvider);
         }
         @Override
+        public boolean onTouchEvent(android.view.MotionEvent event) {
+            final MessageObject message = getMessageObject();
+            // A saved form is a visual snapshot, never a voting or playback surface.
+            if (editOnly && message != null && message.messageOwner != null
+                    && (message.messageOwner.media instanceof TLRPC.TL_messageMediaPoll
+                    || message.messageOwner.media instanceof TLRPC.TL_messageMediaToDo)) {
+                return false;
+            }
+            return super.onTouchEvent(event);
+        }
+
+        @Override
         protected SpoilerEffect2 makeSpoilerEffect() {
             return SpoilerEffect2.getInstance(SpoilerEffect2.TYPE_PREVIEW, this, windowView);
         }

@@ -1565,6 +1565,65 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         ArrayList<String> countries;
         String title;
         final android.util.SparseArray<DraftMediaFactory> medias = new android.util.SparseArray<>();
+
+        void applyPreviewMedia(TLRPC.Message message, TLRPC.TL_messageMediaPoll poll, ArrayList<Integer> sourceIndexes) {
+            final PollAttachedMediaPack quick = new PollAttachedMediaPack();
+            for (int i = 0; i < medias.size(); i++) {
+                final int source = medias.keyAt(i);
+                final int target = source < 0 ? source : sourceIndexes.indexOf(source);
+                if (source >= 0 && target < 0) continue;
+                try {
+                    final PollAttachedMedia attachment = medias.valueAt(i).build();
+                    if (attachment instanceof PollAttachedMediaGallery) {
+                        final MediaController.PhotoEntry photo = ((PollAttachedMediaGallery) attachment).photoEntry;
+                        if (photo == null) continue;
+                        String path = photo.coverPath != null ? photo.coverPath : photo.thumbPath;
+                        if (TextUtils.isEmpty(path)) {
+                            if (photo.isVideo && !TextUtils.isEmpty(photo.path)) {
+                                path = "vthumb://" + photo.imageId + ":" + photo.path;
+                            } else {
+                                path = photo.imagePath != null ? photo.imagePath : photo.path;
+                            }
+                        }
+                        if (TextUtils.isEmpty(path)) continue;
+                        // Use the original local image/thumbnail, not an uploaded file id.
+                        final TLRPC.TL_messageMediaPhoto media = new TLRPC.TL_messageMediaPhoto();
+                        media.photo = new TLRPC.TL_photo();
+                        final TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
+                        final int orientation = photo.isVideo && photo.videoOrientation >= 0 ? photo.videoOrientation : photo.orientation;
+                        size.w = Math.max(1, orientation / 90 % 2 != 0 ? photo.height : photo.width);
+                        size.h = Math.max(1, orientation / 90 % 2 != 0 ? photo.width : photo.height);
+                        size.location = new TLRPC.TL_fileLocationToBeDeprecated();
+                        media.photo.sizes.add(size);
+                        PollAttachedMediaPack.setMessageMedia(poll, target, media);
+                        PollAttachedMediaPack.setAttachPath(message, path, target);
+                    } else if (attachment instanceof PollAttachedMediaMusic) {
+                        final MessageObject music = ((PollAttachedMediaMusic) attachment).messageObject;
+                        if (music == null || music.getDocument() == null) continue;
+                        final TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
+                        media.document = music.getDocument();
+                        PollAttachedMediaPack.setMessageMedia(poll, target, media);
+                    } else if (attachment instanceof PollAttachedMediaFile) {
+                        final PollAttachedMediaFile file = (PollAttachedMediaFile) attachment;
+                        final TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
+                        media.document = new TLRPC.TL_document();
+                        media.document.mime_type = "application/octet-stream";
+                        media.document.size = file.size;
+                        final TLRPC.TL_documentAttributeFilename filename = new TLRPC.TL_documentAttributeFilename();
+                        filename.file_name = file.name;
+                        media.document.attributes.add(filename);
+                        PollAttachedMediaPack.setMessageMedia(poll, target, media);
+                        if (!TextUtils.isEmpty(file.path)) PollAttachedMediaPack.setAttachPath(message, file.path, target);
+                    } else if (attachment != null) {
+                        quick.set(target, attachment);
+                    }
+                } catch (RuntimeException error) {
+                    // A missing local attachment must not prevent viewing or restoring the text.
+                    FileLog.e(error);
+                }
+            }
+            quick.applyAllQuickMedia(poll);
+        }
     }
 
     private static CharSequence copyOriGramDraftText(CharSequence text) {

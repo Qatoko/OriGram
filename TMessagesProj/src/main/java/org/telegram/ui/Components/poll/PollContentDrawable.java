@@ -218,6 +218,11 @@ public class PollContentDrawable extends Drawable implements DownloadController.
             final String currentPhotoFilter = String.format(Locale.US, "%d_%d", (int) (w / AndroidUtilities.density), (int) (h / AndroidUtilities.density));
             final String currentPhotoFilterThumb = currentPhotoFilter + "_b";
 
+            if (messageObject != null && messageObject.sendPreview && !TextUtils.isEmpty(attachPath)) {
+                imageReceiver.setImage(ImageLocation.getForPath(attachPath), currentPhotoFilter, null, null, null, 0);
+                return true;
+            }
+
             attachFileName = !TextUtils.isEmpty(attachPath) ? attachPath : MessageObject.getFileName(media);
             imageReceiver.setImage(
                 ImageLocation.getForObject(currentPhotoObjectObject, photoParentObject),

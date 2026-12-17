@@ -4582,10 +4582,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final TLRPC.TL_textWithEntities title = oriGramFormPreviewText(form.question, account);
         if (TextUtils.isEmpty(title.text)) title.text = getString(form.todo ? R.string.Todo : R.string.Poll);
         final ArrayList<TLRPC.TL_textWithEntities> answers = new ArrayList<>();
+        final ArrayList<Integer> answerSourceIndexes = new ArrayList<>();
         if (form.answers != null) {
             for (int i = 0; i < Math.min(form.answersCount, form.answers.length); i++) {
                 final TLRPC.TL_textWithEntities answer = oriGramFormPreviewText(form.answers[i], account);
-                if (!TextUtils.isEmpty(answer.text)) answers.add(answer);
+                if (!TextUtils.isEmpty(answer.text) || (!form.todo && form.medias.get(i) != null)) {
+                    if (TextUtils.isEmpty(answer.text)) answer.text = "…";
+                    answers.add(answer);
+                    answerSourceIndexes.add(i);
+                }
             }
         }
         if (form.todo) {
@@ -4622,6 +4627,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 media.poll.answers.add(answer);
             }
             media.results = new TLRPC.TL_pollResults();
+            // The editor's row indexes include empty answers; the preview's do not.
+            form.applyPreviewMedia(msg, media, answerSourceIndexes);
+            final TLRPC.TL_textWithEntities solution = oriGramFormPreviewText(form.solution, account);
+            if (!TextUtils.isEmpty(solution.text)) {
+                media.results.solution = solution.text;
+                media.results.solution_entities = solution.entities;
+                media.results.flags |= 16;
+            }
             final TLRPC.TL_textWithEntities description = oriGramFormPreviewText(form.description, account);
             msg.message = description.text;
             msg.entities = description.entities;

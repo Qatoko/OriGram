@@ -211,7 +211,13 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
             needDrawProgress = true;
             attachFileName = !TextUtils.isEmpty(attachPath) ? attachPath : MessageObject.getFileName(media);
 
-            applyPhotoToImageReceiver(messageMediaPhoto.photo, parentObject);
+            if (messageObject != null && messageObject.sendPreview && !TextUtils.isEmpty(attachPath)) {
+                needDrawProgress = false;
+                attachFileName = null;
+                imageReceiver.setImage(ImageLocation.getForPath(attachPath), "36_36", null, null, null, 0);
+            } else {
+                applyPhotoToImageReceiver(messageMediaPhoto.photo, parentObject);
+            }
             return true;
         } else if (media instanceof TLRPC.TL_messageMediaDocument) {
             final TLRPC.TL_messageMediaDocument messageMediaDocument = (TLRPC.TL_messageMediaDocument) media;
