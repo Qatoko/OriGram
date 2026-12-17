@@ -23,15 +23,20 @@ final class OriGramDraftAssetVault {
         private final File root;
         private final List<String> sources;
         private final List<String> names;
+        private final java.util.Set<String> trustedWorkingSources, namedSources;
 
-        private Plan(File root, List<String> paths, java.util.Map<String, String> originalNames) {
+        private Plan(File root, List<String> paths, java.util.Map<String, String> originalNames,
+                     java.util.Set<String> trustedWorkingSources) {
+            this.trustedWorkingSources = Collections.unmodifiableSet(new java.util.HashSet<>(trustedWorkingSources));
+            this.namedSources = Collections.unmodifiableSet(new java.util.HashSet<>(originalNames.keySet()));
             if (paths == null || paths.isEmpty()) throw new IllegalArgumentException("Empty draft asset plan");
             this.root = root;
             generation = UUID.randomUUID().toString();
             ArrayList<String> sourceList = new ArrayList<>();
             ArrayList<String> nameList = new ArrayList<>();
             for (String path : paths) {
-                if (path == null || !new File(path).isAbsolute()) {
+                if (path == null || (!new File(path).isAbsolute()
+                        && !(path.startsWith("content://") && originalNames.containsKey(path)))) {
                     throw new IllegalArgumentException("Invalid asset path");
                 }
                 if (sourceList.contains(path)) continue;
@@ -69,7 +74,12 @@ final class OriGramDraftAssetVault {
     }
 
     Plan plan(List<String> paths, java.util.Map<String, String> originalNames) {
-        return new Plan(root, paths, originalNames);
+        return plan(paths, originalNames, java.util.Collections.emptySet());
+    }
+
+    Plan plan(List<String> paths, java.util.Map<String, String> originalNames,
+              java.util.Set<String> trustedWorkingSources) {
+        return new Plan(root, paths, originalNames, trustedWorkingSources);
     }
 
     private static boolean validName(String name) {
@@ -127,14 +137,58 @@ final class OriGramDraftAssetVault {
         boolean published = false;
         try {
             for (int i = 0; i < plan.sources.size(); i++) {
-                File source = new File(plan.sources.get(i)).getCanonicalFile();
-                if (!source.isFile() || !source.canRead()) throw new IOException("Draft asset unavailable");
-                copyChecked(source, new File(staging, plan.names.get(i)));
+                String path = plan.sources.get(i);
+                File destination = new File(staging, plan.names.get(i));
+                if (path.startsWith("content://")) {
+                    copyContentUri(android.net.Uri.parse(path), destination);
+                } else {
+                    File source = new File(path).getCanonicalFile();
+                    if (!source.isFile() || !source.canRead()) throw new IOException("Draft asset unavailable");
+                    // Named plans contain user-selected documents/music. Do not
+                    // turn a rejected private-file selection into a sendable copy.
+                    if (org.telegram.messenger.AndroidUtilities.isInternalUri(android.net.Uri.fromFile(source))
+                            && plan.namedSources.contains(path)
+                            && !(plan.trustedWorkingSources.contains(path)
+                            && org.telegram.ui.Components.poll.attached.PollAttachedMediaFile.isDraftWorkingPath(path))) {
+                        throw new IOException("Private document source rejected");
+                    }
+                    copyChecked(source, destination);
+                }
             }
             if (!staging.renameTo(target)) throw new IOException("Cannot publish draft asset generation");
             published = true;
         } finally {
             if (!published) removeFlatDirectory(staging);
+        }
+    }
+
+    private static void copyContentUri(android.net.Uri uri, File target) throws IOException {
+        if (!"content".equals(uri.getScheme())
+                || org.telegram.messenger.AndroidUtilities.isInternalUri(uri)) {
+            throw new IOException("Unsupported draft document URI");
+        }
+        android.content.ContentResolver resolver = org.telegram.messenger.ApplicationLoader.applicationContext.getContentResolver();
+        try (android.os.ParcelFileDescriptor descriptor = resolver.openFileDescriptor(uri, "r")) {
+            if (descriptor == null || org.telegram.messenger.AndroidUtilities.isInternalUri(descriptor.getFd())) {
+                throw new IOException("Draft document URI unavailable or private");
+            }
+            long expected = descriptor.getStatSize();
+            if (!target.createNewFile()) throw new IOException("Draft asset already exists");
+            long copied = 0;
+            // Keep the descriptor open throughout the copy; no URI grant is
+            // needed after the protected snapshot is committed.
+            try (java.io.InputStream in = new FileInputStream(descriptor.getFileDescriptor());
+                 FileOutputStream out = new FileOutputStream(target)) {
+                byte[] buffer = new byte[128 * 1024];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, n);
+                    copied += n;
+                }
+                out.flush();
+                out.getFD().sync();
+            }
+            if (expected >= 0 && copied != expected) throw new IOException("Incomplete draft document");
         }
     }
 

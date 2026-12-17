@@ -17,10 +17,16 @@ import org.telegram.ui.Components.poll.PollAttachedMedia;
 
 public class PollAttachedMediaMusic extends PollAttachedMedia {
     public final MessageObject messageObject;
+    public final boolean oriGramDraftWorkingCopy;
     private final RadialProgress2 radialProgress;
 
     public PollAttachedMediaMusic(MessageObject messageObject) {
+        this(messageObject, false);
+    }
+
+    public PollAttachedMediaMusic(MessageObject messageObject, boolean draftWorkingCopy) {
         this.messageObject = messageObject;
+        this.oriGramDraftWorkingCopy = draftWorkingCopy;
         this.radialProgress = new RadialProgress2(null);
 
 

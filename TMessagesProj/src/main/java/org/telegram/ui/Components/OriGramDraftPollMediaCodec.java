@@ -28,8 +28,9 @@ final class OriGramDraftPollMediaCodec {
     static final class Snapshot implements ChatAttachAlertPollLayout.DraftMediaFactory {
         final int kind;
         SendMessagesHelper.SendingMediaInfo gallery;
-        String path, url;
+        String path, url, fileName;
         Uri uri;
+        boolean trustedWorkingFile;
         MessageObject music;
         TLRPC.Document sticker;
         Object parent;
@@ -48,10 +49,13 @@ final class OriGramDraftPollMediaCodec {
                 result = new Snapshot(FILE);
                 result.path = ((PollAttachedMediaFile) media).path;
                 result.uri = ((PollAttachedMediaFile) media).uri;
+                result.fileName = ((PollAttachedMediaFile) media).name;
+                result.trustedWorkingFile = ((PollAttachedMediaFile) media).oriGramDraftWorkingCopy;
                 if (result.path == null && result.uri == null) return null;
             } else if (media instanceof PollAttachedMediaMusic) {
                 result = new Snapshot(MUSIC);
                 result.music = ((PollAttachedMediaMusic) media).messageObject;
+                result.trustedWorkingFile = ((PollAttachedMediaMusic) media).oriGramDraftWorkingCopy;
             } else if (media instanceof PollAttachedMediaSticker) {
                 result = new Snapshot(STICKER);
                 PollAttachedMediaSticker sticker = (PollAttachedMediaSticker) media;
@@ -74,8 +78,8 @@ final class OriGramDraftPollMediaCodec {
         public PollAttachedMedia build() {
             switch (kind) {
                 case GALLERY: return new PollAttachedMediaGallery(gallery);
-                case FILE: return path != null ? new PollAttachedMediaFile(path) : new PollAttachedMediaFile(uri);
-                case MUSIC: return new PollAttachedMediaMusic(music);
+                case FILE: return path != null ? new PollAttachedMediaFile(path, trustedWorkingFile) : new PollAttachedMediaFile(uri);
+                case MUSIC: return new PollAttachedMediaMusic(music, trustedWorkingFile);
                 case STICKER: return new PollAttachedMediaSticker(sticker, parent);
                 case LOCATION: return new PollAttachedMediaLocation(location);
                 case LINK: return new PollAttachedMediaLink(url);
@@ -103,8 +107,13 @@ final class OriGramDraftPollMediaCodec {
             Snapshot s = (Snapshot) factory;
             String path;
             if (s.kind == FILE) {
-                if (s.uri != null) return null;
-                path = s.path;
+                if (s.path != null) {
+                    path = s.path;
+                } else if (s.uri != null && "content".equals(s.uri.getScheme())) {
+                    path = s.uri.toString();
+                } else {
+                    return null;
+                }
             } else if (s.kind == MUSIC) {
                 if (s.music == null || s.music.messageOwner == null
                         || !(s.music.getDocument() instanceof TLRPC.TL_document)) return null;
@@ -112,14 +121,28 @@ final class OriGramDraftPollMediaCodec {
             } else {
                 return null;
             }
-            if (path == null || !new java.io.File(path).isAbsolute()) return null;
-            String name = new java.io.File(path).getName();
+            if (path == null || (!new java.io.File(path).isAbsolute() && !path.startsWith("content://"))) return null;
+            String name = path.startsWith("content://") ? s.fileName : new java.io.File(path).getName();
+            if (name == null) return null;
             if (name.isEmpty()) return null;
             String previous = names.put(name, path);
             if (previous != null && !previous.equals(path)) return null;
             assets.put(path, name);
         }
         return assets;
+    }
+
+    static java.util.Set<String> trustedWorkingSources(ChatAttachAlertPollLayout.OriGramPollDraft form) {
+        java.util.HashSet<String> result = new java.util.HashSet<>();
+        for (int i = 0; i < form.medias.size(); i++) {
+            if (!(form.medias.valueAt(i) instanceof Snapshot)) continue;
+            Snapshot s = (Snapshot) form.medias.valueAt(i);
+            if (s.kind == FILE && s.trustedWorkingFile && s.path != null) result.add(s.path);
+            if (s.kind == MUSIC && s.music != null && s.music.messageOwner != null
+                    && s.music.messageOwner.attachPath != null
+                    && s.trustedWorkingFile) result.add(s.music.messageOwner.attachPath);
+        }
+        return result;
     }
 
     static void remapWorkingFiles(ChatAttachAlertPollLayout.OriGramPollDraft form,
@@ -130,9 +153,12 @@ final class OriGramDraftPollMediaCodec {
             Snapshot s = (Snapshot) form.medias.valueAt(i);
             if (s.kind == FILE) {
                 s.path = paths.get(s.path);
+                s.uri = null;
+                s.trustedWorkingFile = true;
             } else if (s.kind == MUSIC) {
                 s.music.messageOwner.attachPath = paths.get(s.music.messageOwner.attachPath);
                 s.music.attachPathExists = true;
+                s.trustedWorkingFile = true;
             }
         }
     }
@@ -152,8 +178,11 @@ final class OriGramDraftPollMediaCodec {
                 break;
             case FILE:
                 require(s.path != null || s.uri != null, "Missing document reference");
-                text(out, s.path == null ? null : paths.getOrDefault(s.path, s.path));
-                text(out, s.uri == null ? null : s.uri.toString());
+                String uriSource = s.uri == null ? null : s.uri.toString();
+                String fileSource = s.path != null ? s.path : uriSource;
+                String mapped = paths.get(fileSource);
+                text(out, mapped != null ? mapped : s.path);
+                text(out, mapped != null ? null : uriSource);
                 break;
             case MUSIC:
                 require(s.music != null && s.music.currentAccount == account

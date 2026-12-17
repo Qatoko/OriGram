@@ -9476,7 +9476,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return ERROR_TYPE_UNSUPPORTED;
         }
         if (path != null && AndroidUtilities.isInternalUri(Uri.fromFile(new File(path)))) {
-            return ERROR_TYPE_UNSUPPORTED;
+            // Only a restored, explicitly marked poll document may bypass the
+            // private-path rejection, and only inside the draft working root.
+            PollAttachedMedia attachment = pollSendParams == null || pollSendParams.mediaPack == null
+                    ? null : pollSendParams.mediaPack.medias.get(pollIndex);
+            if (!(attachment instanceof PollAttachedMediaFile)
+                    || !((PollAttachedMediaFile) attachment).oriGramDraftWorkingCopy
+                    || !path.equals(((PollAttachedMediaFile) attachment).path)
+                    || !PollAttachedMediaFile.isDraftWorkingPath(path)) {
+                return ERROR_TYPE_UNSUPPORTED;
+            }
         }
         MimeTypeMap myMime = MimeTypeMap.getSingleton();
         TLRPC.TL_documentAttributeAudio attributeAudio = null;

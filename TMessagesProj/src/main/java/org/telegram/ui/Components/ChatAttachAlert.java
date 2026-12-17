@@ -4426,7 +4426,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (assetGallery || assetForm) {
                 java.util.ArrayList<String> sources = assetGallery ? assets : new java.util.ArrayList<>(pollAssets.keySet());
                 OriGramDraftAssetVault.Plan plan = assetGallery ? OriGramDraftDiskQueue.planAssets(sources)
-                        : OriGramDraftDiskQueue.planAssets(sources, pollAssets);
+                        : OriGramDraftDiskQueue.planAssets(sources, pollAssets,
+                                OriGramDraftPollMediaCodec.trustedWorkingSources(draft.poll));
                 java.util.HashMap<String, String> remapped = new java.util.HashMap<>();
                 for (String path : sources) remapped.put(path, plan.destination(path));
                 byte[] payload = assetGallery ? OriGramDraftGalleryCodec.encode(draft.gallery, account, remapped)

@@ -38,13 +38,19 @@ public class PollAttachedMediaFile extends PollAttachedMedia {
     public final String name;
     public final long size;
     public final String ext;
+    public final boolean oriGramDraftWorkingCopy;
     private final Drawable thumb;
     private final TextPaint tp;
     private final StaticLayout staticLayout;
 
     public PollAttachedMediaFile(@NonNull String path) {
+        this(path, false);
+    }
+
+    public PollAttachedMediaFile(@NonNull String path, boolean draftWorkingCopy) {
         this.path = path;
         this.uri = null;
+        this.oriGramDraftWorkingCopy = draftWorkingCopy;
 
         final File file = new File(path);
 
@@ -84,6 +90,7 @@ public class PollAttachedMediaFile extends PollAttachedMedia {
     public PollAttachedMediaFile(@NonNull Uri uri) {
         this.path = null;
         this.uri = uri;
+        this.oriGramDraftWorkingCopy = false;
 
         String name = MediaController.getFileName(uri);
         if (name == null) {
@@ -114,6 +121,24 @@ public class PollAttachedMediaFile extends PollAttachedMedia {
         } else {
             tp = null;
             staticLayout = null;
+        }
+    }
+
+    /** Only the exact private working-copy directory, not arbitrary app data. */
+    public static boolean isDraftWorkingPath(String path) {
+        if (path == null) return false;
+        try {
+            File root = new File(ApplicationLoader.applicationContext.getNoBackupFilesDir(),
+                    "origram_draft_work").getCanonicalFile();
+            File file = new File(path);
+            File canonical = file.getCanonicalFile();
+            File generation = canonical.getParentFile();
+            return file.getAbsolutePath().equals(canonical.getAbsolutePath())
+                    && canonical.isFile() && generation != null
+                    && root.equals(generation.getParentFile())
+                    && generation.getName().matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+        } catch (java.io.IOException | RuntimeException error) {
+            return false;
         }
     }
 
