@@ -118,11 +118,19 @@ public final class OriGramWeatherAudio {
     }
     private static final class ShortVoice {
         final int id; final String key,file; final float power,pan,baseRate; final long end;
-        ShortVoice(int id,String key,String file,float power,float pan,float rate,long end){this.id=id;this.key=key;this.file=file;this.power=power;this.pan=pan;this.baseRate=rate;this.end=end;}
+        float sentGain, sentRate;
+        ShortVoice(int id,String key,String file,float power,float pan,float rate,long end,float gain,float actualRate){
+            this.id=id;this.key=key;this.file=file;this.power=power;this.pan=pan;this.baseRate=rate;this.end=end;
+            sentGain=gain;sentRate=actualRate;
+        }
     }
     private static final String HAPTIC_THUNDER = "weather_haptic_thunder", HAPTIC_WATER = "weather_haptic_water", HAPTIC_SNOW = "weather_haptic_snow";
     private static final String UNDERWATER = "weather_audio_underwater";
     private static float targetRain, rainGain, targetDepth, audioDepth;
+    // Private weather mix only: conservative overlap estimate, not a PCM limiter.
+    private static float mixGain = 1f;
+    private static final float MIX_HEADROOM = 1.05f;
+    private static final float GAIN_EPSILON = .002f;
     private static long lastWater;
     private static long lastRain;
     private static boolean tickPosted;
@@ -179,9 +187,10 @@ public final class OriGramWeatherAudio {
     public static void setVolume(int value) {
         volume = Math.max(0, Math.min(200, value));
         prefs().edit().putInt("volume", volume).apply();
-        if (rain != null) gain(rain, rainGain);
-        for (MotionLayer layer : motionLayers) if (layer.clip != null) gain(layer.clip, layer.gain);
-        for (Clip c : active) gain(c, c.power);
+        updateMix(SystemClock.uptimeMillis(), 0f, null, null, 0f, .5f);
+        if (rain != null && rain.ready) gain(rain, rainGain);
+        for (MotionLayer layer : motionLayers) if (layer.clip != null && layer.clip.ready) gain(layer.clip, layer.gain);
+        for (Clip c : active) if (c.ready) gain(c, c.power);
         updateShortVoices(SystemClock.uptimeMillis());
     }
     public static boolean isMuted() { return prefs().getBoolean("muted", true); }
@@ -214,6 +223,7 @@ public final class OriGramWeatherAudio {
         final String key;
         final String file;
         float power, pan, levelCorrection = -1f, motionCorrection = 1f;
+        float sentLeft = -1f, sentRight = -1f;
         int durationMs;
         long startedAt, lastGainAt, lastHealthCheck;
         int lastPosition = -1, stalledChecks;
@@ -303,9 +313,63 @@ public final class OriGramWeatherAudio {
         }
     }
 
+    private static float nominalClipGain(Clip c,float power) {
+        float attenuation=THUNDER.equals(c.key)?.26f:WATER.equals(c.key)?.18f:.45f;
+        float headroom=RAIN.equals(c.key)?.85f:THUNDER.equals(c.key)?.82f:.52f;
+        float normalization=c.levelCorrection>=0f?c.levelCorrection:OriGramWeatherAudioProfile.gain(c.file);
+        return clamp(clamp(power)*normalization*c.motionCorrection*headroom
+                *getVolume()/100f*(1f-attenuation*audioDepth));
+    }
+    private static float panLeft(float pan){return (float)Math.cos(clamp(pan)*Math.PI*.5);}
+    private static float panRight(float pan){return (float)Math.sin(clamp(pan)*Math.PI*.5);}
+
+    // Estimate channel overlap using the existing calibrated gains. Keep one
+    // effect unchanged, reduce only crowded mixes and release slowly to avoid
+    // audible pumping between a burst of taps. No audio focus or system volume.
+    // An optional incoming SoundPool voice is counted before it starts.
+    private static void updateMix(long now,float dt,String incomingFile,String incomingKey,float incomingPower,float incomingPan) {
+        float left=0f,right=0f;
+        if(rain!=null&&rain.ready&&!rain.released){
+            float g=nominalClipGain(rain,rainGain);
+            left+=g*panLeft(rain.pan);right+=g*panRight(rain.pan);
+        }
+        for(MotionLayer layer:motionLayers){
+            Clip c=layer.clip;
+            if(c==null||!c.ready||c.released)continue;
+            float g=nominalClipGain(c,layer.gain);
+            left+=g*panLeft(c.pan);right+=g*panRight(c.pan);
+        }
+        for(Clip c:active){
+            if(c.released||!c.ready||!getOption(c.key))continue;
+            if(c.fadeEnd>0L&&now>=c.fadeEnd)continue;
+            float g=nominalClipGain(c,c.power);
+            left+=g*panLeft(c.pan);right+=g*panRight(c.pan);
+        }
+        for(ShortVoice v:shortVoices){
+            if(now>=v.end||!getOption(v.key))continue;
+            float g=shortGain(v.key,v.file,v.power);
+            left+=g*panLeft(v.pan);right+=g*panRight(v.pan);
+        }
+        if(incomingFile!=null){
+            float g=shortGain(incomingKey,incomingFile,incomingPower);
+            left+=g*panLeft(incomingPan);right+=g*panRight(incomingPan);
+        }
+        float target=Math.min(1f,MIX_HEADROOM/Math.max(.0001f,Math.max(left,right)));
+        if(target<mixGain)mixGain=target;
+        else mixGain+=(target-mixGain)*(1f-(float)Math.exp(-dt*2.8f));
+        if(Math.abs(target-mixGain)<.001f)mixGain=target;
+    }
+    private static void sendClipVolume(Clip c,float left,float right) {
+        // Always send an exact mute, even when the last gain was very small.
+        if(c.sentLeft>=0f&&c.sentRight>=0f
+                &&(left!=0f||c.sentLeft==0f)&&(right!=0f||c.sentRight==0f)
+                &&(left==0f||c.sentLeft!=0f)&&(right==0f||c.sentRight!=0f)
+                &&Math.abs(left-c.sentLeft)<GAIN_EPSILON&&Math.abs(right-c.sentRight)<GAIN_EPSILON)return;
+        c.player.setVolume(left,right);
+        c.sentLeft=left;c.sentRight=right;
+    }
     private static void gain(Clip c, float power) {
         if (c.released) return;
-        float attenuation = THUNDER.equals(c.key) ? .26f : WATER.equals(c.key) ? .18f : .45f;
         float normalization = OriGramWeatherAudioProfile.gain(c.file);
         long now = SystemClock.uptimeMillis();
         float dt = c.lastGainAt == 0L ? .02f : Math.min(.25f, Math.max(0f,(now-c.lastGainAt)/1000f));
@@ -318,11 +382,7 @@ public final class OriGramWeatherAudio {
                 c.motionCorrection+=(desired-c.motionCorrection)*(1f-(float)Math.exp(-dt*3.2f));
             } catch(RuntimeException ignored) {}
         }
-        // Keep the ambience steady when foreground effects overlap. Leave
-        // fixed mix headroom rather than ducking the loop for every tap.
-        float headroom = RAIN.equals(c.key) ? .85f : THUNDER.equals(c.key) ? .82f : .52f;
-        float g = clamp(clamp(power) * c.levelCorrection * c.motionCorrection * headroom
-                * getVolume()/100f * (1f-attenuation*audioDepth));
+        float g = nominalClipGain(c,power) * mixGain;
         // Preserve the actual transient onset; soften only its ending.
         if (c.startedAt!=0L && motionLayer(c)==null && c!=rain && c.durationMs>0) {
             try {
@@ -352,8 +412,7 @@ public final class OriGramWeatherAudio {
         if (!c.skipEqualizer && (g > .0008f || c.eqEnabled)) applyUnderwaterFilter(c);
         try {
             // Constant-power stereo pan avoids a loudness jump at the center.
-            float angle=c.pan*(float)(Math.PI*.5);
-            c.player.setVolume(g*(float)Math.cos(angle),g*(float)Math.sin(angle));
+            sendClipVolume(c,g*panLeft(c.pan),g*panRight(c.pan));
         } catch (RuntimeException ignored) {}
     }
     private static void release(Clip c) {
@@ -400,6 +459,7 @@ public final class OriGramWeatherAudio {
             ensureTick();return;
         }
         if (clip.fadeEnd > 0L && SystemClock.uptimeMillis() >= clip.fadeEnd) { release(clip); return; }
+        updateMix(SystemClock.uptimeMillis(),0f,null,null,0f,.5f);
         gain(clip, loop ? loopGain(clip) : clip.power);
         try { clip.durationMs=clip.player.getDuration(); clip.player.start(); clip.startedAt=SystemClock.uptimeMillis(); }
         catch (RuntimeException e) { playbackFailed(clip); return; }
@@ -521,13 +581,14 @@ public final class OriGramWeatherAudio {
         if(s==null||!s.dryReady||s.failed||shortPool==null)return false;
         int id=audioDepth>.42f&&s.wetReady?s.wet:s.dry;
         float base=DUCK.equals(key)?.94f+random.nextFloat()*.12f:1f;
-        float rate=shortRate(base),g=shortGain(key,file,power);
+        updateMix(SystemClock.uptimeMillis(),0f,file,key,power,pan);
+        float rate=shortRate(base),g=shortGain(key,file,power)*mixGain;
         float angle=clamp(pan)*(float)(Math.PI*.5);
         try{
             int stream=shortPool.play(id,g*(float)Math.cos(angle),g*(float)Math.sin(angle),1,0,rate);
             if(stream==0)return false;
             long end=SystemClock.uptimeMillis()+Math.round(OriGramWeatherAudioProfile.shortDuration(file)/.65f)+100L;
-            shortVoices.add(new ShortVoice(stream,key,file,power,pan,base,end));
+            shortVoices.add(new ShortVoice(stream,key,file,power,pan,base,end,g,rate));
             ensureTick();return true;
         }catch(RuntimeException e){return false;}
     }
@@ -537,9 +598,17 @@ public final class OriGramWeatherAudio {
             ShortVoice s=shortVoices.get(i);
             if(now>=s.end){shortVoices.remove(i);continue;}
             if(!getOption(s.key)){shortPool.stop(s.id);shortVoices.remove(i);continue;}
-            float g=shortGain(s.key,s.file,s.power),a=clamp(s.pan)*(float)(Math.PI*.5);
-            try{shortPool.setVolume(s.id,g*(float)Math.cos(a),g*(float)Math.sin(a));shortPool.setRate(s.id,shortRate(s.baseRate));}
-            catch(RuntimeException ignored){}
+            float g=shortGain(s.key,s.file,s.power)*mixGain,a=clamp(s.pan)*(float)(Math.PI*.5);
+            float rate=shortRate(s.baseRate);
+            try{
+                if(Math.abs(g-s.sentGain)>=GAIN_EPSILON||(g==0f)!=(s.sentGain==0f)){
+                    shortPool.setVolume(s.id,g*(float)Math.cos(a),g*(float)Math.sin(a));
+                    s.sentGain=g;
+                }
+                if(Math.abs(rate-s.sentRate)>=.005f){
+                    shortPool.setRate(s.id,rate);s.sentRate=rate;
+                }
+            }catch(RuntimeException ignored){}
         }
     }
     private static void releaseShortPool(){
@@ -618,7 +687,7 @@ public final class OriGramWeatherAudio {
     private static void startLoopMuted(Clip clip) {
         if (clip == null || clip.released || !clip.ready || clip.loopPlaying) return;
         try {
-            clip.player.setVolume(0f, 0f);
+            sendClipVolume(clip,0f,0f);
             // Allocate the filter at silence, not at the first audible depth step.
             if (motionLayer(clip) != null && !clip.eqAttempted && getOption(UNDERWATER))
                 applyUnderwaterFilter(clip, true);
@@ -968,6 +1037,7 @@ public final class OriGramWeatherAudio {
             float desiredDepth = combinedDepth(now - lastWater <= 500L ? targetDepth : 0f);
             audioDepth += (desiredDepth - audioDepth) * (1f - (float) Math.pow(.72f, dt / .1f));
             if (Math.abs(desiredDepth - audioDepth) < .005f) audioDepth = desiredDepth;
+            updateMix(now,dt,null,null,0f,.5f);
             for (int i = active.size() - 1; i >= 0; i--) {
                 Clip c = active.get(i);
                 if (c.fadeEnd > 0L && now >= c.fadeEnd) { release(c); continue; }
@@ -991,7 +1061,7 @@ public final class OriGramWeatherAudio {
             for (MotionLayer layer : motionLayers)
                 pending |= layer.target > 0f && !missing.contains(layer.file);
             if (rain != null || hasMotion() || pending || !active.isEmpty() || !shortVoices.isEmpty()) ensureTick();
-            else { lastTick = 0L; }
+            else { lastTick = 0L; mixGain=1f; }
         }
     };
     static void fadeWeather() {
@@ -1007,6 +1077,7 @@ public final class OriGramWeatherAudio {
         handler.removeCallbacks(TICK);
         tickPosted = false;
         targetRain = targetDepth = audioDepth = 0f;
+        mixGain=1f;
         keepRainWarm=false;rainRetryAt=0L;
         lastWater = lastRain = 0L;
         release(rain);
