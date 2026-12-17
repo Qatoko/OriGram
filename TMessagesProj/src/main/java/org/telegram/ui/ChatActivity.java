@@ -5345,6 +5345,7 @@ public class ChatActivity extends BaseFragment implements
         chatInputViewsContainer = new ChatInputViewsContainer(context);
         oriGramMediaBumpListReserve = 0;
         chatInputViewsContainer.setOriGramMediaBumpHeightChanged(this::checkUi_chatListViewPaddings);
+        refreshOriGramAttachmentDrafts();
         chatInputViewsContainer.setClipChildren(false);
         chatInputViewsContainer.setWindowInsetsProvider(windowInsetsStateHolder);
         chatInputViewsContainer.setInputIslandBubbleDrawable(
@@ -15388,29 +15389,75 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void restoreOriGramChatMediaDraft() {
-        if (!isFullyVisible || getParentActivity() == null || chatActivityEnterView == null
-                || chatActivityEnterView.getEditField() == null || !chatActivityEnterView.getEditField().isShown()
-                || editingMessageObject != null || chatActivityEnterView.isEphemeralMessageVisible()
-                || (chatAttachAlert != null && chatAttachAlert.isShowing())
-                || (visibleDialog != null && visibleDialog.isShowing())
-                || !ChatAttachAlert.hasOriGramChatMediaDraft(oriGramChatMediaDraftKey())) return;
-        openAttachMenu(true);
+        refreshOriGramAttachmentDrafts();
+    }
+
+    public void refreshOriGramAttachmentDrafts() {
+        if (chatInputViewsContainer == null) return;
+        chatInputViewsContainer.setOriGramAttachmentDrafts(
+                ChatAttachAlert.getOriGramChatAttachmentDrafts(oriGramChatMediaDraftKey()),
+                this::onOriGramAttachmentDraftBump, themeDelegate);
+    }
+
+    private String getOriGramAttachmentDraftTitle(ChatAttachAlert.OriGramAttachmentDraftInfo draft) {
+        if (!draft.poll) return getString(R.string.ChatGallery) + " · " + draft.count;
+        if (TextUtils.isEmpty(draft.title)) return getString(R.string.Poll);
+        final String line = draft.title.replace('\n', ' ');
+        final String title = line.length() > 80 ? line.substring(0, 80) + "…" : line;
+        return getString(R.string.Poll) + " · " + title;
+    }
+
+    private void onOriGramAttachmentDraftBump(long id, boolean discard) {
+        if (getParentActivity() == null || !isFullyVisible || editingMessageObject != null
+                || chatActivityEnterView == null || chatActivityEnterView.isEphemeralMessageVisible()
+                || chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()) return;
+        final ArrayList<ChatAttachAlert.OriGramAttachmentDraftInfo> drafts =
+                ChatAttachAlert.getOriGramChatAttachmentDrafts(oriGramChatMediaDraftKey());
+        if (id == 0) {
+            final CharSequence[] titles = new CharSequence[drafts.size()];
+            for (int i = 0; i < drafts.size(); i++) titles[i] = getOriGramAttachmentDraftTitle(drafts.get(i));
+            if (titles.length == 0) return;
+            final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
+            builder.setItems(titles, (dialog, which) -> AndroidUtilities.runOnUIThread(
+                    () -> onOriGramAttachmentDraftBump(drafts.get(which).id, false)));
+            showDialog(builder.create());
+            return;
+        }
+        if (discard) {
+            for (ChatAttachAlert.OriGramAttachmentDraftInfo draft : drafts) if (draft.id == id) {
+                final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
+                builder.setTitle(getString(draft.poll ? R.string.CancelPollAlertTitle : R.string.DiscardSelectionAlertTitle));
+                builder.setMessage(getString(draft.poll ? R.string.CancelPollAlertText : R.string.DiscardSelectionAlertMessage));
+                builder.setPositiveButton(getString(R.string.Discard), (dialog, which) -> {
+                    ChatAttachAlert.discardOriGramChatAttachmentDraft(oriGramChatMediaDraftKey(), id);
+                    refreshOriGramAttachmentDrafts();
+                });
+                builder.setNegativeButton(getString(R.string.Cancel), null);
+                showDialog(builder.create());
+                return;
+            }
+        } else {
+            openAttachMenuForDraft(id);
+        }
     }
 
     private void openAttachMenu() {
-        openAttachMenu(false);
+        openAttachMenuForDraft(0);
     }
 
-    private void openAttachMenu(boolean restoreMinimized) {
+    private void openAttachMenuForDraft(long draftId) {
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
         }
 
         if (chatAttachAlert != null && chatAttachAlert.isShowing() && chatAttachAlert.isOriGramAttachmentMinimized()) {
-            chatAttachAlert.restoreOriGramAttachment();
-            return;
+            if (!chatAttachAlert.saveOriGramChatMediaDraft()) {
+                chatAttachAlert.restoreOriGramAttachment();
+                return;
+            }
         }
         final boolean isEphemeralMessage = chatActivityEnterView != null && chatActivityEnterView.isEphemeralMessageVisible();
+        if (draftId != 0 && (isEphemeralMessage || editingMessageObject != null)) return;
 
         createChatAttachView();
         chatAttachAlert.restrictEphemeralMessageTypes = isEphemeralMessage || chatMode == MODE_WELCOME_MESSAGES;
@@ -15429,17 +15476,14 @@ public class ChatActivity extends BaseFragment implements
         chatAttachAlert.init();
         chatAttachAlert.getCommentView().setText(chatActivityEnterView.getFieldText());
         chatAttachAlert.parentThemeDelegate = themeDelegate;
-        final boolean pendingDraft = !isEphemeralMessage && editingMessageObject == null
-                && ChatAttachAlert.hasOriGramChatMediaDraft(oriGramChatMediaDraftKey());
-        if (restoreMinimized && !pendingDraft) return;
-        chatAttachAlert.setShowWithoutAnimation(restoreMinimized && pendingDraft);
-        try {
-            if (showDialog(chatAttachAlert) != null && pendingDraft) {
-                chatAttachAlert.restoreOriGramChatMediaDraft(restoreMinimized);
+        chatAttachAlert.setShowWithoutAnimation(false);
+        if (showDialog(chatAttachAlert) != null && draftId != 0) {
+            if (!chatAttachAlert.restoreOriGramAttachmentDraft(draftId)) {
+                // A restriction changed: keep the draft, don't consume it into an empty picker.
+                chatAttachAlert.dismiss(true);
             }
-        } finally {
-            chatAttachAlert.setShowWithoutAnimation(false);
         }
+        refreshOriGramAttachmentDrafts();
     }
 
     public void openAttachMenuForCreatingSticker() {

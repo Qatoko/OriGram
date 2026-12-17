@@ -1524,6 +1524,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             hideEmojiPopup(true);
             return true;
         }
+        if (hasOriGramPollDraft() && parentAlert.saveOriGramChatMediaDraft()) return true;
         if (!checkDiscard()) {
             return true;
         }
@@ -1532,6 +1533,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public boolean onDismissWithTouchOutside() {
+        if (hasOriGramPollDraft() && parentAlert.saveOriGramChatMediaDraft()) return false;
         if (!checkDiscard()) {
             return false;
         }
@@ -1541,6 +1543,154 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public boolean hasLocalBackAction() {
         return emojiViewVisible || discardPrompt != null || !isDraftEmptyForBack();
+    }
+
+    boolean hasOriGramPollDraft() {
+        return !todo && usesOriGramPollSheet() && !isDraftEmptyForBack();
+    }
+
+    // Snapshot values, not cells, views, image receivers or the poll window.
+    private interface DraftMediaFactory {
+        PollAttachedMedia build();
+    }
+
+    static final class OriGramPollDraft {
+        CharSequence question, description, solution;
+        CharSequence[] answers;
+        boolean[] checks;
+        int answersCount, duration, deadline;
+        boolean allowRevoting, shuffleOptions, allowAddingOptions, hideResults, anonymousPoll,
+                multipleChoice, quizPoll, quizOnly, allowAdding, allowMarking, subscribersOnly, limitByCountry;
+        ArrayList<String> countries;
+        String title;
+        final android.util.SparseArray<DraftMediaFactory> medias = new android.util.SparseArray<>();
+    }
+
+    private static CharSequence copyOriGramDraftText(CharSequence text) {
+        if (text == null) return null;
+        final android.text.SpannableStringBuilder copy = new android.text.SpannableStringBuilder(text);
+        for (android.text.NoCopySpan span : copy.getSpans(0, copy.length(), android.text.NoCopySpan.class)) {
+            copy.removeSpan(span);
+        }
+        // Static emoji can be redrawn; clone animated emoji rather than
+        // retaining their removal callbacks and drawing state.
+        for (android.text.style.ImageSpan span : copy.getSpans(0, copy.length(), android.text.style.ImageSpan.class)) {
+            copy.removeSpan(span);
+        }
+        return AnimatedEmojiSpan.cloneSpans(copy);
+    }
+
+    private static DraftMediaFactory snapshotOriGramPollMedia(PollAttachedMedia media) {
+        if (media instanceof PollAttachedMediaGallery) {
+            final org.telegram.messenger.SendMessagesHelper.SendingMediaInfo info = ((PollAttachedMediaGallery) media).sendingMediaInfo;
+            return () -> new PollAttachedMediaGallery(info);
+        } else if (media instanceof PollAttachedMediaFile) {
+            final String path = ((PollAttachedMediaFile) media).path;
+            final android.net.Uri uri = ((PollAttachedMediaFile) media).uri;
+            return path != null ? () -> new PollAttachedMediaFile(path) : uri != null ? () -> new PollAttachedMediaFile(uri) : null;
+        } else if (media instanceof PollAttachedMediaMusic) {
+            final org.telegram.messenger.MessageObject message = ((PollAttachedMediaMusic) media).messageObject;
+            return () -> new PollAttachedMediaMusic(message);
+        } else if (media instanceof PollAttachedMediaSticker) {
+            final PollAttachedMediaSticker sticker = (PollAttachedMediaSticker) media;
+            final TLRPC.Document document = sticker.sticker;
+            final Object parent = sticker.parent instanceof org.telegram.tgnet.TLObject ? sticker.parent : null;
+            return () -> new PollAttachedMediaSticker(document, parent);
+        } else if (media instanceof PollAttachedMediaLocation) {
+            final TLRPC.MessageMedia location = ((PollAttachedMediaLocation) media).media;
+            return () -> new PollAttachedMediaLocation(location);
+        } else if (media instanceof PollAttachedMediaLink) {
+            final String url = ((PollAttachedMediaLink) media).url;
+            return () -> new PollAttachedMediaLink(url);
+        }
+        return null;
+    }
+
+    OriGramPollDraft captureOriGramPollDraft() {
+        if (!hasOriGramPollDraft()) return null;
+        final OriGramPollDraft draft = new OriGramPollDraft();
+        draft.question = copyOriGramDraftText(questionString);
+        draft.description = copyOriGramDraftText(descriptionString);
+        draft.solution = copyOriGramDraftText(solutionString);
+        draft.answers = new CharSequence[answers.length];
+        for (int i = 0; i < answers.length; i++) draft.answers[i] = copyOriGramDraftText(answers[i]);
+        draft.checks = answersChecks.clone();
+        draft.answersCount = answersCount;
+        draft.duration = pollLimitDuration;
+        draft.deadline = pollLimitDeadline;
+        draft.allowRevoting = allowRevoting;
+        draft.shuffleOptions = shuffleOptions;
+        draft.allowAddingOptions = allowAddingOptions;
+        draft.hideResults = hideResults;
+        draft.anonymousPoll = anonymousPoll;
+        draft.multipleChoice = multipleChoise;
+        draft.quizPoll = quizPoll;
+        draft.quizOnly = quizOnly;
+        draft.allowAdding = allowAdding;
+        draft.allowMarking = allowMarking;
+        draft.subscribersOnly = poll2vSubscribersOnlyRow.checked;
+        draft.limitByCountry = poll2vLimitByCountryRow.checked;
+        draft.countries = new ArrayList<>(countriesList);
+        final CharSequence title = getFixedString(questionString);
+        draft.title = TextUtils.isEmpty(title) ? null : title.toString();
+        for (int i = 0; i < attachedMedia.medias.size(); i++) {
+            final PollAttachedMedia media = attachedMedia.medias.valueAt(i);
+            if (media == null) continue;
+            final DraftMediaFactory factory = snapshotOriGramPollMedia(media);
+            // Do not silently drop an attachment type that cannot be restored.
+            if (factory == null) return null;
+            draft.medias.put(attachedMedia.medias.keyAt(i), factory);
+        }
+        return draft;
+    }
+
+    boolean restoreOriGramPollDraft(OriGramPollDraft draft) {
+        // A server-side limit may have changed since the draft was saved.
+        // Keep the draft intact rather than truncating an answer.
+        if (draft.answersCount > answers.length) return false;
+        final android.util.SparseArray<PollAttachedMedia> restoredMedia = new android.util.SparseArray<>();
+        try {
+            for (int i = 0; i < draft.medias.size(); i++) {
+                restoredMedia.put(draft.medias.keyAt(i), draft.medias.valueAt(i).build());
+            }
+        } catch (RuntimeException error) {
+            org.telegram.messenger.FileLog.e(error);
+            return false;
+        }
+        questionString = copyOriGramDraftText(draft.question);
+        descriptionString = copyOriGramDraftText(draft.description);
+        solutionString = copyOriGramDraftText(draft.solution);
+        java.util.Arrays.fill(answers, null);
+        java.util.Arrays.fill(answersChecks, false);
+        for (int i = 0; i < Math.min(answers.length, draft.answers.length); i++) {
+            answers[i] = copyOriGramDraftText(draft.answers[i]);
+            answersChecks[i] = draft.checks[i];
+        }
+        answersCount = Math.min(answers.length, draft.answersCount);
+        pollLimitDuration = draft.duration;
+        pollLimitDeadline = draft.deadline;
+        allowRevoting = draft.allowRevoting;
+        shuffleOptions = draft.shuffleOptions;
+        allowAddingOptions = draft.allowAddingOptions;
+        hideResults = draft.hideResults;
+        anonymousPoll = draft.anonymousPoll;
+        multipleChoise = draft.multipleChoice;
+        quizPoll = draft.quizPoll;
+        quizOnly = draft.quizOnly;
+        allowAdding = draft.allowAdding;
+        allowMarking = draft.allowMarking;
+        poll2vSubscribersOnlyRow.checked = draft.subscribersOnly;
+        poll2vLimitByCountryRow.checked = draft.limitByCountry;
+        countriesList = new ArrayList<>(draft.countries);
+        attachedMedia.medias.clear();
+        updateRows();
+        listAdapter.notifyDataSetChanged();
+        for (int i = 0; i < restoredMedia.size(); i++) {
+            setAttachedMedia(restoredMedia.keyAt(i), restoredMedia.valueAt(i));
+        }
+        checkDoneButton();
+        layoutManager.scrollToPositionWithOffset(0, 0);
+        return true;
     }
 
     private boolean isDraftEmptyForBack() {
