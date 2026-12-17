@@ -21092,8 +21092,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         final float actionRight = oriGramActionXY[0] + sendButtonContainer.getWidth() - oriGramPanelXY[0];
         final float inlineRight = actionRight - Math.max(dp(DEFAULT_HEIGHT), sendButton.width()) - slotWidth / 2f;
         final float inlineLeft = inlineRight - slotWidth;
-        // Match the permanent edge slots reserved by the draft row.
-        final float raisedRight = org.telegram.ui.Components.chat.ChatInputViewsContainer.getOriGramComposerSideCenter(oriGramComposerBounds, false);
+        // The clip rises on its own inline axis. Keep the raised glass
+        // centered on that same axis, even if it merges with a draft.
+        final float raisedRight = inlineRight;
         final float raisedLeft = org.telegram.ui.Components.chat.ChatInputViewsContainer.getOriGramComposerSideCenter(oriGramComposerBounds, true);
         final float raisedY = oriGramComposerBounds.top - dp(14);
         final int overlap = oriGramComposerOverlap(inlineRight, inlineLeft, row, oriGramSecondarySlot != null);
@@ -21104,8 +21105,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, false);
         }
         final float leftProgress = oriGramSecondarySlot == null ? 0f : oriGramSecondarySlot.progress;
-        // Keep the glass in the reserved lanes throughout the animation.
-        // The controls themselves still animate from their inline positions.
+        // Keep the right glass on the clip's vertical axis. The secondary
+        // control still uses its separate reserved left lane.
         panel.setOriGramSideBumps(raisedLeft, leftProgress, raisedRight, oriGramAttachSlot.progress);
         return true;
     }
