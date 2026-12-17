@@ -84,6 +84,13 @@ final class OriGramDraftPollMediaCodec {
         }
     }
 
+    /** File-backed attachments need durable file/URI ownership before activation. */
+    static boolean canPersistWithoutLocalFiles(ChatAttachAlertPollLayout.DraftMediaFactory factory) {
+        if (!(factory instanceof Snapshot)) return false;
+        Snapshot s = (Snapshot) factory;
+        return s.kind == LINK || s.kind == LOCATION || s.kind == STICKER;
+    }
+
     static void write(SerializedData out, ChatAttachAlertPollLayout.DraftMediaFactory factory, int account) {
         require(factory instanceof Snapshot, "Unsupported poll attachment snapshot");
         Snapshot s = (Snapshot) factory;

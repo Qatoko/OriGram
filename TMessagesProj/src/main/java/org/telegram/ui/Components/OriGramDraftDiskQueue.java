@@ -11,7 +11,9 @@ import java.util.concurrent.Executors;
 
 /** Serial disk queue. Only encoded bytes cross the UI/worker boundary. */
 final class OriGramDraftDiskQueue {
-    static final int TEXT_POLL = 1, TEXT_TODO = 2;
+    // The existing numeric kinds remain readable; polls may now include
+    // supported attachments that do not reference local files.
+    static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3;
 
     interface Loaded {
         void onLoaded(List<OriGramAttachmentDraftStore.Entry> entries);
@@ -36,7 +38,7 @@ final class OriGramDraftDiskQueue {
             try {
                 ArrayList<OriGramAttachmentDraftStore.Entry> entries = new ArrayList<>();
                 for (OriGramAttachmentDraftStore.Header header : store().readHeaders(key)) {
-                    if (header.kind != TEXT_POLL && header.kind != TEXT_TODO) continue;
+                    if (header.kind != TEXT_POLL && header.kind != TEXT_TODO && header.kind != CONTACTS) continue;
                     OriGramAttachmentDraftStore.Entry entry = store().readEntry(key, header.id);
                     if (entry != null) entries.add(entry);
                 }
