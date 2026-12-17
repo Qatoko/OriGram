@@ -4022,9 +4022,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final Activity owner = baseFragment == null ? null : baseFragment.getParentActivity();
         final boolean hostOwnsWindowFocus = getWindow() != null
                 && (getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0;
+        // Without an IME the established Activity animation callback is
+        // sufficient. Only compete with the IME while the host owns input.
         final boolean needed = oriGramBackWindowStarted && !isDismissed()
                 && isOriGramChatAttachment() && !isFocusable() && hostOwnsWindowFocus
-                && !oriGramAttachmentMinimized && owner instanceof LaunchActivity;
+                && !oriGramAttachmentMinimized && owner instanceof LaunchActivity
+                && (oriGramChatKeyboardMode || isOriGramHostImeVisible());
         if (!needed) {
             if (oriGramHostPriorityBackCleanup != null) {
                 oriGramHostPriorityBackCleanup.run();
@@ -4034,6 +4037,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramHostPriorityBackCleanup = OriGramSheetMotion.registerActivityOverlayBack(owner,
                     this::createOriGramBackMotion, this::onBackPressed);
         }
+    }
+
+    private void refreshOriGramHostPriorityBack() {
+        if (oriGramHostPriorityBackCleanup != null) {
+            oriGramHostPriorityBackCleanup.run();
+            oriGramHostPriorityBackCleanup = null;
+        }
+        updateOriGramHostPriorityBack();
     }
 
     @Override
@@ -4923,7 +4934,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final int ime = insets == null ? 0 : insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
         final boolean keyboardVisible = ime > getSafeInsetBottom() + dp(20)
                 || ((ChatActivity) baseFragment).isKeyboardVisible();
-        if (keyboardVisible) oriGramChatKeyboardSeen = true;
+        if (keyboardVisible && !oriGramChatKeyboardSeen) {
+            oriGramChatKeyboardSeen = true;
+            // The IME may register its Back callback after the sheet has
+            // switched windows. Reassert overlay ownership once, not per frame.
+            refreshOriGramHostPriorityBack();
+        }
         if (!oriGramChatKeyboardClosing && !keyboardVisible
                 && (oriGramChatKeyboardSeen || android.os.SystemClock.uptimeMillis() - oriGramChatKeyboardStarted > 1500)) {
             oriGramChatKeyboardClosing = true;
@@ -5317,18 +5333,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean oriGramShowWithoutAnimation, oriGramSkipCurrentOpenAnimation;
 
-    private void updateOriGramAttachmentWindowBackOwner() {
+    private boolean isOriGramHostImeVisible() {
         final ChatActivityEnterView input = getOriGramChatInput();
         final View field = input == null ? null : input.getEditField();
         final WindowInsetsCompat insets = field == null ? null : ViewCompat.getRootWindowInsets(field);
-        final boolean hostIme = isOriGramChatAttachment() && input != null
+        return isOriGramChatAttachment() && input != null
                 && (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())
                 || ((ChatActivity) baseFragment).isKeyboardVisible());
-        // If the host IME is already visible, use the native focusable,
-        // ALT_FOCUSABLE_IM window above it. Android then routes Back to the
-        // sheet's own overlay callback, rather than the host IME dispatcher.
-        // This does not give the sheet an input connection or hide the IME.
-        setOriGramActivityBackRouting(!hostIme && supportsOriGramAttachmentBack() && baseFragment != null
+    }
+
+    private void updateOriGramAttachmentWindowBackOwner() {
+        // Keep predictive progress on the Activity, including when its
+        // keyboard is already visible. The overlay callback, not a change
+        // of window focus, gives the attachment priority over the host IME.
+        setOriGramActivityBackRouting(supportsOriGramAttachmentBack() && baseFragment != null
                 && baseFragment.getParentActivity() instanceof LaunchActivity);
     }
 
@@ -5341,8 +5359,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // AttachSheetDialog starts its open after layout/insets. Latch the
         // request here, because the caller resets it as soon as show returns.
         oriGramSkipCurrentOpenAnimation = oriGramShowWithoutAnimation;
-        // Keep the Activity dispatcher for keyboard-free opens, but prefer
-        // native dialog Back ownership while a host keyboard is already open.
+        // The host Activity supplies the predictive gesture frames; it
+        // keeps its input connection even when opening above a visible IME.
         updateOriGramAttachmentWindowBackOwner();
         if (isOriGramChatAttachment()) {
             dimBehind = true;
@@ -5350,6 +5368,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         openTransitionFinished = false;
         super.show();
+        // Dialog.show applies its final window flags after onStart. Check the
+        // actual owner again rather than relying on pre-attachment attributes.
+        refreshOriGramHostPriorityBack();
         buttonPressed = false;
         updateDoneItemEnabled();
         applyNavigationBar();
@@ -13129,9 +13150,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && (isOriGramAttachmentImeVisible() || oriGramAttachmentMinimized && oriGramChatKeyboardMode)) {
             return OriGramSheetMotion.BackMotion.consume(container, this::hideOriGramAttachmentIme);
         }
-        if (oriGramChatKeyboardMode && !oriGramAttachmentMinimized && !isDismissed()) {
-            return OriGramSheetMotion.BackMotion.consume(container, this::onBackPressed);
-        }
+        // An expanded attachment above the chat IME is still a sheet,
+        // not an input action. It must receive the full predictive motion.
         if (!supportsOriGramAttachmentBack() || isDismissed() || currentSheetAnimationType == 2
                 || currentAttachLayout == null || nextAttachLayout != null
                 || oriGramGalleryMinimizing || oriGramGalleryExpanding || oriGramAttachmentMinimized
@@ -13220,7 +13240,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Back exits the expanded attachment, not the underlying composer.
         // Leave the host IME alone even when the attachment was docked to it.
         if (oriGramChatKeyboardMode && !oriGramAttachmentMinimized) {
+            final boolean predictive = Float.isFinite(oriGramBackCloseTarget) && containerView != null
+                    && usesSharedAttachmentSheet();
+            final float visibleTop = predictive ? Math.max(0f, sheetMetrics.sheetTop
+                    * (1f - gallerySystemBarProgress(sheetMetrics))) + containerView.getTranslationY() : 0f;
             finishOriGramChatKeyboard(false);
+            if (predictive) {
+                // Leaving the temporary IME dock changes the sheet geometry.
+                // Keep the release edge in place, then finish the dismissal
+                // from that exact position using the restored close target.
+                final float restoredTop = Math.max(0f, sheetMetrics.sheetTop
+                        * (1f - gallerySystemBarProgress(sheetMetrics)));
+                containerView.setTranslationY(visibleTop - restoredTop);
+                oriGramBackCloseTarget = getSharedAttachmentCloseTarget(sheetMetrics);
+            }
         }
         if (minimizeOriGramGalleryOnBack()) {
             return;
