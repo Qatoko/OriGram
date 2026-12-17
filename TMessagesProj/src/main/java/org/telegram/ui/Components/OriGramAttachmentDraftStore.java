@@ -264,6 +264,31 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
                 new String[]{chatKey, Long.toString(id)});
     }
 
+    /** Delete only explicitly selected identities, in one transaction. */
+    int deleteInventory(int account, long userId, java.util.Map<String, java.util.Set<Long>> selected) {
+        checkThread();
+        if (account < 0 || userId <= 0) throw new IllegalArgumentException("Invalid draft account");
+        String prefix = account + ":" + userId + ":";
+        SQLiteDatabase db = helper.getWritableDatabase();
+        int removed = 0;
+        db.beginTransaction();
+        try {
+            for (java.util.Map.Entry<String, java.util.Set<Long>> entry : selected.entrySet()) {
+                String key = entry.getKey();
+                if (key == null || !key.startsWith(prefix)) throw new IllegalArgumentException("Wrong draft account");
+                for (long id : entry.getValue()) {
+                    if (id <= 0) throw new IllegalArgumentException("Invalid draft ID");
+                    removed += db.delete(TABLE, "chat_key = ? AND draft_id = ?",
+                            new String[]{key, Long.toString(id)});
+                }
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        return removed;
+    }
+
     /** Read references from every account and every codec version, without BLOBs. */
     java.util.Set<String> readAssetGenerations() {
         checkThread();

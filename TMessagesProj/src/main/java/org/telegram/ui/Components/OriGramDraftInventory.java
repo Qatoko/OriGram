@@ -51,7 +51,32 @@ public final class OriGramDraftInventory {
         }
     }
 
+    public static final class DeletionResult {
+        public final int removed, skipped;
+        public final boolean success;
+
+        DeletionResult(int removed, int skipped, boolean success) {
+            this.removed = removed;
+            this.skipped = skipped;
+            this.success = success;
+        }
+    }
+
     private OriGramDraftInventory() {}
+
+    /** Only selected committed records belonging to the current authorization. */
+    public static void delete(int account, List<Item> items, Consumer<DeletionResult> callback) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
+            callback.accept(new DeletionResult(0, items.size(), false));
+            return;
+        }
+        long userId = UserConfig.getInstance(account).getClientUserId();
+        if (userId <= 0L) {
+            callback.accept(new DeletionResult(0, items.size(), false));
+            return;
+        }
+        ChatAttachAlert.deleteOriGramInventory(account, userId, items, callback);
+    }
 
     /** Call on UI thread. Null means unavailable, never an empty inventory. */
     public static void load(int account, Consumer<Snapshot> callback) {

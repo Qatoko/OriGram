@@ -66,6 +66,22 @@ final class OriGramDraftDiskQueue {
         return store;
     }
 
+    static void deleteInventory(int account, long userId,
+                                java.util.Map<String, java.util.Set<Long>> selected,
+                                java.util.function.IntConsumer callback) {
+        queue.execute(() -> {
+            int removed = -1;
+            try {
+                removed = store().deleteInventory(account, userId, selected);
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+            final int result = removed;
+            AndroidUtilities.runOnUIThread(() -> callback.accept(result));
+            if (result >= 0) maybeSweep(true);
+        });
+    }
+
     static void loadInventory(int account, long userId,
                               java.util.function.Consumer<OriGramDraftInventory.Snapshot> callback) {
         queue.execute(() -> {

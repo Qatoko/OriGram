@@ -34,7 +34,8 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     private RecyclerListView list;
     private Adapter adapter;
     private int request;
-    private boolean destroyed, loading;
+    private boolean destroyed, loading, deleting;
+    private String deletionNotice;
 
     private static class Row {
         final int type;
@@ -109,7 +110,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     }
 
     private void reload() {
-        if (destroyed || loading || adapter == null) return;
+        if (destroyed || loading || deleting || adapter == null) return;
         loading = true;
         final int token = ++request;
         rows.clear();
@@ -124,6 +125,10 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
 
     private void render(OriGramDraftInventory.Snapshot snapshot) {
         rows.clear();
+        if (deletionNotice != null) {
+            info(deletionNotice);
+            deletionNotice = null;
+        }
         if (snapshot == null) {
             info(tr("Не удалось прочитать хранилище черновиков.", "Could not read draft storage."));
             value(tr("Повторить", "Retry"), "", this::reload);
@@ -146,6 +151,8 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             if (snapshot.items.isEmpty()) {
                 info(tr("Нет сохранённых черновиков вложений.", "No saved attachment drafts."));
             } else {
+                value(tr("Удалить сохранённые черновики", "Delete saved drafts"),
+                        Integer.toString(snapshot.items.size()), () -> confirmDelete(snapshot.items));
                 String lastKey = null;
                 for (OriGramDraftInventory.Item item : snapshot.items) {
                     if (!item.chatKey.equals(lastKey)) {
@@ -215,7 +222,43 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         builder.setTitle(kindLabel(item.kind));
         builder.setMessage(message);
         builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        builder.setNegativeButton(LocaleController.getString(R.string.Delete),
+                (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
         showDialog(builder.create());
+    }
+
+    private void confirmDelete(java.util.List<OriGramDraftInventory.Item> items) {
+        if (getParentActivity() == null || loading || deleting || items.isEmpty()) return;
+        final java.util.List<OriGramDraftInventory.Item> selected = new ArrayList<>(items);
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(tr("Удалить черновики вложений?", "Delete attachment drafts?"));
+        builder.setMessage(tr("Выбрано: ", "Selected: ") + selected.size() + "\n\n"
+                + tr("Открытые или занятые черновики будут пропущены. Исходные медиа и отправленные сообщения не удаляются.",
+                        "Open or busy drafts will be skipped. Original media and sent messages are not deleted."));
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialog, which) -> deleteSelected(selected));
+        AlertDialog confirmation = builder.create();
+        showDialog(confirmation);
+        android.widget.TextView button = (android.widget.TextView) confirmation.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+        if (button != null) org.telegram.ui.ActionBar.ThemeBind.textColor(button,
+                org.telegram.ui.ActionBar.Theme.key_text_RedBold);
+    }
+
+    private void deleteSelected(java.util.List<OriGramDraftInventory.Item> selected) {
+        if (destroyed || loading || deleting) return;
+        deleting = true;
+        rows.clear();
+        info(tr("Удаление черновиков…", "Deleting drafts…"));
+        adapter.notifyDataSetChanged();
+        OriGramDraftInventory.delete(currentAccount, selected, result -> {
+            if (destroyed) return;
+            deleting = false;
+            deletionNotice = result.success
+                    ? tr("Удалено: ", "Deleted: ") + result.removed
+                        + ". " + tr("Пропущено: ", "Skipped: ") + result.skipped
+                    : tr("Не удалось подтвердить удаление. Обновите список.", "Deletion could not be confirmed. Refresh the list.");
+            reload();
+        });
     }
 
     private final class Adapter extends RecyclerListView.SelectionAdapter {

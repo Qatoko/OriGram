@@ -4276,6 +4276,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static final java.util.HashMap<String, java.util.WeakHashMap<ChatActivity, Boolean>>
             oriGramDraftHosts = new java.util.HashMap<>();
 
+    // UI-owned locks prevent a pending management transaction from racing
+    // with an editor or resurrecting a deleted row from a header callback.
+    private static final class OriGramManagementDelete {
+        final java.util.Set<Long> ids = new java.util.HashSet<>();
+        final java.util.WeakHashMap<ChatActivity, Boolean> waiting = new java.util.WeakHashMap<>();
+    }
+    private static final java.util.HashMap<String, OriGramManagementDelete> oriGramManagementDeleting =
+            new java.util.HashMap<>();
+
+    private static boolean isOriGramManagementDeleting(String key, long id) {
+        OriGramManagementDelete pending = oriGramManagementDeleting.get(key);
+        return pending != null && pending.ids.contains(id);
+    }
+
     public static void retainOriGramDraftCache(String key, ChatActivity host) {
         if (key == null || host == null) return;
         oriGramInactiveDraftKeys.remove(key);
@@ -4291,7 +4305,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private static boolean canEvictOriGramDraftHeaders(String key) {
-        if (hasOriGramDraftHost(key) || oriGramPendingDraftReplacements.containsKey(key)) return false;
+        if (hasOriGramDraftHost(key) || oriGramPendingDraftReplacements.containsKey(key)
+                || oriGramManagementDeleting.containsKey(key)) return false;
         java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
         if (drafts == null) return true;
         for (OriGramAttachmentDraft draft : drafts) {
@@ -4322,7 +4337,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public static void loadOriGramAttachmentDrafts(String key, ChatActivity chat) {
-        if (key == null || oriGramDiskLoaded.contains(key)) return;
+        if (key == null) return;
+        OriGramManagementDelete deleting = oriGramManagementDeleting.get(key);
+        if (deleting != null) {
+            deleting.waiting.put(chat, Boolean.TRUE);
+            return;
+        }
+        if (oriGramDiskLoaded.contains(key)) return;
         Long retry = oriGramDiskRetryAfter.get(key);
         if (retry != null && android.os.SystemClock.elapsedRealtime() < retry) return;
         final int account;
@@ -4763,7 +4784,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public static java.util.ArrayList<OriGramAttachmentDraftInfo> getOriGramChatAttachmentDrafts(String key) {
         final java.util.ArrayList<OriGramAttachmentDraftInfo> infos = new java.util.ArrayList<>();
         final java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
-        if (drafts != null) for (OriGramAttachmentDraft draft : drafts) infos.add(draft.info);
+        if (drafts != null) for (OriGramAttachmentDraft draft : drafts) {
+            if (!isOriGramManagementDeleting(key, draft.info.id)) infos.add(draft.info);
+        }
         return infos;
     }
 
@@ -4818,6 +4841,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private static OriGramAttachmentDraft findOriGramDraft(String key, long id) {
+        if (isOriGramManagementDeleting(key, id)) return null;
         final java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
         if (drafts != null) for (OriGramAttachmentDraft draft : drafts) {
             if (draft.info.id == id) return draft;
@@ -4840,6 +4864,82 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         draft.discard();
     }
 
+    /**
+     * Settings deletes only committed, detached records. An active host may
+     * own a restored editor not present in the cached list, so skip its key
+     * entirely. Never discard decoded media or working paths from settings.
+     */
+    static void deleteOriGramInventory(int account, long userId, java.util.List<OriGramDraftInventory.Item> items,
+                                      java.util.function.Consumer<OriGramDraftInventory.DeletionResult> callback) {
+        final String prefix = account + ":" + userId + ":";
+        final java.util.Map<String, OriGramManagementDelete> locks = new java.util.HashMap<>();
+        int skipped = 0;
+        for (OriGramDraftInventory.Item item : items) {
+            if (item == null || item.id <= 0 || item.chatKey == null || !item.chatKey.startsWith(prefix)) {
+                skipped++;
+                continue;
+            }
+            final String key = item.chatKey;
+            if (hasOriGramDraftHost(key) || oriGramDiskLoading.containsKey(key)
+                    || oriGramPendingDraftReplacements.containsKey(key) || oriGramManagementDeleting.containsKey(key)) {
+                skipped++;
+                continue;
+            }
+            OriGramAttachmentDraft cached = findOriGramDraft(key, item.id);
+            if (cached != null && (!cached.diskCommitted || cached.savingAssets || cached.loadingContent
+                    || cached.preparingWorkingCopy || cached.hasContent())) {
+                skipped++;
+                continue;
+            }
+            locks.computeIfAbsent(key, k -> new OriGramManagementDelete()).ids.add(item.id);
+        }
+        final int skippedCount = skipped;
+        if (locks.isEmpty()) {
+            callback.accept(new OriGramDraftInventory.DeletionResult(0, skippedCount, true));
+            return;
+        }
+        final java.util.Map<String, java.util.Set<Long>> selected = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, OriGramManagementDelete> entry : locks.entrySet()) {
+            oriGramManagementDeleting.put(entry.getKey(), entry.getValue());
+            selected.put(entry.getKey(), new java.util.HashSet<>(entry.getValue().ids));
+        }
+        OriGramDraftDiskQueue.deleteInventory(account, userId, selected, removed -> {
+            boolean sameAccount = UserConfig.getInstance(account).getClientUserId() == userId;
+            for (java.util.Map.Entry<String, OriGramManagementDelete> entry : locks.entrySet()) {
+                String key = entry.getKey();
+                OriGramManagementDelete lock = entry.getValue();
+                if (oriGramManagementDeleting.get(key) != lock) continue;
+                oriGramManagementDeleting.remove(key);
+                if (!sameAccount) continue;
+                if (removed >= 0) {
+                    for (long id : lock.ids) {
+                        OriGramAttachmentDraft cached = findOriGramDraft(key, id);
+                        if (cached != null) {
+                            cached.afterContentLoad = null;
+                            cached.afterAssetSave = null;
+                            cached.afterWorkingCopy = null;
+                            cached.previewEpoch++;
+                            removeOriGramDraft(key, cached);
+                        }
+                    }
+                    // Force a fresh header snapshot, preserving unrelated
+                    // in-memory records and any new draft created meanwhile.
+                    oriGramDiskLoaded.remove(key);
+                    oriGramDiskRetryAfter.remove(key);
+                }
+                java.util.HashSet<ChatActivity> refresh = new java.util.HashSet<>(lock.waiting.keySet());
+                java.util.WeakHashMap<ChatActivity, Boolean> hosts = oriGramDraftHosts.get(key);
+                if (hosts != null) refresh.addAll(hosts.keySet());
+                for (ChatActivity host : refresh) {
+                    if (host != null) host.refreshOriGramAttachmentDrafts();
+                }
+                touchOriGramInactiveDraftKey(key);
+            }
+            callback.accept(new OriGramDraftInventory.DeletionResult(Math.max(0, removed), skippedCount,
+                    sameAccount && removed >= 0));
+        });
+    }
+
     /** Called on the UI thread after the account's authorization is cleared. */
     public static void clearOriGramChatMediaDrafts(int account) {
         final String prefix = account + ":";
@@ -4848,6 +4948,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramDiskLoaded.removeIf(key -> key.startsWith(prefix));
         oriGramDiskLoading.keySet().removeIf(key -> key.startsWith(prefix));
         oriGramDiskRetryAfter.keySet().removeIf(key -> key.startsWith(prefix));
+        oriGramManagementDeleting.keySet().removeIf(key -> key.startsWith(prefix));
         OriGramDraftDiskQueue.clearAccount(account);
         final java.util.Iterator<java.util.Map.Entry<String, OriGramAttachmentDraft>> pendingIterator =
                 oriGramPendingDraftReplacements.entrySet().iterator();
