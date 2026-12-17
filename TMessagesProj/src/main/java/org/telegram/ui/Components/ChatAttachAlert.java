@@ -4708,6 +4708,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (messages.isEmpty()) return false;
         final MessageSendPreview preview = new MessageSendPreview(chat.getParentActivity(), resources);
         preview.setEditOnly(true);
+        preview.setReleaseTouchesOnDismiss(true);
         preview.setSendButton((ChatActivityEnterView.SendButton) anchor, false, v -> {});
         preview.setMessageObjects(messages);
         preview.show();

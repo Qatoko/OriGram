@@ -130,6 +130,12 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     private ChatActivityEnterView.SendButton anchorSendButton;
     private ChatActivityEnterView.SendButton sendButton;
     private boolean editOnly;
+    private boolean releaseTouchesOnDismiss;
+
+    /** Read-only attachment drafts can be inspected again while the old preview fades. */
+    public void setReleaseTouchesOnDismiss(boolean release) {
+        releaseTouchesOnDismiss = release;
+    }
 
     /** Keep the existing layout anchor, but do not expose a sending action. */
     public void setEditOnly(boolean editOnly) {
@@ -1792,6 +1798,16 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     public void dismiss() {
         if (dismissing) return;
         dismissing = true;
+        if (releaseTouchesOnDismiss && getWindow() != null) {
+            // The visual closing animation owns no input. In particular, a
+            // new ACTION_DOWN on a composer bump must reach the chat.
+            final Window window = getWindow();
+            final WindowManager.LayoutParams params = window.getAttributes();
+            params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            params.flags &= ~WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+            window.setAttributes(params);
+        }
         if (sendButton != null) {
             sendButton.invalidate();
         }
