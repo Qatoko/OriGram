@@ -157,9 +157,14 @@ public final class OriGramTranslationEngine {
     private static final class HttpStatusException extends java.io.IOException {
         final int status;
         final long retryAfterMs;
+        final String failure;
         HttpStatusException(int status, String retryAfter) {
+            this(status, retryAfter, "HTTP " + status);
+        }
+        HttpStatusException(int status, String retryAfter, String failure) {
             super("HTTP " + status);
             this.status = status;
+            this.failure = failure;
             long delay = 30000;
             if (retryAfter != null) {
                 try {
@@ -383,8 +388,10 @@ public final class OriGramTranslationEngine {
                             }
                         }
                     } catch (HttpStatusException error) {
-                        request.failure = "HTTP " + error.status;
-                        if (error.status == 429 || error.status == 503) pause(provider, error.retryAfterMs);
+                        request.failure = error.failure;
+                        if (error.status == 429 || error.status == 503 || "google-verification".equals(error.failure)) {
+                            pause(provider, error.retryAfterMs);
+                        }
                     } catch (java.net.SocketTimeoutException error) {
                         request.failure = "timeout";
                     } catch (java.net.UnknownHostException error) {
@@ -443,7 +450,8 @@ public final class OriGramTranslationEngine {
             }
             String url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&ie=UTF-8&oe=UTF-8&sl="
                     + Uri.encode(googleLanguage(from)) + "&tl=" + Uri.encode(googleLanguage(to)) + "&q=" + Uri.encode(part.substring(left, right));
-            JSONArray rows = new JSONArray(http(url, null, new String[]{"Accept", "application/json"}, null, signal)).getJSONArray(0);
+            JSONArray rows = new JSONArray(http(url, null, new String[]{"Accept", "application/json"}, null, signal,
+                    "application/json; charset=UTF-8", true)).getJSONArray(0);
             StringBuilder output = new StringBuilder();
             for (int i = 0; i < rows.length(); i++) {
                 JSONArray row = rows.optJSONArray(i);
@@ -509,36 +517,83 @@ public final class OriGramTranslationEngine {
     }
 
     private static String http(String url, String body, String[] header, String[] extra, CancellationSignal signal, String contentType) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(12000);
-        connection.setReadTimeout(12000);
-        connection.setInstanceFollowRedirects(false);
-        signal.setOnCancelListener(connection::disconnect);
-        try {
+        return http(url, body, header, extra, signal, contentType, false);
+    }
+
+    private static boolean googleTranslationUrl(URL url) {
+        String host = url.getHost();
+        return "https".equalsIgnoreCase(url.getProtocol())
+                && (url.getPort() == -1 || url.getPort() == 443)
+                && url.getUserInfo() == null && url.getRef() == null
+                && ("translate.googleapis.com".equalsIgnoreCase(host) || "translate.google.com".equalsIgnoreCase(host))
+                && "/translate_a/single".equals(url.getPath());
+    }
+
+    private static boolean googleVerificationUrl(URL url) {
+        String host = url.getHost().toLowerCase(java.util.Locale.ROOT);
+        String path = url.getPath();
+        return ("google.com".equals(host) || host.endsWith(".google.com")
+                || "googleapis.com".equals(host) || host.endsWith(".googleapis.com"))
+                && ("/sorry".equals(path) || path.startsWith("/sorry/"));
+    }
+
+    private static String http(String url, String body, String[] header, String[] extra, CancellationSignal signal,
+                               String contentType, boolean googleRedirects) throws Exception {
+        URL current = new URL(url);
+        // Only the credential-free Google GET may follow a tightly scoped translation redirect.
+        boolean allowRedirects = googleRedirects && body == null && googleTranslationUrl(current);
+        for (int redirects = 0; ; redirects++) {
             if (signal.isCanceled()) return "";
-            if (header != null) connection.setRequestProperty(header[0], header[1]);
-            if (extra != null) connection.setRequestProperty(extra[0], extra[1]);
-            if (body != null) {
-                connection.setRequestMethod("POST");
-                connection.setRequestProperty("Content-Type", contentType);
-                connection.setDoOutput(true);
-                try (OutputStream out = connection.getOutputStream()) {
-                    out.write(body.getBytes(StandardCharsets.UTF_8));
+            HttpURLConnection connection = (HttpURLConnection) current.openConnection();
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(12000);
+            connection.setInstanceFollowRedirects(false);
+            signal.setOnCancelListener(connection::disconnect);
+            try {
+                if (signal.isCanceled()) return "";
+                if (header != null) connection.setRequestProperty(header[0], header[1]);
+                if (extra != null) connection.setRequestProperty(extra[0], extra[1]);
+                if (body != null) {
+                    connection.setRequestMethod("POST");
+                    connection.setRequestProperty("Content-Type", contentType);
+                    connection.setDoOutput(true);
+                    try (OutputStream out = connection.getOutputStream()) {
+                        out.write(body.getBytes(StandardCharsets.UTF_8));
+                    }
                 }
-            }
-            int status = connection.getResponseCode();
-            if (status != 200) throw new HttpStatusException(status, connection.getHeaderField("Retry-After"));
-            try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[4096];
-                int count;
-                while (!signal.isCanceled() && (count = in.read(buffer)) != -1) {
-                    if (out.size() + count > 512 * 1024) return "";
-                    out.write(buffer, 0, count);
+                int status = connection.getResponseCode();
+                if (allowRedirects && (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)) {
+                    String location = connection.getHeaderField("Location");
+                    String retryAfter = connection.getHeaderField("Retry-After");
+                    if (TextUtils.isEmpty(location)) throw new HttpStatusException(status, retryAfter, "redirect-missing");
+                    URL next;
+                    try {
+                        next = new URL(current, location);
+                    } catch (java.net.MalformedURLException invalid) {
+                        throw new HttpStatusException(status, retryAfter, "redirect-missing");
+                    }
+                    // Do not request CAPTCHA/consent pages or forward text outside the translation API.
+                    if (googleVerificationUrl(next)) throw new HttpStatusException(status, retryAfter, "google-verification");
+                    if (!googleTranslationUrl(next)) throw new HttpStatusException(status, retryAfter, "redirect-blocked");
+                    if (redirects >= 2 || current.toExternalForm().equals(next.toExternalForm())) {
+                        throw new HttpStatusException(status, retryAfter, "redirect-loop");
+                    }
+                    current = next;
+                    continue;
                 }
-                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+                if (status != 200) throw new HttpStatusException(status, connection.getHeaderField("Retry-After"));
+                try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[4096];
+                    int count;
+                    while (!signal.isCanceled() && (count = in.read(buffer)) != -1) {
+                        if (out.size() + count > 512 * 1024) return "";
+                        out.write(buffer, 0, count);
+                    }
+                    return new String(out.toByteArray(), StandardCharsets.UTF_8);
+                }
+            } finally {
+                connection.disconnect();
             }
-        } finally {
-            connection.disconnect();
         }
     }
 }

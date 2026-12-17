@@ -71,6 +71,12 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         if (code == null) code = "empty";
         switch (code) {
             case "HTTP 429": return tr("Слишком много запросов (HTTP 429).", "Too many requests (HTTP 429).");
+            case "google-verification": return tr("Google требует проверку трафика. Повторите позже.", "Google requires traffic verification. Retry later.");
+            case "redirect-blocked": return tr("Перенаправление за пределы API заблокировано.", "Redirect outside the API was blocked.");
+            case "redirect-missing": return tr("Сервер не указал корректный адрес перенаправления.", "Server returned an invalid redirect address.");
+            case "redirect-loop": return tr("Слишком много перенаправлений.", "Too many redirects.");
+            case "HTTP 301": case "HTTP 302": case "HTTP 303": case "HTTP 307": case "HTTP 308":
+                return tr("Перенаправление не поддерживается", "Redirect not supported") + " (" + code + ").";
             case "HTTP 401": case "HTTP 403":
                 return tr("Доступ отклонён", "Access denied") + " (" + code + ").";
             case "HTTP 404": case "HTTP 410":
