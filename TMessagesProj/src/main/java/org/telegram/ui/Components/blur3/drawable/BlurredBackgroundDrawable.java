@@ -662,7 +662,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             // Rounded trapezoid: 28dp tall, 60dp wide at the base.
             for (int i = 0; i < topBumpCount; i++) {
                 final float height = Math.max(0f, topBumpHeight[i]);
-                final float half = Math.min(height * ((float) COMPOSER_BUMP_HALF_WIDTH_DP / COMPOSER_BUMP_HEIGHT_DP), Math.max(0f, (end - start) / 2f));
+                final float proportionalHalf = height * ((float) COMPOSER_BUMP_HALF_WIDTH_DP / COMPOSER_BUMP_HEIGHT_DP);
+                // Lift a draft vertically without taking a neighboring slot.
+                final float preferredHalf = topBumpJoined[i]
+                        ? Math.min(proportionalHalf, dpf2(COMPOSER_BUMP_HALF_WIDTH_DP)) : proportionalHalf;
+                final float half = Math.min(preferredHalf, Math.max(0f, (end - start) / 2f));
                 final float x = Math.max(start + half, Math.min(end - half, topBumpX[i]));
                 topBumpCenters[i] = x;
                 topBumpWidths[i] = half;

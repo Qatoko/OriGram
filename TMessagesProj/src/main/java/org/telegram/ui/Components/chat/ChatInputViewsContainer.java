@@ -446,38 +446,68 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         private boolean bound;
         private float startX, startY;
         private boolean swiping;
-        private float discardProgress;
-        private ValueAnimator discardRestoreAnimator;
+        private float gestureCollapseProgress;
+        private ValueAnimator gestureRestoreAnimator;
 
-        private void setDiscardProgress(float progress) {
-            discardProgress = Math.max(0f, Math.min(1f, progress));
-            ChatInputViewsContainer.this.postInvalidateOnAnimation();
+        // Positive progress sinks into the composer; negative progress lifts
+        // the same contour to indicate restoring the attachment.
+        private float contentScale = 1f;
+
+        private void setGestureCollapseProgress(float progress) {
+            final int oldHeight = getOriGramComposerBumpHeight();
+            gestureCollapseProgress = Math.max(-.65f, Math.min(1f, progress));
+            notifyOriGramComposerBumpHeight(oldHeight);
         }
 
-        private void stopDiscardRestore() {
-            if (discardRestoreAnimator != null) {
-                discardRestoreAnimator.cancel();
-                discardRestoreAnimator = null;
+        private float getContourHeight() {
+            return getOriGramDraftBumpHeight() * rowVisibility * (1f - gestureCollapseProgress);
+        }
+
+        private void setContentHeight(float height) {
+            final float scale = Math.max(0f, Math.min(1f, height / Math.max(1f, dp(28))));
+            if (contentScale != scale) {
+                contentScale = scale;
+                invalidate();
             }
         }
 
-        private void restoreDiscardProgress() {
-            stopDiscardRestore();
-            if (discardProgress == 0f) return;
-            discardRestoreAnimator = ValueAnimator.ofFloat(discardProgress, 0f);
-            discardRestoreAnimator.setDuration(160);
-            discardRestoreAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator());
-            discardRestoreAnimator.addUpdateListener(a -> setDiscardProgress((Float) a.getAnimatedValue()));
-            discardRestoreAnimator.start();
+        @Override protected void onDraw(Canvas canvas) {
+            // Keep the touch target intact. Only the icon and counter scale
+            // together inside the contour, even at near-zero height.
+            if (contentScale <= .001f) return;
+            final int save = canvas.save();
+            canvas.scale(contentScale, contentScale, getWidth() / 2f, getHeight() / 2f);
+            super.onDraw(canvas);
+            canvas.restoreToCount(save);
         }
 
-        private boolean canSwipeDiscard() {
+        private void stopGestureRestore() {
+            if (gestureRestoreAnimator != null) {
+                gestureRestoreAnimator.cancel();
+                gestureRestoreAnimator = null;
+            }
+        }
+
+        private void restoreGestureCollapseProgress() {
+            stopGestureRestore();
+            if (gestureCollapseProgress == 0f) return;
+            gestureRestoreAnimator = ValueAnimator.ofFloat(gestureCollapseProgress, 0f);
+            gestureRestoreAnimator.setDuration(160);
+            gestureRestoreAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            gestureRestoreAnimator.addUpdateListener(a -> setGestureCollapseProgress((Float) a.getAnimatedValue()));
+            gestureRestoreAnimator.start();
+        }
+
+        private boolean canSwipeDraft() {
             return draftId != 0 && !oriGramDraftReplacement && oriGramDraftListener != null
                     && !oriGramDrafts.isEmpty();
         }
 
-        private float discardProgressFor(float dy) {
+        private float gestureCollapseProgressFor(float dy) {
             final float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (dy < -slop) {
+                return -.65f * Math.min(1f, (-dy - slop) / Math.max(1f, dp(36) - slop));
+            }
             return Math.max(0f, Math.min(1f, (dy - slop) / Math.max(1f, dp(36) - slop)));
         }
 
@@ -511,8 +541,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
         void bind(long id, String label, int icon, String description, int color) {
             if (draftId != id) {
-                stopDiscardRestore();
-                discardProgress = 0f;
+                stopGestureRestore();
+                gestureCollapseProgress = 0f;
             }
             draftId = id;
             if (!android.text.TextUtils.equals(getText(), label)) setText(label);
@@ -538,8 +568,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 startX = event.getRawX();
                 startY = event.getRawY();
                 swiping = false;
-                stopDiscardRestore();
-                setDiscardProgress(0f);
+                stopGestureRestore();
+                setGestureCollapseProgress(0f);
             } else if (action == MotionEvent.ACTION_MOVE) {
                 final float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
                 if (!swiping && Math.abs(dy) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()
@@ -550,7 +580,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     setPressed(false);
                 }
                 if (swiping) {
-                    if (canSwipeDiscard()) setDiscardProgress(discardProgressFor(dy));
+                    if (canSwipeDraft()) setGestureCollapseProgress(gestureCollapseProgressFor(dy));
                     return true;
                 }
             } else if (action == MotionEvent.ACTION_UP && swiping) {
@@ -558,26 +588,32 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 swiping = false;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 setPressed(false);
-                if (canSwipeDiscard() && dy >= dp(36)) {
+                if (canSwipeDraft() && dy >= dp(36)) {
                     final long removedId = draftId;
-                    setDiscardProgress(1f);
+                    setGestureCollapseProgress(1f);
                     activate(true);
                     // Restore only if the host rejected the action. Removed views
                     // stay collapsed until the next binding or global hide.
                     for (int i = 0; i < oriGramDrafts.size(); i++) {
                         if (oriGramDrafts.get(i).id == removedId) {
-                            restoreDiscardProgress();
+                            restoreGestureCollapseProgress();
                             break;
                         }
                     }
+                } else if (canSwipeDraft() && dy <= -dp(24)) {
+                    // Open the restored picker with its normal opening
+                    // animation from the currently stretched bump.
+                    setGestureCollapseProgress(gestureCollapseProgressFor(dy));
+                    activate(false);
+                    restoreGestureCollapseProgress();
                 } else {
-                    restoreDiscardProgress();
-                    if (dy <= -dp(24)) activate(false);
+                    restoreGestureCollapseProgress();
+                    if (draftId == 0 && !oriGramDraftReplacement && dy <= -dp(24)) activate(false);
                 }
                 return true;
             } else if (action == MotionEvent.ACTION_CANCEL) {
                 swiping = false;
-                restoreDiscardProgress();
+                restoreGestureCollapseProgress();
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             }
             return super.onTouchEvent(event);
@@ -665,12 +701,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 view.rowVisibility = oriGramDraftRowProgress >= 1f ? 1f
                         : (oldProgress == null ? 0f : oldProgress) * (1f - oriGramDraftRowProgress) + oriGramDraftRowProgress;
                 view.setTranslationX(view.center - view.getLeft() - dp(48) / 2f);
-                final float visibleProgress = view.rowVisibility * (1f - view.discardProgress);
-                view.setTranslationY(oriGramDraftAnchor.top - getOriGramDraftBumpHeight() * visibleProgress / 2f
+                final float height = view.getContourHeight();
+                view.setTranslationY(oriGramDraftAnchor.top - height / 2f
                         - view.getTop() - dp(28) / 2f);
-                view.setAlpha(oriGramDraftProgress * visibleProgress);
-                view.setScaleX(.85f + .15f * visibleProgress);
-                view.setScaleY(.85f + .15f * visibleProgress);
+                view.setContentHeight(height);
+                view.setAlpha(Math.max(0f, Math.min(1f, height / Math.max(1f, dp(10)))));
                 view.setEnabled(!oriGramDrafts.isEmpty());
                 view.setVisibility(VISIBLE);
             }
@@ -708,7 +743,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
     public int getOriGramComposerBumpHeight() {
         if (!drawInputBackground) return 0;
-        final int bumps = Math.max(Math.max(getOriGramMediaBumpHeight(), getOriGramDraftBumpHeight()),
+        int draftHeight = getOriGramDraftBumpHeight();
+        for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
+            draftHeight = Math.max(draftHeight, Math.round(oriGramDraftViews.get(i).getContourHeight()));
+        }
+        final int bumps = Math.max(Math.max(getOriGramMediaBumpHeight(), draftHeight),
                 Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * Math.max(oriGramLeftBumpProgress, oriGramRightBumpProgress)));
         return bumps + (oriGramDraftReplacement ? dp(38) : 0);
     }
@@ -874,7 +913,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             }
             for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
                 final DraftBumpView draft = oriGramDraftViews.get(i);
-                final float height = getOriGramDraftBumpHeight() * draft.rowVisibility * (1f - draft.discardProgress);
+                final float height = draft.getContourHeight();
                 if (height <= .01f) continue;
                 oriGramComposerBumpX[count] = draft.center;
                 oriGramComposerBumpJoined[count] = true;
