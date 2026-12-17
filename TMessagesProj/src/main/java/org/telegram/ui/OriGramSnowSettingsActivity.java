@@ -648,6 +648,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+            setBodyTabGestures(scroll, tabStrip, () -> current, this::switchEffect,
+                    () -> !closing && !disposed && !resetMode && pendingEffect < 0 && bodyMorph == null
+                            && current != COMMON && !isMenuOpen(),
+                    view -> view.getClass().getSimpleName().contains("SeekBar")
+                            || view.getClass().getSimpleName().contains("Slider"));
         }
 
         boolean isMenuOpen() {

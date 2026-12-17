@@ -1900,6 +1900,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             editorContent.setClipChildren(true);
             editorContent.setClipToPadding(true);
             panel.addView(editorContent, new LinearLayout.LayoutParams(-1, 0, 1f));
+            ((OriGramPreviewEditor.Panel) panel).setBodyTabGestures(editorContent, tabs,
+                    () -> selectedTab, this::selectEditorTab,
+                    () -> !closing && !resetMode && pendingTab < 0 && bodyMorph == null
+                            && !resetMenuOverlay.isOpen() && !simpleActionBar.isSearchFieldVisible(),
+                    view -> view.getClass().getSimpleName().contains("ColorPicker")
+                            || view.getClass().getSimpleName().contains("SeekBar")
+                            || view.getClass().getSimpleName().contains("Slider"));
 
             settingsScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
                 float resetX, resetY;

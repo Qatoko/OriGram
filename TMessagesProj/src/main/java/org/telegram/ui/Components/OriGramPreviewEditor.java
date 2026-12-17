@@ -90,6 +90,19 @@ public final class OriGramPreviewEditor {
             setTabGestures(commit);
         }
 
+        // Body swipes use the same pursuit and rubber stop as direct strip drags.
+        private void previewBodySwipe(int index, float delta) {
+            if (index < 0 || index >= getChildCount()) return;
+            selecting = true;
+            float distance = Math.max(1f, getChildAt(index).getWidth());
+            dragTo(center(index) + delta * distance);
+        }
+
+        private void finishBodySwipe(int index) {
+            selecting = vertical = false;
+            select(index, true);
+        }
+
         private float center(int index) {
             View tab = getChildAt(index);
             return (tab.getLeft() + tab.getRight()) * .5f;
@@ -348,6 +361,200 @@ public final class OriGramPreviewEditor {
         private ValueAnimator positionSettle;
         private Runnable translationChanged;
 
+        private View tabBody;
+        private TabStrip bodyTabs;
+        private java.util.function.IntSupplier bodyTabIndex;
+        private java.util.function.IntConsumer bodyTabCommit;
+        private java.util.function.BooleanSupplier bodyTabAllowed;
+        private java.util.function.Predicate<View> bodyTabExcluded;
+        private boolean tabCandidate, tabDragging, tabConsumed;
+        private float tabDownX, tabDownY, tabOffset;
+        private long tabDownTime;
+        private int tabStart;
+        private ValueAnimator tabSettle;
+        private final OriGramGestureFollow tabFollow = new OriGramGestureFollow(0f, .5f, value -> {
+            tabOffset = value;
+            invalidate();
+        });
+
+        /** Opt in only the controls body, not the live preview or the title/handle. */
+        public void setBodyTabGestures(View body, TabStrip tabs, java.util.function.IntSupplier index,
+                                       java.util.function.IntConsumer commit,
+                                       java.util.function.BooleanSupplier allowed,
+                                       java.util.function.Predicate<View> excluded) {
+            cancelBodyTabGesture();
+            tabBody = body;
+            bodyTabs = tabs;
+            bodyTabIndex = index;
+            bodyTabCommit = commit;
+            bodyTabAllowed = allowed;
+            bodyTabExcluded = excluded;
+        }
+
+        private boolean bodyTabReady() {
+            if (tabBody == null || bodyTabs == null || !bodyTabAllowed.getAsBoolean()
+                    || !tabBody.isShown() || !bodyTabs.isShown() || bodyTabs.getChildCount() < 2) return false;
+            int index = bodyTabIndex.getAsInt();
+            return index >= 0 && index < bodyTabs.getChildCount();
+        }
+
+        private boolean hitBodyView(View view, float rawX, float rawY) {
+            if (view == null || view.getVisibility() != VISIBLE || view.getWidth() <= 0 || view.getHeight() <= 0) return false;
+            int[] location = new int[2];
+            view.getLocationOnScreen(location);
+            return rawX >= location[0] && rawX < location[0] + view.getWidth()
+                    && rawY >= location[1] && rawY < location[1] + view.getHeight();
+        }
+
+        private boolean protectedBodyHit(View view, float rawX, float rawY) {
+            if (!hitBodyView(view, rawX, rawY)) return false;
+            if (view instanceof OriGramCapsuleSlider || view instanceof android.widget.SeekBar
+                    || view instanceof android.widget.EditText || view instanceof android.widget.NumberPicker
+                    || view instanceof android.widget.HorizontalScrollView
+                    || view instanceof TabStrip || view instanceof SwipeGestureSettingsView
+                    || view.canScrollHorizontally(-1) || view.canScrollHorizontally(1)
+                    || bodyTabExcluded != null && bodyTabExcluded.test(view)) return true;
+            if (view instanceof androidx.recyclerview.widget.RecyclerView) {
+                androidx.recyclerview.widget.RecyclerView.LayoutManager manager =
+                        ((androidx.recyclerview.widget.RecyclerView) view).getLayoutManager();
+                if (manager != null && manager.canScrollHorizontally()) return true;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                    if (protectedBodyHit(group.getChildAt(i), rawX, rawY)) return true;
+                }
+            }
+            return false;
+        }
+
+        private void cancelBodyTabGesture() {
+            boolean restore = tabDragging || tabSettle != null;
+            tabCandidate = tabDragging = false;
+            ValueAnimator previous = tabSettle;
+            tabSettle = null;
+            if (previous != null) previous.cancel();
+            if (tabOffset != 0f || restore) tabFollow.snap(0f);
+            if (restore && bodyTabs != null) {
+                bodyTabs.finishBodySwipe(bodyTabIndex.getAsInt());
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            }
+        }
+
+        @Override public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+            // A child owning a slider, long press, or nested gesture wins.
+            if (disallowIntercept && !tabDragging) tabCandidate = false;
+            super.requestDisallowInterceptTouchEvent(disallowIntercept);
+        }
+
+        private void updateBodyTabDrag(float dx) {
+            float width = Math.max(1f, tabBody.getWidth());
+            boolean edge = (dx > 0 && tabStart == 0)
+                    || (dx < 0 && tabStart == bodyTabs.getChildCount() - 1);
+            float maxProgress = edge ? 1.35f : 1f;
+            float progress = Math.max(-maxProgress, Math.min(maxProgress, -dx / (width * .48f)));
+            float limit = width * (edge ? .09f : .28f);
+            float offset = Math.signum(dx) * limit * (1f - (float) Math.exp(-Math.abs(dx) / Math.max(1f, width * .32f)));
+            tabFollow.setTarget(offset);
+            bodyTabs.previewBodySwipe(tabStart, progress);
+        }
+
+        private void settleBodyTab(int next) {
+            tabCandidate = tabDragging = false;
+            tabFollow.stop();
+            bodyTabs.finishBodySwipe(next);
+            ValueAnimator animator = ValueAnimator.ofFloat(tabOffset, 0f);
+            tabSettle = animator;
+            animator.setDuration(125L);
+            animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animator.addUpdateListener(a -> {
+                tabOffset = (Float) a.getAnimatedValue();
+                invalidate();
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (tabSettle != animator) return;
+                    tabSettle = null;
+                    tabFollow.snap(0f);
+                    if (next != tabStart && bodyTabReady() && bodyTabIndex.getAsInt() == tabStart && isAttachedToWindow()) {
+                        bodyTabCommit.accept(next);
+                    } else {
+                        bodyTabs.finishBodySwipe(bodyTabIndex.getAsInt());
+                    }
+                }
+            });
+            animator.start();
+        }
+
+        private boolean handleBodyTabTouch(android.view.MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                tabConsumed = tabSettle != null;
+                if (tabConsumed) return true;
+                tabCandidate = bodyTabReady() && getTranslationY() == 0f
+                        && hitBodyView(tabBody, event.getRawX(), event.getRawY())
+                        && !protectedBodyHit(tabBody, event.getRawX(), event.getRawY());
+                tabDownX = event.getRawX();
+                tabDownY = event.getRawY();
+                tabDownTime = event.getEventTime();
+                if (tabCandidate) tabStart = bodyTabIndex.getAsInt();
+                return false;
+            }
+            if (tabConsumed && !tabDragging) {
+                if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) tabConsumed = false;
+                return true;
+            }
+            if (!tabCandidate && !tabDragging) return false;
+            float dx = event.getRawX() - tabDownX, dy = event.getRawY() - tabDownY;
+            if (action == android.view.MotionEvent.ACTION_MOVE) {
+                if (!tabDragging) {
+                    if (dragging || !bodyTabReady() || bodyTabIndex.getAsInt() != tabStart
+                            || event.getEventTime() - tabDownTime >= android.view.ViewConfiguration.getLongPressTimeout()
+                            || Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
+                        tabCandidate = false;
+                        return false;
+                    }
+                    if (Math.abs(dx) <= slop || Math.abs(dx) <= Math.abs(dy) * 1.25f) return false;
+                    tabDragging = tabConsumed = true;
+                    clearGesture();
+                    android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
+                    cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                updateBodyTabDrag(dx);
+                return true;
+            }
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL
+                    || action == android.view.MotionEvent.ACTION_POINTER_DOWN) {
+                tabCandidate = false;
+                if (!tabDragging) return false;
+                int next = tabStart;
+                float width = Math.max(1f, tabBody.getWidth());
+                float elapsed = Math.max(1f, event.getEventTime() - tabDownTime);
+                boolean fling = Math.abs(dx) > dp(28) && Math.abs(dx) * 1000f / elapsed > dp(650);
+                if (action == android.view.MotionEvent.ACTION_UP && (Math.abs(dx) > width * .22f || fling)) {
+                    next = Math.max(0, Math.min(bodyTabs.getChildCount() - 1, tabStart + (dx < 0 ? 1 : -1)));
+                }
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                tabConsumed = action == android.view.MotionEvent.ACTION_POINTER_DOWN;
+                settleBodyTab(next);
+                return true;
+            }
+            return tabDragging;
+        }
+
+        @Override protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+            if (child != tabBody || tabOffset == 0f) return super.drawChild(canvas, child, drawingTime);
+            int save = canvas.save();
+            canvas.clipRect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
+            canvas.translate(tabOffset, 0f);
+            boolean result = super.drawChild(canvas, child, drawingTime);
+            canvas.restoreToCount(save);
+            return result;
+        }
+
         public Panel(android.content.Context context, Runnable dismiss, java.util.function.BooleanSupplier blocked) {
             super(context);
             this.dismiss = dismiss;
@@ -376,7 +583,7 @@ public final class OriGramPreviewEditor {
 
         public void setOpeningTransition(boolean value) {
             openingTransition = value;
-            if (value) clearGesture();
+            if (value) { clearGesture(); cancelBodyTabGesture(); }
         }
 
         public void setBackDismissHint(boolean value) {
@@ -404,6 +611,7 @@ public final class OriGramPreviewEditor {
          * press. Unlike ordinary scroll interception, the sheet's manual
          * dispatch must also stop considering the gesture a sheet drag. */
         public void claimChildDrag() {
+            tabCandidate = false;
             if (tracking && !dragging) clearGesture();
         }
 
@@ -438,7 +646,8 @@ public final class OriGramPreviewEditor {
 
         @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
             int type = event.getActionMasked();
-            if (openingTransition || blocked.getAsBoolean()) { clearGesture(); return true; }
+            if (openingTransition || blocked.getAsBoolean()) { clearGesture(); cancelBodyTabGesture(); return true; }
+            if (handleBodyTabTouch(event)) return true;
             float rawX = event.getRawX(), rawY = event.getRawY();
             if (type == android.view.MotionEvent.ACTION_DOWN) {
                 clearGesture();
@@ -508,6 +717,8 @@ public final class OriGramPreviewEditor {
         @Override protected void onDetachedFromWindow() {
             cancelPositionSettle();
             translationChanged = null;
+            cancelBodyTabGesture();
+            tabConsumed = false;
             clearGesture();
             dismissHint = false;
             super.onDetachedFromWindow();

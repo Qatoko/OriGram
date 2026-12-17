@@ -287,6 +287,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         controlsScroll.setClipToPadding(false);
         controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
         panel.addView(controlsScroll, new LayoutParams(-1, -2));
+        if (!foldersOnly) panel.setBodyTabGestures(controlsScroll, tabStrip,
+                () -> selected, this::select,
+                () -> !resetMode && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
+                        && (gestureOverlay == null || !gestureOverlay.isOpened()),
+                view -> view instanceof FolderArrangementPreview);
         select(foldersOnly ? 4 : 0);
     }
 

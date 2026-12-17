@@ -1401,6 +1401,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
         additionsHost.setClipChildren(true);
         additionsHost.addView(additionsScroll, new FrameLayout.LayoutParams(-1, -2));
         panel.addView(additionsHost, new LinearLayout.LayoutParams(-1, -2));
+        ((OriGramPreviewEditor.Panel) panel).setBodyTabGestures(additionsHost, tabSurface,
+                () -> section, this::selectSection,
+                () -> !closingFromDrag && !sectionChanging && !modeChanging && transferMorph == null
+                        && groupingDrag == null && !gestureMode && !resetMenuOverlay.isOpen(),
+                view -> view instanceof InlineGesture);
         rebuildAdditions();
         editorHost = new FrameLayout(context) {
             @Override protected void dispatchDraw(Canvas canvas) {
