@@ -376,4 +376,10 @@
     <string name="OriGramCameraBackgroundDim">Затемнение фона</string>
     <string name="OriGramCameraHaptics">Вибрация при жестах</string>
     <string name="OriGramCameraButtonsInfo">Кнопки остаются доступными, если для них нет соответствующего жеста.</string>
+    <string name="OriGramChatTabPosts">Посты</string>
+    <string name="OriGramPostForwardCount">Количество пересылок</string>
+    <string name="OriGramPostReactionTotal">Сумма реакций</string>
+    <string name="OriGramPostReactionPaid">Учитывать платные реакции в сумме</string>
+    <string name="OriGramPostSampleOne">Немного оригами в вашу ленту ✨</string>
+    <string name="OriGramPostSampleTwo">Что сложим дальше?</string>
 </resources>

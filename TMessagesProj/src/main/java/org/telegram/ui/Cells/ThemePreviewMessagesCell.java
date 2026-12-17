@@ -54,6 +54,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     public final static int TYPE_GROUP_PEER_COLOR = 4;
     public final static int TYPE_ORIGRAM_WEATHER = 5;
     public final static int TYPE_ORIGRAM_TRANSLATION = 6;
+    public final static int TYPE_ORIGRAM_POSTS = 7;
 
     private final Runnable invalidateRunnable = this::invalidate;
 
@@ -141,11 +142,18 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject message2 = null;
         MessageObject question = null;
         MessageObject readiness = null;
-        if (oriGramAppearance) {
+        if (oriGramAppearance && type != TYPE_ORIGRAM_POSTS) {
             cells = new ChatMessageCell[3];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
-        if (type == TYPE_ORIGRAM_TRANSLATION) {
+        if (type == TYPE_ORIGRAM_POSTS) {
+            cells = new ChatMessageCell[2];
+            setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
+            message2 = oriGramPostSample(currentAccount, 101, incomingDate,
+                    LocaleController.getString(R.string.OriGramPostSampleOne), 1248, 24, 42, 18, 30);
+            message1 = oriGramPostSample(currentAccount, 102, outgoingDate,
+                    LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 7, 12, 4, 5);
+        } else if (type == TYPE_ORIGRAM_TRANSLATION) {
             cells = new ChatMessageCell[1];
             TLRPC.Message sample = new TLRPC.TL_message();
             sample.message = translationSample == null ? "mi amas vin en ĉiuj disponeblaj lingvoj" : translationSample;
@@ -491,13 +499,13 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
                 @Override
                 public int getParentWidth() {
-                    return type == TYPE_ORIGRAM_WEATHER && weatherRowWidth > 0
+                    return (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS) && weatherRowWidth > 0
                             ? weatherRowWidth : super.getParentWidth();
                 }
 
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    if (type == TYPE_ORIGRAM_WEATHER) {
+                    if (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS) {
                         int width = MeasureSpec.getSize(widthMeasureSpec);
                         if (width > 0 && weatherRowWidth != width) {
                             weatherRowWidth = width;
@@ -655,7 +663,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             });
             cells[a].isChat = type == TYPE_REACTIONS_DOUBLE_TAP || type == TYPE_GROUP_PEER_COLOR;
             cells[a].setFullyDraw(true);
-            MessageObject messageObject = oriGramAppearance
+            MessageObject messageObject = oriGramAppearance && type != TYPE_ORIGRAM_POSTS
                     ? (a == 0 ? readiness : a == 1 ? message2 : message1)
                     : (a == 0 ? message2 : message1);
             if (messageObject == null) {
@@ -669,6 +677,43 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             }
             addView(cells[a], row);
         }
+    }
+
+    private static MessageObject oriGramPostSample(int account, int id, int date, String text,
+                                                    int views, int forwards, int hearts, int thumbs, int stars) {
+        // Local synthetic post, deliberately not associated with a real channel.
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        TLRPC.TL_peerChannel peer = new TLRPC.TL_peerChannel();
+        peer.channel_id = 0;
+        message.peer_id = peer;
+        message.from_id = peer;
+        message.dialog_id = 1;
+        message.id = id;
+        message.date = date;
+        message.message = text;
+        message.media = new TLRPC.TL_messageMediaEmpty();
+        message.post = true;
+        message.flags = 257 | TLRPC.MESSAGE_FLAG_HAS_VIEWS | (1 << 20);
+        message.views = views;
+        message.forwards = forwards;
+        message.reactions = new TLRPC.TL_messageReactions();
+        TLRPC.TL_reactionEmoji heart = new TLRPC.TL_reactionEmoji();
+        heart.emoticon = "❤";
+        TLRPC.TL_reactionEmoji thumb = new TLRPC.TL_reactionEmoji();
+        thumb.emoticon = "👍";
+        TLRPC.Reaction[] reactions = {heart, thumb, new TLRPC.TL_reactionPaid()};
+        int[] counts = {hearts, thumbs, stars};
+        for (int i = 0; i < reactions.length; i++) {
+            TLRPC.TL_reactionCount count = new TLRPC.TL_reactionCount();
+            count.reaction = reactions[i];
+            count.count = counts[i];
+            message.reactions.results.add(count);
+        }
+        MessageObject sample = new MessageObject(account, message, true, false);
+        sample.eventId = 1;
+        sample.viewsReloaded = true;
+        sample.resetLayout();
+        return sample;
     }
 
     public void setWeatherAvatarsLive(boolean live) {

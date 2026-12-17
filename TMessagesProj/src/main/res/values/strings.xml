@@ -12288,4 +12288,10 @@
     <string name="OriGramCameraBackgroundDim">Background dimming</string>
     <string name="OriGramCameraHaptics">Gesture vibration</string>
     <string name="OriGramCameraButtonsInfo">Controls remain available if there is no equivalent gesture.</string>
+    <string name="OriGramChatTabPosts">Posts</string>
+    <string name="OriGramPostForwardCount">Forward count</string>
+    <string name="OriGramPostReactionTotal">Total reactions</string>
+    <string name="OriGramPostReactionPaid">Include paid reactions in total</string>
+    <string name="OriGramPostSampleOne">A little origami for your feed ✨</string>
+    <string name="OriGramPostSampleTwo">What should we fold next?</string>
 </resources>

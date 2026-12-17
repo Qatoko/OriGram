@@ -1707,7 +1707,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     StaticLayout viewsLayout;
     private int viewsTextWidth;
-    private String currentViewsString;
+    private CharSequence currentViewsString;
 
     StaticLayout repliesLayout;
     private int repliesTextWidth;
@@ -1758,6 +1758,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private int lastSendState;
     private int lastDeleteDate;
     private int lastViewsCount;
+    private int lastPostForwards;
+    private long lastPostReactionTotal;
     private int lastRepliesCount;
     private float selectedBackgroundProgress;
     private boolean lastTranslated;
@@ -6287,8 +6289,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 | (SharedConfig.MessageOption.POLL_RESULTS.enabled() ? 4 : 0)
                 | (SharedConfig.MessageOption.ZALGO.enabled() ? 8 : 0)
                 | (SharedConfig.MessageOption.EDITED_ICON.enabled() ? 1 << 8 : 0)
+                | (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() ? 1 << 9 : 0)
+                | (SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled() ? 1 << 10 : 0)
+                | (SharedConfig.MessageOption.POST_REACTION_PAID.enabled() ? 1 << 11 : 0)
                 | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
         dataChanged |= options != messageDisplayOptions;
+        if (hasOriGramPostCounters(messageObject)) {
+            MessageObject primary = currentMessageObject == messageObject && currentMessagesGroup == groupedMessages
+                    ? getPrimaryMessageObject() : messageObject;
+            dataChanged |= SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() && lastPostForwards != messageObject.messageOwner.forwards
+                    || SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled() && lastPostReactionTotal != oriGramPostReactionTotal(primary);
+        }
         messageDisplayOptions = options;
         boolean groupChanged = groupedMessages != currentMessagesGroup;
         boolean pollChanged = false;
@@ -6439,6 +6450,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             lastSendState = messageObject.messageOwner.send_state;
             lastDeleteDate = messageObject.messageOwner.destroyTime;
             lastViewsCount = messageObject.messageOwner.views;
+            lastPostForwards = messageObject.messageOwner.forwards;
+            lastPostReactionTotal = oriGramPostReactionTotal(getPrimaryMessageObject());
             lastRepliesCount = getRepliesCount();
             if (messageIdChanged) {
                 isPressed = false;
@@ -15701,6 +15714,40 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 ? withEditedIcon(text, paint) : text;
     }
 
+    private static boolean hasOriGramPostCounters(MessageObject message) {
+        return message != null && message.messageOwner != null && message.messageOwner.post
+                && (message.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0
+                && !message.scheduled && !message.isSponsored();
+    }
+
+    private static long oriGramPostReactionTotal(MessageObject message) {
+        if (message == null || message.messageOwner == null || message.messageOwner.reactions == null
+                || message.messageOwner.reactions.results == null) return 0;
+        long total = 0;
+        boolean paid = SharedConfig.MessageOption.POST_REACTION_PAID.enabled();
+        for (TLRPC.ReactionCount reaction : message.messageOwner.reactions.results) {
+            if (reaction != null && (paid || !(reaction.reaction instanceof TLRPC.TL_reactionPaid))) {
+                total += Math.max(0, reaction.count);
+            }
+        }
+        return total;
+    }
+
+    private static String formatOriGramPostCount(long count) {
+        return SharedConfig.MessageOption.EXACT_COUNTS.enabled() || count > Integer.MAX_VALUE
+                ? Long.toString(count) : LocaleController.formatShortNumber((int) count, null);
+    }
+
+    private static void appendOriGramPostCounter(SpannableStringBuilder text, int resource, long count) {
+        text.append("   ");
+        int start = text.length();
+        text.append("\uFFFC");
+        ColoredImageSpan icon = new ColoredImageSpan(resource, ColoredImageSpan.ALIGN_CENTER);
+        icon.setSize(Math.max(1, Math.round(Theme.chat_timePaint.getTextSize())));
+        text.setSpan(icon, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.append(" ").append(formatOriGramPostCount(count));
+    }
+
     void measureTime(MessageObject messageObject) {
         CharSequence signString;
         MessageObject primaryMessageObject = getPrimaryMessageObject();
@@ -15823,7 +15870,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         final boolean isInWelcomeMessages = delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
         if ((messageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 && !isInWelcomeMessages) {
             currentViewsString = String.format("%s", LocaleController.formatShortNumber(Math.max(1, messageObject.messageOwner.views), null));
-            viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));
+            if (hasOriGramPostCounters(messageObject)
+                    && (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() || SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled())) {
+                SpannableStringBuilder counters = new SpannableStringBuilder(currentViewsString);
+                if (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled()) {
+                    appendOriGramPostCounter(counters, R.drawable.msg_forward, Math.max(0, messageObject.messageOwner.forwards));
+                }
+                if (SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled()) {
+                    appendOriGramPostCounter(counters, R.drawable.msg_reactions, oriGramPostReactionTotal(primaryMessageObject));
+                }
+                currentViewsString = counters;
+            }
+            viewsTextWidth = (int) Math.ceil(Layout.getDesiredWidth(currentViewsString, Theme.chat_timePaint));
             float drawableWidth = Theme.chat_msgInViewsDrawable.getIntrinsicWidth() * (Theme.chat_timePaint.getTextSize() - dp(2)) / Theme.chat_msgInViewsDrawable.getIntrinsicHeight();
             timeWidth += viewsTextWidth + drawableWidth + dp(10);
         }

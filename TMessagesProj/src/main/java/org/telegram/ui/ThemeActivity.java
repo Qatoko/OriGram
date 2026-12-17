@@ -780,6 +780,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         refreshChatListPreview();
         if (chatAppearanceEditor != null) {
             refreshChatPreviewCell(chatAppearanceEditor.preview);
+            refreshChatPreviewCell(chatAppearanceEditor.postPreview);
             chatAppearanceEditor.fontSize.reload();
             chatAppearanceEditor.bubbleRadius.reload();
         }
@@ -806,6 +807,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private class ChatAppearancePreview extends ThemePreviewMessagesCell {
         private int lastFontSize = SharedConfig.fontSize;
         private int lastRadius = SharedConfig.bubbleRadius;
+        private final boolean posts;
+        private int lastPostOptions = postCounterOptions();
         private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
         private boolean lastEditedIcon = MessageOption.EDITED_ICON.enabled();
         private boolean lastTail = MessageOption.NO_TAILS.enabled();
@@ -838,7 +841,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         ChatAppearancePreview(Context context) {
-            super(context, ThemeActivity.this.parentLayout, 0, 0, null, true);
+            this(context, false);
+        }
+
+        ChatAppearancePreview(Context context, boolean posts) {
+            super(context, ThemeActivity.this.parentLayout,
+                    posts ? ThemePreviewMessagesCell.TYPE_ORIGRAM_POSTS : 0, 0, null, true);
+            this.posts = posts;
+        }
+
+        private int postCounterOptions() {
+            return (MessageOption.POST_FORWARD_COUNT.enabled() ? 1 : 0)
+                    | (MessageOption.POST_REACTION_TOTAL.enabled() ? 2 : 0)
+                    | (MessageOption.POST_REACTION_PAID.enabled() ? 4 : 0);
         }
 
         @Override
@@ -851,6 +866,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int accent = theme == null ? -1 : theme.currentAccentId;
             boolean changed = lastFontSize != SharedConfig.fontSize
                     || lastRadius != SharedConfig.bubbleRadius
+                    || posts && lastPostOptions != postCounterOptions()
                     || lastTail != MessageOption.NO_TAILS.enabled()
                     || lastForwardDate != MessageOption.FORWARD_DATE.enabled()
                     || lastSeconds != SharedConfig.oriGramChatSeconds
@@ -861,6 +877,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (changed) {
                 lastFontSize = SharedConfig.fontSize;
                 lastRadius = SharedConfig.bubbleRadius;
+                lastPostOptions = postCounterOptions();
                 lastTail = MessageOption.NO_TAILS.enabled();
                 lastForwardDate = MessageOption.FORWARD_DATE.enabled();
                 lastSeconds = SharedConfig.oriGramChatSeconds;
@@ -1102,6 +1119,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
+            // The synthetic post counters and paid reactions are display-only.
+            if (posts) return false;
             final int action = event.getActionMasked();
             final float x = event.getX(), y = event.getY();
             final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
@@ -1705,15 +1724,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private class ChatAppearanceEditor extends OriGramPreviewLayout.Host {
-        final ChatAppearancePreview preview;
+        final ChatAppearancePreview preview, postPreview;
         final FrameLayout previewArea;
         final ScrollView previewViewport;
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final OriGramPreviewEditor.TabStrip tabs;
-        final LinearLayout[] pages = new LinearLayout[4];
-        final ImageView[] tabLabels = new ImageView[4];
-        final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions};
+        private static final int POSTS_TAB = 4;
+        final LinearLayout[] pages = new LinearLayout[5];
+        final ImageView[] tabLabels = new ImageView[5];
+        final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions, R.string.OriGramChatTabPosts};
         final OriGramPreviewEditor.TitleView panelTitle;
         final OriGramPreviewEditor.ResetButton resetButton;
         final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
@@ -1729,9 +1749,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         int bodyGeneration;
         final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
         boolean resetMode;
-        final int[] savedScrollY = new int[4];
+        final int[] savedScrollY = new int[5];
         ValueAnimator tabColorAnimator;
-        final float[] tabFill = new float[]{1f, 0f, 0f, 0f};
+        final float[] tabFill = new float[]{1f, 0f, 0f, 0f, 0f};
         final FrameLayout colorsHost;
         PeerColorActivity nameColorEditor;
         ReactionsDoubleTapManageActivity quickReactionEditor;
@@ -1752,6 +1772,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final org.telegram.ui.Components.OriGramToggleButton editedIcon;
+        final org.telegram.ui.Components.OriGramToggleButton postForwards, postReactions, postPaid;
+
+        private org.telegram.ui.Components.OriGramToggleButton postSwitch(Context context, int label, MessageOption option, int icon) {
+            org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), getString(label));
+            button.setLabelIcon(icon);
+            button.setChecked(option.enabled());
+            button.setOnClickListener(v -> {
+                option.set(!option.enabled());
+                button.setChecked(option.enabled());
+                refreshChatAppearancePreview();
+                notifyEditedIconChanged();
+            });
+            return button;
+        }
         final ColorDrawable editorBackground = new ColorDrawable();
         final GradientDrawable panelBackground = new GradientDrawable();
         final GradientDrawable previewBackground = new GradientDrawable();
@@ -1793,6 +1827,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewViewport.setBackground(previewBackground);
             previewViewport.setClickable(true);
             preview = new ChatAppearancePreview(context);
+            postPreview = new ChatAppearancePreview(context, true);
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
@@ -1870,7 +1905,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             tabs.setClipToOutline(true);
             tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
-            int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile};
+            int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile, R.drawable.msg_channel};
             for (int i = 0; i < tabLabels.length; i++) {
                 final int index = i;
                 ImageView label = panelIcon(context, tabIcons[i], getString(tabTitles[i]));
@@ -1914,7 +1949,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 int resetTarget = -1;
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
-                    if (!resetMode || selectedTab != 0) return super.dispatchTouchEvent(event);
+                    if (!resetMode || selectedTab != 0 && selectedTab != POSTS_TAB) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
                             resetX = event.getRawX();
@@ -2016,6 +2051,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             quickReactionEditor.setParentLayout(parentLayout);
             quickReactionCell = quickReactionEditor.createEmbeddedReactionCell(context, ThemeActivity.this);
             pages[3].addView(quickReactionCell, LayoutHelper.createLinear(-1, -2));
+            postForwards = postSwitch(context, R.string.OriGramPostForwardCount, MessageOption.POST_FORWARD_COUNT, R.drawable.msg_forward);
+            postReactions = postSwitch(context, R.string.OriGramPostReactionTotal, MessageOption.POST_REACTION_TOTAL, R.drawable.msg_reactions);
+            postPaid = postSwitch(context, R.string.OriGramPostReactionPaid, MessageOption.POST_REACTION_PAID, R.drawable.msg_emoji_gem);
+            for (View control : new View[]{postForwards, postReactions, postPaid}) {
+                pages[POSTS_TAB].addView(control, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            }
             updateEditorColors();
         }
 
@@ -2043,12 +2084,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int target = pendingTab >= 0 ? pendingTab : selectedTab;
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
                     : getString(tabTitles[target]), resetMode ? 15 : 20, target,
-                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0, target == 1});
+                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0 || target == POSTS_TAB, target == 1});
             resetButton.setActive(resetMode);
         }
 
         private void setResetMode(boolean value) {
-            resetMode = value && selectedTab == 0 && pendingTab < 0;
+            resetMode = value && (selectedTab == 0 || selectedTab == POSTS_TAB) && pendingTab < 0;
             updatePanelTitle();
         }
 
@@ -2061,7 +2102,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int findResetControl(float x, float y) {
-            View[] controls = {fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon};
+            View[] controls = selectedTab == POSTS_TAB
+                    ? new View[]{postForwards, postReactions, postPaid}
+                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -2074,6 +2117,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void resetChatControl(int which) {
+            if (selectedTab == POSTS_TAB) {
+                if (which == -1 || which == 0) MessageOption.POST_FORWARD_COUNT.set(false);
+                if (which == -1 || which == 1) MessageOption.POST_REACTION_TOTAL.set(false);
+                if (which == -1 || which == 2) MessageOption.POST_REACTION_PAID.set(false);
+                updateEditorColors();
+                refreshChatAppearancePreview();
+                notifyEditedIconChanged();
+                return;
+            }
             if (which == -1 || which == 0) setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
             if (which == -1 || which == 1) setBubbleRadius(17, true);
             if (which == -1 || which == 3) MessageOption.NO_TAILS.set(false);
@@ -2098,7 +2150,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void showChatAppearanceReset() {
-            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0) return;
+            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != POSTS_TAB) return;
             if (resetMode) {
                 setResetMode(false);
                 return;
@@ -2160,7 +2212,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return OriGramControlMorph.captureScroll(settingsScroll, editorContent, surface, view -> {
                 if (view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
                         || view == quickReactionCell
-                        || view == seconds || view == tails || view == forwardDate)
+                        || view instanceof org.telegram.ui.Components.OriGramToggleButton)
                     return OriGramControlMorph.CAPSULE;
                 return view instanceof ViewGroup && !(view instanceof TextCheckCell)
                         ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
@@ -2178,7 +2230,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             editorContent.invalidate();
             androidx.core.view.OneShotPreDrawListener.add(editorContent, () -> {
                 if (closing || generation != bodyGeneration || bodyMorph != morph || !isAttachedToWindow()) return;
-                if (selectedTab == 0 || selectedTab == 3) settingsScroll.scrollTo(0, savedScrollY[selectedTab]);
+                if (selectedTab == 0 || selectedTab == 3 || selectedTab == POSTS_TAB) settingsScroll.scrollTo(0, savedScrollY[selectedTab]);
                 ArrayList<OriGramControlMorph.Tile> to = captureTiles();
                 if (to == null) {
                     finishBodyMorph(morph);
@@ -2228,6 +2280,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int previous = selectedTab;
             savedScrollY[previous] = settingsScroll.getScrollY();
             selectedTab = index;
+            if ((previous == POSTS_TAB) != (index == POSTS_TAB)) {
+                previewViewport.removeAllViews();
+                ChatAppearancePreview nextPreview = index == POSTS_TAB ? postPreview : preview;
+                previewViewport.addView(nextPreview, new ScrollView.LayoutParams(-1, -2));
+                previewViewport.scrollTo(0, 0);
+                nextPreview.refreshAppearance();
+                nextPreview.animate().cancel();
+                nextPreview.setAlpha(animate ? .65f : 1f);
+                if (animate) nextPreview.animate().alpha(1f).setDuration(180).start();
+            }
             if (previous == 1 && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             if (index == 1) ensureWallpaperBrowser();
             if (index == 2) ensureNameColorEditor();
@@ -2247,7 +2309,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             animateTabColors();
             if (index == 3 && quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
             requestLayout();
-            if (index == 0 || index == 3) settingsScroll.post(() -> {
+            if (index == 0 || index == 3 || index == POSTS_TAB) settingsScroll.post(() -> {
                 if (!closing && selectedTab == index && pendingTab < 0 && bodyMorph == null) settingsScroll.scrollTo(0, savedScrollY[index]);
             });
         }
@@ -2409,6 +2471,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             largeReactionEffects.updateColors();
             editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
             editedIcon.updateColors();
+            postForwards.setChecked(MessageOption.POST_FORWARD_COUNT.enabled());
+            postForwards.updateColors();
+            postReactions.setChecked(MessageOption.POST_REACTION_TOTAL.enabled());
+            postReactions.updateColors();
+            postPaid.setChecked(MessageOption.POST_REACTION_PAID.enabled());
+            postPaid.updateColors();
             updateSecondsButton();
             updateTabColors();
 
@@ -2436,7 +2504,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             minimumPanelHeight = Math.min(height, OriGramPreviewLayout.panelChrome(panel.getPaddingBottom()));
             int previewWidth = Math.max(1, MeasureSpec.getSize(widthMeasureSpec)
                     - getPaddingLeft() - getPaddingRight() - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
-            int previewHeight = OriGramPreviewLayout.fitPreview(height, preview.getNaturalHeight(previewWidth),
+            int previewHeight = OriGramPreviewLayout.fitPreview(height, (selectedTab == POSTS_TAB ? postPreview : preview).getNaturalHeight(previewWidth),
                     minimumPanelHeight, settingsScroll.getPaddingBottom() + dp(44));
             previewViewport.getLayoutParams().height = previewHeight;
             availablePanelHeight = OriGramPreviewLayout.panelHeight(height, previewHeight);
@@ -2890,7 +2958,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (listView != null && listView.isAttachedToWindow()) {
                 listView.invalidateViews();
             }
-            if (chatAppearanceEditor != null) refreshChatPreviewCell(chatAppearanceEditor.preview);
+            if (chatAppearanceEditor != null) {
+                refreshChatPreviewCell(chatAppearanceEditor.preview);
+                refreshChatPreviewCell(chatAppearanceEditor.postPreview);
+            }
             updateMenuItem();
         } else if (id == NotificationCenter.webBrowserSettingsUpdate) {
             if (listAdapter != null && browserRow != -1) {
@@ -4439,6 +4510,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (chatAppearanceEditor.wallpaperBrowser != null) chatAppearanceEditor.wallpaperBrowser.onResume();
             chatAppearanceEditor.updateEditorColors();
             refreshChatPreviewCell(chatAppearanceEditor.preview);
+            refreshChatPreviewCell(chatAppearanceEditor.postPreview);
         }
     }
 
