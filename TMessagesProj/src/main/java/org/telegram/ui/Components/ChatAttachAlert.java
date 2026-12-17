@@ -4339,6 +4339,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         if (entry.header.codecVersion > OriGramDraftFormCodec.VERSION) continue;
                         draft.contacts = OriGramDraftFormCodec.decodeContacts(entry.copyPayload());
                         if (!canPersistOriGramContacts(draft.contacts)) continue;
+                        draft.restoredContactsFromDisk = true;
                         draft.info = new OriGramAttachmentDraftInfo(entry.header.id, false, false, true,
                                 draft.contacts.contacts.size(), null);
                     } else {
@@ -4384,12 +4385,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private static boolean canPersistOriGramContacts(ChatAttachAlertContactsLayout.OriGramContactsDraft draft) {
         if (draft == null || draft.contacts.isEmpty()) return false;
-        // Phonebook lookup keys and permissions must be revalidated before
-        // making a contact selected from Android's address book durable.
         for (Object item : draft.contacts) {
-            if (!(item instanceof TLRPC.User)) return false;
-            TLRPC.User user = (TLRPC.User) item;
-            if (user.id == 0) return false;
+            if (item instanceof org.telegram.messenger.ContactsController.Contact) {
+                org.telegram.messenger.ContactsController.Contact contact =
+                        (org.telegram.messenger.ContactsController.Contact) item;
+                // Numeric phonebook IDs are allocated afresh during imports.
+                // Never use them as the durable lookup identity.
+                if (TextUtils.isEmpty(contact.key) || contact.shortPhones.isEmpty()) return false;
+            } else if (item instanceof TLRPC.User) {
+                if (((TLRPC.User) item).id == 0) return false;
+            } else {
+                return false;
+            }
         }
         return true;
     }
@@ -4541,7 +4548,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         ChatAttachAlertPhotoLayout.OriGramGalleryDraft gallery;
         ChatAttachAlertPollLayout.OriGramPollDraft poll;
         ChatAttachAlertContactsLayout.OriGramContactsDraft contacts;
-        boolean restoredGalleryFromDisk;
+        boolean restoredGalleryFromDisk, restoredContactsFromDisk;
+
+        ChatAttachAlertContactsLayout.OriGramContactsDraft contactsForUse(int account) {
+            return restoredContactsFromDisk
+                    ? ChatAttachAlertContactsLayout.resolveOriGramContactsDraft(contacts, account)
+                    : contacts;
+        }
         boolean assetBackedGallery, preparingWorkingCopy, savingAssets, discardAfterSave;
         Runnable afterAssetSave;
         String protectedAssetGeneration;
@@ -4947,7 +4960,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 object.isOutOwnerCached = true;
                 messages.add(object);
             }
-            for (TLRPC.User contact : ChatAttachAlertContactsLayout.getOriGramDraftPreviewUsers(draft.contacts, account)) {
+            ChatAttachAlertContactsLayout.OriGramContactsDraft resolved = draft.contactsForUse(account);
+            if (resolved == null) return false;
+            for (TLRPC.User contact : ChatAttachAlertContactsLayout.getOriGramDraftPreviewUsers(resolved, account)) {
                 final TLRPC.TL_message msg = new TLRPC.TL_message();
                 msg.id = messages.size() + 1;
                 msg.out = true;
@@ -5047,9 +5062,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (!plainTextEnabled) return false;
             final TLRPC.Chat currentChat = ((ChatActivity) baseFragment).getCurrentChat();
             if (currentChat != null && !ChatObject.hasAdminRights(currentChat) && currentChat.slowmode_enabled) return false;
+            ChatAttachAlertContactsLayout.OriGramContactsDraft resolved = draft.contactsForUse(currentAccount);
+            if (resolved == null) return false;
             openContactsLayout(false);
             if (contactsLayout == null || currentAttachLayout != contactsLayout
-                    || !contactsLayout.restoreOriGramContactsDraft(draft.contacts)) return false;
+                    || !contactsLayout.restoreOriGramContactsDraft(resolved)) return false;
             updateCountButton(0);
             getCommentView().setText(draft.contacts.caption);
         } else if (draft.gallery != null) {

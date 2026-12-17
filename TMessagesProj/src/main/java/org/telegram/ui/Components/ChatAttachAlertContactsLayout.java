@@ -626,16 +626,60 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         return new OriGramContactsDraft(contacts, caption == null ? "" : new android.text.SpannableString(caption));
     }
 
+    /**
+     * Rebind persisted phonebook rows to today's in-memory contact index.
+     * A stale process-local id is never used to select a different person.
+     * Do not silently drop one member of a mixed selection.
+     * No ContentResolver query is performed on the UI thread here.
+     */
+    static OriGramContactsDraft resolveOriGramContactsDraft(OriGramContactsDraft draft, int account) {
+        if (draft == null || draft.contacts.isEmpty()) return null;
+        final ArrayList<Object> resolved = new ArrayList<>(draft.contacts.size());
+        final java.util.HashSet<ListItemID> ids = new java.util.HashSet<>();
+        final ContactsController controller = ContactsController.getInstance(account);
+        for (Object item : draft.contacts) {
+            Object current = item;
+            if (item instanceof ContactsController.Contact) {
+                if (org.telegram.messenger.ApplicationLoader.applicationContext.checkCallingOrSelfPermission(
+                        android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    return null;
+                }
+                final ContactsController.Contact saved = (ContactsController.Contact) item;
+                if (TextUtils.isEmpty(saved.key) || saved.shortPhones.isEmpty()) return null;
+                final ContactsController.Contact live = controller.contactsBook.get(saved.key);
+                if (live == null || !saved.key.equals(live.key)
+                        || !new java.util.HashSet<>(saved.shortPhones).equals(new java.util.HashSet<>(live.shortPhones))) {
+                    // The contact is missing, the book is still loading, or its
+                    // numbers changed. Keep the saved selection for a retry.
+                    return null;
+                }
+                final long savedUser = saved.user == null ? 0 : saved.user.id;
+                final long liveUser = live.user == null ? 0 : live.user.id;
+                if (savedUser != liveUser) return null;
+                current = live;
+            } else if (!(item instanceof TLRPC.User)) {
+                return null;
+            }
+            final ListItemID id = ListItemID.of(current);
+            if (id == null || !ids.add(id)) return null;
+            resolved.add(current);
+        }
+        return new OriGramContactsDraft(resolved, draft.caption);
+    }
+
     boolean restoreOriGramContactsDraft(OriGramContactsDraft draft) {
         if (draft == null || draft.contacts.isEmpty() || !multipleSelectionAllowed) return false;
+        final java.util.HashSet<ListItemID> ids = new java.util.HashSet<>();
+        for (Object item : draft.contacts) {
+            final ListItemID id = ListItemID.of(item);
+            if (id == null || !ids.add(id)) return false;
+        }
         selectedContacts.clear();
         selectedContactsOrder.clear();
         for (Object item : draft.contacts) {
             final ListItemID id = ListItemID.of(item);
-            if (id != null && !selectedContacts.containsKey(id)) {
-                selectedContacts.put(id, item);
-                selectedContactsOrder.add(id);
-            }
+            selectedContacts.put(id, item);
+            selectedContactsOrder.add(id);
         }
         sendPressed = false;
         listAdapter.notifyDataSetChanged();
