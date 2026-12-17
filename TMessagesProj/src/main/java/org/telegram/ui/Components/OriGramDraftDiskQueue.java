@@ -3,6 +3,7 @@ package org.telegram.ui.Components;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.OriGramDraftSendReferences;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,12 @@ final class OriGramDraftDiskQueue {
     // Worker-owned, conservative session leases. A preview or image loader
     // may retain an immutable file even after its draft was removed.
     private static final java.util.HashSet<String> readGenerations = new java.util.HashSet<>();
+    // A published working copy may reach any editor, image loader or send
+    // worker. Retain the entire generation until process death, even if its
+    // draft is subsequently deleted. Only pre-handoff cancellation may
+    // explicitly delete such a directory.
+    private static final java.util.HashSet<String> workingSessionGenerations = new java.util.HashSet<>();
+    private static boolean workingLeaseUnknown;
     private static boolean sweepEnabled;
     private static long lastSweep = -1;
     private static final long SWEEP_INTERVAL = 60_000L;
@@ -138,12 +145,38 @@ final class OriGramDraftDiskQueue {
             java.util.Map<String, String> result = null;
             try {
                 readGenerations.add(generation);
-                result = vault().workingCopy(generation);
+                OriGramDraftAssetVault assets = vault();
+                result = assets.workingCopy(generation);
+                try {
+                    workingSessionGenerations.add(assets.workingGeneration(result));
+                } catch (java.io.IOException | RuntimeException error) {
+                    // Handoff may still be useful, but a future published-copy
+                    // sweep must not rely on an incomplete session inventory.
+                    workingLeaseUnknown = true;
+                    FileLog.e(error);
+                }
             } catch (java.io.IOException | RuntimeException error) {
                 FileLog.e(error);
             }
             final java.util.Map<String, String> paths = result;
             AndroidUtilities.runOnUIThread(() -> callback.onReady(paths));
+        });
+    }
+
+    /**
+     * Inventory only: not a deletion permit. Callback runs on the disk
+     * coordinator after all storage queues respond. Merge leases at the
+     * end, including copies published while database reads were in flight.
+     */
+    static void collectWorkingReferences(java.util.function.Consumer<java.util.Set<String>> callback) {
+        OriGramDraftSendReferences.collectAll(queue, persisted -> {
+            if (persisted == null || workingLeaseUnknown) {
+                callback.accept(null);
+                return;
+            }
+            java.util.Set<String> retained = new java.util.HashSet<>(persisted);
+            retained.addAll(workingSessionGenerations);
+            callback.accept(java.util.Collections.unmodifiableSet(retained));
         });
     }
 

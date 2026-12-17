@@ -162,7 +162,19 @@ final class OriGramDraftAssetVault {
      * All destinations must belong to one verified private directory.
      */
     void removeUnclaimedWorkingCopy(java.util.Map<String, String> paths) throws IOException {
-        if (paths == null || paths.isEmpty()) return;
+        File directory = checkedWorkingDirectory(paths);
+        if (directory != null) removeFlatDirectory(directory);
+    }
+
+    /** Verify a freshly published copy before recording its session lease. */
+    String workingGeneration(java.util.Map<String, String> paths) throws IOException {
+        File directory = checkedWorkingDirectory(paths);
+        if (directory == null) throw new IOException("Empty working copy");
+        return directory.getName();
+    }
+
+    private File checkedWorkingDirectory(java.util.Map<String, String> paths) throws IOException {
+        if (paths == null || paths.isEmpty()) return null;
         File workRoot = checkedWorkingRoot();
         File directory = null;
         for (String path : paths.values()) {
@@ -179,7 +191,7 @@ final class OriGramDraftAssetVault {
             }
             directory = parent;
         }
-        if (directory != null) removeFlatDirectory(directory);
+        return directory;
     }
 
     /** Incomplete working copies were never published to the editor. */

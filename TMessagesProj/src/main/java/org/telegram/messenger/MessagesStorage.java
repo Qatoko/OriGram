@@ -151,6 +151,13 @@ public class MessagesStorage extends BaseController {
         return localInstance;
     }
 
+    /** Does not start an unused account or open its database. */
+    static MessagesStorage peekOriGramDraftStorage(int account) {
+        synchronized (lockObjects[account]) {
+            return Instance[account];
+        }
+    }
+
     private void ensureOpened() {
         try {
             openSync.await();
