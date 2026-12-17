@@ -29,6 +29,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramTranslationEngine;
 import org.telegram.ui.Components.OriGramTranslationLanguages;
 import org.telegram.ui.Components.TranslateAlert2;
+import org.telegram.ui.Components.OriGramTranslationProviderSheet;
 
 /** Sends only a fixed public sample through the selected real translation engine. */
 public final class OriGramTranslationSettingsActivity extends BaseFragment {
@@ -337,10 +338,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private void selectProvider(int provider) {
-        // Require a separate opt-in for automatic transmission after switching services.
-        SharedConfig.setTranslationExternalChat(false);
-        SharedConfig.setTranslationOption(true, provider);
-        notifyChatTranslationChanged();
+        OriGramTranslationProviderSheet.setDefaultProvider(provider);
         requestPreview();
     }
 

@@ -51,6 +51,10 @@ public final class OriGramInlineTranslation {
     }
 
     public static boolean supported(MessageObject m) {
+        return supported(m, SharedConfig.translationProvider());
+    }
+
+    public static boolean supported(MessageObject m, int provider) {
         if (m == null || m.messageOwner == null || m.getId() <= 0 || m.isEphemeral() || m.isSecret()
                 || m.isSecretMedia() || DialogObject.isEncryptedDialog(m.getDialogId()) || m.isSponsored()
                 || m.messageOwner.noforwards || m.isRestrictedMessage || m.scheduled || m.translated || m.summarized
@@ -65,22 +69,29 @@ public final class OriGramInlineTranslation {
                 if (entity instanceof TLRPC.TL_messageEntitySpoiler) return false;
             }
         }
-        if (SharedConfig.translationProvider() != SharedConfig.TRANSLATE_TELEGRAM
+        if (provider != SharedConfig.TRANSLATE_TELEGRAM
                 && !OriGramTranslationMarkup.supports(m.messageOwner.message, m.messageOwner.entities)) return false;
         return !MessagesController.getInstance(m.currentAccount).isPeerNoForwards(m.getDialogId());
     }
 
     public void toggle(MessageObject m) {
+        translate(m, SharedConfig.translationProvider(), TranslateAlert2.getToLanguage(), false);
+    }
+
+    public void translateOnce(MessageObject m, int provider, String targetLanguage) {
+        translate(m, provider, targetLanguage, true);
+    }
+
+    private void translate(MessageObject m, int provider, String targetLanguage, boolean explicitProvider) {
         cancel();
-        if (m.hasInlineTranslation()) {
+        if (!explicitProvider && m.hasInlineTranslation()) {
             m.setInlineTranslation(null);
             redraw.run(m);
             return;
         }
-        if (!supported(m) || chat.getParentActivity() == null) return;
-        final int provider = SharedConfig.translationProvider();
+        if (!supported(m, provider) || chat.getParentActivity() == null) return;
         final String source = m.messageOwner.message;
-        final String target = TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage());
+        final String target = TranslateController.normalizeLanguage(targetLanguage);
         final String identity = OriGramTranslationMarkup.identity(source, m.messageOwner.entities);
         final String key = OriGramTranslationEngine.transportKey(provider) + ":"
                 + OriGramTranslationEngine.sourceCode(provider, m.messageOwner.originalLanguage) + ":" + target + ":" + identity;
@@ -97,24 +108,25 @@ public final class OriGramInlineTranslation {
             builder.setMessage(ogText("android_translation_consent"));
             builder.setNegativeButton(getString(R.string.Cancel), null);
             builder.setPositiveButton(getString(R.string.TranslateMessage), (dialog, which) -> {
-                if (id == generation && supported(m) && identity.equals(OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities))
-                        && provider == SharedConfig.translationProvider()) {
-                    start(id, m, source, identity, target, key, provider);
+                if (id == generation && supported(m, provider) && identity.equals(OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities))
+                        && (explicitProvider || provider == SharedConfig.translationProvider())) {
+                    start(id, m, source, identity, target, key, provider, explicitProvider);
                 }
             });
             chat.showDialog(builder.create());
         } else {
-            start(id, m, source, identity, target, key, provider);
+            start(id, m, source, identity, target, key, provider, explicitProvider);
         }
     }
 
-    private void start(int id, MessageObject m, String source, String identity, String target, String key, int provider) {
+    private void start(int id, MessageObject m, String source, String identity, String target, String key, int provider, boolean explicitProvider) {
         Utilities.Callback<TLRPC.TL_textWithEntities> done = value -> {
             if (generation != id) return;
             cancel();
-            if (chat.isFinished || chat.getParentActivity() == null || provider != SharedConfig.translationProvider()
-                    || !target.equals(TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage()))
-                    || !supported(m) || !identity.equals(OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities))
+            if (chat.isFinished || chat.getParentActivity() == null
+                    || !explicitProvider && (provider != SharedConfig.translationProvider()
+                    || !target.equals(TranslateController.normalizeLanguage(TranslateAlert2.getToLanguage())))
+                    || !supported(m, provider) || !identity.equals(OriGramTranslationMarkup.identity(m.messageOwner.message, m.messageOwner.entities))
                     || !key.equals(OriGramTranslationEngine.transportKey(provider) + ":"
                     + OriGramTranslationEngine.sourceCode(provider, m.messageOwner.originalLanguage) + ":" + target + ":" + identity)) return;
             if (value == null || TextUtils.isEmpty(value.text) || value.text.length() > 16384) {

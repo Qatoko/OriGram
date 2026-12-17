@@ -93,6 +93,12 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     private android.os.CancellationSignal oriGramTranslationSignal;
     private Runnable oriGramTranslationTimeout;
     private boolean oriGramProtectedText, oriGramStarted;
+    // 0 means the saved default. A one-shot choice belongs only to this sheet.
+    private int oriGramProviderOverride;
+
+    private int oriGramEffectiveProvider() {
+        return oriGramProviderOverride == 0 ? SharedConfig.translationProvider() : oriGramProviderOverride;
+    }
     private CharSequence reqText;
     private ArrayList<TLRPC.MessageEntity> reqMessageEntities;
     private TLRPC.InputPeer reqPeer;
@@ -324,7 +330,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             reqId = null;
         }
 
-        final int provider = SharedConfig.translationProvider();
+        final int provider = oriGramEffectiveProvider();
         // Keep protected text, rich articles and summarization on Telegram's native path.
         if (OriGramTranslationEngine.external(provider) && !oriGramProtectedText && reqRichMessage == null && !reqSum) {
             translateOriGram(provider);
@@ -1420,7 +1426,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             final Runnable[] dismiss = new Runnable[1];
 
             int provider = oriGramProtectedText || reqRichMessage != null || reqSum
-                    ? SharedConfig.TRANSLATE_TELEGRAM : SharedConfig.translationProvider();
+                    ? SharedConfig.TRANSLATE_TELEGRAM : oriGramEffectiveProvider();
             if (OriGramTranslationLanguages.hasKnownCatalog(provider)) {
                 ArrayList<TranslateController.Language> choices = OriGramTranslationLanguages.languages(provider);
                 choices.removeIf(language -> OriGramTranslationLanguages.sameLanguage(provider, language.code, fromLanguage));
@@ -1910,6 +1916,10 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     public static TranslateAlert2 showAlert(Context context, BaseFragment fragment, int currentAccount, TLRPC.InputPeer peer, int msgId, boolean sum, String fromLanguage, String toLanguage, CharSequence text, ArrayList<TLRPC.MessageEntity> entities, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss) {
+        return showAlertWithProvider(context, fragment, currentAccount, peer, msgId, sum, fromLanguage, toLanguage, text, entities, noforwards, onLinkPress, onDismiss, 0);
+    }
+
+    public static TranslateAlert2 showAlertWithProvider(Context context, BaseFragment fragment, int currentAccount, TLRPC.InputPeer peer, int msgId, boolean sum, String fromLanguage, String toLanguage, CharSequence text, ArrayList<TLRPC.MessageEntity> entities, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss, int provider) {
         TranslateAlert2 alert = new TranslateAlert2(context, fromLanguage, toLanguage, text, entities, peer, msgId, sum, null, null) {
             @Override
             public void dismiss() {
@@ -1919,6 +1929,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 }
             }
         };
+        alert.oriGramProviderOverride = provider;
         alert.setNoforwards(noforwards);
         alert.setFragment(fragment);
         alert.setOnLinkPress(onLinkPress);

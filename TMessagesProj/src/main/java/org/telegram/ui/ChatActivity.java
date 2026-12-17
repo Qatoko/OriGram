@@ -1462,6 +1462,72 @@ public class ChatActivity extends BaseFragment implements
         inlineTranslations.toggle(message);
     }
 
+    private boolean oriGramQuickTranslationAllowed(MessageObject m) {
+        return m != null && m.messageOwner != null && m.getId() > 0
+                && !m.isEphemeral() && !m.isSecret() && !m.isSecretMedia()
+                && !DialogObject.isEncryptedDialog(m.getDialogId())
+                && !m.isSponsored() && !m.messageOwner.noforwards && !m.isRestrictedMessage
+                && !m.scheduled && !m.translated && !m.summarized && !m.isPoll()
+                && !m.isVoiceTranscriptionOpen() && m.type != MessageObject.TYPE_ARTICLE
+                && m.type != MessageObject.TYPE_PAID_MEDIA && !m.isStoryMedia()
+                && !m.isPaidSuggestedPostProtected() && m.getDialogId() != UserObject.VERIFY
+                && (m.messageOwner.action == null || m.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                && !MessagesController.getInstance(currentAccount).isPeerNoForwards(m.getDialogId());
+    }
+
+    /** Capture the message before dismissing its popup, which clears selectedObject. */
+    private boolean showOriGramQuickTranslation(MessageObject m, MessageObject.GroupedMessages group, View messageView) {
+        if (getParentActivity() == null || isFinished || isPeerNoForwards() || !oriGramQuickTranslationAllowed(m)) return false;
+        int[] id = {m.getId()};
+        CharSequence text = m.getMessageTextToTranslate(group, id);
+        if (TextUtils.isEmpty(text)) return false;
+        MessageObject source = m;
+        if (group != null) {
+            for (MessageObject member : group.messages) {
+                if (!oriGramQuickTranslationAllowed(member)) return false;
+                if (member.getId() == id[0]) source = member;
+            }
+        }
+        if (source.getId() != id[0] || !oriGramQuickTranslationAllowed(source)) return false;
+        final MessageObject selected = source;
+        final String snapshot = text.toString();
+        final String identity = OriGramTranslationMarkup.identity(snapshot, selected.messageOwner.entities);
+        final String from = selected.messageOwner.originalLanguage == null ? "und" : selected.messageOwner.originalLanguage;
+        final String preferred = TranslateAlert2.getToLanguage();
+        final String to = from.equals(preferred) ? LocaleController.getInstance().getCurrentLocale().getLanguage() : preferred;
+        final long openedDialog = getDialogId();
+        final boolean inline = SharedConfig.translationInline() && group == null;
+        closeMenu();
+        OriGramTranslationProviderSheet.show(this, provider ->
+                OriGramTranslationLanguages.supports(provider, to)
+                        && !OriGramTranslationLanguages.sameLanguage(provider, from, to)
+                        && (provider == SharedConfig.TRANSLATE_TELEGRAM
+                        || OriGramTranslationMarkup.supports(snapshot, selected.messageOwner.entities)),
+                provider -> {
+                    if (isFinished || getParentActivity() == null || getDialogId() != openedDialog
+                            || isPeerNoForwards() || !oriGramQuickTranslationAllowed(selected)) return;
+                    CharSequence current = selected.getMessageTextToTranslate(null, null);
+                    if (TextUtils.isEmpty(current) || !identity.equals(OriGramTranslationMarkup.identity(current.toString(), selected.messageOwner.entities))) return;
+                    if (inline && OriGramInlineTranslation.supported(selected, provider)) {
+                        if (inlineTranslations == null) {
+                            inlineTranslations = new OriGramInlineTranslation(this, item -> updateMessageAnimatedInternal(item, false));
+                        }
+                        inlineTranslations.translateOnce(selected, provider, to);
+                    } else {
+                        TranslateAlert2.showAlertWithProvider(getParentActivity(), this, currentAccount,
+                                getMessagesController().getInputPeer(selected.getDialogId()), selected.getId(), false,
+                                from, to, current, selected.messageOwner.entities, false, link -> {
+                                    ChatMessageCell cell = messageView instanceof ChatMessageCell
+                                            && ((ChatMessageCell) messageView).getMessageObject() == selected
+                                            ? (ChatMessageCell) messageView : null;
+                                    didPressMessageUrl(link, false, selected, cell);
+                                    return true;
+                                }, null, provider);
+                    }
+                });
+        return true;
+    }
+
     public final static int OPTION_TRANSLATE = 29;
     public final static int OPTION_TRANSCRIBE = 30;
     public final static int OPTION_HIDE_SPONSORED_MESSAGE = 31;
@@ -34897,6 +34963,12 @@ public class ChatActivity extends BaseFragment implements
                         } else {
                             cell.setVisibility(View.GONE);
                         }
+                    }
+                    if (option == OPTION_TRANSLATE && !noforwardsOrPaidMedia
+                            && oriGramQuickTranslationAllowed(selectedObject)) {
+                        final MessageObject quickMessage = selectedObject;
+                        cell.setOnLongClickListener(pressed -> selectedObject == quickMessage
+                                && showOriGramQuickTranslation(quickMessage, groupedMessages, v));
                     }
                 }
                 org.telegram.ui.Components.OriGramMessageMenuEditor.applyMessageHorizontalRows(
