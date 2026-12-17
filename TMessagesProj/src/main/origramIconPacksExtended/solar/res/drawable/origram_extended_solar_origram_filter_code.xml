@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Original OriGram folder artwork (solar style). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M8 5.5L9.7 7.2L4.9 12L9.7 16.8L8 18.5L1.5 12ZM16 5.5L22.5 12L16 18.5L14.3 16.8L19.1 12L14.3 7.2ZM13.2 3.6L15.2 4.1L10.8 20.4L8.8 19.9Z" />
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="0.8" android:scaleY="0.8">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M8 5.5L9.7 7.2L4.9 12L9.7 16.8L8 18.5L1.5 12ZM16 5.5L22.5 12L16 18.5L14.3 16.8L19.1 12L14.3 7.2ZM13.2 3.6L15.2 4.1L10.8 20.4L8.8 19.9Z" />
+    </group>
 </vector>
