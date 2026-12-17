@@ -931,6 +931,14 @@ public class FilterTabsView extends FrameLayout {
                             Theme.getColor(aBackgroundColorKey, resourcesProvider), animationValue));
                 OriGramFolderLayout.Element badge = g.counter;
                 rect.set(x + badge.x, y + badge.y, x + badge.x + badge.width, y + badge.y + badge.height);
+                // A lower corner badge must not protrude below the selector capsule.
+                if (compactBadge() && (oriGramCounterPosition == OriGramFolderLayout.BOTTOM_LEFT
+                        || oriGramCounterPosition == OriGramFolderLayout.BOTTOM_RIGHT)) {
+                    final int halfHeight = folderSelectorHalfHeight();
+                    final float capsuleBottom = listView.getMeasuredHeight() / 2 - getTop()
+                            + (usesOriGramFolderGeometry() && oriGramCompact ? halfHeight : dp(28) - dp(14));
+                    rect.offset(0, Math.min(0f, capsuleBottom - rect.bottom));
+                }
                 canvas.drawRoundRect(rect, badge.height / 2f, badge.height / 2f, counterPaint);
                 String number = currentTab.badgeText();
                 canvas.drawText(number, rect.centerX() - paint.measureText(number) / 2f,
@@ -2173,6 +2181,10 @@ public class FilterTabsView extends FrameLayout {
         return left - offset + (positionToWidth.get(position) + horizontalTabPadding(tab)) / 2f;
     }
 
+    private int folderSelectorHalfHeight() {
+        return dp(getFolderBarHeightDp() == TABS_HEIGHT_DP ? 14 : 23);
+    }
+
     private void drawFolderSelector(Canvas canvas) {
         boolean moving = animatingIndicator || manualScrollingToPosition != -1;
         int from = animatingIndicator ? previousPosition : currentPosition;
@@ -2212,7 +2224,7 @@ public class FilterTabsView extends FrameLayout {
         canvas.save();
         canvas.translate(listView.getTranslationX(), 0);
         canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
-        int halfHeight = dp(getFolderBarHeightDp() == TABS_HEIGHT_DP ? 14 : 23);
+        int halfHeight = folderSelectorHalfHeight();
         int y = listView.getTop() + listView.getMeasuredHeight() / 2 - halfHeight;
         selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + 2 * halfHeight);
         selectorDrawable.setAlpha(31);
