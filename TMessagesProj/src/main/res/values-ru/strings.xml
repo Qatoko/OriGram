@@ -383,6 +383,7 @@
     <string name="OriGramPostSampleOne">Немного оригами в вашу ленту ✨</string>
     <string name="OriGramPostSampleTwo">Что сложим дальше?</string>
     <string name="OriGramAttachmentDraftLimitTitle">Лимит черновиков</string>
-    <string name="OriGramAttachmentDraftLimit">Все места для черновиков заняты. Отправьте или удалите сохранённый черновик, чтобы освободить место.</string>
+    <string name="OriGramAttachmentDraftLimit">Все места заняты. При сворачивании можно заменить существующий черновик.</string>
     <string name="OriGramAttachmentDraftLimitDiscard">Места для ещё одного черновика нет. Удалите несохранённые изменения или продолжите редактирование, чтобы отправить вложение.</string>
+    <string name="OriGramDraftTapToReplace">Нажмите на черновик для замены</string>
 </resources>

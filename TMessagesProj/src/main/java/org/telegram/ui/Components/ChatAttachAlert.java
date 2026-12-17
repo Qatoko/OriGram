@@ -4258,6 +4258,31 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // Detached drafts belong to a chat/topic, not to the current attachment window.
     private static final java.util.HashMap<String, java.util.ArrayList<OriGramAttachmentDraft>> oriGramChatMediaDrafts = new java.util.HashMap<>();
     private static long oriGramNextAttachmentDraftId = 1;
+    // At most one temporary replacement candidate per chat. It is not
+    // counted as a saved draft and is discarded on leaving replacement mode.
+    private static final java.util.HashMap<String, OriGramAttachmentDraft> oriGramPendingDraftReplacements = new java.util.HashMap<>();
+
+    public static boolean hasOriGramPendingDraftReplacement(String key) {
+        return oriGramPendingDraftReplacements.containsKey(key);
+    }
+
+    public static void cancelOriGramPendingDraftReplacement(String key) {
+        final OriGramAttachmentDraft pending = oriGramPendingDraftReplacements.remove(key);
+        if (pending != null) pending.discard();
+    }
+
+    public static boolean replaceOriGramAttachmentDraft(String key, long id) {
+        final OriGramAttachmentDraft pending = oriGramPendingDraftReplacements.get(key);
+        final OriGramAttachmentDraft old = findOriGramDraft(key, id);
+        final java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
+        if (pending == null || old == null || drafts == null) return false;
+        final int index = drafts.indexOf(old);
+        if (index < 0) return false;
+        drafts.set(index, pending);
+        oriGramPendingDraftReplacements.remove(key);
+        old.discard();
+        return true;
+    }
 
     public static final class OriGramAttachmentDraftInfo {
         public final long id;
@@ -4330,6 +4355,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Called on the UI thread after the account's authorization is cleared. */
     public static void clearOriGramChatMediaDrafts(int account) {
         final String prefix = account + ":";
+        final java.util.Iterator<java.util.Map.Entry<String, OriGramAttachmentDraft>> pendingIterator =
+                oriGramPendingDraftReplacements.entrySet().iterator();
+        while (pendingIterator.hasNext()) {
+            final java.util.Map.Entry<String, OriGramAttachmentDraft> entry = pendingIterator.next();
+            if (entry.getKey().startsWith(prefix)) {
+                entry.getValue().discard();
+                pendingIterator.remove();
+            }
+        }
         final java.util.Iterator<java.util.Map.Entry<String, java.util.ArrayList<OriGramAttachmentDraft>>> iterator =
                 oriGramChatMediaDrafts.entrySet().iterator();
         while (iterator.hasNext()) {
@@ -4398,13 +4432,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         drafts.add(0, draft);
     }
 
-    private boolean storeOriGramPollDraft(String key, ChatAttachAlertPollLayout layout) {
-        if (key == null || layout == null || !layout.hasOriGramPollDraft() || !reserveOriGramDraftSlot(layout)) return false;
+    private OriGramAttachmentDraft captureOriGramFormDraft(ChatAttachAlertPollLayout layout) {
         final ChatAttachAlertPollLayout.OriGramPollDraft snapshot = layout.captureOriGramPollDraft();
-        if (snapshot == null) return false;
+        if (snapshot == null) return null;
         final OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
         draft.poll = snapshot;
         draft.info = new OriGramAttachmentDraftInfo(oriGramNextAttachmentDraftId++, !snapshot.todo, snapshot.todo, 0, snapshot.title);
+        return draft;
+    }
+
+    private boolean storeOriGramPollDraft(String key, ChatAttachAlertPollLayout layout) {
+        if (key == null || layout == null || !layout.hasOriGramPollDraft() || !reserveOriGramDraftSlot(layout)) return false;
+        final OriGramAttachmentDraft draft = captureOriGramFormDraft(layout);
+        if (draft == null) return false;
         storeOriGramDraft(key, draft);
         oriGramDraftReservations.remove(layout);
         return true;
@@ -4426,26 +4466,99 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return false;
         }
-        if (!reserveOriGramDraftSlot(currentAttachLayout)) return false;
+        final boolean replace = !reserveOriGramDraftSlot(currentAttachLayout);
+        // No target exists when the window is too narrow for even one draft.
+        if (replace && (!hasOriGramChatMediaDraft(key) || hasOriGramPendingDraftReplacement(key))) return false;
+        final OriGramAttachmentDraft draft;
         if (hasForm) {
-            if (!storeOriGramPollDraft(key, form)) return false;
+            draft = captureOriGramFormDraft(form);
+            if (draft == null) return false;
             oriGramFormDraftTransferred = form;
+            oriGramDraftReservations.remove(form);
         } else {
             final int count = photoLayout.getSelectedItemsCount();
             if (!oriGramAttachmentMinimized && !oriGramGalleryMinimizing && currentAttachLayout == photoLayout) {
                 photoLayout.gridView.stopScroll();
                 photoLayout.rememberOriGramGalleryPosition();
             }
-            final OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
+            draft = new OriGramAttachmentDraft();
             draft.gallery = photoLayout.takeOriGramGalleryDraft();
             draft.info = new OriGramAttachmentDraftInfo(oriGramNextAttachmentDraftId++, false, false, count, null);
-            storeOriGramDraft(key, draft);
             oriGramDraftReservations.remove(photoLayout);
+        }
+        if (replace) {
+            oriGramDeferredComposerTarget = null;
+            oriGramPendingDraftReplacements.put(key, draft);
+        } else {
+            storeOriGramDraft(key, draft);
         }
         // Transfer ownership before removing the window. The chat can open an
         // entirely new attachment session while the saved draft remains in its composer.
         dismissForHostRecreation();
         ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
+        return true;
+    }
+
+    /** Read-only preview uses the same chat cells and blur as the picker counter. */
+    public static boolean showOriGramGalleryDraftPreview(String key, long id, ChatActivity chat, Theme.ResourcesProvider resources) {
+        final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
+        if (draft == null || draft.gallery == null || chat.getParentActivity() == null
+                || chat.getChatActivityEnterView() == null) return false;
+        final View anchor = chat.getChatActivityEnterView().getSendButtonInternal();
+        if (!(anchor instanceof ChatActivityEnterView.SendButton) || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) return false;
+        final int account = chat.getCurrentAccount();
+        final ArrayList<MessageObject> messages = new ArrayList<>();
+        long group = 0;
+        for (Object selected : draft.gallery.order) {
+            final Object entry = draft.gallery.photos.get(selected);
+            if (!(entry instanceof MediaController.PhotoEntry)) continue;
+            final MediaController.PhotoEntry photo = (MediaController.PhotoEntry) entry;
+            final String path = !photo.isVideo && photo.imagePath != null ? photo.imagePath : photo.path;
+            if (TextUtils.isEmpty(path)) continue;
+            if (messages.size() % 10 == 0) group = Utilities.random.nextLong();
+            final TLRPC.TL_message msg = new TLRPC.TL_message();
+            msg.id = messages.size() + 1;
+            msg.out = true;
+            msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
+            msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
+            msg.attachPath = path;
+            msg.grouped_id = draft.gallery.order.size() > 1 ? group : 0;
+            final int orientation = photo.isVideo && photo.videoOrientation >= 0 ? photo.videoOrientation : photo.orientation;
+            final int w = Math.max(1, orientation / 90 % 2 != 0 ? photo.height : photo.width);
+            final int h = Math.max(1, orientation / 90 % 2 != 0 ? photo.width : photo.height);
+            if (photo.isVideo) {
+                msg.media = new TLRPC.TL_messageMediaDocument();
+                msg.media.document = new TLRPC.TL_document();
+                msg.media.document.mime_type = "video/mp4";
+                final TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
+                attr.w = w;
+                attr.h = h;
+                attr.duration = photo.duration;
+                msg.media.document.attributes.add(attr);
+            } else {
+                msg.media = new TLRPC.TL_messageMediaPhoto();
+                msg.media.photo = new TLRPC.TL_photo();
+                final TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
+                size.w = w;
+                size.h = h;
+                size.location = new TLRPC.TL_fileLocationToBeDeprecated();
+                msg.media.photo.sizes.add(size);
+            }
+            msg.media.spoiler = photo.hasSpoiler;
+            msg.message = photo.caption == null ? "" : photo.caption.toString();
+            final MessageObject object = new MessageObject(account, msg, true, false);
+            object.sendPreviewEntry = photo;
+            object.sendPreview = true;
+            object.notime = true;
+            object.isOutOwnerCached = true;
+            messages.add(object);
+        }
+        if (messages.isEmpty()) return false;
+        final MessageSendPreview preview = new MessageSendPreview(chat.getParentActivity(), resources);
+        preview.setEditOnly(true);
+        preview.setSendButton((ChatActivityEnterView.SendButton) anchor, false, v -> {});
+        preview.setMessageObjects(messages);
+        preview.show();
         return true;
     }
 
@@ -4586,7 +4699,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramGalleryMinimizing) return true;
         if (oriGramAttachmentMinimized || !canMinimizeOriGramGallery()
                 || photoLayout.getSelectedItemsCount() <= 0) return false;
-        if (isOriGramDraftLimitReached(photoLayout)) {
+        if (isOriGramDraftLimitReached(photoLayout) && !hasOriGramChatMediaDraft(oriGramChatDraftKey())) {
             oriGramDeferredComposerTarget = null;
             dismiss();
             return true;
@@ -4614,7 +4727,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         if (oriGramGalleryMinimizing || oriGramAttachmentMinimized) return;
-        if (isOriGramDraftLimitReached(photoLayout)) {
+        if (isOriGramDraftLimitReached(photoLayout) && !hasOriGramChatMediaDraft(oriGramChatDraftKey())) {
             oriGramDeferredComposerTarget = null;
             computeSheetMetrics();
             setAttachmentHeaderTop(clampManualTop(Float.MAX_VALUE, sheetMetrics, false));

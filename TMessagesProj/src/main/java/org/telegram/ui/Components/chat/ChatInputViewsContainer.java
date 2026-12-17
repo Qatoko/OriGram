@@ -277,7 +277,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private float oriGramLeftBumpProgress, oriGramRightBumpProgress;
 
     public interface OriGramAttachmentDraftListener {
-        void onDraft(long id, boolean discard);
+        // A preview never commits a replacement or deletes the selected draft.
+        void onDraft(long id, boolean discard, boolean preview);
     }
 
     private final java.util.ArrayList<org.telegram.ui.Components.ChatAttachAlert.OriGramAttachmentDraftInfo> oriGramDrafts = new java.util.ArrayList<>();
@@ -290,6 +291,60 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private float oriGramDraftProgress;
     private ValueAnimator oriGramDraftAnimator;
     private int oriGramVisibleDraftSlots;
+    private boolean oriGramDraftReplacement;
+    private TextView oriGramDraftReplacementHint;
+    private final int[] oriGramDraftTouchLocation = new int[2];
+
+    public void setOriGramDraftReplacement(boolean pending) {
+        if (oriGramDraftReplacement == pending) return;
+        final int oldHeight = getOriGramComposerBumpHeight();
+        oriGramDraftReplacement = pending;
+        if (pending && oriGramDraftReplacementHint == null) {
+            oriGramDraftReplacementHint = new TextView(getContext());
+            oriGramDraftReplacementHint.setTextSize(13);
+            oriGramDraftReplacementHint.setGravity(Gravity.CENTER);
+            oriGramDraftReplacementHint.setSingleLine(true);
+            oriGramDraftReplacementHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            oriGramDraftReplacementHint.setPadding(dp(12), 0, dp(12), 0);
+            oriGramDraftReplacementHint.setOnClickListener(v -> {
+                if (oriGramDraftListener != null) oriGramDraftListener.onDraft(0, true, false);
+            });
+            addView(oriGramDraftReplacementHint, new FrameLayout.LayoutParams(
+                    LayoutHelper.WRAP_CONTENT, dp(32), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        }
+        if (oriGramDraftReplacementHint != null) {
+            if (pending) {
+                oriGramDraftReplacementHint.setText(org.telegram.messenger.LocaleController.getString(
+                        org.telegram.messenger.R.string.OriGramDraftTapToReplace) + "  ×");
+                oriGramDraftReplacementHint.setContentDescription(org.telegram.messenger.LocaleController.getString(
+                        org.telegram.messenger.R.string.OriGramDraftTapToReplace) + ". " +
+                        org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Cancel));
+                oriGramDraftReplacementHint.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, oriGramDraftResources));
+                final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(Theme.getColor(Theme.key_dialogBackground, oriGramDraftResources));
+                bg.setCornerRadius(dp(16));
+                oriGramDraftReplacementHint.setBackground(bg);
+            }
+            oriGramDraftReplacementHint.setVisibility(pending ? VISIBLE : GONE);
+        }
+        notifyOriGramComposerBumpHeight(oldHeight);
+    }
+
+    private boolean hitsOriGramDraftView(View view, float rawX, float rawY) {
+        if (view == null || !view.isShown() || view.getAlpha() <= .01f) return false;
+        view.getLocationOnScreen(oriGramDraftTouchLocation);
+        return rawX >= oriGramDraftTouchLocation[0] && rawX < oriGramDraftTouchLocation[0] + view.getWidth()
+                && rawY >= oriGramDraftTouchLocation[1] && rawY < oriGramDraftTouchLocation[1] + view.getHeight();
+    }
+
+    public boolean hitsOriGramDraftReplacement(float rawX, float rawY) {
+        if (!oriGramDraftReplacement) return false;
+        if (hitsOriGramDraftView(oriGramDraftReplacementHint, rawX, rawY)) return true;
+        for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
+            if (hitsOriGramDraftView(oriGramDraftViews.get(i), rawX, rawY)) return true;
+        }
+        return false;
+    }
 
     public void setOriGramAttachmentDrafts(
             java.util.List<org.telegram.ui.Components.ChatAttachAlert.OriGramAttachmentDraftInfo> drafts,
@@ -361,15 +416,18 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             setOnClickListener(v -> activate(false));
             setOnLongClickListener(v -> {
-                if (draftId == 0) return false;
-                activate(true);
+                if (oriGramDraftListener == null || oriGramDrafts.isEmpty()) return false;
+                // Preview the original without consuming it. Polls and lists
+                // deliberately have no media preview until their own design.
+                oriGramDraftListener.onDraft(draftId, false, true);
                 return true;
             });
         }
 
         void activate(boolean discard) {
             if (!oriGramDrafts.isEmpty() && oriGramDraftListener != null) {
-                oriGramDraftListener.onDraft(draftId, discard && draftId != 0);
+                if (oriGramDraftReplacement && discard) return;
+                oriGramDraftListener.onDraft(draftId, discard && draftId != 0, false);
             }
         }
 
@@ -506,6 +564,18 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         for (int i = oriGramVisibleDraftSlots; i < oriGramDraftViews.size(); i++) {
             oriGramDraftViews.get(i).setVisibility(INVISIBLE);
         }
+        if (oriGramDraftReplacementHint != null) {
+            final boolean visible = oriGramDraftReplacement && oriGramVisibleDraftSlots > 0;
+            final int visibility = visible ? VISIBLE : INVISIBLE;
+            if (oriGramDraftReplacementHint.getVisibility() != visibility) {
+                oriGramDraftReplacementHint.setVisibility(visibility);
+            }
+            if (visible) {
+                oriGramDraftReplacementHint.setTranslationY(oriGramDraftAnchor.top
+                        - getOriGramDraftBumpHeight() - dp(38) - oriGramDraftReplacementHint.getTop());
+                oriGramDraftReplacementHint.bringToFront();
+            }
+        }
     }
 
     /** Side slots are independent of the gallery's central draft and gesture state. */
@@ -524,8 +594,9 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
     public int getOriGramComposerBumpHeight() {
         if (!drawInputBackground) return 0;
-        return Math.max(Math.max(getOriGramMediaBumpHeight(), getOriGramDraftBumpHeight()),
+        final int bumps = Math.max(Math.max(getOriGramMediaBumpHeight(), getOriGramDraftBumpHeight()),
                 Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * Math.max(oriGramLeftBumpProgress, oriGramRightBumpProgress)));
+        return bumps + (oriGramDraftReplacement ? dp(38) : 0);
     }
 
     private void notifyOriGramComposerBumpHeight(int oldHeight) {

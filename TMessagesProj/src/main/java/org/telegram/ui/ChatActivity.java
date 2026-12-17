@@ -3680,6 +3680,7 @@ public class ChatActivity extends BaseFragment implements
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
+        ChatAttachAlert.cancelOriGramPendingDraftReplacement(oriGramChatMediaDraftKey());
         super.onFragmentDestroy();
         if (messageMetricsView != null) {
             messageMetricsView.finish();
@@ -15401,6 +15402,16 @@ public class ChatActivity extends BaseFragment implements
         chatInputViewsContainer.setOriGramAttachmentDrafts(
                 ChatAttachAlert.getOriGramChatAttachmentDrafts(oriGramChatMediaDraftKey()),
                 this::onOriGramAttachmentDraftBump, themeDelegate);
+        chatInputViewsContainer.setOriGramDraftReplacement(
+                ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey()));
+    }
+
+    private boolean cancelOriGramDraftReplacement() {
+        final String key = oriGramChatMediaDraftKey();
+        if (!ChatAttachAlert.hasOriGramPendingDraftReplacement(key)) return false;
+        ChatAttachAlert.cancelOriGramPendingDraftReplacement(key);
+        refreshOriGramAttachmentDrafts();
+        return true;
     }
 
     private String getOriGramAttachmentDraftTitle(ChatAttachAlert.OriGramAttachmentDraftInfo draft) {
@@ -15412,20 +15423,36 @@ public class ChatActivity extends BaseFragment implements
         return type + " · " + title;
     }
 
-    private void onOriGramAttachmentDraftBump(long id, boolean discard) {
+    private void onOriGramAttachmentDraftBump(long id, boolean discard, boolean preview) {
         if (getParentActivity() == null || !isFullyVisible || editingMessageObject != null
                 || chatActivityEnterView == null || chatActivityEnterView.isEphemeralMessageVisible()
                 || chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()) return;
+        final String key = oriGramChatMediaDraftKey();
+        final boolean replacing = ChatAttachAlert.hasOriGramPendingDraftReplacement(key);
+        if (replacing && id == 0 && discard) {
+            cancelOriGramDraftReplacement();
+            return;
+        }
         final ArrayList<ChatAttachAlert.OriGramAttachmentDraftInfo> drafts =
-                ChatAttachAlert.getOriGramChatAttachmentDrafts(oriGramChatMediaDraftKey());
+                ChatAttachAlert.getOriGramChatAttachmentDrafts(key);
         if (id == 0) {
             final CharSequence[] titles = new CharSequence[drafts.size()];
             for (int i = 0; i < drafts.size(); i++) titles[i] = getOriGramAttachmentDraftTitle(drafts.get(i));
             if (titles.length == 0) return;
             final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
             builder.setItems(titles, (dialog, which) -> AndroidUtilities.runOnUIThread(
-                    () -> onOriGramAttachmentDraftBump(drafts.get(which).id, false)));
+                    () -> onOriGramAttachmentDraftBump(drafts.get(which).id, false, preview)));
             showDialog(builder.create());
+            return;
+        }
+        if (preview) {
+            ChatAttachAlert.showOriGramGalleryDraftPreview(key, id, this, themeDelegate);
+            return;
+        }
+        if (replacing) {
+            if (!discard && ChatAttachAlert.replaceOriGramAttachmentDraft(key, id)) {
+                refreshOriGramAttachmentDrafts();
+            }
             return;
         }
         if (discard) {
@@ -15451,6 +15478,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void openAttachMenuForDraft(long draftId) {
+        cancelOriGramDraftReplacement();
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
         }
@@ -19830,9 +19858,25 @@ public class ChatActivity extends BaseFragment implements
         private float x, y;
         private long pressTime;
         private boolean pressActionBar;
+        private boolean oriGramReplacementOutsideGesture;
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN
+                    && ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey())
+                    && (chatInputViewsContainer == null || !chatInputViewsContainer.hitsOriGramDraftReplacement(ev.getRawX(), ev.getRawY()))) {
+                cancelOriGramDraftReplacement();
+                // Dismiss selection mode only; do not activate the underlying
+                // message, input button or navigation on this same gesture.
+                oriGramReplacementOutsideGesture = true;
+                return true;
+            }
+            if (oriGramReplacementOutsideGesture) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    oriGramReplacementOutsideGesture = false;
+                }
+                return true;
+            }
             if (messageMetricsView != null) {
                 messageMetricsView.setIsUserActive();
             }
@@ -29941,6 +29985,7 @@ public class ChatActivity extends BaseFragment implements
             // A navigation action on the exposed chat leaves its attachment panel behind.
             chatAttachAlert.dismiss(true);
         }
+        cancelOriGramDraftReplacement();
         hideTagSelector();
         if (!getMessagesController().premiumFeaturesBlocked() && getMessagesController().transcribeAudioTrialWeeklyNumber <= 0 && !getMessagesController().didPressTranscribeButtonEnough() && !getUserConfig().isPremium() && messages != null) {
             for (int i = 0; i < messages.size(); ++i) {
@@ -37659,6 +37704,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey())) {
+            if (invoked) cancelOriGramDraftReplacement();
+            return false;
+        }
         if (oriGramQuickChatOverlay != null) {
             if (invoked) closeOriGramQuickChatOverlay(true);
             return false;
