@@ -106,10 +106,16 @@ public final class OriGramWeatherAudio {
     private static long lastWarmCheck, lastThunderWarm;
     private static int thunderGeneration;
     private static final int MAX_THUNDER_RETRIES = 2;
+    private static final long PREPARE_TIMEOUT = 2500L, SAMPLE_TIMEOUT = 4000L, SAMPLE_RETRY = 1500L;
+    private static final int MAX_TRANSIENT_PLAYERS = 12;
     private static SoundPool shortPool;
     private static final java.util.HashMap<String,Sample> samples=new java.util.HashMap<>();
     private static final ArrayList<ShortVoice> shortVoices=new ArrayList<>();
-    private static final class Sample { int dry,wet; boolean dryReady,wetReady,failed; }
+    private static final class Sample {
+        int dry, wet;
+        boolean dryReady, wetReady, failed;
+        long requestedAt, retryAt;
+    }
     private static final class ShortVoice {
         final int id; final String key,file; final float power,pan,baseRate; final long end;
         ShortVoice(int id,String key,String file,float power,float pan,float rate,long end){this.id=id;this.key=key;this.file=file;this.power=power;this.pan=pan;this.baseRate=rate;this.end=end;}
@@ -209,7 +215,9 @@ public final class OriGramWeatherAudio {
         final String file;
         float power, pan, levelCorrection = -1f, motionCorrection = 1f;
         int durationMs;
-        long startedAt, lastGainAt;
+        long startedAt, lastGainAt, lastHealthCheck;
+        int lastPosition = -1, stalledChecks;
+        Runnable prepareWatchdog;
         boolean loopPauseArmed;
         boolean ready, released, warming, loopPlaying;
         VariantBag thunderBag;
@@ -351,6 +359,10 @@ public final class OriGramWeatherAudio {
     private static void release(Clip c) {
         if (c == null || c.released) return;
         c.released = true;
+        if (c.prepareWatchdog != null) {
+            handler.removeCallbacks(c.prepareWatchdog);
+            c.prepareWatchdog = null;
+        }
         active.remove(c);
         for (VariantBag bag : variantBags) if (bag.warm == c) bag.warm = null;
         if (c == rain) { rain = null; rainGain = 0f; rainRetryAt=SystemClock.uptimeMillis()+750L; }
@@ -368,6 +380,10 @@ public final class OriGramWeatherAudio {
         if (clip.released) return;
         if (!allowed() || !getOption(clip.key) || (loop && !loopWanted(clip))) { release(clip); return; }
         clip.ready = true;
+        if (clip.prepareWatchdog != null) {
+            handler.removeCallbacks(clip.prepareWatchdog);
+            clip.prepareWatchdog = null;
+        }
         if (clip.warming) return;
         if(loop){
             try { clip.durationMs = clip.player.getDuration(); } catch (RuntimeException ignored) {}
@@ -414,6 +430,7 @@ public final class OriGramWeatherAudio {
                 if (onset > 0L) {
                     try {
                         p.setOnSeekCompleteListener(player -> {
+                            if (clip.released) return;
                             player.setOnSeekCompleteListener(null);
                             startPrepared(clip, loop);
                         });
@@ -427,6 +444,12 @@ public final class OriGramWeatherAudio {
             c.player.setOnCompletionListener(p -> release(clip));
             c.player.setOnErrorListener((p, what, extra) -> { playbackFailed(clip); return true; });
             c.player.prepareAsync();
+            // Includes both asynchronous preparation and the optional onset seek.
+            // A missing callback must not occupy a warm slot or loop forever.
+            c.prepareWatchdog = () -> {
+                if (!clip.released && !clip.ready) playbackFailed(clip);
+            };
+            handler.postDelayed(c.prepareWatchdog, PREPARE_TIMEOUT);
             return c;
         } catch (Exception e) {
             // Decoder/resource exhaustion is transient, not a missing asset.
@@ -443,7 +466,11 @@ public final class OriGramWeatherAudio {
             pool.setOnLoadCompleteListener((p,id,status)->handler.post(()->{
                 if(p!=shortPool)return;
                 for(Sample s:samples.values()){
-                    if(s.dry==id){s.dryReady=status==0;s.failed=status!=0;break;}
+                    if(s.dry==id){
+                        s.dryReady=status==0;s.failed=status!=0;
+                        if(s.failed)s.retryAt=SystemClock.uptimeMillis()+SAMPLE_RETRY;
+                        break;
+                    }
                     if(s.wet==id){s.wetReady=status==0;break;}
                 }
             }));
@@ -452,16 +479,35 @@ public final class OriGramWeatherAudio {
     }
     private static void loadShort(String file){
         OriGramWeatherAudioProfile.request(file);
-        if(samples.containsKey(file)||!OriGramWeatherAudioProfile.ready(file))return;
+        if(!OriGramWeatherAudioProfile.ready(file))return;
+        long now=SystemClock.uptimeMillis();
+        Sample previous=samples.get(file);
+        if(previous!=null){
+            if(previous.dryReady)return;
+            if(!previous.failed && now-previous.requestedAt>=SAMPLE_TIMEOUT){
+                previous.failed=true;
+                previous.retryAt=now+SAMPLE_RETRY;
+            }
+            if(!previous.failed||now<previous.retryAt)return;
+            if(shortPool!=null){
+                try{if(previous.dry!=0)shortPool.unload(previous.dry);}catch(RuntimeException ignored){}
+                try{if(previous.wet!=0)shortPool.unload(previous.wet);}catch(RuntimeException ignored){}
+            }
+            samples.remove(file);
+        }
         java.io.File dry=OriGramWeatherAudioProfile.shortFile(file,false);
         java.io.File wet=OriGramWeatherAudioProfile.shortFile(file,true);
         if(dry==null||!ensureShortPool())return;
-        Sample sample=new Sample();samples.put(file,sample);
+        Sample sample=new Sample();sample.requestedAt=now;samples.put(file,sample);
         try{
             sample.dry=shortPool.load(dry.getAbsolutePath(),1);
             if(sample.dry==0)sample.failed=true;
-            if(wet!=null)sample.wet=shortPool.load(wet.getAbsolutePath(),1);
         }catch(RuntimeException e){sample.failed=true;}
+        if(sample.failed){sample.retryAt=now+SAMPLE_RETRY;return;}
+        // Optional wet sample failure must not invalidate the dry recording.
+        if(wet!=null){
+            try{sample.wet=shortPool.load(wet.getAbsolutePath(),1);}catch(RuntimeException ignored){}
+        }
     }
     private static float shortGain(String key,String file,float power){
         float attenuation=WATER.equals(key)?.18f:.45f;
@@ -516,6 +562,9 @@ public final class OriGramWeatherAudio {
                 }
             }else{bag.consume(file);return;}
         }
+        // A burst of gestures must not exhaust the decoders needed by ambience
+        // and thunder. Prefer SoundPool above; keep existing audible tails.
+        if (active.size() >= MAX_TRANSIENT_PLAYERS) return;
         Clip c = bag.warm;
         if (c != null && (!file.equals(c.file) || c.released)) {
             release(c);
@@ -577,6 +626,9 @@ public final class OriGramWeatherAudio {
             clip.loopPauseArmed = false;
             clip.loopPlaying = true;
             clip.startedAt = SystemClock.uptimeMillis();
+            clip.lastHealthCheck = clip.startedAt;
+            clip.lastPosition = -1;
+            clip.stalledChecks = 0;
         } catch (RuntimeException e) { release(clip); }
     }
 
@@ -589,6 +641,9 @@ public final class OriGramWeatherAudio {
                     clip.player.start();
                     clip.loopPlaying=true;
                     clip.startedAt=SystemClock.uptimeMillis();
+                    clip.lastHealthCheck=clip.startedAt;
+                    clip.lastPosition=-1;
+                    clip.stalledChecks=0;
                 }
             }else if(clip.loopPlaying){
                 gain(clip,0f);
@@ -596,6 +651,20 @@ public final class OriGramWeatherAudio {
                 clip.loopPlaying=false;
             }
         }catch(RuntimeException e){release(clip);}
+    }
+    // Poll slowly, independently of the visual frame rate. Some devices leave
+    // a MediaPlayer in a silent/stalled state without delivering onError.
+    private static void checkLoopHealth(Clip clip,long now) {
+        if(clip==null||clip.released||!clip.ready||!clip.loopPlaying
+                ||now-clip.lastHealthCheck<1100L)return;
+        clip.lastHealthCheck=now;
+        try{
+            int position=clip.player.getCurrentPosition();
+            boolean stuck=!clip.player.isPlaying() || position==clip.lastPosition;
+            clip.lastPosition=position;
+            clip.stalledChecks=stuck?clip.stalledChecks+1:0;
+            if(clip.stalledChecks>=3)playbackFailed(clip);
+        }catch(RuntimeException e){playbackFailed(clip);}
     }
     private static boolean motionEnabled(MotionLayer layer){
         if(!getOption(layer.key))return false;
@@ -624,7 +693,7 @@ public final class OriGramWeatherAudio {
             layer.keepWarm=motionEnabled(layer);
             prepareMotion(layer,layer.updated);
         }
-        if(layer.clip!=null)ensureTick();
+        if(layer.clip!=null||layer.target>0f)ensureTick();
     }
     public static void waterMotion(float strength) { motion(waterMotion, .45f * clamp(strength)); }
     public static void leafMotion(float strength) { motion(leafMotion, .45f * clamp(strength)); }
@@ -647,11 +716,14 @@ public final class OriGramWeatherAudio {
         playVariant(iceBag, ICE, .35f + .55f * clamp(force), pan);
     }
     private static void tickMotion(MotionLayer layer, long now, float dt) {
-        if (layer.clip == null) return;
         boolean wipe = layer == fogMotion || layer == frostMotion;
         if (now - layer.updated > (wipe ? 240L : 400L) || !getOption(layer.key)
                 || (layer == fogMotion && !OriGramFogEngine.enabled())
                 || (layer == frostMotion && !OriGramFrostEngine.enabled())) layer.target = 0f;
+        if(layer.clip==null){
+            if(layer.target>0f)prepareMotion(layer,now);
+            return;
+        }
         boolean water=layer==waterMotion, leaves=layer==leafMotion;
         float threshold = wipe ? .005f : water ? .008f : .015f;
         // Smooth dead zone, with no sudden gain jump at its upper boundary.
@@ -867,7 +939,7 @@ public final class OriGramWeatherAudio {
             keepRainWarm=OriGramFloodEngine.getOption(0)&&getOption(RAIN);
             prepareRain(lastRain);
         }
-        if (rain != null) ensureTick();
+        if (rain != null || targetRain>0f) ensureTick();
     }
     private static long lastTick,nextTickAt;
     private static boolean fading() {
@@ -889,7 +961,10 @@ public final class OriGramWeatherAudio {
             long now = SystemClock.uptimeMillis();
             float dt = lastTick == 0L ? .02f : Math.min(.05f, (now - lastTick) / 1000f);
             lastTick = now;
-            if (now - lastRain > 1500L) targetRain = 0f;
+            if (now - lastRain > 1500L || !getOption(RAIN)) targetRain = 0f;
+            if (rain == null && targetRain > .0008f) prepareRain(now);
+            checkLoopHealth(rain, now);
+            for (MotionLayer layer : motionLayers) checkLoopHealth(layer.clip, now);
             float desiredDepth = combinedDepth(now - lastWater <= 500L ? targetDepth : 0f);
             audioDepth += (desiredDepth - audioDepth) * (1f - (float) Math.pow(.72f, dt / .1f));
             if (Math.abs(desiredDepth - audioDepth) < .005f) audioDepth = desiredDepth;
@@ -912,7 +987,10 @@ public final class OriGramWeatherAudio {
             }
             for (MotionLayer layer : motionLayers) tickMotion(layer, now, dt);
             updateShortVoices(now);
-            if (rain != null || hasMotion() || !active.isEmpty() || !shortVoices.isEmpty()) ensureTick();
+            boolean pending = targetRain > .0008f && !missing.contains("rain_loop_giddster");
+            for (MotionLayer layer : motionLayers)
+                pending |= layer.target > 0f && !missing.contains(layer.file);
+            if (rain != null || hasMotion() || pending || !active.isEmpty() || !shortVoices.isEmpty()) ensureTick();
             else { lastTick = 0L; }
         }
     };
@@ -930,8 +1008,9 @@ public final class OriGramWeatherAudio {
         tickPosted = false;
         targetRain = targetDepth = audioDepth = 0f;
         keepRainWarm=false;rainRetryAt=0L;
-        lastWater = 0L;
+        lastWater = lastRain = 0L;
         release(rain);
+        rainRetryAt = 0L;
         for (MotionLayer layer : motionLayers) {
             release(layer.clip); layer.target = layer.gain = 0f; layer.updated = layer.quietSince = layer.retryAt = 0L;layer.keepWarm=false;
         }
