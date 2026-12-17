@@ -1,0 +1,183 @@
+package org.telegram.ui.Components;
+
+import org.telegram.messenger.GalleryPhotoPool;
+import org.telegram.messenger.MediaController;
+import org.telegram.tgnet.SerializedData;
+import org.telegram.utils.gallery.GalleryItem;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+
+/**
+ * Ordered gallery snapshot. A photo shared between the selection, camera list
+ * and pool is encoded once and decoded as the same object. No original file is
+ * copied here. Missing file handling and ownership transfer belong to the store
+ * integration, not to this codec.
+ */
+final class OriGramDraftGalleryCodec {
+    static final int VERSION = 1;
+    private static final int MAX_ITEMS = 4096;
+
+    private OriGramDraftGalleryCodec() {}
+
+    static byte[] encode(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft, int account) {
+        require(draft.photos.size() == draft.order.size(), "Selection/order mismatch");
+        checkCount(draft.order.size());
+        checkCount(draft.camera.size());
+        ArrayList<MediaController.PhotoEntry> entries = new ArrayList<>();
+        IdentityHashMap<Object, Integer> refs = new IdentityHashMap<>();
+        HashSet<Object> keys = new HashSet<>();
+        for (Object key : draft.order) {
+            require(key instanceof Integer && keys.add(key), "Unsupported or duplicate selection key");
+            Object item = draft.photos.get(key);
+            require(item instanceof MediaController.PhotoEntry, "Unsupported selected media");
+            require(((MediaController.PhotoEntry) item).imageId == (Integer) key,
+                    "Selection key does not identify media");
+            add(entries, refs, item);
+        }
+        for (Object item : draft.camera) add(entries, refs, item);
+        checkCount(entries.size());
+
+        SerializedData out = new SerializedData();
+        try {
+            out.writeInt32(VERSION);
+            out.writeInt64(draft.albumId);
+            out.writeInt32(draft.albumKind);
+            out.writeInt32(draft.position);
+            out.writeInt32(draft.top);
+            out.writeInt32(draft.itemTop);
+            out.writeInt32(entries.size());
+            for (MediaController.PhotoEntry entry : entries) {
+                out.writeByteArray(OriGramDraftPhotoCodec.encode(entry, account));
+                GalleryItem row = draft.pool.itemOf(entry);
+                out.writeBool(row != null);
+                if (row != null) writeRow(out, row);
+            }
+            out.writeInt32(draft.order.size());
+            for (Object key : draft.order) {
+                out.writeInt32((Integer) key);
+                out.writeInt32(refs.get(draft.photos.get(key)));
+            }
+            out.writeInt32(draft.camera.size());
+            for (Object item : draft.camera) out.writeInt32(refs.get(item));
+            return out.toByteArray();
+        } finally {
+            out.cleanup();
+        }
+    }
+
+    static ChatAttachAlertPhotoLayout.OriGramGalleryDraft decode(byte[] bytes) {
+        SerializedData in = new SerializedData(bytes);
+        try {
+            require(in.readInt32(true) == VERSION, "Unknown gallery draft version");
+            long albumId = in.readInt64(true);
+            int albumKind = in.readInt32(true);
+            int position = in.readInt32(true);
+            int top = in.readInt32(true);
+            int itemTop = in.readInt32(true);
+
+            int n = count(in);
+            ArrayList<MediaController.PhotoEntry> entries = new ArrayList<>(n);
+            GalleryPhotoPool pool = new GalleryPhotoPool();
+            for (int i = 0; i < n; i++) {
+                MediaController.PhotoEntry entry = OriGramDraftPhotoCodec.decode(in.readByteArray(true));
+                entries.add(entry);
+                if (in.readBool(true)) pool.restoreEntry(readRow(in), entry);
+            }
+            HashMap<Object, Object> photos = new HashMap<>();
+            ArrayList<Object> order = new ArrayList<>();
+            boolean[] used = new boolean[n];
+            int selected = count(in);
+            for (int i = 0; i < selected; i++) {
+                int key = in.readInt32(true);
+                int ref = reference(in, n);
+                MediaController.PhotoEntry entry = entries.get(ref);
+                require(entry.imageId == key && !photos.containsKey(key), "Invalid selected media reference");
+                photos.put(key, entry);
+                order.add(key);
+                used[ref] = true;
+            }
+            ArrayList<Object> camera = new ArrayList<>();
+            int cameraCount = count(in);
+            for (int i = 0; i < cameraCount; i++) {
+                int ref = reference(in, n);
+                camera.add(entries.get(ref));
+                used[ref] = true;
+            }
+            for (boolean value : used) require(value, "Unreferenced gallery entry");
+            require(in.remaining() == 0, "Trailing gallery draft data");
+
+            ChatAttachAlertPhotoLayout.OriGramGalleryDraft result =
+                    new ChatAttachAlertPhotoLayout.OriGramGalleryDraft(photos, order, camera, pool);
+            result.albumId = albumId;
+            result.albumKind = albumKind;
+            result.position = position;
+            result.top = top;
+            result.itemTop = itemTop;
+            return result;
+        } finally {
+            in.cleanup();
+        }
+    }
+
+    private static void add(ArrayList<MediaController.PhotoEntry> entries,
+                            IdentityHashMap<Object, Integer> refs, Object item) {
+        require(item instanceof MediaController.PhotoEntry, "Unsupported camera or gallery item");
+        if (!refs.containsKey(item)) {
+            require(entries.size() < MAX_ITEMS, "Too many gallery entries");
+            refs.put(item, entries.size());
+            entries.add((MediaController.PhotoEntry) item);
+        }
+    }
+
+    private static int reference(SerializedData in, int size) {
+        int value = in.readInt32(true);
+        require(value >= 0 && value < size, "Invalid gallery reference");
+        return value;
+    }
+
+    private static int count(SerializedData in) {
+        int value = in.readInt32(true);
+        checkCount(value);
+        return value;
+    }
+
+    private static void checkCount(int count) {
+        require(count >= 0 && count <= MAX_ITEMS, "Invalid gallery count");
+    }
+
+    private static void require(boolean valid, String reason) {
+        if (!valid) throw new IllegalArgumentException(reason);
+    }
+
+    private static void string(SerializedData out, String value) {
+        out.writeBool(value != null);
+        if (value != null) out.writeString(value);
+    }
+
+    private static String string(SerializedData in) {
+        return in.readBool(true) ? in.readString(true) : null;
+    }
+
+    private static void writeRow(SerializedData out, GalleryItem row) {
+        out.writeInt32(row.id);
+        out.writeInt32(row.bucketId);
+        out.writeBool(row.video);
+        out.writeInt64(row.date);
+        string(out, row.path);
+        out.writeInt32(row.orientation);
+        out.writeInt32(row.duration);
+        out.writeInt32(row.width);
+        out.writeInt32(row.height);
+        out.writeInt64(row.size);
+        string(out, row.mimeType);
+    }
+
+    private static GalleryItem readRow(SerializedData in) {
+        return new GalleryItem(in.readInt32(true), in.readInt32(true), in.readBool(true),
+                in.readInt64(true), string(in), in.readInt32(true), in.readInt32(true),
+                in.readInt32(true), in.readInt32(true), in.readInt64(true), string(in));
+    }
+}

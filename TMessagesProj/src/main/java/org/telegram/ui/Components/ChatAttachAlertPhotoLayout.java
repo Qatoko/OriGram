@@ -5294,18 +5294,30 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     // Detached picking state: never retain a View, Activity, or adapter in a chat draft.
     static final class OriGramGalleryDraft {
-        final HashMap<Object, Object> photos = new HashMap<>(selectedPhotos);
-        final ArrayList<Object> order = new ArrayList<>(selectedPhotosOrder);
-        final ArrayList<Object> camera = new ArrayList<>(sharedCameraPhotos);
+        final HashMap<Object, Object> photos;
+        final ArrayList<Object> order;
+        final ArrayList<Object> camera;
         final GalleryPhotoPool pool;
         long albumId;
         int albumKind;
         int position, top, itemTop;
 
         OriGramGalleryDraft() {
+            photos = new HashMap<>(selectedPhotos);
+            order = new ArrayList<>(selectedPhotosOrder);
+            camera = new ArrayList<>(sharedCameraPhotos);
             final java.util.Set<Object> retained = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
             retained.addAll(photos.values());
             pool = photoPool.copyKeeping(retained::contains);
+        }
+
+        // Disk decoding must not capture the currently active picker's state.
+        OriGramGalleryDraft(HashMap<Object, Object> photos, ArrayList<Object> order,
+                            ArrayList<Object> camera, GalleryPhotoPool pool) {
+            this.photos = photos;
+            this.order = order;
+            this.camera = camera;
+            this.pool = pool;
         }
 
         void discard() {
@@ -5357,6 +5369,24 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     void restoreOriGramGalleryDraft(OriGramGalleryDraft draft) {
+        // Camera ids are negative and process-local; a restored draft can
+        // contain ids allocated before this process started.
+        for (Object item : draft.camera) {
+            if (item instanceof MediaController.PhotoEntry) {
+                int id = ((MediaController.PhotoEntry) item).imageId;
+                if (id < 0 && id > Integer.MIN_VALUE) {
+                    lastImageId = Math.min(lastImageId, id - 1);
+                }
+            }
+        }
+        for (Object key : draft.order) {
+            if (key instanceof Integer) {
+                int id = (Integer) key;
+                if (id < 0 && id > Integer.MIN_VALUE) {
+                    lastImageId = Math.min(lastImageId, id - 1);
+                }
+            }
+        }
         pickerSelectedPhotos.clear();
         pickerSelectedPhotos.putAll(draft.photos);
         pickerSelectedPhotosOrder.clear();

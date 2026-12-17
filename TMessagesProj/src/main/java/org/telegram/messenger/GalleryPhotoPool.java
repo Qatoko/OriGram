@@ -51,6 +51,15 @@ public final class GalleryPhotoPool {
         return slot.entry;
     }
 
+    /** Install a decoded selected row without replacing its edited entry. */
+    public void restoreEntry(GalleryItem item, MediaController.PhotoEntry entry) {
+        if (item == null || entry == null || item.id != entry.imageId
+                || slots.get(item.id) != null) {
+            throw new IllegalArgumentException("Invalid restored gallery row");
+        }
+        slots.put(item.id, new Slot(item, entry));
+    }
+
     /** The row of an entry of this pool, or null. */
     public GalleryItem itemOf(MediaController.PhotoEntry entry) {
         final Slot slot = entry != null ? slots.get(entry.imageId) : null;
