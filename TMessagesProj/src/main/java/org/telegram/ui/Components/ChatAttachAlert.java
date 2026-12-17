@@ -4469,12 +4469,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             drafts.add(Math.min(oriGramOpenedDraftIndex, drafts.size()), draft);
             clearOriGramOpenedDraft();
         } else {
-            drafts.add(0, draft);
-            // New drafts are prepended, so keep the open slot relative to
-            // the existing drafts while other forms are being stored.
-            if (oriGramOpenedDraftInfo != null && java.util.Objects.equals(key, oriGramOpenedDraftKey)) {
-                oriGramOpenedDraftIndex++;
-            }
+            // New drafts appear at the right end of the composer row.
+            // Appending leaves the restored editor's original index intact.
+            drafts.add(draft);
         }
     }
 
