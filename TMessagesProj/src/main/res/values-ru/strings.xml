@@ -379,6 +379,7 @@
     <string name="OriGramChatTabPosts">Посты</string>
     <string name="OriGramPostForwardCount">Количество пересылок</string>
     <string name="OriGramPostReactionTotal">Сумма реакций</string>
+    <string name="OriGramPostReactionMultipleTypes">Только при нескольких видах реакций</string>
     <string name="OriGramPostReactionPaid">Учитывать платные реакции в сумме</string>
     <string name="OriGramPostSampleOne">Немного оригами в вашу ленту ✨</string>
     <string name="OriGramPostSampleTwo">Что сложим дальше?</string>

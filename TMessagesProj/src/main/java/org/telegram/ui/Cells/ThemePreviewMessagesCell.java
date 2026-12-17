@@ -152,7 +152,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message2 = oriGramPostSample(currentAccount, 101, incomingDate,
                     LocaleController.getString(R.string.OriGramPostSampleOne), 1248, 24, 42, 18, 30);
             message1 = oriGramPostSample(currentAccount, 102, outgoingDate,
-                    LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 7, 12, 4, 5);
+                    LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 0, 12, 0, 0);
         } else if (type == TYPE_ORIGRAM_TRANSLATION) {
             cells = new ChatMessageCell[1];
             TLRPC.Message sample = new TLRPC.TL_message();
@@ -704,6 +704,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         TLRPC.Reaction[] reactions = {heart, thumb, new TLRPC.TL_reactionPaid()};
         int[] counts = {hearts, thumbs, stars};
         for (int i = 0; i < reactions.length; i++) {
+            if (counts[i] <= 0) continue;
             TLRPC.TL_reactionCount count = new TLRPC.TL_reactionCount();
             count.reaction = reactions[i];
             count.count = counts[i];

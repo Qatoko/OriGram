@@ -853,7 +853,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int postCounterOptions() {
             return (MessageOption.POST_FORWARD_COUNT.enabled() ? 1 : 0)
                     | (MessageOption.POST_REACTION_TOTAL.enabled() ? 2 : 0)
-                    | (MessageOption.POST_REACTION_PAID.enabled() ? 4 : 0);
+                    | (MessageOption.POST_REACTION_PAID.enabled() ? 4 : 0)
+                    | (MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() ? 8 : 0);
         }
 
         @Override
@@ -1772,7 +1773,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final org.telegram.ui.Components.OriGramToggleButton editedIcon;
-        final org.telegram.ui.Components.OriGramToggleButton postForwards, postReactions, postPaid;
+        final org.telegram.ui.Components.OriGramToggleButton postForwards, postReactions, postMultipleTypes, postPaid;
 
         private org.telegram.ui.Components.OriGramToggleButton postSwitch(Context context, int label, MessageOption option, int icon) {
             org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), getString(label));
@@ -2053,8 +2054,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             pages[3].addView(quickReactionCell, LayoutHelper.createLinear(-1, -2));
             postForwards = postSwitch(context, R.string.OriGramPostForwardCount, MessageOption.POST_FORWARD_COUNT, R.drawable.msg_forward);
             postReactions = postSwitch(context, R.string.OriGramPostReactionTotal, MessageOption.POST_REACTION_TOTAL, R.drawable.msg_reactions);
+            postMultipleTypes = postSwitch(context, R.string.OriGramPostReactionMultipleTypes, MessageOption.POST_REACTION_MULTIPLE_TYPES, R.drawable.msg_reactions);
             postPaid = postSwitch(context, R.string.OriGramPostReactionPaid, MessageOption.POST_REACTION_PAID, R.drawable.msg_emoji_gem);
-            for (View control : new View[]{postForwards, postReactions, postPaid}) {
+            for (View control : new View[]{postForwards, postReactions, postMultipleTypes, postPaid}) {
                 pages[POSTS_TAB].addView(control, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             }
             updateEditorColors();
@@ -2103,7 +2105,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private int findResetControl(float x, float y) {
             View[] controls = selectedTab == POSTS_TAB
-                    ? new View[]{postForwards, postReactions, postPaid}
+                    ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid}
                     : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
@@ -2120,7 +2122,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (selectedTab == POSTS_TAB) {
                 if (which == -1 || which == 0) MessageOption.POST_FORWARD_COUNT.set(false);
                 if (which == -1 || which == 1) MessageOption.POST_REACTION_TOTAL.set(false);
-                if (which == -1 || which == 2) MessageOption.POST_REACTION_PAID.set(false);
+                if (which == -1 || which == 2) MessageOption.POST_REACTION_MULTIPLE_TYPES.set(false);
+                if (which == -1 || which == 3) MessageOption.POST_REACTION_PAID.set(false);
                 updateEditorColors();
                 refreshChatAppearancePreview();
                 notifyEditedIconChanged();
@@ -2475,6 +2478,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             postForwards.updateColors();
             postReactions.setChecked(MessageOption.POST_REACTION_TOTAL.enabled());
             postReactions.updateColors();
+            postMultipleTypes.setChecked(MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled());
+            postMultipleTypes.updateColors();
             postPaid.setChecked(MessageOption.POST_REACTION_PAID.enabled());
             postPaid.updateColors();
             updateSecondsButton();

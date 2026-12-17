@@ -6292,6 +6292,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 | (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() ? 1 << 9 : 0)
                 | (SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled() ? 1 << 10 : 0)
                 | (SharedConfig.MessageOption.POST_REACTION_PAID.enabled() ? 1 << 11 : 0)
+                | (SharedConfig.MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() ? 1 << 12 : 0)
                 | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
         dataChanged |= options != messageDisplayOptions;
         if (hasOriGramPostCounters(messageObject)) {
@@ -15724,13 +15725,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (message == null || message.messageOwner == null || message.messageOwner.reactions == null
                 || message.messageOwner.reactions.results == null) return 0;
         long total = 0;
+        int types = 0;
         boolean paid = SharedConfig.MessageOption.POST_REACTION_PAID.enabled();
         for (TLRPC.ReactionCount reaction : message.messageOwner.reactions.results) {
-            if (reaction != null && (paid || !(reaction.reaction instanceof TLRPC.TL_reactionPaid))) {
-                total += Math.max(0, reaction.count);
+            if (reaction != null && reaction.count > 0 && (paid || !(reaction.reaction instanceof TLRPC.TL_reactionPaid))) {
+                total += reaction.count;
+                types++;
             }
         }
-        return total;
+        // Cache the visible value, so a change in reaction types with the same
+        // total still invalidates the timestamp when it crosses the threshold.
+        return SharedConfig.MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() && types < 2 ? 0 : total;
     }
 
     private static String formatOriGramPostCount(long count) {
@@ -15873,11 +15878,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (hasOriGramPostCounters(messageObject)
                     && (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() || SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled())) {
                 SpannableStringBuilder counters = new SpannableStringBuilder(currentViewsString);
-                if (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled()) {
-                    appendOriGramPostCounter(counters, R.drawable.msg_forward, Math.max(0, messageObject.messageOwner.forwards));
+                if (SharedConfig.MessageOption.POST_FORWARD_COUNT.enabled() && messageObject.messageOwner.forwards > 0) {
+                    appendOriGramPostCounter(counters, R.drawable.msg_forward, messageObject.messageOwner.forwards);
                 }
                 if (SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled()) {
-                    appendOriGramPostCounter(counters, R.drawable.msg_reactions, oriGramPostReactionTotal(primaryMessageObject));
+                    long total = oriGramPostReactionTotal(primaryMessageObject);
+                    if (total > 0) appendOriGramPostCounter(counters, R.drawable.msg_reactions, total);
                 }
                 currentViewsString = counters;
             }
