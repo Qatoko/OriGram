@@ -57,6 +57,19 @@ final class RoundVideoRemuxer {
             boolean includeAudio,
             @NonNull EncoderConfig config
     ) throws IOException {
+        return copyRange(source, writer, requestedStartMs, requestedEndMs, includeAudio, config, false);
+    }
+
+    @NonNull
+    static Result copyRange(
+            @NonNull File source,
+            @NonNull RoundVideoMp4Writer writer,
+            long requestedStartMs,
+            long requestedEndMs,
+            boolean includeAudio,
+            @NonNull EncoderConfig config,
+            boolean forceReencode
+    ) throws IOException {
         long startUs = Math.max(0, requestedStartMs * 1000L);
         long endUs = Math.max(startUs, requestedEndMs * 1000L);
 
@@ -86,7 +99,10 @@ final class RoundVideoRemuxer {
         }
 
         String mode;
-        if (previousSyncUs == startUs) {
+        if (forceReencode) {
+            reencodeVideo(source, writer, config, previousSyncUs, startUs, endUs);
+            mode = "reencode-size-limit";
+        } else if (previousSyncUs == startUs) {
             writer.setTrackFormat(true, videoFormat);
             copyVideo(source, writer, startUs, startUs, endUs);
             mode = "copy";
@@ -124,34 +140,39 @@ final class RoundVideoRemuxer {
             } else {
                 // A fresh encoder produced other parameter sets, which cannot share one track
                 // with the copied frames: re-encode everything instead.
-                RoundVideoTranscoder.transcode(
-                        source,
-                        previousSyncUs,
-                        startUs,
-                        endUs,
-                        config.outputSize,
-                        config.videoBitrate,
-                        config.videoFrameRate,
-                        new RoundVideoTranscoder.Sink() {
-                            @Override
-                            public void onFormat(@NonNull MediaFormat format) throws IOException {
-                                writer.setTrackFormat(true, format);
-                            }
-
-                            @Override
-                            public void onSample(
-                                    @NonNull ByteBuffer data,
-                                    @NonNull MediaCodec.BufferInfo info
-                            ) throws IOException {
-                                writer.writeSample(true, data, info, -startUs);
-                            }
-                        }
-                );
+                reencodeVideo(source, writer, config, previousSyncUs, startUs, endUs);
                 mode = "reencode-all";
             }
         }
         if (includeAudio) copyAudio(source, writer, startUs, endUs);
         return new Result(startUs / 1000L, writer.getDurationMs(), mode);
+    }
+
+    private static void reencodeVideo(
+            @NonNull File source,
+            @NonNull RoundVideoMp4Writer writer,
+            @NonNull EncoderConfig config,
+            long previousSyncUs,
+            long startUs,
+            long endUs
+    ) throws IOException {
+        int frames = RoundVideoTranscoder.transcode(
+                source, previousSyncUs, startUs, endUs, config.outputSize,
+                config.videoBitrate, config.videoFrameRate,
+                new RoundVideoTranscoder.Sink() {
+                    @Override
+                    public void onFormat(@NonNull MediaFormat format) throws IOException {
+                        writer.setTrackFormat(true, format);
+                    }
+
+                    @Override
+                    public void onSample(@NonNull ByteBuffer data,
+                                         @NonNull MediaCodec.BufferInfo info) throws IOException {
+                        writer.writeSample(true, data, info, -startUs);
+                    }
+                }
+        );
+        if (frames == 0) throw new IOException("Re-encoded range produced no frames");
     }
 
     static void erase(@NonNull File file) {

@@ -8,6 +8,7 @@ import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.media.MediaRecorder;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Process;
 import android.os.SystemClock;
 import android.view.Surface;
@@ -25,7 +26,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     }
 
     private static final int AUDIO_SAMPLE_RATE = 48_000;
-    private static final int AUDIO_BIT_RATE = 64_000;
+    private static final int AUDIO_BIT_RATE = RoundVideoBitratePolicy.AUDIO_BITRATE;
     private static final int AUDIO_BYTES_PER_FRAME = 2;
     private static final int AUDIO_FRAMES_PER_INPUT = 1024;
     private static final int AUDIO_BYTES_PER_INPUT =
@@ -40,6 +41,10 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private final long timelineOffsetUs;
     private final int outputSize;
     private final int videoBitrate;
+    private final long maximumDurationMs;
+    private boolean adaptiveBitrateEnabled;
+    private int currentVideoBitrate;
+    private long lastBitrateUpdateMs;
     private final int videoFrameRate;
     private final RoundVideoDiagnostics diagnostics;
     private final ErrorListener errorListener;
@@ -98,6 +103,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             long timelineOffsetUs,
             int outputSize,
             int videoBitrate,
+            long maximumDurationMs,
             int videoFrameRate,
             @NonNull RoundVideoDiagnostics diagnostics,
             @NonNull ErrorListener errorListener,
@@ -107,6 +113,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         this.timelineOffsetUs = timelineOffsetUs;
         this.outputSize = outputSize;
         this.videoBitrate = videoBitrate;
+        this.maximumDurationMs = maximumDurationMs;
         this.videoFrameRate = videoFrameRate;
         this.diagnostics = diagnostics;
         this.errorListener = errorListener;
@@ -119,9 +126,10 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         resetStats();
         long startedNs = System.nanoTime();
         try {
-            createVideoEncoder();
-            createAudioEncoder();
+            createVideoEncoder(videoBitrate);
             videoCodec.start();
+            prepareAdaptiveBitrate();
+            createAudioEncoder();
             prepared = true;
             diagnostics.log("codecs prepared: video=" + videoCodec.getName()
                     + ", audio=" + audioCodec.getName()
@@ -302,8 +310,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         return (sps == null ? 0 : sps.remaining()) + (pps == null ? 0 : pps.remaining());
     }
 
-    private void createVideoEncoder() throws IOException {
-        MediaFormat format = createVideoEncoderFormat(outputSize, videoBitrate, videoFrameRate);
+    private void createVideoEncoder(int bitrate) throws IOException {
+        MediaFormat format = createVideoEncoderFormat(outputSize, bitrate, videoFrameRate);
         videoCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
         MediaCodecInfo.VideoCapabilities capabilities = videoCodec.getCodecInfo()
                 .getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
@@ -321,6 +329,56 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 + ", format=" + format);
         videoCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
         videoInputSurface = videoCodec.createInputSurface();
+    }
+
+    private void prepareAdaptiveBitrate() throws IOException {
+        adaptiveBitrateEnabled = videoBitrate == RoundVideoBitratePolicy.ADAPTIVE;
+        currentVideoBitrate = videoBitrate;
+        lastBitrateUpdateMs = writer.getDurationMs();
+        if (!adaptiveBitrateEnabled) return;
+        try {
+            // Probe before exposing the encoder surface. Some device codecs reject live updates.
+            setEncoderBitrate(RoundVideoBitratePolicy.target(
+                    lastBitrateUpdateMs, writer.getVideoPayloadBytes(), maximumDurationMs));
+        } catch (RuntimeException e) {
+            diagnostics.error("adaptive bitrate unavailable; using conservative fixed bitrate", e);
+            adaptiveBitrateEnabled = false;
+            videoInputSurface.release();
+            videoInputSurface = null;
+            releaseCodec(videoCodec);
+            videoCodec = null;
+            currentVideoBitrate = Math.min(RoundVideoBitratePolicy.SAFE_FIXED_BITRATE,
+                    RoundVideoBitratePolicy.target(lastBitrateUpdateMs,
+                            writer.getVideoPayloadBytes(), maximumDurationMs));
+            createVideoEncoder(currentVideoBitrate);
+            videoCodec.start();
+        }
+    }
+
+    private void setEncoderBitrate(int bitrate) {
+        Bundle params = new Bundle();
+        params.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate);
+        videoCodec.setParameters(params);
+        currentVideoBitrate = bitrate;
+    }
+
+    private void updateAdaptiveBitrate() {
+        if (!adaptiveBitrateEnabled || stopping || segmentRejected) return;
+        long elapsedMs = writer.getDurationMs();
+        if (elapsedMs - lastBitrateUpdateMs < 1000L) return;
+        lastBitrateUpdateMs = elapsedMs;
+        int target = RoundVideoBitratePolicy.target(
+                elapsedMs, writer.getVideoPayloadBytes(), maximumDurationMs);
+        if (Math.abs(target - currentVideoBitrate) < 50_000) return;
+        try {
+            setEncoderBitrate(target);
+            diagnostics.log("adaptive video bitrate=" + target + ", elapsedMs=" + elapsedMs);
+        } catch (RuntimeException e) {
+            // Do not interrupt a recording if a vendor codec rejects an update.
+            // The finalized file is checked before it is sent.
+            adaptiveBitrateEnabled = false;
+            diagnostics.error("adaptive bitrate update rejected", e);
+        }
     }
 
     private void createAudioEncoder() throws IOException {
@@ -364,6 +422,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                     }
                     ended = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                     videoCodec.releaseOutputBuffer(index, false);
+                    if (!ended) updateAdaptiveBitrate();
                 }
             }
         } catch (RuntimeException e) {

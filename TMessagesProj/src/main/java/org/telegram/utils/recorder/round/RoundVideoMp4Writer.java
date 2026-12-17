@@ -44,6 +44,7 @@ final class RoundVideoMp4Writer {
     private int audioTrack = -1;
     private long availableSize;
     private long videoSamples;
+    private long videoPayloadBytes;
     private long audioSamples;
     private long liveSegmentOffsetUs = Long.MIN_VALUE;
     private long liveSegmentBaseUs;
@@ -104,6 +105,11 @@ final class RoundVideoMp4Writer {
         return encoderFrameRate;
     }
 
+    /** Includes accepted samples waiting for track initialization, across recording segments. */
+    synchronized long getVideoPayloadBytes() {
+        return videoPayloadBytes;
+    }
+
     /** Returns the presentation duration of the samples written so far. */
     synchronized long getDurationMs() {
         long durationUs = videoTimeline.nextPresentationTimeUs();
@@ -119,6 +125,7 @@ final class RoundVideoMp4Writer {
     ) throws IOException {
         if (finished || !video && !includeAudio || sourceInfo.size <= 0) return;
         MediaCodec.BufferInfo info = copyInfo(video, sourceInfo, timelineOffsetUs);
+        if (video) videoPayloadBytes += sourceInfo.size;
         if (builder == null) {
             ByteBuffer copy = ByteBuffer.allocateDirect(sourceInfo.size);
             source.position(sourceInfo.offset);

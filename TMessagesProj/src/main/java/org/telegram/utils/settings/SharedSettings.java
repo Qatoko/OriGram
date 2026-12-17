@@ -1,6 +1,7 @@
 package org.telegram.utils.settings;
 
 import org.telegram.utils.recorder.round.RoundVideoSession;
+import org.telegram.utils.recorder.round.RoundVideoBitratePolicy;
 import org.telegram.utils.recorder.audio.AudioRecordingSession;
 
 public final class SharedSettings {
@@ -21,7 +22,7 @@ public final class SharedSettings {
         EnumSetting.of("round_video_frame_rate", RoundVideoSession.FrameRate.FPS_60);
 
     public static final IntSetting roundVideoVideoBitrate =
-        IntSetting.of("round_video_video_bitrate", 2_000_000);
+        IntSetting.of("round_video_video_bitrate", RoundVideoBitratePolicy.ADAPTIVE);
 
     public static final EnumSetting<RoundVideoSession.CameraFacing> roundVideoLastCamera =
         EnumSetting.of("round_video_last_camera", RoundVideoSession.CameraFacing.FRONT);

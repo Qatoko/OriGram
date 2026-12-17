@@ -128,6 +128,8 @@ public final class RoundVideoSession {
         TRIMMED,
         /** The final output was rebuilt without an audio track. */
         AUDIO_REMOVED,
+        /** The encoded output exceeded the conservative round-video size limit. */
+        SIZE_LIMIT,
         /** The user cancelled the recording. */
         CANCELLED,
         /** A fatal processing error invalidated the output. */
@@ -624,6 +626,7 @@ public final class RoundVideoSession {
                 previewView,
                 outputResolution,
                 videoBitrate,
+                maximumDurationMs,
                 requestedCameraResolution,
                 requestedFrameRate,
                 compositionEnabled,
@@ -1319,7 +1322,12 @@ public final class RoundVideoSession {
             @NonNull File file,
             long durationMs,
             boolean hasAudio
-    ) {
+    ) throws IOException {
+        ensureNotCancelled();
+        if (file.length() > RoundVideoBitratePolicy.FILE_LIMIT_BYTES) {
+            fitOutputToSize(generation, file, durationMs, hasAudio);
+            return;
+        }
         outputExecutor.execute(() -> {
             synchronized (outputLock) {
                 if (cancelRequested || generation.invalidated || generation.completed) return;
@@ -1350,6 +1358,45 @@ public final class RoundVideoSession {
                 if (releaseAfterCompletion) release();
             });
         });
+    }
+
+    /** Rare fallback for a codec that ignored its target or a trim that grew the file. */
+    private void fitOutputToSize(
+            @NonNull OutputGeneration generation,
+            @NonNull File source,
+            long durationMs,
+            boolean includeAudio
+    ) throws IOException {
+        int frameRate = writer.getEncoderFrameRate();
+        if (frameRate <= 0) frameRate = requestedFrameRate.getValue();
+        invalidateOutput(generation, OutputInvalidationReason.SIZE_LIMIT);
+        diagnostics.log("round video exceeds size budget: bytes=" + source.length());
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                ensureNotCancelled();
+                createOutputGenerationOnFileThread(includeAudio);
+                RoundVideoMp4Writer fittedWriter = writer;
+                int bitrate = RoundVideoBitratePolicy.fallback(durationMs, attempt);
+                RoundVideoRemuxer.copyRange(
+                        source, fittedWriter, 0, durationMs, includeAudio,
+                        new RoundVideoRemuxer.EncoderConfig(
+                                outputResolution.getSize(), bitrate, frameRate), true);
+                fittedWriter.finish();
+                ensureNotCancelled();
+                long size = fittedWriter.getFile().length();
+                diagnostics.log("round video size fallback: bitrate=" + bitrate + ", bytes=" + size);
+                if (size <= RoundVideoBitratePolicy.FILE_LIMIT_BYTES) {
+                    completeOutput(outputGeneration, fittedWriter.getFile(),
+                            fittedWriter.getDurationMs(), includeAudio);
+                    return;
+                }
+                invalidateOutput(outputGeneration, OutputInvalidationReason.SIZE_LIMIT);
+                RoundVideoRemuxer.erase(fittedWriter.getFile());
+            }
+            throw new IOException("Round video still exceeds size limit after re-encoding");
+        } finally {
+            RoundVideoRemuxer.erase(source);
+        }
     }
 
     private void createOutputGeneration(boolean includeAudio) throws IOException {

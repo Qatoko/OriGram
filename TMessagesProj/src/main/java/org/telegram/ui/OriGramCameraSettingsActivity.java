@@ -34,6 +34,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.OriGramCameraGestures;
 import org.telegram.utils.recorder.round.RoundVideoSession;
+import org.telegram.utils.recorder.round.RoundVideoBitratePolicy;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.utils.settings.SharedSettings.RoundVideoDoubleTap;
 import org.telegram.utils.settings.EnumSetting;
@@ -46,7 +47,7 @@ import java.util.function.Supplier;
 /** Personalization of the round-video camera; the preview never opens hardware. */
 public final class OriGramCameraSettingsActivity extends BaseFragment {
     private static final int PREVIEW=0, HEADER=1, VALUE=2, CHECK=3, INFO=4;
-    private static final int[] BITRATES={750000,1000000,1200000,2000000};
+    private static final int[] BITRATES={750000,1000000,1200000,RoundVideoBitratePolicy.ADAPTIVE};
     private final ArrayList<Row> rows=new ArrayList<>();
     private RecyclerListView list;
     private Adapter adapter;
@@ -108,7 +109,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             default:return getString(R.string.OriGramRoundVideoTapNone);
         }
     }
-    private static String bitrate(int n){return n%1000000==0?(n/1000000)+" Mbps":n>1000000?String.format(Locale.US,"%.1f Mbps",n/1000000f):(n/1000)+" kbps";}
+    private static String bitrate(int n){if(n==RoundVideoBitratePolicy.ADAPTIVE)return getString(R.string.OriGramRoundVideoAdaptiveBitrate);return n%1000000==0?(n/1000000)+" Mbps":n>1000000?String.format(Locale.US,"%.1f Mbps",n/1000000f):(n/1000)+" kbps";}
     private void percentages(int title,IntSetting setting,int... values){
         value(title,()->setting.get()+"%",()->{String[] a=new String[values.length];for(int i=0;i<a.length;i++)a[i]=values[i]+"%";choose(title,a,i->setting.set(values[i]));});
     }
@@ -139,6 +140,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         value(R.string.RoundVideoFrameRate,()->SharedSettings.roundVideoFrameRate.get().getValue()+" FPS",()->choose(R.string.RoundVideoFrameRate,new String[]{"30 FPS","60 FPS"},i->SharedSettings.roundVideoFrameRate.set(i==0?RoundVideoSession.FrameRate.FPS_30:RoundVideoSession.FrameRate.FPS_60)));
         value(R.string.RoundVideoBitrate,()->bitrate(SharedSettings.roundVideoVideoBitrate.get()),()->{String[] a=new String[BITRATES.length];for(int i=0;i<a.length;i++)a[i]=bitrate(BITRATES[i]);choose(R.string.RoundVideoBitrate,a,i->SharedSettings.roundVideoVideoBitrate.set(BITRATES[i]));});
         value(R.string.OriGramCameraInitialCamera,()->strings(R.string.OriGramCameraLastCamera,R.string.OriGramCameraFront,R.string.OriGramCameraBack)[SharedSettings.roundVideoInitialCamera.get().ordinal()],()->choose(R.string.OriGramCameraInitialCamera,strings(R.string.OriGramCameraLastCamera,R.string.OriGramCameraFront,R.string.OriGramCameraBack),i->SharedSettings.roundVideoInitialCamera.set(SharedSettings.RoundVideoInitialCamera.values()[i])));
+        info(R.string.OriGramRoundVideoAdaptiveBitrateInfo);
         info(R.string.RoundVideoGeneralInfo);
         header(R.string.OriGramCameraAppearance);
         percentages(R.string.OriGramCameraCircleSize,SharedSettings.roundVideoCircleSize,70,80,90,100);

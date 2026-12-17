@@ -150,6 +150,7 @@ final class RoundVideoCameraController {
     private final RoundVideoSession.OutputResolution outputResolution;
     private final int outputSize;
     private final int videoBitrate;
+    private final long maximumDurationMs;
     private final RoundVideoSession.CameraResolution requestedCameraResolution;
     private final RoundVideoSession.FrameRate requestedFrameRate;
     private final boolean compositionEnabled;
@@ -317,6 +318,7 @@ final class RoundVideoCameraController {
             @NonNull TextureView previewView,
             @NonNull RoundVideoSession.OutputResolution outputResolution,
             int videoBitrate,
+            long maximumDurationMs,
             @NonNull RoundVideoSession.CameraResolution cameraResolution,
             @NonNull RoundVideoSession.FrameRate frameRate,
             boolean compositionEnabled,
@@ -329,6 +331,7 @@ final class RoundVideoCameraController {
         this.outputResolution = outputResolution;
         this.outputSize = outputResolution.getSize();
         this.videoBitrate = videoBitrate;
+        this.maximumDurationMs = maximumDurationMs;
         this.requestedCameraResolution = cameraResolution;
         this.requestedFrameRate = frameRate;
         this.compositionEnabled = compositionEnabled;
@@ -772,6 +775,7 @@ final class RoundVideoCameraController {
                 timelineOffsetUs,
                 outputSize,
                 videoBitrate,
+                maximumDurationMs,
                 encoderFrameRate > 0 ? encoderFrameRate : activeFrameRate.getValue(),
                 diagnostics,
                 callback::onError,

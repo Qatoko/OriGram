@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramRoundVideoAdaptiveBitrate">Адаптивный (до 2 Мбит/с)</string>
+    <string name="OriGramRoundVideoAdaptiveBitrateInfo">Адаптивный битрейт регулирует качество записи с учётом допустимого размера файла, не меняя разрешение и частоту кадров.</string>
+</resources>
