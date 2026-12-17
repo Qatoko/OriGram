@@ -24,7 +24,6 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -202,9 +201,6 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             animatingOpen = true;
             container.invalidate();
 
-//            topGradient.setVisibility(View.INVISIBLE);
-//            bottomGradient.setVisibility(View.INVISIBLE);
-
             va.addUpdateListener(a -> {
                 animateOpenProgress = (float) a.getAnimatedValue();
                 updateAnimatingLocations();
@@ -218,8 +214,6 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     animatingOpen = false;
                     animateEnterView.setAlpha(1.0f);
                     animateEnterView.sendButtonContainer.setVisibility(View.VISIBLE);
-//                    topGradient.setVisibility(View.VISIBLE);
-//                    bottomGradient.setVisibility(View.VISIBLE);
                     animateInputBackground.setRadius(dp(ChatInputViewsContainer.INPUT_BUBBLE_RADIUS));
                     animateInputBackground.setAlpha(0xFF);
                     animateInputView.drawInputBackground = true;
@@ -234,9 +228,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     ObjectAnimator.ofFloat(topPanel, View.TRANSLATION_Y, -dp(16)),
                     ObjectAnimator.ofFloat(bottomInnerContainer, View.ALPHA, 0f),
                     ObjectAnimator.ofFloat(bottomInnerContainer, View.TRANSLATION_Y, dp(16), 0),
-                    ObjectAnimator.ofFloat(listView, View.ALPHA, 1f, 0f),
-                    ObjectAnimator.ofFloat(topGradient, View.ALPHA, 1f, 0f),
-                    ObjectAnimator.ofFloat(bottomGradient, View.ALPHA, 1f, 0f)
+                    ObjectAnimator.ofFloat(listView, View.ALPHA, 1f, 0f)
                 );
             } else {
                 animatorSet.playTogether(
@@ -245,9 +237,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     ObjectAnimator.ofFloat(topPanel, View.TRANSLATION_Y, -dp(16), 0f),
                     ObjectAnimator.ofFloat(bottomInnerContainer, View.ALPHA, 0f, 1f),
                     ObjectAnimator.ofFloat(bottomInnerContainer, View.TRANSLATION_Y, dp(16), 0f),
-                    ObjectAnimator.ofFloat(listView, View.ALPHA, 0f, 1f),
-                    ObjectAnimator.ofFloat(topGradient, View.ALPHA, 0f, 1f),
-                    ObjectAnimator.ofFloat(bottomGradient, View.ALPHA, 0f, 1f)
+                    ObjectAnimator.ofFloat(listView, View.ALPHA, 0f, 1f)
                 );
             }
 
@@ -302,8 +292,6 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     private SizeNotifierFrameLayout container;
     private RichEditorListView listView;
-
-    private View topGradient, bottomGradient;
 
     private FrameLayout topPanel;
     private ImageView backButton;
@@ -544,20 +532,6 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             listView.setInitialText(initialText);
         }
         listView.resetHistoryBaseline();
-
-        topGradient = new View(context);
-        topGradient.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int [] {
-            getThemedColor(Theme.key_windowBackgroundWhite),
-            Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhite), 0.0f)
-        }));
-        container.addView(topGradient, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 8 + 44 + 16, Gravity.FILL_HORIZONTAL | Gravity.TOP));
-
-        bottomGradient = new View(context);
-        bottomGradient.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int [] {
-                Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhite), 0.0f),
-                getThemedColor(Theme.key_windowBackgroundWhite)
-        }));
-        container.addView(bottomGradient, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 8 + 44 + 16, Gravity.FILL_HORIZONTAL | Gravity.BOTTOM));
 
         topPanel = new FrameLayout(context);
         topPanel.setClipChildren(false);
@@ -2302,9 +2276,6 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         bottomInset = bottom;
-        FrameLayout.LayoutParams bottomGradientLayoutParams = (FrameLayout.LayoutParams) bottomGradient.getLayoutParams();
-        bottomGradientLayoutParams.height = dp(8 + 44 + 16) + bottomInset;
-        bottomGradient.setLayoutParams(bottomGradientLayoutParams);
         checkUI_listViewPadding();
     }
 
@@ -2321,7 +2292,6 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         listView.setPadding(0, dp(60), 0, dp(8 + 44 + 8 + 50) + bottom);
         listView.setInsets(bottomInset, imeInset, emojiPadding);
         bottomContainer.setTranslationY(-bottom);
-        bottomGradient.setTranslationY(-bottom + bottomInset);
     }
 
     private void createEmojiView() {
@@ -2547,8 +2517,6 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             lastWhiteColor = white;
             lastSelectorColor = selector;
             lastSendColor = send;
-            if (topGradient != null) topGradient.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int [] { getThemedColor(Theme.key_windowBackgroundWhite), Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhite), 0.0f) }));
-            if (bottomGradient != null) bottomGradient.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int [] { Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhite), 0.0f), getThemedColor(Theme.key_windowBackgroundWhite) }));
             if (backButton != null) backButton.setBackground(withShadow(Theme.createRadSelectorDrawable(getThemedColor(Theme.key_windowBackgroundWhite), Theme.blendOver(getThemedColor(Theme.key_windowBackgroundWhite), getThemedColor(Theme.key_listSelector)), dp(22), dp(22))));
             if (historyButtons != null) historyButtons.setBackground(withShadow(Theme.createRoundRectDrawable(dp(22), getThemedColor(Theme.key_windowBackgroundWhite))));
             if (aiButton != null) aiButton.setBackground(withShadow(Theme.createRadSelectorDrawable(getThemedColor(Theme.key_windowBackgroundWhite), Theme.blendOver(getThemedColor(Theme.key_windowBackgroundWhite), getThemedColor(Theme.key_listSelector)), dp(22), dp(22))));

@@ -172,7 +172,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
         toolbar = new RichEditorToolbar(context, toolbarDelegate);
         toolbar.setBackVisible(false);
-        toolbar.setTopGradientVisible(false);
         updateSendButtonLocked();
         addView(toolbar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
         // while the keyboard rises the layout is already resized and the toolbar still follows the keyboard below it
@@ -684,12 +683,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             }
             toolbar.getBottomContainer().animate().cancel();
             toolbar.getBottomContainer().setTranslationY(-inset);
-
-            float gradientInset = emojiViewVisible ? emojiVisible : 0;
-            if (!emojiViewVisible || emojiSearchOpened) {
-                gradientInset -= keyboardLag;
-            }
-            toolbar.setBottomGradientTranslationY(-gradientInset);
 
             if (lastAttachRise != attachRaise) {
                 toolbar.getBottomInnerContainer().animate()

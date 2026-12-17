@@ -9,7 +9,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -67,7 +66,6 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
     private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
 
-    private final View topGradient, bottomGradient;
     private final FrameLayout topPanel;
     private final ImageView backButton;
     private final LinearLayout historyButtons;
@@ -108,20 +106,6 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
 
         setClipChildren(false);
         setClipToPadding(false);
-
-        topGradient = new View(context);
-        topGradient.setBackground(topGradientDrawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{
-            color(Theme.key_windowBackgroundWhite),
-            Theme.multAlpha(color(Theme.key_windowBackgroundWhite), 0.0f)
-        }));
-        addView(topGradient, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 8 + 44 + 16, Gravity.FILL_HORIZONTAL | Gravity.TOP));
-
-        bottomGradient = new View(context);
-        bottomGradient.setBackground(bottomGradientDrawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{
-            Theme.multAlpha(color(Theme.key_windowBackgroundWhite), 0.0f),
-            color(Theme.key_windowBackgroundWhite)
-        }));
-        addView(bottomGradient, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 8 + 44 + 16, Gravity.FILL_HORIZONTAL | Gravity.BOTTOM));
 
         topPanel = new FrameLayout(context);
         topPanel.setClipChildren(false);
@@ -471,11 +455,6 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
 
     public void setTopPanelVisible(boolean visible) {
         topPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
-        topGradient.setVisibility(visible ? View.VISIBLE : View.GONE);
-    }
-
-    public void setTopGradientVisible(boolean visible) {
-        topGradient.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     /** Vertical offset (px) of the undo/redo (and back) buttons from the toolbar top. */
@@ -714,10 +693,6 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
         return bottomContainer;
     }
 
-    public void setBottomGradientTranslationY(float ty) {
-        bottomGradient.setTranslationY(ty);
-    }
-
     public FrameLayout getBottomInnerContainer() {
         return bottomInnerContainer;
     }
@@ -727,14 +702,11 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
     }
 
     // backgrounds wrapped by RichEditor.withShadow (not reachable by ThemeBind): recolored in place by updateColors()
-    private GradientDrawable topGradientDrawable, bottomGradientDrawable;
     private final ArrayList<View> fillOwners = new ArrayList<>();
     private final ArrayList<Drawable> fillDrawables = new ArrayList<>();
     private final ArrayList<Integer> fillKeys = new ArrayList<>();
     private final ArrayList<Integer> fillLastColors = new ArrayList<>();
     private final ArrayList<Integer> fillLastRippleColors = new ArrayList<>();
-    private int lastGradientColor;
-    private boolean gradientColorApplied;
     private int lastTrashIconColor;
     private boolean trashIconColorApplied;
 
@@ -750,17 +722,6 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
-            final int white = color(Theme.key_windowBackgroundWhite);
-            if (!gradientColorApplied || white != lastGradientColor) {
-                gradientColorApplied = true;
-                lastGradientColor = white;
-                if (topGradientDrawable != null) {
-                    topGradientDrawable.setColors(new int[]{ white, Theme.multAlpha(white, 0.0f) });
-                }
-                if (bottomGradientDrawable != null) {
-                    bottomGradientDrawable.setColors(new int[]{ Theme.multAlpha(white, 0.0f), white });
-                }
-            }
             for (int i = 0; i < fillDrawables.size(); ++i) {
                 final Drawable d = fillDrawables.get(i);
                 final int c = color(fillKeys.get(i));

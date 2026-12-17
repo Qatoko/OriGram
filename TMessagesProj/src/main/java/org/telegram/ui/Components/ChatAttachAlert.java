@@ -9404,6 +9404,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (headerOwner == photoLayout && isFullscreenGalleryOwner()) {
             m.topFadeAlpha = photoLayout.cameraOpened ? 0f : galleryFullscreenProgress(m);
+        } else if (sharedListGlass && headerOwner instanceof ChatAttachAlertRichLayout) {
+            // The article editor uses individually backed controls, not a full-width header fade.
+            m.topFadeAlpha = 0f;
         } else if (sharedListGlass) {
             m.topFadeAlpha = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
                     / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
