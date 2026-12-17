@@ -82,7 +82,8 @@ public final class OriGramTranslationEngine {
 
     /** Changes when the implementation or the user's DeepL credentials change. No secret in the key. */
     public static String transportKey(int provider) {
-        return (provider == SharedConfig.TRANSLATE_MICROSOFT ? "v3:" : "v2:") + provider + (provider == SharedConfig.TRANSLATE_DEEPL
+        return (provider == SharedConfig.TRANSLATE_MICROSOFT || provider == SharedConfig.TRANSLATE_GOOGLE
+                ? "v3:" : "v2:") + provider + (provider == SharedConfig.TRANSLATE_DEEPL
                 ? ":" + preferences().getLong(REVISION, 0) : "");
     }
 
@@ -427,7 +428,8 @@ public final class OriGramTranslationEngine {
     }
 
     private static String google(String text, String from, String to, CancellationSignal signal) throws Exception {
-        // Existing Telegram-compatible Google endpoint; unofficial, availability may change.
+        // Google App response format, as used by Exteraless. Unofficial, availability may change.
+        // Identify OriGram honestly; never retry a denied request with an impersonated user agent.
         StringBuilder translated = new StringBuilder();
         for (int start = 0; start < text.length();) {
             if (signal.isCanceled()) return null;
@@ -448,17 +450,20 @@ public final class OriGramTranslationEngine {
                 start = end;
                 continue;
             }
-            String url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&ie=UTF-8&oe=UTF-8&sl="
+            String url = "https://translate.google.com/translate_a/single?dj=1&client=at&dt=t&otf=2&ie=UTF-8&oe=UTF-8&sl="
                     + Uri.encode(googleLanguage(from)) + "&tl=" + Uri.encode(googleLanguage(to)) + "&q=" + Uri.encode(part.substring(left, right));
-            JSONArray rows = new JSONArray(http(url, null, new String[]{"Accept", "application/json"}, null, signal,
-                    "application/json; charset=UTF-8", true)).getJSONArray(0);
+            JSONObject response = new JSONObject(http(url, null, new String[]{"Accept", "application/json"},
+                    new String[]{"User-Agent", "OriGram"}, signal, "application/json; charset=UTF-8", true));
+            JSONArray sentences = response.getJSONArray("sentences");
             StringBuilder output = new StringBuilder();
-            for (int i = 0; i < rows.length(); i++) {
-                JSONArray row = rows.optJSONArray(i);
-                if (row != null && !row.isNull(0)) output.append(row.optString(0));
+            for (int i = 0; i < sentences.length(); i++) {
+                JSONObject sentence = sentences.getJSONObject(i);
+                if (sentence.has("trans") && !sentence.isNull("trans")) {
+                    output.append(sentence.getString("trans"));
+                }
             }
             String clean = output.toString().trim();
-            if (clean.isEmpty()) return null;
+            if (clean.isEmpty()) throw new org.json.JSONException("Missing translation");
             translated.append(part, 0, left).append(clean).append(part, right, part.length());
             start = end;
         }
