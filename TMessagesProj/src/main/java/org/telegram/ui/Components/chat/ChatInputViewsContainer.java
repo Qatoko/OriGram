@@ -298,7 +298,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private ValueAnimator oriGramDraftRowAnimator;
     private int oriGramVisibleDraftSlots;
     private boolean oriGramDraftReplacement;
-    private TextView oriGramDraftReplacementHint;
+    private android.widget.LinearLayout oriGramDraftReplacementHint;
+    private TextView oriGramDraftReplacementLabel, oriGramDraftReplacementClose;
     private final int[] oriGramDraftTouchLocation = new int[2];
     private final Paint oriGramDraftContentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint.FontMetrics oriGramDraftContentMetrics = new Paint.FontMetrics();
@@ -308,26 +309,38 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         final int oldHeight = getOriGramComposerBumpHeight();
         oriGramDraftReplacement = pending;
         if (pending && oriGramDraftReplacementHint == null) {
-            oriGramDraftReplacementHint = new TextView(getContext());
-            oriGramDraftReplacementHint.setTextSize(13);
-            oriGramDraftReplacementHint.setGravity(Gravity.CENTER);
-            oriGramDraftReplacementHint.setSingleLine(true);
-            oriGramDraftReplacementHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            oriGramDraftReplacementHint.setPadding(dp(12), 0, dp(12), 0);
-            oriGramDraftReplacementHint.setOnClickListener(v -> {
+            oriGramDraftReplacementHint = new android.widget.LinearLayout(getContext());
+            oriGramDraftReplacementHint.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            oriGramDraftReplacementHint.setGravity(Gravity.CENTER_VERTICAL);
+            oriGramDraftReplacementLabel = new TextView(getContext());
+            oriGramDraftReplacementLabel.setTextSize(13);
+            oriGramDraftReplacementLabel.setGravity(Gravity.CENTER);
+            oriGramDraftReplacementLabel.setSingleLine(true);
+            oriGramDraftReplacementLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            oriGramDraftReplacementLabel.setPadding(dp(12), 0, 0, 0);
+            oriGramDraftReplacementHint.addView(oriGramDraftReplacementLabel,
+                    new android.widget.LinearLayout.LayoutParams(0, -1, 1f));
+            oriGramDraftReplacementClose = new TextView(getContext());
+            oriGramDraftReplacementClose.setText("×");
+            oriGramDraftReplacementClose.setTextSize(20);
+            oriGramDraftReplacementClose.setGravity(Gravity.CENTER);
+            oriGramDraftReplacementClose.setContentDescription(org.telegram.messenger.LocaleController.getString(
+                    org.telegram.messenger.R.string.Cancel));
+            oriGramDraftReplacementClose.setOnClickListener(v -> {
                 if (oriGramDraftListener != null) oriGramDraftListener.onDraft(0, true, false);
             });
+            oriGramDraftReplacementHint.addView(oriGramDraftReplacementClose,
+                    new android.widget.LinearLayout.LayoutParams(dp(36), -1));
             addView(oriGramDraftReplacementHint, new FrameLayout.LayoutParams(
                     LayoutHelper.WRAP_CONTENT, dp(32), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         }
         if (oriGramDraftReplacementHint != null) {
             if (pending) {
-                oriGramDraftReplacementHint.setText(org.telegram.messenger.LocaleController.getString(
-                        org.telegram.messenger.R.string.OriGramDraftTapToReplace) + "  ×");
-                oriGramDraftReplacementHint.setContentDescription(org.telegram.messenger.LocaleController.getString(
-                        org.telegram.messenger.R.string.OriGramDraftTapToReplace) + ". " +
-                        org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Cancel));
-                oriGramDraftReplacementHint.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, oriGramDraftResources));
+                oriGramDraftReplacementLabel.setText(org.telegram.messenger.LocaleController.getString(
+                        org.telegram.messenger.R.string.OriGramDraftTapToReplace));
+                final int color = Theme.getColor(Theme.key_dialogTextBlack, oriGramDraftResources);
+                oriGramDraftReplacementLabel.setTextColor(color);
+                oriGramDraftReplacementClose.setTextColor(color);
                 final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
                 bg.setColor(Theme.getColor(Theme.key_dialogBackground, oriGramDraftResources));
                 bg.setCornerRadius(dp(16));
@@ -802,6 +815,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 oriGramDraftReplacementHint.setVisibility(visibility);
             }
             if (visible) {
+                final int desiredWidth = (int) Math.ceil(oriGramDraftReplacementLabel.getPaint().measureText(
+                        oriGramDraftReplacementLabel.getText().toString())) + dp(48);
+                final int width = Math.max(dp(48), Math.min(desiredWidth, (int) oriGramDraftAnchor.width()));
+                if (oriGramDraftReplacementHint.getLayoutParams().width != width) {
+                    oriGramDraftReplacementHint.getLayoutParams().width = width;
+                    oriGramDraftReplacementHint.requestLayout();
+                }
                 oriGramDraftReplacementHint.setTranslationY(oriGramDraftAnchor.top
                         - getOriGramDraftBumpHeight() - dp(38) - oriGramDraftReplacementHint.getTop());
                 oriGramDraftReplacementHint.bringToFront();

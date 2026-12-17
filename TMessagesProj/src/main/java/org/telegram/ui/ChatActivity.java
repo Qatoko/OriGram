@@ -15470,7 +15470,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void openAttachMenuForDraft(long draftId) {
-        cancelOriGramDraftReplacement();
+        // Keep the pending replacement until the user chooses a slot,
+        // explicitly cancels it, or leaves this chat.
+        if (ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey())) return;
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
         }
@@ -19850,25 +19852,8 @@ public class ChatActivity extends BaseFragment implements
         private float x, y;
         private long pressTime;
         private boolean pressActionBar;
-        private boolean oriGramReplacementOutsideGesture;
-
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN
-                    && ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey())
-                    && (chatInputViewsContainer == null || !chatInputViewsContainer.hitsOriGramDraftReplacement(ev.getRawX(), ev.getRawY()))) {
-                cancelOriGramDraftReplacement();
-                // Dismiss selection mode only; do not activate the underlying
-                // message, input button or navigation on this same gesture.
-                oriGramReplacementOutsideGesture = true;
-                return true;
-            }
-            if (oriGramReplacementOutsideGesture) {
-                if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                    oriGramReplacementOutsideGesture = false;
-                }
-                return true;
-            }
             if (messageMetricsView != null) {
                 messageMetricsView.setIsUserActive();
             }
