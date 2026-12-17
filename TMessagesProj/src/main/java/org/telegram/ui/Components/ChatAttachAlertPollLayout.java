@@ -1546,7 +1546,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     boolean hasOriGramPollDraft() {
-        return !todo && usesOriGramPollSheet() && !isDraftEmptyForBack();
+        return usesOriGramPollSheet() && !isDraftEmptyForBack();
     }
 
     // Snapshot values, not cells, views, image receivers or the poll window.
@@ -1559,6 +1559,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         CharSequence[] answers;
         boolean[] checks;
         int answersCount, duration, deadline;
+        boolean todo;
         boolean allowRevoting, shuffleOptions, allowAddingOptions, hideResults, anonymousPoll,
                 multipleChoice, quizPoll, quizOnly, allowAdding, allowMarking, subscribersOnly, limitByCountry;
         ArrayList<String> countries;
@@ -1609,6 +1610,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     OriGramPollDraft captureOriGramPollDraft() {
         if (!hasOriGramPollDraft()) return null;
         final OriGramPollDraft draft = new OriGramPollDraft();
+        draft.todo = todo;
         draft.question = copyOriGramDraftText(questionString);
         draft.description = copyOriGramDraftText(descriptionString);
         draft.solution = copyOriGramDraftText(solutionString);
@@ -1647,7 +1649,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     boolean restoreOriGramPollDraft(OriGramPollDraft draft) {
         // A server-side limit may have changed since the draft was saved.
         // Keep the draft intact rather than truncating an answer.
-        if (draft.answersCount > answers.length) return false;
+        if (draft.todo != todo || draft.answersCount > answers.length) return false;
         final android.util.SparseArray<PollAttachedMedia> restoredMedia = new android.util.SparseArray<>();
         try {
             for (int i = 0; i < draft.medias.size(); i++) {

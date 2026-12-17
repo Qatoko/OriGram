@@ -15400,11 +15400,12 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private String getOriGramAttachmentDraftTitle(ChatAttachAlert.OriGramAttachmentDraftInfo draft) {
-        if (!draft.poll) return getString(R.string.ChatGallery) + " · " + draft.count;
-        if (TextUtils.isEmpty(draft.title)) return getString(R.string.Poll);
+        if (!draft.poll && !draft.todo) return getString(R.string.ChatGallery) + " · " + draft.count;
+        final String type = getString(draft.todo ? R.string.Todo : R.string.Poll);
+        if (TextUtils.isEmpty(draft.title)) return type;
         final String line = draft.title.replace('\n', ' ');
         final String title = line.length() > 80 ? line.substring(0, 80) + "…" : line;
-        return getString(R.string.Poll) + " · " + title;
+        return type + " · " + title;
     }
 
     private void onOriGramAttachmentDraftBump(long id, boolean discard) {
@@ -15426,8 +15427,8 @@ public class ChatActivity extends BaseFragment implements
         if (discard) {
             for (ChatAttachAlert.OriGramAttachmentDraftInfo draft : drafts) if (draft.id == id) {
                 final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
-                builder.setTitle(getString(draft.poll ? R.string.CancelPollAlertTitle : R.string.DiscardSelectionAlertTitle));
-                builder.setMessage(getString(draft.poll ? R.string.CancelPollAlertText : R.string.DiscardSelectionAlertMessage));
+                builder.setTitle(getString(draft.todo ? R.string.CancelTodoAlertTitle : draft.poll ? R.string.CancelPollAlertTitle : R.string.DiscardSelectionAlertTitle));
+                builder.setMessage(getString(draft.todo ? R.string.CancelTodoAlertText : draft.poll ? R.string.CancelPollAlertText : R.string.DiscardSelectionAlertMessage));
                 builder.setPositiveButton(getString(R.string.Discard), (dialog, which) -> {
                     ChatAttachAlert.discardOriGramChatAttachmentDraft(oriGramChatMediaDraftKey(), id);
                     refreshOriGramAttachmentDrafts();
