@@ -21095,7 +21095,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         // The clip rises on its own inline axis. Keep the raised glass
         // centered on that same axis, even if it merges with a draft.
         final float raisedRight = inlineRight;
-        final float raisedLeft = org.telegram.ui.Components.chat.ChatInputViewsContainer.getOriGramComposerSideCenter(oriGramComposerBounds, true);
+        final float raisedLeft = 2f * oriGramComposerBounds.centerX() - raisedRight;
         final float raisedY = oriGramComposerBounds.top - dp(14);
         final int overlap = oriGramComposerOverlap(inlineRight, inlineLeft, row, oriGramSecondarySlot != null);
 
@@ -21105,8 +21105,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, false);
         }
         final float leftProgress = oriGramSecondarySlot == null ? 0f : oriGramSecondarySlot.progress;
-        // Keep the right glass on the clip's vertical axis. The secondary
-        // control still uses its separate reserved left lane.
+        // The raised controls and their glass are mirrored around the
+        // composer center. The secondary keeps its native inline position.
         panel.setOriGramSideBumps(raisedLeft, leftProgress, raisedRight, oriGramAttachSlot.progress);
         return true;
     }
