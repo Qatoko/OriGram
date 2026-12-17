@@ -1,0 +1,82 @@
+package org.telegram.ui.Components;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Serial disk queue. Only encoded bytes cross the UI/worker boundary. */
+final class OriGramDraftDiskQueue {
+    static final int TEXT_POLL = 1, TEXT_TODO = 2;
+
+    interface Loaded {
+        void onLoaded(List<OriGramAttachmentDraftStore.Entry> entries);
+    }
+
+    private static final ExecutorService queue = Executors.newSingleThreadExecutor(
+            runnable -> new Thread(runnable, "OriGramDraftDisk"));
+    private static OriGramAttachmentDraftStore store;
+
+    private OriGramDraftDiskQueue() {}
+
+    private static OriGramAttachmentDraftStore store() {
+        if (store == null) {
+            store = new OriGramAttachmentDraftStore(ApplicationLoader.applicationContext);
+        }
+        return store;
+    }
+
+    static void load(String key, Loaded callback) {
+        queue.execute(() -> {
+            List<OriGramAttachmentDraftStore.Entry> result = null;
+            try {
+                ArrayList<OriGramAttachmentDraftStore.Entry> entries = new ArrayList<>();
+                for (OriGramAttachmentDraftStore.Header header : store().readHeaders(key)) {
+                    if (header.kind != TEXT_POLL && header.kind != TEXT_TODO) continue;
+                    OriGramAttachmentDraftStore.Entry entry = store().readEntry(key, header.id);
+                    if (entry != null) entries.add(entry);
+                }
+                result = entries;
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+            final List<OriGramAttachmentDraftStore.Entry> loaded = result;
+            AndroidUtilities.runOnUIThread(() -> callback.onLoaded(loaded));
+        });
+    }
+
+    static void put(String key, OriGramAttachmentDraftStore.Entry entry, long replacedId) {
+        queue.execute(() -> {
+            try {
+                store().putEntry(key, entry, replacedId);
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+        });
+    }
+
+    static void delete(String key, long id) {
+        if (key == null || id == 0) return;
+        queue.execute(() -> {
+            try {
+                store().deleteEntry(key, id);
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+        });
+    }
+
+    static void clearAccount(int account) {
+        queue.execute(() -> {
+            try {
+                store().clearAccount(account);
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+        });
+    }
+}

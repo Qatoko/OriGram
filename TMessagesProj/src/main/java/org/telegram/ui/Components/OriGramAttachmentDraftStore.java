@@ -171,6 +171,56 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         }
     }
 
+    /** Insert or replace one committed entry, retaining its position when edited. */
+    void putEntry(String chatKey, Entry entry, long replacedId) {
+        checkThread();
+        checkKey(chatKey);
+        SQLiteDatabase db = helper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long position = -1;
+            try (Cursor cursor = db.query(TABLE, new String[]{"position"},
+                    "chat_key = ? AND draft_id = ?",
+                    new String[]{chatKey, Long.toString(replacedId != 0 ? replacedId : entry.header.id)},
+                    null, null, null)) {
+                if (cursor.moveToFirst()) position = cursor.getLong(0);
+            }
+            if (position < 0) {
+                try (Cursor cursor = db.rawQuery("SELECT COALESCE(MAX(position), -1) + 1 FROM "
+                        + TABLE + " WHERE chat_key = ?", new String[]{chatKey})) {
+                    if (cursor.moveToFirst()) position = cursor.getLong(0);
+                }
+            }
+            if (replacedId != 0) {
+                db.delete(TABLE, "chat_key = ? AND draft_id = ?",
+                        new String[]{chatKey, Long.toString(replacedId)});
+            }
+            Header header = entry.header;
+            ContentValues values = new ContentValues();
+            values.put("chat_key", chatKey);
+            values.put("draft_id", header.id);
+            values.put("position", position);
+            values.put("kind", header.kind);
+            values.put("item_count", header.count);
+            values.put("codec_version", header.codecVersion);
+            values.put("title", header.title);
+            values.put("payload", entry.payload);
+            if (db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) == -1) {
+                throw new IllegalStateException("Attachment draft write failed");
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    void deleteEntry(String chatKey, long id) {
+        checkThread();
+        checkKey(chatKey);
+        helper.getWritableDatabase().delete(TABLE, "chat_key = ? AND draft_id = ?",
+                new String[]{chatKey, Long.toString(id)});
+    }
+
     /** Return a safe starting point for the process-wide draft id counter. */
     long maxDraftId() {
         checkThread();
