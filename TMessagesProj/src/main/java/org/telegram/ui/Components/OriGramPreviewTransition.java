@@ -12,6 +12,7 @@ public final class OriGramPreviewTransition {
     private OriGramPreviewTransition() {}
 
     public static final int OPEN_DURATION = 300;
+    private static final int MIN_CLOSE_DURATION = 220;
 
     public static float lerp(float from, float to, float progress) {
         return from + (to - from) * progress;
@@ -108,15 +109,18 @@ public final class OriGramPreviewTransition {
         final float panelAlpha = panel.getAlpha(), previewAlpha = preview.getAlpha();
         final float previewStart = preview.getTranslationY(), previewEnd = previewExitY(host, preview);
         final int surfaceAlpha = surface.getAlpha();
-        int duration = OriGramSheetMotion.backCloseDuration(panel, panelEnd);
-        // A dragged panel may already be outside the viewport, but the
-        // preview and cover still need a short exit, not a one-frame cut.
-        duration = Math.max(90, duration);
-        background.animateProgress(duration, p -> {
+        // A quick drag or predictive Back may leave very little panel travel.
+        // Keep a perceptible return transition for the remaining preview and
+        // cover, and avoid the opening curve which spends most of its travel
+        // in the first few frames.
+        float remaining = clamp((panelEnd - panelStart) / Math.max(1f, panelEnd));
+        int duration = Math.round(lerp(MIN_CLOSE_DURATION, OPEN_DURATION, remaining));
+        background.animateProgress(duration, CubicBezierInterpolator.EASE_OUT, p -> {
+            float contentAlpha = 1f - p * p;
             panel.setTranslationY(lerp(panelStart, panelEnd, p));
-            panel.setAlpha(panelAlpha * (1f - p));
+            panel.setAlpha(panelAlpha * contentAlpha);
             preview.setTranslationY(lerp(previewStart, previewEnd, p));
-            preview.setAlpha(previewAlpha * (1f - p));
+            preview.setAlpha(previewAlpha * contentAlpha);
             surface.setAlpha(Math.round(surfaceAlpha * (1f - p)));
         }, finish);
     }

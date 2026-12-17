@@ -3,6 +3,7 @@ package org.telegram.ui.Components;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.animation.TimeInterpolator;
 import android.os.Parcelable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -90,8 +91,13 @@ public class OriGramPreviewBackground {
     }
 
     public void animateProgress(long duration, Consumer<Float> frame, Runnable end) {
+        animateProgress(duration, CubicBezierInterpolator.EASE_OUT_QUINT, frame, end);
+    }
+
+    public void animateProgress(long duration, TimeInterpolator interpolator, Consumer<Float> frame, Runnable end) {
         cancelFade();
         ValueAnimator animator = OriGramPreviewTransition.progressAnimator(0f, 1f, duration);
+        animator.setInterpolator(interpolator);
         fade = animator;
         animator.addUpdateListener(a -> frame.accept((Float) a.getAnimatedValue()));
         animator.addListener(new AnimatorListenerAdapter() {
