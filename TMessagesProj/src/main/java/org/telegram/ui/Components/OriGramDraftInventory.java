@@ -8,9 +8,9 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Read-only settings inventory. No media payload crosses into settings.
+ * Settings inventory. No media payload crosses into settings.
  * Logical bytes exclude SQLite overhead, filesystem allocation and originals.
- * Counts include committed records only, including unknown codec versions.
+ * Disk totals are a committed snapshot; live entries carry independent status.
  */
 public final class OriGramDraftInventory {
     public static final int POLL = OriGramDraftDiskQueue.TEXT_POLL;
@@ -18,13 +18,24 @@ public final class OriGramDraftInventory {
     public static final int CONTACTS = OriGramDraftDiskQueue.CONTACTS;
     public static final int GALLERY = OriGramDraftDiskQueue.GALLERY;
 
+    public enum State { SAVED, MEMORY, SAVING, EDITING, BUSY }
+
     public static final class Item {
         public final String chatKey, title;
         public final long id, payloadBytes, assetBytes;
         public final int kind, count, codecVersion;
+        public final State state;
+        public final boolean persisted;
 
         Item(String chatKey, long id, int kind, int count, int codecVersion, String title,
              long payloadBytes, long assetBytes) {
+            this(chatKey, id, kind, count, codecVersion, title, payloadBytes, assetBytes, State.SAVED, true);
+        }
+
+        Item(String chatKey, long id, int kind, int count, int codecVersion, String title,
+             long payloadBytes, long assetBytes, State state, boolean persisted) {
+            this.state = state;
+            this.persisted = persisted;
             this.chatKey = chatKey;
             this.id = id;
             this.kind = kind;
@@ -34,15 +45,26 @@ public final class OriGramDraftInventory {
             this.payloadBytes = payloadBytes;
             this.assetBytes = assetBytes;
         }
+
+        public boolean canDelete() {
+            return persisted && state == State.SAVED;
+        }
     }
 
     public static final class Snapshot {
         public final List<Item> items;
         public final long payloadBytes, assetBytes, deviceWorkingBytes;
         public final boolean assetBytesComplete;
+        public final int savedCount;
 
         Snapshot(List<Item> items, long payloadBytes, long assetBytes,
                  boolean assetBytesComplete, long deviceWorkingBytes) {
+            this(items, payloadBytes, assetBytes, assetBytesComplete, deviceWorkingBytes, items.size());
+        }
+
+        Snapshot(List<Item> items, long payloadBytes, long assetBytes,
+                 boolean assetBytesComplete, long deviceWorkingBytes, int savedCount) {
+            this.savedCount = savedCount;
             this.items = Collections.unmodifiableList(new ArrayList<>(items));
             this.payloadBytes = payloadBytes;
             this.assetBytes = assetBytes;
@@ -91,7 +113,8 @@ public final class OriGramDraftInventory {
         }
         OriGramDraftDiskQueue.loadInventory(account, userId, snapshot -> {
             // An account slot can be reused while disk work is pending.
-            callback.accept(UserConfig.getInstance(account).getClientUserId() == userId ? snapshot : null);
+            callback.accept(UserConfig.getInstance(account).getClientUserId() == userId && snapshot != null
+                    ? ChatAttachAlert.mergeOriGramLiveInventory(account, userId, snapshot) : null);
         });
     }
 }

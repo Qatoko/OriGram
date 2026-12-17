@@ -4864,6 +4864,69 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         draft.discard();
     }
 
+    /** Combine the disk snapshot and current UI-owned headers without decoding any payload. */
+    static OriGramDraftInventory.Snapshot mergeOriGramLiveInventory(int account, long userId,
+                                                                    OriGramDraftInventory.Snapshot disk) {
+        final String prefix = account + ":" + userId + ":";
+        java.util.TreeMap<String, java.util.LinkedHashMap<Long, OriGramDraftInventory.Item>> groups =
+                new java.util.TreeMap<>();
+        for (OriGramDraftInventory.Item item : disk.items) {
+            if (item.chatKey.startsWith(prefix)) {
+                groups.computeIfAbsent(item.chatKey, k -> new java.util.LinkedHashMap<>()).put(item.id, item);
+            }
+        }
+        for (java.util.Map.Entry<String, java.util.ArrayList<OriGramAttachmentDraft>> entry : oriGramChatMediaDrafts.entrySet()) {
+            String key = entry.getKey();
+            if (!key.startsWith(prefix)) continue;
+            java.util.LinkedHashMap<Long, OriGramDraftInventory.Item> group =
+                    groups.computeIfAbsent(key, k -> new java.util.LinkedHashMap<>());
+            for (OriGramAttachmentDraft draft : entry.getValue()) {
+                OriGramAttachmentDraftInfo info = draft.info;
+                OriGramDraftInventory.Item stored = group.get(info.id);
+                OriGramDraftInventory.State state = draft.savingAssets ? OriGramDraftInventory.State.SAVING
+                        : draft.loadingContent || draft.preparingWorkingCopy || isOriGramManagementDeleting(key, info.id)
+                        ? OriGramDraftInventory.State.BUSY
+                        : !draft.diskCommitted || stored == null ? OriGramDraftInventory.State.MEMORY
+                        : OriGramDraftInventory.State.SAVED;
+                group.put(info.id, oriGramLiveInventoryItem(key, info, stored, state));
+            }
+        }
+        // A restored editor temporarily owns the selection instead of the
+        // detached cache. Its old disk row can coexist with the newer header.
+        for (java.util.Map.Entry<String, java.util.WeakHashMap<ChatActivity, Boolean>> entry : oriGramDraftHosts.entrySet()) {
+            String key = entry.getKey();
+            if (!key.startsWith(prefix)) continue;
+            java.util.ArrayList<OriGramAttachmentDraftInfo> opened = new java.util.ArrayList<>();
+            for (ChatActivity host : new java.util.ArrayList<>(entry.getValue().keySet())) {
+                if (host != null) host.appendOriGramOpenedDraftForInventory(key, opened);
+            }
+            if (opened.isEmpty()) continue;
+            java.util.LinkedHashMap<Long, OriGramDraftInventory.Item> group =
+                    groups.computeIfAbsent(key, k -> new java.util.LinkedHashMap<>());
+            for (OriGramAttachmentDraftInfo info : opened) {
+                group.put(info.id, oriGramLiveInventoryItem(key, info, group.get(info.id),
+                        OriGramDraftInventory.State.EDITING));
+            }
+        }
+        java.util.ArrayList<OriGramDraftInventory.Item> merged = new java.util.ArrayList<>();
+        for (java.util.LinkedHashMap<Long, OriGramDraftInventory.Item> group : groups.values()) {
+            merged.addAll(group.values());
+        }
+        return new OriGramDraftInventory.Snapshot(merged, disk.payloadBytes, disk.assetBytes,
+                disk.assetBytesComplete, disk.deviceWorkingBytes, disk.savedCount);
+    }
+
+    private static OriGramDraftInventory.Item oriGramLiveInventoryItem(String key, OriGramAttachmentDraftInfo info,
+            OriGramDraftInventory.Item stored, OriGramDraftInventory.State state) {
+        boolean persisted = stored != null && stored.persisted;
+        int kind = info.poll ? OriGramDraftInventory.POLL : info.todo ? OriGramDraftInventory.TODO
+                : info.contacts ? OriGramDraftInventory.CONTACTS : OriGramDraftInventory.GALLERY;
+        return new OriGramDraftInventory.Item(key, info.id, kind, info.count,
+                persisted ? stored.codecVersion : 0, info.title,
+                persisted ? stored.payloadBytes : -1L, persisted ? stored.assetBytes : -1L,
+                state, persisted);
+    }
+
     /**
      * Settings deletes only committed, detached records. An active host may
      * own a restored editor not present in the cached list, so skip its key
@@ -4875,13 +4938,30 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final java.util.Map<String, OriGramManagementDelete> locks = new java.util.HashMap<>();
         int skipped = 0;
         for (OriGramDraftInventory.Item item : items) {
-            if (item == null || item.id <= 0 || item.chatKey == null || !item.chatKey.startsWith(prefix)) {
+            if (item == null || !item.canDelete() || item.id <= 0 || item.chatKey == null || !item.chatKey.startsWith(prefix)) {
                 skipped++;
                 continue;
             }
             final String key = item.chatKey;
             if (hasOriGramDraftHost(key) || oriGramDiskLoading.containsKey(key)
                     || oriGramPendingDraftReplacements.containsKey(key) || oriGramManagementDeleting.containsKey(key)) {
+                skipped++;
+                continue;
+            }
+            // A replacement may be writing a different ID while the old
+            // committed row still exists. Do not delete from that chat until
+            // its pending writes settle (including process-local replacements).
+            boolean unsettled = false;
+            java.util.ArrayList<OriGramAttachmentDraft> cachedDrafts = oriGramChatMediaDrafts.get(key);
+            if (cachedDrafts != null) {
+                for (OriGramAttachmentDraft draft : cachedDrafts) {
+                    if (draft.savingAssets || !draft.diskCommitted) {
+                        unsettled = true;
+                        break;
+                    }
+                }
+            }
+            if (unsettled) {
                 skipped++;
                 continue;
             }

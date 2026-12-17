@@ -134,7 +134,15 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             value(tr("Повторить", "Retry"), "", this::reload);
         } else {
             header(tr("Текущий аккаунт", "Current account"));
-            value(tr("Сохранено черновиков", "Saved drafts"), Integer.toString(snapshot.items.size()), null);
+            value(tr("Всего черновиков", "Total drafts"), Integer.toString(snapshot.items.size()), null);
+            value(tr("Записано на диск", "Committed to disk"), Integer.toString(snapshot.savedCount), null);
+            int liveCount = 0;
+            for (OriGramDraftInventory.Item item : snapshot.items) {
+                if (!item.persisted || item.state != OriGramDraftInventory.State.SAVED) liveCount++;
+            }
+            if (liveCount > 0) {
+                value(tr("В памяти или в работе", "In memory or in progress"), Integer.toString(liveCount), null);
+            }
             value(tr("Данные черновиков", "Draft data"), bytes(snapshot.payloadBytes), null);
             value(tr("Копии вложений", "Attachment copies"),
                     (snapshot.assetBytesComplete ? "" : "≥ ") + bytes(snapshot.assetBytes), null);
@@ -149,10 +157,16 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
                     "Working files may be used by sends. This is not guaranteed reclaimable space. Original media and SQLite overhead are excluded."));
             value(tr("Обновить список", "Refresh list"), "", this::reload);
             if (snapshot.items.isEmpty()) {
-                info(tr("Нет сохранённых черновиков вложений.", "No saved attachment drafts."));
+                info(tr("Нет черновиков вложений.", "No attachment drafts."));
             } else {
-                value(tr("Удалить сохранённые черновики", "Delete saved drafts"),
-                        Integer.toString(snapshot.items.size()), () -> confirmDelete(snapshot.items));
+                ArrayList<OriGramDraftInventory.Item> deletable = new ArrayList<>();
+                for (OriGramDraftInventory.Item item : snapshot.items) {
+                    if (item.canDelete()) deletable.add(item);
+                }
+                if (!deletable.isEmpty()) {
+                    value(tr("Удалить сохранённые черновики", "Delete saved drafts"),
+                            Integer.toString(deletable.size()), () -> confirmDelete(deletable));
+                }
                 String lastKey = null;
                 for (OriGramDraftInventory.Item item : snapshot.items) {
                     if (!item.chatKey.equals(lastKey)) {
@@ -163,11 +177,12 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
                     if (item.title != null && !item.title.trim().isEmpty()) {
                         name += " · " + oneLine(item.title);
                     }
-                    value(name, Integer.toString(item.count), () -> showDetails(item));
+                    String status = item.state == OriGramDraftInventory.State.SAVED ? "" : " · " + stateLabel(item.state);
+                    value(name + status, Integer.toString(item.count), () -> showDetails(item));
                 }
             }
-            info(tr("Показаны только записи, сохранённые на устройстве. Несохранённые вложения и облачные текстовые черновики не входят в этот список.",
-                    "Only committed local records are shown. Unsaved attachments and cloud text drafts are not included."));
+            info(tr("Размеры относятся к последнему сохранённому состоянию на диске. Черновики в памяти могут отличаться от него. Открытый новый пикер, кандидат на замену и облачные текстовые черновики не входят в список.",
+                    "Sizes describe the last committed disk state. Live drafts may differ. New open pickers, pending replacements and cloud text drafts are excluded."));
         }
         adapter.notifyDataSetChanged();
     }
@@ -211,9 +226,20 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         }
     }
 
+    private static String stateLabel(OriGramDraftInventory.State state) {
+        switch (state) {
+            case MEMORY: return tr("В памяти", "In memory");
+            case SAVING: return tr("Сохраняется", "Saving");
+            case EDITING: return tr("Редактируется", "Editing");
+            case BUSY: return tr("Занят", "Busy");
+            default: return tr("Сохранён", "Saved");
+        }
+    }
+
     private void showDetails(OriGramDraftInventory.Item item) {
         if (getParentActivity() == null) return;
         String message = chatLabel(item.chatKey)
+                + "\n" + tr("Состояние: ", "Status: ") + stateLabel(item.state)
                 + "\n" + tr("Элементов: ", "Items: ") + item.count
                 + "\n" + tr("Данные: ", "Data: ") + bytes(item.payloadBytes)
                 + "\n" + tr("Копии файлов: ", "File copies: ") + bytes(item.assetBytes);
@@ -222,8 +248,10 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         builder.setTitle(kindLabel(item.kind));
         builder.setMessage(message);
         builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
-        builder.setNegativeButton(LocaleController.getString(R.string.Delete),
-                (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
+        if (item.canDelete()) {
+            builder.setNegativeButton(LocaleController.getString(R.string.Delete),
+                    (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
+        }
         showDialog(builder.create());
     }
 

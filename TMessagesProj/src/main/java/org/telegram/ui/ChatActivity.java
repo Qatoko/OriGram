@@ -15480,6 +15480,13 @@ public class ChatActivity extends BaseFragment implements
                 ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey()));
     }
 
+    /** Header only: settings must not retain the restored editor or its media. */
+    public void appendOriGramOpenedDraftForInventory(String key, ArrayList<ChatAttachAlert.OriGramAttachmentDraftInfo> infos) {
+        if (chatAttachAlert != null && key.equals(oriGramChatMediaDraftKey())) {
+            chatAttachAlert.appendOriGramOpenedDraft(key, infos);
+        }
+    }
+
     private boolean cancelOriGramDraftReplacement() {
         final String key = oriGramChatMediaDraftKey();
         if (!ChatAttachAlert.hasOriGramPendingDraftReplacement(key)) return false;
