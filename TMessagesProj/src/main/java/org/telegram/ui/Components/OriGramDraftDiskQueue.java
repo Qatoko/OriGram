@@ -52,12 +52,49 @@ final class OriGramDraftDiskQueue {
     }
 
     static void put(String key, OriGramAttachmentDraftStore.Entry entry, long replacedId) {
+        if (entry.assetGeneration != null) throw new IllegalArgumentException("Asset plan required");
         queue.execute(() -> {
             try {
                 store().putEntry(key, entry, replacedId);
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
+        });
+    }
+
+    private static OriGramDraftAssetVault vault() {
+        return new OriGramDraftAssetVault(ApplicationLoader.applicationContext.getNoBackupFilesDir());
+    }
+
+    static OriGramDraftAssetVault.Plan planAssets(List<String> paths) {
+        return vault().plan(paths);
+    }
+
+    interface Saved {
+        void onSaved(boolean success);
+    }
+
+    /**
+     * The encoded payload must reference plan.destination(source), not the
+     * source paths. A failed copy cannot overwrite the previous DB snapshot.
+     * If commit outcome is uncertain, keep the generation for later cleanup.
+     */
+    static void putWithAssets(String key, OriGramAttachmentDraftStore.Entry entry, long replacedId,
+                              OriGramDraftAssetVault.Plan plan, Saved callback) {
+        if (plan == null || !plan.generation.equals(entry.assetGeneration)) {
+            throw new IllegalArgumentException("Mismatched draft asset generation");
+        }
+        queue.execute(() -> {
+            boolean success = false;
+            try {
+                vault().materialize(plan);
+                store().putEntry(key, entry, replacedId);
+                success = true;
+            } catch (java.io.IOException | RuntimeException error) {
+                FileLog.e(error);
+            }
+            final boolean saved = success;
+            AndroidUtilities.runOnUIThread(() -> callback.onSaved(saved));
         });
     }
 

@@ -45,13 +45,19 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
     static final class Entry {
         final Header header;
         private final byte[] payload;
+        final String assetGeneration;
 
         Entry(Header header, byte[] payload) {
+            this(header, payload, null);
+        }
+
+        Entry(Header header, byte[] payload, String assetGeneration) {
             if (header == null || payload == null) {
                 throw new IllegalArgumentException("Missing attachment draft data");
             }
             this.header = header;
             this.payload = payload.clone();
+            this.assetGeneration = assetGeneration;
         }
 
         byte[] copyPayload() {
@@ -67,14 +73,14 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         Context app = context.getApplicationContext();
         // Device-local draft paths must never be restored by Android cloud backup.
         File path = new File(app.getNoBackupFilesDir(), "origram_attachment_drafts.db");
-        helper = new SQLiteOpenHelper(app, path.getAbsolutePath(), null, 1) {
+        helper = new SQLiteOpenHelper(app, path.getAbsolutePath(), null, 2) {
             @Override
             public void onCreate(SQLiteDatabase db) {
                 db.execSQL("CREATE TABLE " + TABLE + " ("
                         + "chat_key TEXT NOT NULL, draft_id INTEGER NOT NULL,"
                         + "position INTEGER NOT NULL, kind INTEGER NOT NULL,"
                         + "item_count INTEGER NOT NULL, codec_version INTEGER NOT NULL,"
-                        + "title TEXT, payload BLOB NOT NULL,"
+                        + "title TEXT, payload BLOB NOT NULL, asset_generation TEXT,"
                         + "PRIMARY KEY (chat_key, draft_id))");
                 db.execSQL("CREATE INDEX attachment_drafts_order ON " + TABLE
                         + " (chat_key, position)");
@@ -82,7 +88,10 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
 
             @Override
             public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-                // Add explicit migrations before changing the schema version.
+                if (oldVersion == 1 && newVersion == 2) {
+                    db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN asset_generation TEXT");
+                    return;
+                }
                 // Never destroy user drafts as a fallback.
                 throw new IllegalStateException("Unsupported attachment draft schema upgrade");
             }
@@ -126,10 +135,10 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         checkThread();
         checkKey(chatKey);
         try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
-                new String[]{"draft_id", "kind", "item_count", "codec_version", "title", "payload"},
+                new String[]{"draft_id", "kind", "item_count", "codec_version", "title", "payload", "asset_generation"},
                 "chat_key = ? AND draft_id = ?", new String[]{chatKey, Long.toString(id)},
                 null, null, null)) {
-            return cursor.moveToFirst() ? new Entry(readHeader(cursor), cursor.getBlob(5)) : null;
+            return cursor.moveToFirst() ? new Entry(readHeader(cursor), cursor.getBlob(5), cursor.isNull(6) ? null : cursor.getString(6)) : null;
         }
     }
 
@@ -163,6 +172,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
                 values.put("codec_version", header.codecVersion);
                 values.put("title", header.title);
                 values.put("payload", entry.payload);
+                values.put("asset_generation", entry.assetGeneration);
                 db.insertOrThrow(TABLE, null, values);
             }
             db.setTransactionSuccessful();
@@ -205,6 +215,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
             values.put("codec_version", header.codecVersion);
             values.put("title", header.title);
             values.put("payload", entry.payload);
+            values.put("asset_generation", entry.assetGeneration);
             if (db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) == -1) {
                 throw new IllegalStateException("Attachment draft write failed");
             }
@@ -219,6 +230,15 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         checkKey(chatKey);
         helper.getWritableDatabase().delete(TABLE, "chat_key = ? AND draft_id = ?",
                 new String[]{chatKey, Long.toString(id)});
+    }
+
+    /** Reference check for a later vault sweep; unknown rows must count too. */
+    boolean referencesAssetGeneration(String generation) {
+        checkThread();
+        try (Cursor cursor = helper.getReadableDatabase().query(TABLE, new String[]{"draft_id"},
+                "asset_generation = ?", new String[]{generation}, null, null, null, "1")) {
+            return cursor.moveToFirst();
+        }
     }
 
     /** Return a safe starting point for the process-wide draft id counter. */
