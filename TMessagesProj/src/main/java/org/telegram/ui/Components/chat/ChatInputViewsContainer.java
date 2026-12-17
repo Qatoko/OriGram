@@ -312,7 +312,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             while (oriGramDraftViews.size() < count) {
                 final DraftBumpView view = new DraftBumpView(getContext());
                 oriGramDraftViews.add(view);
-                addView(view, new FrameLayout.LayoutParams(dp(54), dp(28), Gravity.TOP | Gravity.LEFT));
+                addView(view, new FrameLayout.LayoutParams(dp(48), dp(28), Gravity.TOP | Gravity.LEFT));
             }
         }
         final float target = drafts.isEmpty() ? 0f : 1f;
@@ -424,24 +424,29 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     private int getOriGramDraftBumpHeight() {
-        return drawInputBackground ? Math.round(dp(32) * oriGramDraftProgress) : 0;
+        return drawInputBackground ? Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramDraftProgress) : 0;
     }
 
-    /** One geometry calculation for both drawing and admission of drafts. */
+    /** The outer two slots always belong to composer controls, raised or not. */
+    public static float getOriGramComposerSideCenter(RectF anchor, boolean left) {
+        final float edge = Math.min(Math.max(0f, anchor.width() / 2f),
+                dp(INPUT_BUBBLE_RADIUS + BlurredBackgroundDrawable.COMPOSER_BUMP_HALF_WIDTH_DP));
+        return left ? anchor.left + edge : anchor.right - edge;
+    }
+
+    /** One stable geometry calculation for drawing and admission of drafts. */
     private int calculateOriGramDraftCapacity(RectF anchor, RectF range) {
-        final float center = anchor.centerX();
-        final float min = anchor.left + dp(INPUT_BUBBLE_RADIUS + 29);
-        final float max = anchor.right - dp(INPUT_BUBBLE_RADIUS + 29);
-        float left = min, right = max;
-        if (oriGramLeftBumpProgress > .25f) {
-            left = Math.max(left, Math.max(min, Math.min(center, oriGramLeftBumpX)) + dp(58));
+        final int spacing = dp(BlurredBackgroundDrawable.COMPOSER_BUMP_SPACING_DP);
+        final float left = getOriGramComposerSideCenter(anchor, true) + spacing;
+        final float right = getOriGramComposerSideCenter(anchor, false) - spacing;
+        if (left > right) {
+            // No new drafts fit. An existing draft can still be accessed
+            // via a single overflow control when the window becomes narrow.
+            range.set(anchor.centerX(), 0, anchor.centerX(), 0);
+            return 0;
         }
-        if (oriGramRightBumpProgress > .25f) {
-            right = Math.min(right, Math.min(max, Math.max(center, oriGramRightBumpX)) - dp(58));
-        }
-        if (left > right) left = right = center;
         range.set(left, 0, right, 0);
-        return Math.min(32, Math.max(1, 1 + (int) ((right - left) / dp(60))));
+        return Math.min(32, 1 + (int) ((right - left) / spacing));
     }
 
     public int getOriGramAttachmentDraftCapacity() {
@@ -461,10 +466,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             final int capacity = calculateOriGramDraftCapacity(oriGramDraftAnchor, oriGramDraftSlotRange);
             final float center = oriGramDraftAnchor.centerX();
             final float left = oriGramDraftSlotRange.left, right = oriGramDraftSlotRange.right;
-            final int count = Math.min(oriGramDraftViews.size(), Math.min(capacity, oriGramDrawnDrafts.size()));
+            final int count = Math.min(oriGramDraftViews.size(), Math.min(Math.max(1, capacity), oriGramDrawnDrafts.size()));
             oriGramVisibleDraftSlots = count;
-            final boolean overflow = oriGramDrawnDrafts.size() > count;
-            final float spacing = dp(60);
+            final boolean overflow = capacity == 0 || oriGramDrawnDrafts.size() > count;
+            final float spacing = dp(BlurredBackgroundDrawable.COMPOSER_BUMP_SPACING_DP);
             final float start = Math.max(left, Math.min(right - (count - 1) * spacing,
                     center - (count - 1) * spacing / 2f));
             final int color = Theme.getColor(Theme.key_glass_defaultIcon, oriGramDraftResources);
@@ -491,7 +496,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     view.overflowCount = overflowCount;
                 }
                 view.center = start + i * spacing;
-                view.setTranslationX(view.center - view.getLeft() - dp(54) / 2f);
+                view.setTranslationX(view.center - view.getLeft() - dp(48) / 2f);
                 view.setTranslationY(oriGramDraftAnchor.top - getOriGramDraftBumpHeight() / 2f - view.getTop() - dp(28) / 2f);
                 view.setAlpha(oriGramDraftProgress);
                 view.setEnabled(!oriGramDrafts.isEmpty());
@@ -520,7 +525,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     public int getOriGramComposerBumpHeight() {
         if (!drawInputBackground) return 0;
         return Math.max(Math.max(getOriGramMediaBumpHeight(), getOriGramDraftBumpHeight()),
-                Math.round(dp(28) * Math.max(oriGramLeftBumpProgress, oriGramRightBumpProgress)));
+                Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * Math.max(oriGramLeftBumpProgress, oriGramRightBumpProgress)));
     }
 
     private void notifyOriGramComposerBumpHeight(int oldHeight) {
@@ -535,7 +540,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     public int getOriGramMediaBumpHeight() {
-        return drawInputBackground ? Math.round(dp(32) * oriGramMediaBumpProgress) : 0;
+        return drawInputBackground ? Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramMediaBumpProgress) : 0;
     }
 
     private void updateOriGramMediaBumpProgress(float progress) {
@@ -673,7 +678,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             final float center = tmpRect.exactCenterX();
             if (oriGramLeftBumpProgress > .001f) {
                 oriGramComposerBumpX[count] = Math.min(center, oriGramLeftBumpX);
-                oriGramComposerBumpHeights[count++] = Math.round(dp(28) * oriGramLeftBumpProgress);
+                oriGramComposerBumpHeights[count++] = Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramLeftBumpProgress);
             }
             if (bump > .001f) {
                 oriGramComposerBumpX[count] = center;
@@ -685,7 +690,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             }
             if (oriGramRightBumpProgress > .001f) {
                 oriGramComposerBumpX[count] = Math.max(center, oriGramRightBumpX);
-                oriGramComposerBumpHeights[count++] = Math.round(dp(28) * oriGramRightBumpProgress);
+                oriGramComposerBumpHeights[count++] = Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramRightBumpProgress);
             }
             // The path builder consumes positions from left to right.
             for (int i = 1; i < count; i++) {

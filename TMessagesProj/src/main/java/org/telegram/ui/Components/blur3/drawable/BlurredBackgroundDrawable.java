@@ -68,6 +68,11 @@ import java.util.Arrays;
  * The rim is always a nine-patch over the result ({@link GlassRimRenderer}).
  */
 public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Colorable {
+    // Shared with the composer slot geometry so the drawn bases never
+    // require more space than the reserved centers.
+    public static final int COMPOSER_BUMP_HEIGHT_DP = 28;
+    public static final int COMPOSER_BUMP_HALF_WIDTH_DP = 30;
+    public static final int COMPOSER_BUMP_SPACING_DP = 64;
     private final GlassSource glassSource;
     private final GlassSource frostedSource;
     private final GlassSource staticSource;
@@ -644,10 +649,10 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 topBumpCenters = new float[topBumpCount];
                 topBumpWidths = new float[topBumpCount];
             }
-            // SlopGram's adaptive lens: 28dp tall, 50dp wide at the base.
+            // Rounded trapezoid: 28dp tall, 60dp wide at the base.
             for (int i = 0; i < topBumpCount; i++) {
                 final float height = Math.max(0f, topBumpHeight[i]);
-                final float half = Math.min(height * (25f / 28f), Math.max(0f, (end - start) / 2f));
+                final float half = Math.min(height * ((float) COMPOSER_BUMP_HALF_WIDTH_DP / COMPOSER_BUMP_HEIGHT_DP), Math.max(0f, (end - start) / 2f));
                 final float x = Math.max(start + half, Math.min(end - half, topBumpX[i]));
                 topBumpCenters[i] = x;
                 topBumpWidths[i] = half;
@@ -689,15 +694,20 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             shapeKey = k;
         }
 
-        // Exact AdaptiveGlassShape profile from SlopGram.
+        // A flat top, straight inclined sides and tangent quadratic fillets.
+        // The sampled height below uses exactly the same profile.
+        private static final float BUMP_SLOPE = 1f / .44f;
+        private static final float BUMP_BASE_Y = BUMP_SLOPE * .08f;
+        private static final float BUMP_SHOULDER_Y = 1f - BUMP_BASE_Y;
+
         private void appendComposerLens(float x, float y, float w, float h) {
-            path.cubicTo(x - w * (53f / 60f), y, x - w * (23f / 30f), y - h * (6f / 13f),
-                    x - w * .65f, y - h * .65f);
-            path.cubicTo(x - w * (13f / 30f), y - h, x - w * (13f / 60f), y - h, x, y - h);
-            path.cubicTo(x + w * (13f / 60f), y - h, x + w * (13f / 30f), y - h,
-                    x + w * .65f, y - h * .65f);
-            path.cubicTo(x + w * (23f / 30f), y - h * (6f / 13f), x + w * (53f / 60f), y,
-                    x + w, y);
+            path.quadTo(x - w * .92f, y, x - w * .84f, y - h * BUMP_BASE_Y);
+            path.lineTo(x - w * .56f, y - h * BUMP_SHOULDER_Y);
+            path.quadTo(x - w * .48f, y - h, x - w * .40f, y - h);
+            path.lineTo(x + w * .40f, y - h);
+            path.quadTo(x + w * .48f, y - h, x + w * .56f, y - h * BUMP_SHOULDER_Y);
+            path.lineTo(x + w * .84f, y - h * BUMP_BASE_Y);
+            path.quadTo(x + w * .92f, y, x + w, y);
         }
 
         private float garlandContourHeight(float x) {
@@ -718,13 +728,16 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             final float t = Math.abs(x - topBumpCenters[i]) / w;
             if (t >= 1f) return 0f;
             final float f;
-            if (t <= .65f) {
-                final float q = t / .65f;
-                f = 1f - .35f * q * q * q;
+            if (t <= .40f) {
+                f = 1f;
+            } else if (t < .56f) {
+                final float d = t - .40f;
+                f = 1f - BUMP_SLOPE * d * d / .32f;
+            } else if (t < .84f) {
+                f = 1f - BUMP_SLOPE * (t - .48f);
             } else {
-                final float q = (t - .65f) / .35f;
-                final float r = 1f - q;
-                f = .65f * r * r * r + 3f * (6f / 13f) * r * r * q;
+                final float d = 1f - t;
+                f = BUMP_SLOPE * d * d / .32f;
             }
             return topBumpHeight[i] * f;
         }
@@ -747,7 +760,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
         private void appendMergedComposerLenses(int first, int last, float left, float right, float maxHeight) {
             // Sample only overlapping groups; ordinary bumps use the exact
-            // cubic path. All buffers are reused.
+            // rounded trapezoid path. All buffers are reused.
             final int segments = Math.max(2, (int) Math.ceil((right - left) / Math.max(1f, dpf2(.5f))));
             final float step = (right - left) / segments;
             for (int i = 1; i < segments; i++) {

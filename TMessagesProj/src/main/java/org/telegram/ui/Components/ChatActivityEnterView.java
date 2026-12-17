@@ -21092,15 +21092,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         final float actionRight = oriGramActionXY[0] + sendButtonContainer.getWidth() - oriGramPanelXY[0];
         final float inlineRight = actionRight - Math.max(dp(DEFAULT_HEIGHT), sendButton.width()) - slotWidth / 2f;
         final float inlineLeft = inlineRight - slotWidth;
-        final float minX = oriGramComposerBounds.left + dp(org.telegram.ui.Components.chat.ChatInputViewsContainer.INPUT_BUBBLE_RADIUS + 25);
-        final float maxX = oriGramComposerBounds.right - dp(org.telegram.ui.Components.chat.ChatInputViewsContainer.INPUT_BUBBLE_RADIUS + 25);
-        final float raisedRight = Math.max(minX, Math.min(maxX, inlineRight));
-        final float leftTarget = senderSelectView != null && senderSelectView.isShown()
-                && senderSelectView.getAlpha() > .5f
-                ? oriGramEmojiXY[0] + emojiButton.getWidth() / 2f - oriGramPanelXY[0]
-                : oriGramComposerBounds.left + oriGramComposerBounds.right - raisedRight;
-        final float raisedLeft = Math.max(minX, Math.min(maxX, leftTarget));
-        final float raisedY = oriGramComposerBounds.top - dp(12);
+        // Match the permanent edge slots reserved by the draft row.
+        final float raisedRight = org.telegram.ui.Components.chat.ChatInputViewsContainer.getOriGramComposerSideCenter(oriGramComposerBounds, false);
+        final float raisedLeft = org.telegram.ui.Components.chat.ChatInputViewsContainer.getOriGramComposerSideCenter(oriGramComposerBounds, true);
+        final float raisedY = oriGramComposerBounds.top - dp(14);
         final int overlap = oriGramComposerOverlap(inlineRight, inlineLeft, row, oriGramSecondarySlot != null);
 
         oriGramAttachSlot.place(inlineRight, row, raisedRight, raisedY, (overlap & 1) != 0);
@@ -21109,11 +21104,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, false);
         }
         final float leftProgress = oriGramSecondarySlot == null ? 0f : oriGramSecondarySlot.progress;
-        // Match SlopGram: the glass follows the travelling attachment icon,
-        // while the secondary protrusion mirrors its edge-relative motion.
-        final float travel = inlineRight - raisedRight;
-        panel.setOriGramSideBumps(raisedLeft - travel * (1f - leftProgress), leftProgress,
-                raisedRight + travel * (1f - oriGramAttachSlot.progress), oriGramAttachSlot.progress);
+        // Keep the glass in the reserved lanes throughout the animation.
+        // The controls themselves still animate from their inline positions.
+        panel.setOriGramSideBumps(raisedLeft, leftProgress, raisedRight, oriGramAttachSlot.progress);
         return true;
     }
 
