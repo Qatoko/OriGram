@@ -2674,6 +2674,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             mediaSoundHeaderRow = rowCount++;
             nextMediaTapRow = rowCount++;
+            messageOptions.put(rowCount++, MessageOption.VOLUME_KEY_PLAYBACK);
             raiseToListenRow = rowCount++;
             if (SharedConfig.raiseToListen) {
                 raiseToSpeakRow = rowCount++;
@@ -5560,6 +5561,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             textCheckCell.setTextAndValueAndCheck(ogText(option.key), "OriGram", option.enabled(), true, false);
                             textCheckCell.getValueTextView().setText(org.telegram.messenger.OriGramDisplayText.filter(
                                     "O\u0305\u0302\u0301\u0304\u031c\u0330riG\u0302\u0301\u0304\u031c\u0330ram  ·  café  ·  👩‍💻"));
+                        } else if (option == MessageOption.VOLUME_KEY_PLAYBACK) {
+                            textCheckCell.setTextAndValueAndCheck(ogText(option.key), ogText(option.key + "_info"),
+                                    option.enabled(), true, true);
                         } else if (option == MessageOption.GOOGLE_FALLBACK || option == MessageOption.CLEAN_LINKS || option == MessageOption.POLL_RESULTS || option == MessageOption.KEEP_POSITION
                                 || option == MessageOption.RELATIVE_SEEN || option == MessageOption.DISMISS_KEYBOARD) {
                             textCheckCell.setTextAndValueAndCheck(ogText(option.key), ogText(option.key + "_info"),

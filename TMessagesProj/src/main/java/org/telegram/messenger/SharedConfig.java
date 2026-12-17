@@ -328,6 +328,7 @@ public class SharedConfig {
         KEEP_POSITION("keep_chat_position"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),
+        VOLUME_KEY_PLAYBACK("volume_key_playback"),
         NO_TAILS("no_bubble_tails"),
         FORWARD_DATE("original_forward_date"),
         LARGE_REACTION_EFFECTS("large_reaction_effects"),
