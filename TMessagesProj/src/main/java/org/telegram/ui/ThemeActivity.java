@@ -1738,16 +1738,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
-        final TextCheckCell tails, forwardDate, largeReactionEffects;
-        private TextCheckCell appearanceSwitch(Context context, MessageOption option) {
-            TextCheckCell cell = new TextCheckCell(context, 16, false, getResourceProvider());
-            cell.setTextAndCheck(ogText(option.key), option.enabled(), false);
-            cell.setOnClickListener(v -> {
+        final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects;
+        private org.telegram.ui.Components.OriGramToggleButton appearanceSwitch(Context context, MessageOption option, int icon) {
+            org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
+            button.setLabelIcon(icon);
+            button.setChecked(option.enabled());
+            button.setOnClickListener(v -> {
                 option.set(!option.enabled());
-                cell.setChecked(option.enabled());
+                button.setChecked(option.enabled());
                 refreshChatAppearancePreview();
             });
-            return cell;
+            return button;
         }
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final org.telegram.ui.Components.OriGramToggleButton editedIcon;
@@ -1997,11 +1998,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 notifyEditedIconChanged();
             });
             content.addView(editedIcon, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-            tails = appearanceSwitch(context, MessageOption.NO_TAILS);
-            forwardDate = appearanceSwitch(context, MessageOption.FORWARD_DATE);
+            tails = appearanceSwitch(context, MessageOption.NO_TAILS, R.drawable.msg_message);
+            forwardDate = appearanceSwitch(context, MessageOption.FORWARD_DATE, R.drawable.msg_calendar);
             content.addView(tails, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             content.addView(forwardDate, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-            largeReactionEffects = appearanceSwitch(context, MessageOption.LARGE_REACTION_EFFECTS);
+            largeReactionEffects = appearanceSwitch(context, MessageOption.LARGE_REACTION_EFFECTS, R.drawable.msg_reactions);
             content.addView(largeReactionEffects, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
             quickReactionEditor.setCurrentAccount(currentAccount);
@@ -2393,17 +2394,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             fontSize.updateColors();
             bubbleRadius.reload();
             bubbleRadius.updateColors();
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-            if (surface == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
-                surface = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-            }
-            int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
-            tails.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
-            forwardDate.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
-            largeReactionEffects.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface, pressed));
             tails.setChecked(MessageOption.NO_TAILS.enabled());
+            tails.updateColors();
             forwardDate.setChecked(MessageOption.FORWARD_DATE.enabled());
+            forwardDate.updateColors();
             largeReactionEffects.setChecked(MessageOption.LARGE_REACTION_EFFECTS.enabled());
+            largeReactionEffects.updateColors();
             editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
             editedIcon.updateColors();
             updateSecondsButton();
