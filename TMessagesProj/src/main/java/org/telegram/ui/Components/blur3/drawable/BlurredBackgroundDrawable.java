@@ -231,15 +231,22 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
      * Arrays are copied into reusable storage; input must be ordered left to right.
      */
     public void setTopBumps(float[] positions, float[] heights, int count) {
+        setTopBumps(positions, heights, null, count);
+    }
+
+    // Only the central saved-draft slots share raised valleys; side controls
+    // retain their independent silhouettes.
+    public void setTopBumps(float[] positions, float[] heights, boolean[] joined, int count) {
         final Props p = boundProps;
-        if (count < 1 || count > positions.length || count > heights.length) {
+        if (count < 1 || count > positions.length || count > heights.length || joined != null && count > joined.length) {
             clearArrow();
             return;
         }
         if (p.topBumpCount == count) {
             boolean same = true;
             for (int i = 0; i < count; i++) {
-                same &= p.topBumpX[i] == positions[i] && p.topBumpHeight[i] == heights[i];
+                same &= p.topBumpX[i] == positions[i] && p.topBumpHeight[i] == heights[i]
+                        && p.topBumpJoined[i] == (joined != null && joined[i]);
             }
             if (same) return;
         }
@@ -247,7 +254,9 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         if (p.topBumpX.length < count) {
             p.topBumpX = new float[count];
             p.topBumpHeight = new float[count];
+            p.topBumpJoined = new boolean[count];
         }
+        for (int i = 0; i < count; i++) p.topBumpJoined[i] = joined != null && joined[i];
         System.arraycopy(positions, 0, p.topBumpX, 0, count);
         System.arraycopy(heights, 0, p.topBumpHeight, 0, count);
         p.topBumpCount = count;
@@ -498,6 +507,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         int topBumpCount;
         float[] topBumpX = new float[0];
         float[] topBumpHeight = new float[0];
+        boolean[] topBumpJoined = new boolean[0];
         private float[] topBumpCenters = new float[0];
         private float[] topBumpWidths = new float[0];
         /** The rect without the arrow. */
@@ -659,6 +669,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 k = mix(k, Math.round((x - body.left) * 4));
                 k = mix(k, Math.round(height * 4));
                 k = mix(k, Math.round(half * 4));
+                k = mix(k, topBumpJoined[i] ? 1 : 0);
             }
             for (int i = 0; i < topBumpCount;) {
                 if (topBumpWidths[i] <= 0f) {
@@ -669,7 +680,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 float left = topBumpCenters[i] - topBumpWidths[i];
                 float right = topBumpCenters[i] + topBumpWidths[i];
                 while (last + 1 < topBumpCount
-                        && topBumpCenters[last + 1] - topBumpWidths[last + 1] < right) {
+                        && (topBumpCenters[last + 1] - topBumpWidths[last + 1] < right
+                        || joinsDraftNeighbors(last))) {
                     last++;
                     left = Math.min(left, topBumpCenters[last] - topBumpWidths[last]);
                     right = Math.max(right, topBumpCenters[last] + topBumpWidths[last]);
@@ -710,16 +722,28 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             path.quadTo(x + w * .92f, y, x + w, y);
         }
 
+        private boolean joinsDraftNeighbors(int i) {
+            if (i < 0 || i + 1 >= topBumpCount || !topBumpJoined[i] || !topBumpJoined[i + 1]) return false;
+            final float distance = topBumpCenters[i + 1] - topBumpCenters[i];
+            return distance > 0f && distance <= dpf2(COMPOSER_BUMP_SPACING_DP * 1.25f)
+                    && topBumpHeight[i] > 0f && topBumpHeight[i + 1] > 0f;
+        }
+
+        private float draftBridgeHeight(int i, float x) {
+            if (!joinsDraftNeighbors(i)) return 0f;
+            final float left = topBumpCenters[i], right = topBumpCenters[i + 1];
+            if (x <= left || x >= right) return 0f;
+            final float t = (x - left) / (right - left);
+            final float q = 4f * t * (1f - t);
+            // At rest the rounded valley stays above the composer body at
+            // 64% of bump height. A disappearing bump lowers its bridge too.
+            return Math.min(topBumpHeight[i], topBumpHeight[i + 1]) * .64f * q * q;
+        }
+
         private float garlandContourHeight(float x) {
-            float height = 0f, maxHeight = 0f;
+            float maxHeight = 0f;
             for (int i = 0; i < topBumpCount; i++) maxHeight = Math.max(maxHeight, topBumpHeight[i]);
-            for (int i = 0; i < topBumpCount; i++) {
-                float other = composerLensHeight(i, x);
-                float blend = Math.min(height, other) * .35f;
-                float delta = Math.abs(height - other);
-                height = Math.min(maxHeight, Math.max(height, other) + Math.max(0f, blend - delta * .25f));
-            }
-            return height;
+            return mergedComposerLensHeight(0, topBumpCount - 1, x, maxHeight);
         }
 
         private float composerLensHeight(int i, float x) {
@@ -755,11 +779,22 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                     height = Math.max(height, other);
                 }
             }
+            for (int i = first; i < last; i++) {
+                final float bridge = draftBridgeHeight(i, x);
+                final float k = Math.min(dpf2(3f), Math.min(bridge, height) * .35f);
+                final float delta = Math.abs(height - bridge);
+                if (k > 0f && delta < k) {
+                    final float blend = k - delta;
+                    height = Math.max(height, bridge) + blend * blend / (4f * k);
+                } else {
+                    height = Math.max(height, bridge);
+                }
+            }
             return Math.min(maxHeight, height);
         }
 
         private void appendMergedComposerLenses(int first, int last, float left, float right, float maxHeight) {
-            // Sample only overlapping groups; ordinary bumps use the exact
+            // Sample only overlapping or joined groups; ordinary bumps use the exact
             // rounded trapezoid path. All buffers are reused.
             final int segments = Math.max(2, (int) Math.ceil((right - left) / Math.max(1f, dpf2(.5f))));
             final float step = (right - left) / segments;
