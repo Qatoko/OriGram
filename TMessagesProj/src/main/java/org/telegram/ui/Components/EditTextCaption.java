@@ -713,18 +713,70 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
 
     }
 
+    private static boolean hasClipboardFormatting(CharSequence text) {
+        if (!(text instanceof Spanned) || text.length() == 0) return false;
+        final Spanned spans = (Spanned) text;
+        for (Object span : spans.getSpans(0, spans.length(), Object.class)) {
+            if (spans.getSpanEnd(span) <= spans.getSpanStart(span)) continue;
+            if (span instanceof CharacterStyle || span instanceof android.text.style.ParagraphStyle
+                    || span instanceof QuoteSpan || span instanceof QuoteSpan.QuoteStyleSpan
+                    || span instanceof CodeHighlighting.Span) return true;
+        }
+        return false;
+    }
+
+    private boolean updatePlainPasteVisibility(Menu menu) {
+        if (Build.VERSION.SDK_INT < 23 || menu == null) return false;
+        final MenuItem plainPaste = menu.findItem(android.R.id.pasteAsPlainText);
+        if (plainPaste == null) return false;
+        final MenuItem paste = menu.findItem(android.R.id.paste);
+        if (paste == null || !paste.isVisible()) return false;
+        boolean rich = false;
+        try {
+            final ClipboardManager manager = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            final ClipData clip = manager == null ? null : manager.getPrimaryClip();
+            if (clip != null) {
+                for (int i = 0; i < clip.getItemCount() && !rich; i++) {
+                    final ClipData.Item item = clip.getItemAt(i);
+                    final String html = item.getHtmlText();
+                    if (clip.getItemCount() == 1 && html != null && clip.getDescription().hasMimeType("text/html")) {
+                        // Match the actual Telegram HTML paste path. Plain HTML
+                        // wrappers alone do not introduce any formatting.
+                        final CharSequence parsed = CopyUtilities.fromHTML(html, item.getText());
+                        rich = hasClipboardFormatting(parsed == null ? item.getText() : parsed);
+                    } else {
+                        rich = hasClipboardFormatting(item.getText());
+                        if (!rich && html != null) {
+                            // Multi-item clips use the platform's styled paste.
+                            rich = hasClipboardFormatting(item.coerceToStyledText(getContext()));
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Keep the platform option if clipboard access is restricted.
+            return false;
+        }
+        if (plainPaste.isVisible() == rich) return false;
+        plainPaste.setVisible(rich);
+        return true;
+    }
+
     private ActionMode.Callback overrideCallback(final ActionMode.Callback callback) {
         ActionMode.Callback wrap = new ActionMode.Callback() {
             @Override
             public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 copyPasteShowed = true;
                 onContextMenuOpen();
-                return callback.onCreateActionMode(mode, menu);
+                final boolean created = callback.onCreateActionMode(mode, menu);
+                if (created) updatePlainPasteVisibility(menu);
+                return created;
             }
 
             @Override
             public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
-                return callback.onPrepareActionMode(mode, menu);
+                final boolean changed = callback.onPrepareActionMode(mode, menu);
+                return updatePlainPasteVisibility(menu) || changed;
             }
 
             @Override
