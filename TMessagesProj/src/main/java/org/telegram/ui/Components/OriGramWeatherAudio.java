@@ -66,6 +66,7 @@ public final class OriGramWeatherAudio {
             duckBag = new VariantBag("duck_squeak_", 3);
     private static final ArrayList<Clip> active = new ArrayList<>();
     private static final java.util.HashSet<String> missing = new java.util.HashSet<>();
+    private static final java.util.HashSet<String> rejectedLoopCache = new java.util.HashSet<>();
     private static final AudioAttributes attributes = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     private static Clip rain;
@@ -229,7 +230,7 @@ public final class OriGramWeatherAudio {
         int lastPosition = -1, stalledChecks;
         Runnable prepareWatchdog;
         boolean loopPauseArmed;
-        boolean ready, released, warming, loopPlaying;
+        boolean ready, released, warming, loopPlaying, cachedLoop;
         VariantBag thunderBag;
         int thunderAttempt, thunderToken;
         boolean skipEqualizer;
@@ -394,7 +395,7 @@ public final class OriGramWeatherAudio {
         }
         // MediaPlayer's native loop may join two non-matching waveform edges.
         // Taper both sides of that join independently of movement and depth.
-        if (c.loopPlaying && motionLayer(c) != null && c.durationMs > 0 && g > 0f) {
+        if (c.loopPlaying && !c.cachedLoop && motionLayer(c) != null && c.durationMs > 0 && g > 0f) {
             try {
                 int position = c.player.getCurrentPosition();
                 float edge = Math.min(120f, c.durationMs * .12f);
@@ -474,13 +475,20 @@ public final class OriGramWeatherAudio {
         OriGramWeatherAudioProfile.request(file);
         Clip c = null;
         try (AssetFileDescriptor fd = ApplicationLoader.applicationContext.getAssets().openFd(DIR + file + ".ogg")) {
+            java.io.File cached=loop&&!rejectedLoopCache.contains(file)
+                    ?OriGramWeatherAudioProfile.loopFile(file,fd.getLength()):null;
             c = new Clip(file, key, power, pan);
             c.warming = warming;
             final Clip clip = c;
             c.player.setAudioAttributes(attributes);
             // Let Android allocate a distinct session for every player.
             c.sessionId = c.player.getAudioSessionId();
-            c.player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+            if(cached!=null){
+                c.cachedLoop=true;
+                try(java.io.FileInputStream input=new java.io.FileInputStream(cached)){
+                    c.player.setDataSource(input.getFD());
+                }
+            }else c.player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
             c.player.setLooping(loop);
             c.player.setOnPreparedListener(p -> {
                 if (clip.released) return;
@@ -512,6 +520,12 @@ public final class OriGramWeatherAudio {
             handler.postDelayed(c.prepareWatchdog, PREPARE_TIMEOUT);
             return c;
         } catch (Exception e) {
+            // A broken/evicted PCM cache must not prevent the original loop.
+            if(c!=null&&c.cachedLoop){
+                rejectedLoopCache.add(file);
+                release(c);
+                return create(file,key,power,pan,loop,warming);
+            }
             // Decoder/resource exhaustion is transient, not a missing asset.
             if (c == null && e instanceof java.io.IOException) missing.add(file);
             release(c);
@@ -698,7 +712,7 @@ public final class OriGramWeatherAudio {
             clip.lastHealthCheck = clip.startedAt;
             clip.lastPosition = -1;
             clip.stalledChecks = 0;
-        } catch (RuntimeException e) { release(clip); }
+        } catch (RuntimeException e) { playbackFailed(clip); }
     }
 
     private static void syncLoop(Clip clip,float power) {
@@ -719,7 +733,7 @@ public final class OriGramWeatherAudio {
                 clip.player.pause();
                 clip.loopPlaying=false;
             }
-        }catch(RuntimeException e){release(clip);}
+        }catch(RuntimeException e){playbackFailed(clip);}
     }
     // Poll slowly, independently of the visual frame rate. Some devices leave
     // a MediaPlayer in a silent/stalled state without delivering onError.
@@ -812,6 +826,14 @@ public final class OriGramWeatherAudio {
         layer.gain += (effective-layer.gain)*(1f-(float)Math.exp(-dt*rate));
         if(Math.abs(effective-layer.gain)<.0008f)layer.gain=effective;
         if (desired == 0f && layer.gain <= .0008f) {
+            if(!clip.cachedLoop&&!rejectedLoopCache.contains(clip.file)
+                    &&OriGramWeatherAudioProfile.loopFile(clip.file)!=null){
+                // Adopt the processed loop only at silence, never interrupt a gesture.
+                release(clip);
+                layer.retryAt=0L;
+                if(layer.keepWarm)prepareMotion(layer,now);
+                return;
+            }
             if (layer.quietSince == 0L) layer.quietSince = now;
             // Keep the same decoder and phase through brief movement pauses.
             // Send zero volume before pausing, allowing the mixer to settle.
@@ -934,6 +956,7 @@ public final class OriGramWeatherAudio {
 
     private static void playbackFailed(Clip clip) {
         if (clip == null || clip.released) return;
+        if(clip.cachedLoop)rejectedLoopCache.add(clip.file);
         VariantBag bag = clip.thunderBag;
         boolean retry = bag != null && clip.startedAt == 0L;
         float power = clip.power, pan = clip.pan;
@@ -1052,7 +1075,11 @@ public final class OriGramWeatherAudio {
                     // Do not pause a decoder while its muted startup is in progress.
                     if (keepRainWarm && rain.loopPlaying && rainGain <= .0008f && targetRain <= .0008f) gain(rain,0f);
                     else if (targetRain <= .0008f || effectiveTarget > .0008f) syncLoop(rain,rainGain);
-                    if (!keepRainWarm && targetRain <= 0f && rainGain <= .0008f) release(rain);
+                    if (rain!=null&&!keepRainWarm && targetRain <= 0f && rainGain <= .0008f) release(rain);
+                    else if(rain!=null&&targetRain<=0f&&rainGain<=.0008f&&!rain.cachedLoop
+                            &&!rejectedLoopCache.contains(rain.file)&&OriGramWeatherAudioProfile.loopFile(rain.file)!=null){
+                        release(rain);rainRetryAt=0L;prepareRain(now);
+                    }
                 }
             }
             for (MotionLayer layer : motionLayers) tickMotion(layer, now, dt);
