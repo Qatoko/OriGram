@@ -737,11 +737,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             if (!joinsDraftNeighbors(i)) return 0f;
             final float left = topBumpCenters[i], right = topBumpCenters[i + 1];
             if (x <= left || x >= right) return 0f;
+            // Flat roof at rest: the whole row is a single trapezoid.
+            // During a gesture, smoothly interpolate neighboring heights.
             final float t = (x - left) / (right - left);
-            final float q = 4f * t * (1f - t);
-            // At rest the rounded valley stays above the composer body at
-            // 64% of bump height. A disappearing bump lowers its bridge too.
-            return Math.min(topBumpHeight[i], topBumpHeight[i + 1]) * .64f * q * q;
+            final float eased = t * t * (3f - 2f * t);
+            return topBumpHeight[i] + (topBumpHeight[i + 1] - topBumpHeight[i]) * eased;
         }
 
         private float garlandContourHeight(float x) {
