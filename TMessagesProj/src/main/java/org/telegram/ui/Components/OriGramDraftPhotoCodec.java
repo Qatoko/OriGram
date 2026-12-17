@@ -1,0 +1,367 @@
+package org.telegram.ui.Components;
+
+import android.text.SpannableStringBuilder;
+
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.VideoEditedInfo;
+import org.telegram.tgnet.SerializedData;
+import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLRPC;
+
+import java.util.ArrayList;
+
+/** Versioned local PhotoEntry payload. Never writes bitmap pixels or copies media files.
+ * Capture/restore rich text on the UI thread; only the resulting bytes go to the store.
+ * Unsupported editing state fails explicitly rather than producing a lossy saved draft.
+ */
+final class OriGramDraftPhotoCodec {
+    static final int VERSION = 1;
+    private static final int MAX_ITEMS = 4096;
+
+    private OriGramDraftPhotoCodec() {}
+
+    static byte[] encode(MediaController.PhotoEntry photo, int account) {
+        if (photo.coverPhotoParentObject != null) {
+            throw new IllegalArgumentException("Unsupported cover parent");
+        }
+        SerializedData out = new SerializedData();
+        try {
+            out.writeInt32(VERSION);
+            out.writeInt32(photo.bucketId);
+            out.writeInt32(photo.imageId);
+            out.writeInt64(photo.dateTaken);
+            text(out, photo.path);
+            out.writeInt32(photo.orientation);
+            out.writeInt32(photo.duration);
+            out.writeBool(photo.isVideo);
+            out.writeInt32(photo.width);
+            out.writeInt32(photo.height);
+            out.writeInt64(photo.size);
+            out.writeInt32(photo.invert);
+            out.writeInt32(photo.videoOrientation);
+            out.writeBool(photo.isMuted);
+            out.writeBool(photo.canDeleteAfter);
+            out.writeBool(photo.hasSpoiler);
+            out.writeInt64(photo.starsAmount);
+            text(out, photo.emoji);
+            optionalBool(out, photo.discardLivePhoto);
+            out.writeInt64(photo.livePhotoTimestampUs);
+            out.writeInt64(photo.livePhotoVideoOffset);
+            out.writeBool(photo.isLivePhoto);
+            out.writeInt32(photo.gradientTopColor);
+            out.writeInt32(photo.gradientBottomColor);
+            object(out, photo.emojiMarkup);
+
+            CharSequence[] caption = { photo.caption == null ? null : new SpannableStringBuilder(photo.caption) };
+            ArrayList<TLRPC.MessageEntity> spans = caption[0] == null ? null
+                    : MediaDataController.getInstance(account).getEntities(caption, true, false);
+            text(out, caption[0] == null ? null : caption[0].toString());
+            // Preserve send-time entities separately from the editable caption spans.
+            objects(out, spans);
+            objects(out, photo.entities);
+            text(out, photo.thumbPath);
+            out.writeInt64(photo.coverSavedPosition);
+            object(out, photo.coverPhoto);
+            text(out, photo.coverPath);
+            text(out, photo.imagePath);
+            text(out, photo.filterPath);
+            text(out, photo.paintPath);
+            text(out, photo.croppedPaintPath);
+            text(out, photo.fullPaintPath);
+            filter(out, photo.savedFilterState);
+            media(out, photo.mediaEntities);
+            media(out, photo.croppedMediaEntities);
+            objects(out, photo.stickers);
+            video(out, photo.editedInfo);
+            out.writeInt64(photo.averageDuration);
+            out.writeBool(photo.isFiltered);
+            out.writeBool(photo.isPainted);
+            out.writeBool(photo.isCropped);
+            out.writeInt32(photo.ttl);
+            out.writeInt64(photo.effectId);
+            optionalBool(out, photo.highQuality);
+            object(out, photo.cropState);
+            return out.toByteArray();
+        } finally {
+            out.cleanup();
+        }
+    }
+
+    static MediaController.PhotoEntry decode(byte[] bytes) {
+        SerializedData in = new SerializedData(bytes);
+        try {
+            require(in.readInt32(true) == VERSION, "Unknown photo draft version");
+            MediaController.PhotoEntry photo = new MediaController.PhotoEntry(
+                    in.readInt32(true), in.readInt32(true), in.readInt64(true), text(in),
+                    in.readInt32(true), in.readInt32(true), in.readBool(true),
+                    in.readInt32(true), in.readInt32(true), in.readInt64(true));
+            photo.invert = in.readInt32(true);
+            photo.videoOrientation = in.readInt32(true);
+            photo.isMuted = in.readBool(true);
+            photo.canDeleteAfter = in.readBool(true);
+            photo.hasSpoiler = in.readBool(true);
+            photo.starsAmount = in.readInt64(true);
+            photo.emoji = text(in);
+            photo.discardLivePhoto = optionalBool(in);
+            photo.livePhotoTimestampUs = in.readInt64(true);
+            photo.livePhotoVideoOffset = in.readInt64(true);
+            photo.isLivePhoto = in.readBool(true);
+            photo.gradientTopColor = in.readInt32(true);
+            photo.gradientBottomColor = in.readInt32(true);
+            if (in.readBool(true)) {
+                photo.emojiMarkup = TLRPC.VideoSize.TLdeserialize(in, in.readInt32(true), true);
+            }
+            String caption = text(in);
+            ArrayList<TLRPC.MessageEntity> spans = entities(in);
+            if (caption != null) {
+                SpannableStringBuilder editable = new SpannableStringBuilder(caption);
+                if (spans != null) {
+                    MessageObject.addEntitiesToText(editable, spans, true, true, false, true);
+                    photo.caption = MessageObject.replaceAnimatedEmoji(editable, spans, null);
+                } else {
+                    photo.caption = editable;
+                }
+            }
+            photo.entities = entities(in);
+            photo.thumbPath = text(in);
+            photo.coverSavedPosition = in.readInt64(true);
+            if (in.readBool(true)) {
+                photo.coverPhoto = TLRPC.Photo.TLdeserialize(in, in.readInt32(true), true);
+            }
+            photo.coverPath = text(in);
+            photo.imagePath = text(in);
+            photo.filterPath = text(in);
+            photo.paintPath = text(in);
+            photo.croppedPaintPath = text(in);
+            photo.fullPaintPath = text(in);
+            photo.savedFilterState = filter(in);
+            photo.mediaEntities = media(in);
+            photo.croppedMediaEntities = media(in);
+            int stickers = count(in);
+            if (stickers >= 0) {
+                photo.stickers = new ArrayList<>(stickers);
+                for (int i = 0; i < stickers; i++) {
+                    photo.stickers.add(TLRPC.InputDocument.TLdeserialize(in, in.readInt32(true), true));
+                }
+            }
+            photo.editedInfo = video(in);
+            photo.averageDuration = in.readInt64(true);
+            photo.isFiltered = in.readBool(true);
+            photo.isPainted = in.readBool(true);
+            photo.isCropped = in.readBool(true);
+            photo.ttl = in.readInt32(true);
+            photo.effectId = in.readInt64(true);
+            photo.highQuality = optionalBool(in);
+            photo.cropState = crop(in);
+            require(in.remaining() == 0, "Trailing photo draft data");
+            return photo;
+        } finally {
+            in.cleanup();
+        }
+    }
+
+    private static void require(boolean valid, String reason) {
+        if (!valid) throw new IllegalArgumentException(reason);
+    }
+
+    private static void text(SerializedData out, String value) {
+        out.writeBool(value != null);
+        if (value != null) out.writeString(value);
+    }
+
+    private static String text(SerializedData in) {
+        return in.readBool(true) ? in.readString(true) : null;
+    }
+
+    private static void optionalBool(SerializedData out, Boolean value) {
+        out.writeInt32(value == null ? -1 : value ? 1 : 0);
+    }
+
+    private static Boolean optionalBool(SerializedData in) {
+        int value = in.readInt32(true);
+        require(value >= -1 && value <= 1, "Invalid optional boolean");
+        return value == -1 ? null : value == 1;
+    }
+
+    private static void object(SerializedData out, TLObject value) {
+        out.writeBool(value != null);
+        if (value != null) value.serializeToStream(out);
+    }
+
+    private static void size(SerializedData out, ArrayList<?> list) {
+        require(list == null || list.size() <= MAX_ITEMS, "Too many draft entities");
+        out.writeInt32(list == null ? -1 : list.size());
+    }
+
+    private static int count(SerializedData in) {
+        int value = in.readInt32(true);
+        require(value >= -1 && value <= MAX_ITEMS, "Invalid draft entity count");
+        return value;
+    }
+
+    private static void objects(SerializedData out, ArrayList<? extends TLObject> list) {
+        size(out, list);
+        if (list != null) for (TLObject item : list) item.serializeToStream(out);
+    }
+
+    private static ArrayList<TLRPC.MessageEntity> entities(SerializedData in) {
+        int n = count(in);
+        if (n < 0) return null;
+        ArrayList<TLRPC.MessageEntity> result = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            result.add(TLRPC.MessageEntity.TLdeserialize(in, in.readInt32(true), true));
+        }
+        return result;
+    }
+
+    private static void filter(SerializedData out, MediaController.SavedFilterState state) {
+        out.writeBool(state != null);
+        if (state != null) state.serializeToStream(out);
+    }
+
+    private static MediaController.SavedFilterState filter(SerializedData in) {
+        if (!in.readBool(true)) return null;
+        MediaController.SavedFilterState state = new MediaController.SavedFilterState();
+        state.readParams(in, true);
+        return state;
+    }
+
+    private static MediaController.CropState crop(SerializedData in) {
+        if (!in.readBool(true)) return null;
+        require(in.readInt32(true) == MediaController.CropState.constructor, "Invalid crop state");
+        MediaController.CropState state = new MediaController.CropState();
+        state.readParams(in, true);
+        return state;
+    }
+
+    private static void media(SerializedData out, ArrayList<VideoEditedInfo.MediaEntity> list) {
+        size(out, list);
+        if (list == null) return;
+        for (VideoEditedInfo.MediaEntity item : list) {
+            // Only ordinary sticker and text overlays are supported by this revision.
+            require(item.type == VideoEditedInfo.MediaEntity.TYPE_STICKER
+                    || item.type == VideoEditedInfo.MediaEntity.TYPE_TEXT, "Unsupported media overlay");
+            require(item.parentObject == null && item.crop == null, "Unsupported overlay parent or crop");
+            item.serializeTo(out, true);
+            out.writeFloat(item.additionalWidth);
+            out.writeFloat(item.additionalHeight);
+            out.writeFloat(item.roundRadius);
+            out.writeBool(item.customTextView);
+        }
+    }
+
+    private static ArrayList<VideoEditedInfo.MediaEntity> media(SerializedData in) {
+        int n = count(in);
+        if (n < 0) return null;
+        ArrayList<VideoEditedInfo.MediaEntity> result = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            VideoEditedInfo.MediaEntity item = new VideoEditedInfo.MediaEntity(in, true, true);
+            require(item.type == VideoEditedInfo.MediaEntity.TYPE_STICKER
+                    || item.type == VideoEditedInfo.MediaEntity.TYPE_TEXT, "Unsupported media overlay");
+            item.additionalWidth = in.readFloat(true);
+            item.additionalHeight = in.readFloat(true);
+            item.roundRadius = in.readFloat(true);
+            item.customTextView = in.readBool(true);
+            result.add(item);
+        }
+        return result;
+    }
+
+    private static void video(SerializedData out, VideoEditedInfo v) {
+        out.writeBool(v != null);
+        if (v == null) return;
+        require(v.file == null && v.encryptedFile == null && v.key == null && v.iv == null
+                && v.hdrInfo == null && v.collage == null && v.collageParts == null
+                && v.mixedSoundInfos.isEmpty() && !v.isStory && !v.isSticker
+                && !v.notReadyYet && !v.alreadyScheduledConverting && !v.canceled,
+                "Unsupported video editor state");
+        out.writeInt64(v.startTime);
+        out.writeInt64(v.endTime);
+        out.writeInt64(v.avatarStartTime);
+        out.writeFloat(v.start);
+        out.writeFloat(v.end);
+        out.writeInt32(v.compressQuality);
+        out.writeInt32(v.rotationValue);
+        out.writeInt32(v.originalWidth);
+        out.writeInt32(v.originalHeight);
+        out.writeInt32(v.originalBitrate);
+        out.writeInt32(v.resultWidth);
+        out.writeInt32(v.resultHeight);
+        out.writeInt32(v.bitrate);
+        out.writeInt32(v.framerate);
+        text(out, v.originalPath);
+        out.writeInt64(v.videoOffset);
+        out.writeInt64(v.estimatedSize);
+        out.writeInt64(v.estimatedDuration);
+        out.writeBool(v.roundVideo);
+        out.writeBool(v.muted);
+        out.writeFloat(v.volume);
+        out.writeInt64(v.originalDuration);
+        filter(out, v.filterState);
+        text(out, v.paintPath);
+        text(out, v.blurPath);
+        text(out, v.messagePath);
+        text(out, v.messageVideoMaskPath);
+        text(out, v.backgroundPath);
+        media(out, v.mediaEntities);
+        object(out, v.cropState);
+        out.writeBool(v.isPhoto);
+        out.writeBool(v.gradientTopColor != null);
+        if (v.gradientTopColor != null) out.writeInt32(v.gradientTopColor);
+        out.writeBool(v.gradientBottomColor != null);
+        if (v.gradientBottomColor != null) out.writeInt32(v.gradientBottomColor);
+        out.writeInt32(v.account);
+        out.writeBool(v.isDark);
+        out.writeInt64(v.wallpaperPeerId);
+        out.writeBool(v.forceFragmenting);
+        out.writeBool(v.shouldLimitFps);
+        out.writeBool(v.fromCamera);
+    }
+
+    private static VideoEditedInfo video(SerializedData in) {
+        if (!in.readBool(true)) return null;
+        VideoEditedInfo v = new VideoEditedInfo();
+        v.startTime = in.readInt64(true);
+        v.endTime = in.readInt64(true);
+        v.avatarStartTime = in.readInt64(true);
+        v.start = in.readFloat(true);
+        v.end = in.readFloat(true);
+        v.compressQuality = in.readInt32(true);
+        v.rotationValue = in.readInt32(true);
+        v.originalWidth = in.readInt32(true);
+        v.originalHeight = in.readInt32(true);
+        v.originalBitrate = in.readInt32(true);
+        v.resultWidth = in.readInt32(true);
+        v.resultHeight = in.readInt32(true);
+        v.bitrate = in.readInt32(true);
+        v.framerate = in.readInt32(true);
+        v.originalPath = text(in);
+        v.videoOffset = in.readInt64(true);
+        v.estimatedSize = in.readInt64(true);
+        v.estimatedDuration = in.readInt64(true);
+        v.roundVideo = in.readBool(true);
+        v.muted = in.readBool(true);
+        v.volume = in.readFloat(true);
+        v.originalDuration = in.readInt64(true);
+        v.filterState = filter(in);
+        v.paintPath = text(in);
+        v.blurPath = text(in);
+        v.messagePath = text(in);
+        v.messageVideoMaskPath = text(in);
+        v.backgroundPath = text(in);
+        v.mediaEntities = media(in);
+        v.cropState = crop(in);
+        v.isPhoto = in.readBool(true);
+        v.gradientTopColor = in.readBool(true) ? in.readInt32(true) : null;
+        v.gradientBottomColor = in.readBool(true) ? in.readInt32(true) : null;
+        v.account = in.readInt32(true);
+        v.isDark = in.readBool(true);
+        v.wallpaperPeerId = in.readInt64(true);
+        v.forceFragmenting = in.readBool(true);
+        v.shouldLimitFps = in.readBool(true);
+        v.fromCamera = in.readBool(true);
+        return v;
+    }
+}
