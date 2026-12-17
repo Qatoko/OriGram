@@ -4362,6 +4362,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             draft.protectedAssetGeneration = entry.assetGeneration;
                         }
                         draft.poll = form;
+                        draft.restoredPollFromDisk = true;
                         draft.info = new OriGramAttachmentDraftInfo(entry.header.id, !form.todo, form.todo,
                                 entry.header.count, entry.header.title);
                     }
@@ -4373,7 +4374,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             if (!restored.isEmpty()) {
                 for (OriGramAttachmentDraft draft : restored) {
-                    if (draft.restoredGalleryFromDisk
+                    if ((draft.restoredGalleryFromDisk || (draft.restoredPollFromDisk
+                            && OriGramDraftPollMediaCodec.hasGalleryOriginals(draft.poll)))
                             && org.telegram.utils.gallery.GalleryStore.getInstance().snapshot() == null) {
                         MediaController.loadGalleryPhotosAlbums(0);
                         break;
@@ -4561,7 +4563,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         ChatAttachAlertPhotoLayout.OriGramGalleryDraft gallery;
         ChatAttachAlertPollLayout.OriGramPollDraft poll;
         ChatAttachAlertContactsLayout.OriGramContactsDraft contacts;
-        boolean restoredGalleryFromDisk, restoredContactsFromDisk;
+        boolean restoredGalleryFromDisk, restoredContactsFromDisk, restoredPollFromDisk;
 
         ChatAttachAlertContactsLayout.OriGramContactsDraft contactsForUse(int account) {
             return restoredContactsFromDisk
@@ -4573,6 +4575,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         String protectedAssetGeneration;
 
         boolean hasCurrentGalleryOriginals() {
+            if (restoredPollFromDisk && OriGramDraftPollMediaCodec.hasGalleryOriginals(poll)) {
+                org.telegram.utils.gallery.GallerySnapshot snapshot =
+                        org.telegram.utils.gallery.GalleryStore.getInstance().snapshot();
+                if (snapshot == null) MediaController.loadGalleryPhotosAlbums(0);
+                return OriGramDraftPollMediaCodec.matchesGalleryOriginals(poll, snapshot);
+            }
             if (!restoredGalleryFromDisk) return true;
             org.telegram.utils.gallery.GallerySnapshot snapshot =
                     org.telegram.utils.gallery.GalleryStore.getInstance().snapshot();

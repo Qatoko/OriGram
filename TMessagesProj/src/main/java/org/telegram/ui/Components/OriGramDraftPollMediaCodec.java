@@ -99,12 +99,15 @@ final class OriGramDraftPollMediaCodec {
     static java.util.LinkedHashMap<String, String> assetNames(ChatAttachAlertPollLayout.OriGramPollDraft form) {
         if (form == null) return null;
         java.util.LinkedHashMap<String, String> assets = new java.util.LinkedHashMap<>();
-        java.util.HashMap<String, String> names = new java.util.HashMap<>();
         for (int i = 0; i < form.medias.size(); i++) {
             ChatAttachAlertPollLayout.DraftMediaFactory factory = form.medias.valueAt(i);
             if (canPersistWithoutLocalFiles(factory)) continue;
             if (!(factory instanceof Snapshot)) return null;
             Snapshot s = (Snapshot) factory;
+            if (s.kind == GALLERY) {
+                if (!canReferenceGalleryOriginal(s.gallery)) return null;
+                continue;
+            }
             String path;
             if (s.kind == FILE) {
                 if (s.path != null) {
@@ -125,11 +128,57 @@ final class OriGramDraftPollMediaCodec {
             String name = path.startsWith("content://") ? s.fileName : new java.io.File(path).getName();
             if (name == null) return null;
             if (name.isEmpty()) return null;
-            String previous = names.put(name, path);
-            if (previous != null && !previous.equals(path)) return null;
             assets.put(path, name);
         }
         return assets;
+    }
+
+    /** First gallery group: MediaStore originals with no file-backed edits. */
+    private static boolean canReferenceGalleryOriginal(SendMessagesHelper.SendingMediaInfo info) {
+        if (info == null || info.originalPhotoEntry == null || info.uri != null
+                || info.searchImage != null || info.inlineResult != null || info.canDeleteAfter
+                || info.imagePath != null || info.thumbPath != null || info.coverPath != null
+                || info.paintPath != null || info.coverPhoto != null || info.videoEditedInfo != null
+                || info.emojiMarkup != null || info.isLivePhoto || info.discardLivePhoto
+                || (info.params != null && !info.params.isEmpty())) return false;
+        org.telegram.messenger.MediaController.PhotoEntry photo = info.originalPhotoEntry;
+        return photo.imageId > 0 && !photo.canDeleteAfter && photo.path != null
+                && photo.path.equals(info.path) && new java.io.File(photo.path).isAbsolute()
+                && photo.imagePath == null && photo.thumbPath == null && photo.coverPath == null
+                && photo.filterPath == null && photo.paintPath == null
+                && photo.croppedPaintPath == null && photo.fullPaintPath == null
+                && photo.coverPhoto == null && photo.coverPhotoParentObject == null
+                && photo.savedFilterState == null && photo.cropState == null && photo.editedInfo == null
+                && !photo.isFiltered && !photo.isPainted && !photo.isCropped
+                && !photo.isLivePhoto && photo.emojiMarkup == null
+                && (photo.mediaEntities == null || photo.mediaEntities.isEmpty())
+                && (photo.croppedMediaEntities == null || photo.croppedMediaEntities.isEmpty());
+    }
+
+    static boolean hasGalleryOriginals(ChatAttachAlertPollLayout.OriGramPollDraft form) {
+        if (form == null) return false;
+        for (int i = 0; i < form.medias.size(); i++) {
+            if (form.medias.valueAt(i) instanceof Snapshot
+                    && ((Snapshot) form.medias.valueAt(i)).kind == GALLERY) return true;
+        }
+        return false;
+    }
+
+    static boolean matchesGalleryOriginals(ChatAttachAlertPollLayout.OriGramPollDraft form,
+            org.telegram.utils.gallery.GallerySnapshot snapshot) {
+        if (!hasGalleryOriginals(form)) return true;
+        if (snapshot == null) return false;
+        for (int i = 0; i < form.medias.size(); i++) {
+            if (!(form.medias.valueAt(i) instanceof Snapshot)) return false;
+            Snapshot s = (Snapshot) form.medias.valueAt(i);
+            if (s.kind != GALLERY) continue;
+            if (!canReferenceGalleryOriginal(s.gallery)) return false;
+            org.telegram.messenger.MediaController.PhotoEntry photo = s.gallery.originalPhotoEntry;
+            org.telegram.utils.gallery.GalleryItem row = snapshot.find(photo.imageId, photo.isVideo);
+            if (row == null || !photo.path.equals(row.path) || photo.size != row.size
+                    || photo.dateTaken != row.date || photo.bucketId != row.bucketId) return false;
+        }
+        return true;
     }
 
     static java.util.Set<String> trustedWorkingSources(ChatAttachAlertPollLayout.OriGramPollDraft form) {

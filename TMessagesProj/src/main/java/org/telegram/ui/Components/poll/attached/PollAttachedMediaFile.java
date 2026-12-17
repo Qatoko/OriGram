@@ -133,6 +133,9 @@ public class PollAttachedMediaFile extends PollAttachedMedia {
             File file = new File(path);
             File canonical = file.getCanonicalFile();
             File generation = canonical.getParentFile();
+            if (generation != null && generation.getName().matches("item-[0-9]+")) {
+                generation = generation.getParentFile();
+            }
             return file.getAbsolutePath().equals(canonical.getAbsolutePath())
                     && canonical.isFile() && generation != null
                     && root.equals(generation.getParentFile())

@@ -46,10 +46,13 @@ final class OriGramDraftAssetVault {
                 if (!extension.matches("\\.[a-zA-Z0-9]{1,12}")) extension = "";
                 String destinationName = originalNames.get(path);
                 if (destinationName == null) destinationName = sourceList.size() + extension;
-                if (!validName(destinationName) || nameList.contains(destinationName)) {
-                    throw new IllegalArgumentException("Invalid or conflicting draft asset name");
+                if (!validName(destinationName)) {
+                    throw new IllegalArgumentException("Invalid draft asset name");
                 }
-                nameList.add(destinationName);
+                // Independent slots keep the original basename even when
+                // two selected documents have exactly the same name.
+                nameList.add(originalNames.containsKey(path)
+                        ? "item-" + sourceList.size() + "/" + destinationName : destinationName);
                 sourceList.add(path);
             }
             sources = Collections.unmodifiableList(sourceList);
@@ -103,13 +106,14 @@ final class OriGramDraftAssetVault {
         boolean success = false;
         try {
             for (File file : files) {
-                if (!file.equals(file.getCanonicalFile()) || !file.isFile()) {
-                    throw new IOException("Unexpected committed draft asset");
+                if (!file.equals(file.getCanonicalFile())) throw new IOException("Unexpected asset link");
+                if (file.isDirectory() && slotName(file.getName())) {
+                    File[] children = file.listFiles();
+                    if (children == null || children.length != 1) throw new IOException("Invalid asset slot");
+                    copyWorkingAsset(source, target, generation, file.getName() + "/" + children[0].getName(), paths);
+                } else {
+                    copyWorkingAsset(source, target, generation, file.getName(), paths);
                 }
-                File copy = new File(target, file.getName());
-                copyChecked(file, copy);
-                paths.put(new File(new File(root, generation), file.getName()).getAbsolutePath(),
-                        copy.getAbsolutePath());
             }
             success = true;
             return paths;
@@ -118,13 +122,32 @@ final class OriGramDraftAssetVault {
         }
     }
 
+    private static boolean slotName(String name) {
+        return name != null && name.matches("item-[0-9]+");
+    }
+
+    private void copyWorkingAsset(File source, File target, String generation, String relative,
+                                  java.util.Map<String, String> paths) throws IOException {
+        File file = new File(source, relative);
+        if (!file.equals(file.getCanonicalFile()) || !file.isFile() || !validName(file.getName())) {
+            throw new IOException("Unexpected committed draft asset");
+        }
+        File copy = new File(target, relative);
+        File parent = copy.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdir()) throw new IOException("Cannot create asset slot");
+        copyChecked(file, copy);
+        paths.put(new File(new File(root, generation), relative).getAbsolutePath(), copy.getAbsolutePath());
+    }
+
     /** Lexical membership only; actual existence is checked on the disk queue. */
     boolean belongsToGeneration(String path, String generation) {
         if (path == null || generation == null
                 || !generation.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) return false;
         File file = new File(path);
-        return new File(root, generation).getAbsoluteFile().equals(file.getParentFile())
-                && validName(file.getName());
+        File parent = file.getParentFile();
+        File base = new File(root, generation).getAbsoluteFile();
+        return validName(file.getName()) && parent != null
+                && (base.equals(parent) || (slotName(parent.getName()) && base.equals(parent.getParentFile())));
     }
 
     /** Publish a complete generation by renaming a staging directory on the same volume. */
@@ -139,6 +162,8 @@ final class OriGramDraftAssetVault {
             for (int i = 0; i < plan.sources.size(); i++) {
                 String path = plan.sources.get(i);
                 File destination = new File(staging, plan.names.get(i));
+                File parent = destination.getParentFile();
+                if (!parent.isDirectory() && !parent.mkdir()) throw new IOException("Cannot create asset slot");
                 if (path.startsWith("content://")) {
                     copyContentUri(android.net.Uri.parse(path), destination);
                 } else {
@@ -238,11 +263,25 @@ final class OriGramDraftAssetVault {
         File[] files = directory.listFiles();
         if (files == null) throw new IOException("Cannot list draft assets");
         for (File file : files) {
-            if (!file.equals(file.getCanonicalFile()) || !file.isFile()) {
+            if (!file.equals(file.getCanonicalFile())) throw new IOException("Unexpected draft asset link");
+            if (file.isDirectory() && slotName(file.getName())) {
+                File[] children = file.listFiles();
+                if (children == null) throw new IOException("Cannot list draft asset slot");
+                for (File child : children) {
+                    if (!child.equals(child.getCanonicalFile()) || !child.isFile()) {
+                        throw new IOException("Unexpected nested draft asset");
+                    }
+                }
+            } else if (!file.isFile()) {
                 throw new IOException("Unexpected draft asset entry");
             }
         }
         for (File file : files) {
+            if (file.isDirectory()) {
+                for (File child : file.listFiles()) {
+                    if (!child.delete()) throw new IOException("Cannot remove draft asset");
+                }
+            }
             if (!file.delete()) throw new IOException("Cannot remove draft asset");
         }
         if (!directory.delete()) throw new IOException("Cannot remove draft asset directory");
