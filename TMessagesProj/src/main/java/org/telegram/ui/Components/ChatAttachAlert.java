@@ -2320,7 +2320,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 // Keep gesture navigation transparent independently of the sheet height.
                 // Keep the normal themed backing for three-button navigation.
-                if (usesUnifiedMediaSheet(currentAttachLayout) && nextAttachLayout == null
+                if (usesSharedAttachmentSheet() && currentAttachLayout != null
                         && (photoLayout == null || !photoLayout.cameraOpened)) {
                     final AttachSheetMetrics m = sheetMetrics;
                     final float top = Math.max(m.sheetTop, m.containerHeight - m.insetBottom);
@@ -2770,9 +2770,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 sheetChrome.clipToBody(canvas, m, fadeTop);
                 canvas.translate(getLeft(), getTop());
                 topFadeDrawable.draw(canvas);
-                // Preserve the original attachment tabs' fade above the system inset.
-                // Only its portion under Android gesture navigation is clipped.
-                if (usesUnifiedMediaSheet(currentAttachLayout)) {
+                // The content-controls fade must not tint Android gesture navigation.
+                // Three-button navigation keeps its separate themed inset backing.
+                if (usesSharedAttachmentSheet()) {
                     final float nav = galleryNavigationReveal(m);
                     if (nav > 0f) {
                         canvas.clipRect(m.columnLeft - getLeft(), -getTop(),
@@ -8466,7 +8466,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             commentsAnimator.start();
         } else {
             frameLayout2.setAlpha(show ? 1.0f : 0.0f);
-            captionContainer.setAlpha(show && above ? 1.0f : 0.0f);
+            captionContainer.setAlpha(show && !above ? 1.0f : 0.0f);
             if (show && !above) {
                 captionContainer.setVisibility(View.VISIBLE);
                 captionContainer.setTranslationY(0);
@@ -9368,8 +9368,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (botMainButtonTextView != null) {
             addBottomPanel(m, botMainButtonTextView, 0, 0);
         }
-        // In the media grid, the floating attachment tabs do not need a full-width
-        // dark backdrop. Keep fades for the caption/send controls independently.
+        // Floating attachment tabs already have their own glass background.
+        // On every shared sheet, only actual content controls may request a fade.
         final float contentControlsFadeTop = m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
         final float contentControlsFadeAlpha = m.bottomPanelAlpha;
         if (buttonsRecyclerViewWrapper != null) {
@@ -9411,10 +9411,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.topFadeAlpha = headerOwner.disableTopFade() || usesUnifiedMediaSheet(headerOwner)
                     || headerOwner == locationLayout ? 0 : getSimpleHeaderShown();
         }
-        final boolean mediaGrid = usesUnifiedMediaSheet(currentAttachLayout);
-        m.bottomFadeTop = mediaGrid ? contentControlsFadeTop
+        final boolean sharedSheet = usesSharedAttachmentSheet();
+        m.bottomFadeTop = sharedSheet ? contentControlsFadeTop
                 : m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
-        m.bottomFadeAlpha = (mediaGrid ? contentControlsFadeAlpha : m.bottomPanelAlpha) * bottomWeight;
+        m.bottomFadeAlpha = (sharedSheet ? contentControlsFadeAlpha : m.bottomPanelAlpha) * bottomWeight;
         if (isOriGramCompactAttachment(m)) {
             final float bodyTop = m.headerRowTop + m.headerRowHeight;
             if (bodyTop >= m.containerHeight - m.insetBottom) {
@@ -9473,8 +9473,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         bottomFadeDrawable.setBounds(fadeBounds);
         // A map is a continuous backdrop under its cards and attachment tabs.
         final boolean locationBackdrop = currentAttachLayout == locationLayout && locationLayout != null;
-        final boolean galleryBackdrop = usesUnifiedMediaSheet(currentAttachLayout) && m.bottomPanel.isEmpty();
-        bottomFadeDrawable.setAlpha(locationBackdrop || galleryBackdrop ? 0 : (int) (255 * m.bottomFadeAlpha));
+        bottomFadeDrawable.setAlpha(locationBackdrop ? 0 : (int) (255 * m.bottomFadeAlpha));
         fadeHost.invalidate();
 
     }
