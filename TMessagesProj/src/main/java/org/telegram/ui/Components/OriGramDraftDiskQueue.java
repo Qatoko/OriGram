@@ -70,6 +70,10 @@ final class OriGramDraftDiskQueue {
         return vault().plan(paths);
     }
 
+    static OriGramDraftAssetVault.Plan planAssets(List<String> paths, java.util.Map<String, String> originalNames) {
+        return vault().plan(paths, originalNames);
+    }
+
     static boolean belongsToGeneration(String path, String generation) {
         return vault().belongsToGeneration(path, generation);
     }

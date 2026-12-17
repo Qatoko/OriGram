@@ -4346,8 +4346,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         if (entry.header.codecVersion > OriGramDraftFormCodec.VERSION) continue;
                         ChatAttachAlertPollLayout.OriGramPollDraft form =
                                 OriGramDraftFormCodec.decodePoll(entry.copyPayload(), account);
-                        if (!canPersistOriGramForm(form)
-                                || form.todo != (entry.header.kind == OriGramDraftDiskQueue.TEXT_TODO)) continue;
+                        java.util.Map<String, String> assets = OriGramDraftPollMediaCodec.assetNames(form);
+                        if (assets == null || form.todo != (entry.header.kind == OriGramDraftDiskQueue.TEXT_TODO)) continue;
+                        if (assets.isEmpty()) {
+                            if (entry.assetGeneration != null) continue;
+                        } else {
+                            boolean valid = entry.assetGeneration != null;
+                            for (String path : assets.keySet()) {
+                                if (!OriGramDraftDiskQueue.belongsToGeneration(path, entry.assetGeneration)) {
+                                    valid = false;
+                                    break;
+                                }
+                            }
+                            if (!valid) continue;
+                            draft.protectedAssetGeneration = entry.assetGeneration;
+                        }
                         draft.poll = form;
                         draft.info = new OriGramAttachmentDraftInfo(entry.header.id, !form.todo, form.todo,
                                 entry.header.count, entry.header.title);
@@ -4375,14 +4388,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         });
     }
 
-    private static boolean canPersistOriGramForm(ChatAttachAlertPollLayout.OriGramPollDraft form) {
-        if (form == null) return false;
-        for (int i = 0; i < form.medias.size(); i++) {
-            if (!OriGramDraftPollMediaCodec.canPersistWithoutLocalFiles(form.medias.valueAt(i))) return false;
-        }
-        return true;
-    }
-
     private static boolean canPersistOriGramContacts(ChatAttachAlertContactsLayout.OriGramContactsDraft draft) {
         if (draft == null || draft.contacts.isEmpty()) return false;
         for (Object item : draft.contacts) {
@@ -4402,7 +4407,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private static void persistOriGramDraft(String key, OriGramAttachmentDraft draft, long replacedId) {
-        final boolean form = canPersistOriGramForm(draft.poll);
+        final java.util.LinkedHashMap<String, String> pollAssets = OriGramDraftPollMediaCodec.assetNames(draft.poll);
+        final boolean form = pollAssets != null;
+        final boolean assetForm = form && !pollAssets.isEmpty();
         final boolean contacts = canPersistOriGramContacts(draft.contacts);
         final boolean originals = OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery);
         final java.util.ArrayList<String> assets = originals ? null : OriGramDraftGalleryCodec.assetPaths(draft.gallery);
@@ -4416,14 +4423,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         try {
             int account = Integer.parseInt(key.substring(0, key.indexOf(':')));
-            if (assetGallery) {
-                OriGramDraftAssetVault.Plan plan = OriGramDraftDiskQueue.planAssets(assets);
+            if (assetGallery || assetForm) {
+                java.util.ArrayList<String> sources = assetGallery ? assets : new java.util.ArrayList<>(pollAssets.keySet());
+                OriGramDraftAssetVault.Plan plan = assetGallery ? OriGramDraftDiskQueue.planAssets(sources)
+                        : OriGramDraftDiskQueue.planAssets(sources, pollAssets);
                 java.util.HashMap<String, String> remapped = new java.util.HashMap<>();
-                for (String path : assets) remapped.put(path, plan.destination(path));
-                byte[] payload = OriGramDraftGalleryCodec.encode(draft.gallery, account, remapped);
+                for (String path : sources) remapped.put(path, plan.destination(path));
+                byte[] payload = assetGallery ? OriGramDraftGalleryCodec.encode(draft.gallery, account, remapped)
+                        : OriGramDraftFormCodec.encodePoll(draft.poll, account, remapped);
+                int kind = assetGallery ? OriGramDraftDiskQueue.GALLERY
+                        : draft.poll.todo ? OriGramDraftDiskQueue.TEXT_TODO : OriGramDraftDiskQueue.TEXT_POLL;
+                int version = assetGallery ? OriGramDraftGalleryCodec.VERSION : OriGramDraftFormCodec.VERSION;
                 OriGramAttachmentDraftStore.Header header = new OriGramAttachmentDraftStore.Header(
-                        draft.info.id, OriGramDraftDiskQueue.GALLERY, draft.info.count,
-                        OriGramDraftGalleryCodec.VERSION, draft.info.title);
+                        draft.info.id, kind, draft.info.count, version, draft.info.title);
                 draft.savingAssets = true;
                 OriGramDraftDiskQueue.putWithAssets(key,
                         new OriGramAttachmentDraftStore.Entry(header, payload, plan.generation),
@@ -4616,7 +4628,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             draft.preparingWorkingCopy = false;
             if (paths == null || findOriGramDraft(key, id) != draft) return;
             try {
-                OriGramDraftGalleryCodec.remapWorkingFiles(draft.gallery, paths);
+                if (draft.gallery != null) {
+                    OriGramDraftGalleryCodec.remapWorkingFiles(draft.gallery, paths);
+                } else if (draft.poll != null) {
+                    OriGramDraftPollMediaCodec.remapWorkingFiles(draft.poll, paths);
+                } else {
+                    return;
+                }
                 draft.protectedAssetGeneration = null;
                 ready.run();
             } catch (RuntimeException error) {

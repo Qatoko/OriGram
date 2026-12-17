@@ -21,6 +21,11 @@ final class OriGramDraftFormCodec {
     private OriGramDraftFormCodec() {}
 
     static byte[] encodePoll(ChatAttachAlertPollLayout.OriGramPollDraft draft, int account) {
+        return encodePoll(draft, account, java.util.Collections.emptyMap());
+    }
+
+    static byte[] encodePoll(ChatAttachAlertPollLayout.OriGramPollDraft draft, int account,
+                             java.util.Map<String, String> paths) {
         require(draft.answers != null && draft.checks != null
                 && draft.answers.length == draft.checks.length
                 && draft.answersCount >= 0 && draft.answersCount <= draft.answers.length,
@@ -60,7 +65,7 @@ final class OriGramDraftFormCodec {
                 int index = draft.medias.keyAt(i);
                 require(index >= -3 && index < draft.answers.length, "Invalid poll attachment index");
                 out.writeInt32(index);
-                OriGramDraftPollMediaCodec.write(out, draft.medias.valueAt(i), account);
+                OriGramDraftPollMediaCodec.write(out, draft.medias.valueAt(i), account, paths);
             }
             return out.toByteArray();
         } finally {

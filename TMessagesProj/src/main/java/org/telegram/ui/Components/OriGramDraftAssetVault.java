@@ -24,7 +24,7 @@ final class OriGramDraftAssetVault {
         private final List<String> sources;
         private final List<String> names;
 
-        private Plan(File root, List<String> paths) {
+        private Plan(File root, List<String> paths, java.util.Map<String, String> originalNames) {
             if (paths == null || paths.isEmpty()) throw new IllegalArgumentException("Empty draft asset plan");
             this.root = root;
             generation = UUID.randomUUID().toString();
@@ -39,7 +39,12 @@ final class OriGramDraftAssetVault {
                 int dot = name.lastIndexOf('.');
                 String extension = dot >= 0 ? name.substring(dot) : "";
                 if (!extension.matches("\\.[a-zA-Z0-9]{1,12}")) extension = "";
-                nameList.add(sourceList.size() + extension);
+                String destinationName = originalNames.get(path);
+                if (destinationName == null) destinationName = sourceList.size() + extension;
+                if (!validName(destinationName) || nameList.contains(destinationName)) {
+                    throw new IllegalArgumentException("Invalid or conflicting draft asset name");
+                }
+                nameList.add(destinationName);
                 sourceList.add(path);
             }
             sources = Collections.unmodifiableList(sourceList);
@@ -60,7 +65,17 @@ final class OriGramDraftAssetVault {
     }
 
     Plan plan(List<String> paths) {
-        return new Plan(root, paths);
+        return plan(paths, java.util.Collections.emptyMap());
+    }
+
+    Plan plan(List<String> paths, java.util.Map<String, String> originalNames) {
+        return new Plan(root, paths, originalNames);
+    }
+
+    private static boolean validName(String name) {
+        return name != null && !name.isEmpty() && !name.equals(".") && !name.equals("..")
+                && name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf(0) < 0
+                && name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 255;
     }
 
     /** Copy a committed generation to a separate mutable directory on demand.
@@ -99,7 +114,7 @@ final class OriGramDraftAssetVault {
                 || !generation.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) return false;
         File file = new File(path);
         return new File(root, generation).getAbsoluteFile().equals(file.getParentFile())
-                && file.getName().matches("[0-9]+(\\.[a-zA-Z0-9]{1,12})?");
+                && validName(file.getName());
     }
 
     /** Publish a complete generation by renaming a staging directory on the same volume. */

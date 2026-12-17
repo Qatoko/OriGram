@@ -91,7 +91,58 @@ final class OriGramDraftPollMediaCodec {
         return s.kind == LINK || s.kind == LOCATION || s.kind == STICKER;
     }
 
+    /** Null denotes an unsupported form; an empty map needs no protected files. */
+    static java.util.LinkedHashMap<String, String> assetNames(ChatAttachAlertPollLayout.OriGramPollDraft form) {
+        if (form == null) return null;
+        java.util.LinkedHashMap<String, String> assets = new java.util.LinkedHashMap<>();
+        java.util.HashMap<String, String> names = new java.util.HashMap<>();
+        for (int i = 0; i < form.medias.size(); i++) {
+            ChatAttachAlertPollLayout.DraftMediaFactory factory = form.medias.valueAt(i);
+            if (canPersistWithoutLocalFiles(factory)) continue;
+            if (!(factory instanceof Snapshot)) return null;
+            Snapshot s = (Snapshot) factory;
+            String path;
+            if (s.kind == FILE) {
+                if (s.uri != null) return null;
+                path = s.path;
+            } else if (s.kind == MUSIC) {
+                if (s.music == null || s.music.messageOwner == null
+                        || !(s.music.getDocument() instanceof TLRPC.TL_document)) return null;
+                path = s.music.messageOwner.attachPath;
+            } else {
+                return null;
+            }
+            if (path == null || !new java.io.File(path).isAbsolute()) return null;
+            String name = new java.io.File(path).getName();
+            if (name.isEmpty()) return null;
+            String previous = names.put(name, path);
+            if (previous != null && !previous.equals(path)) return null;
+            assets.put(path, name);
+        }
+        return assets;
+    }
+
+    static void remapWorkingFiles(ChatAttachAlertPollLayout.OriGramPollDraft form,
+                                  java.util.Map<String, String> paths) {
+        java.util.Map<String, String> expected = assetNames(form);
+        require(expected != null && paths.keySet().containsAll(expected.keySet()), "Incomplete poll working copy");
+        for (int i = 0; i < form.medias.size(); i++) {
+            Snapshot s = (Snapshot) form.medias.valueAt(i);
+            if (s.kind == FILE) {
+                s.path = paths.get(s.path);
+            } else if (s.kind == MUSIC) {
+                s.music.messageOwner.attachPath = paths.get(s.music.messageOwner.attachPath);
+                s.music.attachPathExists = true;
+            }
+        }
+    }
+
     static void write(SerializedData out, ChatAttachAlertPollLayout.DraftMediaFactory factory, int account) {
+        write(out, factory, account, java.util.Collections.emptyMap());
+    }
+
+    static void write(SerializedData out, ChatAttachAlertPollLayout.DraftMediaFactory factory, int account,
+                      java.util.Map<String, String> paths) {
         require(factory instanceof Snapshot, "Unsupported poll attachment snapshot");
         Snapshot s = (Snapshot) factory;
         out.writeInt32(s.kind);
@@ -101,7 +152,7 @@ final class OriGramDraftPollMediaCodec {
                 break;
             case FILE:
                 require(s.path != null || s.uri != null, "Missing document reference");
-                text(out, s.path);
+                text(out, s.path == null ? null : paths.getOrDefault(s.path, s.path));
                 text(out, s.uri == null ? null : s.uri.toString());
                 break;
             case MUSIC:
@@ -117,7 +168,8 @@ final class OriGramDraftPollMediaCodec {
                 } finally {
                     message.cleanup();
                 }
-                text(out, s.music.messageOwner.attachPath);
+                String source = s.music.messageOwner.attachPath;
+                text(out, source == null ? null : paths.getOrDefault(source, source));
                 break;
             case STICKER:
                 require(s.sticker != null, "Missing sticker");
