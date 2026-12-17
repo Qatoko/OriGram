@@ -3731,6 +3731,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        ++oriGramDraftInteraction;
         resetOriGramMessageSwipe();
         closeOriGramQuickChatOverlay(false);
         if (inlineTranslations != null) {
@@ -3741,6 +3742,7 @@ public class ChatActivity extends BaseFragment implements
                 && !chatAttachAlert.isDismissed()) {
             chatAttachAlert.dismissForHostRecreation();
         }
+        ChatAttachAlert.releaseOriGramDraftContent(oriGramChatMediaDraftKey());
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
@@ -15494,11 +15496,14 @@ public class ChatActivity extends BaseFragment implements
         return type + " · " + title;
     }
 
+    private long oriGramDraftInteraction;
+
     private void onOriGramAttachmentDraftBump(long id, boolean discard, boolean preview) {
         if (getParentActivity() == null || !isFullyVisible || editingMessageObject != null
                 || chatActivityEnterView == null || chatActivityEnterView.isEphemeralMessageVisible()
                 || chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()) return;
         final String key = oriGramChatMediaDraftKey();
+        final long interaction = ++oriGramDraftInteraction;
         final boolean replacing = ChatAttachAlert.hasOriGramPendingDraftReplacement(key);
         if (replacing && id == 0 && discard) {
             cancelOriGramDraftReplacement();
@@ -15517,6 +15522,14 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         if (preview) {
+            final java.lang.ref.WeakReference<ChatActivity> host = new java.lang.ref.WeakReference<>(this);
+            if (ChatAttachAlert.loadOriGramDraftContent(key, id, () -> {
+                ChatActivity target = host.get();
+                if (target != null && target.oriGramDraftInteraction == interaction
+                        && key.equals(target.oriGramChatMediaDraftKey())) {
+                    target.onOriGramAttachmentDraftBump(id, false, true);
+                }
+            })) return;
             ChatAttachAlert.showOriGramAttachmentDraftPreview(key, id, this, themeDelegate);
             return;
         }
@@ -15531,7 +15544,7 @@ public class ChatActivity extends BaseFragment implements
             refreshOriGramAttachmentDrafts();
         } else {
             if (ChatAttachAlert.prepareOriGramDraftForEditing(key, id, () -> {
-                if (key.equals(oriGramChatMediaDraftKey())
+                if (oriGramDraftInteraction == interaction && key.equals(oriGramChatMediaDraftKey())
                         && !ChatAttachAlert.hasOriGramPendingDraftReplacement(key)) {
                     onOriGramAttachmentDraftBump(id, false, false);
                 }
@@ -30030,12 +30043,14 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onBecomeFullyHidden() {
+        ++oriGramDraftInteraction;
         if (!saveOriGramChatMediaDraft() && chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
                 && chatAttachAlert.wasLastOriGramGestureOnBackground()) {
             // A navigation action on the exposed chat leaves its attachment panel behind.
             chatAttachAlert.dismiss(true);
         }
         cancelOriGramDraftReplacement();
+        ChatAttachAlert.releaseOriGramDraftContent(oriGramChatMediaDraftKey());
         hideTagSelector();
         if (!getMessagesController().premiumFeaturesBlocked() && getMessagesController().transcribeAudioTrialWeeklyNumber <= 0 && !getMessagesController().didPressTranscribeButtonEnough() && !getUserConfig().isPremium() && messages != null) {
             for (int i = 0; i < messages.size(); ++i) {

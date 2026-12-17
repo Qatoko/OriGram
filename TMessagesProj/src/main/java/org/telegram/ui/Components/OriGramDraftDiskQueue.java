@@ -15,8 +15,12 @@ final class OriGramDraftDiskQueue {
     // supported attachments that do not reference local files.
     static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3, GALLERY = 4;
 
-    interface Loaded {
-        void onLoaded(List<OriGramAttachmentDraftStore.Entry> entries);
+    interface HeadersLoaded {
+        void onLoaded(List<OriGramAttachmentDraftStore.Header> headers);
+    }
+
+    interface EntryLoaded {
+        void onLoaded(OriGramAttachmentDraftStore.Entry entry);
     }
 
     private static final ExecutorService queue = Executors.newSingleThreadExecutor(
@@ -32,33 +36,44 @@ final class OriGramDraftDiskQueue {
         return store;
     }
 
-    static void load(String key, Loaded callback) {
+    static void loadHeaders(String key, HeadersLoaded callback) {
         queue.execute(() -> {
-            List<OriGramAttachmentDraftStore.Entry> result = null;
+            List<OriGramAttachmentDraftStore.Header> result = null;
             try {
-                ArrayList<OriGramAttachmentDraftStore.Entry> entries = new ArrayList<>();
-                for (OriGramAttachmentDraftStore.Header header : store().readHeaders(key)) {
-                    if (header.kind != TEXT_POLL && header.kind != TEXT_TODO && header.kind != CONTACTS && header.kind != GALLERY) continue;
-                    OriGramAttachmentDraftStore.Entry entry = store().readEntry(key, header.id);
-                    if (entry != null) entries.add(entry);
-                }
-                result = entries;
+                result = store().readHeaders(key);
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
-            final List<OriGramAttachmentDraftStore.Entry> loaded = result;
-            AndroidUtilities.runOnUIThread(() -> callback.onLoaded(loaded));
+            final List<OriGramAttachmentDraftStore.Header> headers = result;
+            AndroidUtilities.runOnUIThread(() -> callback.onLoaded(headers));
         });
     }
 
-    static void put(String key, OriGramAttachmentDraftStore.Entry entry, long replacedId) {
-        if (entry.assetGeneration != null) throw new IllegalArgumentException("Asset plan required");
+    static void loadEntry(String key, long id, EntryLoaded callback) {
         queue.execute(() -> {
+            OriGramAttachmentDraftStore.Entry result = null;
             try {
-                store().putEntry(key, entry, replacedId);
+                result = store().readEntry(key, id);
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
+            final OriGramAttachmentDraftStore.Entry entry = result;
+            AndroidUtilities.runOnUIThread(() -> callback.onLoaded(entry));
+        });
+    }
+
+    static void put(String key, OriGramAttachmentDraftStore.Entry entry, long replacedId, Saved callback) {
+        if (entry.assetGeneration != null) throw new IllegalArgumentException("Asset plan required");
+        queue.execute(() -> {
+            boolean success = false;
+            try {
+                store().putEntry(key, entry, replacedId);
+                success = true;
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+            final boolean saved = success;
+            AndroidUtilities.runOnUIThread(() -> callback.onSaved(saved));
         });
     }
 
