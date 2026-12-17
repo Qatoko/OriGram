@@ -29,6 +29,7 @@ import org.telegram.ui.Components.inset.InAppKeyboardInsetView;
 import org.telegram.ui.Components.inset.WindowInsetsProvider;
 
 public class ChatInputViewsContainer extends FrameLayout implements Theme.Colorable {
+    public static final int ORIGRAM_DRAFT_LIMIT = 32;
     public static final int INPUT_BUBBLE_RADIUS = 22;
     public static final int INPUT_KEYBOARD_RADIUS = 29;
 
@@ -296,7 +297,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private float oriGramDraftRowProgress = 1f;
     private boolean oriGramDraftRowPending;
     private ValueAnimator oriGramDraftRowAnimator;
+    // All bound slots are kept by index; only viewport-visible ones draw or hit.
     private int oriGramVisibleDraftSlots;
+    private float oriGramDraftScroll, oriGramDraftScrollMax;
+    private boolean oriGramDraftRevealEnd, oriGramDraftTouchCandidate, oriGramDraftScrolling;
+    private float oriGramDraftTouchX, oriGramDraftTouchY, oriGramDraftScrollStart;
+    private android.view.VelocityTracker oriGramDraftVelocity;
+    private android.widget.OverScroller oriGramDraftScroller;
     private boolean oriGramDraftReplacement;
     private android.widget.LinearLayout oriGramDraftReplacementHint;
     private TextView oriGramDraftReplacementLabel, oriGramDraftReplacementClose;
@@ -408,6 +415,23 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             }
             return;
         }
+        // Reveal newly appended drafts on the right, but not restored or
+        // replaced identities. The row can be hidden behind the picker.
+        boolean appended = !oriGramDrafts.isEmpty() && drafts.size() > oriGramDrafts.size();
+        if (appended) {
+            for (int i = 0; i < oriGramDrafts.size(); i++) {
+                if (oriGramDrafts.get(i).id != drafts.get(i).id) {
+                    appended = false;
+                    break;
+                }
+            }
+        }
+        oriGramDraftRevealEnd |= appended;
+        if (drafts.isEmpty()) {
+            oriGramDraftRevealEnd = false;
+            oriGramDraftScroll = 0f;
+        }
+        if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
         // Capture the last actually rendered row by identity, not slot index.
         // Start only once the row is visible (the picker can cover it).
         if (oriGramDraftRowAnimator != null) {
@@ -418,7 +442,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         oriGramPreviousDraftProgress.clear();
         for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
             final DraftBumpView view = oriGramDraftViews.get(i);
-            if (!view.bound) continue;
+            if (!view.bound || view.getVisibility() != VISIBLE) continue;
             oriGramPreviousDraftCenters.put(view.draftId, view.center);
             oriGramPreviousDraftProgress.put(view.draftId, view.rowVisibility);
         }
@@ -436,9 +460,9 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (!drafts.isEmpty()) {
             oriGramDrawnDrafts.clear();
             oriGramDrawnDrafts.addAll(drafts);
-            // The final slot can represent every draft that doesn't fit. A
-            // tablet/foldable can lay out more slots without dropping data.
-            final int count = Math.min(32, drafts.size());
+            // A stable child per draft avoids rebinding an active gesture
+            // when the viewport moves. Legacy excess entries retain +N.
+            final int count = Math.min(ORIGRAM_DRAFT_LIMIT, drafts.size());
             while (oriGramDraftViews.size() < count) {
                 final DraftBumpView view = new DraftBumpView(getContext());
                 oriGramDraftViews.add(view);
@@ -488,6 +512,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         long draftId;
         float center;
         float rowVisibility = 1f;
+        float viewportVisibility = 1f;
         private int iconRes, iconColor, overflowCount = -1;
         private boolean bound;
         private float startX, startY;
@@ -510,7 +535,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         }
 
         private float getContourHeight() {
-            return getOriGramDraftBumpHeight() * rowVisibility * (1f - gestureCollapseProgress);
+            return getOriGramDraftBumpHeight() * rowVisibility * viewportVisibility * (1f - gestureCollapseProgress);
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -730,7 +755,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         return left ? anchor.left + edge : anchor.right - edge;
     }
 
-    /** One stable geometry calculation for drawing and admission of drafts. */
+    /** Geometry only: screen width no longer controls admission. */
     private int calculateOriGramDraftCapacity(RectF anchor, RectF range) {
         final int spacing = dp(BlurredBackgroundDrawable.COMPOSER_BUMP_SPACING_DP);
         final float left = getOriGramComposerSideCenter(anchor, true) + spacing;
@@ -746,13 +771,103 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     public int getOriGramAttachmentDraftCapacity() {
-        if (!getOriGramMediaBumpAnchor(oriGramDraftAnchor)) {
-            final int width = getMeasuredWidth() > 0 ? getMeasuredWidth()
-                    : org.telegram.messenger.AndroidUtilities.displaySize.x;
-            oriGramDraftAnchor.set(Math.round(inputBubbleOffsetLeft) + dp(7), 0,
-                    width - Math.round(inputBubbleOffsetRight) - dp(7), 0);
+        return ORIGRAM_DRAFT_LIMIT;
+    }
+
+    private void setOriGramDraftScroll(float value) {
+        final float clamped = Math.max(0f, Math.min(oriGramDraftScrollMax, value));
+        if (oriGramDraftScroll == clamped) return;
+        oriGramDraftScroll = clamped;
+        postInvalidateOnAnimation();
+    }
+
+    @Override public void computeScroll() {
+        super.computeScroll();
+        if (oriGramDraftScroller != null && oriGramDraftScroller.computeScrollOffset()) {
+            setOriGramDraftScroll(oriGramDraftScroller.getCurrX());
+            postInvalidateOnAnimation();
         }
-        return calculateOriGramDraftCapacity(oriGramDraftAnchor, oriGramDraftSlotRange);
+    }
+
+    private void resetOriGramDraftTouch() {
+        if (oriGramDraftVelocity != null) {
+            oriGramDraftVelocity.recycle();
+            oriGramDraftVelocity = null;
+        }
+        oriGramDraftTouchCandidate = false;
+        oriGramDraftScrolling = false;
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetOriGramDraftTouch();
+            if (oriGramDraftScrollMax > 0f) {
+                for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
+                    if (hitsOriGramDraftView(oriGramDraftViews.get(i), event.getRawX(), event.getRawY())) {
+                        oriGramDraftTouchCandidate = true;
+                        break;
+                    }
+                }
+            }
+            if (oriGramDraftTouchCandidate) {
+                if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
+                oriGramDraftTouchX = event.getX();
+                oriGramDraftTouchY = event.getY();
+                oriGramDraftScrollStart = oriGramDraftScroll;
+                oriGramDraftVelocity = android.view.VelocityTracker.obtain();
+                oriGramDraftVelocity.addMovement(event);
+            }
+        } else if (oriGramDraftTouchCandidate) {
+            if (oriGramDraftVelocity != null) oriGramDraftVelocity.addMovement(event);
+            if (action == MotionEvent.ACTION_MOVE) {
+                final float dx = event.getX() - oriGramDraftTouchX;
+                final float dy = event.getY() - oriGramDraftTouchY;
+                final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!oriGramDraftScrolling && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+                    oriGramDraftScrolling = true;
+                    // Cancel click/long press on the exact child that got DOWN.
+                    final MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    if (oriGramDraftRowAnimator != null) oriGramDraftRowAnimator.cancel();
+                    oriGramDraftRowPending = false;
+                    oriGramDraftRowProgress = 1f;
+                } else if (!oriGramDraftScrolling && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+                    resetOriGramDraftTouch();
+                }
+                if (oriGramDraftScrolling) {
+                    setOriGramDraftScroll(oriGramDraftScrollStart - dx);
+                    return true;
+                }
+            }
+            if (oriGramDraftScrolling) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                        || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    if (action == MotionEvent.ACTION_UP && oriGramDraftVelocity != null) {
+                        final android.view.ViewConfiguration config = android.view.ViewConfiguration.get(getContext());
+                        oriGramDraftVelocity.computeCurrentVelocity(1000, config.getScaledMaximumFlingVelocity());
+                        final int velocity = Math.round(-oriGramDraftVelocity.getXVelocity());
+                        if (Math.abs(velocity) >= config.getScaledMinimumFlingVelocity()) {
+                            if (oriGramDraftScroller == null) oriGramDraftScroller = new android.widget.OverScroller(getContext());
+                            oriGramDraftScroller.fling(Math.round(oriGramDraftScroll), 0, velocity, 0,
+                                    0, Math.round(oriGramDraftScrollMax), 0, 0);
+                            postInvalidateOnAnimation();
+                        }
+                    }
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    // Keep consuming a multi-touch stream until its final UP.
+                    if (action == MotionEvent.ACTION_POINTER_DOWN) return true;
+                    resetOriGramDraftTouch();
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_DOWN) resetOriGramDraftTouch();
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private void layoutOriGramDraftBumps(boolean show) {
@@ -762,12 +877,21 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             final int capacity = calculateOriGramDraftCapacity(oriGramDraftAnchor, oriGramDraftSlotRange);
             final float center = oriGramDraftAnchor.centerX();
             final float left = oriGramDraftSlotRange.left, right = oriGramDraftSlotRange.right;
-            final int count = Math.min(oriGramDraftViews.size(), Math.min(Math.max(1, capacity), oriGramDrawnDrafts.size()));
+            final int count = Math.min(oriGramDraftViews.size(), Math.min(capacity == 0 ? 1 : ORIGRAM_DRAFT_LIMIT, oriGramDrawnDrafts.size()));
             oriGramVisibleDraftSlots = count;
             final boolean overflow = capacity == 0 || oriGramDrawnDrafts.size() > count;
             final float spacing = dp(BlurredBackgroundDrawable.COMPOSER_BUMP_SPACING_DP);
-            final float start = Math.max(left, Math.min(right - (count - 1) * spacing,
-                    center - (count - 1) * spacing / 2f));
+            final float span = Math.max(0f, (count - 1) * spacing);
+            final float range = Math.max(0f, right - left);
+            final float maxScroll = Math.max(0f, span - range);
+            if (oriGramDraftScrollMax != maxScroll && oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
+            oriGramDraftScrollMax = maxScroll;
+            if (oriGramDraftRevealEnd && capacity > 0) {
+                oriGramDraftScroll = maxScroll;
+                oriGramDraftRevealEnd = false;
+            }
+            oriGramDraftScroll = Math.max(0f, Math.min(maxScroll, oriGramDraftScroll));
+            final float start = span > range ? left - oriGramDraftScroll : center - span / 2f;
             final int color = Theme.getColor(Theme.key_glass_defaultIcon, oriGramDraftResources);
             startOriGramDraftRowAnimation();
             for (int i = 0; i < count; i++) {
@@ -805,7 +929,12 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 // positions are only used for already rendered identities.
                 final float origin = oldCenter == null || oldCenter < left - spacing || oldCenter > right + spacing
                         ? targetCenter : Math.max(targetCenter - spacing, Math.min(targetCenter + spacing, oldCenter));
-                view.center = origin + (targetCenter - origin) * oriGramDraftRowProgress;
+                final float animatedCenter = origin + (targetCenter - origin) * oriGramDraftRowProgress;
+                // Shrink edge items before they leave the center range so
+                // neither contour nor hit target overlaps the reserved slots.
+                final float outside = Math.max(0f, Math.max(left - animatedCenter, animatedCenter - right));
+                view.viewportVisibility = capacity == 0 ? 1f : Math.max(0f, 1f - outside / Math.max(1f, spacing * .45f));
+                view.center = Math.max(left, Math.min(right, animatedCenter));
                 view.rowVisibility = oriGramDraftRowProgress >= 1f ? 1f
                         : (oldProgress == null ? 0f : oldProgress) * (1f - oriGramDraftRowProgress) + oriGramDraftRowProgress;
                 view.setTranslationX(view.center - view.getLeft() - dp(48) / 2f);
@@ -814,9 +943,14 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 view.setTranslationY(oriGramDraftAnchor.top - dp(28) / 2f
                         - view.getTop() - dp(28) / 2f);
                 view.setAlpha(1f);
-                view.setEnabled(!oriGramDrafts.isEmpty());
-                view.setVisibility(VISIBLE);
+                final boolean visible = view.viewportVisibility > .01f;
+                view.setEnabled(visible && !oriGramDrafts.isEmpty());
+                view.setVisibility(visible ? VISIBLE : INVISIBLE);
             }
+        }
+        if (oriGramVisibleDraftSlots == 0) {
+            oriGramDraftScrollMax = 0f;
+            if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
         }
         for (int i = oriGramVisibleDraftSlots; i < oriGramDraftViews.size(); i++) {
             oriGramDraftViews.get(i).setVisibility(INVISIBLE);
@@ -860,7 +994,9 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (!drawInputBackground) return 0;
         int draftHeight = getOriGramDraftBumpHeight();
         for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
-            draftHeight = Math.max(draftHeight, Math.round(oriGramDraftViews.get(i).getContourHeight()));
+            if (oriGramDraftViews.get(i).getVisibility() == VISIBLE) {
+                draftHeight = Math.max(draftHeight, Math.round(oriGramDraftViews.get(i).getContourHeight()));
+            }
         }
         final int bumps = Math.max(Math.max(getOriGramMediaBumpHeight(), draftHeight),
                 Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * Math.max(oriGramLeftBumpProgress, oriGramRightBumpProgress)));
@@ -1028,6 +1164,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             }
             for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
                 final DraftBumpView draft = oriGramDraftViews.get(i);
+                if (draft.getVisibility() != VISIBLE) continue;
                 final float height = draft.getContourHeight();
                 if (height <= .01f) continue;
                 oriGramComposerBumpX[count] = draft.center;
@@ -1087,7 +1224,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             final int save = canvas.save();
             canvas.clipPath(blurredBackgroundDrawable.getPath());
             for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
-                oriGramDraftViews.get(i).drawContent(canvas);
+                if (oriGramDraftViews.get(i).getVisibility() == VISIBLE) oriGramDraftViews.get(i).drawContent(canvas);
             }
             canvas.restoreToCount(save);
         }

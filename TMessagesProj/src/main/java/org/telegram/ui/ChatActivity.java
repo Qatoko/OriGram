@@ -15464,7 +15464,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public int getOriGramAttachmentDraftCapacity() {
-        return chatInputViewsContainer != null ? chatInputViewsContainer.getOriGramAttachmentDraftCapacity() : 1;
+        return org.telegram.ui.Components.chat.ChatInputViewsContainer.ORIGRAM_DRAFT_LIMIT;
     }
 
     public void refreshOriGramAttachmentDrafts() {
