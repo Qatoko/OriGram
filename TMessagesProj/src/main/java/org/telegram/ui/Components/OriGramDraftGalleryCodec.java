@@ -66,7 +66,81 @@ final class OriGramDraftGalleryCodec {
         return true;
     }
 
+    /**
+     * Supported asset-backed group: owned camera stills and simple photo edit
+     * files. Existing MediaStore originals are never copied. Nested overlay,
+     * video-editor and crop states remain excluded until lossless round trips.
+     */
+    static ArrayList<String> assetPaths(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft) {
+        if (draft == null || draft.order.isEmpty() || draft.photos.size() != draft.order.size()) return null;
+        java.util.LinkedHashSet<String> paths = new java.util.LinkedHashSet<>();
+        java.util.Set<Object> camera = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        camera.addAll(draft.camera);
+        if (camera.size() != draft.camera.size()) return null;
+        java.util.Set<Object> selected = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Object key : draft.order) {
+            Object value = draft.photos.get(key);
+            if (!(value instanceof MediaController.PhotoEntry) || !selected.add(value)) return null;
+            MediaController.PhotoEntry entry = (MediaController.PhotoEntry) value;
+            if (!(key instanceof Integer) || (Integer) key != entry.imageId || entry.path == null
+                    || entry.editedInfo != null || entry.coverPhoto != null || entry.coverPhotoParentObject != null
+                    || entry.cropState != null || entry.isCropped || entry.emojiMarkup != null
+                    || (entry.mediaEntities != null && !entry.mediaEntities.isEmpty())
+                    || (entry.croppedMediaEntities != null && !entry.croppedMediaEntities.isEmpty())) return null;
+            GalleryItem row = draft.pool.itemOf(entry);
+            if (camera.contains(entry)) {
+                if (row != null || entry.imageId >= 0 || !entry.canDeleteAfter || entry.isVideo) return null;
+                paths.add(entry.path);
+            } else {
+                if (row == null || entry.imageId <= 0 || entry.canDeleteAfter
+                        || !entry.path.equals(row.path) || row.size != entry.size || row.date != entry.dateTaken) return null;
+            }
+            String[] assets = {entry.thumbPath, entry.coverPath, entry.imagePath, entry.filterPath,
+                    entry.paintPath, entry.croppedPaintPath, entry.fullPaintPath};
+            for (String path : assets) {
+                if (path == null) continue;
+                // Video edit assets and unowned original aliases are not supported here.
+                if (entry.isVideo || (!camera.contains(entry) && path.equals(entry.path))) return null;
+                paths.add(path);
+            }
+        }
+        if (!selected.containsAll(camera)) return null;
+        // Never allow a temporary path to alias any selected user's original.
+        for (Object key : draft.order) {
+            MediaController.PhotoEntry entry = (MediaController.PhotoEntry) draft.photos.get(key);
+            if (!camera.contains(entry) && paths.contains(entry.path)) return null;
+        }
+        return new ArrayList<>(paths);
+    }
+
+    static boolean matchesAssetOriginals(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft,
+            org.telegram.utils.gallery.GallerySnapshot snapshot) {
+        if (assetPaths(draft) == null) return false;
+        for (Object key : draft.order) {
+            MediaController.PhotoEntry entry = (MediaController.PhotoEntry) draft.photos.get(key);
+            GalleryItem row = draft.pool.itemOf(entry);
+            if (row == null) continue;
+            GalleryItem current = snapshot == null ? null : snapshot.find(row.id, row.video);
+            if (current == null || !row.sameContent(current)) return false;
+        }
+        return true;
+    }
+
+    static void remapWorkingFiles(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft,
+            java.util.Map<String, String> paths) {
+        ArrayList<String> expected = assetPaths(draft);
+        require(expected != null && paths.keySet().containsAll(expected), "Incomplete draft working copy");
+        for (Object key : draft.order) {
+            OriGramDraftPhotoCodec.remapWorkingFiles((MediaController.PhotoEntry) draft.photos.get(key), paths);
+        }
+    }
+
     static byte[] encode(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft, int account) {
+        return encode(draft, account, java.util.Collections.emptyMap());
+    }
+
+    static byte[] encode(ChatAttachAlertPhotoLayout.OriGramGalleryDraft draft, int account,
+            java.util.Map<String, String> paths) {
         require(draft.photos.size() == draft.order.size(), "Selection/order mismatch");
         checkCount(draft.order.size());
         checkCount(draft.camera.size());
@@ -94,7 +168,7 @@ final class OriGramDraftGalleryCodec {
             out.writeInt32(draft.itemTop);
             out.writeInt32(entries.size());
             for (MediaController.PhotoEntry entry : entries) {
-                out.writeByteArray(OriGramDraftPhotoCodec.encode(entry, account));
+                out.writeByteArray(OriGramDraftPhotoCodec.encode(entry, account, paths));
                 GalleryItem row = draft.pool.itemOf(entry);
                 out.writeBool(row != null);
                 if (row != null) writeRow(out, row);

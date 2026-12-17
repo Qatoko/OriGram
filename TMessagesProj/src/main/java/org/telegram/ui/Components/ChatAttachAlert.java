@@ -4312,7 +4312,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (entry.header.kind == OriGramDraftDiskQueue.GALLERY) {
                         if (entry.header.codecVersion != OriGramDraftGalleryCodec.VERSION) continue;
                         draft.gallery = OriGramDraftGalleryCodec.decode(entry.copyPayload());
-                        if (!OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery)) continue;
+                        if (entry.assetGeneration == null) {
+                            if (!OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery)) continue;
+                        } else {
+                            java.util.ArrayList<String> assets = OriGramDraftGalleryCodec.assetPaths(draft.gallery);
+                            if (assets == null || assets.isEmpty()) continue;
+                            boolean valid = true;
+                            for (String path : assets) {
+                                if (!OriGramDraftDiskQueue.belongsToGeneration(path, entry.assetGeneration)) {
+                                    valid = false;
+                                    break;
+                                }
+                            }
+                            if (!valid) continue;
+                            draft.protectedAssetGeneration = entry.assetGeneration;
+                            draft.assetBackedGallery = true;
+                        }
                         draft.restoredGalleryFromDisk = true;
                         draft.info = new OriGramAttachmentDraftInfo(entry.header.id, false, false,
                                 draft.gallery.order.size(), null);
@@ -4379,7 +4394,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean form = canPersistOriGramForm(draft.poll);
         final boolean contacts = canPersistOriGramContacts(draft.contacts);
         final boolean gallery = OriGramDraftGalleryCodec.canPersistOriginals(draft.gallery);
-        if (!form && !contacts && !gallery) {
+        final java.util.ArrayList<String> assets = gallery ? null : OriGramDraftGalleryCodec.assetPaths(draft.gallery);
+        final boolean assetGallery = assets != null && !assets.isEmpty();
+        if (!form && !contacts && !gallery && !assetGallery) {
             // Explicit replacement removes the old draft, even if the new
             // candidate currently has only process-local storage.
             if (replacedId != 0) OriGramDraftDiskQueue.delete(key, replacedId);
@@ -4387,6 +4404,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         try {
             int account = Integer.parseInt(key.substring(0, key.indexOf(':')));
+            if (assetGallery) {
+                OriGramDraftAssetVault.Plan plan = OriGramDraftDiskQueue.planAssets(assets);
+                java.util.HashMap<String, String> remapped = new java.util.HashMap<>();
+                for (String path : assets) remapped.put(path, plan.destination(path));
+                byte[] payload = OriGramDraftGalleryCodec.encode(draft.gallery, account, remapped);
+                OriGramAttachmentDraftStore.Header header = new OriGramAttachmentDraftStore.Header(
+                        draft.info.id, OriGramDraftDiskQueue.GALLERY, draft.info.count,
+                        OriGramDraftGalleryCodec.VERSION, draft.info.title);
+                OriGramDraftDiskQueue.putWithAssets(key,
+                        new OriGramAttachmentDraftStore.Entry(header, payload, plan.generation),
+                        replacedId, saved -> { /* The process-local selection remains usable on failure. */ });
+                return;
+            }
             byte[] payload = gallery ? OriGramDraftGalleryCodec.encode(draft.gallery, account)
                     : form ? OriGramDraftFormCodec.encodePoll(draft.poll, account)
                     : OriGramDraftFormCodec.encodeContacts(draft.contacts, account);
@@ -4497,17 +4527,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         ChatAttachAlertPollLayout.OriGramPollDraft poll;
         ChatAttachAlertContactsLayout.OriGramContactsDraft contacts;
         boolean restoredGalleryFromDisk;
+        boolean assetBackedGallery, preparingWorkingCopy;
+        String protectedAssetGeneration;
 
         boolean hasCurrentGalleryOriginals() {
             if (!restoredGalleryFromDisk) return true;
             org.telegram.utils.gallery.GallerySnapshot snapshot =
                     org.telegram.utils.gallery.GalleryStore.getInstance().snapshot();
             if (snapshot == null) MediaController.loadGalleryPhotosAlbums(0);
-            return OriGramDraftGalleryCodec.matchesCurrentOriginals(gallery, snapshot);
+            return assetBackedGallery ? OriGramDraftGalleryCodec.matchesAssetOriginals(gallery, snapshot)
+                    : OriGramDraftGalleryCodec.matchesCurrentOriginals(gallery, snapshot);
         }
 
         void discard() {
-            if (gallery != null) gallery.discard();
+            // A disk-backed preview may still use the immutable snapshot.
+            // Only the vault sweeper may delete committed generations.
+            if (gallery != null && protectedAssetGeneration == null) gallery.discard();
         }
     }
 
@@ -4530,6 +4565,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public static boolean hasOriGramChatMediaDraft(String key) {
         final java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
         return drafts != null && !drafts.isEmpty();
+    }
+
+    /** Returns true when a restored gallery must first obtain mutable files. */
+    public static boolean prepareOriGramDraftForEditing(String key, long id, Runnable ready) {
+        final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
+        if (draft == null || draft.protectedAssetGeneration == null) return false;
+        if (draft.preparingWorkingCopy) return true;
+        draft.preparingWorkingCopy = true;
+        OriGramDraftDiskQueue.prepareWorkingCopy(draft.protectedAssetGeneration, paths -> {
+            draft.preparingWorkingCopy = false;
+            if (paths == null || findOriGramDraft(key, id) != draft) return;
+            try {
+                OriGramDraftGalleryCodec.remapWorkingFiles(draft.gallery, paths);
+                draft.protectedAssetGeneration = null;
+                ready.run();
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+        });
+        return true;
     }
 
     private static OriGramAttachmentDraft findOriGramDraft(String key, long id) {
@@ -4948,7 +5003,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (key == null || !isShowing() || isDismissed() || restrictEphemeralMessageTypes
                 || editingMessageObject != null || currentAttachLayout != photoLayout) return false;
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
-        if (draft == null || !draft.hasCurrentGalleryOriginals()) return false;
+        if (draft == null || draft.protectedAssetGeneration != null || !draft.hasCurrentGalleryOriginals()) return false;
         sent = false;
         if (draft.poll != null) {
             final ChatAttachAlertPollLayout form;

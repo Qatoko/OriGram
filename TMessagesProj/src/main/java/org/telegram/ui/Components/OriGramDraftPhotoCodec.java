@@ -23,6 +23,10 @@ final class OriGramDraftPhotoCodec {
     private OriGramDraftPhotoCodec() {}
 
     static byte[] encode(MediaController.PhotoEntry photo, int account) {
+        return encode(photo, account, java.util.Collections.emptyMap());
+    }
+
+    static byte[] encode(MediaController.PhotoEntry photo, int account, java.util.Map<String, String> paths) {
         if (photo.coverPhotoParentObject != null) {
             throw new IllegalArgumentException("Unsupported cover parent");
         }
@@ -32,7 +36,7 @@ final class OriGramDraftPhotoCodec {
             out.writeInt32(photo.bucketId);
             out.writeInt32(photo.imageId);
             out.writeInt64(photo.dateTaken);
-            text(out, photo.path);
+            text(out, remap(photo.path, paths));
             out.writeInt32(photo.orientation);
             out.writeInt32(photo.duration);
             out.writeBool(photo.isVideo);
@@ -61,15 +65,15 @@ final class OriGramDraftPhotoCodec {
             // Preserve send-time entities separately from the editable caption spans.
             objects(out, spans);
             objects(out, photo.entities);
-            text(out, photo.thumbPath);
+            text(out, remap(photo.thumbPath, paths));
             out.writeInt64(photo.coverSavedPosition);
             object(out, photo.coverPhoto);
-            text(out, photo.coverPath);
-            text(out, photo.imagePath);
-            text(out, photo.filterPath);
-            text(out, photo.paintPath);
-            text(out, photo.croppedPaintPath);
-            text(out, photo.fullPaintPath);
+            text(out, remap(photo.coverPath, paths));
+            text(out, remap(photo.imagePath, paths));
+            text(out, remap(photo.filterPath, paths));
+            text(out, remap(photo.paintPath, paths));
+            text(out, remap(photo.croppedPaintPath, paths));
+            text(out, remap(photo.fullPaintPath, paths));
             filter(out, photo.savedFilterState);
             media(out, photo.mediaEntities);
             media(out, photo.croppedMediaEntities);
@@ -160,6 +164,22 @@ final class OriGramDraftPhotoCodec {
         } finally {
             in.cleanup();
         }
+    }
+
+    private static String remap(String path, java.util.Map<String, String> paths) {
+        return path == null ? null : paths.getOrDefault(path, path);
+    }
+
+    /** Only used for supported snapshots whose nested edit state has no paths. */
+    static void remapWorkingFiles(MediaController.PhotoEntry photo, java.util.Map<String, String> paths) {
+        photo.path = remap(photo.path, paths);
+        photo.thumbPath = remap(photo.thumbPath, paths);
+        photo.coverPath = remap(photo.coverPath, paths);
+        photo.imagePath = remap(photo.imagePath, paths);
+        photo.filterPath = remap(photo.filterPath, paths);
+        photo.paintPath = remap(photo.paintPath, paths);
+        photo.croppedPaintPath = remap(photo.croppedPaintPath, paths);
+        photo.fullPaintPath = remap(photo.fullPaintPath, paths);
     }
 
     private static void require(boolean valid, String reason) {

@@ -70,6 +70,27 @@ final class OriGramDraftDiskQueue {
         return vault().plan(paths);
     }
 
+    static boolean belongsToGeneration(String path, String generation) {
+        return vault().belongsToGeneration(path, generation);
+    }
+
+    interface WorkingCopy {
+        void onReady(java.util.Map<String, String> paths);
+    }
+
+    static void prepareWorkingCopy(String generation, WorkingCopy callback) {
+        queue.execute(() -> {
+            java.util.Map<String, String> result = null;
+            try {
+                result = vault().workingCopy(generation);
+            } catch (java.io.IOException | RuntimeException error) {
+                FileLog.e(error);
+            }
+            final java.util.Map<String, String> paths = result;
+            AndroidUtilities.runOnUIThread(() -> callback.onReady(paths));
+        });
+    }
+
     interface Saved {
         void onSaved(boolean success);
     }

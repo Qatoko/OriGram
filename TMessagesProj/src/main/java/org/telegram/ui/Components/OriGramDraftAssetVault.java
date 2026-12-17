@@ -63,6 +63,45 @@ final class OriGramDraftAssetVault {
         return new Plan(root, paths);
     }
 
+    /** Copy a committed generation to a separate mutable directory on demand.
+     * The committed files are never handed to the editor or send pipeline.
+     */
+    java.util.Map<String, String> workingCopy(String generation) throws IOException {
+        File source = child(generation);
+        File[] files = source.listFiles();
+        if (files == null || files.length == 0) throw new IOException("Missing draft asset generation");
+        File workRoot = new File(root.getParentFile(), "origram_draft_work");
+        if (!workRoot.isDirectory() && !workRoot.mkdirs()) throw new IOException("Cannot create draft working directory");
+        File target = new File(workRoot.getCanonicalFile(), UUID.randomUUID().toString());
+        if (!target.mkdir()) throw new IOException("Cannot create draft working copy");
+        java.util.HashMap<String, String> paths = new java.util.HashMap<>();
+        boolean success = false;
+        try {
+            for (File file : files) {
+                if (!file.equals(file.getCanonicalFile()) || !file.isFile()) {
+                    throw new IOException("Unexpected committed draft asset");
+                }
+                File copy = new File(target, file.getName());
+                copyChecked(file, copy);
+                paths.put(new File(new File(root, generation), file.getName()).getAbsolutePath(),
+                        copy.getAbsolutePath());
+            }
+            success = true;
+            return paths;
+        } finally {
+            if (!success) removeFlatDirectory(target);
+        }
+    }
+
+    /** Lexical membership only; actual existence is checked on the disk queue. */
+    boolean belongsToGeneration(String path, String generation) {
+        if (path == null || generation == null
+                || !generation.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) return false;
+        File file = new File(path);
+        return new File(root, generation).getAbsoluteFile().equals(file.getParentFile())
+                && file.getName().matches("[0-9]+(\\.[a-zA-Z0-9]{1,12})?");
+    }
+
     /** Publish a complete generation by renaming a staging directory on the same volume. */
     void materialize(Plan plan) throws IOException {
         if (plan == null || !root.equals(plan.root)) throw new IllegalArgumentException("Foreign asset plan");

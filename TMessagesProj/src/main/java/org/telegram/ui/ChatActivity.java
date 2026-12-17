@@ -15530,6 +15530,12 @@ public class ChatActivity extends BaseFragment implements
             ChatAttachAlert.discardOriGramChatAttachmentDraft(key, id);
             refreshOriGramAttachmentDrafts();
         } else {
+            if (ChatAttachAlert.prepareOriGramDraftForEditing(key, id, () -> {
+                if (key.equals(oriGramChatMediaDraftKey())
+                        && !ChatAttachAlert.hasOriGramPendingDraftReplacement(key)) {
+                    onOriGramAttachmentDraftBump(id, false, false);
+                }
+            })) return;
             openAttachMenuForDraft(id);
         }
     }
