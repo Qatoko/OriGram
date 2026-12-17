@@ -6,7 +6,7 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.os.Build;
@@ -95,6 +95,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private int lockedItemTop = -1, automaticEdge = -1;
     private boolean heightLocked, restoreAutomaticPending, bodyStopsAtFullscreen, bodyGestureCandidate;
     private int resizeAnchorPadding = -1;
+    private final Rect articleClipBounds = new Rect();
 
     private static final int DEFAULT_ATTACH_LAYOUTS =
         (1 << ChatAttachAlert.LAYOUT_TYPE_PHOTO) |
@@ -297,6 +298,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         final float translation = listTopMoving ? listTopFrom * (1f - Utilities.clamp(progress, 1f, 0f)) : 0;
         if (listView.getTranslationY() != translation) {
             listView.setTranslationY(translation);
+            updateArticleBodyClip(parentAlert.getSheetMetrics());
             parentAlert.updateLayout(this, false, 0);
             updateToolbarTopOffset();
         }
@@ -834,6 +836,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public void onSheetMetricsChanged(AttachSheetMetrics metrics) {
         super.onSheetMetricsChanged(metrics);
+        updateArticleBodyClip(metrics);
         updateToolbarTopOffset();
         if (usesSharedArticleSheet() && parentAlert.getCurrentAttachLayout() == this
                 && parentAlert.getNextAttachLayout() == null) {
@@ -852,6 +855,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
+        updateArticleBodyClip(parentAlert.getSheetMetrics());
         if (restoreAutomaticPending && !isArticleInputPanelVisible()) {
             restoreAutomaticPending = false;
             lockedItemTop = -1;
@@ -859,24 +863,39 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
     }
 
-    @Override
-    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        if (usesSharedArticleSheet() && (child == listView || child == listView.getOverlayView())
-                && (parentAlert.getCurrentAttachLayout() == this || parentAlert.getNextAttachLayout() == this)) {
-            final AttachSheetMetrics m = parentAlert.getSheetMetrics();
-            if (m.generation > 0) {
-                final int save = canvas.save();
-                // Only the article body clips below the header in partial mode. The toolbar
-                // itself stays visible and follows the exact same edge as the other attachments.
-                final float full = Math.max(0f, Math.min(1f, 1f - (m.sheetTop - m.insetTop) / dp(12)));
-                final float clipTop = Math.max(0f, (m.headerRowTop + m.headerRowHeight - getY()) * (1f - full));
-                canvas.clipRect(0, clipTop, getWidth(), getHeight());
-                final boolean result = super.drawChild(canvas, child, drawingTime);
-                canvas.restoreToCount(save);
-                return result;
-            }
+    /**
+     * Clip the article's body at the live header edge, in each child's local coordinates.
+     * A Canvas clip recorded in this layout's display list can survive a parent-only
+     * geometry update and cut off rows at an earlier sheet height.
+     */
+    private void updateArticleBodyClip(AttachSheetMetrics m) {
+        if (listView == null) return;
+        final boolean active = m != null && m.generation > 0 && usesSharedArticleSheet()
+                && (parentAlert.getCurrentAttachLayout() == this || parentAlert.getNextAttachLayout() == this);
+        float edge = 0f;
+        if (active) {
+            final float full = Math.max(0f, Math.min(1f, 1f - (m.sheetTop - m.insetTop) / dp(12)));
+            // Reveal behind the header continuously as the sheet reaches fullscreen.
+            edge = (m.headerRowTop + m.headerRowHeight) * (1f - full);
         }
-        return super.drawChild(canvas, child, drawingTime);
+        applyArticleBodyClip(listView, edge, active);
+        applyArticleBodyClip(listView.getOverlayView(), edge, active);
+    }
+
+    private void applyArticleBodyClip(View child, float edge, boolean active) {
+        if (child == null) return;
+        final int top = active && edge > 0f
+                ? Math.max(0, Math.min(child.getHeight(), Math.round(edge - getY() - child.getY()))) : 0;
+        final boolean hadClip = child.getClipBounds(articleClipBounds);
+        if (top == 0) {
+            if (hadClip) child.setClipBounds(null);
+            return;
+        }
+        final int width = child.getWidth(), height = child.getHeight();
+        if (hadClip && articleClipBounds.left == 0 && articleClipBounds.top == top
+                && articleClipBounds.right == width && articleClipBounds.bottom == height) return;
+        articleClipBounds.set(0, top, width, height);
+        child.setClipBounds(articleClipBounds);
     }
 
     @Override
@@ -1022,6 +1041,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public void setTranslationY(float translationY) {
         super.setTranslationY(translationY);
+        if (listView != null) updateArticleBodyClip(parentAlert.getSheetMetrics());
         parentAlert.getSheetContainer().invalidate();
         invalidate();
     }
