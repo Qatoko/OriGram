@@ -402,6 +402,40 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         private boolean bound;
         private float startX, startY;
         private boolean swiping;
+        private float discardProgress;
+        private ValueAnimator discardRestoreAnimator;
+
+        private void setDiscardProgress(float progress) {
+            discardProgress = Math.max(0f, Math.min(1f, progress));
+            ChatInputViewsContainer.this.postInvalidateOnAnimation();
+        }
+
+        private void stopDiscardRestore() {
+            if (discardRestoreAnimator != null) {
+                discardRestoreAnimator.cancel();
+                discardRestoreAnimator = null;
+            }
+        }
+
+        private void restoreDiscardProgress() {
+            stopDiscardRestore();
+            if (discardProgress == 0f) return;
+            discardRestoreAnimator = ValueAnimator.ofFloat(discardProgress, 0f);
+            discardRestoreAnimator.setDuration(160);
+            discardRestoreAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            discardRestoreAnimator.addUpdateListener(a -> setDiscardProgress((Float) a.getAnimatedValue()));
+            discardRestoreAnimator.start();
+        }
+
+        private boolean canSwipeDiscard() {
+            return draftId != 0 && !oriGramDraftReplacement && oriGramDraftListener != null
+                    && !oriGramDrafts.isEmpty();
+        }
+
+        private float discardProgressFor(float dy) {
+            final float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            return Math.max(0f, Math.min(1f, (dy - slop) / Math.max(1f, dp(36) - slop)));
+        }
 
         DraftBumpView(Context context) {
             super(context);
@@ -432,6 +466,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         }
 
         void bind(long id, String label, int icon, String description, int color) {
+            if (draftId != id) {
+                stopDiscardRestore();
+                discardProgress = 0f;
+            }
             draftId = id;
             if (!android.text.TextUtils.equals(getText(), label)) setText(label);
             if (!android.text.TextUtils.equals(getContentDescription(), description)) setContentDescription(description);
@@ -456,6 +494,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 startX = event.getRawX();
                 startY = event.getRawY();
                 swiping = false;
+                stopDiscardRestore();
+                setDiscardProgress(0f);
             } else if (action == MotionEvent.ACTION_MOVE) {
                 final float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
                 if (!swiping && Math.abs(dy) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()
@@ -465,16 +505,35 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     cancelLongPress();
                     setPressed(false);
                 }
-                if (swiping) return true;
+                if (swiping) {
+                    if (canSwipeDiscard()) setDiscardProgress(discardProgressFor(dy));
+                    return true;
+                }
             } else if (action == MotionEvent.ACTION_UP && swiping) {
                 final float dy = event.getRawY() - startY;
                 swiping = false;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 setPressed(false);
-                if (Math.abs(dy) >= dp(24)) activate(dy > 0f);
+                if (canSwipeDiscard() && dy >= dp(36)) {
+                    final long removedId = draftId;
+                    setDiscardProgress(1f);
+                    activate(true);
+                    // Restore only if the host rejected the action. Removed views
+                    // stay collapsed until the next binding or global hide.
+                    for (int i = 0; i < oriGramDrafts.size(); i++) {
+                        if (oriGramDrafts.get(i).id == removedId) {
+                            restoreDiscardProgress();
+                            break;
+                        }
+                    }
+                } else {
+                    restoreDiscardProgress();
+                    if (dy <= -dp(24)) activate(false);
+                }
                 return true;
             } else if (action == MotionEvent.ACTION_CANCEL) {
                 swiping = false;
+                restoreDiscardProgress();
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             }
             return super.onTouchEvent(event);
@@ -555,8 +614,12 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 }
                 view.center = start + i * spacing;
                 view.setTranslationX(view.center - view.getLeft() - dp(48) / 2f);
-                view.setTranslationY(oriGramDraftAnchor.top - getOriGramDraftBumpHeight() / 2f - view.getTop() - dp(28) / 2f);
-                view.setAlpha(oriGramDraftProgress);
+                final float visibleProgress = 1f - view.discardProgress;
+                view.setTranslationY(oriGramDraftAnchor.top - getOriGramDraftBumpHeight() * visibleProgress / 2f
+                        - view.getTop() - dp(28) / 2f);
+                view.setAlpha(oriGramDraftProgress * visibleProgress);
+                view.setScaleX(.85f + .15f * visibleProgress);
+                view.setScaleY(.85f + .15f * visibleProgress);
                 view.setEnabled(!oriGramDrafts.isEmpty());
                 view.setVisibility(VISIBLE);
             }
@@ -756,8 +819,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 oriGramComposerBumpHeights[count++] = getOriGramMediaBumpHeight();
             }
             for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
-                oriGramComposerBumpX[count] = oriGramDraftViews.get(i).center;
-                oriGramComposerBumpHeights[count++] = getOriGramDraftBumpHeight();
+                final DraftBumpView draft = oriGramDraftViews.get(i);
+                final float height = getOriGramDraftBumpHeight() * (1f - draft.discardProgress);
+                if (height <= .01f) continue;
+                oriGramComposerBumpX[count] = draft.center;
+                oriGramComposerBumpHeights[count++] = height;
             }
             if (oriGramRightBumpProgress > .001f) {
                 oriGramComposerBumpX[count] = Math.max(center, oriGramRightBumpX);
@@ -778,7 +844,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             int height = 0;
             for (int i = 0; i < count; i++) height = Math.max(height, Math.round(oriGramComposerBumpHeights[i]));
             tmpRect.top -= height;
-            blurredBackgroundDrawable.setTopBumps(oriGramComposerBumpX, oriGramComposerBumpHeights, count);
+            if (count > 0) {
+                blurredBackgroundDrawable.setTopBumps(oriGramComposerBumpX, oriGramComposerBumpHeights, count);
+            } else {
+                blurredBackgroundDrawable.clearArrow();
+            }
         } else {
             blurredBackgroundDrawable.clearArrow();
         }

@@ -15456,18 +15456,8 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         if (discard) {
-            for (ChatAttachAlert.OriGramAttachmentDraftInfo draft : drafts) if (draft.id == id) {
-                final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
-                builder.setTitle(getString(draft.todo ? R.string.CancelTodoAlertTitle : draft.poll ? R.string.CancelPollAlertTitle : R.string.DiscardSelectionAlertTitle));
-                builder.setMessage(getString(draft.todo ? R.string.CancelTodoAlertText : draft.poll ? R.string.CancelPollAlertText : R.string.DiscardSelectionAlertMessage));
-                builder.setPositiveButton(getString(R.string.Discard), (dialog, which) -> {
-                    ChatAttachAlert.discardOriGramChatAttachmentDraft(oriGramChatMediaDraftKey(), id);
-                    refreshOriGramAttachmentDrafts();
-                });
-                builder.setNegativeButton(getString(R.string.Cancel), null);
-                showDialog(builder.create());
-                return;
-            }
+            ChatAttachAlert.discardOriGramChatAttachmentDraft(key, id);
+            refreshOriGramAttachmentDrafts();
         } else {
             openAttachMenuForDraft(id);
         }
