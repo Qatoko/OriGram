@@ -411,6 +411,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                 updateProfilePreview(true);
                                 updateMessages();
                                 updateButton(true);
+                                if (isEmbeddedName()) onEmbeddedSelectionChanged();
                                 if (setReplyIconCell != null) {
                                     setReplyIconCell.invalidate();
                                 }
@@ -707,6 +708,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         updateProfilePreview(true);
                         updateMessages();
                         updateButton(true);
+                        if (isEmbeddedName()) onEmbeddedSelectionChanged();
                         if (setReplyIconCell != null) {
                             setReplyIconCell.update(true);
                         }
@@ -729,6 +731,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         updateProfilePreview(true);
                         updateMessages();
                         updateButton(true);
+                        if (isEmbeddedName()) onEmbeddedSelectionChanged();
                         if (setReplyIconCell != null) {
                             setReplyIconCell.update(true);
                         }
@@ -1104,6 +1107,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         selectAnimatedEmojiDialog = null;
                         popup[0].dismiss();
                     }
+                    if (isEmbeddedName()) onEmbeddedSelectionChanged();
                 }
 
                 @Override
@@ -1829,23 +1833,18 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         fragmentView = contentView = root;
         namePage = new Page(context, PAGE_NAME);
         root.addView(namePage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        namePage.listView.setPadding(0, 0, 0, dp(68));
-        createButton(context);
-        root.addView(buttonContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        namePage.listView.setPadding(0, 0, 0, 0);
         refreshEmbeddedNameColors();
         updateEmbeddedPreview();
         return root;
     }
 
     public void setEmbeddedNameNavigationInset(int padding) {
-        if (!isEmbeddedName() || namePage == null || buttonContainer == null) return;
+        if (!isEmbeddedName() || namePage == null) return;
         int bottom = Math.max(0, padding);
-        if (namePage.listView.getPaddingBottom() != dp(68) + bottom)
-            namePage.listView.setPadding(0, 0, 0, dp(68) + bottom);
+        if (namePage.listView.getPaddingBottom() != bottom)
+            namePage.listView.setPadding(0, 0, 0, bottom);
         namePage.listView.setClipToPadding(false);
-        if (buttonContainer.getPaddingBottom() != bottom)
-            buttonContainer.setPadding(buttonContainer.getPaddingLeft(), buttonContainer.getPaddingTop(),
-                    buttonContainer.getPaddingRight(), bottom);
     }
 
     public void refreshEmbeddedNameColors() {
@@ -2093,7 +2092,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         final AmountUtils.Currency currency = gift.resale_ton_only ?
                 AmountUtils.Currency.TON : AmountUtils.Currency.STARS;
         StarsController.getInstance(currentAccount, currency).getResellingGiftForm(gift, to, form -> {
-            if (form == null) return;
+            if (form == null || isEmbeddedName() && embeddedDestroyed) {
+                if (bought != null) bought.run(false);
+                return;
+            }
             final StarGiftSheet.PaymentFormState initial = new StarGiftSheet.PaymentFormState(currency, form);
             final String giftName = gift.title + " #" + LocaleController.formatNumber(gift.num, ',');
             final boolean[] buying = new boolean[1];
@@ -2255,15 +2257,75 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
     }
 
-    /** Keep the editor's saved state unchanged until Telegram confirms the request. */
-    private void applyEmbeddedNameStyle() {
-        if (loading || embeddedDestroyed || namePage == null) return;
-        final TLRPC.User me = getUserConfig().getCurrentUser();
-        if (me == null) return;
-        if (isEmbeddedStyleInstalled(namePage)) {
-            namePage.updateButton(true);
+    // Only explicit picker actions enqueue saves, never binding, theme refresh or reopening.
+    private boolean embeddedSelectionPending;
+    private boolean embeddedBuying;
+    private long embeddedSelectionUserId;
+
+    private void resetEmbeddedSelection() {
+        if (embeddedDestroyed || namePage == null) return;
+        namePage.selectedResaleGift = null;
+        namePage.setupValues();
+        namePage.updateProfilePreview(true);
+        if (namePage.setReplyIconCell != null) namePage.setReplyIconCell.update(true);
+        updateEmbeddedPreview();
+    }
+
+    private void onEmbeddedSelectionChanged() {
+        if (embeddedDestroyed || namePage == null) return;
+        if (!getUserConfig().isPremium()) {
+            resetEmbeddedSelection();
+            embeddedHost.showDialog(new PremiumFeatureBottomSheet(embeddedHost, PremiumPreviewFragment.PREMIUM_FEATURE_NAME_COLOR, true));
             return;
         }
+        final TLRPC.User me = getUserConfig().getCurrentUser();
+        if (me == null) return;
+        embeddedSelectionUserId = me.id;
+        embeddedSelectionPending = true;
+        drainEmbeddedSelection();
+    }
+
+    private void drainEmbeddedSelection() {
+        if (!embeddedSelectionPending || loading || embeddedBuying || namePage == null) return;
+        embeddedSelectionPending = false;
+        final TLRPC.User me = getUserConfig().getCurrentUser();
+        if (me == null || me.id != embeddedSelectionUserId || !getUserConfig().isPremium()) return;
+        final TL_stars.TL_starGiftUnique gift = namePage.selectedResaleGift;
+        if (gift != null) {
+            // A resale gift is never purchased by an automatic style request.
+            // Selecting one opens the existing payment confirmation instead.
+            if (embeddedDestroyed) return;
+            embeddedBuying = true;
+            buy(gift, bought -> {
+                embeddedBuying = false;
+                if (namePage.selectedResaleGift == gift) {
+                    if (bought) {
+                        namePage.selectedResaleGift = null;
+                        embeddedSelectionPending = true;
+                    } else {
+                        resetEmbeddedSelection();
+                    }
+                }
+                drainEmbeddedSelection();
+            });
+            return;
+        }
+        if (namePage.selectedPeerCollectible == null && namePage.selectedColor < 0) {
+            namePage.selectedColor = (int) (me.id % 7);
+            if (!embeddedDestroyed) {
+                namePage.updateProfilePreview(true);
+                updateEmbeddedPreview();
+            }
+        }
+        applyEmbeddedNameStyle();
+    }
+
+    /** Serialize updates and keep the saved state unchanged until Telegram confirms the request. */
+    private void applyEmbeddedNameStyle() {
+        if (loading || namePage == null) return;
+        final TLRPC.User me = getUserConfig().getCurrentUser();
+        if (me == null) return;
+        if (isEmbeddedStyleInstalled(namePage)) return;
         final TLRPC.TL_peerColorCollectible collectible = namePage.selectedPeerCollectible;
         final TL_account.updateColor req = new TL_account.updateColor();
         req.flags |= 4;
@@ -2286,8 +2348,6 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             confirmedColor = color;
         }
         loading = true;
-        button.setLoading(true);
-        namePage.updateButton(false);
         final MessagesController controller = getMessagesController();
         controller.beginSelfEdit();
         getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -2304,13 +2364,14 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             }
             controller.endSelfEdit();
             loading = false;
-            if (embeddedDestroyed) return;
-            button.setLoading(false);
-            namePage.updateButton(true);
-            updateEmbeddedPreview();
-            if (!success) {
-                BulletinFactory.of(embeddedHost).showForError(err);
+            final boolean newerSelection = embeddedSelectionPending;
+            if (!embeddedDestroyed) {
+                if (!success && !newerSelection) resetEmbeddedSelection();
+                if (!success && err != null) BulletinFactory.of(embeddedHost).showForError(err);
             }
+            // Do not discard the final selection just because the editor closed.
+            // Never resend an older value after a newer tap.
+            if (newerSelection) drainEmbeddedSelection();
         }));
     }
 
@@ -4243,6 +4304,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
 
     private void checkColors() {
+        if (isEmbeddedName()) {
+            refreshEmbeddedNameColors();
+            return;
+        }
         iBlur3SourceButtonColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
         buttonContainerInternal.invalidate();
         buttonContainer.invalidate();
