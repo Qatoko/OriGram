@@ -579,7 +579,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             this.font = font;
             this.brightness = brightness;
             min = font ? 12 : 0;
-            max = brightness ? 100 : font ? 30 : 17;
+            max = brightness ? 100 : font ? 30 : 32;
             String title = getString(brightness ? R.string.OriGramAutoThemeBrightnessThreshold : font ? R.string.TextSizeHeader : R.string.BubbleRadius);
             setOrientation(VERTICAL);
             slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), title,

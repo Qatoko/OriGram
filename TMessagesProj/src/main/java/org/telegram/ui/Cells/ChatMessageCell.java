@@ -19383,7 +19383,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         final boolean media = mediaBackground || drawPinnedBottom || forceMediaByGroup;
         final float bodyLeft = left + dp(out || media ? 2 : 8);
         final float bodyRight = right - dp(!out || media ? 2 : 8);
-        final float radius = Math.max(0f, Math.min(dp(SharedConfig.bubbleRadius), (bottom - top - dp(2)) / 2f));
+        final float maxRadius = SharedConfig.bubbleRadius > 17
+                ? Math.min((bottom - top - 2 * dp(2)) / 2f, (bodyRight - bodyLeft) / 2f)
+                : (bottom - top - dp(2)) / 2f;
+        final float radius = Math.max(0f, Math.min(dp(SharedConfig.bubbleRadius), maxRadius));
         final float nearRadius = Math.min(radius, dp(Math.min(6, SharedConfig.bubbleRadius)));
         edge[0] = bodyLeft;
         edge[1] = top + dp(2);
