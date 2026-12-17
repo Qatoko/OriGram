@@ -501,7 +501,7 @@ public final class OriGramFloodEngine implements SensorEventListener {
         load();
         maxPercent = Math.max(0, Math.min(100, percent));
         prefs().edit().putInt("max_percent", maxPercent).apply();
-        // This is a rain cutoff, not a drain: never remove existing water.
+        // Only cap additional liquid; never stop rainfall or remove existing water.
         OriGramSnowEngine.invalidateWeatherHosts();
         notifyState();
     }
@@ -516,7 +516,8 @@ public final class OriGramFloodEngine implements SensorEventListener {
         notifyState();
     }
     private static boolean rainVisible() {
-        return options[0] && (!options[4] || INSTANCE.totalVolume() + .00001f < maxPercent / 100f);
+        // Rainfall and accumulation are independent. addLiquid() enforces the volume cap.
+        return options[0];
     }
     public static boolean refractionSupported() { return OriGramFloodRefraction.supported(); }
 
@@ -1175,7 +1176,9 @@ public final class OriGramFloodEngine implements SensorEventListener {
             dropY[i] += dropSpeed[i] * dt;
             final float x = dropX[i], y = dropY[i];
             boolean inside = x >= 0f && x <= w && y >= 0f && y <= h;
-            if (dt>0f && level > .001f && inside && projection(x, y) >= plane) {
+            // When the entire viewport is flooded there is no visible surface
+            // to collide with; keep the rain overlay visible in front of it.
+            if (dt>0f && !full && level > .001f && inside && projection(x, y) >= plane) {
                 if (projection(oldX, oldY) < plane) {
                     addRipple(x * tx + y * ty, AndroidUtilities.dp(2.2f));
                 }
