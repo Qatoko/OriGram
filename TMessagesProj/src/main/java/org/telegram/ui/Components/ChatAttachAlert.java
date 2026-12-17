@@ -4290,6 +4290,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramOpenedDraftInfo = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id, false, false, count, null);
         if (baseFragment instanceof ChatActivity) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
     }
+    void updateOriGramOpenedFormDraftCount(ChatAttachAlertPollLayout form) {
+        if (oriGramOpenedDraftInfo == null || oriGramOpenedDraftOwner != form) return;
+        final int count = form.getOriGramFilledAnswerCount();
+        final String title = form.getOriGramDraftTitle();
+        if (count == oriGramOpenedDraftInfo.count && java.util.Objects.equals(title, oriGramOpenedDraftInfo.title)) return;
+        oriGramOpenedDraftInfo = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id,
+                oriGramOpenedDraftInfo.poll, oriGramOpenedDraftInfo.todo, count, title);
+        if (baseFragment instanceof ChatActivity) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
+    }
     // At most one temporary replacement candidate per chat. It is not
     // counted as a saved draft and is discarded on leaving replacement mode.
     private static final java.util.HashMap<String, OriGramAttachmentDraft> oriGramPendingDraftReplacements = new java.util.HashMap<>();
@@ -4482,7 +4491,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (snapshot == null) return null;
         final OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
         draft.poll = snapshot;
-        draft.info = new OriGramAttachmentDraftInfo(oriGramNextAttachmentDraftId++, !snapshot.todo, snapshot.todo, 0, snapshot.title);
+        draft.info = new OriGramAttachmentDraftInfo(oriGramNextAttachmentDraftId++, !snapshot.todo, snapshot.todo, layout.getOriGramFilledAnswerCount(), snapshot.title);
         return draft;
     }
 

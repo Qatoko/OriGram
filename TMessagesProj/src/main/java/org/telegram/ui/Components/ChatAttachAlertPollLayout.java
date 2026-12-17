@@ -1364,6 +1364,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         parentAlert.setAllowNestedScroll(allowNesterScroll && !hasManualHeight() && !parentAlert.isKeyboardVisible() && !emojiViewVisible);
         doneItemEnabled = enabled;
         parentAlert.updateDoneItemEnabled();
+        parentAlert.updateOriGramOpenedFormDraftCount(this);
     }
 
     @Override
@@ -1549,6 +1550,23 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         return usesOriGramPollSheet() && !isDraftEmptyForBack();
     }
 
+    int getOriGramFilledAnswerCount() {
+        int count = 0;
+        for (int i = 0; i < Math.min(answersCount, answers.length); i++) {
+            // Match the read-only preview: an option containing only media
+            // still represents an item, but a completely empty field does not.
+            if (!TextUtils.isEmpty(getFixedString(answers[i])) || (!todo && attachedMedia.medias.get(i) != null)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    String getOriGramDraftTitle() {
+        final CharSequence title = getFixedString(questionString);
+        return TextUtils.isEmpty(title) ? null : title.toString();
+    }
+
     // Snapshot values, not cells, views, image receivers or the poll window.
     private interface DraftMediaFactory {
         PollAttachedMedia build();
@@ -1692,8 +1710,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         draft.subscribersOnly = poll2vSubscribersOnlyRow.checked;
         draft.limitByCountry = poll2vLimitByCountryRow.checked;
         draft.countries = new ArrayList<>(countriesList);
-        final CharSequence title = getFixedString(questionString);
-        draft.title = TextUtils.isEmpty(title) ? null : title.toString();
+        draft.title = getOriGramDraftTitle();
         for (int i = 0; i < attachedMedia.medias.size(); i++) {
             final PollAttachedMedia media = attachedMedia.medias.valueAt(i);
             if (media == null) continue;

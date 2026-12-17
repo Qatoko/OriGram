@@ -621,7 +621,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 if (drawable != null) {
                     drawable.mutate();
                     drawable.setTint(color);
-                    final int size = dp(id != 0 && label.isEmpty() ? 19 : 14);
+                    final int size = dp(14);
                     drawable.setBounds(0, 0, size, size);
                 }
                 draftIcon = drawable;
@@ -774,10 +774,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                         final String type = org.telegram.messenger.LocaleController.getString(draft.todo
                                 ? org.telegram.messenger.R.string.Todo : draft.poll
                                 ? org.telegram.messenger.R.string.Poll : org.telegram.messenger.R.string.ChatGallery);
-                        view.bind(draft.id, form ? "" : Integer.toString(draft.count),
+                        view.bind(draft.id, draft.count > 0 ? Integer.toString(draft.count) : "",
                                 draft.todo ? org.telegram.messenger.R.drawable.dialog_media_checklist_20
                                 : draft.poll ? org.telegram.messenger.R.drawable.dialog_media_poll_20 : org.telegram.messenger.R.drawable.msg_media_gallery,
-                                type + (form ? draft.title == null ? "" : ", " + draft.title : ", " + draft.count), color);
+                                type + (draft.count > 0 ? ", " + draft.count : "")
+                                        + (form && draft.title != null ? ", " + draft.title : ""), color);
                     }
                     view.bound = true;
                     view.overflowCount = overflowCount;
