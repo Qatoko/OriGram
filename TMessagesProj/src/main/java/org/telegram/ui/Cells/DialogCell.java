@@ -440,8 +440,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         public boolean verified;
         public boolean isMedia;
         public int sent = -1;
-        // Optional local resource for synthetic previews only.
+        // Optional local resource for synthetic previews, with a real identity override.
         public int previewAvatarRes;
+        public TLObject previewAvatarPeer;
         public boolean previewForum;
         public int previewAvatarType = ORIGRAM_AVATAR_PERSON;
         public boolean previewDraft;
@@ -3764,6 +3765,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             avatarDrawable.setInfo(customDialog.id, customDialog.name, null);
             if (isShareToStoryCell) {
                 avatarImage.setImage(null, "50_50", repostStoryDrawable, null, 0);
+            } else if (customDialog.previewAvatarPeer != null) {
+                avatarDrawable.setInfo(currentAccount, customDialog.previewAvatarPeer);
+                avatarImage.setCurrentAccount(currentAccount);
+                avatarImage.setForUserOrChat(customDialog.previewAvatarPeer, avatarDrawable);
             } else if (customDialog.previewAvatarRes != 0) {
                 avatarImage.setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(getContext(), customDialog.previewAvatarRes));
             } else {

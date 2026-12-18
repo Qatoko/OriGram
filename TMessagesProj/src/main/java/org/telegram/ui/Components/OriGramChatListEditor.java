@@ -22,6 +22,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -34,7 +39,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 
-/** A local, repeating list of real dialog cells. Never queries or mutates a real peer. */
+/** Local demo rows, optionally using names and avatars from already loaded dialogs. */
 public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private static final int SAMPLE_COUNT = 4;
     private final Theme.ResourcesProvider provider;
@@ -61,6 +66,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown;
     private FilterTabsView folderPreview;
     private ArrayList<Integer> previewOrder;
+    private final TLObject[] previewPeers;
     private DialogCell swipeRow;
     private float swipeDownX, swipeDownY, folderOffset, rawPreviewOffset;
     private final OriGramGestureFollow previewFollow = new OriGramGestureFollow(0f, .5f, this::drawPreviewOffset);
@@ -111,6 +117,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         this.close = close;
         this.provider = provider;
         this.account = account;
+        previewPeers = foldersOnly ? new TLObject[5] : selectPreviewPeers(account);
         titles = new String[]{tr("Компоновка", "Layout"), tr("Аватарки", "Avatars"),
                 tr("Отображение", "Display"), tr("Жесты", "Gestures"), tr("Папки", "Folders")};
         setOrientation(VERTICAL);
@@ -173,7 +180,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
                 DialogCell cell = (DialogCell) holder.itemView;
-                DialogCell.CustomDialog dialog = sample(previewOrder.get(position), russian);
+                DialogCell.CustomDialog dialog = previewSample(previewOrder.get(position), russian, previewPeers);
                 cell.setTranslationX(0f);
                 cell.setDialog(dialog);
                 cell.setContentDescription(dialog.name + ", " + dialog.message);
@@ -466,7 +473,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         for (int i : folderOrder(folder)) {
             DialogCell cell = new DialogCell(null, getContext(), false, false, account, provider);
             cell.useSeparator = true;
-            cell.setDialog(sample(i, russian));
+            cell.setDialog(previewSample(i, russian, previewPeers));
             cell.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             cell.layout(0, 0, width, cell.getMeasuredHeight());
@@ -475,6 +482,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             cell.draw(canvas);
             canvas.restore();
             y += cell.getMeasuredHeight();
+            // Temporary snapshot cells must not retain an asynchronous avatar request.
+            cell.avatarImage.clearImage();
         }
         return bitmap;
     }
@@ -497,6 +506,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final android.graphics.RectF bitmapRect = new android.graphics.RectF();
         private android.graphics.Bitmap snapshot;
         private boolean snapshotDirty = true;
+        private boolean personalized;
         private int nativeHeight, palette;
         private int selected = 1;
         private float slide, downX, downY;
@@ -562,8 +572,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             // Keep the last complete frame until the replacement has been laid out.
             snapshotDirty = true;
             ArrayList<Integer> order = buildPreviewOrder(russian);
+            TLObject[] peers = selectPreviewPeers(account);
+            personalized = false;
             for (int i = 0; i < cells.length; i++) {
-                cells[i].setDialog(sample(order.get(i), russian));
+                DialogCell.CustomDialog dialog = previewSample(order.get(i), russian, peers);
+                personalized |= dialog.previewAvatarPeer != null;
+                cells[i].setDialog(dialog);
                 cells[i].refreshOriGramPreviewAvatarRadius();
                 cells[i].requestLayout();
                 cells[i].invalidate();
@@ -650,6 +664,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     && activeAction != SharedConfig.CHAT_SWIPE_NONE
                     && activeAction != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
                 canvas.drawColor(color(Theme.key_windowBackgroundWhite));
+                super.dispatchDraw(canvas);
+                return;
+            }
+            // Let asynchronous real avatar loads and their fades invalidate the live rows.
+            // A bitmap is only needed for a folder-page swipe, not the resting personalized list.
+            if (personalized && activeAction != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
+                snapshotDirty = true;
                 super.dispatchDraw(canvas);
                 return;
             }
@@ -853,6 +874,44 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         return foldersOnly ? folderHeight
                 // Five examples share the same four-row scrollable viewport.
                 : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
+    }
+
+    /** Pick at most one recent loaded peer per shape category, without requesting dialogs. */
+    private static TLObject[] selectPreviewPeers(int account) {
+        TLObject[] result = new TLObject[5];
+        if (!UserConfig.getInstance(account).isClientActivated()) return result;
+        MessagesController controller = MessagesController.getInstance(account);
+        int remaining = result.length;
+        for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
+            if (dialog == null || dialog.id == 0 || DialogObject.isEncryptedDialog(dialog.id)) continue;
+            TLObject peer = dialog.id > 0 ? controller.getUser(dialog.id) : controller.getChat(-dialog.id);
+            if (peer instanceof TLRPC.User) {
+                TLRPC.User user = (TLRPC.User) peer;
+                if (UserObject.isUserSelf(user) || UserObject.isDeleted(user)
+                        || android.text.TextUtils.isEmpty(user.first_name) && android.text.TextUtils.isEmpty(user.last_name)) continue;
+            } else if (peer instanceof TLRPC.Chat) {
+                TLRPC.Chat chat = (TLRPC.Chat) peer;
+                if (ChatObject.isNotInChat(chat) || android.text.TextUtils.isEmpty(chat.title)) continue;
+            } else continue;
+            int type = OriGramAvatarShape.typeForPeer(peer);
+            if (type < 0 || type >= result.length || result[type] != null) continue;
+            result[type] = peer;
+            if (--remaining == 0) break;
+        }
+        return result;
+    }
+
+    private static DialogCell.CustomDialog previewSample(int index, boolean russian, TLObject[] peers) {
+        DialogCell.CustomDialog d = sample(index, russian);
+        int type = d.previewForum ? DialogCell.ORIGRAM_AVATAR_FORUM : d.previewAvatarType;
+        TLObject peer = peers[type];
+        if (peer instanceof TLRPC.User) {
+            d.name = UserObject.getUserName((TLRPC.User) peer);
+        } else if (peer instanceof TLRPC.Chat) {
+            d.name = ((TLRPC.Chat) peer).title;
+        } else return d;
+        d.previewAvatarPeer = peer;
+        return d;
     }
 
     private static DialogCell.CustomDialog sample(int index, boolean russian) {
