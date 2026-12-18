@@ -15,6 +15,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     private final Theme.ResourcesProvider provider;
     private boolean checked;
     private boolean mutedAccent = true;
+    private boolean dependentStyle;
     private android.animation.ValueAnimator colorAnimator;
     private android.graphics.drawable.GradientDrawable animatedSurface;
 
@@ -109,8 +110,19 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         updateColors();
     }
 
+    /** A subordinate setting keeps its own state but is visually quieter. */
+    public void setDependentStyle(boolean dependent) {
+        if (dependentStyle == dependent) return;
+        dependentStyle = dependent;
+        setTextSize(dependent ? 14 : 15);
+        setMinHeight(AndroidUtilities.dp(dependent ? 38 : 44));
+        int vertical = AndroidUtilities.dp(dependent ? 6 : 8);
+        setPadding(AndroidUtilities.dp(12), vertical, AndroidUtilities.dp(12), vertical);
+        updateColors();
+    }
+
     private int textColor(boolean state) {
-        return Theme.getColor(state && !mutedAccent ? Theme.key_featuredStickers_buttonText
+        return Theme.getColor(state && !mutedAccent && !dependentStyle ? Theme.key_featuredStickers_buttonText
                 : Theme.key_windowBackgroundWhiteBlackText, provider);
     }
 
@@ -121,6 +133,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         }
         if (!state) return base;
         int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
+        if (dependentStyle) return androidx.core.graphics.ColorUtils.blendARGB(base, accent, OriGramSliderStyle.FILL_ACCENT_FRACTION * .5f);
         return mutedAccent ? OriGramSliderStyle.fillColor(base, accent) : accent;
     }
 
@@ -128,7 +141,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         cancelColorAnimation();
 
         int normal = surface(checked);
-        int pressed = checked && mutedAccent
+        int pressed = checked && (mutedAccent || dependentStyle)
                 ? androidx.core.graphics.ColorUtils.blendARGB(normal, surface(false), .14f)
                 : Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
                         : Theme.key_listSelector, provider);

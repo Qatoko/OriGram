@@ -94,6 +94,66 @@ public final class OriGramSettingsCapsules {
         return group;
     }
 
+    /**
+     * A subordinate block inside a settings capsule. Visibility follows its
+     * parent setting without changing any stored preference or replacing rows.
+     */
+    public static final class Dependency {
+        private final Group group;
+        private final LinearLayout rows;
+
+        private Dependency(Group group, LinearLayout rows) {
+            this.group = group;
+            this.rows = rows;
+        }
+
+        public void setExpanded(boolean expanded, boolean animated) {
+            int visibility = expanded ? View.VISIBLE : View.GONE;
+            if (rows.getVisibility() == visibility) return;
+            if (animated && group.isShown() && group.isLaidOut() && group.getParent() instanceof ViewGroup) {
+                ViewGroup scene = (ViewGroup) group.getParent();
+                android.transition.TransitionSet transition = new android.transition.TransitionSet();
+                transition.setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER);
+                android.transition.ChangeBounds bounds = new android.transition.ChangeBounds();
+                bounds.addTarget(group);
+                android.transition.Fade fade = new android.transition.Fade();
+                fade.addTarget(rows);
+                transition.addTransition(bounds);
+                transition.addTransition(fade);
+                transition.setDuration(190);
+                transition.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+                android.transition.TransitionManager.beginDelayedTransition(scene, transition);
+            }
+            rows.setVisibility(visibility);
+        }
+    }
+
+    /** Attach a consecutive set of existing rows as children of a parent control. */
+    public static Dependency dependentRows(Group group, View parentControl, View... children) {
+        int index = group.indexOfChild(parentControl) + 1;
+        if (index == 0 || children.length == 0) throw new IllegalArgumentException("Missing dependency parent or children");
+        for (int i = 0; i < children.length; i++) {
+            if (group.indexOfChild(children[i]) != index + i) {
+                throw new IllegalArgumentException("Dependent rows must follow their parent");
+            }
+        }
+        LinearLayout rows = new LinearLayout(group.getContext());
+        rows.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < children.length; i++) {
+            View child = children[i];
+            group.removeView(child);
+            if (child instanceof OriGramToggleButton) ((OriGramToggleButton) child).setDependentStyle(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.leftMargin = lp.rightMargin = AndroidUtilities.dp(8);
+            lp.topMargin = AndroidUtilities.dp(i == 0 ? 0 : 6);
+            rows.addView(child, lp);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = AndroidUtilities.dp(6);
+        group.addView(rows, index, lp);
+        return new Dependency(group, rows);
+    }
+
     /** Weather pages already have explicit headings. Preserve standalone primary switches. */
     public static void wrapHeadedSections(LinearLayout parent, Theme.ResourcesProvider provider, Object headingTag, Object breakTag) {
         if (parent.getClass() != LinearLayout.class || parent.getOrientation() != LinearLayout.VERTICAL) return;

@@ -1775,6 +1775,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final org.telegram.ui.Components.OriGramSecondsControl seconds;
         final org.telegram.ui.Components.OriGramToggleButton editedIcon;
         final org.telegram.ui.Components.OriGramToggleButton postForwards, postReactions, postMultipleTypes, postPaid;
+        final OriGramSettingsCapsules.Dependency postReactionDependency;
 
         private org.telegram.ui.Components.OriGramToggleButton postSwitch(Context context, int label, MessageOption option, int icon) {
             org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), getString(label));
@@ -1783,6 +1784,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             button.setOnClickListener(v -> {
                 option.set(!option.enabled());
                 button.setChecked(option.enabled());
+                if (option == MessageOption.POST_REACTION_TOTAL) {
+                    postReactionDependency.setExpanded(option.enabled(), true);
+                }
                 refreshChatAppearancePreview();
                 notifyEditedIconChanged();
             });
@@ -2073,9 +2077,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
                     seconds, editedIcon, forwardDate);
-            OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
+            OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
                     postReactions, postMultipleTypes, postPaid);
+            postReactionDependency = OriGramSettingsCapsules.dependentRows(reactionGroup, postReactions, postMultipleTypes, postPaid);
+            postReactionDependency.setExpanded(postReactions.isChecked(), false);
             updateEditorColors();
         }
 
@@ -2501,6 +2507,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             postMultipleTypes.updateColors();
             postPaid.setChecked(MessageOption.POST_REACTION_PAID.enabled());
             postPaid.updateColors();
+            postReactionDependency.setExpanded(postReactions.isChecked(), false);
             updateSecondsButton();
             updateTabColors();
 
