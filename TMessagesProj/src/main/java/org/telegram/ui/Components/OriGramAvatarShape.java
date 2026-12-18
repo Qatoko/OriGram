@@ -77,9 +77,12 @@ public final class OriGramAvatarShape {
         unitPath.set(source.unitPath);unitPath.transform(maskTransform);
     }
     public boolean isAnimated(){return animation!=null;}
-    public OriGramAvatarShape currentFrame(){
+    public int currentFrameIndex(){
+        return animation==null ? 0 : (int)((android.os.SystemClock.uptimeMillis()/animation.frameMs)%animation.masks.length);
+    }
+    public OriGramAvatarShape currentFrame(){return frameAt(currentFrameIndex());}
+    public OriGramAvatarShape frameAt(int index){
         if(animation==null)return this;
-        int index=(int)((android.os.SystemClock.uptimeMillis()/animation.frameMs)%animation.masks.length);
         OriGramAvatarShape source=animation.frame(index);
         if(java.util.Arrays.equals(frame,SQUARE_FRAME))return source;
         if(transformedFrames==null)transformedFrames=new OriGramAvatarShape[animation.masks.length];
@@ -89,6 +92,20 @@ public final class OriGramAvatarShape {
             catch(IllegalArgumentException ex){return this;}
         }
         return result;
+    }
+    int decorationFrameCount(){return animation==null?1:animation.masks.length;}
+    boolean sameDecorationFrame(int a,int b){
+        return animation==null||java.util.Arrays.equals(animation.masks[a],animation.masks[b]);
+    }
+    // Worker uses independent paths; no lock on AnimationData.frame or UI cache.
+    void copyDecorationFramePath(int index, Path out){
+        if(animation==null)copyPath(out);
+        else new OriGramAvatarShape(animation.masks[index],null,true).copyPath(out);
+        if(animation!=null&&!java.util.Arrays.equals(frame,SQUARE_FRAME)){
+            android.graphics.Matrix transform=new android.graphics.Matrix();
+            transform.setPolyToPoly(SQUARE_FRAME,0,frame,0,4);
+            out.transform(transform);
+        }
     }
     /** Invalidate only an attached view that actually draws a visible animation. */
     public void scheduleFrame(android.view.View view){

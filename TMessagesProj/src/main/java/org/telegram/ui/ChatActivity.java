@@ -4602,7 +4602,7 @@ public class ChatActivity extends BaseFragment implements
                 quickPreviewTitle = oriGramQuickNeighborTitle(target);
                 if (quickPreviewTitle == null) return;
                 quickPreviewAvatar = new ImageReceiver(this);
-                // Match compact header portraits.
+                // Match compact header portraits, including their overflow decorations.
                 quickPreviewAvatar.setCurrentAccount(currentAccount);
                 quickPreviewAvatar.onAttachedToWindow();
                 if (isTopic) {
@@ -4746,10 +4746,13 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     quickPreviewAvatar.setAlpha(alpha);
-                    quickPreviewAvatar.draw(canvas);
+                    quickPreviewAvatar.drawWithoutOriGramAvatarDecoration(canvas);
+                    quickPreviewAvatar.drawOriGramAvatarDecoration(canvas);
                 } else if (avatar != null && avatar.getVisibility() == View.VISIBLE && avatar.getWidth() > 0) {
-                    // Keep the actual avatar view, including its native stories.
-                    final int save = canvas.saveLayerAlpha(x, y, x + size, y + size, Math.round(255f * alpha));
+                    // Preserve native stories and allow the optional cached rim.
+                    final float overflow = org.telegram.ui.Components.OriGramSnowEngine.avatarDecorEnabled() ? dp(8) : 0f;
+                    final int save = canvas.saveLayerAlpha(x - overflow, y - overflow,
+                            x + size + overflow, y + size + overflow, Math.round(255f * alpha));
                     canvas.translate(x, y);
                     canvas.scale(size / avatar.getWidth(), size / Math.max(1, avatar.getHeight()));
                     avatar.draw(canvas);
@@ -4765,7 +4768,8 @@ public class ChatActivity extends BaseFragment implements
                 final float size = Math.min(dp(30), Math.max(dp(20), (right - left) * .28f));
                 if (hasAvatar) {
                     final int portrait = canvas.save();
-                    canvas.clipRect(left, 0, right, getHeight());
+                    // The portrait may extend a little into the gutter; text must not.
+                    canvas.clipRect(left - (org.telegram.ui.Components.OriGramSnowEngine.avatarDecorEnabled() ? dp(8) : 0), 0, right, getHeight());
                     drawQuickPortrait(canvas, avatar, destination, left, center, size, alpha);
                     canvas.restoreToCount(portrait);
                 }
@@ -4818,13 +4822,14 @@ public class ChatActivity extends BaseFragment implements
                 // chat enters from its own side instead of replacing the old title.
                 final float entry = width * .16f * (1f - p);
                 final int save = canvas.save();
-                canvas.clipRect(Math.max(0f, left), 0, right, getHeight());
+                // The old left edge was exactly the photo edge, cutting the wreath.
+                canvas.clipRect(Math.max(0f, left - (org.telegram.ui.Components.OriGramSnowEngine.avatarDecorEnabled() ? dp(8) : 0)), 0, right, getHeight());
                 if (nextOnRight) {
                     drawQuickPeer(canvas, avatar, false, left, mid - gutter / 2f, center, blend * (1f - .22f * p));
                     drawQuickPeer(canvas, avatar, true, mid + gutter / 2f + entry, right, center, p);
                 } else {
                     final int incoming = canvas.save();
-                    canvas.clipRect(Math.max(0f, left), 0, mid - gutter / 2f, getHeight());
+                    canvas.clipRect(Math.max(0f, left - (org.telegram.ui.Components.OriGramSnowEngine.avatarDecorEnabled() ? dp(8) : 0)), 0, mid - gutter / 2f, getHeight());
                     canvas.translate(-entry, 0);
                     drawQuickPeer(canvas, avatar, true, left, mid - gutter / 2f, center, p);
                     canvas.restoreToCount(incoming);

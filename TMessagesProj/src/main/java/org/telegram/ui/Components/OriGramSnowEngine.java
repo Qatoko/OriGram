@@ -23,7 +23,7 @@ public final class OriGramSnowEngine {
     private static boolean garlandEnabled;
     // Preserve the former mean brightness, without a dedicated animation clock.
     private static final float GARLAND_BRIGHTNESS = .76f;
-    public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = DECOR_ROUND | DECOR_CAPSULES;
+    public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = DECOR_AVATARS | DECOR_ROUND | DECOR_CAPSULES;
     public static final int DECOR_MESSAGES = 8, DECOR_POSTS = 16, DECOR_CONTENT = DECOR_MESSAGES | DECOR_POSTS,
             FESTIVE_ALL = DECOR_ALL | DECOR_CONTENT;
     private static int garlandPalette, garlandPlacement, garlandDensity = 100;
@@ -230,13 +230,42 @@ public final class OriGramSnowEngine {
             nextFallFrameNanos = 0;
         }
     }
-    /** Compatibility entry points: festive overlays no longer decorate peer avatars. */
+    public static boolean avatarDecorEnabled() {
+        return pineAvatarsEnabled() || garlandAvatarsEnabled();
+    }
+
     public static void drawAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
                                             View host, float left, float top, float width, float height,
-                                            float cornerRadius, float alpha) {}
+                                            float cornerRadius, float alpha) {
+        drawCachedAvatarDecoration(canvas, receiver, host, left, top, width, height, cornerRadius, alpha, false,
+                receiver.getOriGramDecorationFrameIndex());
+    }
 
     public static void drawPreviewAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
-                                                    View host, float left, float top, float size, boolean live) {}
+                                                    View host, float left, float top, float size, boolean live) {
+        drawCachedAvatarDecoration(canvas, receiver, host, left, top, size, size,
+                receiver.getRoundRadius()[0], 1f, !live, receiver.getOriGramDecorationFrameIndex());
+    }
+
+    private static void drawCachedAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
+            View host, float left, float top, float width, float height, float radius, float alpha,
+            boolean frozen, int frame) {
+        if (!avatarDecorEnabled() || host == null || width < dp(20) || height < dp(20)
+                || width > dp(180) || Math.abs(width-height)>Math.min(width,height)*.12f
+                || alpha <= .01f || cameraActive() || ApplicationLoader.mainInterfacePaused
+                || android.os.Looper.myLooper()!=android.os.Looper.getMainLooper()
+                || (!frozen && (!host.isAttachedToWindow() || !allowsCapOwner(host)))
+                || (frozen && settingsPreviewActive())) return;
+        watch(host);
+        final float opacity = Math.max(0f, Math.min(1f,alpha)) * (frozen ? 1f : editorScreenAlpha());
+        if (opacity <= .002f) return;
+        final boolean pine = pineAvatarsEnabled(), lights = garlandAvatarsEnabled();
+        final int accent = lights && garlandPalette==1
+                ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
+        AvatarDecorCache.draw(canvas, host, receiver.getOriGramAvatarShape(), frame, left, top,
+                width, height, radius, opacity, pine ? pineDensity : 0, pine ? pinePalette : 0,
+                lights ? garlandDensity : 0, lights ? garlandPalette : 0, accent);
+    }
 
     // Real screen-space displacement, accumulated once per snowfall frame.
     private static float windX, windY, pendingX, pendingY;
@@ -445,10 +474,11 @@ public final class OriGramSnowEngine {
     }
 
     private static int readDecorTargets(SharedPreferences p, String key) {
-        if (p.contains(key + "_targets")) return normalizeFestiveTargets(p.getInt(key + "_targets", FESTIVE_ALL));
-        if (!p.contains(key + "_placement")) return FESTIVE_ALL;
+        if (p.contains(key + "_targets")) return normalizeFestiveTargets(p.getInt(key + "_targets", FESTIVE_ALL & ~DECOR_AVATARS));
+        // Avatar decoration is opt-in for the experimental cached renderer.
+        if (!p.contains(key + "_placement")) return FESTIVE_ALL & ~DECOR_AVATARS;
         int previous = p.getInt(key + "_placement", 0);
-        return previous == 1 ? DECOR_CAPSULES : previous == 2 ? DECOR_ROUND : DECOR_ALL;
+        return previous == 1 ? DECOR_CAPSULES : previous == 2 ? DECOR_ROUND : DECOR_ALL & ~DECOR_AVATARS;
     }
 
     public static boolean garlandEnabled() { load(); return garlandEnabled; }
@@ -504,7 +534,11 @@ public final class OriGramSnowEngine {
     private static final int[] GARLAND_CHRISTMAS = {0xfffa5359, 0xff57d789, 0xffffcb69};
 
     private static int garlandColor(int index, int accent) {
-        switch (garlandPalette) {
+        return garlandColor(index, accent, garlandPalette);
+    }
+
+    private static int garlandColor(int index, int accent, int palette) {
+        switch (palette) {
             case 1: // Keep the theme's hue, with alternating lightness.
                 return androidx.core.graphics.ColorUtils.blendARGB(accent | 0xff000000, 0xffffffff,
                         .08f + (index % 5) * .13f);
@@ -567,6 +601,177 @@ public final class OriGramSnowEngine {
 
     // Batched, deterministic evergreen geometry: three reusable stroke layers,
     // with no per-needle objects or random flicker during scrolling.
+    /** Shared, bounded bitmap batches. All expensive contour/bitmap work is off the UI thread. */
+    private static final class AvatarDecorCache {
+        private static final int LIMIT = 12 * 1024 * 1024;
+        private static final float PAD = 8f;
+        private static final java.util.concurrent.ExecutorService worker =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                    Thread t = new Thread(r, "OriGram-avatar-decor");
+                    t.setPriority(Thread.MIN_PRIORITY);
+                    return t;
+                });
+        private static final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        private static final java.util.HashSet<Key> pending = new java.util.HashSet<>();
+        // Avoid rapid regeneration when too many distinct animations compete for the budget.
+        private static final android.util.LruCache<Key, Long> retryAfter = new android.util.LruCache<>(64);
+        private static final java.util.WeakHashMap<View, Boolean> waiters = new java.util.WeakHashMap<>();
+        private static final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private static final android.graphics.RectF dest = new android.graphics.RectF();
+        private static final android.util.LruCache<Key, Batch> cache = new android.util.LruCache<Key, Batch>(LIMIT) {
+            @Override protected int sizeOf(Key key, Batch value) { return Math.max(1, value.bytes); }
+            @Override protected void entryRemoved(boolean evicted, Key key, Batch oldValue, Batch newValue) {
+                if(evicted) retryAfter.put(key,SystemClock.uptimeMillis()+3000L);
+                // Never recycle: a hardware display list may still refer to the bitmap.
+            }
+        };
+
+        private static final class Key {
+            final OriGramAvatarShape shape;
+            final int size, pixels, radius, pineDensity, pinePalette, lightDensity, lightPalette, accent;
+            Key(OriGramAvatarShape shape, int size, int pixels, int radius, int pd, int pp, int ld, int lp, int accent) {
+                this.shape=shape; this.size=size; this.pixels=pixels; this.radius=radius;
+                pineDensity=pd; pinePalette=pp; lightDensity=ld; lightPalette=lp; this.accent=accent;
+            }
+            @Override public boolean equals(Object obj) {
+                if (!(obj instanceof Key)) return false;
+                Key k=(Key)obj;
+                return shape==k.shape && size==k.size && pixels==k.pixels && radius==k.radius
+                        && pineDensity==k.pineDensity && pinePalette==k.pinePalette
+                        && lightDensity==k.lightDensity && lightPalette==k.lightPalette && accent==k.accent;
+            }
+            @Override public int hashCode() {
+                int h=System.identityHashCode(shape);
+                h=31*h+size; h=31*h+pixels; h=31*h+radius; h=31*h+pineDensity;
+                h=31*h+pinePalette; h=31*h+lightDensity; h=31*h+lightPalette; return 31*h+accent;
+            }
+        }
+        private static final class Batch {
+            final android.graphics.Bitmap[] frames;
+            int bytes;
+            Batch(int count) { frames=new android.graphics.Bitmap[count]; }
+        }
+        static void draw(Canvas canvas, View host, OriGramAvatarShape shape, int frame, float left,
+                float top, float width, float height, float radius, float alpha,
+                int pd, int pp, int ld, int lp, int accent) {
+            final float density = org.telegram.messenger.AndroidUtilities.density;
+            final int size = Math.max(16, Math.round(Math.min(width,height)/density/8f)*8);
+            final int maxPixels = shape!=null && shape.isAnimated() ? 96 : 160;
+            final int pixels = Math.min(maxPixels, Math.max(40, Math.round((size+2*PAD)*density/8f)*8));
+            final int normalizedRadius = shape==null ? Math.round(Math.max(0f, Math.min(.5f,radius/Math.min(width,height)))*256) : 0;
+            final Key key = new Key(shape,size,pixels,normalizedRadius,pd,pp,ld,lp,accent);
+            final Batch batch = cache.get(key);
+            if (batch == null) {
+                Long retry=retryAfter.get(key);
+                if(retry!=null && SystemClock.uptimeMillis()<retry)return;
+                waiters.put(host, Boolean.TRUE);
+                if (pending.size() >= 2 || !pending.add(key)) return;
+                worker.execute(() -> {
+                    Batch rendered;
+                    try { rendered=prepare(key); }
+                    catch (RuntimeException | OutOfMemoryError error) { rendered=null; }
+                    final Batch result=rendered;
+                    ui.post(() -> {
+                        pending.remove(key);
+                        if (result!=null) cache.put(key,result);
+                        else retryAfter.put(key,SystemClock.uptimeMillis()+10000L);
+                        // Only a completed batch wakes visible consumers; no frame clock.
+                        java.util.ArrayList<View> views=new java.util.ArrayList<>(waiters.keySet());
+                        waiters.clear();
+                        for(View view:views) if(view!=null && view.isAttachedToWindow() && view.isShown()) view.invalidate();
+                    });
+                });
+                return;
+            }
+            final android.graphics.Bitmap bitmap = batch.frames[Math.max(0,Math.min(frame,batch.frames.length-1))];
+            if (bitmap==null) return;
+            final float px=PAD*width/size, py=PAD*height/size;
+            dest.set(left-px,top-py,left+width+px,top+height+py);
+            bitmapPaint.setAlpha(Math.round(255*alpha));
+            canvas.drawBitmap(bitmap,null,dest,bitmapPaint);
+        }
+        private static Batch prepare(Key key) {
+            final int count=key.shape==null?1:key.shape.decorationFrameCount();
+            final Batch batch=new Batch(count);
+            for(int i=0;i<count;i++) {
+                int duplicate=-1;
+                if(key.shape!=null) for(int j=0;j<i;j++){
+                    if(key.shape.sameDecorationFrame(i,j)){duplicate=j;break;}
+                }
+                if(duplicate>=0){batch.frames[i]=batch.frames[duplicate];continue;}
+                final Path path=new Path();
+                if(key.shape==null) {
+                    final float r=key.size*key.radius/256f;
+                    path.addRoundRect(0,0,key.size,key.size,r,r,Path.Direction.CW);
+                } else {
+                    key.shape.copyDecorationFramePath(i,path);
+                    android.graphics.Matrix matrix=new android.graphics.Matrix();
+                    matrix.setScale(key.size,key.size);
+                    path.transform(matrix);
+                }
+                // Raster masks can have holes or isolated pixels. Use the dominant outer contour.
+                final android.graphics.PathMeasure scan=new android.graphics.PathMeasure(path,true);
+                final Path outline=new Path();
+                float longest=0;
+                do {
+                    float len=scan.getLength();
+                    if(len>longest) {longest=len;outline.rewind();scan.getSegment(0,len,outline,true);outline.close();}
+                } while(scan.nextContour());
+                final android.graphics.Bitmap bitmap=longest>0?render(key,outline):null;
+                batch.frames[i]=bitmap;
+                if(bitmap!=null)batch.bytes+=bitmap.getAllocationByteCount();
+            }
+            return batch;
+        }
+        private static android.graphics.Bitmap render(Key key, Path outline) {
+            final android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(key.pixels,key.pixels,android.graphics.Bitmap.Config.ARGB_8888);
+            final Canvas c=new Canvas(bitmap);
+            final float resolution=key.pixels/(key.size+2*PAD);
+            c.scale(resolution,resolution);c.translate(PAD,PAD);
+            final android.graphics.PathMeasure measure=new android.graphics.PathMeasure(outline,true);
+            final float length=measure.getLength(), scale=Math.min(1.25f,Math.max(.60f,key.size/42f));
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            final float[] pos=new float[2],tan=new float[2];
+            if(key.pineDensity>0) {
+                final PineShape pine=new PineShape();
+                final int count=Math.max(12,Math.min(180,Math.round(length/4.4f*key.pineDensity/100f)));
+                for(int i=0;i<count;i++){
+                    if(!measure.getPosTan(length*i/count,pos,tan))continue;
+                    float angle=(float)Math.atan2(tan[1],tan[0])+(pineRandom(i+17)-.5f)*.75f;
+                    if((i&1)!=0)angle+=(float)Math.PI;
+                    pineSprig(pine,pos[0],pos[1],angle,(6f+2.5f*pineRandom(i+4))*scale,
+                            (2.3f+.8f*pineRandom(i+71))*scale,i);
+                }
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
+                int[] colors=PINE_COLORS[key.pinePalette];
+                paint.setColor(colors[0]);paint.setAlpha(245);paint.setStrokeWidth(1.25f*scale);c.drawPath(pine.stems,paint);
+                paint.setColor(colors[1]);paint.setAlpha(250);paint.setStrokeWidth(.78f*scale);c.drawPath(pine.needles,paint);
+                paint.setColor(colors[2]);paint.setAlpha(235);paint.setStrokeWidth(.58f*scale);c.drawPath(pine.tips,paint);
+            }
+            if(key.lightDensity>0) {
+                if(key.pineDensity==0){
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.65f*Math.min(1f,scale));
+                    paint.setColor(0xff50634e);paint.setAlpha(180);c.drawPath(outline,paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                final int count=Math.max(2,Math.min(72,Math.round(length/11f*key.lightDensity/100f)));
+                for(int i=0;i<count;i++){
+                    if(!measure.getPosTan(length*(i+.5f)/count,pos,null))continue;
+                    int color=garlandColor(i,key.accent,key.lightPalette);
+                    paint.setColor(color);paint.setAlpha(Math.round(35*GARLAND_BRIGHTNESS));
+                    c.drawCircle(pos[0],pos[1],2.8f*Math.min(1f,scale),paint);
+                    paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color,0xffffffff,.30f));
+                    paint.setAlpha(Math.round(125+130*GARLAND_BRIGHTNESS));
+                    c.drawCircle(pos[0],pos[1],1.45f*scale,paint);
+                    paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color,0xffffffff,.72f));
+                    paint.setAlpha(Math.round(205*GARLAND_BRIGHTNESS));
+                    c.drawCircle(pos[0]-.3f*scale,pos[1]-.3f*scale,.55f*scale,paint);
+                }
+            }
+            return bitmap;
+        }
+    }
+
     private static final class PineShape {
         final Path stems = new Path(), needles = new Path(), tips = new Path();
         void clear() { stems.rewind(); needles.rewind(); tips.rewind(); }

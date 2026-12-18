@@ -434,7 +434,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             final boolean hasCommunity = communityItem != null && communityItem.getVisibility() == VISIBLE;
             if (hasTimer || hasCommunity) {
                 AndroidUtilities.rectTmp.set(child.getX(), child.getY(), child.getX() + child.getWidth(), child.getY() + child.getHeight());
-                AndroidUtilities.rectTmp.inset(-dp(3), -dp(3));
+                // The cached festive rim extends outside the photo only when enabled.
+                final int decorationOverflow = OriGramSnowEngine.avatarDecorEnabled() ? dp(8) : dp(3);
+                AndroidUtilities.rectTmp.inset(-decorationOverflow, -decorationOverflow);
                 canvas.saveLayer(AndroidUtilities.rectTmp, null);
                 final boolean b = super.drawChild(canvas, child, drawingTime);
                 if (hasTimer) {
@@ -798,6 +800,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             subtitleTextView.setTextSizePx(dp(13.5f));
         }
         glassMode = true;
+        // The optional cached festive rim may extend beyond the photo.
         setClipChildren(false);
     }
 

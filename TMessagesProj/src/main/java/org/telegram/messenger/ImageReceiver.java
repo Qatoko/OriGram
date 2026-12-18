@@ -229,6 +229,12 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private View parentView;
     private org.telegram.ui.Components.OriGramAvatarShape oriGramAvatarShape;
     private org.telegram.ui.Components.OriGramAvatarShape oriGramRenderedShape;
+    private int oriGramRenderedFrameIndex = -1;
+    public void setOriGramDecorationFrameIndex(int index) { oriGramRenderedFrameIndex=index; }
+    public int getOriGramDecorationFrameIndex() {
+        return oriGramAvatarShape == null ? 0 : oriGramRenderedFrameIndex < 0
+                ? oriGramAvatarShape.currentFrameIndex() : oriGramRenderedFrameIndex;
+    }
     private Path oriGramAvatarShapePath;
     private Matrix oriGramAvatarShapeMatrix;
     private RectF oriGramAvatarShapeBounds;
@@ -240,6 +246,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         if (oriGramAvatarShape == shape) return;
         oriGramAvatarShape = shape;
         oriGramRenderedShape = null;
+        oriGramRenderedFrameIndex = -1;
         if (oriGramAvatarShapePath != null) oriGramAvatarShapePath.rewind();
         if (oriGramAvatarShapeBounds != null) oriGramAvatarShapeBounds.setEmpty();
         if (staticThumbDrawable instanceof AvatarDrawable) updateDrawableRadius(staticThumbDrawable);
@@ -285,8 +292,17 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         drawOriGramAvatarDecoration(canvas, imageX, imageY, imageW, imageH, 1f);
     }
 
-    /** Compatibility entry point; avatar weather decoration has been removed. */
-    public void drawOriGramAvatarDecoration(Canvas canvas, float left, float top, float width, float height, float opacity) {}
+    public void drawOriGramAvatarDecoration(Canvas canvas, float left, float top, float width, float height, float opacity) {
+        if (isVisible && !suppressOriGramAvatarSnow
+                && org.telegram.ui.Components.OriGramSnowEngine.avatarDecorEnabled()
+                && (staticThumbDrawable instanceof AvatarDrawable
+                    || oriGramAnonymousAvatarPlaceholder && staticThumbDrawable != null
+                    || currentImageLocation != null && currentImageLocation.photoPeer != null
+                    || currentThumbLocation != null && currentThumbLocation.photoPeer != null)) {
+            org.telegram.ui.Components.OriGramSnowEngine.drawAvatarDecoration(canvas, this, parentView,
+                    left, top, width, height, roundRadius[0], overrideAlpha * opacity);
+        }
+    }
     private Runnable parentRunnable;
 
     private int param;
@@ -1948,7 +1964,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 oriGramAvatarShapeMatrix = new Matrix();
                 oriGramAvatarShapeBounds = new RectF();
             }
-            org.telegram.ui.Components.OriGramAvatarShape renderShape=oriGramAvatarShape.currentFrame();
+            oriGramRenderedFrameIndex=oriGramAvatarShape.currentFrameIndex();
+            org.telegram.ui.Components.OriGramAvatarShape renderShape=oriGramAvatarShape.frameAt(oriGramRenderedFrameIndex);
             if (isVisible) oriGramAvatarShape.scheduleFrame(parentView);
             if (oriGramRenderedShape != renderShape || oriGramAvatarShapeBounds.left != imageX || oriGramAvatarShapeBounds.top != imageY
                     || oriGramAvatarShapeBounds.right != imageX + imageW || oriGramAvatarShapeBounds.bottom != imageY + imageH) {
@@ -2191,6 +2208,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         }
         // Decorations and story adornments must not be clipped to the photograph.
         if (oriGramShapeSave >= 0) canvas.restoreToCount(oriGramShapeSave);
+        if (result && backgroundThreadDrawHolder == null) drawOriGramAvatarDecoration(canvas);
         if (result && isVisible && decorators != null) {
             for (int i = 0; i < decorators.size(); i++) {
                 decorators.get(i).onDraw(canvas, this);

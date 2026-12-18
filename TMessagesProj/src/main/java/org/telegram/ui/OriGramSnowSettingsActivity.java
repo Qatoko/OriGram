@@ -1345,14 +1345,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    private static final String[] DECOR_TARGET_LABELS = {"pine_round", "pine_capsules", "decor_content"};
-    private static final int[] DECOR_TARGET_BITS = {OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES, OriGramSnowEngine.DECOR_CONTENT};
+    private static final String[] DECOR_TARGET_LABELS = {"decor_avatars", "pine_round", "pine_capsules", "decor_content"};
+    private static final int[] DECOR_TARGET_BITS = {OriGramSnowEngine.DECOR_AVATARS, OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES, OriGramSnowEngine.DECOR_CONTENT};
 
     private OriGramDropdown addDecorTargets(Context context, LinearLayout column, String key,
                                   java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
         // Snow only collects on round controls and capsules; festive trim also supports content.
         final boolean snow = "snow_targets".equals(key);
-        final int offset = 0;
+        final int offset = snow ? 1 : 0;
         String[] choices = new String[snow ? 2 : DECOR_TARGET_LABELS.length];
         for (int i = 0; i < choices.length; i++) choices[i] = text(DECOR_TARGET_LABELS[i + offset]);
         OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), text("pine_placement"), choices,
@@ -1810,12 +1810,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if("garland_palette".equals(key)) OriGramSnowEngine.setGarlandPalette(0);
                 if("pine_enabled".equals(key)) OriGramSnowEngine.setPineEnabled(false);
                 if("pine_palette".equals(key)) OriGramSnowEngine.setPinePalette(0);
-                if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(OriGramSnowEngine.FESTIVE_ALL);
+                if("pine_placement".equals(key)) OriGramSnowEngine.setPinePlacement(OriGramSnowEngine.FESTIVE_ALL & ~OriGramSnowEngine.DECOR_AVATARS);
                 if("garland_density".equals(key)) OriGramSnowEngine.setGarlandDensity(100);
                 if("pine_density".equals(key)) OriGramSnowEngine.setPineDensity(130);
                 if("pine_wrap".equals(key)) OriGramSnowEngine.setPineWrap(0);
                 if("garland_wrap".equals(key)) OriGramSnowEngine.setGarlandWrap(0);
-                if("garland_placement".equals(key)) OriGramSnowEngine.setGarlandPlacement(OriGramSnowEngine.FESTIVE_ALL);
+                if("garland_placement".equals(key)) OriGramSnowEngine.setGarlandPlacement(OriGramSnowEngine.FESTIVE_ALL & ~OriGramSnowEngine.DECOR_AVATARS);
                 break;
         }
     }
