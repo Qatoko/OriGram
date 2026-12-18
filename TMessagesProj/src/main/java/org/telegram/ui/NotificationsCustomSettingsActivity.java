@@ -444,7 +444,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         OriGramSettingsCapsules.install(listView, resourceProvider, type ->
                 listView.getAdapter() == searchAdapter ? type == 0 : type != VIEW_TYPE_SHADOW);
         getSimpleMenuOverlay();
-        listView.setOnItemClickListener((view, position, x, y) -> onRowClick(context, view, position, x)); 
+        listView.setOnItemClickListener((view, position, x, y) -> onRowClick(context, view, position, x, y));
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator() {
             @Override
             protected void onMoveAnimationUpdate(RecyclerView.ViewHolder holder) {
@@ -470,7 +470,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         return fragmentView;
     }
 
-    private void onRowClick(Context context, View view, int position, float x) {
+    private void onRowClick(Context context, View view, int position, float x, float y) {
             boolean enabled = false;
             if (getParentActivity() == null) {
                 return;
@@ -1888,7 +1888,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         void click() {
             int position = listView.getChildAdapterPosition(this);
             if (position >= 0 && isEnabled() && listView.getAdapter() == adapter) {
-                onRowClick(getContext(), this, position, getWidth() / 2f);
+                onRowClick(getContext(), this, position, getWidth() / 2f, getHeight() / 2f);
             }
         }
 
