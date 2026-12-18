@@ -84,10 +84,17 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private OriGramAvatarShape lastSavedShape;
     private int lastSavedRadius;
     private static final class State {
-        final OriGramAvatarShape shape; final int radius;
+        final OriGramAvatarShape shape; final int radius, mode;
+        final boolean preview, erasing;
         final OriGramAvatarShapeLibrary.PresetState library, expectedLibrary;
-        State(OriGramAvatarShape shape,int radius){this.shape=shape;this.radius=radius;library=null;expectedLibrary=null;}
-        State(OriGramAvatarShapeLibrary.PresetState library,OriGramAvatarShapeLibrary.PresetState expected){this.library=library;expectedLibrary=expected;shape=null;radius=0;}
+        State(OriGramAvatarShape shape,int radius,int mode,boolean preview,boolean erasing){
+            this.shape=shape;this.radius=radius;this.mode=mode;this.preview=preview;this.erasing=erasing;
+            library=null;expectedLibrary=null;
+        }
+        State(OriGramAvatarShapeLibrary.PresetState library,OriGramAvatarShapeLibrary.PresetState expected){
+            this.library=library;expectedLibrary=expected;shape=null;radius=0;mode=0;preview=true;erasing=false;
+        }
+        boolean playsAnimation(){return shape!=null&&shape.isAnimated()&&mode==0&&preview;}
     }
     private static int dp(float x){return AndroidUtilities.dp(x);}
     private String tr(String r,String e){return ru?r:e;}
@@ -207,6 +214,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         redoButton=historyIcon(true,()->restore(redo,undo));
         right.addView(undoButton,new LayoutParams(dp(42),dp(38)));
         right.addView(redoButton,new LayoutParams(dp(42),dp(38)));
+        groupSideTools(left,modes[0],modes[1],drawToolButton,eraserButton);
+        groupSideTools(right,modes[2],undoButton,redoButton);
         tools.addView(left,new LayoutParams(dp(78),-1));
         tools.addView(outline,new LayoutParams(0,-1,1f));
         tools.addView(right,new LayoutParams(dp(78),-1));
@@ -265,7 +274,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                     State before=sliderStart;sliderStart=null;
                     if(before!=null){
                         if(action!=MotionEvent.ACTION_UP){shape=before.shape;nativeRadius=before.radius;refresh();}
-                        else if(before.shape!=shape||before.radius!=nativeRadius){push(undo,before);redo.clear();updateActions();saveLive();}
+                        else if(before.shape!=shape||before.radius!=nativeRadius){recordEdit(before);updateActions();saveLive();}
                     }
                 }
                 return handled;
@@ -285,6 +294,20 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         addView(brushSlider,new LayoutParams(-1,-2));
         refresh();
     }
+    private void groupSideTools(LinearLayout column,View... controls){
+        OriGramSettingsCapsules.Group group=OriGramSettingsCapsules.wrap(column,provider,null,controls);
+        group.setPadding(dp(4),dp(4),dp(4),dp(4));
+        group.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams outer=(LinearLayout.LayoutParams)group.getLayoutParams();
+        outer.bottomMargin=0;
+        group.setLayoutParams(outer);
+        for(int i=0;i<controls.length;i++){
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,dp(38));
+            params.topMargin=i==0?0:dp(2);
+            controls[i].setLayoutParams(params);
+        }
+    }
+
     private void updateModes(){
         drawToolButton.setVisibility(mode==1?VISIBLE:GONE);
         drawToolButton.setText(lasso?tr("Лассо","Lasso"):tr("Кисть","Brush"));
@@ -304,7 +327,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     }
     private void selectMode(int index){
         if(index==2){openImport();return;}
-        if(mode==index){if(index==0&&previewOnly){if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}setPreview(false);refresh();}return;}
+        if(mode==index){
+            if(index==0&&previewOnly){
+                rememberAnimationPreviewExit();
+                if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}
+                setPreview(false);refresh();
+            }
+            return;
+        }
+        rememberAnimationPreviewExit();
         if(index==1&&shape!=null&&shape.isAnimated()){
             android.widget.Toast.makeText(getContext(),tr("Кисть и ластик создают статичную форму из кадра","Brush and eraser create a static shape from a frame"),android.widget.Toast.LENGTH_SHORT).show();
         }
@@ -749,9 +780,25 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         int sum=0;for(int i=0;i<shape.size();i++)sum+=shape.radius(i);
         return Math.round((float)sum/shape.size());
     }
-    private State state(){return new State(shape,nativeRadius);}
+    private State state(){return new State(shape,nativeRadius,mode,previewOnly,erasing);}
     private void push(ArrayList<State> list,State state){if(list.size()>=48)list.remove(0);list.add(state);}
-    private void remember(){push(undo,state());redo.clear();}
+    private void rememberAnimationPreviewExit(){
+        State before=state();
+        if(before.playsAnimation()){
+            push(undo,before);redo.clear();
+        }
+    }
+    private void recordEdit(State before){
+        // A mode switch only pauses the preview; coalesce it with the first
+        // actual edit so one undo returns the full original animation.
+        State previous=undo.isEmpty()?null:undo.get(undo.size()-1);
+        if(previous==null||!previous.playsAnimation()||previous.shape!=before.shape
+                ||previous.radius!=before.radius||before.playsAnimation()){
+            push(undo,before);
+        }
+        redo.clear();
+    }
+    private void remember(){recordEdit(state());}
     private void restore(ArrayList<State> from,ArrayList<State> to){
         if(from.isEmpty())return;
         State s=from.get(from.size()-1);
@@ -765,7 +812,13 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             from.remove(from.size()-1);push(to,new State(current,OriGramAvatarShapeLibrary.snapshot()));reloadSavedPresets();updateActions();return;
         }
         from.remove(from.size()-1);push(to,state());
+        final boolean changedShape=shape!=s.shape;
         shape=s.shape;nativeRadius=s.radius;selected=-1;
+        // Undoing a shape edit must visibly restore animated content, not leave
+        // it frozen in the brush/points renderer. Redo restores the exact mode.
+        boolean replay=from==undo&&changedShape&&shape!=null&&shape.isAnimated();
+        mode=replay?0:s.mode;erasing=!replay&&s.erasing;
+        setPreview(replay||s.preview);
         updateModes();refresh();saveLive();animateOutline();
     }
     private void updateActions(){
@@ -966,7 +1019,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 }
                 if(closest<0&&!rect.contains(x,y))return false;
                 claimGesture();getParent().requestDisallowInterceptTouchEvent(true);
-                if(previewOnly)setPreview(false);
+                if(previewOnly){rememberAnimationPreviewExit();setPreview(false);updateActions();}
                 moving=closest;pointer=event.getPointerId(0);start=state();changed=false;
                 if(moving>=0){grabX=rect.left+frame[2*moving]*rect.width()-x;grabY=rect.top+frame[2*moving+1]*rect.height()-y;}
                 invalidate();return true;
@@ -984,7 +1037,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 return true;
             }
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
-                if(action==MotionEvent.ACTION_UP){if(changed&&!sameShape(start.shape,shape)){push(undo,start);redo.clear();saveLive();}}
+                if(action==MotionEvent.ACTION_UP){if(changed&&!sameShape(start.shape,shape)){recordEdit(start);saveLive();}}
                 else if(start!=null)shape=start.shape;
                 start=null;moving=-1;pointer=-1;changed=false;getParent().requestDisallowInterceptTouchEvent(false);refresh();return true;
             }
@@ -1064,7 +1117,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                     if(action!=MotionEvent.ACTION_UP&&start!=null){shape=start.shape;nativeRadius=start.radius;selected=-1;}
                     else if(action==MotionEvent.ACTION_UP){
                         if(pointer>=0&&tapToPreview&&!dragged&&!changed)setPreview(true);
-                        if(changed&&start!=null){push(undo,start);redo.clear();saveLive();}
+                        if(changed&&start!=null){recordEdit(start);saveLive();}
                     }
                     moving=-1;pointer=-1;start=null;dragged=false;tapToPreview=false;snappedX=snappedY=false;refresh();return true;
             }
