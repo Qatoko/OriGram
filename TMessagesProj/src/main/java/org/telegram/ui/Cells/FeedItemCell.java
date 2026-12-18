@@ -114,6 +114,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
     private final BackupImageView avatar;
+    private TLObject oriGramAvatarPeer;
     private final GalleryImage[] thumbnails = new GalleryImage[3];
     // [NEWS-MORPH] Each thumbnail's time: the compact row shows it beside one or two pictures, and it rides its
     // thumbnail into the gallery, handing over to the gallery's own as the picture lands.
@@ -702,6 +703,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             colorId = UserObject.getColorId((TLRPC.User) peer);
         }
         nameColor = nameColor(colorId);
+        oriGramAvatarPeer = peer;
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatar.getImageReceiver(),peer,
+                dp(expandedAvatarDp())/2,dp(expandedAvatarDp())/2);
         avatar.setForUserOrChat(peer, drawable);
         ArrayList<String> highlighted = message.highlightedWords;
         CharSequence titleText = name;
@@ -1723,7 +1727,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float headerCY = lerp(compactHeaderCY, expandedHeaderCY, p);
 
         int avatarSize = dp(expandedAvatar);
-        avatar.setRoundRadius(avatarSize / 2);
+        // Apply in the stable expanded coordinate space. The native morph
+        // scales the whole avatar and its reserved decoration overflow together.
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatar.getImageReceiver(),
+                oriGramAvatarPeer,avatarSize/2,avatarSize/2);
         float avatarScale = lerp((float) compactAvatar, (float) expandedAvatar, p) / expandedAvatar;
         float avatarInset = avatarDecorationInset(avatarSize) * avatarScale;
         place(avatar, dp(14) - avatarInset, lerp(compactHeaderCY - dp(compactAvatar) / 2f, dp(12), p) - avatarInset, avatarScale);

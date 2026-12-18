@@ -258,6 +258,9 @@ public class AvatarsDrawable {
 
         private long id;
         private TLObject object;
+        private TLObject oriGramPeer;
+        private OriGramAvatarStoryContour oriGramStoryContour;
+        private android.graphics.RectF oriGramPhotoBounds, oriGramRingBounds;
 
         private int animationType;
         private int moveFromIndex;
@@ -303,7 +306,10 @@ public class AvatarsDrawable {
     public void setObject(int index, int account, TLObject object) {
         animatingStates[index].id = 0;
         animatingStates[index].participant = null;
+        animatingStates[index].object = object;
+        animatingStates[index].oriGramPeer = null;
         if (object == null) {
+            OriGramAvatarShape.applyTo(animatingStates[index].imageReceiver, null, getSize()/2, getSize()/2);
             animatingStates[index].imageReceiver.setImageBitmap((Drawable) null);
             invalidate();
             return;
@@ -385,7 +391,8 @@ public class AvatarsDrawable {
         } else {
             animatingStates[index].imageReceiver.setForUserOrChat(currentChat, animatingStates[index].avatarDrawable);
         }
-        animatingStates[index].imageReceiver.setRoundRadius(size / 2);
+        animatingStates[index].oriGramPeer = currentUser != null ? currentUser : currentChat;
+        applyOriGramStateShape(animatingStates[index],size);
         animatingStates[index].imageReceiver.setImageCoords(0, 0, size, size);
         invalidate();
     }
@@ -393,8 +400,42 @@ public class AvatarsDrawable {
     /** Local-only avatar for a synthetic, non-interactive preview reaction. */
     public void setPreviewAvatar(Drawable avatar) {
         if (avatar == null) return;
+        currentStates[0].oriGramPeer = null;
+        OriGramAvatarShape.applyTo(currentStates[0].imageReceiver,null,getSize()/2,getSize()/2);
         currentStates[0].imageReceiver.setImageBitmap(avatar);
         invalidate();
+    }
+
+    private void applyOriGramStateShape(DrawingState state,int size) {
+        TLObject peer = state.oriGramPeer;
+        // The circular voice-wave artwork is a separate surface; keep it native.
+        if (state.participant != null || currentStyle == 1 || currentStyle == 3
+                || currentStyle == 4 || currentStyle == 5 || currentStyle == STYLE_GROUP_CALL_TOOLTIP
+                || showSavedMessages && peer instanceof TLRPC.User && ((TLRPC.User)peer).self) peer = null;
+        OriGramAvatarShape.applyTo(state.imageReceiver,peer,size/2,size/2);
+    }
+
+    private boolean drawOriGramStoryRing(Canvas canvas,DrawingState state,float radius,Paint paint) {
+        ImageReceiver receiver=state.imageReceiver;
+        OriGramAvatarShape shape=receiver.getOriGramAvatarShape();
+        if (shape==null) return false;
+        if (state.oriGramStoryContour==null) {
+            state.oriGramStoryContour=new OriGramAvatarStoryContour();
+            state.oriGramPhotoBounds=new android.graphics.RectF();
+            state.oriGramRingBounds=new android.graphics.RectF();
+        }
+        state.oriGramPhotoBounds.set(receiver.getImageX(),receiver.getImageY(),
+                receiver.getImageX2(),receiver.getImageY2());
+        state.oriGramRingBounds.set(receiver.getCenterX()-radius,receiver.getCenterY()-radius,
+                receiver.getCenterX()+radius,receiver.getCenterY()+radius);
+        state.oriGramStoryContour.prepare(shape,state.oriGramPhotoBounds,state.oriGramRingBounds);
+        return state.oriGramStoryContour.draw(canvas,paint,0f,360f);
+    }
+
+    private boolean drawOriGramSeparator(Canvas canvas,ImageReceiver receiver,float radius,Paint paint) {
+        return OriGramAvatarShape.drawBackdrop(canvas,receiver,receiver.getImageX(),receiver.getImageY(),
+                receiver.getImageWidth(),receiver.getImageHeight(),
+                Math.max(0f,radius-receiver.getImageWidth()/2f),paint);
     }
 
     public float maxX;
@@ -475,6 +516,8 @@ public class AvatarsDrawable {
                     if (!imageReceiver.hasImageSet()) {
                         continue;
                     }
+                    applyOriGramStateShape(states[a],size);
+                    imageReceiver.setImageCoords(imageReceiver.getImageX(), imageReceiver.getImageY(), size, size);
                     if (k == 0) {
                         int toAx = centered ? (width - animateToDrawCount * toAdd - dp(bigAvatars ? 8 : 4)) / 2 : startPadding;
                         imageReceiver.setImageX(toAx + toAdd * a);
@@ -520,7 +563,8 @@ public class AvatarsDrawable {
                     }
                     storiesTools.setBounds(0, 0, parent.getMeasuredHeight(), dp(40));
                     storiesTools.paint.setAlpha((int) (255 * alpha));
-                    canvas.drawCircle(imageReceiver.getCenterX(), imageReceiver.getCenterY(), rad, storiesTools.paint);
+                    if (!drawOriGramStoryRing(canvas,states[a],rad,storiesTools.paint))
+                        canvas.drawCircle(imageReceiver.getCenterX(), imageReceiver.getCenterY(), rad, storiesTools.paint);
                     if (needRestore) {
                         canvas.restore();
                     }
@@ -541,6 +585,8 @@ public class AvatarsDrawable {
                 if (!imageReceiver.hasImageSet()) {
                     continue;
                 }
+                applyOriGramStateShape(states[a],size);
+                imageReceiver.setImageCoords(imageReceiver.getImageX(), imageReceiver.getImageY(), size, size);
                 if (k == 0) {
                     int toAx = centered ? (width - animateToDrawCount * toAdd - dp(bigAvatars ? 8 : 4)) / 2 : startPadding;
                     imageReceiver.setImageX(toAx + toAdd * a);
@@ -648,13 +694,15 @@ public class AvatarsDrawable {
                     } else {
                         float rad = getSize() / 2f + strokeWidth;
                         if (useAlphaLayer) {
-                            canvas.drawCircle(imageReceiver.getCenterX(), imageReceiver.getCenterY(), rad, xRefP);
+                            if (!drawOriGramSeparator(canvas,imageReceiver,rad,xRefP))
+                                canvas.drawCircle(imageReceiver.getCenterX(), imageReceiver.getCenterY(), rad, xRefP);
                         } else {
                             int paintAlpha = paint.getAlpha();
                             if (alpha != 1f) {
                                 paint.setAlpha((int) (paintAlpha * alpha));
                             }
-                            canvas.drawCircle(imageReceiver.getCenterX(), imageReceiver.getCenterY(), rad, paint);
+                            if (!drawOriGramSeparator(canvas,imageReceiver,rad,paint))
+                                canvas.drawCircle(imageReceiver.getCenterX(), imageReceiver.getCenterY(), rad, paint);
                             if (alpha != 1f) {
                                 paint.setAlpha(paintAlpha);
                             }
