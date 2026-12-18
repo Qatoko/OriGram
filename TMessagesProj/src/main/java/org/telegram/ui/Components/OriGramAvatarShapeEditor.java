@@ -91,8 +91,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private String tr(String r,String e){return ru?r:e;}
     private int color(int key){return Theme.getColor(key,provider);}
     public static String label(int type,boolean ru){
-        String[] r={"Аккаунты","Группы","Каналы","Боты","Форумы"};
-        String[] e={"Users","Groups","Channels","Bots","Forums"};
+        String[] r={"Аккаунты","Группы","Каналы","Боты","Форумы","Избранное","Архив"};
+        String[] e={"Users","Groups","Channels","Bots","Forums","Saved","Archive"};
         return (ru?r:e)[type];
     }
     private static int sample(int type){
@@ -1002,9 +1002,16 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private static final class PreviewPhoto {
         final Bitmap demo;
         final org.telegram.messenger.ImageReceiver receiver;
+        final AvatarDrawable system;
         PreviewPhoto(View owner,int account,org.telegram.tgnet.TLObject peer,int type){
-            if(peer==null){demo=OriGramPreviewAvatars.bitmap(owner.getContext(),sample(type));receiver=null;}
+            if(type>=DialogCell.ORIGRAM_AVATAR_SAVED){
+                demo=null;receiver=null;system=new AvatarDrawable();
+                system.setAvatarType(type==DialogCell.ORIGRAM_AVATAR_ARCHIVE
+                        ?AvatarDrawable.AVATAR_TYPE_ARCHIVED:AvatarDrawable.AVATAR_TYPE_SAVED);
+                system.setRoundRadius(-2);
+            }else if(peer==null){system=null;demo=OriGramPreviewAvatars.bitmap(owner.getContext(),sample(type));receiver=null;}
             else{
+                system=null;
                 demo=null;receiver=new org.telegram.messenger.ImageReceiver(owner);
                 receiver.setCurrentAccount(account);receiver.setAllowLoadingOnAttachedOnly(true);
                 AvatarDrawable placeholder=new AvatarDrawable();placeholder.setInfo(account,peer);
@@ -1014,7 +1021,11 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         void attach(){if(receiver!=null)receiver.onAttachedToWindow();}
         void detach(){if(receiver!=null)receiver.onDetachedFromWindow();}
         void draw(Canvas canvas,RectF rect,Paint paint){
-            if(receiver!=null){receiver.setImageCoords(rect);receiver.draw(canvas);}
+            if(system!=null){
+                int save=canvas.save();canvas.translate(rect.left,rect.top);
+                int side=dp(56);canvas.scale(rect.width()/side,rect.height()/side);
+                system.setBounds(0,0,side,side);system.draw(canvas);canvas.restoreToCount(save);
+            }else if(receiver!=null){receiver.setImageCoords(rect);receiver.draw(canvas);}
             else if(demo!=null)canvas.drawBitmap(demo,null,rect,paint);
         }
     }

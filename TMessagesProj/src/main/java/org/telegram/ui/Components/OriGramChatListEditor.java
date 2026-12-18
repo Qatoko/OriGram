@@ -96,7 +96,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private OriGramControlMorph.Motion bodyMorph;
     private int bodyGeneration;
     private int avatarEditType=-1;
-    private final OriGramAvatarShapeEditor[] avatarEditors=new OriGramAvatarShapeEditor[5];
+    private final OriGramAvatarShapeEditor[] avatarEditors=new OriGramAvatarShapeEditor[DialogCell.ORIGRAM_AVATAR_COUNT];
+    private int lastChatAvatarType=DialogCell.ORIGRAM_AVATAR_PERSON;
+    private int lastSystemAvatarType=DialogCell.ORIGRAM_AVATAR_SAVED;
     private final Runnable refreshReal = () -> {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
@@ -454,6 +456,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private ArrayList<Integer> folderOrder(int folder) {
         // All list-editor tabs share five examples in a four-row viewport.
+        if (selected == 1 && avatarEditType >= DialogCell.ORIGRAM_AVATAR_SAVED) {
+            ArrayList<Integer> order = new ArrayList<>();
+            order.add(12);order.add(13);
+            return order;
+        }
         ArrayList<Integer> order = buildPreviewOrder(russian);
         order.add(4);
         return order;
@@ -1018,7 +1025,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         DialogCell.CustomDialog d = new DialogCell.CustomDialog();
         d.id = 100 + index;
         d.date = (int) (System.currentTimeMillis() / 1000) - index * 137;
-        d.previewAvatarRes = OriGramPreviewAvatars.forSample(index);
+        d.previewAvatarRes = index >= 12 ? 0 : OriGramPreviewAvatars.forSample(index);
         switch (index) {
             case 0:
                 d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_GROUP;
@@ -1073,6 +1080,16 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 d.name = tr(russian, "Чат без звука", "Silent chat");
                 d.message = tr(russian, "Здесь подозрительно тихо", "It's suspiciously quiet in here");
                 d.muted = true; d.pinned = true; d.date -= 86400 * 2; break;
+            case 12:
+                d.previewAvatarType=DialogCell.ORIGRAM_AVATAR_SAVED;
+                d.name=tr(russian,"Избранное","Saved Messages");
+                d.message=tr(russian,"Заметки для себя","Notes to myself");
+                d.pinned=true;break;
+            case 13:
+                d.previewAvatarType=DialogCell.ORIGRAM_AVATAR_ARCHIVE;
+                d.name=tr(russian,"Архив","Archived Chats");
+                d.message=tr(russian,"Скрытые чаты","Archived conversations");
+                break;
             default:
                 d.name = tr(russian, "Кот", "Cat");
                 d.message = "Мяу 🐾";
@@ -1108,6 +1125,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (anchor != null && role >= 0) {
             int target = nextOrder.indexOf(role);
             if (target >= 0) manager.scrollToPositionWithOffset(target, offset);
+            else manager.scrollToPositionWithOffset(0, 0);
         }
         preview.requestLayout();
         controlsScroll.requestLayout();
@@ -1191,6 +1209,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
         selected = tab;
         avatarEditType=editType;
+        if(!folderOrder(previewFolder).equals(previewOrder)) refreshPreview();
         if(editType<0)java.util.Arrays.fill(avatarEditors,null);
         pendingTab = -1;
         updateResetHeader();
@@ -1296,9 +1315,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         } else if (selected == 1 && avatarEditType>=0) {
             buildAvatarEditor();
         } else if (selected == 1) {
-            addAvatarRadiusPair(DialogCell.ORIGRAM_AVATAR_PERSON, DialogCell.ORIGRAM_AVATAR_GROUP);
-            addAvatarRadiusPair(DialogCell.ORIGRAM_AVATAR_CHANNEL, DialogCell.ORIGRAM_AVATAR_BOT);
-            addControl(avatarRadiusSlider(DialogCell.ORIGRAM_AVATAR_FORUM));
+            LinearLayout categories=new LinearLayout(getContext());
+            categories.setOrientation(HORIZONTAL);categories.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+            LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(54),1f);left.rightMargin=dp(6);
+            categories.addView(avatarCategory(tr("Чаты","Chats"),()->openAvatarEditor(lastChatAvatarType)),left);
+            categories.addView(avatarCategory(tr("Системные","System"),()->openAvatarEditor(lastSystemAvatarType)),new LinearLayout.LayoutParams(0,dp(54),1f));
+            addControl(categories);
             OriGramToggleButton senders = new OriGramToggleButton(getContext(), provider,
                     tr("Мини-аватарки отправителей", "Sender mini avatars"));
             senders.setLabelIcon(R.drawable.msg_groups);
@@ -1928,44 +1950,66 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
     }
 
-    private void addAvatarRadiusPair(int first, int second) {
-        LinearLayout pair = new LinearLayout(getContext());
-        pair.setOrientation(HORIZONTAL);
-        pair.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1f);
-        left.rightMargin = dp(6);
-        pair.addView(avatarRadiusSlider(first), left);
-        pair.addView(avatarRadiusSlider(second), new LinearLayout.LayoutParams(0, -2, 1f));
-        addControl(pair);
+    private TextView avatarCategory(String label,Runnable open){
+        TextView item=new TextView(getContext());
+        item.setText(label);item.setTextSize(15);item.setGravity(Gravity.CENTER);
+        item.setTextColor(color(Theme.key_dialogTextBlack));
+        item.setBackground(rounded(color(Theme.key_windowBackgroundWhite),18));
+        item.setOnClickListener(v->open.run());return item;
     }
 
     private void openAvatarEditor(int type){
         if(bodyMorph!=null||selected!=1||avatarEditType==type)return;
+        if(type>=DialogCell.ORIGRAM_AVATAR_SAVED)lastSystemAvatarType=type;
+        else if(type>=0)lastChatAvatarType=type;
         resetMode=false;
         startBodyMorph(1,type);
     }
 
     private void buildAvatarEditor(){
-        HorizontalScrollView strip=new HorizontalScrollView(getContext());
-        strip.setHorizontalScrollBarEnabled(false);strip.setFillViewport(true);
-        LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        strip.addView(row,new HorizontalScrollView.LayoutParams(-2,-1));
-        TextView back=new TextView(getContext());back.setText("‹");back.setTextSize(28);back.setGravity(Gravity.CENTER);
+        final boolean system=avatarEditType>=DialogCell.ORIGRAM_AVATAR_SAVED;
+        final int first=system?DialogCell.ORIGRAM_AVATAR_SAVED:DialogCell.ORIGRAM_AVATAR_PERSON;
+        final int count=system?2:5;
+        LinearLayout row=new LinearLayout(getContext());
+        row.setGravity(Gravity.CENTER_VERTICAL);row.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        TextView back=new TextView(getContext());back.setText("‹");back.setTextSize(26);back.setGravity(Gravity.CENTER);
         back.setTextColor(color(Theme.key_dialogTextBlack));back.setContentDescription(tr("Назад к аватаркам","Back to avatars"));
-        back.setOnClickListener(v->openAvatarEditor(-1));row.addView(back,new LayoutParams(dp(36),dp(40)));
-        View active=null;
-        for(int i=0;i<5;i++){
-            final int type=i;
-            TextView item=new TextView(getContext());item.setText(OriGramAvatarShapeEditor.label(type,russian));
-            item.setTextSize(13);item.setGravity(Gravity.CENTER);item.setSingleLine(true);item.setPadding(dp(12),0,dp(12),0);
-            item.setTextColor(color(type==avatarEditType?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
-            if(type==avatarEditType){item.setBackground(rounded(capsuleSurface(),12));active=item;item.setSelected(true);}
-            item.setOnClickListener(v->openAvatarEditor(type));row.addView(item,new LayoutParams(-2,dp(40)));
+        back.setOnClickListener(v->openAvatarEditor(-1));row.addView(back,new LayoutParams(dp(28),dp(42)));
+        OriGramPreviewEditor.TabStrip tabs=new OriGramPreviewEditor.TabStrip(getContext(),()->color(Theme.key_windowBackgroundGray));
+        tabs.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
+        row.addView(tabs,new LinearLayout.LayoutParams(0,dp(OriGramPreviewEditor.TAB_HEIGHT),1f));
+        final LinearLayout host=new LinearLayout(getContext());host.setOrientation(VERTICAL);
+        java.util.function.IntConsumer selectType=index->{
+            if(index<0||index>=count)return;
+            int type=first+index;
+            if(avatarEditType!=type){
+                avatarEditType=type;
+                if(system)lastSystemAvatarType=type;else lastChatAvatarType=type;
+                bindAvatarEditor(host,type);
+            }
+            tabs.select(index,true);
+            for(int i=0;i<tabs.getChildCount();i++){
+                TextView item=(TextView)tabs.getChildAt(i);
+                item.setSelected(i==index);
+                item.setTextColor(color(i==index?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
+            }
+        };
+        tabs.setTabGestures(selectType);
+        for(int i=0;i<count;i++){
+            final int index=i;
+            TextView item=new TextView(getContext());
+            item.setText(OriGramAvatarShapeEditor.label(first+i,russian));
+            item.setTextSize(13);item.setGravity(Gravity.CENTER);item.setSingleLine(true);
+            item.setPadding(dp(2),0,dp(2),0);
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(item,10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            item.setOnClickListener(v->selectType.accept(index));
+            tabs.addView(item,new LinearLayout.LayoutParams(0,-1,1f));
         }
-        addControl(strip);
-        final View activeTab=active;
-        if(activeTab!=null)strip.post(()->strip.scrollTo(Math.max(0,activeTab.getLeft()+(activeTab.getWidth()-strip.getWidth())/2),0));
-        final int type=avatarEditType;
+        selectType.accept(avatarEditType-first);tabs.select(avatarEditType-first,false);
+        addControl(row);addControl(host);bindAvatarEditor(host,avatarEditType);
+    }
+
+    private void bindAvatarEditor(LinearLayout host,int type){
         OriGramAvatarShapeEditor editor=avatarEditors[type];
         if(editor==null){
             editor=OriGramAvatarShapeEditor.inline(getContext(),provider,russian,type,account,previewAvatarPeer(type),(shape,radius)->{
@@ -1977,7 +2021,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             avatarEditors[type]=editor;
         }
         if(editor.getParent() instanceof ViewGroup)((ViewGroup)editor.getParent()).removeView(editor);
-        addControl(editor);
+        host.removeAllViews();
+        host.addView(editor,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private TLObject previewAvatarPeer(int type){
@@ -2086,18 +2131,17 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             row.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + row.getHeight()) continue;
             View target = row;
-            if (row instanceof LinearLayout && i < 2) {
-                LinearLayout pair = (LinearLayout) row;
-                target = x < location[0] + row.getWidth() / 2f
-                        ? pair.getChildAt(0) : pair.getChildAt(1);
-            }
-            if (target.getTag() instanceof Integer) {
-                int type = (Integer) target.getTag();
-                DialogCell.setOriGramTypedAvatarRadius(type, DialogCell.defaultOriGramTypedAvatarRadius(type));
-                OriGramAvatarShape.set(type, null);
-            } else if (i == 3) {
+            if (i == 0) {
+                boolean system = x >= location[0] + row.getWidth() / 2f;
+                int first=system?DialogCell.ORIGRAM_AVATAR_SAVED:DialogCell.ORIGRAM_AVATAR_PERSON;
+                int end=system?DialogCell.ORIGRAM_AVATAR_COUNT:DialogCell.ORIGRAM_AVATAR_SAVED;
+                for(int type=first;type<end;type++){
+                    DialogCell.setOriGramTypedAvatarRadius(type,DialogCell.defaultOriGramTypedAvatarRadius(type));
+                    OriGramAvatarShape.set(type,null);
+                }
+            } else if (i == 1) {
                 SharedConfig.setOriGramSenderAvatars(false);
-            } else if (i == 4) {
+            } else if (i == 2) {
                 SharedConfig.setOriGramOnlineIndicator(true);
             }
             refreshPreview();
@@ -2129,7 +2173,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.setOriGramUnreadPriority(0);
         }
         if (!foldersOnly && (all || selected == 1)) {
-            for (int type = DialogCell.ORIGRAM_AVATAR_PERSON; type <= DialogCell.ORIGRAM_AVATAR_FORUM; type++) {
+            for (int type = DialogCell.ORIGRAM_AVATAR_PERSON; type < DialogCell.ORIGRAM_AVATAR_COUNT; type++) {
                 DialogCell.setOriGramTypedAvatarRadius(type, DialogCell.defaultOriGramTypedAvatarRadius(type));
                 OriGramAvatarShape.set(type, null);
             }
