@@ -1096,8 +1096,12 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 final boolean roundDecor = boundProps.topBumpCount == 0
                         && org.telegram.ui.Components.OriGramSnowEngine.isRoundDecorTarget(body.width(), body.height(),
                                 Math.min(boundProps.radii[0], boundProps.radii[2]));
+                // The header glass is owned by the action bar, not its individual
+                // buttons. Include its title and menu capsules as well as the composer.
                 final boolean capsuleDecor = !roundDecor && (snowfallOcclusion && snowView instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer
-                        || snowView instanceof org.telegram.ui.Components.ScrollSlidingTextTabStrip);
+                        || snowView instanceof org.telegram.ui.Components.ScrollSlidingTextTabStrip
+                        || snowView instanceof org.telegram.ui.ActionBar.ActionBar
+                        || snowView instanceof org.telegram.ui.ActionBar.SimpleActionBar);
                 if (org.telegram.ui.Components.OriGramSnowEngine.decorationsBelowSnow()) {
                 if (roundDecor) {
                     org.telegram.ui.Components.OriGramSnowEngine.drawRoundDecor(canvas, snowView,
