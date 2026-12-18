@@ -851,7 +851,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         int folderHeight = folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp())
                 + folderPreview.getPaddingTop() + folderPreview.getPaddingBottom();
         return foldersOnly ? folderHeight
-                : (SAMPLE_COUNT + (selected == 1 ? 1 : 0)) * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
+                // Five avatar examples share the same four-row scrollable viewport.
+                : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
     }
 
     private static DialogCell.CustomDialog sample(int index, boolean russian) {
