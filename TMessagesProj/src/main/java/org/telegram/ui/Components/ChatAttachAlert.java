@@ -1751,6 +1751,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return alert;
     }
 
+    /** One-shot local shape import; reuse the native gallery and its lifecycle. */
+    public static ChatAttachAlert forAvatarShape(Context context, BaseFragment host, Theme.ResourcesProvider provider, String title) {
+        ChatAttachAlert alert = new ChatAttachAlert(context, host, false, true, false, provider, true);
+        alert.configureNestedPicker(1 << LAYOUT_TYPE_PHOTO);
+        alert.setupPhotoPicker(title);
+        alert.setMaxSelectedPhotos(1, false);
+        alert.setAllowEnterCaption(false);
+        return alert;
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private ChatAttachAlert(Context context, @Nullable BaseFragment parentFragment, boolean forceDarkTheme, boolean showingFromDialog, boolean needCamera, Theme.ResourcesProvider resourcesProvider, boolean articlePicker) {
         super(context, resourcesProvider);

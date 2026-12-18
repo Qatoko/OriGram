@@ -72,6 +72,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private final View undoButton, redoButton;
     private final TextView eraserButton;
     private boolean erasing;
+    private ChatAttachAlert importPicker;
+    private int importGeneration;
     private PresetView draggingPreset;
     private float dragStartX;
     private int dragDestination;
@@ -299,103 +301,126 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         }
     }
     private void selectMode(int index){
-        if(index==2){mode=2;selected=-1;setPreview(true);updateModes();refresh();openImport();return;}
+        if(index==2){openImport();return;}
         if(mode==index){if(index==0&&previewOnly){if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}setPreview(false);refresh();}return;}
         erasing=false;mode=index;selected=-1;if(index==0&&shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}setPreview(index!=0);updateModes();refresh();animateOutline();
     }
     private void openImport(){
-        android.content.Context context=getContext();
-        while(context instanceof android.content.ContextWrapper && !(context instanceof android.app.Activity)){
-            android.content.Context next=((android.content.ContextWrapper)context).getBaseContext();if(next==context)break;context=next;
-        }
-        if(!(context instanceof android.app.Activity)){importError();return;}
-        android.app.Activity activity=(android.app.Activity)context;
-        try{
-            android.app.FragmentManager manager=activity.getFragmentManager();
-            String tag="origram_shape_import";
-            if(manager.findFragmentByTag(tag)!=null)return;
-            ImportFragment picker=new ImportFragment();picker.target=new java.lang.ref.WeakReference<>(this);
-            manager.beginTransaction().add(picker,tag).commitAllowingStateLoss();manager.executePendingTransactions();
-            android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);intent.setType("image/png");
-            picker.startActivityForResult(intent,81);
-        }catch(Exception e){
-            android.app.FragmentManager manager=activity.getFragmentManager();android.app.Fragment pending=manager.findFragmentByTag("origram_shape_import");
-            if(pending!=null)manager.beginTransaction().remove(pending).commitAllowingStateLoss();
-            importError();
-        }
-    }
-    public static class ImportFragment extends android.app.Fragment {
-        java.lang.ref.WeakReference<OriGramAvatarShapeEditor> target;
-        @Override public void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
-            super.onActivityResult(requestCode,resultCode,data);
-            if(requestCode!=81)return;
-            OriGramAvatarShapeEditor editor=target==null?null:target.get();
-            if(editor!=null&&resultCode==android.app.Activity.RESULT_OK&&data!=null&&data.getData()!=null)editor.importImage(data.getData());
-            if(getFragmentManager()!=null)getFragmentManager().beginTransaction().remove(this).commitAllowingStateLoss();
+        if(importPicker!=null)return;
+        org.telegram.ui.ActionBar.BaseFragment host=org.telegram.ui.LaunchActivity.getLastFragment();
+        if(host==null||host.getParentActivity()==null){importError();return;}
+        final int generation=++importGeneration;
+        final ChatAttachAlert picker=ChatAttachAlert.forAvatarShape(host.getParentActivity(),host,provider,tr("Выбрать форму","Choose shape"));
+        importPicker=picker;
+        final String[] selectedPath={null};
+        picker.setDelegate(new ChatAttachAlert.ChatAttachViewDelegate(){
+            @Override public boolean selectItemOnClicking(){return true;}
+            @Override public void didPressedButton(int button,boolean arg,boolean notify,int scheduleDate,int scheduleRepeatPeriod,long effectId,boolean invertMedia,boolean forceDocument,long payStars){
+                if(button!=7&&button!=8)return;
+                if(selectedPath[0]!=null||importPicker!=picker)return;
+                for(Object object:picker.getPhotoLayout().getSelectedPhotos().values()){
+                    if(object instanceof org.telegram.messenger.MediaController.PhotoEntry){
+                        org.telegram.messenger.MediaController.PhotoEntry entry=(org.telegram.messenger.MediaController.PhotoEntry)object;
+                        if(!entry.isVideo&&entry.path!=null){selectedPath[0]=entry.path;break;}
+                    }
+                }
+                if(selectedPath[0]==null){importError();return;}
+                picker.dismiss(true);
+            }
+        });
+        picker.setOnDismissListener(dialog->{
+            if(importPicker==picker)importPicker=null;
+            if(selectedPath[0]!=null&&generation==importGeneration&&isAttachedToWindow()){
+                String path=selectedPath[0];
+                android.net.Uri uri=path.startsWith("content://")||path.startsWith("file://")
+                        ?android.net.Uri.parse(path):android.net.Uri.fromFile(new java.io.File(path));
+                importImage(uri,generation);
+            }
+        });
+        try{picker.init();picker.show();}
+        catch(Exception e){
+            importPicker=null;picker.onDestroy();org.telegram.messenger.FileLog.e(e);importError();
         }
     }
     private void importError(){
-        android.widget.Toast.makeText(getContext(),tr("Нужен PNG с одним непрозрачным контуром на прозрачном фоне","Use a PNG with one opaque outline on a transparent background"),android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(getContext(),tr("Не удалось импортировать форму. Выберите изображение с непустой областью","Could not import shape. Choose an image with a non-empty area"),android.widget.Toast.LENGTH_SHORT).show();
     }
-    private void importImage(android.net.Uri uri){
+    private void importImage(android.net.Uri uri,int generation){
         android.content.ContentResolver resolver=getContext().getContentResolver();
         new Thread(()->{
-            OriGramAvatarShape result=null;
+            Bitmap bitmap=null;
             try{
-                android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
-                options.inJustDecodeBounds=true;
-                try(java.io.InputStream in=resolver.openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,options);}
-                if(options.outWidth<=0||options.outHeight<=0||!"image/png".equals(options.outMimeType))throw new IllegalArgumentException();
-                options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>256)options.inSampleSize*=2;
-                options.inJustDecodeBounds=false;
-                Bitmap bitmap;
-                try(java.io.InputStream in=resolver.openInputStream(uri)){bitmap=android.graphics.BitmapFactory.decodeStream(in,null,options);}
-                if(bitmap!=null){
-                    try{
-                        int w=bitmap.getWidth(),h=bitmap.getHeight();
-                        int[] pixels=new int[w*h];bitmap.getPixels(pixels,0,w,0,0,w,h);
-                        android.graphics.Region region=new android.graphics.Region();
-                        boolean transparent=false;
-                        for(int y=0;y<h;y++){
-                            int x=0;
-                            while(x<w){
-                                if((pixels[y*w+x]>>>24)<128){transparent=true;x++;continue;}
-                                int from=x++;while(x<w&&(pixels[y*w+x]>>>24)>=128)x++;
-                                region.op(from,y,x,y+1,android.graphics.Region.Op.UNION);
-                            }
+                if(android.os.Build.VERSION.SDK_INT>=28){
+                    android.graphics.ImageDecoder.Source source=android.graphics.ImageDecoder.createSource(resolver,uri);
+                    bitmap=android.graphics.ImageDecoder.decodeBitmap(source,(decoder,info,src)->{
+                        decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                        android.util.Size size=info.getSize();
+                        int longest=Math.max(size.getWidth(),size.getHeight());
+                        if(longest>1024){
+                            float scale=1024f/longest;
+                            decoder.setTargetSize(Math.max(1,Math.round(size.getWidth()*scale)),Math.max(1,Math.round(size.getHeight()*scale)));
                         }
-                        if(transparent&&!region.isEmpty()){
-                            android.graphics.Rect bounds=region.getBounds();
-                            Path boundary=region.getBoundaryPath();
-                            android.graphics.PathMeasure measure=new android.graphics.PathMeasure(boundary,true);
-                            float length=measure.getLength();
-                            // A single outline is required by the shared vector model.
-                            if(length>0&&!measure.nextContour()){
-                                measure.setPath(boundary,true);float[] pos=new float[2];
-                                float side=Math.max(bounds.width(),bounds.height());
-                                for(int count:new int[]{32,24,16,12,8}){
-                                    StringBuilder encoded=new StringBuilder();
-                                    for(int i=0;i<count;i++){
-                                        measure.getPosTan(length*i/count,pos,null);
-                                        float x=(pos[0]-bounds.exactCenterX())/side+.5f,y=(pos[1]-bounds.exactCenterY())/side+.5f;
-                                        if(i>0)encoded.append(';');
-                                        encoded.append(Math.max(0,Math.min(1,x))).append(',').append(Math.max(0,Math.min(1,y))).append(",0");
-                                    }
-                                    result=OriGramAvatarShape.decode(encoded.toString());if(result!=null)break;
-                                }
-                            }
-                        }
-                    }finally{bitmap.recycle();}
+                    });
+                }else{
+                    android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+                    options.inJustDecodeBounds=true;
+                    try(java.io.InputStream in=resolver.openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,options);}
+                    if(options.outWidth<=0||options.outHeight<=0)throw new IllegalArgumentException("Invalid image");
+                    options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>1024)options.inSampleSize*=2;
+                    options.inJustDecodeBounds=false;
+                    options.inPreferredConfig=Bitmap.Config.ARGB_8888;
+                    try(java.io.InputStream in=resolver.openInputStream(uri)){bitmap=android.graphics.BitmapFactory.decodeStream(in,null,options);}
                 }
             }catch(Exception e){org.telegram.messenger.FileLog.e(e);}
+            final Bitmap image=bitmap;
+            AndroidUtilities.runOnUIThread(()->{
+                if(!isAttachedToWindow()||generation!=importGeneration){if(image!=null)image.recycle();return;}
+                if(image==null){importError();return;}
+                if(image.getWidth()==image.getHeight()){
+                    Bitmap mask=OriGramAvatarShapeCropView.renderMask(image,0,0,image.getWidth(),false);
+                    image.recycle();applyImportedMask(mask,generation);
+                }else showImportCrop(image,generation);
+            });
+        },"OriGramShapeImport").start();
+    }
+    private void showImportCrop(Bitmap image,int generation){
+        LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);
+        content.setPadding(dp(12),0,dp(12),dp(8));
+        OriGramAvatarShapeCropView crop=new OriGramAvatarShapeCropView(getContext(),image,provider);
+        crop.setContentDescription(tr("Квадратная область формы. Перемещайте рамку и изменяйте размер за углы","Square shape area. Drag the frame or resize its corners"));
+        int height=Math.max(dp(160),Math.min(dp(300),getResources().getDisplayMetrics().heightPixels/2));
+        content.addView(crop,new LayoutParams(-1,height));
+        TextView fit=button(tr("Вместить всё","Fit all"),()->{});
+        GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
+        bg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color(Theme.key_featuredStickers_addButton),38));
+        fit.setBackground(bg);fit.setTextColor(color(Theme.key_featuredStickers_addButton));
+        fit.setOnClickListener(v->{
+            crop.setFitAll(!crop.isFitAll());
+            fit.setText(crop.isFitAll()?tr("Кадрировать","Crop"):tr("Вместить всё","Fit all"));
+        });
+        LayoutParams fitParams=new LayoutParams(-1,dp(44));fitParams.topMargin=dp(8);
+        content.addView(fit,fitParams);
+        new AlertDialog.Builder(getContext(),provider)
+                .setTitle(tr("Область формы","Shape area")).setView(content)
+                .setNegativeButton(tr("Отмена","Cancel"),null)
+                .setPositiveButton(tr("Применить","Apply"),(dialog,which)->{
+                    if(generation==importGeneration&&isAttachedToWindow())applyImportedMask(crop.createMask(),generation);
+                })
+                .setOnDismissListener(dialog->crop.release()).show();
+    }
+    private void applyImportedMask(Bitmap mask,int generation){
+        new Thread(()->{
+            OriGramAvatarShape result=null;
+            try{result=OriGramAvatarShape.fromMask(mask);}
+            catch(Exception e){org.telegram.messenger.FileLog.e(e);}
+            finally{mask.recycle();}
             final OriGramAvatarShape imported=result;
             AndroidUtilities.runOnUIThread(()->{
-                if(!isAttachedToWindow())return;
+                if(!isAttachedToWindow()||generation!=importGeneration)return;
                 if(imported==null){importError();return;}
                 remember();shape=imported;selected=-1;mode=0;setPreview(true);updateModes();refresh();saveLive();animateOutline();
             });
-        },"OriGramShapeImport").start();
+        },"OriGramShapeMask").start();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();reloadSavedPresets();updateActions();}
     private static boolean sameShape(OriGramAvatarShape a,OriGramAvatarShape b){
@@ -627,6 +652,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         return true;
     }
     @Override protected void onDetachedFromWindow(){
+        importGeneration++;
+        if(importPicker!=null){ChatAttachAlert picker=importPicker;importPicker=null;picker.dismiss(true);}
         if(draggingPreset!=null)resetPresetDrag();
         presets.setLayoutTransition(presetTransition);
         presetGesture=false;super.onDetachedFromWindow();
