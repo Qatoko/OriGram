@@ -7316,6 +7316,15 @@ public class ChatActivity extends BaseFragment implements
                             y += child.getHeight();
                         }
                         int maxY = chatListView.getMeasuredHeight() - chatListView.getPaddingBottom();
+                        // The composer reserves vertical space for its entire row,
+                        // but a left-hand floating avatar is not covered by central bumps.
+                        if (oriGramMediaBumpListReserve > 0 && chatInputViewsContainer != null) {
+                            final float avatarLeft = imageReceiver.getImageX() + tx
+                                    + chatListView.getX() - chatInputViewsContainer.getX();
+                            final int localReserve = chatInputViewsContainer.getOriGramAvatarBumpReserve(
+                                    avatarLeft, avatarLeft + imageReceiver.getImageWidth());
+                            maxY += Math.max(0, oriGramMediaBumpListReserve - localReserve);
+                        }
                         boolean canUpdateTx = false;
                         if (mcell instanceof ChatMessageCell) {
                             final ChatMessageCell cmcell = (ChatMessageCell) mcell;
