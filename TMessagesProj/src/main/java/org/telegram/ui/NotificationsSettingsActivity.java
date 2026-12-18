@@ -71,6 +71,7 @@ import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPressMotion;
@@ -590,7 +591,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         adapter.notifyItemChanged(position);
                     });
                 } else {
-                    presentFragment(new NotificationsCustomSettingsActivity(type, exceptions, autoExceptions));
+                    openCategoryPanel(type, exceptions, autoExceptions);
                 }
             } else if (position == callsRingtoneRow) {
                 try {
@@ -876,7 +877,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             builder.setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.NotificationsExceptionsAlert, alertText)));
         }
         builder.setTitle(getString("NotificationsExceptions", R.string.NotificationsExceptions));
-        builder.setNeutralButton(getString("ViewExceptions", R.string.ViewExceptions), (dialogInterface, i) -> presentFragment(new NotificationsCustomSettingsActivity(-1, exceptions, autoExceptions)));
+        builder.setNeutralButton(getString("ViewExceptions", R.string.ViewExceptions), (dialogInterface, i) -> openCategoryPanel(-1, exceptions, autoExceptions));
         builder.setNegativeButton(getString("OK", R.string.OK), (di, i) -> whenDone.run());
         showDialog(builder.create());
     }
@@ -917,44 +918,24 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         return text;
     }
 
-    private final class ActionCapsule extends OriGramPressMotion.Text implements Theme.Colorable {
-        private final boolean destructive;
-        ActionCapsule(Context context, boolean destructive) {
-            super(context);
-            this.destructive = destructive;
-            setGravity(Gravity.CENTER);
-            setTextSize(15);
-            setMinHeight(dp(48));
-            setPadding(dp(12), dp(8), dp(12), dp(8));
-            setClickable(true);
-            setFocusable(true);
-            updateColors();
-        }
-
-        @Override public void updateColors() {
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider);
-            if (surface == Theme.getColor(Theme.key_dialogBackground, resourceProvider)) {
-                surface = Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
-            }
-            setTextColor(Theme.getColor(destructive ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
-            setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface,
-                    Theme.getColor(Theme.key_listSelector, resourceProvider), 0xFF000000));
-        }
-
-        @Override public void addColorKeys(HashSet<Integer> keys) {
-            keys.add(Theme.key_windowBackgroundWhite);
-            keys.add(Theme.key_windowBackgroundGray);
-            keys.add(Theme.key_dialogBackground);
-            keys.add(Theme.key_windowBackgroundWhiteBlackText);
-            keys.add(Theme.key_text_RedBold);
-            keys.add(Theme.key_listSelector);
-        }
+    private void openCategoryPanel(int type, ArrayList<NotificationException> exceptions,
+                                   ArrayList<NotificationException> autoExceptions) {
+        if (getParentActivity() == null) return;
+        NotificationsCustomSettingsActivity fragment = new NotificationsCustomSettingsActivity(type, exceptions, autoExceptions);
+        fragment.setCurrentAccount(currentAccount);
+        BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
+        params.occupyNavigationBar = true;
+        params.allowNestedScroll = false;
+        params.onDismiss = () -> {
+            if (adapter != null) adapter.notifyDataSetChanged();
+        };
+        showAsSheet(fragment, params);
     }
 
     private final class CapsuleRow extends LinearLayout {
         private final OriGramToggleButton toggle;
-        private final ActionCapsule action;
-        private final ActionCapsule details;
+        private final OriGramActionButton action;
+        private final OriGramActionButton details;
         private int position = -1;
 
         CapsuleRow(Context context, int type) {
@@ -976,17 +957,16 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 action = null;
             } else {
                 toggle = null;
-                action = new ActionCapsule(context, type == 2);
+                action = new OriGramActionButton(context, resourceProvider,
+                        type == 2 ? OriGramActionButton.Kind.DESTRUCTIVE : OriGramActionButton.Kind.PAGE, "");
                 action.setOnClickListener(v -> {
                     if (position >= 0) onSettingClick(this, position, false);
                 });
                 addView(action, new LinearLayout.LayoutParams(0, -2, 1f));
             }
             if (type == 3) {
-                details = new ActionCapsule(context, false);
-                details.setText("›");
-                details.setTextSize(27);
-                details.setPadding(0, 0, 0, 0);
+                details = new OriGramActionButton(context, resourceProvider, OriGramActionButton.Kind.PANEL, "");
+                details.setMinHeight(dp(48));
                 details.setOnClickListener(v -> {
                     if (position >= 0) onSettingClick(this, position, false);
                 });

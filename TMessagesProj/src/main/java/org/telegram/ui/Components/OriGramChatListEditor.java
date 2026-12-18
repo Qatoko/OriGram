@@ -1343,10 +1343,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 queueRefreshReal();
             });
             addControl(online);
-            TextView exceptions=new TextView(getContext());
-            exceptions.setTextSize(15);exceptions.setGravity(Gravity.CENTER);
-            exceptions.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
-            exceptions.setBackground(rounded(color(Theme.key_windowBackgroundWhite),16));
+            OriGramActionButton exceptions=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.COLLECTION, "");
             exceptions.setMinHeight(dp(54));
             Runnable updateExceptions=()->exceptions.setText(tr("Индивидуальные формы","Individual shapes")
                     +" · "+OriGramAvatarExceptions.count());

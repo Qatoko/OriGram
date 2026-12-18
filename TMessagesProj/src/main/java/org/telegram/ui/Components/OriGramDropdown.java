@@ -107,7 +107,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             private final Path path = new Path();
             @Override protected void onDraw(Canvas canvas) {
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(
-                        Theme.getColor(Theme.key_featuredStickers_addButton, provider),
+                        Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, provider),
                         Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(1.7f));
