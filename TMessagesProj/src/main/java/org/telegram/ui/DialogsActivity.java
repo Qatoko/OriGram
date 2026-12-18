@@ -1397,6 +1397,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     allowMoving = true;
                 }
             }
+            // Keep the chat lists protected during a tap transition, but do
+            // not consume another tap on the folder bar itself.
+            if (initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && filterTabsView != null
+                    && filterTabsView.isAnimatingIndicator() && filterTabsView.isEnabled()
+                    && filterTabsView.getVisibility() == View.VISIBLE
+                    && ev.getX() >= filterTabsView.getX() && ev.getX() < filterTabsView.getX() + filterTabsView.getWidth()
+                    && ev.getY() >= filterTabsView.getY() && ev.getY() < filterTabsView.getY() + filterTabsView.getHeight()) {
+                return false;
+            }
             return checkTabsAnimationInProgress() || filterTabsView != null && filterTabsView.isAnimatingIndicator() || onTouchEvent(ev);
         }
 
@@ -3813,11 +3822,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     viewPages[1].selectedType = tab.id;
                     viewPages[1].setVisibility(View.VISIBLE);
-                    viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth());
+                    viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth() * (forward ? 1 : -1));
                     showScrollbars(false);
                     switchToCurrentSelectedMode(true);
                     updateUnreadOnlyBanner(tab.id, true);
                     animatingForward = forward;
+                }
+
+                @Override
+                public boolean onPageSelectionReversed(FilterTabsView.Tab tab) {
+                    if (viewPages[1].getVisibility() != View.VISIBLE || viewPages[0].selectedType != tab.id
+                            || tabsAnimationInProgress || startedTracking) return false;
+                    // Both lists are already bound and visible. Exchange their
+                    // roles without changing either translation or scroll.
+                    final ViewPage page = viewPages[0];
+                    viewPages[0] = viewPages[1];
+                    viewPages[1] = page;
+                    animatingForward = !animatingForward;
+                    updateUnreadOnlyBanner(tab.id, true);
+                    return true;
                 }
 
                 @Override

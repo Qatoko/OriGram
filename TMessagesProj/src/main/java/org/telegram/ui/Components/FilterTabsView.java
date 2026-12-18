@@ -110,6 +110,8 @@ public class FilterTabsView extends FrameLayout {
 
         void onPageScrolled(float progress);
 
+        default boolean onPageSelectionReversed(Tab tab) { return false; }
+
         void onSamePageSelected();
 
         int getTabCounter(int tabId);
@@ -1415,6 +1417,9 @@ public class FilterTabsView extends FrameLayout {
     private boolean animationRunning;
     private long lastAnimationTime;
     private float animationTime;
+    private float animationStartProgress;
+    private float indicatorDuration = 320f;
+    private int pendingFolderStableId = -1;
     private int previousPosition;
     private int previousId;
     DefaultItemAnimator itemAnimator;
@@ -1433,16 +1438,19 @@ public class FilterTabsView extends FrameLayout {
                 dt = 17;
             }
             lastAnimationTime = newTime;
-            animationTime = Math.min(1f, animationTime + Math.max(0, dt) / 320.0f);
-            setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-            if (animationTime < 1.0f) {
+            animationTime = Math.min(1f, animationTime + Math.max(0, dt)
+                    / (pendingFolderStableId != -1 ? 75f : indicatorDuration));
+            final float progress = lerp(animationStartProgress, 1f, interpolator.getInterpolation(animationTime));
+            setAnimationIdicatorProgress(progress);
+            if (animationTime < 1f && animatingIndicator) {
                 AndroidUtilities.runOnUIThread(animationRunnable);
             } else {
+                // Progress 1 already commits the destination in the delegate.
+                // Do not call it again after starting a pending transition.
+                if (animatingIndicator && progress < 1f) setAnimationIdicatorProgress(1f);
                 animatingIndicator = false;
                 setEnabled(true);
-                if (delegate != null) {
-                    delegate.onPageScrolled(1.0f);
-                }
+                runPendingFolderSelection();
             }
         }
     };
@@ -1690,6 +1698,8 @@ public class FilterTabsView extends FrameLayout {
                 return;
             }
             if (position == currentPosition && delegate != null) {
+                pendingFolderStableId = -1;
+                if (animatingIndicator) return;
                 delegate.onSamePageSelected();
                 return;
             }
@@ -1868,6 +1878,31 @@ public class FilterTabsView extends FrameLayout {
             }
             return;
         }
+        if (animatingIndicator && oriGramFolderPresentationEnabled && !isEditing) {
+            if (position == currentPosition) {
+                pendingFolderStableId = -1;
+                return;
+            }
+            if (position == previousPosition && delegate != null && delegate.onPageSelectionReversed(tab)) {
+                pendingFolderStableId = -1;
+                previousPosition = currentPosition;
+                previousId = selectedTabId;
+                currentPosition = position;
+                selectedTabId = tab.id;
+                animationStartProgress = 1f - animatingIndicatorProgress;
+                animationTime = 0f;
+                indicatorDuration = Math.max(90f, 320f * (1f - animationStartProgress));
+                lastAnimationTime = SystemClock.elapsedRealtime();
+                setAnimationIdicatorProgress(animationStartProgress);
+                scrollToChild(position);
+                return;
+            }
+            // Only two live list pages exist. Finish their handoff quickly
+            // before recycling the now hidden page for the latest target.
+            pendingFolderStableId = positionToStableId.get(position, -1);
+            scrollToChild(position);
+            return;
+        }
         boolean scrollingForward = currentPosition < position;
         scrollingToChild = -1;
         previousPosition = currentPosition;
@@ -1881,10 +1916,13 @@ public class FilterTabsView extends FrameLayout {
         }
 
         animationTime = 0;
+        animationStartProgress = 0f;
+        indicatorDuration = 320f;
+        pendingFolderStableId = -1;
         lastAnimationTime = SystemClock.elapsedRealtime();
         animatingIndicatorProgress = 0;
         animatingIndicator = true;
-        setEnabled(false);
+        setEnabled(oriGramFolderPresentationEnabled && !isEditing);
 
         AndroidUtilities.runOnUIThread(animationRunnable, 16);
 
@@ -1892,6 +1930,18 @@ public class FilterTabsView extends FrameLayout {
             delegate.onPageSelected(tab, scrollingForward);
         }
         scrollToChild(position);
+    }
+
+    private void runPendingFolderSelection() {
+        final int stableId = pendingFolderStableId;
+        pendingFolderStableId = -1;
+        if (stableId == -1 || isEditing || delegate == null || !delegate.canPerformActions()) return;
+        for (int i = 0; i < tabs.size(); i++) {
+            if (positionToStableId.get(i, -1) == stableId && i != currentPosition) {
+                scrollToTab(tabs.get(i), i);
+                return;
+            }
+        }
     }
 
     public void selectFirstTab() {
@@ -1935,6 +1985,7 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public void removeTabs() {
+        pendingFolderStableId = -1;
         resetFolderSelectorMotion();
         tabs.clear();
         positionToId.clear();
@@ -2444,6 +2495,7 @@ public class FilterTabsView extends FrameLayout {
                 if (delegate != null) {
                     delegate.onPageScrolled(1.0f);
                 }
+                post(this::runPendingFolderSelection);
             }
         }
     }
