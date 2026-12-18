@@ -2168,7 +2168,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             clipFullscreenGallery(canvas, m);
                         } else if (child instanceof ChatAttachAlertRichLayout && isSharedListAttachment(child)) {
                             // The article owns undo/redo inside its layout, not in the simple bar.
-                            sheetChrome.clipToBody(canvas, m, m.sheetTop * (1f - gallerySystemBarProgress(m)));
+                            sheetChrome.clipToBody(canvas, m, attachmentVisualTop(m));
                         } else if (isSharedListAttachment(child) && usesSharedAttachmentSheet()) {
                             clipFullscreenSharedList(canvas, m);
                         } else {
@@ -2257,9 +2257,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final float visibleBottom = oriGramChatKeyboardClipBottom(sheetMetrics);
                 if (currentAttachLayout != null) {
                     final AttachSheetMetrics m = sheetMetrics;
-                    final float statusFill = unifiedStatusBarFactor(m);
                     OriGramSnowEngine.registerSheetFallOccluder(this, m.columnLeft,
-                            statusFill >= .999f ? 0f : m.sheetTop, m.columnRight,
+                            attachmentVisualTop(m), m.columnRight,
                             Math.min(visibleBottom, m.containerHeight), dp(AttachSheetChrome.CORNER_DP) * m.round);
                 } else {
                     OriGramSnowEngine.clearFallOccluder(this);
@@ -2288,22 +2287,24 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean sharedHandle = hasSharedAttachmentHandle();
                     final float handle = sharedHandle ? 0f : 1f - halfShown;
                     sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), false);
-                    if (usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode) {
-                        // Explicit opaque backing even when the theme defines
-                        // a translucent dialog color or the grid is clipped.
+                    final boolean continuousChrome = hasFullscreenChromeMorph() && m.backgroundOpaque;
+                    if (continuousChrome || usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode) {
+                        // A single opaque backing follows the same rounded edge as
+                        // the content. Never paint a second strip from y=0 down.
+                        final float top = attachmentVisualTop(m);
                         canvas.save();
-                        sheetChrome.clipToBody(canvas, m);
+                        sheetChrome.clipToBody(canvas, m, top);
                         navigationBarFillPaint.setColor(m.backgroundColor);
-                        canvas.drawRect(m.columnLeft, m.sheetTop, m.columnRight, m.containerHeight, navigationBarFillPaint);
+                        canvas.drawRect(m.columnLeft, top, m.columnRight, m.containerHeight, navigationBarFillPaint);
                         canvas.restore();
                     }
-                    final float statusFill = unifiedStatusBarFactor(m);
-                    if (statusFill > 0f) {
-                        unifiedStatusBarPaint.setColor(m.backgroundColor);
-                        unifiedStatusBarPaint.setAlpha(Math.round(Color.alpha(m.backgroundColor) * statusFill));
-                        final float edge = gallerySystemBarProgress(m);
-                        final float statusBottom = edge > 0f ? (m.insetTop + dp(1)) * edge : m.insetTop + dp(1);
-                        canvas.drawRect(m.columnLeft, 0, m.columnRight, statusBottom, unifiedStatusBarPaint);
+                    if (!continuousChrome) {
+                        final float statusFill = unifiedStatusBarFactor(m);
+                        if (statusFill > 0f) {
+                            unifiedStatusBarPaint.setColor(m.backgroundColor);
+                            unifiedStatusBarPaint.setAlpha(Math.round(Color.alpha(m.backgroundColor) * statusFill));
+                            canvas.drawRect(m.columnLeft, 0, m.columnRight, m.insetTop + dp(1), unifiedStatusBarPaint);
+                        }
                     }
                 }
                 super.dispatchDraw(canvas);
@@ -2754,20 +2755,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 // a fade is the sheet's content fading: inside its body, never over the dim
                 canvas.save();
                 canvas.translate(-getLeft(), -getTop());
-                // Reveal the status-bar portion of the header fade from the screen's
-                // top down. The main header retains its sheet-relative clip.
+                // One uninterrupted fade moves with the body into the status bar.
                 final AttachSheetMetrics m = sheetMetrics;
-                final float edge = gallerySystemBarProgress(m);
-                final float fadeTop = m.sheetTop * (1f - edge);
-                if (edge > 0f && edge < 1f && m.insetTop > 0) {
-                    canvas.save();
-                    canvas.clipRect(m.columnLeft, 0, m.columnRight, m.insetTop * edge);
-                    canvas.translate(getLeft(), getTop());
-                    topFadeDrawable.draw(canvas);
-                    canvas.restore();
-                    canvas.clipRect(m.columnLeft, m.insetTop, m.columnRight, m.containerHeight);
-                }
-                sheetChrome.clipToBody(canvas, m, fadeTop);
+                sheetChrome.clipToBody(canvas, m, attachmentVisualTop(m));
                 canvas.translate(getLeft(), getTop());
                 topFadeDrawable.draw(canvas);
                 // The content-controls fade must not tint Android gesture navigation.
@@ -8594,7 +8584,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     protected float getSheetVisibleTop() {
         if (oriGramAttachmentMinimized) return 0f;
         computeSheetMetrics();
-        return sheetMetrics.sheetTop * (1f - gallerySystemBarProgress(sheetMetrics));
+        return attachmentVisualTop(sheetMetrics);
     }
 
     /** The layout being switched to, null outside of a switch; set before the current one's {@link AttachAlertLayout#onHide}. */
@@ -10472,7 +10462,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final int dx = fadeHost.getLeft(), dy = fadeHost.getTop();
-        final float topFadeStart = m.sheetTop * (1f - gallerySystemBarProgress(m));
+        final float topFadeStart = attachmentVisualTop(m);
         fadeBounds.set(m.columnLeft, (int) Math.max(topFadeStart, 0), m.columnRight, (int) Math.ceil(m.topFadeBottom));
         fadeBounds.offset(-dx, -dy);
         topFadeDrawable.setBounds(fadeBounds);
@@ -10564,7 +10554,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         final AttachSheetMetrics m = sheetMetrics;
         // the one background of the sheet, as drawn (see AttachSheetChrome.drawBehind)
-        final float backdropTop = m.sheetTop * (1f - gallerySystemBarProgress(m));
+        final float backdropTop = attachmentVisualTop(m);
         drawCaptureBackground(canvas, m.columnLeft, backdropTop, m.columnRight, Math.max(backdropTop, position.bottom), 1f);
         for (int i = 0, N = containerView.getChildCount(); i < N; i++) {
             final View child = containerView.getChildAt(i);
@@ -10583,7 +10573,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else if (isSharedListAttachment(layout) && usesSharedAttachmentSheet()) {
                 canvas.save();
                 if (layout instanceof ChatAttachAlertRichLayout) {
-                    sheetChrome.clipToBody(canvas, m, m.sheetTop * (1f - gallerySystemBarProgress(m)));
+                    sheetChrome.clipToBody(canvas, m, attachmentVisualTop(m));
                 } else {
                     clipFullscreenSharedList(canvas, m);
                 }
@@ -10769,6 +10759,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float unifiedStatusBarFactor(AttachSheetMetrics m) {
         if (!hasUnifiedStatusBar() || m.insetTop <= 0 || !m.backgroundOpaque) return 0f;
+        if (hasFullscreenChromeMorph()) {
+            final float top = attachmentVisualTop(m) + containerView.getY();
+            return Math.max(0f, Math.min(1f, 1f - top / m.insetTop));
+        }
         final float distance = Math.max(0, m.sheetTop + containerView.getY() - m.insetTop);
         return Math.max(0f, 1f - distance / dp(12));
     }
@@ -10782,9 +10776,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             unifiedStatusBarLight = null;
             return;
         }
-        final boolean light = gallerySystemBarProgress(sheetMetrics) >= 0.5f
-                ? ColorUtils.calculateLuminance(sheetMetrics.backgroundColor) > 0.7f
-                : unifiedStatusBarFactor(sheetMetrics) >= 0.5f
+        final boolean light = unifiedStatusBarFactor(sheetMetrics) >= 0.5f
                 ? ColorUtils.calculateLuminance(sheetMetrics.backgroundColor) > 0.7f
                 : baseFragment != null && baseFragment.isLightStatusBar();
         if (unifiedStatusBarLight == null || unifiedStatusBarLight != light) {
@@ -10938,10 +10930,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return galleryFullscreenProgress(m);
     }
 
-    private float gallerySystemBarProgress(AttachSheetMetrics m) {
-        if (!isFullscreenGalleryOwner() && !(usesSharedAttachmentSheet() && !inBubbleMode
-                && nextAttachLayout == null && isSharedListAttachment(currentAttachLayout))) return 0f;
-        return attachmentEdgeFullscreenProgress(m);
+    /** One visual edge for the backing, clipping, glass and dismissal.
+     * Keep the actual gesture/list landing geometry at sheetTop; only reveal
+     * the inset progressively as the shared chrome morphs. */
+    private float attachmentVisualTop(AttachSheetMetrics m) {
+        if (!hasFullscreenChromeMorph()) return m.sheetTop;
+        return Math.max(0f, m.sheetTop - m.insetTop * attachmentFullscreenChromeProgress(m));
     }
 
     private boolean galleryFullscreenBottomPadding, galleryFullscreenBottomControls;
@@ -10969,8 +10963,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** Reveal the list behind both the glass header and the status bar, as in the gallery. */
     private void clipFullscreenSharedList(Canvas canvas, AttachSheetMetrics m) {
         final float full = hasFullscreenChromeMorph() ? attachmentFullscreenChromeProgress(m) : attachmentEdgeFullscreenProgress(m);
-        final float edge = gallerySystemBarProgress(m);
-        final float bodyTop = m.sheetTop * (1f - edge);
+        final float bodyTop = attachmentVisualTop(m);
         sheetChrome.clipToBody(canvas, m, bodyTop);
         final float top = bodyTop + Math.max(0f, m.headerRowTop + m.headerRowHeight - bodyTop) * (1f - full);
         final float bottom = isOriGramCompactAttachment(m) ? m.containerHeight - m.insetBottom : m.containerHeight;
@@ -10984,8 +10977,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private void clipFullscreenGallery(Canvas canvas, AttachSheetMetrics m) {
         final float full = hasFullscreenChromeMorph() ? attachmentFullscreenChromeProgress(m) : galleryFullscreenProgress(m);
-        final float edge = gallerySystemBarProgress(m);
-        final float bodyTop = m.sheetTop * (1f - edge);
+        final float bodyTop = attachmentVisualTop(m);
         sheetChrome.clipToBody(canvas, m, bodyTop);
         // Interpolate the reveal relative to the moving edge, not the
         // absolute screen origin (which exposed the grid too early).
@@ -14256,7 +14248,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** Absolute translation at which even the edge-to-edge content has left the window. */
     private float getSharedAttachmentCloseTarget(AttachSheetMetrics m) {
-        final float drawnTop = Math.max(0f, m.sheetTop * (1f - gallerySystemBarProgress(m)));
+        final float drawnTop = Math.max(0f, attachmentVisualTop(m));
         // The fullscreen body starts above sheetTop. Leave enough travel to
         // carry its last visible pixels through the system navigation inset.
         return Math.max(containerView.getTranslationY(),
@@ -14581,15 +14573,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramChatKeyboardMode && !oriGramAttachmentMinimized) {
             final boolean predictive = Float.isFinite(oriGramBackCloseTarget) && containerView != null
                     && usesSharedAttachmentSheet();
-            final float visibleTop = predictive ? Math.max(0f, sheetMetrics.sheetTop
-                    * (1f - gallerySystemBarProgress(sheetMetrics))) + containerView.getTranslationY() : 0f;
+            final float visibleTop = predictive ? attachmentVisualTop(sheetMetrics) + containerView.getTranslationY() : 0f;
             finishOriGramChatKeyboard(false);
             if (predictive) {
                 // Leaving the temporary IME dock changes the sheet geometry.
                 // Keep the release edge in place, then finish the dismissal
                 // from that exact position using the restored close target.
-                final float restoredTop = Math.max(0f, sheetMetrics.sheetTop
-                        * (1f - gallerySystemBarProgress(sheetMetrics)));
+                final float restoredTop = attachmentVisualTop(sheetMetrics);
                 containerView.setTranslationY(visibleTop - restoredTop);
                 oriGramBackCloseTarget = getSharedAttachmentCloseTarget(sheetMetrics);
             }
