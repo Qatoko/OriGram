@@ -91,6 +91,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             });
             presets.addView(button,new LayoutParams(-2,dp(42)));
         }
+        TextView library=button(tr("Мои формы","My shapes"),this::openLibrary);
+        presets.addView(library,new LayoutParams(-2,dp(42)));
         addView(strip,new LayoutParams(-1,dp(46)));
         LinearLayout tools=new LinearLayout(context);
         editButton=button(tr("Точки","Edit points"),()->{
@@ -184,16 +186,138 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         previewOnly=false;refresh();
     }
 
+    private void openLibrary(){
+        new LibraryDialog().show();
+    }
+
+    private void applyLibraryEntry(OriGramAvatarShapeLibrary.Entry entry){
+        if(shape==entry.shape&&nativeRadius==entry.radius)return;
+        remember();shape=entry.shape;nativeRadius=entry.radius;selected=-1;previewOnly=false;
+        if(shape==null||shape.mirrorPairs(symmetry)==null)symmetry=0;
+        refresh();
+    }
+
+    private final class LibraryDialog {
+        private final LinearLayout rows=new LinearLayout(getContext());
+        private AlertDialog dialog;
+        void show(){
+            rows.setOrientation(VERTICAL);
+            rows.setPadding(dp(12),dp(4),dp(12),dp(8));
+            android.widget.ScrollView scroll=new android.widget.ScrollView(getContext());
+            scroll.setFillViewport(false);
+            scroll.addView(rows,new android.widget.ScrollView.LayoutParams(-1,-2));
+            reload();
+            dialog=new AlertDialog.Builder(getContext(),provider).setTitle(tr("Мои формы","My shapes"))
+                    .setView(scroll).setPositiveButton(tr("Закрыть","Close"),null).show();
+        }
+        void reload(){
+            rows.removeAllViews();
+            ArrayList<OriGramAvatarShapeLibrary.Entry> entries=OriGramAvatarShapeLibrary.list();
+            TextView save=button(tr("＋ Сохранить текущую форму","＋ Save current shape"),()->editName(null));
+            save.setEnabled(entries.size()<OriGramAvatarShapeLibrary.LIMIT);
+            save.setAlpha(save.isEnabled()?1f:.45f);
+            rows.addView(save,new LayoutParams(-1,dp(48)));
+            if(entries.isEmpty()){
+                TextView empty=new TextView(getContext());empty.setText(tr("Сохранённые фигуры появятся здесь. Их можно использовать для любой категории аватарок.","Saved shapes appear here. Use them with any avatar category."));
+                empty.setTextSize(13);empty.setTextColor(color(Theme.key_dialogTextGray2));empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(12),dp(12),dp(12),dp(12));
+                rows.addView(empty,new LayoutParams(-1,-2));
+            }
+            for(OriGramAvatarShapeLibrary.Entry entry:entries){
+                LinearLayout row=new LinearLayout(getContext());
+                row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(6),0,dp(2),0);
+                View picture=new View(getContext()){
+                    final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+                    final Path path=new Path();final RectF rect=new RectF();final Matrix matrix=new Matrix();
+                    @Override protected void onDraw(Canvas c){
+                        rect.set(0,0,getWidth(),getHeight());path.rewind();
+                        if(entry.shape==null){float r=getWidth()*entry.radius/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
+                        else{entry.shape.copyPath(path);matrix.setScale(getWidth(),getHeight());path.transform(matrix);}
+                        int save=c.save();c.clipPath(path);
+                        if(outline.photo!=null)c.drawBitmap(outline.photo,null,rect,paint);
+                        else{paint.setColor(color(Theme.key_featuredStickers_addButton));c.drawRect(rect,paint);}
+                        c.restoreToCount(save);
+                    }
+                };
+                row.addView(picture,new LayoutParams(dp(42),dp(42)));
+                LinearLayout name=new LinearLayout(getContext());name.setOrientation(VERTICAL);name.setGravity(Gravity.CENTER_VERTICAL);
+                name.setPadding(dp(12),0,dp(4),0);
+                TextView title=new TextView(getContext());title.setText(entry.name);title.setTextSize(15);
+                title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setTextColor(color(Theme.key_dialogTextBlack));
+                TextView info=new TextView(getContext());info.setTextSize(12);info.setTextColor(color(Theme.key_dialogTextGray2));
+                info.setText(entry.shape==null?tr("Округление ","Rounding ")+Math.round(entry.radius*100/28f)+"%"
+                        :tr("Точек: ","Points: ")+entry.shape.size());
+                name.addView(title,new LayoutParams(-1,-2));name.addView(info,new LayoutParams(-1,-2));
+                row.addView(name,new LayoutParams(0,dp(60),1));
+                View.OnClickListener apply=v->{applyLibraryEntry(entry);if(dialog!=null)dialog.dismiss();};
+                name.setOnClickListener(apply);picture.setOnClickListener(apply);
+                TextView more=button("⋯",()->{});
+                more.setContentDescription(tr("Управление формой: ","Manage shape: ")+entry.name);
+                more.setOnClickListener(v->openEntryMenu(more,entry));
+                row.addView(more,new LayoutParams(dp(40),dp(48)));
+                rows.addView(row,new LayoutParams(-1,dp(64)));
+            }
+        }
+        void openEntryMenu(View anchor,OriGramAvatarShapeLibrary.Entry entry){
+            android.widget.PopupMenu menu=new android.widget.PopupMenu(getContext(),anchor);
+            menu.getMenu().add(0,0,0,tr("Переименовать","Rename"));
+            menu.getMenu().add(0,1,1,tr("Удалить","Delete"));
+            menu.setOnMenuItemClickListener(item->{
+                if(item.getItemId()==0)editName(entry);
+                else new AlertDialog.Builder(getContext(),provider).setTitle(tr("Удалить форму?","Delete shape?"))
+                        .setMessage(entry.name+"\n"+tr("Уже применённые формы не изменятся.","Already applied shapes will not change."))
+                        .setNegativeButton(tr("Отмена","Cancel"),null)
+                        .setPositiveButton(tr("Удалить","Delete"),(d,w)->{
+                            if(OriGramAvatarShapeLibrary.remove(entry.id))reload();else showLibraryError();
+                        }).show();
+                return true;
+            });menu.show();
+        }
+        void editName(OriGramAvatarShapeLibrary.Entry entry){
+            final OriGramAvatarShape snapshot=shape;
+            final int snapshotRadius=nativeRadius;
+            android.widget.EditText input=new android.widget.EditText(getContext());
+            input.setSingleLine(true);input.setTextSize(16);input.setTextColor(color(Theme.key_dialogTextBlack));
+            input.setHintTextColor(color(Theme.key_dialogTextGray2));input.setHint(tr("Название формы","Shape name"));
+            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(OriGramAvatarShapeLibrary.NAME_LIMIT)});
+            String base=tr("Форма","Shape");String proposed=entry==null?base+" 1":entry.name;
+            if(entry==null){
+                int suffix=2;
+                while(!OriGramAvatarShapeLibrary.nameAvailable(proposed,null))proposed=base+" "+suffix++;
+            }
+            input.setText(proposed);input.selectAll();
+            LinearLayout panel=new LinearLayout(getContext());panel.setPadding(dp(20),dp(4),dp(20),dp(8));
+            panel.addView(input,new LayoutParams(-1,-2));
+            AlertDialog nameDialog=new AlertDialog.Builder(getContext(),provider)
+                    .setTitle(entry==null?tr("Сохранить форму","Save shape"):tr("Переименовать","Rename"))
+                    .setView(panel).setNegativeButton(tr("Отмена","Cancel"),null)
+                    .setPositiveButton(tr("Сохранить","Save"),null).show();
+            nameDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+                String name=input.getText().toString().trim();
+                if(!OriGramAvatarShapeLibrary.nameAvailable(name,entry==null?null:entry.id)){
+                    input.setError(name.isEmpty()?tr("Введите название","Enter a name"):tr("Название уже используется","Name already used"));return;
+                }
+                boolean ok=entry==null?OriGramAvatarShapeLibrary.add(name,snapshot,snapshotRadius):OriGramAvatarShapeLibrary.rename(entry.id,name);
+                if(!ok){showLibraryError();return;}
+                nameDialog.dismiss();reload();
+            });
+            input.requestFocus();
+        }
+        void showLibraryError(){
+            android.widget.Toast.makeText(getContext(),tr("Не удалось изменить библиотеку форм","Could not update shape library"),android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void openToolsMenu(){
         android.widget.PopupMenu menu=new android.widget.PopupMenu(getContext(),rotateButton);
         String[] labels={tr("Создать фигуру","Generate shape"),tr("Направляющие","Grid"),
                 tr("Привязка к сетке","Snap to grid"),tr("Координаты точки","Point coordinates"),
                 tr("Повернуть на 90°","Rotate 90°"),tr("Отразить по горизонтали","Flip horizontally"),
-                tr("Отразить по вертикали","Flip vertically"),tr("Вписать в область","Fit to bounds")};
+                tr("Отразить по вертикали","Flip vertically"),tr("Вписать в область","Fit to bounds"),tr("Мои формы","My shapes")};
         for(int j=0;j<labels.length;j++)menu.getMenu().add(0,j,j,labels[j]);
         menu.getMenu().findItem(2).setCheckable(true).setChecked(snapToGrid);
         menu.getMenu().findItem(3).setEnabled(shape!=null&&selected>=0);
-        for(int j=4;j<labels.length;j++)menu.getMenu().findItem(j).setEnabled(shape!=null);
+        for(int j=4;j<=7;j++)menu.getMenu().findItem(j).setEnabled(shape!=null);
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 0:openGenerator();break;
@@ -204,6 +328,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 case 5:replaceShape(shape.flip(true),symmetry,true);break;
                 case 6:replaceShape(shape.flip(false),symmetry,true);break;
                 case 7:OriGramAvatarShape fit=shape.fit();replaceShape(fit,fit.mirrorPairs(symmetry)==null?0:symmetry,true);break;
+                case 8:openLibrary();break;
             }
             return true;
         });menu.show();

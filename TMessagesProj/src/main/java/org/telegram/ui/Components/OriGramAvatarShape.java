@@ -332,7 +332,7 @@ public final class OriGramAvatarShape {
         int[] r={15,70,80,85,70,45,5,45,70,85,80,70};
         return new OriGramAvatarShape(a,r);
     }
-    private String encode() {
+    String encode() {
         StringBuilder b=new StringBuilder();
         for(int i=0;i<size();i++){
             if(i>0)b.append(';');
@@ -340,7 +340,7 @@ public final class OriGramAvatarShape {
         }
         return b.toString();
     }
-    private static OriGramAvatarShape decode(String value) {
+    static OriGramAvatarShape decode(String value) {
         if(value==null||value.isEmpty()||value.length()>4096)return null;
         try{
             String[] p=value.split(";"); if(p.length<3||p.length>MAX_POINTS)return null;
