@@ -2,15 +2,12 @@ package org.telegram.ui.Components;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -27,7 +24,6 @@ import org.telegram.ui.Cells.DialogCell;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Collections;
-import java.util.Locale;
 
 public final class OriGramAvatarExceptionsDialog {
     private final Context context;
@@ -38,6 +34,7 @@ public final class OriGramAvatarExceptionsDialog {
     private final MessagesController controller;
     private AlertDialog manager;
     private Adapter managerAdapter;
+    private org.telegram.ui.DialogsActivity activePicker;
     private static int dp(float v){return AndroidUtilities.dp(v);}
     private String tr(String r,String e){return ru?r:e;}
     private int color(int key){return Theme.getColor(key,provider);}
@@ -46,7 +43,7 @@ public final class OriGramAvatarExceptionsDialog {
         controller=MessagesController.getInstance(account);
     }
     public static void show(Context context,int account,Theme.ResourcesProvider provider,boolean ru,Runnable changed){
-        new OriGramAvatarExceptionsDialog(context,account,provider,ru,changed).open();
+        new OriGramAvatarExceptionsDialog(context,account,provider,ru,changed).pick();
     }
     private TLObject peer(long id){
         if(id==0||DialogObject.isEncryptedDialog(id))return null;
@@ -89,55 +86,49 @@ public final class OriGramAvatarExceptionsDialog {
                 .setView(body).setPositiveButton(tr("Закрыть","Close"),null).show();
     }
     private void reload(){
-        managerAdapter.items.clear();managerAdapter.items.addAll(OriGramAvatarExceptions.ids());managerAdapter.notifyDataSetChanged();
+        if(managerAdapter!=null){managerAdapter.items.clear();managerAdapter.items.addAll(OriGramAvatarExceptions.ids());managerAdapter.notifyDataSetChanged();}
         changed.run();
     }
     private void error(){Toast.makeText(context,tr("Не удалось сохранить исключения. Лимит: ","Could not save exceptions. Limit: ")+OriGramAvatarExceptions.LIMIT,Toast.LENGTH_SHORT).show();}
     private void pick(){
-        final LinkedHashSet<Long> all=new LinkedHashSet<>(), selected=new LinkedHashSet<>();
-        for(TLRPC.Dialog dialog:new ArrayList<>(controller.getAllDialogs())){
-            TLObject p=peer(dialog.id);
-            if(OriGramAvatarExceptions.peerId(p)!=dialog.id||dialog.id==0)continue;
-            if(p instanceof TLRPC.User&&((TLRPC.User)p).self)continue;
-            all.add(dialog.id);
-        }
-        LinearLayout body=panel();EditText search=new EditText(context);search.setSingleLine(true);
-        search.setTextSize(16);search.setTextColor(color(Theme.key_dialogTextBlack));search.setHintTextColor(color(Theme.key_dialogTextGray2));
-        search.setHint(tr("Поиск чатов","Search chats"));
-        body.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
-        ListView list=list();Adapter adapter=new Adapter(true,selected);adapter.items.addAll(all);list.setAdapter(adapter);
-        body.addView(list,new LinearLayout.LayoutParams(-1,dp(300)));
-        AlertDialog picker=new AlertDialog.Builder(context,provider).setTitle(tr("Выберите чаты","Select chats"))
-                .setView(body).setNegativeButton(tr("Отмена","Cancel"),null)
-                .setPositiveButton(tr("Выбрать","Select"),null).show();
-        View positive=picker.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
-        Runnable update=()->{positive.setEnabled(!selected.isEmpty());positive.setAlpha(selected.isEmpty()?.45f:1f);
-            if(positive instanceof TextView)((TextView)positive).setText(tr("Выбрать","Select")+" · "+selected.size());};
-        update.run();
-        list.setOnItemClickListener((parent,view,position,id)->{
-            long did=adapter.items.get(position);
-            if(!selected.remove(did))selected.add(did);
-            adapter.notifyDataSetChanged();update.run();
-        });
-        search.addTextChangedListener(new TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){
-                String query=s.toString().trim().toLowerCase(Locale.ROOT);
-                adapter.items.clear();
-                for(long did:all){
-                    TLObject p=peer(did);
-                    String username=p instanceof TLRPC.User?((TLRPC.User)p).username:p instanceof TLRPC.Chat?((TLRPC.Chat)p).username:null;
-                    if(query.isEmpty()||name(did).toLowerCase(Locale.ROOT).contains(query)
-                            ||username!=null&&username.toLowerCase(Locale.ROOT).contains(query.startsWith("@")?query.substring(1):query))
-                        adapter.items.add(did);
-                }
-                adapter.notifyDataSetChanged();
+        if(manager!=null&&manager.isShowing())manager.dismiss();
+        if(activePicker!=null)return;
+        org.telegram.ui.ActionBar.BaseFragment host=org.telegram.ui.LaunchActivity.getLastFragment();
+        if(host==null||host.getParentActivity()==null){open();return;}
+        android.os.Bundle args=new android.os.Bundle();
+        args.putBoolean("onlySelect",true);
+        args.putInt("dialogsType",org.telegram.ui.DialogsActivity.DIALOGS_TYPE_FORWARD);
+        args.putBoolean("oriGramAvatarPeerSelection",true);
+        args.putBoolean("checkCanWrite",false);
+        args.putBoolean("canSelectTopics",false);
+        args.putBoolean("allowGlobalSearch",false);
+        args.putString("oriGramAvatarSelectionTitle",tr("Выберите чаты","Select chats"));
+        args.putString("oriGramAvatarManageTitle",tr("Индивидуальные формы","Individual shapes"));
+        org.telegram.ui.DialogsActivity picker=new org.telegram.ui.DialogsActivity(args){
+            @Override public void onFragmentDestroy(){
+                if(activePicker==this)activePicker=null;
+                super.onFragmentDestroy();
             }
-            public void afterTextChanged(Editable s){}
+        };
+        picker.setCurrentAccount(account);
+        picker.setOriGramAvatarManageAction(this::open);
+        picker.setDelegate((fragment,dids,message,param,notify,scheduleDate,scheduleRepeatPeriod,topics)->{
+            LinkedHashSet<Long> selected=new LinkedHashSet<>();
+            for(org.telegram.messenger.MessagesStorage.TopicKey key:dids){
+                TLObject p=peer(key.dialogId);
+                if(OriGramAvatarExceptions.peerId(p)==key.dialogId&&key.dialogId!=0
+                        &&!(p instanceof TLRPC.User&&((TLRPC.User)p).self))selected.add(key.dialogId);
+            }
+            if(selected.isEmpty())return false;
+            edit(new ArrayList<>(selected),fragment::finishFragment);
+            // Keep selection when the user cancels the shape editor.
+            return false;
         });
-        positive.setOnClickListener(v->{if(selected.isEmpty())return;picker.dismiss();edit(new ArrayList<>(selected));});
+        activePicker=picker;
+        if(!host.presentFragment(picker)){activePicker=null;open();}
     }
-    private void edit(java.util.List<Long> ids){
+    private void edit(java.util.List<Long> ids){edit(ids,null);}
+    private void edit(java.util.List<Long> ids,Runnable saved){
         long first=ids.get(0);TLObject peer=peer(first);
         int type=OriGramAvatarShape.typeForPeer(peer);if(type<0)type=first<0?DialogCell.ORIGRAM_AVATAR_GROUP:DialogCell.ORIGRAM_AVATAR_PERSON;
         OriGramAvatarExceptions.Entry existing=OriGramAvatarExceptions.get(first);
@@ -145,7 +136,7 @@ public final class OriGramAvatarExceptionsDialog {
         int radius=existing!=null?existing.radius:DialogCell.getOriGramTypedAvatarRadius(type);
         String title=ids.size()==1?name(first):tr("Выбрано чатов: ","Selected chats: ")+ids.size();
         OriGramAvatarShapeEditor.showDraft(context,provider,ru,type,title,initial,radius,(shape,r)->{
-            if(OriGramAvatarExceptions.set(ids,shape,r))reload();else error();
+            if(OriGramAvatarExceptions.set(ids,shape,r)){reload();if(saved!=null)saved.run();}else error();
         });
     }
     private void remove(long id){

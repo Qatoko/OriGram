@@ -695,6 +695,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean cantSendToChannels;
     private boolean allowSwitchAccount;
     private boolean checkCanWrite;
+    private boolean oriGramAvatarPeerSelection;
+    private Runnable oriGramAvatarManageAction;
+
+    public void setOriGramAvatarManageAction(Runnable action) { oriGramAvatarManageAction = action; }
+
+    private boolean canSelectOriGramAvatarPeer(long did) {
+        if (did == 0 || DialogObject.isEncryptedDialog(did)) return false;
+        TLObject peer = did > 0 ? getMessagesController().getUser(did) : getMessagesController().getChat(-did);
+        return org.telegram.ui.Components.OriGramAvatarExceptions.peerId(peer) == did
+                && !(peer instanceof TLRPC.User && ((TLRPC.User) peer).self);
+    }
     private boolean afterSignup;
     private boolean showSetPasswordConfirm;
     private int otherwiseReloginDays;
@@ -3004,6 +3015,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (arguments != null) {
             onlySelect = arguments.getBoolean("onlySelect", false);
+            oriGramAvatarPeerSelection = onlySelect && arguments.getBoolean("oriGramAvatarPeerSelection", false);
             canSelectTopics = arguments.getBoolean("canSelectTopics", false);
             cantSendToChannels = arguments.getBoolean("cantSendToChannels", false);
             initialDialogsType = arguments.getInt("dialogsType", DIALOGS_TYPE_DEFAULT);
@@ -3410,6 +3422,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         topPanelLayout = null;
 
         ActionBarMenu menu = actionBar.createMenu();
+        if (oriGramAvatarPeerSelection && oriGramAvatarManageAction != null) {
+            ActionBarMenuItem manage = menu.addItem(67001, R.drawable.ic_ab_other);
+            manage.setContentDescription(arguments.getString("oriGramAvatarManageTitle", "Individual shapes"));
+        }
         menu.setTranslationX(-dp(5));
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true, false);
         searchItem.setOnClickListener(v -> {
@@ -3652,7 +3668,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         searchItem.setContentDescription(getString(R.string.Search));
         if (onlySelect) {
             actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-            if (initialDialogsType == DIALOGS_TYPE_BOT_SELECT_VERIFY) {
+            if (oriGramAvatarPeerSelection) {
+                actionBar.setTitle(arguments.getString("oriGramAvatarSelectionTitle", getString(R.string.SelectChats)));
+            } else if (initialDialogsType == DIALOGS_TYPE_BOT_SELECT_VERIFY) {
                 actionBar.setTitle(getString(R.string.BotChooseChatToVerify));
             } else if (isReplyTo) {
                 actionBar.setTitle(LocaleController.getString(R.string.ReplyToDialog));
@@ -4096,6 +4114,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
+                if (id == 67001 && oriGramAvatarPeerSelection && oriGramAvatarManageAction != null) {
+                    oriGramAvatarManageAction.run();
+                    return;
+                }
                 if ((id == SearchViewPager.forwardItemId || id == SearchViewPager.gotoItemId || id == SearchViewPager.deleteItemId || id == SearchViewPager.speedItemId) && searchViewPager != null) {
                     searchViewPager.onActionBarItemClick(id);
                     return;
@@ -4625,7 +4647,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.listView.setOnItemClickListener((view, position, x, y) -> {
                 if (view instanceof GraySectionCell)
                     return;
-                if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
+                if (!oriGramAvatarPeerSelection && view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
                     showPremiumBlockedToast(view, ((DialogCell) view).getDialogId());
                     return;
                 }
@@ -4691,7 +4713,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.listView.setOnItemLongClickListener(new RecyclerListView.OnItemLongClickListenerExtended() {
                 @Override
                 public boolean onItemClick(View view, int position, float x, float y) {
-                    if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
+                    if (!oriGramAvatarPeerSelection && view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
                         showPremiumBlockedToast(view, ((DialogCell) view).getDialogId());
                         return true;
                     }
@@ -5146,6 +5168,31 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 topPanelLayout.addView(communityPendingRequests);
                 checkCommunityPendingRequestsVisible(false);
             }
+        } else if (oriGramAvatarPeerSelection) {
+            // Local selection only. Never construct a message composer or expose send options.
+            writeButton = new ChatActivityEnterView.SendButton(context, R.drawable.floating_check, resourceProvider) {
+                @Override public boolean isOpen() { return true; }
+                @Override public boolean isInactive() { return false; }
+                @Override public boolean shouldDrawBackground() { return true; }
+            };
+            writeButton.setCircleSize(dp(52), dp(38));
+            writeButton.setCirclePadding(dp(7), dp(8));
+            writeButton.newCounterPos = true;
+            writeButton.setContentDescription(getString(R.string.Done));
+            contentView.addView(writeButton, LayoutHelper.createFrame(110, 50, Gravity.RIGHT | Gravity.BOTTOM));
+            writeButton.setScrimViewBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            writeButton.setOnClickListener(v -> {
+                if (delegate == null || selectedDialogs.isEmpty()) return;
+                ArrayList<MessagesStorage.TopicKey> keys = new ArrayList<>();
+                for (long did : selectedDialogs) {
+                    if (canSelectOriGramAvatarPeer(did)) keys.add(MessagesStorage.TopicKey.of(did, 0));
+                }
+                if (!keys.isEmpty()) delegate.didSelectDialogs(DialogsActivity.this, keys, null, false, false, 0, 0, null);
+            });
+            writeButton.setVisibility(View.GONE);
+            writeButton.setScaleX(.2f);
+            writeButton.setScaleY(.2f);
+            writeButton.setAlpha(0f);
         } else if (initialDialogsType == DIALOGS_TYPE_FORWARD || clickSelectsDialog()) {
             chatInputViewsContainer = new ChatInputViewsContainer(context);
             chatInputViewsContainer.setClipChildren(false);
@@ -8219,7 +8266,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public boolean addOrRemoveSelectedDialog(long did, View cell) {
-        if (onlySelect && getMessagesController().isForum(did)) {
+        if (oriGramAvatarPeerSelection && !canSelectOriGramAvatarPeer(did)) return false;
+        if (onlySelect && !oriGramAvatarPeerSelection && getMessagesController().isForum(did)) {
             return false;
         }
         if (selectedDialogs.contains(did)) {
@@ -8801,6 +8849,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
+        if (oriGramAvatarPeerSelection) {
+            if (!canSelectOriGramAvatarPeer(dialogId)) return;
+            boolean checked = addOrRemoveSelectedDialog(dialogId, view);
+            if (searchViewPager != null && adapter == searchViewPager.dialogsSearchAdapter) {
+                actionBar.closeSearchField();
+                findAndUpdateCheckBox(dialogId, checked);
+            }
+            updateSelectedCount();
+            return;
+        }
         if (onlySelect) {
             if (!validateSlowModeDialog(dialogId)) {
                 return;
@@ -9185,6 +9243,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (initialDialogsType != DIALOGS_TYPE_FORWARD && !clickSelectsDialog()) {
                 return false;
             }
+            if (oriGramAvatarPeerSelection && !canSelectOriGramAvatarPeer(dialog.id)) return false;
             if (!validateSlowModeDialog(dialog.id)) {
                 return false;
             }
@@ -11253,6 +11312,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private boolean wasSelectedDialogsEmpty;
     private void updateSelectedCount() {
+        if (oriGramAvatarPeerSelection) {
+            animatorForwardButtonVisible.setValue(!selectedDialogs.isEmpty(), true);
+            String title = arguments.getString("oriGramAvatarSelectionTitle", getString(R.string.SelectChats));
+            actionBar.setTitle(selectedDialogs.isEmpty() ? title : title + " · " + selectedDialogs.size());
+            if (writeButton != null) writeButton.setCount(Math.max(1, selectedDialogs.size()), true);
+            checkUi_chatListViewPaddingsBottom();
+            return;
+        }
         if (commentView != null) {
             animatorForwardButtonVisible.setValue(!selectedDialogs.isEmpty(), true);
             updateShareTopViewRecipients();
@@ -12053,7 +12120,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             return dialogs;
         } else if (dialogsType == DIALOGS_TYPE_FORWARD) {
-            return messagesController.dialogsForward;
+            return oriGramAvatarPeerSelection ? messagesController.dialogsServerOnly : messagesController.dialogsForward;
         } else if (dialogsType == DIALOGS_TYPE_USERS_ONLY || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY_USERS) {
             return messagesController.dialogsUsersOnly;
         } else if (dialogsType == DIALOGS_TYPE_CHANNELS_ONLY) {
@@ -12065,7 +12132,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (dialogFilter == null) {
                 return messagesController.getDialogs(folderId);
             } else {
-                if (initialDialogsType == DIALOGS_TYPE_FORWARD) {
+                if (initialDialogsType == DIALOGS_TYPE_FORWARD && !oriGramAvatarPeerSelection) {
                     return dialogFilter.dialogsForward;
                 }
                 return dialogFilter.dialogs;
@@ -13828,6 +13895,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             public void didPressedOnSubDialog(long did) {
+                if (oriGramAvatarPeerSelection) {
+                    if (!canSelectOriGramAvatarPeer(did)) return;
+                    boolean checked = addOrRemoveSelectedDialog(did, null);
+                    findAndUpdateCheckBox(did, checked);
+                    updateSelectedCount();
+                    actionBar.closeSearchField();
+                    return;
+                }
                 if (onlySelect) {
                     if (!validateSlowModeDialog(did)) {
                         return;
@@ -14023,7 +14098,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 searchViewPager.dialogsSearchAdapter.clickedSponsoredPeer(peer);
                 return;
             }
-            if (view instanceof ProfileSearchCell && ((ProfileSearchCell) view).isBlocked()) {
+            if (!oriGramAvatarPeerSelection && view instanceof ProfileSearchCell && ((ProfileSearchCell) view).isBlocked()) {
                 showPremiumBlockedToast(view, ((ProfileSearchCell) view).getDialogId());
                 return;
             }
@@ -14036,7 +14111,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         searchViewPager.searchListView.setOnItemLongClickListener(new RecyclerListView.OnItemLongClickListenerExtended() {
             @Override
             public boolean onItemClick(View view, int position, float x, float y) {
-                if (view instanceof ProfileSearchCell && ((ProfileSearchCell) view).isBlocked()) {
+                if (!oriGramAvatarPeerSelection && view instanceof ProfileSearchCell && ((ProfileSearchCell) view).isBlocked()) {
                     showPremiumBlockedToast(view, ((ProfileSearchCell) view).getDialogId());
                     return true;
                 }
@@ -15007,6 +15082,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private int calculateListViewPaddingBottom() {
+        if (oriGramAvatarPeerSelection) return navigationBarHeight + (selectedDialogs.isEmpty() ? 0 : dp(58));
         if (commentView != null) {
             return (int) (windowInsetsStateHolder.getAnimatedMaxBottomInset() + dp(9) + chatInputViewsContainer.getInputBubbleHeight() + dp(7) + dp(2));
         } else if (communityId != 0) {
