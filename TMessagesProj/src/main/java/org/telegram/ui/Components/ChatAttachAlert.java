@@ -10921,7 +10921,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float nativeGalleryRawTop = Float.NaN;
     private float nativeGalleryThresholdOffset;
-    private boolean nativeGalleryThresholdFull, nativeGalleryThresholdSettling;
+    private boolean nativeGalleryThresholdFull;
     private final OriGramGestureFollow nativeGalleryThresholdFollow = new OriGramGestureFollow(0f, .5f, 80f, value -> {
         if (containerView != null && !isDismissed()) {
             containerView.invalidate();
@@ -10938,35 +10938,28 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!nativeGallery) {
             nativeGalleryRawTop = Float.NaN;
             nativeGalleryThresholdOffset = 0f;
-            nativeGalleryThresholdFull = nativeGalleryThresholdSettling = false;
+            nativeGalleryThresholdFull = false;
             nativeGalleryThresholdFollow.stop();
             m.put(nativeGalleryThresholdOffset);
             return;
         }
         final boolean first = Float.isNaN(nativeGalleryRawTop);
+        final float previousDisplayed = nativeGalleryRawTop + nativeGalleryThresholdOffset;
         nativeGalleryRawTop = Math.max(m.insetTop, m.sheetTop);
         final float target = galleryFullscreenLandingTop(nativeGalleryRawTop, m);
         final boolean full = target <= m.insetTop + .5f;
         if (first) {
-            // A manual/fullscreen handoff must not expose the old raw anchor.
-            nativeGalleryThresholdSettling = false;
-            nativeGalleryThresholdFollow.snap(target);
-        } else {
-            if (full != nativeGalleryThresholdFull) nativeGalleryThresholdSettling = true;
-            if (nativeGalleryThresholdSettling) {
-                nativeGalleryThresholdFollow.setTarget(target);
-                if (Math.abs(nativeGalleryThresholdFollow.get() - target) <= .5f) {
-                    nativeGalleryThresholdSettling = false;
-                    nativeGalleryThresholdFollow.snap(target);
-                }
-            } else if (nativeGalleryThresholdFollow.get() != target) {
-                nativeGalleryThresholdFollow.snap(target);
-            }
+            nativeGalleryThresholdFollow.snap(0f);
+        } else if (full != nativeGalleryThresholdFull) {
+            // Animate only the discontinuity at the threshold. The raw list
+            // position itself is never followed or delayed.
+            nativeGalleryThresholdFollow.snap(previousDisplayed - target);
+            nativeGalleryThresholdFollow.setTarget(0f);
         }
         nativeGalleryThresholdFull = full;
-        // Smooth the actual screen coordinate, not an offset from the moving
-        // native row. While fullscreen, a changing raw row cannot move the edge.
-        final float displayed = Math.max(m.insetTop, nativeGalleryThresholdFollow.get());
+        // In fullscreen the target is fixed at insetTop, independent of the
+        // native row. Outside it every raw scroll delta is applied immediately.
+        final float displayed = Math.max(m.insetTop, target + nativeGalleryThresholdFollow.get());
         nativeGalleryThresholdOffset = displayed - nativeGalleryRawTop;
         m.sheetTop = displayed;
         m.put(nativeGalleryThresholdOffset);
@@ -11579,7 +11572,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private void moveAttachmentHeader(float dy) {
         if (attachmentFollowOwner == currentAttachLayout && !Float.isNaN(rawAttachmentHeaderTop)) {
             rawAttachmentHeaderTop = nextAttachmentHeaderTop(rawAttachmentHeaderTop, dy);
-            attachmentHeaderFollow.setTarget(galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics));
+            updateAttachmentDragTop();
             return;
         }
         setAttachmentHeaderTop(nextAttachmentHeaderTop(sheetMetrics.sheetTop, dy));
@@ -11856,9 +11849,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float rawAttachmentHeaderTop = Float.NaN;
     private AttachAlertLayout attachmentFollowOwner;
     private SharedListHeight attachmentFollowList;
-    private final OriGramGestureFollow attachmentHeaderFollow = new OriGramGestureFollow(0f, .5f, 48f, top -> {
+    private float attachmentDragTargetTop;
+    private boolean attachmentDragFullscreen;
+    // This animates only the discrete fullscreen correction, never raw touch.
+    private final OriGramGestureFollow attachmentThresholdOffset = new OriGramGestureFollow(0f, .5f, 80f,
+            offset -> renderAttachmentDragTop());
+
+    private void renderAttachmentDragTop() {
         if (!attachmentHeaderDragging || attachmentFollowOwner != currentAttachLayout
                 || nextAttachLayout != null || isDismissed()) return;
+        final float top = Math.max(sheetMetrics.insetTop,
+                Math.min(attachmentGestureMaximumTop(currentAttachLayout == locationLayout),
+                        attachmentDragTargetTop + attachmentThresholdOffset.get()));
+        if (Math.abs(top - sheetMetrics.sheetTop) <= .01f) return;
         if (attachmentFollowList != null) {
             attachmentFollowList.resizeHeader(top);
             computeSheetMetrics();
@@ -11866,18 +11869,33 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         } else {
             setAttachmentHeaderTop(top);
         }
-    });
+    }
+
+    private void updateAttachmentDragTop() {
+        final float target = galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics);
+        final boolean full = target <= sheetMetrics.insetTop + .5f;
+        attachmentDragTargetTop = target;
+        if (full != attachmentDragFullscreen) {
+            attachmentDragFullscreen = full;
+            attachmentThresholdOffset.snap(sheetMetrics.sheetTop - target);
+            attachmentThresholdOffset.setTarget(0f);
+        }
+        // Every ordinary touch delta reaches the panel in the same event.
+        renderAttachmentDragTop();
+    }
 
     private void beginAttachmentFollow(SharedListHeight list) {
         attachmentFollowOwner = null;
         rawAttachmentHeaderTop = sheetMetrics.sheetTop;
-        attachmentHeaderFollow.snap(rawAttachmentHeaderTop);
+        attachmentDragTargetTop = rawAttachmentHeaderTop;
+        attachmentDragFullscreen = rawAttachmentHeaderTop <= sheetMetrics.insetTop + .5f;
+        attachmentThresholdOffset.snap(0f);
         attachmentFollowOwner = currentAttachLayout;
         attachmentFollowList = list;
     }
 
     private float stopAttachmentFollow() {
-        attachmentHeaderFollow.stop();
+        attachmentThresholdOffset.stop();
         final float raw = Float.isNaN(rawAttachmentHeaderTop) ? sheetMetrics.sheetTop : rawAttachmentHeaderTop;
         rawAttachmentHeaderTop = Float.NaN;
         attachmentFollowOwner = null;
@@ -12048,7 +12066,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else if (attachmentFollowOwner == owner && !Float.isNaN(rawAttachmentHeaderTop)) {
                 rawAttachmentHeaderTop = Math.max(sheetMetrics.insetTop, Math.min(rawAttachmentHeaderTop + step,
                         attachmentGestureMaximumTop(false)));
-                attachmentHeaderFollow.setTarget(galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics));
+                updateAttachmentDragTop();
             } else {
                 height.resizeHeader(Math.min(attachmentGestureMaximumTop(false), sheetMetrics.sheetTop + step));
                 computeSheetMetrics();
@@ -12258,7 +12276,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 } else if (attachmentFollowOwner == currentAttachLayout && !Float.isNaN(rawAttachmentHeaderTop)) {
                     rawAttachmentHeaderTop = Math.max(sheetMetrics.insetTop, Math.min(rawAttachmentHeaderTop + step,
                             attachmentGestureMaximumTop(false)));
-                    attachmentHeaderFollow.setTarget(galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics));
+                    updateAttachmentDragTop();
                 } else {
                     contacts.resizeHeader(Math.min(attachmentGestureMaximumTop(false), target));
                 }
