@@ -717,24 +717,54 @@ public final class OriGramSnowEngine {
                     float len=scan.getLength();
                     if(len>longest) {longest=len;outline.rewind();scan.getSegment(0,len,outline,true);outline.close();}
                 } while(scan.nextContour());
-                final android.graphics.Bitmap bitmap=longest>0?render(key,outline):null;
+                final float coverage=key.shape==null?1f:decorationCoverage(key,path,outline);
+                // Leave very small mask fragments readable rather than drawing a solid wreath.
+                final android.graphics.Bitmap bitmap=longest>0 && coverage>=.12f?render(key,outline,coverage):null;
                 batch.frames[i]=bitmap;
                 if(bitmap!=null)batch.bytes+=bitmap.getAllocationByteCount();
             }
             return batch;
         }
-        private static android.graphics.Bitmap render(Key key, Path outline) {
+        // Measure the filled area of this actual mask frame (including holes), not the
+        // full avatar slot. Restrict it to the dominant contour that will be decorated.
+        // This runs once per unique pre-rendered frame on the worker.
+        private static float decorationCoverage(Key key, Path path, Path outline) {
+            final int oversample=4, side=key.size*oversample;
+            final android.graphics.Matrix transform=new android.graphics.Matrix();
+            transform.setScale(oversample,oversample);
+            final Path scaled=new Path(), dominant=new Path();
+            path.transform(transform,scaled);
+            outline.transform(transform,dominant);
+            final android.graphics.Region clip=new android.graphics.Region(0,0,side,side);
+            final android.graphics.Region occupied=new android.graphics.Region(), outer=new android.graphics.Region();
+            occupied.setPath(scaled,clip);
+            outer.setPath(dominant,clip);
+            occupied.op(outer,android.graphics.Region.Op.INTERSECT);
+            final android.graphics.RegionIterator iterator=new android.graphics.RegionIterator(occupied);
+            final android.graphics.Rect rect=new android.graphics.Rect();
+            long area=0;
+            while(iterator.next(rect))area+=(long)rect.width()*rect.height();
+            if(area==0)return 0f;
+            final android.graphics.Rect bounds=occupied.getBounds();
+            // A full-size circular mask keeps the original look. Thin or sparse
+            // shapes need smaller ornaments even if their perimeter is long.
+            final float areaScale=(float)Math.sqrt(area/(.785398f*side*side));
+            final float spanScale=Math.min(bounds.width(),bounds.height())/(.75f*side);
+            return Math.max(0f,Math.min(1f,Math.min(areaScale,spanScale)));
+        }
+
+        private static android.graphics.Bitmap render(Key key, Path outline, float coverage) {
             final android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(key.pixels,key.pixels,android.graphics.Bitmap.Config.ARGB_8888);
             final Canvas c=new Canvas(bitmap);
             final float resolution=key.pixels/(key.size+2*PAD);
             c.scale(resolution,resolution);c.translate(PAD,PAD);
             final android.graphics.PathMeasure measure=new android.graphics.PathMeasure(outline,true);
-            final float length=measure.getLength(), scale=Math.min(1.25f,Math.max(.60f,key.size/42f));
+            final float length=measure.getLength(), scale=Math.min(1.25f,Math.max(.60f,key.size/42f))*coverage;
             final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
             final float[] pos=new float[2],tan=new float[2];
             if(key.pineDensity>0) {
                 final PineShape pine=new PineShape();
-                final int count=Math.max(12,Math.min(180,Math.round(length/4.4f*key.pineDensity/100f)));
+                final int count=Math.max(1,Math.round(Math.max(12,Math.min(180,Math.round(length/4.4f*key.pineDensity/100f)))*coverage));
                 for(int i=0;i<count;i++){
                     if(!measure.getPosTan(length*i/count,pos,tan))continue;
                     float angle=(float)Math.atan2(tan[1],tan[0])+(pineRandom(i+17)-.5f)*.75f;
@@ -754,7 +784,7 @@ public final class OriGramSnowEngine {
                     paint.setColor(0xff50634e);paint.setAlpha(180);c.drawPath(outline,paint);
                 }
                 paint.setStyle(Paint.Style.FILL);
-                final int count=Math.max(2,Math.min(72,Math.round(length/11f*key.lightDensity/100f)));
+                final int count=Math.max(1,Math.round(Math.max(2,Math.min(72,Math.round(length/11f*key.lightDensity/100f)))*coverage));
                 for(int i=0;i<count;i++){
                     if(!measure.getPosTan(length*(i+.5f)/count,pos,null))continue;
                     int color=garlandColor(i,key.accent,key.lightPalette);
