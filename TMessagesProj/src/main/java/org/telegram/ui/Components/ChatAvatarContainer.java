@@ -434,7 +434,10 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             final boolean hasCommunity = communityItem != null && communityItem.getVisibility() == VISIBLE;
             if (hasTimer || hasCommunity) {
                 AndroidUtilities.rectTmp.set(child.getX(), child.getY(), child.getX() + child.getWidth(), child.getY() + child.getHeight());
-                AndroidUtilities.rectTmp.inset(-dp(3), -dp(3));
+                // The badge cutout layer also contains the avatar's festive artwork.
+                // Leave room for the hat and wreath outside the portrait bounds.
+                final int decorationOverflow = Math.max(dp(8), Math.round(child.getWidth() * .30f));
+                AndroidUtilities.rectTmp.inset(-decorationOverflow, -decorationOverflow);
                 canvas.saveLayer(AndroidUtilities.rectTmp, null);
                 final boolean b = super.drawChild(canvas, child, drawingTime);
                 if (hasTimer) {
