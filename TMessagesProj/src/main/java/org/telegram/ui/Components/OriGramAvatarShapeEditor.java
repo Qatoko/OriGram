@@ -15,6 +15,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
+import org.telegram.messenger.R;
 import android.widget.TextView;
 import android.widget.HorizontalScrollView;
 import org.telegram.messenger.AndroidUtilities;
@@ -64,16 +66,16 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private final ArrayList<PresetView> presetViews=new ArrayList<>();
     private final OutlineView outline;
     private final OriGramCapsuleSlider slider, brushSlider;
-    private final TextView drawToolButton;
+    private final ToolIconView drawToolButton;
     private final TextView frameHint;
     private final OriGramSettingsCapsules.Group leftToolGroup;
-    private final java.util.IdentityHashMap<TextView,ValueAnimator> toolAnimations=new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<ToolIconView,ValueAnimator> toolAnimations=new java.util.IdentityHashMap<>();
     private boolean lasso=true;
     private int brushSize=12, eraserSize=12;
     private final int photoAccount;
     private final org.telegram.tgnet.TLObject photoPeer;
     private final View undoButton, redoButton;
-    private final TextView eraserButton;
+    private final ToolIconView eraserButton;
     private boolean erasing;
     private ChatAttachAlert importPicker;
     private int importGeneration;
@@ -81,7 +83,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private float dragStartX;
     private int dragDestination;
     private boolean presetGesture;
-    private final TextView[] modes=new TextView[3];
+    private final ToolIconView[] modes=new ToolIconView[3];
     private int mode;
     private DraftSaved liveSaved;
     private OriGramAvatarShape lastSavedShape;
@@ -201,17 +203,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         left.setOrientation(VERTICAL);right.setOrientation(VERTICAL);
         left.setGravity(Gravity.CENTER);right.setGravity(Gravity.CENTER);
         String[] modeNames={tr("По точкам","Points"),tr("Рисовать","Draw"),tr("Импорт","Import")};
+        int[] modeIcons={R.drawable.origram_avatar_tool_points,R.drawable.media_draw,R.drawable.origram_avatar_tool_import};
         for(int i=0;i<3;i++){
             final int index=i;
-            modes[i]=button(modeNames[i],()->selectMode(index));
-            modes[i].setTextSize(12);modes[i].setPadding(0,0,0,0);
+            modes[i]=new ToolIconView(modeIcons[i],modeNames[i],()->selectMode(index));
             (i==2?right:left).addView(modes[i],new LayoutParams(-1,dp(38)));
         }
-        drawToolButton=button(tr("Лассо","Lasso"),()->{lasso=!lasso;updateModes();refresh();});
-        drawToolButton.setTextSize(12);drawToolButton.setPadding(0,0,0,0);
+        drawToolButton=new ToolIconView(R.drawable.origram_avatar_tool_lasso,tr("Лассо","Lasso"),()->{lasso=!lasso;updateModes();refresh();});
         left.addView(drawToolButton,new LayoutParams(-1,dp(38)));
-        eraserButton=button(tr("Ластик","Eraser"),()->{erasing=!erasing;updateModes();refresh();});
-        eraserButton.setTextSize(12);eraserButton.setPadding(0,0,0,0);
+        eraserButton=new ToolIconView(R.drawable.origram_avatar_tool_eraser,tr("Ластик","Eraser"),()->{erasing=!erasing;updateModes();refresh();});
         left.addView(eraserButton,new LayoutParams(-1,dp(38)));
         undoButton=historyIcon(false,()->restore(undo,redo));
         redoButton=historyIcon(true,()->restore(redo,undo));
@@ -219,9 +219,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         right.addView(redoButton,new LayoutParams(dp(42),dp(38)));
         leftToolGroup=groupSideTools(left,modes[0],modes[1],drawToolButton,eraserButton);
         groupSideTools(right,modes[2],undoButton,redoButton);
-        tools.addView(left,new LayoutParams(dp(78),-1));
+        tools.addView(left,new LayoutParams(dp(52),-1));
         tools.addView(outline,new LayoutParams(0,-1,1f));
-        tools.addView(right,new LayoutParams(dp(78),-1));
+        tools.addView(right,new LayoutParams(dp(52),-1));
         addView(tools,new LayoutParams(-1,dp(210)));
         presetRow=new LinearLayout(context){
             @Override protected void dispatchDraw(Canvas canvas){
@@ -332,7 +332,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         transition.setDuration(190);
         transition.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
         transition.addTarget(leftToolGroup);
-        for(TextView button:modes)transition.addTarget(button);
+        for(ToolIconView button:modes)transition.addTarget(button);
         transition.addTarget(drawToolButton);transition.addTarget(eraserButton);
         if(slider!=null)transition.addTarget(slider);
         if(brushSlider!=null)transition.addTarget(brushSlider);
@@ -340,14 +340,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         android.transition.TransitionManager.beginDelayedTransition(this,transition);
     }
 
-    private void setToolSelected(TextView button,boolean active){
-        final int textColor=color(active?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack);
-        final int fill=active?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT;
+    private void setToolSelected(ToolIconView button,boolean active){
+        final boolean primary=button==modes[2];
+        final int textColor=color(active||primary?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack);
+        final int fill=active?color(Theme.key_windowBackgroundWhite):primary?Theme.multAlpha(textColor,.14f):android.graphics.Color.TRANSPARENT;
         final boolean changed=button.isSelected()!=active;
         if(!changed&&button.getBackground() instanceof GradientDrawable&&toolAnimations.containsKey(button))return;
         ValueAnimator old=toolAnimations.remove(button);
         if(old!=null)old.cancel();
-        final int fromText=button.getCurrentTextColor();
+        final int fromText=button.iconColor;
         int fromFill=button.isSelected()?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT;
         if(android.os.Build.VERSION.SDK_INT>=24&&button.getBackground() instanceof GradientDrawable){
             android.content.res.ColorStateList current=((GradientDrawable)button.getBackground()).getColor();
@@ -356,7 +357,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         final GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
         button.setBackground(bg);button.setSelected(active);
         if(!changed||!canAnimateTools()){
-            bg.setColor(fill);button.setTextColor(textColor);return;
+            bg.setColor(fill);button.setIconColor(textColor);return;
         }
         final int startFill=fromFill;
         bg.setColor(startFill);
@@ -366,7 +367,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         animator.addUpdateListener(a->{
             float t=(float)a.getAnimatedValue();
             bg.setColor((int)evaluator.evaluate(t,startFill,fill));
-            button.setTextColor((int)evaluator.evaluate(t,fromText,textColor));
+            button.setIconColor((int)evaluator.evaluate(t,fromText,textColor));
         });
         animator.addListener(new android.animation.AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(android.animation.Animator animation){
@@ -380,19 +381,43 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         final int visibility=mode==1?VISIBLE:GONE;
         if(drawToolButton.getVisibility()!=visibility||eraserButton.getVisibility()!=visibility)animateToolLayout();
         drawToolButton.setVisibility(visibility);
-        final String label=lasso?tr("Лассо","Lasso"):tr("Кисть","Brush");
-        if(!label.contentEquals(drawToolButton.getText())){
-            drawToolButton.animate().cancel();drawToolButton.setText(label);
+        final int icon=lasso?R.drawable.origram_avatar_tool_lasso:R.drawable.photo_paint_brush;
+        if(drawToolButton.iconRes!=icon){
+            drawToolButton.animate().cancel();drawToolButton.setIcon(icon);
             if(canAnimateTools()&&visibility==VISIBLE){
                 drawToolButton.setAlpha(.45f);
                 drawToolButton.animate().alpha(1f).setDuration(150).start();
             }else drawToolButton.setAlpha(1f);
         }
-        drawToolButton.setContentDescription(lasso?tr("Лассо, сменить на кисть","Lasso, switch to brush"):tr("Кисть, сменить на лассо","Brush, switch to lasso"));
+        drawToolButton.setToolDescription(lasso?tr("Лассо, сменить на кисть","Lasso, switch to brush"):tr("Кисть, сменить на лассо","Brush, switch to lasso"));
         eraserButton.setVisibility(visibility);
+        setToolSelected(drawToolButton,mode==1&&!erasing);
         setToolSelected(eraserButton,erasing);
         for(int i=0;i<modes.length;i++)setToolSelected(modes[i],i==mode);
     }
+    private final class ToolIconView extends ImageView {
+        private int iconRes,iconColor;
+        ToolIconView(int icon,String description,Runnable action){
+            super(OriGramAvatarShapeEditor.this.getContext());
+            setScaleType(ScaleType.FIT_CENTER);
+            setPadding(dp(6),dp(7),dp(6),dp(7));
+            setIcon(icon);
+            setIconColor(color(Theme.key_dialogTextBlack));
+            setToolDescription(description);
+            setOnClickListener(v->action.run());
+        }
+        void setIcon(int resource){
+            iconRes=resource;setImageResource(resource);
+        }
+        void setIconColor(int value){
+            iconColor=value;setColorFilter(value,android.graphics.PorterDuff.Mode.SRC_IN);
+        }
+        void setToolDescription(String description){
+            setContentDescription(description);
+            if(android.os.Build.VERSION.SDK_INT>=26)setTooltipText(description);
+        }
+    }
+
     private void selectMode(int index){
         if(index==2){openImport();return;}
         if(mode==index){
