@@ -23,9 +23,11 @@ import android.os.Build;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.LongSparseArray;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -68,6 +70,8 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramPressMotion;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
@@ -500,9 +504,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
         listView = new RecyclerListView(context);
-        listView.setSections();
         listView.setItemAnimator(null);
-        listView.setSectionsDrawBackground(true);
         listView.setLayoutAnimation(null);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
             @Override
@@ -513,7 +515,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         listView.setVerticalScrollBarEnabled(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setAdapter(adapter = new ListAdapter(context));
-        listView.setOnItemClickListener((view, position, x, y) -> {
+        return fragmentView;
+    }
+
+    private void onSettingClick(CapsuleRow view, int position, boolean categoryToggle) {
             boolean enabled = false;
             if (getParentActivity() == null) {
                 return;
@@ -548,8 +553,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     return;
                 }
 
-                NotificationsCheckCell checkCell = (NotificationsCheckCell) view;
-                if (LocaleController.isRTL && x <= dp(76) || !LocaleController.isRTL && x >= view.getMeasuredWidth() - dp(76)) {
+                if (categoryToggle) {
                     final boolean enabledFinal = enabled;
                     showExceptionsAlert(position, () -> {
                         if (type == NotificationsController.TYPE_STORIES) {
@@ -579,7 +583,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         } else {
                             getNotificationsController().setGlobalNotificationsEnabled(type, !enabledFinal ? 0 : Integer.MAX_VALUE);
                         }
-                        checkCell.setChecked(!enabledFinal, 0);
                         adapter.notifyItemChanged(position);
                     });
                 } else {
@@ -819,12 +822,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
                 showDialog(builder.create());
             }
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(!enabled);
+            if (adapter.getItemViewType(position) == 1) {
+                view.setChecked(!enabled);
             }
-        });
-
-        return fragmentView;
     }
 
     @Override
@@ -939,6 +939,153 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         }
     }
 
+    private CharSequence capsuleLabel(CharSequence title, CharSequence subtitle) {
+        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(title);
+        if (!TextUtils.isEmpty(subtitle)) {
+            text.append('\n');
+            int start = text.length();
+            text.append(subtitle);
+            int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), flags);
+            text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(), flags);
+            text.setSpan(new android.text.style.CharacterStyle() {
+                @Override public void updateDrawState(android.text.TextPaint paint) {
+                    paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+                }
+            }, start, text.length(), flags);
+        } else {
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return text;
+    }
+
+    private final class ActionCapsule extends OriGramPressMotion.Text implements Theme.Colorable {
+        private final boolean destructive;
+        ActionCapsule(Context context, boolean destructive) {
+            super(context);
+            this.destructive = destructive;
+            setGravity(Gravity.CENTER);
+            setTextSize(15);
+            setMinHeight(dp(48));
+            setPadding(dp(12), dp(8), dp(12), dp(8));
+            setClickable(true);
+            setFocusable(true);
+            updateColors();
+        }
+
+        @Override public void updateColors() {
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider);
+            if (surface == Theme.getColor(Theme.key_dialogBackground, resourceProvider)) {
+                surface = Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
+            }
+            setTextColor(Theme.getColor(destructive ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
+            setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface,
+                    Theme.getColor(Theme.key_listSelector, resourceProvider), 0xFF000000));
+        }
+
+        @Override public void addColorKeys(HashSet<Integer> keys) {
+            keys.add(Theme.key_windowBackgroundWhite);
+            keys.add(Theme.key_windowBackgroundGray);
+            keys.add(Theme.key_dialogBackground);
+            keys.add(Theme.key_windowBackgroundWhiteBlackText);
+            keys.add(Theme.key_text_RedBold);
+            keys.add(Theme.key_listSelector);
+        }
+    }
+
+    private final class CapsuleRow extends LinearLayout {
+        private final OriGramToggleButton toggle;
+        private final ActionCapsule action;
+        private final ActionCapsule details;
+        private int position = -1;
+
+        CapsuleRow(Context context, int type) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setLayoutDirection(LAYOUT_DIRECTION_LTR);
+            setPadding(dp(12), dp(3), dp(12), dp(3));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            if (type == 1 || type == 3) {
+                toggle = new OriGramToggleButton(context, resourceProvider, "");
+                toggle.setMinHeight(dp(48));
+                toggle.setMaxLines(12);
+                toggle.setTypeface(android.graphics.Typeface.DEFAULT);
+                toggle.setOnClickListener(v -> {
+                    if (position >= 0) onSettingClick(this, position, true);
+                });
+                addView(toggle, new LinearLayout.LayoutParams(0, -2, 1f));
+                action = null;
+            } else {
+                toggle = null;
+                action = new ActionCapsule(context, type == 2);
+                action.setOnClickListener(v -> {
+                    if (position >= 0) onSettingClick(this, position, false);
+                });
+                addView(action, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            if (type == 3) {
+                details = new ActionCapsule(context, false);
+                details.setText("›");
+                details.setTextSize(27);
+                details.setPadding(0, 0, 0, 0);
+                details.setOnClickListener(v -> {
+                    if (position >= 0) onSettingClick(this, position, false);
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(54), -1);
+                lp.leftMargin = dp(6);
+                addView(details, lp);
+            } else {
+                details = null;
+            }
+        }
+
+        void setChecked(boolean value) {
+            if (toggle != null) toggle.setChecked(value);
+        }
+
+        void setTextAndCheck(CharSequence title, boolean checked, boolean divider) {
+            setTextAndValueAndCheck(title, null, checked, false, divider);
+        }
+
+        void setTextAndValueAndCheck(CharSequence title, CharSequence subtitle, boolean checked,
+                                    boolean multiline, boolean divider) {
+            toggle.setText(capsuleLabel(title, subtitle));
+            toggle.setContentDescription(TextUtils.isEmpty(subtitle) ? title : TextUtils.concat(title, ", ", subtitle));
+            toggle.setChecked(checked);
+        }
+
+        void setTextAndValueAndIconAndCheck(CharSequence title, CharSequence subtitle, int icon,
+                                         boolean checked, int iconType, boolean animated, boolean divider) {
+            setTextAndValueAndCheck(title, subtitle, checked, true, divider);
+            if (icon != 0) toggle.setLabelIcon(icon);
+            toggle.setContentDescription(TextUtils.concat(title, ", ", subtitle));
+            details.setContentDescription(TextUtils.concat(title, ", ", getString(R.string.TapToChange)));
+        }
+
+        void setTextAndValue(CharSequence title, CharSequence subtitle, boolean divider) {
+            action.setText(capsuleLabel(title, subtitle));
+            action.setContentDescription(TextUtils.concat(title, ", ", subtitle));
+            action.updateColors();
+        }
+
+        void setTextAndValue(CharSequence title, CharSequence subtitle, boolean animated, boolean divider) {
+            setTextAndValue(title, subtitle, divider);
+        }
+    }
+
+    private TextView createCaption(Context context, boolean header) {
+        TextView view = new TextView(context);
+        view.setTextSize(header ? 14 : 13);
+        view.setGravity(Gravity.CENTER);
+        if (header) view.setTypeface(AndroidUtilities.bold());
+        ThemeBind.textColor(view, Theme.key_windowBackgroundWhiteGrayText);
+        view.setPadding(dp(18), dp(header ? 12 : 4), dp(18), dp(6));
+        view.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        return view;
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
@@ -949,13 +1096,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            int position = holder.getAdapterPosition();
-            return !(position == notificationsSectionRow || position == notificationsSection2Row || position == inappSectionRow ||
-                    position == eventsSectionRow || position == otherSectionRow || position == resetSectionRow ||
-                    position == badgeNumberSection || position == otherSection2Row || position == resetSection2Row ||
-                    position == callsSection2Row || position == callsSectionRow || position == badgeNumberSection2Row ||
-                    position == accountsSectionRow || position == accountsInfoRow || position == resetNotificationsSectionRow ||
-                    position == eventsSection2Row);
+            return false; // Individual capsules own their own touch and accessibility actions.
         }
 
         @Override
@@ -968,26 +1109,15 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             View view;
             switch (viewType) {
                 case 0:
-                    view = new HeaderCell(mContext, resourceProvider);
-                    break;
-                case 1:
-                    view = new TextCheckCell(mContext, resourceProvider);
-                    break;
-                case 2:
-                    view = new TextDetailSettingsCell(mContext);
-                    break;
-                case 3:
-                    view = new NotificationsCheckCell(mContext, 21, 64, true, resourceProvider);
+                case 6:
+                    view = createCaption(mContext, viewType == 0);
                     break;
                 case 4:
-                    view = new ShadowSectionCell(mContext, resourceProvider);
+                    view = new View(mContext);
+                    view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(4)));
                     break;
-                case 5:
-                    view = new TextSettingsCell(mContext, resourceProvider);
-                    break;
-                case 6:
                 default:
-                    view = new TextInfoPrivacyCell(mContext, resourceProvider);
+                    view = new CapsuleRow(mContext, viewType);
                     break;
             }
             return new RecyclerListView.Holder(view);
@@ -995,9 +1125,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            if (holder.itemView instanceof CapsuleRow) ((CapsuleRow) holder.itemView).position = position;
             switch (holder.getItemViewType()) {
                 case 0: {
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
+                    TextView headerCell = (TextView) holder.itemView;
                     if (position == notificationsSectionRow) {
                         headerCell.setText(getString("NotificationsForChats", R.string.NotificationsForChats));
                     } else if (position == inappSectionRow) {
@@ -1018,7 +1149,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     break;
                 }
                 case 1: {
-                    TextCheckCell checkCell = (TextCheckCell) holder.itemView;
+                    CapsuleRow checkCell = (CapsuleRow) holder.itemView;
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                     if (position == inappSoundRow) {
                         checkCell.setTextAndCheck(getString(R.string.InAppSounds), preferences.getBoolean("EnableInAppSounds", true), true);
@@ -1054,15 +1185,14 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     break;
                 }
                 case 2: {
-                    TextDetailSettingsCell settingsCell = (TextDetailSettingsCell) holder.itemView;
-                    settingsCell.setMultilineDetail(true);
+                    CapsuleRow settingsCell = (CapsuleRow) holder.itemView;
                     if (position == resetNotificationsRow) {
                         settingsCell.setTextAndValue(getString("ResetAllNotifications", R.string.ResetAllNotifications), getString("UndoAllCustom", R.string.UndoAllCustom), false);
                     }
                     break;
                 }
                 case 3: {
-                    NotificationsCheckCell checkCell = (NotificationsCheckCell) holder.itemView;
+                    CapsuleRow checkCell = (CapsuleRow) holder.itemView;
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                     int currentTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
 
@@ -1162,7 +1292,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     break;
                 }
                 case 5: {
-                    TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
+                    CapsuleRow textCell = (CapsuleRow) holder.itemView;
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                     if (position == pushProviderRow) {
                         textCell.setTextAndValue(getString(R.string.OriGramPushProvider),
@@ -1204,7 +1334,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     break;
                 }
                 case 6: {
-                    TextInfoPrivacyCell textCell = (TextInfoPrivacyCell) holder.itemView;
+                    TextView textCell = (TextView) holder.itemView;
                     if (position == accountsInfoRow) {
                         textCell.setText(getString("ShowNotificationsForInfo", R.string.ShowNotificationsForInfo));
                     }
@@ -1318,22 +1448,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{HeaderCell.class, TextCheckCell.class, TextDetailSettingsCell.class, TextSettingsCell.class, NotificationsCheckCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
-
-//        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-
-
-
-
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{NotificationsCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{NotificationsCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
-
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
-
-
-
-
         return themeDescriptions;
     }
 
@@ -1353,6 +1467,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         keys.add(Theme.key_windowBackgroundWhiteBlackText);
         keys.add(Theme.key_windowBackgroundWhiteValueText);
         keys.add(Theme.key_windowBackgroundWhiteBlueHeader);
+        keys.add(Theme.key_featuredStickers_addButton);
+        keys.add(Theme.key_windowBackgroundWhiteGrayText);
+        keys.add(Theme.key_text_RedBold);
         keys.add(Theme.key_divider);
         keys.add(Theme.key_listSelector);
         keys.add(Theme.key_actionBarDefaultSelector);
