@@ -51,6 +51,43 @@ public class OriGramDraftWorkingReferencesTest {
         assertTrue(result.isEmpty());
     }
 
+    @Test public void persistedSentReplyAndPendingTaskPathsUseSameScanner() {
+        Set<String> result = new HashSet<>();
+        collect("sent" + (char) 0 + path(FIRST), result);
+        collect("reply" + (char) 0 + path(SECOND), result);
+        collect("pending" + (char) 0 + path(FIRST), result);
+        assertEquals(2, result.size());
+        assertTrue(result.contains(FIRST));
+        assertTrue(result.contains(SECOND));
+    }
+
+    @Test public void respectsBufferPositionAndLimit() {
+        byte[] prefix = path(FIRST).getBytes(StandardCharsets.ISO_8859_1);
+        byte[] content = path(SECOND).getBytes(StandardCharsets.ISO_8859_1);
+        ByteBuffer blob = ByteBuffer.allocate(prefix.length + content.length + prefix.length);
+        blob.put(prefix).put(content).put(prefix);
+        blob.position(prefix.length);
+        blob.limit(prefix.length + content.length);
+        Set<String> result = new HashSet<>();
+        OriGramDraftWorkingReferences.collect(blob, result, Base64.getMimeDecoder()::decode);
+        assertEquals(prefix.length, blob.position());
+        assertEquals(prefix.length + content.length, blob.limit());
+        assertEquals(java.util.Collections.singleton(SECOND), result);
+    }
+
+    @Test public void adjacentPreviousMediaParametersAreBothScanned() {
+        Set<String> result = new HashSet<>();
+        String first = Base64.getEncoder().encodeToString(path(FIRST).getBytes(StandardCharsets.ISO_8859_1));
+        String second = Base64.getEncoder().encodeToString(path(SECOND).getBytes(StandardCharsets.ISO_8859_1));
+        collect("||prevMedia|=|" + first + "||prevMedia|=|" + second + "||", result);
+        assertEquals(2, result.size());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void emptyPreviousMediaDoesNotLookLikeAnEmptySnapshot() {
+        collect("||prevMedia|=|||", new HashSet<>());
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void truncatedPreviousMediaDoesNotLookLikeAnEmptySnapshot() {
         collect("||prevMedia|=|abc", new HashSet<>());

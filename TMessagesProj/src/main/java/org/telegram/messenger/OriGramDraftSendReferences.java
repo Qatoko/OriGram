@@ -20,41 +20,116 @@ import java.util.function.Consumer;
  * No periodic scanning is started here.
  */
 public final class OriGramDraftSendReferences {
-    private static final String[] QUERIES = {
-            "SELECT data, replydata FROM messages_v2 WHERE mid < 0 OR send_state != 0",
-            "SELECT data, replydata FROM messages_topics WHERE mid < 0 OR send_state != 0",
-            "SELECT data, replydata FROM scheduled_messages_v2",
-            "SELECT data, replydata FROM quick_replies_messages",
-            "SELECT data, replydata FROM welcome_messages"
+    private static final int BATCH = 128;
+    // Include successful messages, not just pending sends. Telegram can
+    // preserve a local attachPath after upload or duplicate it into media.
+    private static final String[][] SOURCES = {
+            {"messages_v2", "data", "replydata", "custom_params"},
+            {"messages_topics", "data", "replydata", "custom_params"},
+            {"scheduled_messages_v2", "data", "replydata"},
+            {"quick_replies_messages", "data", "replydata"},
+            {"welcome_messages", "data", "replydata"},
+            {"media_v4", "data"},
+            {"media_topics", "data"},
+            {"pending_tasks", "data"}
     };
 
     private OriGramDraftSendReferences() {}
 
     /**
-     * Runs on the supplied account's storage queue, including the callback.
-     * Null means that the entire snapshot is unavailable; never interpret it
-     * as an empty reference set. The caller must aggregate accounts and
-     * coordinate live ownership before enabling any destructive sweep.
+     * Explicit, read-only diagnostic. Each batch yields the account storage
+     * queue so a large message history does not monopolize it. This is not
+     * an atomic snapshot and must never be treated as a deletion permit.
      */
     public static void collect(MessagesStorage storage, Consumer<Set<String>> callback) {
-        storage.getStorageQueue().postRunnable(() -> {
-            Set<String> snapshot = null;
+        Scan scan = new Scan(storage, callback);
+        scan.schedule();
+    }
+
+    private static final class Scan {
+        private final MessagesStorage storage;
+        private final Consumer<Set<String>> callback;
+        private final Set<String> generations = new HashSet<>();
+        private SQLiteDatabase database;
+        private int source;
+        private boolean started;
+        private long lastRow;
+        private boolean done;
+
+        Scan(MessagesStorage storage, Consumer<Set<String>> callback) {
+            this.storage = storage;
+            this.callback = callback;
+        }
+
+        void schedule() {
+            if (!storage.getStorageQueue().postRunnable(this::step)) finish(null);
+        }
+
+        private void finish(Set<String> result) {
+            if (done) return;
+            done = true;
+            callback.accept(result);
+        }
+
+        private void step() {
+            if (done) return;
             try {
-                SQLiteDatabase database = storage.getDatabase();
-                if (database == null) {
-                    throw new IllegalStateException("Message storage unavailable");
+                SQLiteDatabase current = storage.getDatabase();
+                if (current == null || (database != null && current != database)) {
+                    throw new IllegalStateException("Message storage changed during scan");
                 }
-                Set<String> generations = new HashSet<>();
-                for (String query : QUERIES) {
-                    read(database, query, 2, generations);
+                database = current;
+                String[] columns = SOURCES[source];
+                // Search binary TL bytes, not TEXT: embedded NUL must not
+                // hide a reference. Only matching blobs cross the JNI boundary.
+                StringBuilder sql = new StringBuilder("SELECT rowid");
+                for (int i = 1; i < columns.length; i++) {
+                    String column = columns[i];
+                    sql.append(", CASE WHEN instr(").append(column)
+                            .append(", CAST('/origram_draft_work/' AS BLOB)) > 0 OR instr(")
+                            .append(column).append(", CAST('||prevMedia|=|' AS BLOB)) > 0 THEN ")
+                            .append(column).append(" ELSE NULL END");
                 }
-                read(database, "SELECT data FROM pending_tasks", 1, generations);
-                snapshot = Collections.unmodifiableSet(generations);
+                sql.append(" FROM ").append(columns[0]);
+                if (started) sql.append(" WHERE rowid > ").append(lastRow);
+                sql.append(" ORDER BY rowid LIMIT ").append(BATCH);
+                int rows = 0;
+                SQLiteCursor cursor = database.queryFinalized(sql.toString());
+                try {
+                    while (cursor.next()) {
+                        lastRow = cursor.longValue(0);
+                        started = true;
+                        rows++;
+                        for (int i = 1; i < columns.length; i++) {
+                            if (cursor.isNull(i)) continue;
+                            NativeByteBuffer blob = cursor.byteBufferValue(i);
+                            if (blob == null) throw new IllegalStateException("Missing serialized reference");
+                            try {
+                                OriGramDraftWorkingReferences.collect(blob.buffer, generations,
+                                        encoded -> Base64.decode(encoded, Base64.DEFAULT));
+                            } finally {
+                                blob.reuse();
+                            }
+                        }
+                    }
+                } finally {
+                    cursor.dispose();
+                }
+                if (rows < BATCH) {
+                    source++;
+                    started = false;
+                    if (source == SOURCES.length) {
+                        finish(Collections.unmodifiableSet(generations));
+                        return;
+                    }
+                }
             } catch (SQLiteException | RuntimeException error) {
                 FileLog.e(error);
+                finish(null);
+                return;
             }
-            callback.accept(snapshot);
-        });
+            schedule();
+        }
     }
 
     /**
@@ -124,26 +199,4 @@ public final class OriGramDraftSendReferences {
         return MessagesStorage.peekOriGramDraftStorage(account) == null;
     }
 
-    private static void read(SQLiteDatabase database, String query, int columns, Set<String> result) throws SQLiteException {
-        SQLiteCursor cursor = database.queryFinalized(query);
-        try {
-            while (cursor.next()) {
-                for (int column = 0; column < columns; column++) {
-                    if (column == 1 && cursor.isNull(column)) continue;
-                    NativeByteBuffer blob = cursor.byteBufferValue(column);
-                    if (blob == null) {
-                        throw new IllegalStateException("Missing serialized message reference");
-                    }
-                    try {
-                        OriGramDraftWorkingReferences.collect(blob.buffer, result,
-                                encoded -> Base64.decode(encoded, Base64.DEFAULT));
-                    } finally {
-                        blob.reuse();
-                    }
-                }
-            }
-        } finally {
-            cursor.dispose();
-        }
-    }
 }
