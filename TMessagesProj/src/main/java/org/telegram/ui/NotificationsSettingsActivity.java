@@ -71,6 +71,7 @@ import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPressMotion;
 import org.telegram.ui.Components.RecyclerListView;
@@ -517,6 +518,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setAdapter(adapter = new ListAdapter(context));
         OriGramSettingsCapsules.install(listView, resourceProvider, type -> type != 4);
+        getSimpleMenuOverlay();
         return fragmentView;
     }
 
@@ -739,9 +741,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 editor.putBoolean("badgeNumberMessages", getNotificationsController().showBadgeMessages);
                 editor.commit();
                 getNotificationsController().updateBadge();
-            } else if (position == pushProviderRow) {
-                showPushProviderPicker();
-                return;
             } else if (position == notificationsServiceConnectionRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                 enabled = preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get());
@@ -778,52 +777,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 editor.putBoolean("pushService", !enabled);
                 editor.commit();
                 ApplicationLoader.startPushService();
-            } else if (position == callsVibrateRow) {
-                if (getParentActivity() == null) {
-                    return;
-                }
-                String key = null;
-                if (position == callsVibrateRow) {
-                    key = "vibrate_calls";
-                }
-                showDialog(AlertsCreator.createVibrationSelectDialog(getParentActivity(), 0, 0, key, () -> {
-                    updateVibrate = true;
-                    adapter.notifyItemChanged(position);
-                }));
-            } else if (position == repeatRow) {
-                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                builder.setTitle(getString("RepeatNotifications", R.string.RepeatNotifications));
-                builder.setItems(new CharSequence[]{
-                        getString("RepeatDisabled", R.string.RepeatDisabled),
-                        LocaleController.formatPluralString("Minutes", 5),
-                        LocaleController.formatPluralString("Minutes", 10),
-                        LocaleController.formatPluralString("Minutes", 30),
-                        LocaleController.formatPluralString("Hours", 1),
-                        LocaleController.formatPluralString("Hours", 2),
-                        LocaleController.formatPluralString("Hours", 4)
-                }, (dialog, which) -> {
-                    int minutes = 0;
-                    if (which == 1) {
-                        minutes = 5;
-                    } else if (which == 2) {
-                        minutes = 10;
-                    } else if (which == 3) {
-                        minutes = 30;
-                    } else if (which == 4) {
-                        minutes = 60;
-                    } else if (which == 5) {
-                        minutes = 60 * 2;
-                    } else if (which == 6) {
-                        minutes = 60 * 4;
-                    }
-                    SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                    preferences.edit().putInt("repeat_messages", minutes).commit();
-                    updateRepeatNotifications = true;
-                    adapter.notifyItemChanged(position);
-                });
-                builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
-                showDialog(builder.create());
             }
+
             if (adapter.getItemViewType(position) == 1) {
                 view.setChecked(!enabled);
             }
@@ -1088,6 +1043,65 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         return view;
     }
 
+    private static final int TYPE_PUSH_DROPDOWN = 7;
+    private static final int TYPE_VIBRATION_DROPDOWN = 8;
+    private static final int TYPE_REPEAT_DROPDOWN = 9;
+    private static final int[] VIBRATION_VALUES = {2, 0, 1, 3, 4};
+    private static final int[] REPEAT_MINUTES = {0, 5, 10, 30, 60, 120, 240};
+
+    private final class DropdownRow extends LinearLayout {
+        final OriGramDropdown dropdown;
+
+        DropdownRow(Context context, int type) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(6), dp(3), dp(6), dp(3));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            if (type == TYPE_PUSH_DROPDOWN) {
+                dropdown = new OriGramDropdown(context, resourceProvider, getString(R.string.OriGramPushProvider),
+                        new String[]{"FCM", "UnifiedPush"},
+                        i -> OriGramUnifiedPush.isEnabled() == (i == 1),
+                        i -> {
+                            if (i == 0) {
+                                OriGramUnifiedPush.disable();
+                            } else if (!OriGramUnifiedPush.isEnabled()) {
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    if (getParentActivity() != null) chooseUnifiedPushDistributor();
+                                }, 260);
+                            }
+                        }, false, null);
+            } else if (type == TYPE_VIBRATION_DROPDOWN) {
+                dropdown = new OriGramDropdown(context, resourceProvider, getString(R.string.Vibrate),
+                        new String[]{getString(R.string.VibrationDisabled), getString(R.string.VibrationDefault),
+                                getString(R.string.Short), getString(R.string.Long), getString(R.string.OnlyIfSilent)},
+                        i -> getNotificationsSettings().getInt("vibrate_calls", 0) == VIBRATION_VALUES[i],
+                        i -> {
+                            getNotificationsSettings().edit().putInt("vibrate_calls", VIBRATION_VALUES[i]).commit();
+                            getNotificationsController().deleteNotificationChannelGlobal(NotificationsController.TYPE_PRIVATE);
+                        }, false, null);
+            } else {
+                String[] labels = new String[REPEAT_MINUTES.length];
+                for (int i = 0; i < labels.length; i++) {
+                    int minutes = REPEAT_MINUTES[i];
+                    labels[i] = minutes == 0 ? getString(R.string.RepeatNotificationsNever)
+                            : minutes < 60 ? LocaleController.formatPluralString("Minutes", minutes)
+                            : LocaleController.formatPluralString("Hours", minutes / 60);
+                }
+                dropdown = new OriGramDropdown(context, resourceProvider, getString(R.string.RepeatNotifications), labels,
+                        i -> getNotificationsSettings().getInt("repeat_messages", 60) == REPEAT_MINUTES[i],
+                        i -> getNotificationsSettings().edit().putInt("repeat_messages", REPEAT_MINUTES[i]).commit(),
+                        false, null);
+            }
+            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void bind(boolean last) {
+            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            dropdown.refresh();
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
@@ -1119,6 +1133,11 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(8)));
                     break;
+                case TYPE_PUSH_DROPDOWN:
+                case TYPE_VIBRATION_DROPDOWN:
+                case TYPE_REPEAT_DROPDOWN:
+                    view = new DropdownRow(mContext, viewType);
+                    break;
                 default:
                     view = new CapsuleRow(mContext, viewType);
                     break;
@@ -1128,6 +1147,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            if (holder.itemView instanceof DropdownRow) {
+                ((DropdownRow) holder.itemView).bind(position + 1 >= rowCount || getItemViewType(position + 1) == 4);
+                return;
+            }
             if (holder.itemView instanceof CapsuleRow) {
                 CapsuleRow row = (CapsuleRow) holder.itemView;
                 row.position = position;
@@ -1302,42 +1325,13 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 case 5: {
                     CapsuleRow textCell = (CapsuleRow) holder.itemView;
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                    if (position == pushProviderRow) {
-                        textCell.setTextAndValue(getString(R.string.OriGramPushProvider),
-                                OriGramUnifiedPush.isEnabled() ? "UnifiedPush" : "FCM", false, true);
-                    } else if (position == callsRingtoneRow) {
+                    if (position == callsRingtoneRow) {
                         String value = preferences.getString("CallsRingtone", getString("DefaultRingtone", R.string.DefaultRingtone));
                         if (value.equals("NoSound")) {
                             value = getString("NoSound", R.string.NoSound);
                         }
                         textCell.setTextAndValue(getString("VoipSettingsRingtone", R.string.VoipSettingsRingtone), value, updateRingtone, false);
                         updateRingtone = false;
-                    } else if (position == callsVibrateRow) {
-                        int value = preferences.getInt("vibrate_calls", 0);
-                        if (value == 0) {
-                            textCell.setTextAndValue(getString("Vibrate", R.string.Vibrate), getString("VibrationDefault", R.string.VibrationDefault), updateVibrate, true);
-                        } else if (value == 1) {
-                            textCell.setTextAndValue(getString("Vibrate", R.string.Vibrate), getString("Short", R.string.Short), updateVibrate, true);
-                        } else if (value == 2) {
-                            textCell.setTextAndValue(getString("Vibrate", R.string.Vibrate), getString("VibrationDisabled", R.string.VibrationDisabled), updateVibrate, true);
-                        } else if (value == 3) {
-                            textCell.setTextAndValue(getString("Vibrate", R.string.Vibrate), getString("Long", R.string.Long), updateVibrate, true);
-                        } else if (value == 4) {
-                            textCell.setTextAndValue(getString("Vibrate", R.string.Vibrate), getString("OnlyIfSilent", R.string.OnlyIfSilent), updateVibrate, true);
-                        }
-                        updateVibrate = false;
-                    } else if (position == repeatRow) {
-                        int minutes = preferences.getInt("repeat_messages", 60);
-                        String value;
-                        if (minutes == 0) {
-                            value = getString("RepeatNotificationsNever", R.string.RepeatNotificationsNever);
-                        } else if (minutes < 60) {
-                            value = LocaleController.formatPluralString("Minutes", minutes);
-                        } else {
-                            value = LocaleController.formatPluralString("Hours", minutes / 60);
-                        }
-                        textCell.setTextAndValue(getString("RepeatNotifications", R.string.RepeatNotifications), value, updateRepeatNotifications, false);
-                        updateRepeatNotifications = false;
                     }
                     break;
                 }
@@ -1353,6 +1347,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public int getItemViewType(int position) {
+            if (position == pushProviderRow) return TYPE_PUSH_DROPDOWN;
+            if (position == callsVibrateRow) return TYPE_VIBRATION_DROPDOWN;
+            if (position == repeatRow) return TYPE_REPEAT_DROPDOWN;
             if (position == eventsSectionRow || position == otherSectionRow || position == resetSectionRow ||
                     position == callsSectionRow || position == badgeNumberSection || position == inappSectionRow ||
                     position == notificationsSectionRow || position == accountsSectionRow) {
@@ -1377,21 +1374,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 return 5;
             }
         }
-    }
-
-    private void showPushProviderPicker() {
-        if (getParentActivity() == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.OriGramPushProvider));
-        builder.setItems(new CharSequence[]{"FCM", "UnifiedPush"}, (dialog, which) -> {
-            if (which == 0) {
-                OriGramUnifiedPush.disable();
-                adapter.notifyItemChanged(pushProviderRow);
-            } else {
-                chooseUnifiedPushDistributor();
-            }
-        });
-        showDialog(builder.create());
     }
 
     private void chooseUnifiedPushDistributor() {

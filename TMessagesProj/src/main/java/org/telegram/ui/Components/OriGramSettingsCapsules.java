@@ -130,6 +130,9 @@ public final class OriGramSettingsCapsules {
         list.setSections(view -> !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
                 type -> included.test(type), AndroidUtilities.dp(12), AndroidUtilities.dp(20), true);
         list.setSectionsDrawBackground(true);
+        // Custom rounded surfaces leave transparent corner pixels. Paint the themed
+        // background underneath the entire list instead of skipping section bounds.
+        list.setSectionsDrawingMode(RecyclerListView.SectionsDrawingMode.FULL_BACKGROUND);
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path path = new Path();
         final float[] radii = new float[8];
