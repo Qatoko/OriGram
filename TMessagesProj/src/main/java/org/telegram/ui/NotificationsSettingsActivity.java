@@ -71,6 +71,7 @@ import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPressMotion;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
@@ -515,6 +516,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         listView.setVerticalScrollBarEnabled(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setAdapter(adapter = new ListAdapter(context));
+        OriGramSettingsCapsules.install(listView, resourceProvider, type -> type != 4);
         return fragmentView;
     }
 
@@ -1005,7 +1007,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
             setLayoutDirection(LAYOUT_DIRECTION_LTR);
-            setPadding(dp(12), dp(3), dp(12), dp(3));
+            setPadding(dp(6), dp(3), dp(6), dp(3));
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             if (type == 1 || type == 3) {
                 toggle = new OriGramToggleButton(context, resourceProvider, "");
@@ -1081,7 +1083,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         view.setGravity(Gravity.CENTER);
         if (header) view.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(view, Theme.key_windowBackgroundWhiteGrayText);
-        view.setPadding(dp(18), dp(header ? 12 : 4), dp(18), dp(6));
+        view.setPadding(dp(10), dp(header ? 12 : 4), dp(10), dp(header ? 6 : 10));
         view.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
         return view;
     }
@@ -1114,7 +1116,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     break;
                 case 4:
                     view = new View(mContext);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(4)));
+                    view.setTag(RecyclerListView.TAG_NOT_SECTION);
+                    view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(8)));
                     break;
                 default:
                     view = new CapsuleRow(mContext, viewType);
@@ -1125,7 +1128,12 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-            if (holder.itemView instanceof CapsuleRow) ((CapsuleRow) holder.itemView).position = position;
+            if (holder.itemView instanceof CapsuleRow) {
+                CapsuleRow row = (CapsuleRow) holder.itemView;
+                row.position = position;
+                boolean last = position + 1 >= rowCount || getItemViewType(position + 1) == 4;
+                row.setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            }
             switch (holder.getItemViewType()) {
                 case 0: {
                     TextView headerCell = (TextView) holder.itemView;

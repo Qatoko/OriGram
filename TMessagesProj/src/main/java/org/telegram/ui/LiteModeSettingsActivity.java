@@ -67,6 +67,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.IntSeekBarAccessibilityDelegate;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramPressMotion;
 import org.telegram.ui.Components.ListView.AdapterWithDiffUtils;
@@ -120,6 +121,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         listView.setVerticalScrollBarEnabled(false);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context));
         listView.setAdapter(adapter = new Adapter());
+        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != VIEW_TYPE_GAP);
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
         itemAnimator.setDurations(350);
         itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -251,6 +253,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
                     LocaleController.getString(R.string.LiteBatteryInfoEnabled) :
                     LocaleController.formatString(R.string.LiteBatteryInfoBelow, String.format("%d%%", LiteMode.getPowerSaverLevel()))
             ));
+            items.add(Item.asGap());
         }
 
         items.add(Item.asHeader(LocaleController.getString(R.string.LiteOptionsTitle)));
@@ -287,6 +290,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
         items.add(Item.asSwitch(R.drawable.msg2_videocall, LocaleController.getString(R.string.LiteOptionsAutoplayVideo), LiteMode.FLAG_AUTOPLAY_VIDEOS));
         items.add(Item.asSwitch(R.drawable.msg2_gif, LocaleController.getString(R.string.LiteOptionsAutoplayGifs), LiteMode.FLAG_AUTOPLAY_GIFS));
         items.add(Item.asSwitch(R.drawable.photo_star, LocaleController.getString(R.string.LiteOptionsParticles), LiteMode.FLAG_PARTICLES));
+        items.add(Item.asGap());
+        items.add(Item.asHeader(LocaleController.getString(R.string.NotificationsOther)));
         items.add(Item.asSwitch(LocaleController.getString(R.string.LiteSmoothTransitions), SWITCH_TYPE_SMOOTH_TRANSITIONS));
         items.add(Item.asSwitch(LocaleController.getString(R.string.OriGramBackgroundDownloads), SWITCH_TYPE_BACKGROUND_DOWNLOADS));
 
@@ -345,6 +350,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
     private static final int VIEW_TYPE_SWITCH = 3;
     private static final int VIEW_TYPE_CHECKBOX = 4;
     private static final int VIEW_TYPE_SWITCH2 = 5;
+    private static final int VIEW_TYPE_GAP = 6;
 
     public static final int SWITCH_TYPE_SMOOTH_TRANSITIONS = 1;
     private static final int SWITCH_TYPE_BACKGROUND_DOWNLOADS = 2;
@@ -356,13 +362,17 @@ public class LiteModeSettingsActivity extends BaseFragment {
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             final Context context = parent.getContext();
             View view = null;
-            if (viewType == VIEW_TYPE_HEADER || viewType == VIEW_TYPE_INFO) {
+            if (viewType == VIEW_TYPE_GAP) {
+                view = new View(context);
+                view.setTag(RecyclerListView.TAG_NOT_SECTION);
+                view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(8)));
+            } else if (viewType == VIEW_TYPE_HEADER || viewType == VIEW_TYPE_INFO) {
                 TextView text = new TextView(context);
                 text.setGravity(Gravity.CENTER);
                 text.setTextSize(viewType == VIEW_TYPE_HEADER ? 14 : 13);
                 if (viewType == VIEW_TYPE_HEADER) text.setTypeface(AndroidUtilities.bold());
                 ThemeBind.textColor(text, Theme.key_windowBackgroundWhiteGrayText);
-                text.setPadding(dp(18), dp(viewType == VIEW_TYPE_HEADER ? 14 : 4), dp(18), dp(6));
+                text.setPadding(dp(10), dp(viewType == VIEW_TYPE_HEADER ? 12 : 4), dp(10), dp(viewType == VIEW_TYPE_HEADER ? 6 : 10));
                 text.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
                 view = text;
             } else if (viewType == VIEW_TYPE_SLIDER) {
@@ -385,8 +395,11 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 ((TextView) holder.itemView).setText(item.text);
             } else if (viewType == VIEW_TYPE_SLIDER) {
                 ((PowerSaverSlider) holder.itemView).update();
-            } else {
-                ((SwitchCell) holder.itemView).set(item);
+            } else if (viewType != VIEW_TYPE_GAP) {
+                SwitchCell row = (SwitchCell) holder.itemView;
+                row.set(item);
+                boolean last = position + 1 >= items.size() || getItemViewType(position + 1) == VIEW_TYPE_GAP;
+                row.setPadding(row.getPaddingLeft(), dp(3), row.getPaddingRight(), dp(last ? 8 : 3));
             }
         }
 
@@ -442,7 +455,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
         void set(Item next) {
             item = next;
-            int inset = dp(next.viewType == VIEW_TYPE_CHECKBOX ? 24 : 12);
+            int inset = dp(next.viewType == VIEW_TYPE_CHECKBOX ? 18 : 6);
             setPadding(inset, dp(3), inset, dp(3));
             button.setText(next.text);
             button.setTypeface(AndroidUtilities.bold());
@@ -537,7 +550,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         PowerSaverSlider(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(12), dp(8), dp(12), dp(3));
+            setPadding(dp(6), dp(8), dp(6), dp(3));
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             slider = new OriGramCapsuleSlider(context, getResourceProvider(),
                     LocaleController.getString(R.string.PowerUsage),
@@ -576,6 +589,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
             this.type = type;
         }
 
+        public static Item asGap() {
+            return new Item(VIEW_TYPE_GAP, null, 0, 0, 0);
+        }
         public static Item asHeader(CharSequence text) {
             return new Item(VIEW_TYPE_HEADER, text, 0, 0, 0);
         }
