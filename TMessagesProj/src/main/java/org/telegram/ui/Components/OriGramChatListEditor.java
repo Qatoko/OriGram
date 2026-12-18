@@ -863,13 +863,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         switch (index) {
             case 0:
                 d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_GROUP;
-                d.name = tr(russian, "Группа «Мастерская котов»", "Cat workshop group");
+                d.name = tr(russian, "Группа бездельников", "Slackers group");
                 d.message = tr(russian, "Сегодня наконец-то сложили журавлика 🪽", "We finally folded a paper crane today 🪽");
                 d.previewSenderName = tr(russian, "Мира", "Mira");
                 d.message = d.previewSenderName + ": " + d.message;
                 d.pinned = true; d.unread_count = 3; break;
             case 1:
-                d.name = tr(russian, "Джипти · ЛС", "Джипти · DM");
+                d.name = tr(russian, "Дымок ЛС", "Dymok DM");
                 d.previewOnline = true;
                 d.message = tr(russian, "Ты уже шестой раз сказал «последняя правка»", "You've said ‘one last change’ six times already");
                 d.sent = DialogCell.SENT_STATE_READ; break;
@@ -881,7 +881,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 d.muted = true; d.unread_count = 128; break;
             case 3:
                 d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_CHANNEL;
-                d.name = tr(russian, "Канал «Бумажные истории»", "Paper stories channel");
+                d.name = tr(russian, "Канал дармоедов", "Freeloaders channel");
                 d.verified = true;
                 d.message = tr(russian, "Иногда одна маленькая идея превращается в огромный проект, и в итоге снова никто не спит", "Sometimes one small idea turns into a huge project and nobody gets any sleep");
                 d.unread_count = 9999; break;
