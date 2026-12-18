@@ -533,9 +533,34 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 ? ORIGRAM_AVATAR_FORUM : customDialog.previewAvatarType);
     }
 
+    private void applyOriGramDialogAvatarShape() {
+        org.telegram.ui.Components.OriGramAvatarShape shape = null;
+        int radius;
+        if (customDialog != null) {
+            radius = dp(customDialog.previewAvatarRes != 0 ? oriGramPreviewAvatarRadius() : 26);
+            if (customDialog.previewAvatarRes != 0) {
+                shape = org.telegram.ui.Components.OriGramAvatarShape.get(customDialog.previewForum
+                        ? ORIGRAM_AVATAR_FORUM : customDialog.previewAvatarType);
+            }
+        } else {
+            radius = resolveDialogAvatarRadius();
+            if (parentFragment != null && !drawMonoforumAvatar && !drawCommunityAvatar
+                    && !isTopic && !isShareToStoryCell && currentDialogFolderId == 0
+                    && !(user != null && user.self)
+                    && !(user != null && (UserObject.isReplyUser(user) || UserObject.isAnonymous(user)))) {
+                final TLObject peer = useFromUserAsAvatar && message != null ? message.getFromPeerObject()
+                        : chat != null ? chat : user;
+                if (peer != null) shape = org.telegram.ui.Components.OriGramAvatarShape.get(oriGramAvatarType(peer));
+            }
+        }
+        avatarImage.setOriGramAvatarShape(shape);
+        final int desiredRadius = shape == null ? radius : 0;
+        if (avatarImage.getRoundRadius()[0] != desiredRadius) avatarImage.setRoundRadius(desiredRadius);
+    }
+
     public void refreshOriGramPreviewAvatarRadius() {
         if (customDialog != null && customDialog.previewAvatarRes != 0) {
-            avatarImage.setRoundRadius(dp(oriGramPreviewAvatarRadius()));
+            applyOriGramDialogAvatarShape();
             invalidate();
         }
     }
@@ -3745,8 +3770,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             drawMonoforumAvatar = false;
             drawCommunityAvatar = false;
-            avatarImage.setRoundRadius(dp(customDialog.previewAvatarRes != 0
-                    ? oriGramPreviewAvatarRadius() : 26));
+            applyOriGramDialogAvatarShape();
             drawUnmute = false;
         } else {
             int oldUnreadCount = unreadCount;
@@ -4001,10 +4025,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
                 if (!continueUpdate) {
                     if (parentFragment != null) {
-                        int radius = resolveDialogAvatarRadius();
-                        if (avatarImage.getRoundRadius()[0] != radius) {
-                            avatarImage.setRoundRadius(radius);
-                        }
+                        applyOriGramDialogAvatarShape();
                     }
                     //if (invalidate) {
                         invalidate();
@@ -4202,7 +4223,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             drawMonoforumAvatar = !isFolderCell() && chat != null && chat.monoforum;
 
-            avatarImage.setRoundRadius(resolveDialogAvatarRadius());
+            applyOriGramDialogAvatarShape();
         }
         if (!isTopic && (getMeasuredWidth() != 0 || getMeasuredHeight() != 0)) {
             rebuildLayout = true;

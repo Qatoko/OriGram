@@ -227,6 +227,19 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     private int currentAccount;
     private View parentView;
+    private org.telegram.ui.Components.OriGramAvatarShape oriGramAvatarShape;
+    private Path oriGramAvatarShapePath;
+    private Matrix oriGramAvatarShapeMatrix;
+    private RectF oriGramAvatarShapeBounds;
+    public void setOriGramAvatarShape(org.telegram.ui.Components.OriGramAvatarShape shape) {
+        if (oriGramAvatarShape == shape) return;
+        oriGramAvatarShape = shape;
+        if (oriGramAvatarShapePath != null) oriGramAvatarShapePath.rewind();
+        if (oriGramAvatarShapeBounds != null) oriGramAvatarShapeBounds.setEmpty();
+        if (staticThumbDrawable instanceof AvatarDrawable) updateDrawableRadius(staticThumbDrawable);
+        invalidate();
+    }
+
     private boolean suppressOriGramAvatarSnow;
     private boolean compactOriGramAvatarDecoration;
     private boolean oriGramAvatarHatOverflowAllowed;
@@ -1135,7 +1148,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             ((ClipRoundedDrawable) drawable).setRadii(r[0], r[1], r[2], r[3]);
         } else if ((hasRoundRadius() || gradientShader != null) && (drawable instanceof BitmapDrawable || drawable instanceof AvatarDrawable)) {
             if (drawable instanceof AvatarDrawable) {
-                ((AvatarDrawable) drawable).setRoundRadius(r[0]);
+                ((AvatarDrawable) drawable).setRoundRadius(oriGramAvatarShape != null ? -2 : r[0]);
             } else {
                 BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
                 if (bitmapDrawable instanceof RLottieDrawable) {
@@ -1940,6 +1953,24 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public boolean draw(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
         boolean result = false;
+        int oriGramShapeSave = -1;
+        if (backgroundThreadDrawHolder == null && oriGramAvatarShape != null && imageW > 0 && imageH > 0) {
+            if (oriGramAvatarShapePath == null) {
+                oriGramAvatarShapePath = new Path();
+                oriGramAvatarShapeMatrix = new Matrix();
+                oriGramAvatarShapeBounds = new RectF();
+            }
+            if (oriGramAvatarShapeBounds.left != imageX || oriGramAvatarShapeBounds.top != imageY
+                    || oriGramAvatarShapeBounds.right != imageX + imageW || oriGramAvatarShapeBounds.bottom != imageY + imageH) {
+                oriGramAvatarShapeBounds.set(imageX, imageY, imageX + imageW, imageY + imageH);
+                oriGramAvatarShape.copyPath(oriGramAvatarShapePath);
+                oriGramAvatarShapeMatrix.setScale(imageW, imageH);
+                oriGramAvatarShapeMatrix.postTranslate(imageX, imageY);
+                oriGramAvatarShapePath.transform(oriGramAvatarShapeMatrix);
+            }
+            oriGramShapeSave = canvas.save();
+            canvas.clipPath(oriGramAvatarShapePath);
+        }
         if (gradientBitmap != null && currentImageKey != null) {
             canvas.save();
             canvas.clipRect(imageX, imageY, imageX + imageW, imageY + imageH);
@@ -2167,6 +2198,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         if (gradientBitmap != null && currentImageKey != null) {
             canvas.restore();
         }
+        // Decorations and story adornments must not be clipped to the photograph.
+        if (oriGramShapeSave >= 0) canvas.restoreToCount(oriGramShapeSave);
         if (result && backgroundThreadDrawHolder == null) {
             drawOriGramAvatarDecoration(canvas);
         }

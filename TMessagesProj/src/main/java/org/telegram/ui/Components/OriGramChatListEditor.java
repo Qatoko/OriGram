@@ -1750,24 +1750,26 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         addControl(pair);
     }
 
-    private OriGramCapsuleSlider avatarRadiusSlider(int type) {
-        final String[] labels = {tr("Аккаунты", "Users"), tr("Группы", "Groups"),
-                tr("Каналы", "Channels"), tr("Боты", "Bots"), tr("Форумы", "Forums")};
-        final int[] icons = {R.drawable.msg_message, R.drawable.msg_groups,
-                R.drawable.origram_filter_channels, R.drawable.origram_filter_bots, R.drawable.msg_topics};
-        OriGramCapsuleSlider slider = new OriGramCapsuleSlider(getContext(), provider,
-                labels[type], value -> Math.round(value * 100f / 28) + "%", value -> {
-                    DialogCell.setOriGramTypedAvatarRadius(type, value);
+    private View avatarRadiusSlider(int type) {
+        return OriGramAvatarShapeEditor.thumbnail(getContext(), provider, russian, type,
+                () -> OriGramAvatarShapeEditor.show(getContext(), provider, russian, type, () -> {
                     for (int i = 0; i < preview.getChildCount(); i++) {
                         ((DialogCell) preview.getChildAt(i)).refreshOriGramPreviewAvatarRadius();
                     }
+                    // Refresh thumbnails without changing the scroll position of the preview.
+                    for (int i = 0; i < Math.min(3, controls.getChildCount()); i++) {
+                        invalidateAvatarThumbnail(controls.getChildAt(i));
+                    }
                     queueRefreshReal();
-                }, true, true);
-        slider.setCompact(true);
-        slider.setLabelIcon(icons[type]);
-        slider.setTag(Integer.valueOf(type));
-        slider.setState(0, 28, DialogCell.getOriGramTypedAvatarRadius(type));
-        return slider;
+                }));
+    }
+
+    private void invalidateAvatarThumbnail(View view) {
+        view.invalidate();
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) invalidateAvatarThumbnail(group.getChildAt(i));
+        }
     }
 
     private void ensureGestureOverlay() {
@@ -1862,9 +1864,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 target = x < location[0] + row.getWidth() / 2f
                         ? pair.getChildAt(0) : pair.getChildAt(1);
             }
-            if (target instanceof OriGramCapsuleSlider && target.getTag() instanceof Integer) {
+            if (target.getTag() instanceof Integer) {
                 int type = (Integer) target.getTag();
                 DialogCell.setOriGramTypedAvatarRadius(type, DialogCell.defaultOriGramTypedAvatarRadius(type));
+                OriGramAvatarShape.set(type, null);
             } else if (i == 3) {
                 SharedConfig.setOriGramSenderAvatars(false);
             } else if (i == 4) {
@@ -1900,6 +1903,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (!foldersOnly && (all || selected == 1)) {
             for (int type = DialogCell.ORIGRAM_AVATAR_PERSON; type <= DialogCell.ORIGRAM_AVATAR_FORUM; type++) {
                 DialogCell.setOriGramTypedAvatarRadius(type, DialogCell.defaultOriGramTypedAvatarRadius(type));
+                OriGramAvatarShape.set(type, null);
             }
             SharedConfig.setOriGramSenderAvatars(false);
             SharedConfig.setOriGramOnlineIndicator(true);
