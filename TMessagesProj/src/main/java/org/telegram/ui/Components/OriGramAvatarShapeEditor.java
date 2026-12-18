@@ -65,6 +65,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private final OutlineView outline;
     private final OriGramCapsuleSlider slider, brushSlider;
     private final TextView drawToolButton;
+    private final TextView frameHint;
+    private final OriGramSettingsCapsules.Group leftToolGroup;
+    private final java.util.IdentityHashMap<TextView,ValueAnimator> toolAnimations=new java.util.IdentityHashMap<>();
     private boolean lasso=true;
     private int brushSize=12, eraserSize=12;
     private final int photoAccount;
@@ -214,7 +217,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         redoButton=historyIcon(true,()->restore(redo,undo));
         right.addView(undoButton,new LayoutParams(dp(42),dp(38)));
         right.addView(redoButton,new LayoutParams(dp(42),dp(38)));
-        groupSideTools(left,modes[0],modes[1],drawToolButton,eraserButton);
+        leftToolGroup=groupSideTools(left,modes[0],modes[1],drawToolButton,eraserButton);
         groupSideTools(right,modes[2],undoButton,redoButton);
         tools.addView(left,new LayoutParams(dp(78),-1));
         tools.addView(outline,new LayoutParams(0,-1,1f));
@@ -292,9 +295,16 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         };
         brushSlider.setStepButtonsVisible(false);
         addView(brushSlider,new LayoutParams(-1,-2));
+        frameHint=new TextView(context);
+        frameHint.setText(tr("Кисть и ластик создают статичную форму из кадра","Brush and eraser create a static shape from a frame"));
+        frameHint.setTextSize(12);frameHint.setGravity(Gravity.CENTER);
+        frameHint.setTextColor(color(Theme.key_dialogTextGray2));
+        frameHint.setPadding(dp(12),dp(8),dp(12),dp(8));
+        frameHint.setVisibility(GONE);
+        addView(frameHint,new LayoutParams(-1,-2));
         refresh();
     }
-    private void groupSideTools(LinearLayout column,View... controls){
+    private OriGramSettingsCapsules.Group groupSideTools(LinearLayout column,View... controls){
         OriGramSettingsCapsules.Group group=OriGramSettingsCapsules.wrap(column,provider,null,controls);
         group.setPadding(dp(4),dp(4),dp(4),dp(4));
         group.setGravity(Gravity.CENTER);
@@ -306,24 +316,82 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             params.topMargin=i==0?0:dp(2);
             controls[i].setLayoutParams(params);
         }
+        return group;
+    }
+
+    private boolean canAnimateTools(){
+        return isAttachedToWindow()&&isLaidOut()&&isShown();
+    }
+
+    private void animateToolLayout(){
+        if(!canAnimateTools())return;
+        android.transition.TransitionSet transition=new android.transition.TransitionSet();
+        transition.setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER);
+        transition.addTransition(new android.transition.ChangeBounds());
+        transition.addTransition(new android.transition.Fade());
+        transition.setDuration(190);
+        transition.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        transition.addTarget(leftToolGroup);
+        for(TextView button:modes)transition.addTarget(button);
+        transition.addTarget(drawToolButton);transition.addTarget(eraserButton);
+        if(slider!=null)transition.addTarget(slider);
+        if(brushSlider!=null)transition.addTarget(brushSlider);
+        if(frameHint!=null)transition.addTarget(frameHint);
+        android.transition.TransitionManager.beginDelayedTransition(this,transition);
+    }
+
+    private void setToolSelected(TextView button,boolean active){
+        final int textColor=color(active?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack);
+        final int fill=active?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT;
+        final boolean changed=button.isSelected()!=active;
+        if(!changed&&button.getBackground() instanceof GradientDrawable&&toolAnimations.containsKey(button))return;
+        ValueAnimator old=toolAnimations.remove(button);
+        if(old!=null)old.cancel();
+        final int fromText=button.getCurrentTextColor();
+        int fromFill=button.isSelected()?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT;
+        if(android.os.Build.VERSION.SDK_INT>=24&&button.getBackground() instanceof GradientDrawable){
+            android.content.res.ColorStateList current=((GradientDrawable)button.getBackground()).getColor();
+            if(current!=null)fromFill=current.getDefaultColor();
+        }
+        final GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
+        button.setBackground(bg);button.setSelected(active);
+        if(!changed||!canAnimateTools()){
+            bg.setColor(fill);button.setTextColor(textColor);return;
+        }
+        final int startFill=fromFill;
+        bg.setColor(startFill);
+        final android.animation.ArgbEvaluator evaluator=new android.animation.ArgbEvaluator();
+        ValueAnimator animator=ValueAnimator.ofFloat(0f,1f);
+        animator.setDuration(170);animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        animator.addUpdateListener(a->{
+            float t=(float)a.getAnimatedValue();
+            bg.setColor((int)evaluator.evaluate(t,startFill,fill));
+            button.setTextColor((int)evaluator.evaluate(t,fromText,textColor));
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator animation){
+                if(toolAnimations.get(button)==animation)toolAnimations.remove(button);
+            }
+        });
+        toolAnimations.put(button,animator);animator.start();
     }
 
     private void updateModes(){
-        drawToolButton.setVisibility(mode==1?VISIBLE:GONE);
-        drawToolButton.setText(lasso?tr("Лассо","Lasso"):tr("Кисть","Brush"));
-        drawToolButton.setContentDescription(lasso?tr("Лассо, сменить на кисть","Lasso, switch to brush"):tr("Кисть, сменить на лассо","Brush, switch to lasso"));
-        eraserButton.setVisibility(mode==1?VISIBLE:GONE);
-        eraserButton.setTextColor(color(erasing?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
-        GradientDrawable eraserBg=new GradientDrawable();eraserBg.setCornerRadius(dp(12));
-        eraserBg.setColor(erasing?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT);
-        eraserButton.setBackground(eraserBg);eraserButton.setSelected(erasing);
-        for(int i=0;i<modes.length;i++){
-            TextView button=modes[i];
-            button.setTextColor(color(i==mode?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
-            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
-            bg.setColor(i==mode?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT);
-            button.setBackground(bg);button.setSelected(i==mode);
+        final int visibility=mode==1?VISIBLE:GONE;
+        if(drawToolButton.getVisibility()!=visibility||eraserButton.getVisibility()!=visibility)animateToolLayout();
+        drawToolButton.setVisibility(visibility);
+        final String label=lasso?tr("Лассо","Lasso"):tr("Кисть","Brush");
+        if(!label.contentEquals(drawToolButton.getText())){
+            drawToolButton.animate().cancel();drawToolButton.setText(label);
+            if(canAnimateTools()&&visibility==VISIBLE){
+                drawToolButton.setAlpha(.45f);
+                drawToolButton.animate().alpha(1f).setDuration(150).start();
+            }else drawToolButton.setAlpha(1f);
         }
+        drawToolButton.setContentDescription(lasso?tr("Лассо, сменить на кисть","Lasso, switch to brush"):tr("Кисть, сменить на лассо","Brush, switch to lasso"));
+        eraserButton.setVisibility(visibility);
+        setToolSelected(eraserButton,erasing);
+        for(int i=0;i<modes.length;i++)setToolSelected(modes[i],i==mode);
     }
     private void selectMode(int index){
         if(index==2){openImport();return;}
@@ -336,9 +404,6 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             return;
         }
         rememberAnimationPreviewExit();
-        if(index==1&&shape!=null&&shape.isAnimated()){
-            android.widget.Toast.makeText(getContext(),tr("Кисть и ластик создают статичную форму из кадра","Brush and eraser create a static shape from a frame"),android.widget.Toast.LENGTH_SHORT).show();
-        }
         erasing=false;mode=index;selected=-1;if(index==0&&shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}setPreview(index!=0);updateModes();refresh();animateOutline();
     }
     private void openImport(){
@@ -700,6 +765,10 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         if(pointAnimator!=null){pointAnimator.cancel();pointAnimator=null;}
         pointAlpha=previewOnly?0f:1f;
         outline.animate().cancel();outline.setAlpha(1f);outline.setScaleX(1f);outline.setScaleY(1f);
+        android.transition.TransitionManager.endTransitions(this);
+        for(ValueAnimator animator:new ArrayList<>(toolAnimations.values())){animator.end();}
+        toolAnimations.clear();
+        drawToolButton.animate().cancel();drawToolButton.setAlpha(1f);
         presets.setLayoutTransition(presetTransition);
         presetGesture=false;super.onDetachedFromWindow();
     }
@@ -836,10 +905,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     }
     private void refresh(){
         boolean mask=shape!=null&&shape.isMask();
-        slider.setVisibility(mode==1||mask?GONE:VISIBLE);
+        final int roundingVisibility=mode==1||mask?GONE:VISIBLE;
+        final int brushVisibility=mode==1&&!lasso?VISIBLE:GONE;
+        final int hintVisibility=mode==1&&shape!=null&&shape.isAnimated()?VISIBLE:GONE;
+        if(slider.getVisibility()!=roundingVisibility||brushSlider.getVisibility()!=brushVisibility||frameHint.getVisibility()!=hintVisibility)animateToolLayout();
+        slider.setVisibility(roundingVisibility);
         slider.setCaption(!mask&&shape!=null&&selected>=0?tr("Скругление точки","Point rounding"):tr("Скругление","Rounding"));
         slider.setState(0,100,!mask&&shape!=null&&selected>=0?shape.radius(selected):mean());
-        brushSlider.setVisibility(mode==1&&!lasso?VISIBLE:GONE);
+        brushSlider.setVisibility(brushVisibility);
+        frameHint.setVisibility(hintVisibility);
         brushSlider.setCaption(erasing?tr("Размер ластика","Eraser size"):tr("Размер кисти","Brush size"));
         brushSlider.setState(2,50,erasing?eraserSize:brushSize);
         updateActions();outline.invalidate();
