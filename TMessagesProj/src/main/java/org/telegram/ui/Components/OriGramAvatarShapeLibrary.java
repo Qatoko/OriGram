@@ -41,8 +41,13 @@ public final class OriGramAvatarShapeLibrary {
             valid=true;
         }catch(Exception ex){FileLog.e(ex);}
         if(!valid){order.clear();for(int i=0;i<STANDARD_COUNT;i++)order.add(standardId(i));}
+        // Restore built-ins hidden by older versions without disturbing existing order.
+        ensureStandards(order);
         // Migration and recovery: every stored custom entry remains accessible.
         for(int i=entries.size()-1;i>=0;i--)if(!order.contains(entries.get(i).id))order.add(entries.get(i).id);
+    }
+    private static void ensureStandards(ArrayList<String> values){
+        for(int i=0;i<STANDARD_COUNT;i++)if(!values.contains(standardId(i)))values.add(standardId(i));
     }
     public static synchronized ArrayList<String> displayOrder(){loadOrder();return new ArrayList<>(order);}
     public static synchronized PresetState snapshot(){loadOrder();return new PresetState(entries,order);}
@@ -54,7 +59,7 @@ public final class OriGramAvatarShapeLibrary {
     }
     public static synchronized boolean editDisplay(String id,int position,boolean delete){
         loadOrder();int from=order.indexOf(id);
-        if(from<0||(!delete&&(position<0||position>=order.size())))return false;
+        if(from<0||(delete&&standard(id))||(!delete&&(position<0||position>=order.size())))return false;
         ArrayList<String> nextOrder=new ArrayList<>(order);
         ArrayList<Entry> next=new ArrayList<>(entries);
         nextOrder.remove(from);
@@ -102,6 +107,7 @@ public final class OriGramAvatarShapeLibrary {
         return false;
     }
     private static boolean persist(ArrayList<Entry> next,ArrayList<String> nextOrder){
+        ensureStandards(nextOrder);
         try{
             JSONArray array=new JSONArray();
             for(Entry entry:next){

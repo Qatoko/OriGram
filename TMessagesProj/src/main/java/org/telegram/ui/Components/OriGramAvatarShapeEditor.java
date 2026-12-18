@@ -501,14 +501,16 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         for(PresetView view:orderedViews){view.animate().cancel();view.dragOffset=0;view.setTranslationX(0);}
         item.setAlpha(0f);
         dragRawX=dragStartX;dragRawY=dragStartY;dragMoved=false;trashHovered=false;
-        trash.setVisibility(VISIBLE);trash.setAlpha(0f);trash.animate().alpha(1f).setDuration(120).start();
+        if(item.entry!=null){
+            trash.setVisibility(VISIBLE);trash.setAlpha(0f);trash.animate().alpha(1f).setDuration(120).start();
+        }else trash.setVisibility(INVISIBLE);
         dragScale=1f;dragLift=ValueAnimator.ofFloat(1f,1.10f);dragLift.setDuration(100);
         dragLift.addUpdateListener(v->{dragScale=(Float)v.getAnimatedValue();presetRow.invalidate();});dragLift.start();
         item.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         presetRow.invalidate();
     }
     private boolean overTrash(float rawX,float rawY){
-        return trash.getVisibility()==VISIBLE
+        return draggingPreset!=null&&draggingPreset.entry!=null&&trash.getVisibility()==VISIBLE
                 &&rawX>=dragRowX+trash.getLeft()&&rawX<=dragRowX+trash.getRight()
                 &&rawY>=dragRowY+trash.getTop()-dp(12)&&rawY<=dragRowY+trash.getBottom()+dp(12);
     }
