@@ -677,11 +677,34 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         subtitleTextView.setTag(subtitle);
     }
 
+    private int getOriGramAvatarSlotSize() {
+        return dp(avatarSizeInDp) - 2;
+    }
+
+    private int getOriGramAvatarContentSize() {
+        final int slot = getOriGramAvatarSlotSize();
+        if (!glassMode) {
+            return slot;
+        }
+        // A circle leaves its own corner clearance inside the capsule. Custom
+        // masks and nearly square portraits need a small, frame-independent inset.
+        final boolean needsInset = avatarImageView.getImageReceiver().getOriGramAvatarShape() != null
+                || avatarImageView.getImageReceiver().getRoundRadius()[0] <= dp(4);
+        return needsInset ? Math.max(1, slot - dp(8)) : slot;
+    }
+
+    private void updateOriGramAvatarSlot() {
+        if (avatarImageView != null && avatarImageView.getMeasuredWidth() != getOriGramAvatarContentSize()) {
+            requestLayout();
+        }
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int width = MeasureSpec.getSize(widthMeasureSpec);
         final int availableWidth = width - dp((avatarImageView.getVisibility() == VISIBLE ? 54 : 0) + 16);
-        avatarImageView.measure(MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY));
+        final int avatarContentSize = getOriGramAvatarContentSize();
+        avatarImageView.measure(MeasureSpec.makeMeasureSpec(avatarContentSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarContentSize, MeasureSpec.EXACTLY));
         titleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
         if (subtitleTextView != null) {
             subtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
@@ -787,10 +810,15 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         final int actionBarHeight = ActionBar.getCurrentActionBarHeight();
-        final int viewTop = (actionBarHeight - avatarImageView.getMeasuredHeight() - 2) / 2 + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
+        final int avatarSlotSize = getOriGramAvatarSlotSize();
+        final int viewTop = (actionBarHeight - avatarSlotSize - 2) / 2 + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
         final int subtitleTop = viewTop + dp(glassMode ? 23.66f : 24);
 
-        avatarImageView.layout(1 + leftPadding, 1 + viewTop, 1 + leftPadding + avatarImageView.getMeasuredWidth(), 1 + viewTop + avatarImageView.getMeasuredHeight());
+        // Keep the text and indicators anchored to the original slot, while the
+        // portrait itself is centered inside it regardless of animation frame.
+        final int avatarLeft = 1 + leftPadding + (avatarSlotSize - avatarImageView.getMeasuredWidth()) / 2;
+        final int avatarTop = 1 + viewTop + (avatarSlotSize - avatarImageView.getMeasuredHeight()) / 2;
+        avatarImageView.layout(avatarLeft, avatarTop, avatarLeft + avatarImageView.getMeasuredWidth(), avatarTop + avatarImageView.getMeasuredHeight());
         int l = leftPadding + (avatarImageView.getVisibility() == VISIBLE ? dp(glassMode ? 49.66f : 55) : dp(glassMode ? 13 : 1)) + rightAvatarPadding;
         SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
         if (getSubtitleTextView().getVisibility() != GONE) {
@@ -1403,6 +1431,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             avatarImageView.setForUserOrChat(chat, avatarDrawable);
             OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(), chat,
                     ChatObject.isForum(chat) ? dp(ChatObject.hasStories(chat) ? 11 : 16) : dp(21), dp(21));
+            updateOriGramAvatarSlot();
         }
     }
 
@@ -1440,6 +1469,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 avatarImageView.setForUserOrChat(user, avatarDrawable);
             }
         }
+        updateOriGramAvatarSlot();
     }
 
     public void checkAndUpdateAvatar() {
@@ -1531,6 +1561,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 // The peer-specific mask and radius were applied above.
             }
         }
+        updateOriGramAvatarSlot();
     }
 
     public void updateOnlineCount() {

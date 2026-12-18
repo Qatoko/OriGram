@@ -1150,6 +1150,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 rect.set(inset,inset,thisWidth-inset,thisHeight-inset);
                 oriGramExpansion.copy(oriGramProfileShape,oriGramExpandProgress,rect,clipPath);
                 canvas.clipPath(clipPath);
+                // The profile clips the receivers externally, so ImageReceiver's
+                // normal animated-mask invalidation is bypassed here.
+                if (drawAvatar || (drawForeground && foregroundAlpha > 0f)
+                        || (animateFromImageReceiver != null && crossfadeProgress > 0f)) {
+                    oriGramProfileShape.scheduleFrame(this);
+                }
             }
 
             if (shouldDrawBlur) {
