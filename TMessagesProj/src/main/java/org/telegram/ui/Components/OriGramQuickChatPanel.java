@@ -287,6 +287,8 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         void bind(Entry entry) {
             title.setText(entry.title);
             avatar.getImageReceiver().clearImage();
+            // Recycled rows must never carry over another peer's custom mask.
+            avatar.getImageReceiver().setOriGramAvatarShape(null);
             avatar.setRoundRadius(dp(18));
             CharSequence status = "";
             if (entry.topic != null) {
@@ -301,6 +303,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
                     status = LocaleController.getString(R.string.ChatYourSelf);
                 } else {
                     avatar.setForUserOrChat(user, placeholder);
+                    OriGramAvatarShape.applyTo(avatar.getImageReceiver(), user, dp(18), dp(18));
                     status = user.bot ? UserObject.getBotStatus(user) : LocaleController.formatUserStatus(account, user, new boolean[1], null);
                 }
             } else if (entry.peer instanceof TLRPC.Chat) {
@@ -308,6 +311,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
                 placeholder.setInfo(account, chat);
                 avatar.setRoundRadius(dp(ChatObject.isForum(chat) ? 13 : 18));
                 avatar.setForUserOrChat(chat, placeholder);
+                OriGramAvatarShape.applyTo(avatar.getImageReceiver(), chat, dp(ChatObject.isForum(chat) ? 13 : 18), dp(18));
                 // The switcher is a local snapshot, so never display a loading
                 // subtitle that requires a network request to resolve.
                 TLRPC.ChatFull full = MessagesController.getInstance(account).getChatFull(chat.id);

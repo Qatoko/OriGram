@@ -4559,6 +4559,11 @@ public class ChatActivity extends BaseFragment implements
             private ImageReceiver quickPreviewAvatar;
             private ValueAnimator quickPreviewAnimator;
             private final TextPaint quickPreviewPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            private final Drawable quickPreviewArrow = context.getResources().getDrawable(R.drawable.msg_arrow_back).mutate();
+            private int quickPreviewArrowColor;
+            private boolean quickPreviewArrowTinted;
+            private TLObject quickPreviewPeer;
+            private int quickPreviewRadius = -1;
 
             private void setQuickPreviewProgress(float progress) {
                 quickPreviewProgress = progress;
@@ -4569,6 +4574,8 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void releaseQuickPreviewAvatar() {
+                quickPreviewPeer = null;
+                quickPreviewRadius = -1;
                 if (quickPreviewAvatar != null) {
                     quickPreviewAvatar.onDetachedFromWindow();
                     quickPreviewAvatar.clearImage();
@@ -4616,6 +4623,7 @@ public class ChatActivity extends BaseFragment implements
                         placeholder.setAvatarType(org.telegram.ui.Components.AvatarDrawable.AVATAR_TYPE_SAVED);
                         quickPreviewAvatar.setImageBitmap(placeholder);
                     } else {
+                        quickPreviewPeer = user;
                         quickPreviewAvatar.setForUserOrChat(user, placeholder);
                         quickPreviewSubtitle = user.bot ? UserObject.getBotStatus(user)
                                 : LocaleController.formatUserStatus(currentAccount, user, new boolean[1], null);
@@ -4624,6 +4632,7 @@ public class ChatActivity extends BaseFragment implements
                     TLRPC.Chat chat = getMessagesController().getChat(-target);
                     if (chat == null) return;
                     placeholder.setInfo(currentAccount, chat);
+                    quickPreviewPeer = chat;
                     quickPreviewAvatar.setRoundRadius(ChatObject.isForum(chat) ? dp(16) : dp(21));
                     quickPreviewAvatar.setForUserOrChat(chat, placeholder);
                     if (chat.participants_count > 0) {
@@ -4724,6 +4733,18 @@ public class ChatActivity extends BaseFragment implements
                 if (destination) {
                     if (quickPreviewAvatar == null) return;
                     quickPreviewAvatar.setImageCoords(x, y, size, size);
+                    // Scale the native and customized rounding to this compact portrait.
+                    // Topic icons retain their own rendering.
+                    if (quickPreviewPeer != null) {
+                        final int radius = Math.round(size / 2f);
+                        if (quickPreviewRadius != radius) {
+                            quickPreviewRadius = radius;
+                            final boolean forum = quickPreviewPeer instanceof TLRPC.Chat && ChatObject.isForum((TLRPC.Chat) quickPreviewPeer);
+                            final int nativeRadius = forum ? Math.round(radius *
+                                    (ChatObject.hasStories((TLRPC.Chat) quickPreviewPeer) ? 11f : 16f) / 21f) : radius;
+                            org.telegram.ui.Components.OriGramAvatarShape.applyTo(quickPreviewAvatar, quickPreviewPeer, nativeRadius, radius);
+                        }
+                    }
                     quickPreviewAvatar.setAlpha(alpha);
                     quickPreviewAvatar.drawWithoutOriGramAvatarDecoration(canvas);
                     quickPreviewAvatar.drawOriGramAvatarDecoration(canvas);
@@ -4815,18 +4836,22 @@ public class ChatActivity extends BaseFragment implements
                     canvas.restoreToCount(incoming);
                     drawQuickPeer(canvas, avatar, false, mid + gutter / 2f, right, center, blend * (1f - .22f * p));
                 }
-                final float direction = nextOnRight ? 1f : -1f;
-                quickPreviewPaint.setColor(ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle));
-                quickPreviewPaint.setAlpha(Math.round(255f * p));
-                quickPreviewPaint.setStyle(Paint.Style.STROKE);
-                quickPreviewPaint.setStrokeWidth(dp(1.5f));
-                quickPreviewPaint.setStrokeCap(Paint.Cap.ROUND);
-                canvas.drawLine(mid - dp(4), center, mid + dp(4), center, quickPreviewPaint);
-                canvas.drawLine(mid + direction * dp(4), center,
-                        mid - direction * dp(1), center - dp(4), quickPreviewPaint);
-                canvas.drawLine(mid + direction * dp(4), center,
-                        mid - direction * dp(1), center + dp(4), quickPreviewPaint);
-                quickPreviewPaint.setStyle(Paint.Style.FILL);
+                // Fade the complete native glyph, not intersecting translucent strokes.
+                final int arrowColor = ChatActivity.this.getThemedColor(Theme.key_actionBarDefaultSubtitle);
+                if (!quickPreviewArrowTinted || quickPreviewArrowColor != arrowColor) {
+                    quickPreviewArrowColor = arrowColor;
+                    quickPreviewArrowTinted = true;
+                    quickPreviewArrow.setColorFilter(new PorterDuffColorFilter(arrowColor | 0xff000000, PorterDuff.Mode.SRC_IN));
+                }
+                quickPreviewArrow.setAlpha(Math.round(android.graphics.Color.alpha(arrowColor) * p));
+                final int arrowSize = dp(16);
+                quickPreviewArrow.setBounds(0, 0, arrowSize, arrowSize);
+                final int arrowSave = canvas.save();
+                canvas.translate(mid, center);
+                if (nextOnRight) canvas.scale(-1f, 1f);
+                canvas.translate(-arrowSize / 2f, -arrowSize / 2f);
+                quickPreviewArrow.draw(canvas);
+                canvas.restoreToCount(arrowSave);
                 canvas.restoreToCount(save);
             }
 
