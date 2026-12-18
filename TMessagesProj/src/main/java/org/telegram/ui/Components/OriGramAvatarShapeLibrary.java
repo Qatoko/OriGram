@@ -12,6 +12,56 @@ public final class OriGramAvatarShapeLibrary {
     private static final String KEY="origram_avatar_shape_library_v1";
     public static final int LIMIT=64, NAME_LIMIT=48;
     private static ArrayList<Entry> entries;
+    private static final String ORDER_KEY="origram_avatar_shape_order_v2";
+    public static final int STANDARD_COUNT=6;
+    private static ArrayList<String> order;
+    public static String standardId(int i){return "builtin:"+i;}
+    public static final class PresetState {
+        private final ArrayList<Entry> entries;
+        private final ArrayList<String> order;
+        private PresetState(ArrayList<Entry> entries,ArrayList<String> order){
+            this.entries=new ArrayList<>(entries);this.order=new ArrayList<>(order);
+        }
+    }
+    private static boolean standard(String id){
+        for(int i=0;i<STANDARD_COUNT;i++)if(standardId(i).equals(id))return true;
+        return false;
+    }
+    private static void loadOrder(){
+        load();if(order!=null)return;
+        order=new ArrayList<>();
+        String raw=MessagesController.getGlobalMainSettings().getString(ORDER_KEY,null);
+        boolean valid=false;
+        if(raw!=null)try{
+            JSONArray array=new JSONArray(raw);
+            for(int i=0;i<array.length();i++){
+                String id=array.optString(i);
+                if((standard(id)||index(id)>=0)&&!order.contains(id))order.add(id);
+            }
+            valid=true;
+        }catch(Exception ex){FileLog.e(ex);}
+        if(!valid){order.clear();for(int i=0;i<STANDARD_COUNT;i++)order.add(standardId(i));}
+        // Migration and recovery: every stored custom entry remains accessible.
+        for(int i=entries.size()-1;i>=0;i--)if(!order.contains(entries.get(i).id))order.add(entries.get(i).id);
+    }
+    public static synchronized ArrayList<String> displayOrder(){loadOrder();return new ArrayList<>(order);}
+    public static synchronized PresetState snapshot(){loadOrder();return new PresetState(entries,order);}
+    public static boolean sameState(PresetState a,PresetState b){
+        return a!=null&&b!=null&&a.order.equals(b.order)&&a.entries.equals(b.entries);
+    }
+    public static synchronized boolean restore(PresetState state){
+        loadOrder();return persist(new ArrayList<>(state.entries),new ArrayList<>(state.order));
+    }
+    public static synchronized boolean editDisplay(String id,int position,boolean delete){
+        loadOrder();int from=order.indexOf(id);
+        if(from<0||(!delete&&(position<0||position>=order.size())))return false;
+        ArrayList<String> nextOrder=new ArrayList<>(order);
+        ArrayList<Entry> next=new ArrayList<>(entries);
+        nextOrder.remove(from);
+        if(delete){int i=index(id);if(i>=0)next.remove(i);}
+        else nextOrder.add(position,id);
+        return persist(next,nextOrder);
+    }
     public static final class Entry {
         public final String id,name;
         public final OriGramAvatarShape shape;
@@ -41,6 +91,17 @@ public final class OriGramAvatarShapeLibrary {
         }catch(Exception ex){FileLog.e(ex);}
     }
     private static boolean persist(ArrayList<Entry> next){
+        loadOrder();
+        ArrayList<String> nextOrder=new ArrayList<>(order);
+        nextOrder.removeIf(id->!standard(id)&&!containsEntry(next,id));
+        for(int i=next.size()-1;i>=0;i--)if(!nextOrder.contains(next.get(i).id))nextOrder.add(next.get(i).id);
+        return persist(next,nextOrder);
+    }
+    private static boolean containsEntry(ArrayList<Entry> values,String id){
+        for(Entry entry:values)if(entry.id.equals(id))return true;
+        return false;
+    }
+    private static boolean persist(ArrayList<Entry> next,ArrayList<String> nextOrder){
         try{
             JSONArray array=new JSONArray();
             for(Entry entry:next){
@@ -48,8 +109,11 @@ public final class OriGramAvatarShapeLibrary {
                 o.put("id",entry.id);o.put("name",entry.name);o.put("radius",entry.radius);
                 o.put("outline",entry.shape==null?"":entry.shape.encode());array.put(o);
             }
-            MessagesController.getGlobalMainSettings().edit().putString(KEY,array.toString()).apply();
-            entries=next;
+            JSONArray orderArray=new JSONArray();
+            for(String id:nextOrder)orderArray.put(id);
+            MessagesController.getGlobalMainSettings().edit().putString(KEY,array.toString())
+                    .putString(ORDER_KEY,orderArray.toString()).apply();
+            entries=next;order=nextOrder;
             return true;
         }catch(Exception ex){FileLog.e(ex);return false;}
     }
