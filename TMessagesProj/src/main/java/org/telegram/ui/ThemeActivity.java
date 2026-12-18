@@ -133,6 +133,7 @@ import org.telegram.ui.Components.OriGramPreviewTransition;
 import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSliderStyle;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.RLottieDrawable;
@@ -2059,6 +2060,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             for (View control : new View[]{postForwards, postReactions, postMultipleTypes, postPaid}) {
                 pages[POSTS_TAB].addView(control, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             }
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.MessagesSettings)),
+                    fontSize, bubbleRadius);
+            // The bubble shape belongs to the first group, while date and edit labels belong together.
+            // Keep the original display controls and their individual reset targets.
+            content.removeView(tails);
+            OriGramSettingsCapsules.Group shapeGroup = (OriGramSettingsCapsules.Group) fontSize.getParent();
+            LinearLayout.LayoutParams tailParams = new LinearLayout.LayoutParams(-1, -2);
+            tailParams.topMargin = dp(6);
+            shapeGroup.addView(tails, tailParams);
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
+                    seconds, editedIcon, forwardDate);
+            OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
+                    postReactions, postMultipleTypes, postPaid);
             updateEditorColors();
         }
 
@@ -2213,6 +2230,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         surface, view -> OriGramControlMorph.NATIVE_VIEWPORT);
             }
             return OriGramControlMorph.captureScroll(settingsScroll, editorContent, surface, view -> {
+                if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.ARTWORK;
                 if (view instanceof org.telegram.ui.Components.OriGramCapsuleSlider
                         || view == quickReactionCell
                         || view instanceof org.telegram.ui.Components.OriGramToggleButton)
@@ -2454,6 +2472,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         void updateEditorColors() {
             resetButton.updateColors();
+            for (LinearLayout page : pages) if (page != null) OriGramSettingsCapsules.refreshGroups(page);
             int alpha = editorBackground.getAlpha();
             editorBackground.setColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
             editorBackground.setAlpha(alpha);

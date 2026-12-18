@@ -2,14 +2,129 @@ package org.telegram.ui.Components;
 
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.HashSet;
 import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import java.util.function.IntPredicate;
 
 /** Shared grouped settings surface. Headers belong to the same section as its controls. */
 public final class OriGramSettingsCapsules {
     private OriGramSettingsCapsules() {}
+
+    private static int panelColor(Theme.ResourcesProvider provider) {
+        int base = Theme.getColor(Theme.key_dialogBackground, provider);
+        int surface = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        if (surface == base) surface = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        return ColorUtils.blendARGB(base, surface, .48f);
+    }
+
+    /** Settings-panel section, not another scroll container. Retains the original controls and listeners. */
+    public static final class Group extends LinearLayout implements Theme.Colorable {
+        private final Theme.ResourcesProvider provider;
+        private final GradientDrawable surface = new GradientDrawable();
+
+        private Group(Context context, Theme.ResourcesProvider provider) {
+            super(context);
+            this.provider = provider;
+            setOrientation(VERTICAL);
+            setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8));
+            surface.setCornerRadius(AndroidUtilities.dp(20));
+            setBackground(surface);
+            updateColors();
+        }
+
+        @Override public void updateColors() {
+            surface.setColor(panelColor(provider));
+            invalidate();
+        }
+
+        @Override public void addColorKeys(HashSet<Integer> keys) {
+            keys.add(Theme.key_dialogBackground);
+            keys.add(Theme.key_windowBackgroundWhite);
+            keys.add(Theme.key_windowBackgroundGray);
+            keys.add(Theme.key_windowBackgroundWhiteGrayText);
+        }
+    }
+
+    public static TextView heading(Context context, Theme.ResourcesProvider provider, CharSequence label) {
+        TextView title = new TextView(context);
+        title.setText(label);
+        title.setTextSize(13);
+        title.setGravity(Gravity.CENTER);
+        ThemeBind.textColor(title, Theme.key_windowBackgroundWhiteGrayText);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        return title;
+    }
+
+    /** Wrap an already-built, consecutive run of controls without changing their identities. */
+    public static Group wrap(LinearLayout parent, Theme.ResourcesProvider provider, View heading, View... children) {
+        if (children.length == 0) return null;
+        int index = parent.indexOfChild(children[0]);
+        if (index < 0) throw new IllegalArgumentException("Group controls must be direct children");
+        Group group = new Group(parent.getContext(), provider);
+        ArrayList<View> rows = new ArrayList<>();
+        for (View child : children) {
+            if (child.getParent() != parent) throw new IllegalArgumentException("Group controls must share a parent");
+            rows.add(child);
+        }
+        for (View child : rows) parent.removeView(child);
+        if (heading != null) {
+            if (heading.getParent() == parent) index = Math.min(index, parent.indexOfChild(heading));
+            if (heading.getParent() instanceof ViewGroup) ((ViewGroup) heading.getParent()).removeView(heading);
+            group.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = AndroidUtilities.dp(i == 0 && heading == null ? 0 : 6);
+            group.addView(rows.get(i), lp);
+        }
+        LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(-1, -2);
+        outer.bottomMargin = AndroidUtilities.dp(8);
+        parent.addView(group, Math.min(index, parent.getChildCount()), outer);
+        return group;
+    }
+
+    /** Weather pages already have explicit headings. Preserve standalone primary switches. */
+    public static void wrapHeadedSections(LinearLayout parent, Theme.ResourcesProvider provider, Object headingTag, Object breakTag) {
+        if (parent.getClass() != LinearLayout.class || parent.getOrientation() != LinearLayout.VERTICAL) return;
+        ArrayList<View> snapshot = new ArrayList<>();
+        for (int i = 0; i < parent.getChildCount(); i++) snapshot.add(parent.getChildAt(i));
+        View heading = null;
+        ArrayList<View> rows = new ArrayList<>();
+        for (View child : snapshot) {
+            if (child.getTag() == headingTag || child.getTag() == breakTag) {
+                if (heading != null && !rows.isEmpty()) wrap(parent, provider, heading, rows.toArray(new View[0]));
+                rows.clear();
+                heading = child.getTag() == headingTag ? child : null;
+                if (child.getTag() == breakTag && child instanceof ViewGroup) {
+                    ViewGroup columns = (ViewGroup) child;
+                    for (int i = 0; i < columns.getChildCount(); i++) {
+                        View column = columns.getChildAt(i);
+                        if (column instanceof LinearLayout) wrapHeadedSections((LinearLayout) column, provider, headingTag, breakTag);
+                    }
+                }
+            } else if (heading != null) rows.add(child);
+        }
+        if (heading != null && !rows.isEmpty()) wrap(parent, provider, heading, rows.toArray(new View[0]));
+    }
+
+    public static void refreshGroups(View view) {
+        if (view instanceof Group) ((Group) view).updateColors();
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) refreshGroups(group.getChildAt(i));
+        }
+    }
 
     public static void install(RecyclerListView list, Theme.ResourcesProvider provider, IntPredicate included) {
         list.setSections(view -> !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),

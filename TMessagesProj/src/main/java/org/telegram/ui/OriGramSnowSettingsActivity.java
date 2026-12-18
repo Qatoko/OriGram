@@ -714,6 +714,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 host.surface.setAlpha(alpha);
             }
             stripSurface.setColor(tabSurfaceColor());
+            if (scroll != null) org.telegram.ui.Components.OriGramSettingsCapsules.refreshGroups(scroll);
             headerTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
             resetButton.updateColors();
             applyTabColorFrame();
@@ -873,6 +874,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         // Capture visible control artwork individually, not a full-page screenshot.
         private ArrayList<OriGramControlMorph.Tile> captureTiles() {
             return OriGramControlMorph.captureScroll(scroll, tabSurfaceColor(), view -> {
+                if (view instanceof org.telegram.ui.Components.OriGramSettingsCapsules.Group) return OriGramControlMorph.ARTWORK;
                 if (view instanceof OriGramToggleButton || view instanceof OriGramCapsuleSlider
                         || view instanceof OriGramDropdown) return OriGramControlMorph.CAPSULE;
                 return view instanceof ViewGroup && !(view.getTag() instanceof String)
@@ -961,6 +963,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             }
             applyWeatherControlSpacing(content);
             applyWeatherControlIcons(content);
+            org.telegram.ui.Components.OriGramSettingsCapsules.wrapHeadedSections(content, getResourceProvider(), WEATHER_SECTION, WEATHER_SECTION_BREAK);
             if (chatPreview == null) {
                 chatPreview = new OriGramWeatherPreview.ChatPreview(getContext(), parentLayout, getResourceProvider(),
                         selectedEffect, text("effects_preview"), text("effects_preview_hint"), text("effects_preview_lightning"));
@@ -1047,6 +1050,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     /** A stationary, feathered viewport; the two title runs slide through it at full opacity. */
     private static final Object WEATHER_SECTION = new Object();
+    private static final Object WEATHER_SECTION_BREAK = new Object();
 
     // A single spacing rule for every weather control, regardless of type or order.
     private void applyWeatherControlSpacing(LinearLayout panel) {
@@ -1283,6 +1287,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         addWeatherVolume(context, panel);
         addWeatherAudioToggle(context, panel, "weather_audio_underwater");
         LinearLayout columns = pair(context, panel);
+        columns.setTag(WEATHER_SECTION_BREAK);
         boolean twoColumns = columns.getOrientation() == LinearLayout.HORIZONTAL;
         LinearLayout lightsColumn = new LinearLayout(context);
         LinearLayout pineColumn = new LinearLayout(context);
