@@ -2835,9 +2835,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 // the target is identical on either side, but the arc must still reverse.
                 final int logicalDirection = LocaleController.isRTL ? -nextDirection : nextDirection;
                 final int nextIndex = (index + logicalDirection + accounts.size()) % accounts.size();
-                if (target != nextIndex || direction != nextDirection) {
+                direction = nextDirection;
+                if (target != nextIndex || outgoing == null || incoming == null) {
                     removeAvatars();
-                    direction = nextDirection;
                     target = nextIndex;
                     outgoing = makeAvatar(currentAccount);
                     incoming = makeAvatar(accounts.get(target));
@@ -2885,10 +2885,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             fallback.setInfo(account, user);
             view.getImageReceiver().setCurrentAccount(account);
             int size = Math.max(1, Math.round(diameter));
-            view.setRoundRadius(size / 2);
             view.setSize(size, size);
             view.setClipToOutline(false);
             view.setForUserOrChat(user, fallback);
+            // Match the profile's per-peer shape (including animated masks and exceptions).
+            // ImageReceiver clips only the photo and draws decorations outside the mask.
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(view.getImageReceiver(), user, size / 2, size / 2);
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             int pad = Math.max(dp(4), Math.round(size * .20f));
             // The overlay view is a recording surface, not the photo itself.
