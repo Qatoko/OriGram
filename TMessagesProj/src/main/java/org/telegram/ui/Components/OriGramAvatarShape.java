@@ -606,6 +606,7 @@ public final class OriGramAvatarShape {
         private final android.graphics.Matrix matrix=new android.graphics.Matrix();
         private OriGramAvatarShape shape;
         private float fraction=-1f;
+        private MaskExpansion maskExpansion;
         public Expansion() {
             paint.setStyle(android.graphics.Paint.Style.FILL_AND_STROKE);
             paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
@@ -622,7 +623,10 @@ public final class OriGramAvatarShape {
                 else {
                     next.copyPath(original);
                     unit.set(original);
-                    if (progress>0f) {
+                    if (progress>0f && next.isMask()) {
+                        if (maskExpansion==null) maskExpansion=new MaskExpansion();
+                        maskExpansion.copy(next,progress,unit);
+                    } else if (progress>0f) {
                         // sqrt(2) is the maximum distance between points in the unit square.
                         paint.setStrokeWidth(2f*1.414214f*progress);
                         grown.rewind();
@@ -635,6 +639,95 @@ public final class OriGramAvatarShape {
             matrix.setScale(bounds.width(),bounds.height());
             matrix.postTranslate(bounds.left,bounds.top);
             out.transform(matrix);
+        }
+    }
+
+    /**
+     * Raster masks can contain thousands of edges. A bounded distance field avoids
+     * stroking and intersecting their complete vector contours on every animation frame.
+     * The exact source path is still used at progress zero; progress one is the square.
+     */
+    private static final class MaskExpansion {
+        private static final int SIDE=128, INF=1<<20;
+        private final int[] distance=new int[SIDE*SIDE];
+        private final Path rasterPath=new Path(), expandedPath=new Path();
+        private final android.graphics.Matrix matrix=new android.graphics.Matrix();
+        private final android.graphics.Region region=new android.graphics.Region();
+        private final android.graphics.Region bounds=new android.graphics.Region(0,0,SIDE,SIDE);
+        private final android.graphics.Rect rect=new android.graphics.Rect();
+        private OriGramAvatarShape source;
+        private int lastThreshold=-1;
+        private boolean hasPixels;
+
+        private void prepare(OriGramAvatarShape next) {
+            source=next;
+            lastThreshold=-1;
+            java.util.Arrays.fill(distance,INF);
+            next.copyPath(rasterPath);
+            matrix.setScale(SIDE,SIDE);
+            rasterPath.transform(matrix);
+            region.setPath(rasterPath,bounds);
+            hasPixels=!region.isEmpty();
+            if (!hasPixels) return;
+            final android.graphics.RegionIterator iterator=new android.graphics.RegionIterator(region);
+            while (iterator.next(rect)) {
+                for (int y=rect.top;y<rect.bottom;y++) {
+                    java.util.Arrays.fill(distance,y*SIDE+rect.left,y*SIDE+rect.right,0);
+                }
+            }
+            // Two-pass 3/4 chamfer transform: each cell stores its distance
+            // to the nearest opaque cell, in thirds of a grid cell.
+            for (int y=0;y<SIDE;y++) {
+                for (int x=0;x<SIDE;x++) {
+                    final int i=y*SIDE+x;
+                    int value=distance[i];
+                    if (x>0) value=Math.min(value,distance[i-1]+3);
+                    if (y>0) {
+                        value=Math.min(value,distance[i-SIDE]+3);
+                        if (x>0) value=Math.min(value,distance[i-SIDE-1]+4);
+                        if (x+1<SIDE) value=Math.min(value,distance[i-SIDE+1]+4);
+                    }
+                    distance[i]=value;
+                }
+            }
+            for (int y=SIDE-1;y>=0;y--) {
+                for (int x=SIDE-1;x>=0;x--) {
+                    final int i=y*SIDE+x;
+                    int value=distance[i];
+                    if (x+1<SIDE) value=Math.min(value,distance[i+1]+3);
+                    if (y+1<SIDE) {
+                        value=Math.min(value,distance[i+SIDE]+3);
+                        if (x>0) value=Math.min(value,distance[i+SIDE-1]+4);
+                        if (x+1<SIDE) value=Math.min(value,distance[i+SIDE+1]+4);
+                    }
+                    distance[i]=value;
+                }
+            }
+        }
+
+        void copy(OriGramAvatarShape next,float progress,Path out) {
+            if (source!=next) prepare(next);
+            final int threshold=Math.round(progress*1.414214f*SIDE*3f);
+            if (!hasPixels || threshold<3) return;
+            if (threshold!=lastThreshold) {
+                lastThreshold=threshold;
+                region.setEmpty();
+                for (int y=0;y<SIDE;y++) {
+                    final int offset=y*SIDE;
+                    int x=0;
+                    while (x<SIDE) {
+                        if (distance[offset+x]>threshold) {x++;continue;}
+                        final int left=x++;
+                        while (x<SIDE && distance[offset+x]<=threshold) x++;
+                        region.op(left,y,x,y+1,android.graphics.Region.Op.UNION);
+                    }
+                }
+                expandedPath.rewind();
+                region.getBoundaryPath(expandedPath);
+                matrix.setScale(1f/SIDE,1f/SIDE);
+                expandedPath.transform(matrix);
+            }
+            if (!expandedPath.isEmpty()) out.set(expandedPath);
         }
     }
 
