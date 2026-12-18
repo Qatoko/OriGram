@@ -231,6 +231,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private Path oriGramAvatarShapePath;
     private Matrix oriGramAvatarShapeMatrix;
     private RectF oriGramAvatarShapeBounds;
+    public org.telegram.ui.Components.OriGramAvatarShape getOriGramAvatarShape() {
+        return oriGramAvatarShape;
+    }
+
     public void setOriGramAvatarShape(org.telegram.ui.Components.OriGramAvatarShape shape) {
         if (oriGramAvatarShape == shape) return;
         oriGramAvatarShape = shape;

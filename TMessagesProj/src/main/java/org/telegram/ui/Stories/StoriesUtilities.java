@@ -191,6 +191,7 @@ public class StoriesUtilities {
             params.inc = false;
         }
         params.showProgress = showProgress;
+        params.oriGramShape = avatarImage.getOriGramAvatarShape();
         if (params.currentState == STATE_EMPTY && params.progressToSate == 1f) {
             avatarImage.setImageCoords(params.originalAvatarRect);
             canvas.save();
@@ -223,6 +224,11 @@ public class StoriesUtilities {
             rectTmp.set(params.originalAvatarRect);
             rectTmp.inset(insetTo, insetTo);
             avatarImage.setImageCoords(rectTmp);
+        }
+        if (params.oriGramShape != null) {
+            if (params.oriGramPhotoBounds == null) params.oriGramPhotoBounds = new RectF();
+            params.oriGramPhotoBounds.set(avatarImage.getImageX(), avatarImage.getImageY(),
+                    avatarImage.getImageX2(), avatarImage.getImageY2());
         }
         if (drawLive > 0) {
             canvas.saveLayerAlpha(
@@ -593,22 +599,37 @@ public class StoriesUtilities {
         }
     }
 
+    private static boolean drawOriGramContour(Canvas canvas, RectF ring, Paint paint,
+                                               float start, float sweep, AvatarStoryParams params) {
+        if (params.oriGramShape == null || params.oriGramPhotoBounds == null) return false;
+        if (params.oriGramContour == null)
+            params.oriGramContour = new org.telegram.ui.Components.OriGramAvatarStoryContour();
+        params.oriGramContour.prepare(params.oriGramShape, params.oriGramPhotoBounds, ring);
+        return params.oriGramContour.draw(canvas, paint, start, sweep);
+    }
+
+    private static void drawStoryArc(Canvas canvas, RectF ring, Paint paint,
+                                     float start, float sweep, AvatarStoryParams params) {
+        if (!drawOriGramContour(canvas, ring, paint, start, sweep, params))
+            canvas.drawArc(ring, start, sweep, false, paint);
+    }
+
     private static void drawProgress(Canvas canvas, AvatarStoryParams params, View view, Paint paint) {
         float len = 360 / (float) ANIMATION_SEGMENT_COUNT;
         params.updateProgressParams();
         view.invalidate();
 
         if (params.inc) {
-            canvas.drawArc(rectTmp, params.globalAngle, 360 * params.sweepAngle, false, paint);
+            drawStoryArc(canvas, rectTmp, paint, params.globalAngle, 360 * params.sweepAngle, params);
         } else {
-            canvas.drawArc(rectTmp, params.globalAngle + 360, -360 * (params.sweepAngle), false, paint);
+            drawStoryArc(canvas, rectTmp, paint, params.globalAngle + 360, -360 * params.sweepAngle, params);
         }
 
         for (int i = 0; i < ANIMATION_SEGMENT_COUNT; i++) {
             float startAngle = i * len + 10;
             float endAngle = startAngle + len - 10;
             float segmentLen = endAngle - startAngle;
-            canvas.drawArc(rectTmp, params.globalAngle + startAngle, segmentLen, false, paint);
+            drawStoryArc(canvas, rectTmp, paint, params.globalAngle + startAngle, segmentLen, params);
         }
     }
 
@@ -664,6 +685,8 @@ public class StoriesUtilities {
     private static final RectF forumRect = new RectF();
 
     private static void drawCircleInternal(Canvas canvas, View view, AvatarStoryParams params, Paint paint, boolean isForum) {
+        if (drawOriGramContour(canvas, rectTmp, paint, params.progressToArc / 2f,
+                360 - params.progressToArc, params)) return;
         if (isForum) {
             forumRect.set(rectTmp);
             forumRect.inset(dp(0.5f), dp(0.5f));
@@ -683,6 +706,12 @@ public class StoriesUtilities {
     private static final Path forumSegmentPath = new Path();
 
     private static void drawSegment(Canvas canvas, RectF rectTmp, Paint paint, float startAngle, float endAngle, AvatarStoryParams params, boolean isForum) {
+        if (params.oriGramShape != null) {
+            // These masks are currently enabled only in dialog rows, where
+            // neighbour exclusion arcs are unused. Keep the segment gap.
+            if (endAngle <= startAngle || drawOriGramContour(canvas, rectTmp, paint,
+                    startAngle, endAngle-startAngle, params)) return;
+        }
         if (isForum) {
             float r = rectTmp.height() * 0.32f;
             float rotateAngle = (((int)(startAngle)) / 90) * 90 + 90;
@@ -1203,6 +1232,9 @@ public class StoriesUtilities {
     }
 
     public static class AvatarStoryParams {
+        private org.telegram.ui.Components.OriGramAvatarShape oriGramShape;
+        private org.telegram.ui.Components.OriGramAvatarStoryContour oriGramContour;
+        private RectF oriGramPhotoBounds;
         public boolean drawSegments = true;
         public boolean animate = true;
         public int storyId;

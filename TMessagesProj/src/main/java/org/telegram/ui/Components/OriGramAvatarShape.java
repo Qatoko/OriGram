@@ -12,6 +12,7 @@ public final class OriGramAvatarShape {
     private final float[] xy;
     private final int[] rounding;
     private final Path unitPath = new Path();
+    private float[] boundarySamples;
 
     private OriGramAvatarShape(float[] points, int[] corners) {
         xy = points.clone();
@@ -24,6 +25,32 @@ public final class OriGramAvatarShape {
     public float y(int i) { return xy[i * 2 + 1]; }
     public int radius(int i) { return rounding[i]; }
     public void copyPath(Path out) { out.set(unitPath); }
+
+    /** Project a normalized target onto the actual rounded outline. */
+    public void nearestBoundary(float x, float y, float[] out) {
+        if (boundarySamples == null) {
+            android.graphics.PathMeasure measure = new android.graphics.PathMeasure(unitPath, true);
+            final int count = 128;
+            float[] samples = new float[(count + 1) * 2];
+            float[] pos = new float[2];
+            for (int j = 0; j <= count; j++) {
+                measure.getPosTan(measure.getLength() * (j % count) / count, pos, null);
+                samples[2*j] = pos[0]; samples[2*j+1] = pos[1];
+            }
+            boundarySamples = samples;
+        }
+        float best = Float.MAX_VALUE;
+        for (int j = 0; j < boundarySamples.length - 2; j += 2) {
+            float ax = boundarySamples[j], ay = boundarySamples[j+1];
+            float dx = boundarySamples[j+2] - ax, dy = boundarySamples[j+3] - ay;
+            float length = dx*dx + dy*dy;
+            if (length <= 0f) continue;
+            float t = Math.max(0f, Math.min(1f, ((x-ax)*dx+(y-ay)*dy)/length));
+            float px = ax+t*dx, py = ay+t*dy;
+            float distance = (px-x)*(px-x)+(py-y)*(py-y);
+            if (distance < best) { best=distance; out[0]=px; out[1]=py; }
+        }
+    }
 
     private void buildPath() {
         for (int i = 0; i < size(); i++) {

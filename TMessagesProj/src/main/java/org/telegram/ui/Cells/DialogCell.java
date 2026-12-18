@@ -5542,6 +5542,19 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int starBgColor;
     private Drawable starFg, starBg;
 
+    private float[] oriGramBadgeAnchor;
+    private void resolveOriGramBadgeAnchor(float left, float top) {
+        if (oriGramBadgeAnchor == null) oriGramBadgeAnchor = new float[2];
+        oriGramBadgeAnchor[0] = left; oriGramBadgeAnchor[1] = top;
+        final org.telegram.ui.Components.OriGramAvatarShape shape = avatarImage.getOriGramAvatarShape();
+        final float w = avatarImage.getImageWidth(), h = avatarImage.getImageHeight();
+        if (shape == null || w <= 0 || h <= 0) return;
+        final float x = avatarImage.getImageX(), y = avatarImage.getImageY();
+        shape.nearestBoundary((left-x)/w, (top-y)/h, oriGramBadgeAnchor);
+        oriGramBadgeAnchor[0] = x + w*oriGramBadgeAnchor[0];
+        oriGramBadgeAnchor[1] = y + h*oriGramBadgeAnchor[1];
+    }
+
     public boolean drawAvatarOverlays(Canvas canvas) {
         boolean needInvalidate = false, stars = false;
         if (chat != null && (chat.flags2 & 2048) != 0) {
@@ -5576,6 +5589,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (lockT > 0) {
             float top =  avatarImage.getCenterY() + dp(18);
             float left = avatarImage.getCenterX() + dp(18);
+            if (avatarImage.getOriGramAvatarShape() != null) {
+                resolveOriGramBadgeAnchor(left, top);
+                left = oriGramBadgeAnchor[0]; top = oriGramBadgeAnchor[1];
+            }
 
             canvas.save();
             Theme.dialogs_onlineCirclePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
@@ -5617,6 +5634,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     left = (int) (storyParams.originalAvatarRect.left + dp(9));
                 } else {
                     left = (int) (storyParams.originalAvatarRect.right - dp(9));
+                }
+                if (avatarImage.getOriGramAvatarShape() != null) {
+                    resolveOriGramBadgeAnchor(left, top);
+                    left = Math.round(oriGramBadgeAnchor[0]);
+                    top = Math.round(oriGramBadgeAnchor[1]);
                 }
                 timerDrawable.setBounds(
                         0, 0, dp(22), dp(22)
@@ -5666,6 +5688,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         left = (int) (storyParams.originalAvatarRect.right - dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 10 : 6));
                     }
 
+                    if (avatarImage.getOriGramAvatarShape() != null) {
+                        resolveOriGramBadgeAnchor(left, top);
+                        left = Math.round(oriGramBadgeAnchor[0]);
+                        top = Math.round(oriGramBadgeAnchor[1]);
+                    }
                     Theme.dialogs_onlineCirclePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
                     canvas.drawCircle(left, top, dp(7) * onlineProgress, Theme.dialogs_onlineCirclePaint);
                     Theme.dialogs_onlineCirclePaint.setColor(Theme.getColor(Theme.key_chats_onlineCircle, resourcesProvider));
@@ -5700,6 +5727,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         left = (int) (storyParams.originalAvatarRect.right - dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 10 : 6));
                     }
 
+                    if (avatarImage.getOriGramAvatarShape() != null) {
+                        resolveOriGramBadgeAnchor(left, top);
+                        left = Math.round(oriGramBadgeAnchor[0]);
+                        top = Math.round(oriGramBadgeAnchor[1]);
+                    }
                     if (rightFragmentOpenedProgress != 0) {
                         canvas.save();
                         float scale = 1f - rightFragmentOpenedProgress;
