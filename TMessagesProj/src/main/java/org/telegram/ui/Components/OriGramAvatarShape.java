@@ -374,6 +374,8 @@ public final class OriGramAvatarShape {
     }
 
     public static OriGramAvatarShape forPeer(org.telegram.tgnet.TLObject peer) {
+        OriGramAvatarExceptions.Entry exception=OriGramAvatarExceptions.get(peer);
+        if(exception!=null)return exception.shape;
         int type=typeForPeer(peer);
         return type<0 ? null : get(type);
     }
@@ -382,6 +384,8 @@ public final class OriGramAvatarShape {
         int type=typeForPeer(peer);
         int radius = nativeRadius;
         if (type >= 0) {
+            final OriGramAvatarExceptions.Entry exception=OriGramAvatarExceptions.get(peer);
+            if (exception!=null) return Math.round(fullRadius*exception.radius/28f);
             final int value = org.telegram.ui.Cells.DialogCell.getOriGramTypedAvatarRadius(type);
             final int baseline = org.telegram.ui.Cells.DialogCell.defaultOriGramTypedAvatarRadius(type);
             // Preserve each surface's native forum radius at the default setting.

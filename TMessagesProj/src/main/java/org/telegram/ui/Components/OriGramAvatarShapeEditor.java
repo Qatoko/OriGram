@@ -54,22 +54,29 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     }
 
     public static void show(Context context,Theme.ResourcesProvider provider,boolean ru,int type,Runnable changed){
-        OriGramAvatarShapeEditor editor=new OriGramAvatarShapeEditor(context,provider,ru,type);
-        new AlertDialog.Builder(context,provider)
-                .setTitle(label(type,ru))
-                .setView(editor)
-                .setNegativeButton(ru?"Отмена":"Cancel",null)
-                .setPositiveButton(ru?"Готово":"Done",(d,w)->{
-                    DialogCell.setOriGramTypedAvatarRadius(type,editor.nativeRadius);
-                    OriGramAvatarShape.set(type,editor.shape);
+        showDraft(context,provider,ru,type,label(type,ru),OriGramAvatarShape.get(type),
+                DialogCell.getOriGramTypedAvatarRadius(type),(shape,radius)->{
+                    DialogCell.setOriGramTypedAvatarRadius(type,radius);
+                    OriGramAvatarShape.set(type,shape);
                     changed.run();
-                }).show();
+                });
     }
 
-    private OriGramAvatarShapeEditor(Context context,Theme.ResourcesProvider provider,boolean ru,int type){
+    public interface DraftSaved { void save(OriGramAvatarShape shape,int radius); }
+    public static void showDraft(Context context,Theme.ResourcesProvider provider,boolean ru,int type,String title,
+                                 OriGramAvatarShape initial,int radius,DraftSaved saved){
+        OriGramAvatarShapeEditor editor=new OriGramAvatarShapeEditor(context,provider,ru,type,initial,radius);
+        new AlertDialog.Builder(context,provider)
+                .setTitle(title).setView(editor)
+                .setNegativeButton(ru?"Отмена":"Cancel",null)
+                .setPositiveButton(ru?"Готово":"Done",(d,w)->saved.save(editor.shape,editor.nativeRadius)).show();
+    }
+
+    private OriGramAvatarShapeEditor(Context context,Theme.ResourcesProvider provider,boolean ru,int type,
+                                     OriGramAvatarShape initial,int radius){
         super(context);
         this.provider=provider;this.ru=ru;this.type=type;
-        shape=OriGramAvatarShape.get(type);nativeRadius=DialogCell.getOriGramTypedAvatarRadius(type);
+        shape=initial;nativeRadius=radius;
         setOrientation(VERTICAL);setPadding(dp(16),dp(4),dp(16),dp(8));
         outline=new OutlineView(context);
         addView(outline,new LayoutParams(-1,dp(210)));

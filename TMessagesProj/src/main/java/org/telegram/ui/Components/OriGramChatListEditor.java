@@ -1144,6 +1144,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 queueRefreshReal();
             });
             addControl(online);
+            TextView exceptions=new TextView(getContext());
+            exceptions.setTextSize(15);exceptions.setGravity(Gravity.CENTER);
+            exceptions.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+            exceptions.setBackground(rounded(color(Theme.key_windowBackgroundWhite),16));
+            exceptions.setMinHeight(dp(54));
+            Runnable updateExceptions=()->exceptions.setText(tr("Индивидуальные формы","Individual shapes")
+                    +" · "+OriGramAvatarExceptions.count());
+            updateExceptions.run();
+            exceptions.setOnClickListener(v->OriGramAvatarExceptionsDialog.show(getContext(),account,provider,russian,()->{
+                updateExceptions.run();queueRefreshReal();
+            }));
+            addControl(exceptions);
         } else if (selected == 2) {
             OriGramSecondsControl seconds = new OriGramSecondsControl(getContext(), provider,
                     SharedConfig.SECONDS_CHAT_LIST, () -> {

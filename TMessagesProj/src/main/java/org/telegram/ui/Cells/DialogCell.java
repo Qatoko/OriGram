@@ -550,7 +550,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     && !(user != null && (UserObject.isReplyUser(user) || UserObject.isAnonymous(user)))) {
                 final TLObject peer = useFromUserAsAvatar && message != null ? message.getFromPeerObject()
                         : chat != null ? chat : user;
-                if (peer != null) shape = org.telegram.ui.Components.OriGramAvatarShape.get(oriGramAvatarType(peer));
+                if (peer != null) {
+                    shape = org.telegram.ui.Components.OriGramAvatarShape.forPeer(peer);
+                    org.telegram.ui.Components.OriGramAvatarExceptions.Entry exception =
+                            org.telegram.ui.Components.OriGramAvatarExceptions.get(peer);
+                    if (exception != null) radius = dp(exception.radius);
+                }
             }
         }
         avatarImage.setOriGramAvatarShape(shape);
