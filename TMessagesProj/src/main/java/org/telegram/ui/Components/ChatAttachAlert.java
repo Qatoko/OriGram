@@ -4364,6 +4364,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final java.util.WeakHashMap<ChatActivity, Boolean> token = new java.util.WeakHashMap<>();
         token.put(chat, Boolean.TRUE);
         oriGramDiskLoading.put(key, token);
+        // Remember identities already owned by the UI. A delete or editor
+        // handoff while this query is in flight must win over its old rows.
+        final java.util.Set<Long> knownAtStart = oriGramOpenedDraftIds(key);
+        java.util.ArrayList<OriGramAttachmentDraft> known = oriGramChatMediaDrafts.get(key);
+        if (known != null) {
+            for (OriGramAttachmentDraft draft : known) knownAtStart.add(draft.info.id);
+        }
         OriGramDraftDiskQueue.loadHeaders(key, entries -> {
             if (oriGramDiskLoading.get(key) != token) return;
             oriGramDiskLoading.remove(key);
@@ -4374,29 +4381,41 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             oriGramDiskRetryAfter.remove(key);
             oriGramDiskLoaded.add(key);
-            java.util.ArrayList<OriGramAttachmentDraft> restored = new java.util.ArrayList<>();
             final java.util.ArrayList<OriGramAttachmentDraft> existing = oriGramChatMediaDrafts.get(key);
-            for (OriGramAttachmentDraftStore.Header header : entries) {
-                if (findOriGramDraft(key, header.id) != null) continue;
-                if (header.kind != OriGramDraftDiskQueue.GALLERY && header.kind != OriGramDraftDiskQueue.CONTACTS
-                        && header.kind != OriGramDraftDiskQueue.TEXT_POLL && header.kind != OriGramDraftDiskQueue.TEXT_TODO) continue;
-                OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
-                draft.info = new OriGramAttachmentDraftInfo(header.id,
-                        header.kind == OriGramDraftDiskQueue.TEXT_POLL,
-                        header.kind == OriGramDraftDiskQueue.TEXT_TODO,
-                        header.kind == OriGramDraftDiskQueue.CONTACTS, header.count, header.title);
-                draft.diskCommitted = true;
-                restored.add(draft);
-            }
-            if (!restored.isEmpty()) {
-                if (existing != null) restored.addAll(existing);
-                oriGramChatMediaDrafts.put(key, restored);
-            }
+            final java.util.Set<Long> opened = oriGramOpenedDraftIds(key);
+            java.util.ArrayList<OriGramAttachmentDraft> restored = OriGramDraftHeaderMerge.merge(
+                    entries, header -> header.id, existing, draft -> draft.info.id,
+                    knownAtStart, opened, header -> {
+                        if (header.kind != OriGramDraftDiskQueue.GALLERY && header.kind != OriGramDraftDiskQueue.CONTACTS
+                                && header.kind != OriGramDraftDiskQueue.TEXT_POLL && header.kind != OriGramDraftDiskQueue.TEXT_TODO) return null;
+                        OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
+                        draft.info = new OriGramAttachmentDraftInfo(header.id,
+                                header.kind == OriGramDraftDiskQueue.TEXT_POLL,
+                                header.kind == OriGramDraftDiskQueue.TEXT_TODO,
+                                header.kind == OriGramDraftDiskQueue.CONTACTS, header.count, header.title);
+                        draft.diskCommitted = true;
+                        return draft;
+                    });
+            if (restored.isEmpty()) oriGramChatMediaDrafts.remove(key);
+            else oriGramChatMediaDrafts.put(key, restored);
             for (ChatActivity target : new java.util.ArrayList<>(token.keySet())) {
                 if (target != null) target.refreshOriGramAttachmentDrafts();
             }
             touchOriGramInactiveDraftKey(key);
         });
+    }
+
+    private static java.util.Set<Long> oriGramOpenedDraftIds(String key) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        java.util.WeakHashMap<ChatActivity, Boolean> hosts = oriGramDraftHosts.get(key);
+        if (hosts != null) {
+            java.util.ArrayList<OriGramAttachmentDraftInfo> infos = new java.util.ArrayList<>();
+            for (ChatActivity host : new java.util.ArrayList<>(hosts.keySet())) {
+                if (host != null) host.appendOriGramOpenedDraftForInventory(key, infos);
+            }
+            for (OriGramAttachmentDraftInfo info : infos) ids.add(info.id);
+        }
+        return ids;
     }
 
     private static OriGramAttachmentDraft decodeOriGramDraft(OriGramAttachmentDraftStore.Entry entry, int account) {
@@ -4575,9 +4594,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean assetGallery = assets != null && !assets.isEmpty();
         final boolean gallery = originals || assets != null;
         if (!form && !contacts && !gallery && !assetGallery) {
-            // Explicit replacement removes the old draft, even if the new
-            // candidate currently has only process-local storage.
-            if (replacedId != 0) OriGramDraftDiskQueue.delete(key, replacedId);
+            // A process-local replacement must not erase the last durable
+            // snapshot. Keep the same ID until a later successful save or
+            // an explicit discard/consumption of this logical draft.
             return;
         }
         try {
@@ -4704,9 +4723,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (pending == null || old == null || drafts == null) return false;
         final int index = drafts.indexOf(old);
         if (index < 0) return false;
+        // Replace the logical slot, not its identity. If the new payload
+        // cannot be saved, the previous disk snapshot remains its fallback.
+        final OriGramAttachmentDraftInfo info = pending.info;
+        pending.info = new OriGramAttachmentDraftInfo(old.info.id, info.poll, info.todo,
+                info.contacts, info.count, info.title);
         drafts.set(index, pending);
         oriGramPendingDraftReplacements.remove(key);
-        persistOriGramDraft(key, pending, old.info.id);
+        persistOriGramDraft(key, pending, 0);
         old.discard();
         return true;
     }
