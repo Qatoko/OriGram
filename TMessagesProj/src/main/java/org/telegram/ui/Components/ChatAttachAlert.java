@@ -10310,7 +10310,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             m.round = 1f;
         }
-        applyNativeGalleryFullscreenThreshold(m);
+        recordNativeGalleryRawTop(m);
         oriGramCaptionGalleryLift = 0f;
         if (isFullscreenGalleryOwner() && !oriGramAttachmentMinimized && !oriGramChatKeyboardMode
                 && !oriGramGalleryMinimizing && !oriGramGalleryExpanding && keyboardMetrics.bottomPanelShift > 0) {
@@ -10533,7 +10533,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
             if (usesUnifiedMediaSheet(currentAttachLayout)) {
                 setLayoutTranslationY(currentAttachLayout, mediaSheetOffset
-                        + (currentAttachLayout == photoLayout ? nativeGalleryThresholdOffset - oriGramCaptionGalleryLift : 0f));
+                        + (currentAttachLayout == photoLayout ? -oriGramCaptionGalleryLift : 0f));
             }
             if (usesUnifiedMediaSheet(nextAttachLayout)) {
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
@@ -10920,49 +10920,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static final int ATTACHMENT_FULLSCREEN_CHROME_DP = 48;
 
     private float nativeGalleryRawTop = Float.NaN;
-    private float nativeGalleryThresholdOffset;
-    private boolean nativeGalleryThresholdFull;
-    private final OriGramGestureFollow nativeGalleryThresholdFollow = new OriGramGestureFollow(0f, .5f, 80f, value -> {
-        if (containerView != null && !isDismissed()) {
-            containerView.invalidate();
-        }
-    });
 
-    private void applyNativeGalleryFullscreenThreshold(AttachSheetMetrics m) {
+    private void recordNativeGalleryRawTop(AttachSheetMetrics m) {
         final boolean nativeGallery = isFullscreenGalleryOwner() && manualMediaTop < 0f
                 && !photoLayout.isOriGramGalleryOpening() && !m.switching && !m.sliding
                 && !oriGramAttachmentMinimized && !oriGramGalleryMinimizing && !oriGramGalleryExpanding
                 && !oriGramChatKeyboardMode && !isKeyboardUp() && !isKeyboardAnimating()
                 && keyboardMetrics.bottomPanelShift == 0 && !closingBelowAttachmentMinimum
                 && !attachmentHeaderDragging && currentSheetAnimationType != 1 && openOvershootSettle == null;
-        if (!nativeGallery) {
-            nativeGalleryRawTop = Float.NaN;
-            nativeGalleryThresholdOffset = 0f;
-            nativeGalleryThresholdFull = false;
-            nativeGalleryThresholdFollow.stop();
-            m.put(nativeGalleryThresholdOffset);
-            return;
-        }
-        final boolean first = Float.isNaN(nativeGalleryRawTop);
-        final float previousDisplayed = nativeGalleryRawTop + nativeGalleryThresholdOffset;
-        nativeGalleryRawTop = Math.max(m.insetTop, m.sheetTop);
-        final float target = galleryFullscreenLandingTop(nativeGalleryRawTop, m);
-        final boolean full = target <= m.insetTop + .5f;
-        if (first) {
-            nativeGalleryThresholdFollow.snap(0f);
-        } else if (full != nativeGalleryThresholdFull) {
-            // Animate only the discontinuity at the threshold. The raw list
-            // position itself is never followed or delayed.
-            nativeGalleryThresholdFollow.snap(previousDisplayed - target);
-            nativeGalleryThresholdFollow.setTarget(0f);
-        }
-        nativeGalleryThresholdFull = full;
-        // In fullscreen the target is fixed at insetTop, independent of the
-        // native row. Outside it every raw scroll delta is applied immediately.
-        final float displayed = Math.max(m.insetTop, target + nativeGalleryThresholdFollow.get());
-        nativeGalleryThresholdOffset = displayed - nativeGalleryRawTop;
-        m.sheetTop = displayed;
-        m.put(nativeGalleryThresholdOffset);
+        // The native row and visible edge must share the same position.
+        // Apply the fullscreen landing threshold only when scrolling settles.
+        // Otherwise 48dp of real list movement is hidden behind the fixed edge.
+        nativeGalleryRawTop = nativeGallery ? Math.max(m.insetTop, m.sheetTop) : Float.NaN;
     }
 
     private boolean hasFullscreenChromeMorph() {
@@ -10981,9 +10950,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
     }
 
-    // A single full-screen threshold, not a pair of magnetic landing points.
-    // Crossing it in either direction chooses fullscreen or free height,
-    // including while the pointer is still held.
+    // Single fullscreen landing threshold, used only at rest or on release.
+    // During a gesture the edge remains continuous in both directions.
     private float galleryFullscreenLandingTop(float top, AttachSheetMetrics m) {
         if (!usesSharedAttachmentSheet() || nextAttachLayout != null || inBubbleMode
                 || !(isFullscreenGalleryOwner() || currentAttachLayout == locationLayout
@@ -11849,18 +11817,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float rawAttachmentHeaderTop = Float.NaN;
     private AttachAlertLayout attachmentFollowOwner;
     private SharedListHeight attachmentFollowList;
-    private float attachmentDragTargetTop;
-    private boolean attachmentDragFullscreen;
-    // This animates only the discrete fullscreen correction, never raw touch.
-    private final OriGramGestureFollow attachmentThresholdOffset = new OriGramGestureFollow(0f, .5f, 80f,
-            offset -> renderAttachmentDragTop());
 
     private void renderAttachmentDragTop() {
         if (!attachmentHeaderDragging || attachmentFollowOwner != currentAttachLayout
                 || nextAttachLayout != null || isDismissed()) return;
         final float top = Math.max(sheetMetrics.insetTop,
                 Math.min(attachmentGestureMaximumTop(currentAttachLayout == locationLayout),
-                        attachmentDragTargetTop + attachmentThresholdOffset.get()));
+                        rawAttachmentHeaderTop));
         if (Math.abs(top - sheetMetrics.sheetTop) <= .01f) return;
         if (attachmentFollowList != null) {
             attachmentFollowList.resizeHeader(top);
@@ -11872,30 +11835,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void updateAttachmentDragTop() {
-        final float target = galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics);
-        final boolean full = target <= sheetMetrics.insetTop + .5f;
-        attachmentDragTargetTop = target;
-        if (full != attachmentDragFullscreen) {
-            attachmentDragFullscreen = full;
-            attachmentThresholdOffset.snap(sheetMetrics.sheetTop - target);
-            attachmentThresholdOffset.setTarget(0f);
-        }
-        // Every ordinary touch delta reaches the panel in the same event.
+        // No threshold correction while the finger owns the edge.
+        // Reversing at fullscreen immediately moves the visible panel.
         renderAttachmentDragTop();
     }
 
     private void beginAttachmentFollow(SharedListHeight list) {
         attachmentFollowOwner = null;
         rawAttachmentHeaderTop = sheetMetrics.sheetTop;
-        attachmentDragTargetTop = rawAttachmentHeaderTop;
-        attachmentDragFullscreen = rawAttachmentHeaderTop <= sheetMetrics.insetTop + .5f;
-        attachmentThresholdOffset.snap(0f);
         attachmentFollowOwner = currentAttachLayout;
         attachmentFollowList = list;
     }
 
     private float stopAttachmentFollow() {
-        attachmentThresholdOffset.stop();
         final float raw = Float.isNaN(rawAttachmentHeaderTop) ? sheetMetrics.sheetTop : rawAttachmentHeaderTop;
         rawAttachmentHeaderTop = Float.NaN;
         attachmentFollowOwner = null;
