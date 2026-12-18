@@ -2576,16 +2576,37 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private final class OriGramAlbumTile extends ViewGroup implements Theme.Colorable {
         private final GalleryAlbum album;
         private final BackupImageView coverView;
-        private final View selectionOutline;
         private final TextView nameView, countView;
-        private final android.graphics.drawable.GradientDrawable outline = new android.graphics.drawable.GradientDrawable();
+        private final int coverRadius = dp(12);
+        private final int selectionStroke = dp(3);
+        private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         OriGramAlbumTile(Context context, GalleryAlbum album) {
             super(context);
             this.album = album;
             setBackground(Theme.getSelectorDrawable(false));
-            coverView = new BackupImageView(context);
-            coverView.setRoundRadius(dp(12));
+            selectionPaint.setStyle(Paint.Style.STROKE);
+            selectionPaint.setStrokeWidth(selectionStroke);
+            coverView = new BackupImageView(context) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    if (OriGramAlbumTile.this.isSelected() && getWidth() > selectionStroke && getHeight() > selectionStroke) {
+                        final float half = selectionStroke / 2f;
+                        final float radius = Math.max(0f, coverRadius - half);
+                        canvas.drawRoundRect(half, half, getWidth() - half, getHeight() - half,
+                                radius, radius, selectionPaint);
+                    }
+                }
+            };
+            coverView.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), coverRadius);
+                }
+            });
+            coverView.setClipToOutline(true);
+            coverView.setRoundRadius(coverRadius);
             coverView.setAspectFit(false);
             final Drawable icon = context.getResources().getDrawable(R.drawable.msg_media_gallery).mutate();
             icon.setColorFilter(new PorterDuffColorFilter(0x66FFFFFF, PorterDuff.Mode.MULTIPLY));
@@ -2602,11 +2623,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 coverView.setImageDrawable(placeholder);
             }
             addView(coverView, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            selectionOutline = new View(context);
-            outline.setColor(0x00000000);
-            outline.setCornerRadius(dp(12));
-            selectionOutline.setBackground(outline);
-            addView(selectionOutline, new ViewGroup.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             nameView = new TextView(context);
             nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
@@ -2636,9 +2652,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             final int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
             nameView.setTextColor(selected ? accent : color);
             countView.setTextColor(Theme.multAlpha(color, .5f));
-            outline.setStroke(dp(3), accent);
-            selectionOutline.setVisibility(selected ? VISIBLE : INVISIBLE);
+            selectionPaint.setColor(accent);
             setSelected(selected);
+            coverView.invalidate();
         }
 
         @Override
@@ -2647,7 +2663,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             final int exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
             final int square = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
             coverView.measure(exactWidth, square);
-            selectionOutline.measure(exactWidth, square);
             nameView.measure(exactWidth, MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
             countView.measure(exactWidth, MeasureSpec.makeMeasureSpec(dp(17), MeasureSpec.EXACTLY));
             setMeasuredDimension(width, MeasureSpec.getSize(heightSpec));
@@ -2657,7 +2672,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
             final int width = getWidth();
             coverView.layout(0, 0, width, width);
-            selectionOutline.layout(0, 0, width, width);
             final int titleTop = width + dp(4);
             nameView.layout(0, titleTop, width, titleTop + dp(20));
             countView.layout(0, titleTop + dp(20), width, titleTop + dp(37));
