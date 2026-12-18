@@ -440,8 +440,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private ArrayList<Integer> folderOrder(int folder) {
-        // Folder swipes are only a visual demonstration: every page has the same four chats.
-        return buildPreviewOrder(russian);
+        // Add the bot example only in the avatar editor; other previews retain four rows.
+        ArrayList<Integer> order = buildPreviewOrder(russian);
+        if (!foldersOnly && selected == 1) order.add(4);
+        return order;
     }
 
     private void setPreviewFolder(int folder) {
@@ -849,7 +851,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         int folderHeight = folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp())
                 + folderPreview.getPaddingTop() + folderPreview.getPaddingBottom();
         return foldersOnly ? folderHeight
-                : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
+                : (SAMPLE_COUNT + (selected == 1 ? 1 : 0)) * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
     }
 
     private static DialogCell.CustomDialog sample(int index, boolean russian) {
@@ -859,6 +861,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         d.previewAvatarRes = OriGramPreviewAvatars.forSample(index);
         switch (index) {
             case 0:
+                d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_GROUP;
                 d.name = tr(russian, "Мастерская", "Workshop");
                 d.message = tr(russian, "Сегодня наконец-то сложили журавлика 🪽", "We finally folded a paper crane today 🪽");
                 d.previewSenderName = tr(russian, "Мира", "Mira");
@@ -876,14 +879,16 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 d.message = tr(russian, "Общее · Кот: Я случайно удалил интернет", "General · Cat: I accidentally deleted the internet");
                 d.muted = true; d.unread_count = 128; break;
             case 3:
+                d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_CHANNEL;
                 d.name = tr(russian, "Бумажные истории", "Paper stories");
                 d.verified = true;
                 d.message = tr(russian, "Иногда одна маленькая идея превращается в огромный проект, и в итоге снова никто не спит", "Sometimes one small idea turns into a huge project and nobody gets any sleep");
                 d.unread_count = 9999; break;
             case 4:
-                d.name = tr(russian, "Бумажные истории", "Paper stories");
-                d.message = tr(russian, "Фотография", "Photo");
-                d.verified = true; d.isMedia = true; break;
+                d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_BOT;
+                d.name = tr(russian, "Кот-бот", "Cat bot");
+                d.message = tr(russian, "Мяу! Чем могу помочь?", "Meow! How can I help?");
+                break;
             case 5:
                 d.name = tr(russian, "Аноним", "Anonymous");
                 d.message = tr(russian, "Пароль от холодильника — секрет", "The fridge password is confidential");
@@ -1078,6 +1083,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             folderPreview = null;
         }
         setPreviewFolder(0);
+        refreshPreview();
         controls.removeAllViews();
         if (selected == 4) {
             createFolderPreview();
@@ -1112,14 +1118,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             addControl(priorityDropdown);
 
         } else if (selected == 1) {
-            LinearLayout pair = new LinearLayout(getContext());
-            pair.setOrientation(HORIZONTAL);
-            pair.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-            LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1f);
-            left.rightMargin = dp(6);
-            pair.addView(avatarRadiusSlider(false), left);
-            pair.addView(avatarRadiusSlider(true), new LinearLayout.LayoutParams(0, -2, 1f));
-            addControl(pair);
+            addAvatarRadiusPair(DialogCell.ORIGRAM_AVATAR_PERSON, DialogCell.ORIGRAM_AVATAR_GROUP);
+            addAvatarRadiusPair(DialogCell.ORIGRAM_AVATAR_CHANNEL, DialogCell.ORIGRAM_AVATAR_BOT);
+            addControl(avatarRadiusSlider(DialogCell.ORIGRAM_AVATAR_FORUM));
             OriGramToggleButton senders = new OriGramToggleButton(getContext(), provider,
                     tr("Мини-аватарки отправителей", "Sender mini avatars"));
             senders.setLabelIcon(R.drawable.msg_groups);
@@ -1737,20 +1738,34 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
     }
 
-    private OriGramCapsuleSlider avatarRadiusSlider(boolean forum) {
+    private void addAvatarRadiusPair(int first, int second) {
+        LinearLayout pair = new LinearLayout(getContext());
+        pair.setOrientation(HORIZONTAL);
+        pair.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1f);
+        left.rightMargin = dp(6);
+        pair.addView(avatarRadiusSlider(first), left);
+        pair.addView(avatarRadiusSlider(second), new LinearLayout.LayoutParams(0, -2, 1f));
+        addControl(pair);
+    }
+
+    private OriGramCapsuleSlider avatarRadiusSlider(int type) {
+        final String[] labels = {tr("Аккаунты", "Users"), tr("Группы", "Groups"),
+                tr("Каналы", "Channels"), tr("Боты", "Bots"), tr("Форумы", "Forums")};
+        final int[] icons = {R.drawable.msg_message, R.drawable.msg_groups,
+                R.drawable.origram_filter_channels, R.drawable.origram_filter_bots, R.drawable.msg_topics};
         OriGramCapsuleSlider slider = new OriGramCapsuleSlider(getContext(), provider,
-                forum ? tr("Форумы", "Forums") : tr("Чаты", "Chats"),
-                value -> Math.round(value * 100f / 28) + "%", value -> {
-                    if (forum) DialogCell.setOriGramForumAvatarRadius(value);
-                    else DialogCell.setOriGramAvatarRadius(value);
+                labels[type], value -> Math.round(value * 100f / 28) + "%", value -> {
+                    DialogCell.setOriGramTypedAvatarRadius(type, value);
                     for (int i = 0; i < preview.getChildCount(); i++) {
                         ((DialogCell) preview.getChildAt(i)).refreshOriGramPreviewAvatarRadius();
                     }
                     queueRefreshReal();
                 }, true, true);
         slider.setCompact(true);
-        slider.setLabelIcon(forum ? R.drawable.msg_topics : R.drawable.msg_message);
-        slider.setState(0, 28, forum ? DialogCell.getOriGramForumAvatarRadius() : DialogCell.getOriGramAvatarRadius());
+        slider.setLabelIcon(icons[type]);
+        slider.setTag(Integer.valueOf(type));
+        slider.setState(0, 28, DialogCell.getOriGramTypedAvatarRadius(type));
         return slider;
     }
 
@@ -1835,31 +1850,30 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void resetAvatarAt(float x, float y) {
-        int[] rowLocation = new int[2];
-        for (int i = 1; i < controls.getChildCount(); i++) {
-            View row = controls.getChildAt(i);
-            row.getLocationOnScreen(rowLocation);
-            if (y >= rowLocation[1] && y < rowLocation[1] + row.getHeight()) {
-                if (i == 1) SharedConfig.setOriGramSenderAvatars(false);
-                else if (i == 2) SharedConfig.setOriGramOnlineIndicator(true);
-                refreshPreview();
-                queueRefreshReal();
-                buildControls();
-                return;
-            }
-        }
-        if (controls.getChildCount() == 0) return;
-        View pair = controls.getChildAt(0);
         int[] location = new int[2];
-        pair.getLocationOnScreen(location);
-        if (x < location[0] + pair.getWidth() / 2f) {
-            DialogCell.setOriGramAvatarRadius(28);
-        } else {
-            DialogCell.setOriGramForumAvatarRadius(16);
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View row = controls.getChildAt(i);
+            row.getLocationOnScreen(location);
+            if (y < location[1] || y >= location[1] + row.getHeight()) continue;
+            View target = row;
+            if (row instanceof LinearLayout && i < 2) {
+                LinearLayout pair = (LinearLayout) row;
+                target = x < location[0] + row.getWidth() / 2f
+                        ? pair.getChildAt(0) : pair.getChildAt(1);
+            }
+            if (target instanceof OriGramCapsuleSlider && target.getTag() instanceof Integer) {
+                int type = (Integer) target.getTag();
+                DialogCell.setOriGramTypedAvatarRadius(type, DialogCell.defaultOriGramTypedAvatarRadius(type));
+            } else if (i == 3) {
+                SharedConfig.setOriGramSenderAvatars(false);
+            } else if (i == 4) {
+                SharedConfig.setOriGramOnlineIndicator(true);
+            }
+            refreshPreview();
+            queueRefreshReal();
+            buildControls();
+            return;
         }
-        refreshPreview();
-        queueRefreshReal();
-        buildControls();
     }
 
     private void resetDisplayAt(float y) {
@@ -1883,8 +1897,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.setOriGramUnreadPriority(0);
         }
         if (!foldersOnly && (all || selected == 1)) {
-            DialogCell.setOriGramAvatarRadius(28);
-            DialogCell.setOriGramForumAvatarRadius(16);
+            for (int type = DialogCell.ORIGRAM_AVATAR_PERSON; type <= DialogCell.ORIGRAM_AVATAR_FORUM; type++) {
+                DialogCell.setOriGramTypedAvatarRadius(type, DialogCell.defaultOriGramTypedAvatarRadius(type));
+            }
             SharedConfig.setOriGramSenderAvatars(false);
             SharedConfig.setOriGramOnlineIndicator(true);
         }
