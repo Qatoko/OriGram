@@ -65,6 +65,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private State sliderStart;
     private final ArrayList<PresetView> presetViews=new ArrayList<>();
     private final OutlineView outline;
+    private final ZoomOverview zoomOverview;
     private final OriGramCapsuleSlider slider, brushSlider;
     private final ToolIconView drawToolButton;
     private final TextView frameHint;
@@ -159,6 +160,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         if(shape!=null&&shape.isMask()&&!shape.isAnimated())mode=1;
         setOrientation(VERTICAL);setPadding(dp(4),dp(4),dp(4),dp(8));
         outline=new OutlineView(context);
+        zoomOverview=new ZoomOverview(context);
+        zoomOverview.setVisibility(INVISIBLE);
 
         strip=new HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
@@ -221,7 +224,12 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         groupSideTools(right,modes[2],undoButton,redoButton);
         tools.addView(left,new LayoutParams(dp(52),-1));
         tools.addView(outline,new LayoutParams(0,-1,1f));
-        tools.addView(right,new LayoutParams(dp(52),-1));
+        // Keep the overview above the right tool capsule without resizing
+        // or moving the editing viewport in the middle of a pinch.
+        android.widget.FrameLayout rightRail=new android.widget.FrameLayout(context);
+        rightRail.addView(right,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        rightRail.addView(zoomOverview,new android.widget.FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+        tools.addView(rightRail,new LayoutParams(dp(52),-1));
         addView(tools,new LayoutParams(-1,dp(210)));
         presetRow=new LinearLayout(context){
             @Override protected void dispatchDraw(Canvas canvas){
@@ -944,6 +952,52 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         updateActions();outline.invalidate();
     }
 
+    private final class ZoomOverview extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        private final Path path=new Path();
+        private final Matrix matrix=new Matrix();
+        private final RectF rect=new RectF();
+        private final PreviewPhoto photo;
+        private boolean photoAttached;
+        ZoomOverview(Context context){
+            super(context);
+            photo=new PreviewPhoto(this,photoAccount,photoPeer,type);
+            setContentDescription(tr("Полная аватарка, сбросить масштаб","Full avatar, reset zoom"));
+            if(android.os.Build.VERSION.SDK_INT>=26)setTooltipText(getContentDescription());
+            setOnClickListener(v->outline.resetZoom());
+        }
+        void showOverview(boolean show){
+            int visibility=show?VISIBLE:INVISIBLE;
+            if(getVisibility()==visibility)return;
+            setVisibility(visibility);
+            if(show&&isAttachedToWindow()&&!photoAttached){photo.attach();photoAttached=true;}
+            else if(!show&&photoAttached){photo.detach();photoAttached=false;}
+            if(show)invalidate();
+        }
+        @Override protected void onAttachedToWindow(){
+            super.onAttachedToWindow();
+            if(getVisibility()==VISIBLE&&!photoAttached){photo.attach();photoAttached=true;}
+        }
+        @Override protected void onDetachedFromWindow(){
+            if(photoAttached){photo.detach();photoAttached=false;}
+            super.onDetachedFromWindow();
+        }
+        @Override protected void onDraw(Canvas c){
+            float inset=dp(3);
+            rect.set(inset,inset,getWidth()-inset,getHeight()-inset);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(color(Theme.key_windowBackgroundWhite));
+            c.drawRoundRect(0,0,getWidth(),getHeight(),dp(12),dp(12),paint);
+            path.rewind();
+            if(shape==null){float r=rect.width()*nativeRadius/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
+            else{
+                OriGramAvatarShape shown=previewOnly&&mode!=1?shape.currentFrame():shape;
+                shown.copyPath(path);matrix.setScale(rect.width(),rect.height());matrix.postTranslate(rect.left,rect.top);path.transform(matrix);
+            }
+            int save=c.save();c.clipPath(path);photo.draw(c,rect,paint);c.restoreToCount(save);
+        }
+    }
+
     private final class OutlineView extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final Path path=new Path();
@@ -956,7 +1010,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         private int pointer=-1;
         private float grabX,grabY,downX,downY;
         private boolean dragged, snappedX, snappedY;
-        private boolean tapToPreview;
+        private boolean tapToPreview, previewTapPending, zoomGesture;
+        private float zoom=1f, panX, panY, pinchDistance, pinchX, pinchY;
+        private ValueAnimator zoomReset;
         private final Path drawStroke=new Path(), displayStroke=new Path();
         private final Matrix strokeMatrix=new Matrix();
         private int drawPointer=-1, drawPointCount;
@@ -1039,9 +1095,86 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         private final DashPathEffect guideDash=new DashPathEffect(new float[]{dp(4),dp(3)},0);
         OutlineView(Context context){super(context);photo=new PreviewPhoto(this,photoAccount,photoPeer,type);setContentDescription(tr("Контур аватарки","Avatar outline"));}
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();photo.attach();}
-        private void bounds(){float side=Math.max(1,Math.min(getWidth()-dp(8),getHeight()-dp(20)));rect.set((getWidth()-side)/2,(getHeight()-side)/2,(getWidth()+side)/2,(getHeight()+side)/2);}
+        private float baseSide(){return Math.max(1,Math.min(getWidth()-dp(8),getHeight()-dp(20)));}
+        private void bounds(){
+            float base=baseSide(),side=base*zoom;
+            float limit=(side-base)/2f;
+            panX=Math.max(-limit,Math.min(limit,panX));
+            panY=Math.max(-limit,Math.min(limit,panY));
+            float cx=getWidth()/2f+panX,cy=getHeight()/2f+panY;
+            rect.set(cx-side/2f,cy-side/2f,cx+side/2f,cy+side/2f);
+        }
+        private void updateZoom(){
+            bounds();
+            zoomOverview.showOverview(zoom>1.001f);
+            invalidate();
+        }
+        private void stopZoomReset(){
+            if(zoomReset!=null){zoomReset.cancel();zoomReset=null;}
+        }
+        private void resetZoom(){
+            stopZoomReset();
+            final float z=zoom,x=panX,y=panY;
+            zoomReset=ValueAnimator.ofFloat(0f,1f);
+            zoomReset.setDuration(190);zoomReset.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+            zoomReset.addUpdateListener(a->{
+                float t=(float)a.getAnimatedValue();
+                zoom=1f+(z-1f)*(1f-t);panX=x*(1f-t);panY=y*(1f-t);
+                updateZoom();
+            });
+            zoomReset.start();
+        }
+        private void cancelEditForZoom(){
+            removeCallbacks(deletePoint);clearDrawStroke();drawPointer=-1;
+            if(start!=null){
+                shape=start.shape;nativeRadius=start.radius;setPreview(start.preview);
+                selected=-1;
+            }
+            start=null;moving=-1;pointer=-1;changed=false;dragged=false;
+            tapToPreview=previewTapPending=snappedX=snappedY=false;
+            refresh();
+        }
+        private boolean handleZoom(MotionEvent event){
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN){
+                stopZoomReset();zoomGesture=false;pinchDistance=0;previewTapPending=false;
+                return false;
+            }
+            if(action==MotionEvent.ACTION_POINTER_DOWN&&!zoomGesture){
+                zoomGesture=true;cancelEditForZoom();claimGesture();
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            if(!zoomGesture)return false;
+            if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP){
+                zoomGesture=false;pinchDistance=0;
+                getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
+            int excluded=action==MotionEvent.ACTION_POINTER_UP?event.getActionIndex():-1;
+            int first=-1,second=-1;
+            for(int i=0;i<event.getPointerCount();i++){
+                if(i==excluded)continue;
+                if(first<0)first=i;else{second=i;break;}
+            }
+            if(second<0){pinchDistance=0;return true;}
+            float ax=event.getX(first),ay=event.getY(first),bx=event.getX(second),by=event.getY(second);
+            float focusX=(ax+bx)/2f,focusY=(ay+by)/2f;
+            float distance=Math.max(1f,(float)Math.hypot(ax-bx,ay-by));
+            if(action==MotionEvent.ACTION_MOVE&&pinchDistance>0f){
+                float old=zoom;
+                zoom=Math.max(1f,Math.min(5f,zoom*distance/pinchDistance));
+                float ratio=zoom/old;
+                // Keep the same point of the avatar under the pinch centroid.
+                panX=focusX-getWidth()/2f-(pinchX-getWidth()/2f-panX)*ratio;
+                panY=focusY-getHeight()/2f-(pinchY-getHeight()/2f-panY)*ratio;
+                updateZoom();
+            }
+            pinchDistance=distance;pinchX=focusX;pinchY=focusY;
+            return true;
+        }
         @Override protected void onDraw(Canvas c){
             bounds();path.rewind();
+            if(zoomOverview.getVisibility()==VISIBLE)zoomOverview.invalidate();
             if(shape==null){float r=rect.width()*nativeRadius/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
             else{
                 OriGramAvatarShape shown=previewOnly&&mode!=1?shape.currentFrame():shape;
@@ -1103,7 +1236,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(overlay!=-1)c.restoreToCount(overlay);
         }
         @Override protected void onDetachedFromWindow(){
-            photo.detach();removeCallbacks(deletePoint);clearDrawStroke();drawPointer=-1;
+            photo.detach();stopZoomReset();zoomGesture=false;pinchDistance=0;previewTapPending=false;
+            removeCallbacks(deletePoint);clearDrawStroke();drawPointer=-1;
             if(start!=null){shape=start.shape;nativeRadius=start.radius;selected=-1;start=null;moving=-1;pointer=-1;}
             super.onDetachedFromWindow();
         }
@@ -1118,13 +1252,13 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 }
                 if(closest<0&&!rect.contains(x,y))return false;
                 claimGesture();getParent().requestDisallowInterceptTouchEvent(true);
-                if(previewOnly){rememberAnimationPreviewExit();setPreview(false);updateActions();}
                 moving=closest;pointer=event.getPointerId(0);start=state();changed=false;
                 if(moving>=0){grabX=rect.left+frame[2*moving]*rect.width()-x;grabY=rect.top+frame[2*moving+1]*rect.height()-y;}
                 invalidate();return true;
             }
             if(pointer<0)return false;
             if(action==MotionEvent.ACTION_MOVE&&moving>=0){
+                if(previewOnly){rememberAnimationPreviewExit();setPreview(false);updateActions();}
                 float nx=(x+grabX-rect.left)/rect.width(),ny=(y+grabY-rect.top)/rect.height();
                 OriGramAvatarShape next=shape.moveMaskCorner(moving,nx,ny);
                 if(next!=shape){shape=next;changed=true;invalidate();}
@@ -1136,7 +1270,10 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 return true;
             }
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
-                if(action==MotionEvent.ACTION_UP){if(changed&&!sameShape(start.shape,shape)){recordEdit(start);saveLive();}}
+                if(action==MotionEvent.ACTION_UP){
+                    if(previewOnly){rememberAnimationPreviewExit();setPreview(false);updateActions();}
+                    if(start!=null&&changed&&!sameShape(start.shape,shape)){recordEdit(start);saveLive();}
+                }
                 else if(start!=null)shape=start.shape;
                 start=null;moving=-1;pointer=-1;changed=false;getParent().requestDisallowInterceptTouchEvent(false);refresh();return true;
             }
@@ -1148,19 +1285,37 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         @Override public boolean onTouchEvent(MotionEvent event){
             int action=event.getActionMasked();
             if(action==MotionEvent.ACTION_DOWN)importGeneration++;
+            if(handleZoom(event))return true;
             int idx=action==MotionEvent.ACTION_DOWN?0:event.findPointerIndex(pointer);
             if(idx<0)idx=0;
             float x=event.getX(idx),y=event.getY(idx);bounds();
-            if(mode==1)return drawTouch(event);
+            if(mode==1){
+                if(drawTouch(event))return true;
+                if(action==MotionEvent.ACTION_DOWN){claimGesture();getParent().requestDisallowInterceptTouchEvent(true);}
+                if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
             if(mode==2)return false;
-            if(shape!=null&&shape.isMask())return frameTouch(event,x,y);
+            if(shape!=null&&shape.isMask()){
+                if(frameTouch(event,x,y))return true;
+                if(action==MotionEvent.ACTION_DOWN){claimGesture();getParent().requestDisallowInterceptTouchEvent(true);}
+                if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
+            if(previewTapPending){
+                if(action==MotionEvent.ACTION_UP){
+                    previewTapPending=false;getParent().requestDisallowInterceptTouchEvent(false);
+                    if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}
+                    setPreview(false);refresh();
+                }else if(action==MotionEvent.ACTION_CANCEL){previewTapPending=false;getParent().requestDisallowInterceptTouchEvent(false);}
+                return true;
+            }
             switch(action){
                 case MotionEvent.ACTION_DOWN:
                     if(previewOnly){
-                        if(!rect.contains(x,y))return false;
                         claimGesture();getParent().requestDisallowInterceptTouchEvent(true);
-                        if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}
-                        setPreview(false);refresh();return true;
+                        previewTapPending=rect.contains(x,y);
+                        return true;
                     }
                     if(shape==null)return false;
                     pointer=event.getPointerId(0);downX=x;downY=y;dragged=false;snappedX=snappedY=false;tapToPreview=false;
