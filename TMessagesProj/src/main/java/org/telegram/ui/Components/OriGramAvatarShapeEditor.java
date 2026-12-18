@@ -741,12 +741,24 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         private float grabX,grabY,downX,downY;
         private boolean dragged, snappedX, snappedY;
         private boolean tapToPreview;
-        private final ArrayList<float[]> drawn=new ArrayList<>();
-        private int drawPointer=-1;
+        private final Path drawStroke=new Path(), displayStroke=new Path();
+        private final Matrix strokeMatrix=new Matrix();
+        private int drawPointer=-1, drawPointCount;
+        private float firstDrawX,firstDrawY,lastDrawX,lastDrawY;
+        private void clearDrawStroke(){drawStroke.rewind();drawPointCount=0;}
         private void addDrawPoint(float x,float y){
-            float nx=Math.max(0,Math.min(1,(x-rect.left)/rect.width())),ny=Math.max(0,Math.min(1,(y-rect.top)/rect.height()));
-            if(!drawn.isEmpty()){float[] last=drawn.get(drawn.size()-1);if(Math.hypot(nx-last[0],ny-last[1])<.004)return;}
-            if(drawn.size()<512)drawn.add(new float[]{nx,ny});
+            // Preserve the actual pointer trajectory outside the canvas. Clamping
+            // each sample would draw an artificial stroke along the nearest edge.
+            float nx=(x-rect.left)/rect.width(),ny=(y-rect.top)/rect.height();
+            if(!Float.isFinite(nx)||!Float.isFinite(ny))return;
+            if(drawPointCount==0){
+                firstDrawX=nx;firstDrawY=ny;drawStroke.moveTo(nx,ny);
+            }else{
+                float dx=nx-lastDrawX,dy=ny-lastDrawY;
+                if(dx*dx+dy*dy<.004f*.004f)return;
+                drawStroke.lineTo(nx,ny);
+            }
+            lastDrawX=nx;lastDrawY=ny;drawPointCount++;
         }
         private OriGramAvatarShape drawResult(){
             int side=OriGramAvatarShape.MASK_SIDE;
@@ -760,7 +772,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                     float r=side*nativeRadius/56f;canvas.drawRoundRect(0,0,side,side,r,r,brush);
                 }
                 Path stroke=new Path();
-                for(int i=0;i<drawn.size();i++){float[] p=drawn.get(i);if(i==0)stroke.moveTo(p[0]*side,p[1]*side);else stroke.lineTo(p[0]*side,p[1]*side);}
+                strokeMatrix.setScale(side,side);drawStroke.transform(strokeMatrix,stroke);
+                // The raster canvas itself clips the brush footprint at its edge.
+                canvas.clipRect(0,0,side,side);
                 if(erasing)brush.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
                 if(lasso){
                     stroke.setFillType(Path.FillType.WINDING);stroke.close();canvas.drawPath(stroke,brush);
@@ -768,7 +782,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                     float diameter=side*(erasing?eraserSize:brushSize)/100f;
                     brush.setStrokeWidth(diameter);brush.setStrokeCap(Paint.Cap.ROUND);brush.setStrokeJoin(Paint.Join.ROUND);
                     brush.setStyle(Paint.Style.STROKE);canvas.drawPath(stroke,brush);
-                    if(!drawn.isEmpty()){float[] p=drawn.get(0);brush.setStyle(Paint.Style.FILL);canvas.drawCircle(p[0]*side,p[1]*side,diameter/2f,brush);}
+                    if(drawPointCount>0){brush.setStyle(Paint.Style.FILL);canvas.drawCircle(firstDrawX*side,firstDrawY*side,diameter/2f,brush);}
                 }
                 return OriGramAvatarShape.fromMask(bitmap);
             }finally{bitmap.recycle();}
@@ -777,7 +791,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             int action=event.getActionMasked();
             if(action==MotionEvent.ACTION_DOWN){
                 if(!rect.contains(event.getX(),event.getY()))return false;
-                claimGesture();drawPointer=event.getPointerId(0);drawn.clear();addDrawPoint(event.getX(),event.getY());
+                claimGesture();drawPointer=event.getPointerId(0);clearDrawStroke();addDrawPoint(event.getX(),event.getY());
                 getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
             }
             if(drawPointer<0)return false;
@@ -789,13 +803,13 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
                 if(action==MotionEvent.ACTION_UP&&idx>=0){
                     addDrawPoint(event.getX(idx),event.getY(idx));
-                    if(!lasso||drawn.size()>=3){
+                    if(!lasso||drawPointCount>=3){
                         OriGramAvatarShape next=drawResult();
                         if(next!=null&&!sameShape(shape,next)){remember();shape=next;selected=-1;refresh();saveLive();}
                         else if(next==null&&erasing)android.widget.Toast.makeText(getContext(),tr("Нельзя оставить аватарку полностью пустой","The avatar cannot be completely empty"),android.widget.Toast.LENGTH_SHORT).show();
                     }
                 }
-                drawn.clear();drawPointer=-1;getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
+                clearDrawStroke();drawPointer=-1;getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
             }
             return true;
         }
@@ -818,13 +832,23 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             photo.draw(c,rect,paint);
             c.restoreToCount(save);
             if(mode==1){
-                if(!drawn.isEmpty()){
-                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(lasso?dp(2):rect.width()*(erasing?eraserSize:brushSize)/100f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(color(Theme.key_featuredStickers_addButton));
-                    path.rewind();for(int i=0;i<drawn.size();i++){float[] p=drawn.get(i);float x=rect.left+p[0]*rect.width(),y=rect.top+p[1]*rect.height();if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}
-                    if(lasso&&drawn.size()>2)path.close();
-                    c.drawPath(path,paint);
-                    if(!lasso&&drawn.size()==1){float[] p=drawn.get(0);paint.setStyle(Paint.Style.FILL);c.drawCircle(rect.left+p[0]*rect.width(),rect.top+p[1]*rect.height(),paint.getStrokeWidth()/2f,paint);}
-                    paint.setStyle(Paint.Style.FILL);
+                if(drawPointCount>0){
+                    // Preview and saved mask share the same trajectory, rounded
+                    // joins and canvas clipping. Never draw into the tool columns.
+                    int clip=c.save();c.clipRect(rect);
+                    float diameter=rect.width()*(erasing?eraserSize:brushSize)/100f;
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(lasso?dp(2):diameter);
+                    paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+                    paint.setColor(color(Theme.key_featuredStickers_addButton));
+                    strokeMatrix.setScale(rect.width(),rect.height());strokeMatrix.postTranslate(rect.left,rect.top);
+                    displayStroke.rewind();drawStroke.transform(strokeMatrix,displayStroke);
+                    if(lasso&&drawPointCount>2)displayStroke.close();
+                    c.drawPath(displayStroke,paint);
+                    if(!lasso){
+                        paint.setStyle(Paint.Style.FILL);
+                        c.drawCircle(rect.left+firstDrawX*rect.width(),rect.top+firstDrawY*rect.height(),diameter/2f,paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);c.restoreToCount(clip);
                 }
                 return;
             }
@@ -859,7 +883,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(overlay!=-1)c.restoreToCount(overlay);
         }
         @Override protected void onDetachedFromWindow(){
-            photo.detach();removeCallbacks(deletePoint);drawn.clear();drawPointer=-1;
+            photo.detach();removeCallbacks(deletePoint);clearDrawStroke();drawPointer=-1;
             if(start!=null){shape=start.shape;nativeRadius=start.radius;selected=-1;start=null;moving=-1;pointer=-1;}
             super.onDetachedFromWindow();
         }
