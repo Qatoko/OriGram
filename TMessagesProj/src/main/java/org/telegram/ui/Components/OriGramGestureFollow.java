@@ -9,14 +9,20 @@ public final class OriGramGestureFollow implements Choreographer.FrameCallback {
     private static final float RESPONSE_MS = 32f;
     private static final long NO_FRAME = Long.MIN_VALUE;
     private final Listener listener;
-    private final float epsilon;
+    private final float epsilon, responseMs;
     private float value, target;
     private long previousFrame = NO_FRAME;
     private boolean pending, dispatching;
 
     public OriGramGestureFollow(float initial, float epsilon, Listener listener) {
+        this(initial, epsilon, RESPONSE_MS, listener);
+    }
+
+    /** Optional slower visual response for a discrete sheet-height threshold. */
+    public OriGramGestureFollow(float initial, float epsilon, float responseMs, Listener listener) {
         this.value = this.target = Float.isFinite(initial) ? initial : 0f;
         this.epsilon = Float.isFinite(epsilon) ? Math.max(.00001f, epsilon) : .001f;
+        this.responseMs = Float.isFinite(responseMs) ? Math.max(1f, responseMs) : RESPONSE_MS;
         this.listener = listener;
     }
 
@@ -51,8 +57,12 @@ public final class OriGramGestureFollow implements Choreographer.FrameCallback {
     }
 
     public static float step(float value, float target, float elapsedMs) {
+        return step(value, target, elapsedMs, RESPONSE_MS);
+    }
+
+    private static float step(float value, float target, float elapsedMs, float responseMs) {
         return (float) (value + ((double) target - value)
-                * -Math.expm1(-Math.max(0f, elapsedMs) / RESPONSE_MS));
+                * -Math.expm1(-Math.max(0f, elapsedMs) / responseMs));
     }
 
     @Override public void doFrame(long frameTimeNanos) {
@@ -66,7 +76,7 @@ public final class OriGramGestureFollow implements Choreographer.FrameCallback {
         final float elapsed = Math.min(64f, elapsedNanos / 1000000f);
         previousFrame = Math.max(previousFrame, frameTimeNanos);
         final float old = value;
-        value = step(value, target, elapsed);
+        value = step(value, target, elapsed, responseMs);
         if (Math.abs((double) target - value) <= epsilon || elapsed > 0f && value == old) {
             value = target;
         }

@@ -10921,7 +10921,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float nativeGalleryRawTop = Float.NaN;
     private float nativeGalleryThresholdOffset;
-    private final OriGramGestureFollow nativeGalleryThresholdFollow = new OriGramGestureFollow(0f, .5f, value -> {
+    private boolean nativeGalleryThresholdFull, nativeGalleryThresholdSettling;
+    private final OriGramGestureFollow nativeGalleryThresholdFollow = new OriGramGestureFollow(0f, .5f, 80f, value -> {
         if (containerView != null && !isDismissed()) {
             containerView.invalidate();
         }
@@ -10937,17 +10938,35 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!nativeGallery) {
             nativeGalleryRawTop = Float.NaN;
             nativeGalleryThresholdOffset = 0f;
-            if (nativeGalleryThresholdFollow.get() != 0f) nativeGalleryThresholdFollow.snap(0f);
-            else nativeGalleryThresholdFollow.stop();
+            nativeGalleryThresholdFull = nativeGalleryThresholdSettling = false;
+            nativeGalleryThresholdFollow.stop();
             m.put(nativeGalleryThresholdOffset);
             return;
         }
-        nativeGalleryRawTop = m.sheetTop;
+        final boolean first = Float.isNaN(nativeGalleryRawTop);
+        nativeGalleryRawTop = Math.max(m.insetTop, m.sheetTop);
         final float target = galleryFullscreenLandingTop(nativeGalleryRawTop, m);
-        nativeGalleryThresholdFollow.setTarget(target - nativeGalleryRawTop);
-        // Keep the list's native anchor intact so a reversal sees the very
-        // same threshold. Move the entire visual grid with its header.
-        final float displayed = Math.max(m.insetTop, nativeGalleryRawTop + nativeGalleryThresholdFollow.get());
+        final boolean full = target <= m.insetTop + .5f;
+        if (first) {
+            // A manual/fullscreen handoff must not expose the old raw anchor.
+            nativeGalleryThresholdSettling = false;
+            nativeGalleryThresholdFollow.snap(target);
+        } else {
+            if (full != nativeGalleryThresholdFull) nativeGalleryThresholdSettling = true;
+            if (nativeGalleryThresholdSettling) {
+                nativeGalleryThresholdFollow.setTarget(target);
+                if (Math.abs(nativeGalleryThresholdFollow.get() - target) <= .5f) {
+                    nativeGalleryThresholdSettling = false;
+                    nativeGalleryThresholdFollow.snap(target);
+                }
+            } else if (nativeGalleryThresholdFollow.get() != target) {
+                nativeGalleryThresholdFollow.snap(target);
+            }
+        }
+        nativeGalleryThresholdFull = full;
+        // Smooth the actual screen coordinate, not an offset from the moving
+        // native row. While fullscreen, a changing raw row cannot move the edge.
+        final float displayed = Math.max(m.insetTop, nativeGalleryThresholdFollow.get());
         nativeGalleryThresholdOffset = displayed - nativeGalleryRawTop;
         m.sheetTop = displayed;
         m.put(nativeGalleryThresholdOffset);
@@ -11308,8 +11327,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         galleryPendingLandingTop = target;
         galleryPendingLandingAutomatic = automatic;
         mediaHeaderFling = ValueAnimator.ofFloat(from, target);
-        mediaHeaderFling.setDuration(180);
-        mediaHeaderFling.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        final boolean fullscreen = target <= sheetMetrics.insetTop + .5f;
+        mediaHeaderFling.setDuration(fullscreen ? 280 : 180);
+        mediaHeaderFling.setInterpolator(fullscreen ? CubicBezierInterpolator.EASE_BOTH
+                : new android.view.animation.DecelerateInterpolator(1.5f));
         mediaHeaderFling.addUpdateListener(animation -> {
             if (currentAttachLayout == photoLayout && nextAttachLayout == null) {
                 final float top = (Float) animation.getAnimatedValue();
@@ -11809,6 +11830,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean attachmentGestureMayDismiss;
 
+    /** No new resize for upward motion at an already fully expanded edge. */
+    private boolean ignoreUpwardFullscreenResize(float dy) {
+        if (dy >= 0f || !hasFullscreenChromeMorph()
+                || sheetMetrics.sheetTop > sheetMetrics.insetTop + .5f) return false;
+        // Rebase so a subsequent downward reversal can still start a drag.
+        if (mediaHeaderVelocity != null) mediaHeaderVelocity.clear();
+        return true;
+    }
+
     private boolean startsAtAttachmentMinimum(boolean location) {
         return sheetMetrics.sheetTop >= clampManualTop(Float.MAX_VALUE, sheetMetrics, location) - dp(2);
     }
@@ -11826,7 +11856,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float rawAttachmentHeaderTop = Float.NaN;
     private AttachAlertLayout attachmentFollowOwner;
     private SharedListHeight attachmentFollowList;
-    private final OriGramGestureFollow attachmentHeaderFollow = new OriGramGestureFollow(0f, .5f, top -> {
+    private final OriGramGestureFollow attachmentHeaderFollow = new OriGramGestureFollow(0f, .5f, 48f, top -> {
         if (!attachmentHeaderDragging || attachmentFollowOwner != currentAttachLayout
                 || nextAttachLayout != null || isDismissed()) return;
         if (attachmentFollowList != null) {
@@ -12120,9 +12150,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         galleryMinimumSnapBack = location && overshot;
         final ValueAnimator animator = ValueAnimator.ofFloat(from, target);
         mediaHeaderFling = animator;
-        animator.setDuration(travel == 0f ? 180
-                : OriGramSheetMotion.attachmentFlingDuration(Math.abs(target - from), velocity));
-        animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        final boolean fullscreenTransition = hasFullscreenChromeMorph()
+                && (target <= fullTop + .5f || from <= fullTop + .5f);
+        final int duration = travel == 0f ? 180
+                : OriGramSheetMotion.attachmentFlingDuration(Math.abs(target - from), velocity);
+        animator.setDuration(fullscreenTransition ? Math.max(280, duration) : duration);
+        animator.setInterpolator(fullscreenTransition ? CubicBezierInterpolator.EASE_BOTH
+                : new android.view.animation.DecelerateInterpolator(1.5f));
         animator.addUpdateListener(animation -> {
             if (mediaHeaderFling != animator || currentAttachLayout != owner || nextAttachLayout != null) return;
             contacts.resizeHeader((Float) animation.getAnimatedValue());
@@ -12198,6 +12232,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         return false;
                     }
                     if (Math.abs(dy) <= touchSlop || Math.abs(dy) <= dx) return false;
+                    if (!searching && ignoreUpwardFullscreenResize(dy)) {
+                        mediaHeaderStartY = mediaHeaderY = event.getRawY();
+                        return false;
+                    }
                     attachmentHeaderDragging = true;
                     final MotionEvent cancel = MotionEvent.obtain(event);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -12350,6 +12388,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             return false;
                         }
                         if (Math.abs(dy) <= slop || Math.abs(dy) <= dx) return false;
+                        if (!locationSearchActive && ignoreUpwardFullscreenResize(dy)) {
+                            mediaHeaderStartY = mediaHeaderY = event.getRawY();
+                            return false;
+                        }
                         if (currentAttachLayout == photoLayout)
                             galleryListControlsHeight = true;
                     }
@@ -12493,8 +12535,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         // Do not clamp the first returning frame to the minimum height.
                         galleryMinimumSnapBack = from > max + .5f;
                         mediaHeaderFling = ValueAnimator.ofFloat(from, to);
-                        mediaHeaderFling.setDuration(OriGramSheetMotion.attachmentFlingDuration(Math.abs(to - from), vy));
-                        mediaHeaderFling.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+                        final boolean fullscreenTransition = hasFullscreenChromeMorph()
+                                && (to <= min + .5f || from <= min + .5f);
+                        final int duration = OriGramSheetMotion.attachmentFlingDuration(Math.abs(to - from), vy);
+                        mediaHeaderFling.setDuration(fullscreenTransition ? Math.max(280, duration) : duration);
+                        mediaHeaderFling.setInterpolator(fullscreenTransition ? CubicBezierInterpolator.EASE_BOTH
+                                : new android.view.animation.DecelerateInterpolator(1.5f));
                         mediaHeaderFling.addUpdateListener(animation -> {
                             if (currentAttachLayout != owner || nextAttachLayout != null) return;
                             final float top = (Float) animation.getAnimatedValue();
