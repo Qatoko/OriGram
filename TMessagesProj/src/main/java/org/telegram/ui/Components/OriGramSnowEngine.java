@@ -1783,6 +1783,21 @@ public final class OriGramSnowEngine {
         drawCachedPostCap(canvas, cap, left, top, alpha * editorScreenAlpha());
     }
 
+    /** Static sticker roof samples are normalized and cached by the decoded bitmap. */
+    public static void drawStickerCap(Canvas canvas, View host, long seed, float left, float top,
+                                      float right, float height, float[] edge, float alpha) {
+        if (host != null) watch(host);
+        if (!allowsCapOwner(host) || (!postsEnabled() && !messagesEnabled()) || cameraActive()
+                || alpha <= .01f || right - left < dp(24)) return;
+        PostCap cap = postCaps.get(seed);
+        if (cap == null) {
+            cap = new PostCap(seed);
+            postCaps.put(seed, cap);
+        }
+        cap.updateSticker(right - left, height, edge);
+        drawCachedPostCap(canvas, cap, left, top, alpha * editorScreenAlpha());
+    }
+
     /** Round video snow uses the same message/post settings, with a circular rim. */
     public static void drawRoundVideoCap(Canvas canvas, long seed, float left, float top,
                                          float diameter, float alpha) {
@@ -1814,21 +1829,44 @@ public final class OriGramSnowEngine {
         final long seed;
         float width = -1, leftCorner, rightCorner;
         boolean round;
+        float[] stickerEdge;
+        float stickerHeight;
         PostCap(long seed) { this.seed = seed; }
 
         private float topEdge(float x, float w) {
+            if (stickerEdge != null && stickerEdge.length > 4) {
+                final int count = stickerEdge.length - 3;
+                final float p = Math.max(0f, Math.min(count - 1f, x / w * (count - 1)));
+                final int i = Math.min(count - 2, (int) p);
+                return (stickerEdge[3 + i] + (stickerEdge[4 + i] - stickerEdge[3 + i]) * (p - i)) * stickerHeight;
+            }
             if (!round) return 0f;
             final float r = w / 2f, dx = x - r;
             return r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
         }
 
         void update(float w, float lr, float rr, boolean circular) {
-            if (width == w && leftCorner == lr && rightCorner == rr && round == circular) return;
+            if (stickerEdge == null && width == w && leftCorner == lr && rightCorner == rr && round == circular) return;
+            stickerEdge = null;
             width = w;
             leftCorner = lr;
             rightCorner = rr;
             round = circular;
-            // Circular media follows the upper arc. Ordinary bubbles retain their flat drift.
+            build(w, lr, rr);
+        }
+
+        void updateSticker(float w, float height, float[] edge) {
+            if (stickerEdge == edge && width == w && stickerHeight == height) return;
+            stickerEdge = edge;
+            stickerHeight = height;
+            width = w;
+            leftCorner = rightCorner = 0f;
+            round = false;
+            build(w, 0f, 0f);
+        }
+
+        private void build(float w, float lr, float rr) {
+            // Circular media follows its arc; sticker snow follows its sampled roof.
             final float leftMargin = round ? w * .18f : Math.max(dp(2), lr + dp(.75f));
             final float rightMargin = round ? w * .18f : Math.max(dp(2), rr + dp(.75f));
             final float span = w - leftMargin - rightMargin;

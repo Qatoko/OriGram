@@ -6428,12 +6428,17 @@ public class ChatActivity extends BaseFragment implements
                 float[] cached = oriGramStickerEdges.get(bitmap);
                 if (cached != null) return cached;
                 float[] result = oriGramNoStickerEdge;
-                Bitmap sample = null;
+                Bitmap sample = null, readable = null;
                 try {
                     final int size = 64;
                     sample = Bitmap.createScaledBitmap(bitmap, size, size, false);
+                    // Hardware sticker bitmaps cannot be read with getPixels.
+                    // Copy only the tiny sample, once per decoded bitmap.
+                    readable = sample.getConfig() == Bitmap.Config.HARDWARE
+                            ? sample.copy(Bitmap.Config.ARGB_8888, false) : sample;
+                    if (readable == null) return oriGramNoStickerEdge;
                     final int[] pixels = new int[size * size];
-                    sample.getPixels(pixels, 0, size, 0, 0, size, size);
+                    readable.getPixels(pixels, 0, size, 0, 0, size, size);
                     final int[] tops = new int[size];
                     int first = size, last = -1, highest = size, lowest = -1;
                     for (int x = 0; x < size; x++) {
@@ -6453,33 +6458,45 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     if (last >= first && lowest >= highest) {
-                        final int minSpan = Math.max(16, (int) Math.ceil((last - first + 1) * .40f));
-                        final int roofLimit = highest + Math.max(2, (lowest - highest) / 4);
+                        final int contentWidth = last - first + 1;
+                        final int contentHeight = lowest - highest + 1;
+                        final int minSpan = Math.max(12, (int) Math.ceil(contentWidth * .25f));
+                        final int roofLimit = highest + Math.max(4, contentHeight / 3);
+                        final int maxRelief = Math.max(3, Math.min(9, Math.round(contentHeight * .15f)));
                         int bestStart = 0, bestLength = 0, bestY = size;
                         for (int x = first; x <= last; x++) {
                             int minY = size, maxY = -1;
                             for (int end = x; end <= last; end++) {
                                 final int y = tops[end];
-                                if (y > roofLimit) break;
+                                if (y > roofLimit || (end > x && Math.abs(y - tops[end - 1]) > 3)) break;
                                 minY = Math.min(minY, y);
                                 maxY = Math.max(maxY, y);
-                                if (maxY - minY > 1) break;
+                                // Allow rounded and gently sloping roofs, not tall spikes
+                                // or a gap between disconnected parts of the sticker.
+                                if (maxY - minY > maxRelief) break;
                                 int length = end - x + 1;
-                                if (length >= minSpan && (length > bestLength || length == bestLength && maxY < bestY)) {
+                                if (length >= minSpan && (length > bestLength || length == bestLength && minY < bestY)) {
                                     bestStart = x;
                                     bestLength = length;
-                                    bestY = maxY;
+                                    bestY = minY;
                                 }
                             }
                         }
                         if (bestLength > 0) {
-                            result = new float[] {bestStart / (float) size, bestY / (float) size,
-                                    (bestStart + bestLength) / (float) size};
+                            // X coordinates describe column centers. Store the real roof
+                            // offsets so the snow can follow alpha instead of a flat chord.
+                            result = new float[3 + bestLength];
+                            result[0] = (bestStart + .5f) / size;
+                            result[1] = bestY / (float) size;
+                            result[2] = (bestStart + bestLength - .5f) / size;
+                            for (int j = 0; j < bestLength; j++)
+                                result[3 + j] = (tops[bestStart + j] - bestY) / (float) size;
                         }
                     }
                 } catch (RuntimeException ignored) {
                     // Unsupported/hardware bitmap or an unavailable decode: fail closed.
                 } finally {
+                    if (readable != null && readable != sample && readable != bitmap && !readable.isRecycled()) readable.recycle();
                     if (sample != null && sample != bitmap && !sample.isRecycled()) sample.recycle();
                 }
                 oriGramStickerEdges.put(bitmap, result);
@@ -6509,14 +6526,17 @@ public class ChatActivity extends BaseFragment implements
                 if (edge.length == 0) return;
                 final RectF region = image.getDrawRegion();
                 if (region == null || region.isEmpty()) return;
-                // The alpha mask is in decoded-image coordinates, not the receiver's
-                // potentially letterboxed bounds. Reject cropped or stale draw regions.
-                if (region.left < image.getImageX() - dp(1) || region.top < image.getImageY() - dp(1)
-                        || region.right > image.getImageX2() + dp(1) || region.bottom > image.getImageY2() + dp(1)) return;
+                // A cropped/letterboxed bitmap can still have a visible roof.
+                // Reject only when the chosen roof itself is outside the visible image.
                 final float left = region.left + edge[0] * region.width();
-                final float top = cell.getPaddingTop() + region.top + edge[1] * region.height();
+                final float roofTop = region.top + edge[1] * region.height();
+                final float top = cell.getPaddingTop() + roofTop;
                 final float right = region.left + edge[2] * region.width();
-                if (right - left < dp(24)) return;
+                float relief = 0f;
+                for (int j = 3; j < edge.length; j++) relief = Math.max(relief, edge[j]);
+                if (right - left < dp(24) || left < image.getImageX() - dp(1)
+                        || right > image.getImageX2() + dp(1) || roofTop < image.getImageY() - dp(1)
+                        || roofTop + relief * region.height() > image.getImageY2() + dp(1)) return;
                 final float alpha = cell.getAlpha() * image.getAlpha();
                 if (alpha <= .01f) return;
                 final long seed = ((long) message.getId() << 32) ^ message.getDialogId();
@@ -6524,14 +6544,21 @@ public class ChatActivity extends BaseFragment implements
                 canvas.translate(cell.getLeft(), cell.getTop());
                 canvas.concat(cell.getMatrix());
                 if (snow) {
-                    org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
-                            left, top, right, 0f, 0f, alpha);
+                    if (edge.length > 3) {
+                        org.telegram.ui.Components.OriGramSnowEngine.drawStickerCap(canvas, this, seed,
+                                left, top, right, region.height(), edge, alpha);
+                    } else {
+                        final int[] radii = image.getRoundRadius();
+                        org.telegram.ui.Components.OriGramSnowEngine.drawPostCap(canvas, this, seed,
+                                left, top, right, radii[0], radii[1], alpha);
+                    }
                     org.telegram.ui.Components.OriGramSnowEngine.registerPostCapTouch(this, seed,
                             cell.getX() + region.left, cell.getY() + cell.getPaddingTop() + region.top,
                             cell.getX() + region.right, cell.getY() + cell.getPaddingTop() + region.bottom);
                 }
-                if (festive) org.telegram.ui.Components.OriGramSnowEngine.drawContentDecor(canvas, this,
-                        left, top, right, 0f, 0f, alpha, channelPost, false, false);
+                // The festive renderer still requires a near-horizontal roof.
+                if (festive && relief <= 1f / 64f) org.telegram.ui.Components.OriGramSnowEngine.drawContentDecor(canvas, this,
+                        left, top + relief * region.height(), right, 0f, 0f, alpha, channelPost, false, false);
                 canvas.restoreToCount(stickerSave);
             }
 
