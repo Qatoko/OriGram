@@ -16,15 +16,19 @@ public final class OriGramAvatarShape {
     public static final int MASK_SIDE=96;
     private static final int MASK_BYTES=MASK_SIDE*MASK_SIDE/8;
     private final byte[] mask;
+    private final float[] frame;
+    private final android.graphics.Matrix maskTransform;
+    private float[] maskEdges;
 
     private OriGramAvatarShape(float[] points, int[] corners) {
-        mask=null;
+        mask=null;frame=null;maskTransform=null;
         xy = points.clone();
         rounding = corners.clone();
         buildPath();
     }
 
-    private OriGramAvatarShape(byte[] bits){
+    private OriGramAvatarShape(byte[] bits){this(bits,null);}
+    private OriGramAvatarShape(byte[] bits,float[] corners){
         xy=new float[0];rounding=new int[0];mask=bits.clone();
         android.graphics.Region region=new android.graphics.Region();
         for(int y=0;y<MASK_SIDE;y++){
@@ -38,6 +42,31 @@ public final class OriGramAvatarShape {
         region.getBoundaryPath(unitPath);
         android.graphics.Matrix matrix=new android.graphics.Matrix();
         matrix.setScale(1f/MASK_SIDE,1f/MASK_SIDE);unitPath.transform(matrix);
+        android.graphics.RectF bounds=new android.graphics.RectF();unitPath.computeBounds(bounds,true);
+        float[] original={bounds.left,bounds.top,bounds.right,bounds.top,bounds.right,bounds.bottom,bounds.left,bounds.bottom};
+        frame=corners==null?original:corners.clone();
+        maskTransform=new android.graphics.Matrix();
+        if(corners!=null){
+            if(!validFrame(frame)||!maskTransform.setPolyToPoly(original,0,frame,0,4))
+                throw new IllegalArgumentException("Invalid mask frame");
+            unitPath.transform(maskTransform);
+        }
+    }
+    public float[] maskFrame(){return frame==null?null:frame.clone();}
+    private static boolean validFrame(float[] a){
+        if(a==null||a.length!=8)return false;
+        for(float v:a)if(!Float.isFinite(v)||v<0f||v>1f)return false;
+        for(int i=0;i<4;i++){
+            int j=(i+1)%4,k=(i+2)%4;
+            if(cross(a[i*2],a[i*2+1],a[j*2],a[j*2+1],a[k*2],a[k*2+1])<.000001f)return false;
+        }
+        return true;
+    }
+    public OriGramAvatarShape moveMaskCorner(int i,float x,float y){
+        if(mask==null||i<0||i>3)return this;
+        float[] a=frame.clone();a[2*i]=Math.max(0,Math.min(1,x));a[2*i+1]=Math.max(0,Math.min(1,y));
+        if(!validFrame(a)||java.util.Arrays.equals(a,frame))return this;
+        try{return new OriGramAvatarShape(mask,a);}catch(IllegalArgumentException ex){return this;}
     }
     private boolean maskAt(int x,int y){int i=y*MASK_SIDE+x;return (mask[i>>3]&(1<<(i&7)))!=0;}
     public boolean isMask(){return mask!=null;}
@@ -57,13 +86,24 @@ public final class OriGramAvatarShape {
     /** Project a normalized target onto the actual rounded outline. */
     public void nearestBoundary(float x, float y, float[] out) {
         if(mask!=null){
-            // Every component and hole participates in badge/decoration anchoring.
+            if(maskEdges==null){
+                // Build boundary segments once, including holes and all components.
+                float[] edges=new float[MASK_SIDE*MASK_SIDE*16];int n=0;
+                for(int iy=0;iy<MASK_SIDE;iy++)for(int ix=0;ix<MASK_SIDE;ix++)if(maskAt(ix,iy)){
+                    if(ix==0||!maskAt(ix-1,iy))n=appendEdge(edges,n,ix,iy,ix,iy+1);
+                    if(ix==MASK_SIDE-1||!maskAt(ix+1,iy))n=appendEdge(edges,n,ix+1,iy,ix+1,iy+1);
+                    if(iy==0||!maskAt(ix,iy-1))n=appendEdge(edges,n,ix,iy,ix+1,iy);
+                    if(iy==MASK_SIDE-1||!maskAt(ix,iy+1))n=appendEdge(edges,n,ix,iy+1,ix+1,iy+1);
+                }
+                maskEdges=java.util.Arrays.copyOf(edges,n);maskTransform.mapPoints(maskEdges);
+            }
             float best=Float.MAX_VALUE;
-            for(int iy=0;iy<MASK_SIDE;iy++)for(int ix=0;ix<MASK_SIDE;ix++)if(maskAt(ix,iy)){
-                if(ix==0||!maskAt(ix-1,iy))best=considerEdge(x,y,ix,iy,ix,iy+1,out,best);
-                if(ix==MASK_SIDE-1||!maskAt(ix+1,iy))best=considerEdge(x,y,ix+1,iy,ix+1,iy+1,out,best);
-                if(iy==0||!maskAt(ix,iy-1))best=considerEdge(x,y,ix,iy,ix+1,iy,out,best);
-                if(iy==MASK_SIDE-1||!maskAt(ix,iy+1))best=considerEdge(x,y,ix,iy+1,ix+1,iy+1,out,best);
+            for(int j=0;j<maskEdges.length;j+=4){
+                float ax=maskEdges[j],ay=maskEdges[j+1],dx=maskEdges[j+2]-ax,dy=maskEdges[j+3]-ay;
+                float length=dx*dx+dy*dy;if(length<=0)continue;
+                float t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/length));
+                float px=ax+t*dx,py=ay+t*dy,d=(px-x)*(px-x)+(py-y)*(py-y);
+                if(d<best){best=d;out[0]=px;out[1]=py;}
             }
             return;
         }
@@ -91,11 +131,9 @@ public final class OriGramAvatarShape {
         }
     }
 
-    private static float considerEdge(float x,float y,int ax,int ay,int bx,int by,float[] out,float best){
-        float px=Math.max(Math.min(ax,bx)/(float)MASK_SIDE,Math.min(Math.max(ax,bx)/(float)MASK_SIDE,x));
-        float py=Math.max(Math.min(ay,by)/(float)MASK_SIDE,Math.min(Math.max(ay,by)/(float)MASK_SIDE,y));
-        float d=(px-x)*(px-x)+(py-y)*(py-y);
-        if(d<best){out[0]=px;out[1]=py;return d;}return best;
+    private static int appendEdge(float[] edges,int n,int ax,int ay,int bx,int by){
+        edges[n++]=ax/(float)MASK_SIDE;edges[n++]=ay/(float)MASK_SIDE;
+        edges[n++]=bx/(float)MASK_SIDE;edges[n++]=by/(float)MASK_SIDE;return n;
     }
     private void buildPath() {
         for (int i = 0; i < size(); i++) {
@@ -325,7 +363,11 @@ public final class OriGramAvatarShape {
         return new OriGramAvatarShape(a,r);
     }
     String encode() {
-        if(mask!=null)return "mask:"+android.util.Base64.encodeToString(mask,android.util.Base64.NO_WRAP);
+        if(mask!=null){
+            StringBuilder result=new StringBuilder("mask:").append(android.util.Base64.encodeToString(mask,android.util.Base64.NO_WRAP)).append(':');
+            for(int i=0;i<8;i++){if(i>0)result.append(',');result.append(frame[i]);}
+            return result.toString();
+        }
         StringBuilder b=new StringBuilder();
         for(int i=0;i<size();i++){
             if(i>0)b.append(';');
@@ -337,9 +379,17 @@ public final class OriGramAvatarShape {
         if(value==null||value.isEmpty()||value.length()>4096)return null;
         try{
             if(value.startsWith("mask:")){
-                byte[] bits=android.util.Base64.decode(value.substring(5),android.util.Base64.NO_WRAP);
+                String[] parts=value.substring(5).split(":",-1);
+                if(parts.length>2)return null;
+                byte[] bits=android.util.Base64.decode(parts[0],android.util.Base64.NO_WRAP);
                 if(bits.length!=MASK_BYTES)return null;
-                for(byte b:bits)if(b!=0)return new OriGramAvatarShape(bits);
+                float[] corners=null;
+                if(parts.length==2){
+                    String[] coords=parts[1].split(",");if(coords.length!=8)return null;
+                    corners=new float[8];for(int i=0;i<8;i++)corners[i]=Float.parseFloat(coords[i]);
+                    if(!validFrame(corners))return null;
+                }
+                for(byte b:bits)if(b!=0)return new OriGramAvatarShape(bits,corners);
                 return null;
             }
             String[] p=value.split(";"); if(p.length<3||p.length>MAX_POINTS)return null;

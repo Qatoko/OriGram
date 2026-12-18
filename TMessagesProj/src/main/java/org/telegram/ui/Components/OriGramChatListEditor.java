@@ -1968,7 +1968,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         final int type=avatarEditType;
         OriGramAvatarShapeEditor editor=avatarEditors[type];
         if(editor==null){
-            editor=OriGramAvatarShapeEditor.inline(getContext(),provider,russian,type,(shape,radius)->{
+            editor=OriGramAvatarShapeEditor.inline(getContext(),provider,russian,type,account,previewAvatarPeer(type),(shape,radius)->{
                 DialogCell.setOriGramTypedAvatarRadius(type,radius);
                 OriGramAvatarShape.set(type,shape);
                 for(int i=0;i<preview.getChildCount();i++)((DialogCell)preview.getChildAt(i)).refreshOriGramPreviewAvatarRadius();
@@ -1980,8 +1980,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         addControl(editor);
     }
 
+    private TLObject previewAvatarPeer(int type){
+        if(type<0||type>=previewPeers.length||previewPeers[type]==null)return null;
+        long id=previewPeers[type].id;MessagesController controller=MessagesController.getInstance(account);
+        return id>0?controller.getUser(id):controller.getChat(-id);
+    }
+
     private View avatarRadiusSlider(int type) {
-        return OriGramAvatarShapeEditor.thumbnail(getContext(),provider,russian,type,()->openAvatarEditor(type));
+        return OriGramAvatarShapeEditor.thumbnail(getContext(),provider,russian,type,account,previewAvatarPeer(type),()->openAvatarEditor(type));
     }
 
     private void invalidateAvatarThumbnail(View view) {
