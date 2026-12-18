@@ -4279,7 +4279,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // UI-owned locks prevent a pending management transaction from racing
     // with an editor or resurrecting a deleted row from a header callback.
     private static final class OriGramManagementDelete {
-        final java.util.Set<Long> ids = new java.util.HashSet<>();
+        final java.util.Map<Long, String> ids = new java.util.HashMap<>();
         final java.util.WeakHashMap<ChatActivity, Boolean> waiting = new java.util.WeakHashMap<>();
     }
     private static final java.util.HashMap<String, OriGramManagementDelete> oriGramManagementDeleting =
@@ -4287,7 +4287,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private static boolean isOriGramManagementDeleting(String key, long id) {
         OriGramManagementDelete pending = oriGramManagementDeleting.get(key);
-        return pending != null && pending.ids.contains(id);
+        return pending != null && pending.ids.containsKey(id);
     }
 
     public static void retainOriGramDraftCache(String key, ChatActivity host) {
@@ -4874,7 +4874,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         OriGramDraftDiskQueue.loadEntry(item.chatKey, item.id, entry -> {
             OriGramDraftInventory.Preview result = null;
-            if (entry != null && UserConfig.getInstance(account).getClientUserId() == userId
+            if (entry != null && java.util.Objects.equals(item.revision, entry.revision)
+                    && UserConfig.getInstance(account).getClientUserId() == userId
                     && !isOriGramManagementDeleting(item.chatKey, item.id)) {
                 try {
                     // Unknown kinds are visible in inventory, not decoded as forms.
@@ -5030,7 +5031,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return new OriGramDraftInventory.Item(key, info.id, kind, info.count,
                 persisted ? stored.codecVersion : 0, info.title,
                 persisted ? stored.payloadBytes : -1L, persisted ? stored.assetBytes : -1L,
-                state, persisted);
+                state, persisted, persisted ? stored.revision : null);
     }
 
     /**
@@ -5077,19 +5078,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 skipped++;
                 continue;
             }
-            locks.computeIfAbsent(key, k -> new OriGramManagementDelete()).ids.add(item.id);
+            locks.computeIfAbsent(key, k -> new OriGramManagementDelete()).ids.put(item.id, item.revision);
         }
         final int skippedCount = skipped;
         if (locks.isEmpty()) {
             callback.accept(new OriGramDraftInventory.DeletionResult(0, skippedCount, true));
             return;
         }
-        final java.util.Map<String, java.util.Set<Long>> selected = new java.util.HashMap<>();
+        final java.util.Map<String, java.util.Map<Long, String>> selected = new java.util.HashMap<>();
+        int requested = 0;
         for (java.util.Map.Entry<String, OriGramManagementDelete> entry : locks.entrySet()) {
             oriGramManagementDeleting.put(entry.getKey(), entry.getValue());
-            selected.put(entry.getKey(), new java.util.HashSet<>(entry.getValue().ids));
+            selected.put(entry.getKey(), new java.util.HashMap<>(entry.getValue().ids));
+            requested += entry.getValue().ids.size();
         }
+        final int requestedCount = requested;
         OriGramDraftDiskQueue.deleteInventory(account, userId, selected, removed -> {
+            int removedCount = 0;
+            if (removed != null) {
+                for (java.util.Set<Long> ids : removed.values()) removedCount += ids.size();
+            }
             boolean sameAccount = UserConfig.getInstance(account).getClientUserId() == userId;
             for (java.util.Map.Entry<String, OriGramManagementDelete> entry : locks.entrySet()) {
                 String key = entry.getKey();
@@ -5097,8 +5105,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (oriGramManagementDeleting.get(key) != lock) continue;
                 oriGramManagementDeleting.remove(key);
                 if (!sameAccount) continue;
-                if (removed >= 0) {
-                    for (long id : lock.ids) {
+                if (removed != null) {
+                    java.util.Set<Long> deletedIds = removed.get(key);
+                    if (deletedIds == null) deletedIds = java.util.Collections.emptySet();
+                    for (long id : deletedIds) {
                         OriGramAttachmentDraft cached = findOriGramDraft(key, id);
                         if (cached != null) {
                             cached.afterContentLoad = null;
@@ -5121,8 +5131,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 touchOriGramInactiveDraftKey(key);
             }
-            callback.accept(new OriGramDraftInventory.DeletionResult(Math.max(0, removed), skippedCount,
-                    sameAccount && removed >= 0));
+            callback.accept(new OriGramDraftInventory.DeletionResult(removedCount,
+                    skippedCount + requestedCount - removedCount, sameAccount && removed != null));
         });
     }
 

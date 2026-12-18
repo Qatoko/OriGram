@@ -67,10 +67,10 @@ final class OriGramDraftDiskQueue {
     }
 
     static void deleteInventory(int account, long userId,
-                                java.util.Map<String, java.util.Set<Long>> selected,
-                                java.util.function.IntConsumer callback) {
+                                java.util.Map<String, java.util.Map<Long, String>> selected,
+                                java.util.function.Consumer<java.util.Map<String, java.util.Set<Long>>> callback) {
         queue.execute(() -> {
-            int removed = -1;
+            java.util.Map<String, java.util.Set<Long>> removed = null;
             try {
                 removed = store().deleteInventory(account, userId, selected);
                 // Settings can be the first entry point after a restart.
@@ -80,9 +80,9 @@ final class OriGramDraftDiskQueue {
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
-            final int result = removed;
+            final java.util.Map<String, java.util.Set<Long>> result = removed;
             AndroidUtilities.runOnUIThread(() -> callback.accept(result));
-            if (result >= 0) maybeSweep(true);
+            if (result != null) maybeSweep(true);
         });
     }
 
@@ -116,7 +116,7 @@ final class OriGramDraftDiskQueue {
                     }
                     payloadBytes = Math.addExact(payloadBytes, row.payloadBytes);
                     items.add(new OriGramDraftInventory.Item(row.key, row.header.id, row.header.kind,
-                            row.header.count, row.header.codecVersion, row.header.title, row.payloadBytes, bytes));
+                            row.header.count, row.header.codecVersion, row.header.title, row.payloadBytes, bytes, row.revision));
                 }
                 long workingBytes = -1L;
                 try {

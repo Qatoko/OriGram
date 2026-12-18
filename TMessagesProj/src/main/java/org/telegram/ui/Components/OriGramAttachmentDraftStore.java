@@ -46,12 +46,18 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         final Header header;
         private final byte[] payload;
         final String assetGeneration;
+        final String revision;
 
         Entry(Header header, byte[] payload) {
             this(header, payload, null);
         }
 
         Entry(Header header, byte[] payload, String assetGeneration) {
+            this(header, payload, assetGeneration, null);
+        }
+
+        Entry(Header header, byte[] payload, String assetGeneration, String revision) {
+            this.revision = revision;
             if (header == null || payload == null) {
                 throw new IllegalArgumentException("Missing attachment draft data");
             }
@@ -73,14 +79,14 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         Context app = context.getApplicationContext();
         // Device-local draft paths must never be restored by Android cloud backup.
         File path = new File(app.getNoBackupFilesDir(), "origram_attachment_drafts.db");
-        helper = new SQLiteOpenHelper(app, path.getAbsolutePath(), null, 2) {
+        helper = new SQLiteOpenHelper(app, path.getAbsolutePath(), null, 3) {
             @Override
             public void onCreate(SQLiteDatabase db) {
                 db.execSQL("CREATE TABLE " + TABLE + " ("
                         + "chat_key TEXT NOT NULL, draft_id INTEGER NOT NULL,"
                         + "position INTEGER NOT NULL, kind INTEGER NOT NULL,"
                         + "item_count INTEGER NOT NULL, codec_version INTEGER NOT NULL,"
-                        + "title TEXT, payload BLOB NOT NULL, asset_generation TEXT,"
+                        + "title TEXT, payload BLOB NOT NULL, asset_generation TEXT, revision TEXT NOT NULL DEFAULT '',"
                         + "PRIMARY KEY (chat_key, draft_id))");
                 db.execSQL("CREATE INDEX attachment_drafts_order ON " + TABLE
                         + " (chat_key, position)");
@@ -88,8 +94,13 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
 
             @Override
             public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-                if (oldVersion == 1 && newVersion == 2) {
+                if (oldVersion == 1 && newVersion == 3) {
                     db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN asset_generation TEXT");
+                    oldVersion = 2;
+                }
+                if (oldVersion == 2 && newVersion == 3) {
+                    // Legacy rows have revision ""; every later write gets a new token.
+                    db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN revision TEXT NOT NULL DEFAULT ''");
                     return;
                 }
                 // Never destroy user drafts as a fallback.
@@ -131,11 +142,12 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
     }
 
     static final class InventoryRow {
-        final String key, generation;
+        final String key, generation, revision;
         final Header header;
         final long payloadBytes;
 
-        InventoryRow(String key, String generation, Header header, long payloadBytes) {
+        InventoryRow(String key, String generation, Header header, long payloadBytes, String revision) {
+            this.revision = revision;
             this.key = key;
             this.generation = generation;
             this.header = header;
@@ -150,13 +162,13 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         List<InventoryRow> result = new ArrayList<>();
         try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
                 new String[]{"draft_id", "kind", "item_count", "codec_version", "title",
-                        "chat_key", "asset_generation", "length(payload)"},
+                        "chat_key", "asset_generation", "length(payload)", "revision"},
                 "chat_key LIKE ?", new String[]{account + ":" + userId + ":%"},
                 null, null, "chat_key ASC, position ASC, draft_id ASC")) {
             while (cursor.moveToNext()) {
                 result.add(new InventoryRow(cursor.getString(5),
                         cursor.isNull(6) ? null : cursor.getString(6),
-                        readHeader(cursor), cursor.getLong(7)));
+                        readHeader(cursor), cursor.getLong(7), cursor.getString(8)));
             }
         }
         return result;
@@ -167,10 +179,10 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         checkThread();
         checkKey(chatKey);
         try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
-                new String[]{"draft_id", "kind", "item_count", "codec_version", "title", "payload", "asset_generation"},
+                new String[]{"draft_id", "kind", "item_count", "codec_version", "title", "payload", "asset_generation", "revision"},
                 "chat_key = ? AND draft_id = ?", new String[]{chatKey, Long.toString(id)},
                 null, null, null)) {
-            return cursor.moveToFirst() ? new Entry(readHeader(cursor), cursor.getBlob(5), cursor.isNull(6) ? null : cursor.getString(6)) : null;
+            return cursor.moveToFirst() ? new Entry(readHeader(cursor), cursor.getBlob(5), cursor.isNull(6) ? null : cursor.getString(6), cursor.getString(7)) : null;
         }
     }
 
@@ -205,6 +217,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
                 values.put("title", header.title);
                 values.put("payload", entry.payload);
                 values.put("asset_generation", entry.assetGeneration);
+                values.put("revision", java.util.UUID.randomUUID().toString());
                 db.insertOrThrow(TABLE, null, values);
             }
             db.setTransactionSuccessful();
@@ -248,6 +261,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
             values.put("title", header.title);
             values.put("payload", entry.payload);
             values.put("asset_generation", entry.assetGeneration);
+            values.put("revision", java.util.UUID.randomUUID().toString());
             if (db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) == -1) {
                 throw new IllegalStateException("Attachment draft write failed");
             }
@@ -264,22 +278,27 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
                 new String[]{chatKey, Long.toString(id)});
     }
 
-    /** Delete only explicitly selected identities, in one transaction. */
-    int deleteInventory(int account, long userId, java.util.Map<String, java.util.Set<Long>> selected) {
+    /** Compare-and-delete: a stale settings snapshot cannot delete a newer edit. */
+    java.util.Map<String, java.util.Set<Long>> deleteInventory(int account, long userId,
+            java.util.Map<String, java.util.Map<Long, String>> selected) {
         checkThread();
         if (account < 0 || userId <= 0) throw new IllegalArgumentException("Invalid draft account");
         String prefix = account + ":" + userId + ":";
         SQLiteDatabase db = helper.getWritableDatabase();
-        int removed = 0;
+        java.util.Map<String, java.util.Set<Long>> removed = new java.util.HashMap<>();
         db.beginTransaction();
         try {
-            for (java.util.Map.Entry<String, java.util.Set<Long>> entry : selected.entrySet()) {
+            for (java.util.Map.Entry<String, java.util.Map<Long, String>> entry : selected.entrySet()) {
                 String key = entry.getKey();
                 if (key == null || !key.startsWith(prefix)) throw new IllegalArgumentException("Wrong draft account");
-                for (long id : entry.getValue()) {
-                    if (id <= 0) throw new IllegalArgumentException("Invalid draft ID");
-                    removed += db.delete(TABLE, "chat_key = ? AND draft_id = ?",
-                            new String[]{key, Long.toString(id)});
+                for (java.util.Map.Entry<Long, String> row : entry.getValue().entrySet()) {
+                    long id = row.getKey();
+                    String revision = row.getValue();
+                    if (id <= 0 || revision == null) throw new IllegalArgumentException("Invalid draft identity");
+                    if (db.delete(TABLE, "chat_key = ? AND draft_id = ? AND revision = ?",
+                            new String[]{key, Long.toString(id), revision}) == 1) {
+                        removed.computeIfAbsent(key, k -> new java.util.HashSet<>()).add(id);
+                    }
                 }
             }
             db.setTransactionSuccessful();

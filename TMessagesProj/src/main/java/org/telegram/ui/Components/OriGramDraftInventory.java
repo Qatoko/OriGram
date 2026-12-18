@@ -22,18 +22,20 @@ public final class OriGramDraftInventory {
 
     public static final class Item {
         public final String chatKey, title;
+        final String revision;
         public final long id, payloadBytes, assetBytes;
         public final int kind, count, codecVersion;
         public final State state;
         public final boolean persisted;
 
         Item(String chatKey, long id, int kind, int count, int codecVersion, String title,
-             long payloadBytes, long assetBytes) {
-            this(chatKey, id, kind, count, codecVersion, title, payloadBytes, assetBytes, State.SAVED, true);
+             long payloadBytes, long assetBytes, String revision) {
+            this(chatKey, id, kind, count, codecVersion, title, payloadBytes, assetBytes, State.SAVED, true, revision);
         }
 
         Item(String chatKey, long id, int kind, int count, int codecVersion, String title,
-             long payloadBytes, long assetBytes, State state, boolean persisted) {
+             long payloadBytes, long assetBytes, State state, boolean persisted, String revision) {
+            this.revision = revision;
             this.state = state;
             this.persisted = persisted;
             this.chatKey = chatKey;
@@ -47,7 +49,7 @@ public final class OriGramDraftInventory {
         }
 
         public boolean canDelete() {
-            return persisted && state == State.SAVED;
+            return persisted && state == State.SAVED && revision != null;
         }
     }
 
