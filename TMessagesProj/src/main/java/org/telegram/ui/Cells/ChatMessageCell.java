@@ -15723,13 +15723,42 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return LocaleController.getInstance().getFormatterDay(SharedConfig.SECONDS_CHAT).format((long) (message.messageOwner.date) * 1000);
     }
 
+    /**
+     * Match the visible height and top edge of the native views glyph, not the
+     * transparent 24dp square of the general-purpose filled icon resources.
+     * Bounds below are their xxhdpi alpha bounds in the 72px source squares.
+     */
+    private static final class OriGramTimeIconSpan extends ColoredImageSpan {
+        private final int iconSize;
+        private final float visibleTop;
+
+        OriGramTimeIconSpan(int resource, Paint paint, int left, int top, int right, int bottom) {
+            super(resource, ColoredImageSpan.ALIGN_CENTER);
+            final float height = Math.max(1f, paint.getTextSize() - dp(2));
+            iconSize = Math.max(1, Math.round(height * 72f / (bottom - top)));
+            setSize(iconSize);
+            final float scale = iconSize / 72f;
+            setWidth(Math.max(1, (int) Math.ceil((right - left) * scale)));
+            setTranslateX(-left * scale);
+            visibleTop = top * scale;
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end,
+                         float x, int top, int y, int bottom, @NonNull Paint paint) {
+            // ColoredImageSpan centers its square on the line. Move only the
+            // visible glyph to the same y + 1.5dp as the native views icon.
+            setTranslateY(dp(1.5f) - visibleTop - ((bottom - top) / 2 - iconSize / 2));
+            super.draw(canvas, text, start, end, x, top, y, bottom, paint);
+        }
+    }
+
     /** Use a filled pencil and timestamp paint, including media overlays and animation alpha. */
     private static CharSequence withEditedIcon(CharSequence text, Paint paint) {
         final int index = text.toString().indexOf(EDITED_ICON_MARKER);
         if (index < 0) return text;
         SpannableString result = new SpannableString(text);
-        ColoredImageSpan icon = new ColoredImageSpan(R.drawable.group_edit, ColoredImageSpan.ALIGN_CENTER);
-        icon.setSize(Math.max(1, Math.round(paint.getTextSize())));
+        ColoredImageSpan icon = new OriGramTimeIconSpan(R.drawable.group_edit, paint, 9, 9, 63, 63);
         result.setSpan(icon, index, index + EDITED_ICON_MARKER.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return result;
     }
@@ -15773,8 +15802,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         text.append("   ");
         int start = text.length();
         text.append("\uFFFC");
-        ColoredImageSpan icon = new ColoredImageSpan(resource, ColoredImageSpan.ALIGN_CENTER);
-        icon.setSize(Math.max(1, Math.round(Theme.chat_timePaint.getTextSize())));
+        final ColoredImageSpan icon = resource == R.drawable.msg_share_filled
+                ? new OriGramTimeIconSpan(resource, Theme.chat_timePaint, 13, 16, 61, 55)
+                : new OriGramTimeIconSpan(resource, Theme.chat_timePaint, 10, 13, 62, 58);
         text.setSpan(icon, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         text.append(" ").append(formatOriGramPostCount(count));
     }
