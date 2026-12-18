@@ -104,18 +104,25 @@ public final class OriGramControlMorph {
         // Never strip ripples, gradients, or custom-drawn controls.
         android.graphics.drawable.GradientDrawable solid = null;
         int solidColor = 0, solidAlpha = 255;
-        float solidRadius = 0f;
+        float solidTopRadius = 0f, solidBottomRadius = 0f;
         if (shape == null && kind == CAPSULE && android.os.Build.VERSION.SDK_INT >= 24
                 && view.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
             android.graphics.drawable.GradientDrawable candidate =
                     (android.graphics.drawable.GradientDrawable) view.getBackground();
             android.content.res.ColorStateList fill = candidate.getColor();
-            if (fill != null && candidate.getCornerRadii() == null && candidate.getAlpha() == 255) {
+            float[] corners = candidate.getCornerRadii();
+            // The analytic surface supports independent top and bottom corners.
+            // Retain truly asymmetric shapes in the original bitmap.
+            boolean symmetric = corners == null || (corners.length == 8
+                    && corners[0] == corners[1] && corners[0] == corners[2] && corners[0] == corners[3]
+                    && corners[4] == corners[5] && corners[4] == corners[6] && corners[4] == corners[7]);
+            if (fill != null && symmetric && candidate.getAlpha() == 255) {
                 solidColor = fill.getColorForState(view.getDrawableState(), fill.getDefaultColor());
                 if (Color.alpha(solidColor) == 255) {
                     solid = candidate;
                     solidAlpha = solid.getAlpha();
-                    solidRadius = solid.getCornerRadius();
+                    solidTopRadius = corners == null ? solid.getCornerRadius() : corners[0];
+                    solidBottomRadius = corners == null ? solid.getCornerRadius() : corners[4];
                 }
             }
         }
@@ -174,7 +181,12 @@ public final class OriGramControlMorph {
             tile.bottomRadius = shape.morphBottomRadius();
         } else if (solid != null) {
             tile.shaped = true;
-            tile.topRadius = tile.bottomRadius = solidRadius;
+            tile.topRadius = solidTopRadius;
+            tile.bottomRadius = solidBottomRadius;
+        } else if (tile.capsule) {
+            // Ripple/selector and custom backgrounds are kept in the bitmap,
+            // but still participate in the same rounded geometry as solid ones.
+            tile.topRadius = tile.bottomRadius = dp(16);
         }
         tile.labels = labels;
         tiles.add(tile);
@@ -435,7 +447,8 @@ public final class OriGramControlMorph {
                 float score = Float.MAX_VALUE;
                 for (int i = 0; i < to.size(); i++) {
                     Tile next = to.get(i);
-                    if (used[i] || old.capsule != next.capsule || old.nativeViewport != next.nativeViewport) continue;
+                    if (used[i] || old.capsule != next.capsule || old.nativeViewport != next.nativeViewport
+                            || (!old.capsule && old.shaped != next.shaped)) continue;
                     // Explicit identity wins over proximity, even across a long reorder.
                     if (old.key != null || next.key != null) {
                         if (old.key != null && old.key.equals(next.key)) {
@@ -1077,13 +1090,17 @@ public final class OriGramControlMorph {
             }
         }
 
-        private void rowSurface(Canvas canvas, RectF bounds, float top, float bottom, int color, float alpha) {
-            float cap = Math.min(bounds.width(), bounds.height()) / 2f;
+        private void roundedPath(RectF bounds, float top, float bottom) {
+            float cap = Math.max(0f, Math.min(bounds.width(), bounds.height()) / 2f);
             top = Math.min(cap, Math.max(0f, top));
             bottom = Math.min(cap, Math.max(0f, bottom));
             for (int i = 0; i < 8; i++) radii[i] = i < 4 ? top : bottom;
             clip.rewind();
             clip.addRoundRect(bounds, radii, Path.Direction.CW);
+        }
+
+        private void rowSurface(Canvas canvas, RectF bounds, float top, float bottom, int color, float alpha) {
+            roundedPath(bounds, top, bottom);
             paint.setColor(color);
             paint.setAlpha(Math.round(255f * alpha));
             canvas.drawPath(clip, paint);
@@ -1178,14 +1195,15 @@ public final class OriGramControlMorph {
                     rowSurface(canvas, rect, tile.topRadius, tile.bottomRadius, tile.surface, tile.alpha * opacity);
                 }
             } else if (tile.capsule) {
-                float radius = Math.min(dp(16), Math.min(rect.width(), rect.height()) / 2f);
-                clip.rewind();
-                clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
-                canvas.clipPath(clip);
+                float top = old != null && next != null ? mix(old.topRadius, next.topRadius, t) : tile.topRadius;
+                float bottom = old != null && next != null ? mix(old.bottomRadius, next.bottomRadius, t) : tile.bottomRadius;
                 if (old != null && next != null) {
-                    paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t));
-                    paint.setAlpha(Math.round(255f * mix(old.alpha, next.alpha, t)));
-                    canvas.drawRoundRect(rect, radius, radius, paint);
+                    rowSurface(canvas, rect, top, bottom,
+                            androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t),
+                            mix(old.alpha, next.alpha, t));
+                } else {
+                    roundedPath(rect, top, bottom);
+                    canvas.clipPath(clip);
                 }
             }
             if (orderedSlots) canvas.clipRect(rect);
