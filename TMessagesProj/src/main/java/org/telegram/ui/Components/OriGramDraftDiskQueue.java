@@ -262,13 +262,32 @@ final class OriGramDraftDiskQueue {
         });
     }
 
+    /** Explicit diagnostics only; never use the scan to delete claimed copies. */
+    static void inspectWorkingCopies(java.util.function.Consumer<OriGramDraftInventory.WorkingReport> callback) {
+        collectWorkingReferences(retained -> {
+            OriGramDraftInventory.WorkingReport result = null;
+            try {
+                result = vault().inspectWorkingCopies(retained);
+            } catch (java.io.IOException | RuntimeException error) {
+                FileLog.e(error);
+            }
+            final OriGramDraftInventory.WorkingReport report = result;
+            AndroidUtilities.runOnUIThread(() -> callback.accept(report));
+        });
+    }
+
     /** Only for a working copy whose UI handoff was cancelled before remapping. */
     static void discardUnclaimedWorkingCopy(java.util.Map<String, String> paths) {
         if (paths == null || paths.isEmpty()) return;
         java.util.Map<String, String> detached = new java.util.HashMap<>(paths);
         queue.execute(() -> {
             try {
-                vault().removeUnclaimedWorkingCopy(detached);
+                OriGramDraftAssetVault assets = vault();
+                String generation = assets.workingGeneration(detached);
+                if (!workingSessionGenerations.contains(generation)) return;
+                assets.removeUnclaimedWorkingCopy(detached);
+                // Only a verified, pre-handoff cancellation releases a lease.
+                workingSessionGenerations.remove(generation);
             } catch (java.io.IOException | RuntimeException error) {
                 FileLog.e(error);
             }

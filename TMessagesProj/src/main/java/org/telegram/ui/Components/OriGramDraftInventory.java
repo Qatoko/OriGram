@@ -112,7 +112,29 @@ public final class OriGramDraftInventory {
         }
     }
 
+    public static final class WorkingReport {
+        public final boolean referencesAvailable;
+        public final long referencedBytes, unverifiedBytes, unclaimedBytes;
+        public final int referencedCount, unverifiedCount, unclaimedCount;
+
+        WorkingReport(boolean referencesAvailable, long referencedBytes, int referencedCount,
+                      long unverifiedBytes, int unverifiedCount, long unclaimedBytes, int unclaimedCount) {
+            this.referencesAvailable = referencesAvailable;
+            this.referencedBytes = referencedBytes;
+            this.referencedCount = referencedCount;
+            this.unverifiedBytes = unverifiedBytes;
+            this.unverifiedCount = unverifiedCount;
+            this.unclaimedBytes = unclaimedBytes;
+            this.unclaimedCount = unclaimedCount;
+        }
+    }
+
     private OriGramDraftInventory() {}
+
+    /** Device-wide, on demand, read-only; null means filesystem scan failed. */
+    public static void inspectWorkingCopies(Consumer<WorkingReport> callback) {
+        OriGramDraftDiskQueue.inspectWorkingCopies(callback);
+    }
 
     /** Read one immutable saved payload; never restore a picker or make a working copy. */
     public static void loadPreview(int account, Item item, Consumer<Preview> callback) {

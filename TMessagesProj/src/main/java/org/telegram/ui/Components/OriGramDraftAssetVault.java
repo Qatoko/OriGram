@@ -307,6 +307,34 @@ final class OriGramDraftAssetVault {
         return bytes;
     }
 
+    /** Read-only categorization; an absent reference is not permission to delete. */
+    OriGramDraftInventory.WorkingReport inspectWorkingCopies(java.util.Set<String> retained) throws IOException {
+        File directory = checkedWorkingRoot();
+        long referenced = 0, unverified = 0, unclaimed = 0;
+        int referencedCount = 0, unverifiedCount = 0, unclaimedCount = 0;
+        File[] children = directory.exists() ? directory.listFiles() : new File[0];
+        if (children == null) throw new IOException("Cannot list working drafts");
+        for (File child : children) {
+            String name = child.getName();
+            boolean staging = name.endsWith(".part") && workingGenerationName(name.substring(0, name.length() - 5));
+            if (!staging && !workingGenerationName(name)) continue;
+            long bytes = measureFlatGeneration(child);
+            String generation = staging ? name.substring(0, name.length() - 5) : name;
+            if (retained != null && retained.contains(generation)) {
+                referenced = Math.addExact(referenced, bytes);
+                referencedCount++;
+            } else if (staging || isUnclaimedMarker(new File(child, UNCLAIMED_MARKER))) {
+                unclaimed = Math.addExact(unclaimed, bytes);
+                unclaimedCount++;
+            } else {
+                unverified = Math.addExact(unverified, bytes);
+                unverifiedCount++;
+            }
+        }
+        return new OriGramDraftInventory.WorkingReport(retained != null, referenced, referencedCount,
+                unverified, unverifiedCount, unclaimed, unclaimedCount);
+    }
+
     private static long measureFlatGeneration(File directory) throws IOException {
         if (!directory.equals(directory.getCanonicalFile()) || !directory.isDirectory()) {
             throw new IOException("Unexpected draft asset directory");

@@ -4539,6 +4539,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 draft.afterContentLoad = null;
                 draft.afterAssetSave = null;
                 draft.afterWorkingCopy = null;
+                draft.workingCopyWanted = null;
                 draft.releaseWhenSaved = true;
                 draft.releaseCommittedContent();
             }
@@ -4744,6 +4745,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         boolean assetBackedGallery, preparingWorkingCopy, savingAssets, discardAfterSave;
         Runnable afterAssetSave, afterContentLoad, afterWorkingCopy;
+        java.util.function.BooleanSupplier workingCopyWanted;
         boolean diskCommitted, loadingContent, releaseWhenSaved;
         long previewEpoch;
         String protectedAssetGeneration;
@@ -4824,7 +4826,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     /** Returns true when a restored gallery must first obtain mutable files. */
-    public static boolean prepareOriGramDraftForEditing(String key, long id, Runnable ready) {
+    public static boolean prepareOriGramDraftForEditing(String key, long id,
+            java.util.function.BooleanSupplier wanted, Runnable ready) {
         final OriGramAttachmentDraft draft = findOriGramDraft(key, id);
         if (draft == null) return false;
         draft.releaseWhenSaved = false;
@@ -4836,14 +4839,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (draft.protectedAssetGeneration == null) return false;
         draft.afterWorkingCopy = ready;
+        draft.workingCopyWanted = wanted;
         if (draft.preparingWorkingCopy) return true;
         draft.preparingWorkingCopy = true;
         final String generation = draft.protectedAssetGeneration;
         OriGramDraftDiskQueue.prepareWorkingCopy(key, id, generation, (entry, paths) -> {
             draft.preparingWorkingCopy = false;
             Runnable callback = draft.afterWorkingCopy;
+            java.util.function.BooleanSupplier stillWanted = draft.workingCopyWanted;
             draft.afterWorkingCopy = null;
-            if (entry == null || paths == null || callback == null || draft.releaseWhenSaved
+            draft.workingCopyWanted = null;
+            if (entry == null || paths == null || callback == null || stillWanted == null
+                    || !stillWanted.getAsBoolean() || draft.releaseWhenSaved
                     || findOriGramDraft(key, id) != draft || !draft.hasContent()
                     || !generation.equals(draft.protectedAssetGeneration)) {
                 // No paths were handed to the editor: this copy cannot be

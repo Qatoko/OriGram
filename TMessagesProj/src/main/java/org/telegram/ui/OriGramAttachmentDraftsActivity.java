@@ -33,7 +33,8 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     private final ArrayList<Row> rows = new ArrayList<>();
     private RecyclerListView list;
     private Adapter adapter;
-    private int request, previewRequest;
+    private int request, previewRequest, workingReportRequest;
+    private boolean inspectingWorkingCopies;
     private boolean destroyed, loading, deleting;
     private String deletionNotice;
 
@@ -101,6 +102,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         destroyed = true;
         request++;
         previewRequest++;
+        workingReportRequest++;
         super.onFragmentDestroy();
     }
 
@@ -157,6 +159,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
                     bytes(snapshot.deviceWorkingBytes), null);
             info(tr("Рабочие файлы могут использоваться отправкой. Это не объём, который можно гарантированно освободить. Оригиналы медиа и служебные расходы SQLite не учитываются.",
                     "Working files may be used by sends. This is not guaranteed reclaimable space. Original media and SQLite overhead are excluded."));
+            value(tr("Проверить рабочие копии", "Inspect working copies"), "", this::inspectWorkingCopies);
             value(tr("Обновить список", "Refresh list"), "", this::reload);
             if (snapshot.items.isEmpty()) {
                 info(tr("Нет черновиков вложений.", "No attachment drafts."));
@@ -187,6 +190,41 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
                     "Sizes describe the last committed disk state. Live drafts may differ. New open pickers, pending replacements and cloud text drafts are excluded."));
         }
         adapter.notifyDataSetChanged();
+    }
+
+    private void inspectWorkingCopies() {
+        if (destroyed || loading || deleting || inspectingWorkingCopies || getParentActivity() == null) return;
+        inspectingWorkingCopies = true;
+        final int token = ++workingReportRequest;
+        OriGramDraftInventory.inspectWorkingCopies(report -> {
+            if (destroyed || workingReportRequest != token) return;
+            inspectingWorkingCopies = false;
+            if (getParentActivity() == null || loading || deleting) return;
+            String message;
+            if (report == null) {
+                message = tr("Не удалось прочитать рабочий каталог.", "Could not read the working directory.");
+            } else {
+                StringBuilder details = new StringBuilder();
+                if (report.referencesAvailable) {
+                    details.append(tr("Найдены ссылки или сеансовая защита: ", "Referenced or session-protected: "))
+                            .append(report.referencedCount).append(" · ").append(bytes(report.referencedBytes));
+                } else {
+                    details.append(tr("Не удалось проверить ссылки всех аккаунтов.", "Could not check references for all accounts."));
+                }
+                details.append("\n\n").append(tr("Переданные копии без подтверждённых ссылок: ", "Handed-off copies without confirmed references: "))
+                        .append(report.unverifiedCount).append(" · ").append(bytes(report.unverifiedBytes));
+                details.append("\n\n").append(tr("Незавершённые и не переданные: ", "Incomplete and unclaimed: "))
+                        .append(report.unclaimedCount).append(" · ").append(bytes(report.unclaimedBytes));
+                details.append("\n\n").append(tr("Отсутствие найденной ссылки не доказывает, что файл больше не нужен. Эта проверка ничего не удаляет.",
+                        "An absent reference does not prove a file is no longer needed. This check deletes nothing."));
+                message = details.toString();
+            }
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+            builder.setTitle(tr("Рабочие копии", "Working copies"));
+            builder.setMessage(message);
+            builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+            showDialog(builder.create());
+        });
     }
 
     private static String oneLine(String text) {

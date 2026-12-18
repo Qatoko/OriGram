@@ -15554,11 +15554,16 @@ public class ChatActivity extends BaseFragment implements
             refreshOriGramAttachmentDrafts();
         } else {
             final java.lang.ref.WeakReference<ChatActivity> host = new java.lang.ref.WeakReference<>(this);
-            if (ChatAttachAlert.prepareOriGramDraftForEditing(key, id, () -> {
+            java.util.function.BooleanSupplier wanted = () -> {
                 ChatActivity target = host.get();
-                if (target != null && target.oriGramDraftInteraction == interaction
+                return target != null && target.isFullyVisible && target.getParentActivity() != null
+                        && target.oriGramDraftInteraction == interaction
                         && key.equals(target.oriGramChatMediaDraftKey())
-                        && !ChatAttachAlert.hasOriGramPendingDraftReplacement(key)) {
+                        && !ChatAttachAlert.hasOriGramPendingDraftReplacement(key);
+            };
+            if (ChatAttachAlert.prepareOriGramDraftForEditing(key, id, wanted, () -> {
+                ChatActivity target = host.get();
+                if (target != null && wanted.getAsBoolean()) {
                     target.onOriGramAttachmentDraftBump(id, false, false);
                 }
             })) return;
