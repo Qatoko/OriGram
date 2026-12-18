@@ -30,6 +30,8 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.OriGramUnreadOrder;
@@ -67,7 +69,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown;
     private FilterTabsView folderPreview;
     private ArrayList<Integer> previewOrder;
-    private final TLObject[] previewPeers;
+    private final PreviewPeer[] previewPeers;
     private DialogCell swipeRow;
     private float swipeDownX, swipeDownY, folderOffset, rawPreviewOffset;
     private final OriGramGestureFollow previewFollow = new OriGramGestureFollow(0f, .5f, this::drawPreviewOffset);
@@ -120,7 +122,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         this.close = close;
         this.provider = provider;
         this.account = account;
-        previewPeers = foldersOnly ? new TLObject[5] : selectPreviewPeers(account);
+        previewPeers = foldersOnly ? new PreviewPeer[5] : selectPreviewPeers(account);
         titles = new String[]{tr("Компоновка", "Layout"), tr("Аватарки", "Avatars"),
                 tr("Отображение", "Display"), tr("Жесты", "Gestures"), tr("Папки", "Folders")};
         setOrientation(VERTICAL);
@@ -510,6 +512,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private android.graphics.Bitmap snapshot;
         private boolean snapshotDirty = true;
         private boolean personalized;
+        private PreviewPeer[] previewPeers = new PreviewPeer[5];
         private int nativeHeight, palette;
         private int selected = 1;
         private float slide, downX, downY;
@@ -575,10 +578,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             // Keep the last complete frame until the replacement has been laid out.
             snapshotDirty = true;
             ArrayList<Integer> order = buildPreviewOrder(russian);
-            TLObject[] peers = selectPreviewPeers(account);
             personalized = false;
             for (int i = 0; i < cells.length; i++) {
-                DialogCell.CustomDialog dialog = previewSample(order.get(i), russian, peers);
+                DialogCell.CustomDialog dialog = previewSample(order.get(i), russian, previewPeers);
                 personalized |= dialog.previewAvatarPeer != null;
                 cells[i].setDialog(dialog);
                 cells[i].refreshOriGramPreviewAvatarRadius();
@@ -592,6 +594,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            previewPeers = selectPreviewPeers(account);
             refresh();
         }
         @Override protected void onDetachedFromWindow() {
@@ -880,11 +883,67 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
     }
 
-    /** Pick at most one recent loaded peer per shape category, without requesting dialogs. */
-    private static TLObject[] selectPreviewPeers(int account) {
-        TLObject[] result = new TLObject[5];
+    /** Snapshot identities and visual state once when opening settings/editor.
+     * Synthetic fallback keeps each distinct demo role available. */
+    private static final class PreviewPeer {
+        final TLObject peer;
+        final int unread, date;
+        PreviewPeer(TLObject peer, TLRPC.Dialog dialog){
+            this.peer=peer;unread=dialog.unread_count;date=dialog.last_message_date;
+        }
+    }
+
+    private static int previewRole(int type){
+        if(type==DialogCell.ORIGRAM_AVATAR_GROUP)return 0;
+        if(type==DialogCell.ORIGRAM_AVATAR_PERSON)return 1;
+        if(type==DialogCell.ORIGRAM_AVATAR_FORUM)return 2;
+        if(type==DialogCell.ORIGRAM_AVATAR_CHANNEL)return 3;
+        if(type==DialogCell.ORIGRAM_AVATAR_BOT)return 4;
+        return -1;
+    }
+
+    private static boolean onlineForPreview(TLRPC.User user,MessagesController controller,int now){
+        return user.status!=null&&(user.status.expires>now
+                ||user.status.expires<=0&&controller.onlinePrivacy.containsKey(user.id));
+    }
+
+    private static MessageObject topPreviewMessage(MessagesController controller,TLRPC.Dialog dialog){
+        ArrayList<MessageObject> list=controller.dialogMessage.get(dialog.id);
+        if(list!=null)for(MessageObject message:list)
+            if(message!=null&&!message.deleted&&message.getId()==dialog.top_message)return message;
+        return null;
+    }
+
+    private static boolean matchesPreviewRole(int role,TLObject peer,TLRPC.Dialog dialog,
+                                               MessagesController controller,int now){
+        // Keep all icons and indicators truthful; exact text is deliberately
+        // irrelevant and the demo retains its safe, fixed example captions.
+        if(dialog.pinned!=(role==0)
+                ||controller.isDialogMuted(dialog.id,0)!=(role==2)
+                ||dialog.unread_mark
+                ||(dialog.unread_count>0)!=(role==0||role==2||role==3))return false;
+        boolean verified=peer instanceof TLRPC.User?((TLRPC.User)peer).verified:((TLRPC.Chat)peer).verified;
+        if(verified!=(role==3))return false;
+        if(role==0&&(dialog.unread_count<1||dialog.unread_count>9))return false;
+        if(role==2&&(dialog.unread_count<10||dialog.unread_count>999))return false;
+        if(role==3&&dialog.unread_count<1000)return false;
+        if(role==1){
+            if(!onlineForPreview((TLRPC.User)peer,controller,now))return false;
+            MessageObject message=topPreviewMessage(controller,dialog);
+            if(message==null||!message.isOutOwner()||message.getId()<=0
+                    ||dialog.read_outbox_max_id<message.getId())return false;
+        }else if(role==0||role==2||role==4){
+            MessageObject message=topPreviewMessage(controller,dialog);
+            if(message==null||message.isOutOwner())return false;
+        }
+        return true;
+    }
+
+    private static PreviewPeer[] selectPreviewPeers(int account) {
+        PreviewPeer[] result = new PreviewPeer[5];
         if (!UserConfig.getInstance(account).isClientActivated()) return result;
         MessagesController controller = MessagesController.getInstance(account);
+        int now=ConnectionsManager.getInstance(account).getCurrentTime();
         int remaining = result.length;
         for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
             if (dialog == null || dialog.id == 0 || DialogObject.isEncryptedDialog(dialog.id)) continue;
@@ -899,22 +958,28 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             } else continue;
             int type = OriGramAvatarShape.typeForPeer(peer);
             if (type < 0 || type >= result.length || result[type] != null) continue;
-            result[type] = peer;
+            int role=previewRole(type);
+            if(role<0||!matchesPreviewRole(role,peer,dialog,controller,now))continue;
+            result[type] = new PreviewPeer(peer,dialog);
             if (--remaining == 0) break;
         }
         return result;
     }
 
-    private static DialogCell.CustomDialog previewSample(int index, boolean russian, TLObject[] peers) {
+    private static DialogCell.CustomDialog previewSample(int index, boolean russian, PreviewPeer[] peers) {
         DialogCell.CustomDialog d = sample(index, russian);
         int type = d.previewForum ? DialogCell.ORIGRAM_AVATAR_FORUM : d.previewAvatarType;
-        TLObject peer = peers[type];
+        PreviewPeer picked=peers[type];
+        if(picked==null)return d;
+        TLObject peer=picked.peer;
         if (peer instanceof TLRPC.User) {
             d.name = UserObject.getUserName((TLRPC.User) peer);
         } else if (peer instanceof TLRPC.Chat) {
             d.name = ((TLRPC.Chat) peer).title;
         } else return d;
         d.previewAvatarPeer = peer;
+        d.unread_count=picked.unread;
+        // The sample text and relative time stay stable for the demo.
         return d;
     }
 
