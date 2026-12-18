@@ -21,6 +21,8 @@ public final class OriGramSnowEngine {
     private static final boolean[] options = {false, false, false, false, false, false, true, false, false};
     private static boolean loaded;
     private static boolean garlandEnabled;
+    // Preserve the former mean brightness, without a dedicated animation clock.
+    private static final float GARLAND_BRIGHTNESS = .76f;
     public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = DECOR_ROUND | DECOR_CAPSULES;
     public static final int DECOR_MESSAGES = 8, DECOR_POSTS = 16, DECOR_CONTENT = DECOR_MESSAGES | DECOR_POSTS,
             FESTIVE_ALL = DECOR_ALL | DECOR_CONTENT;
@@ -770,13 +772,11 @@ public final class OriGramSnowEngine {
             int count = lightCount((float) (2 * Math.PI * radius / dp(11)), 2, 72);
             int accent = garlandPalette == 1
                     ? org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton) : 0;
-            long now = SystemClock.uptimeMillis();
-            double seconds = frozen ? 2.4 : now / 1000.0;
             garlandPaint.setStyle(Paint.Style.FILL);
             final float[] positions = ringBulbs(count);
             for (int i = 0; i < count; i++) {
                 float x = cx + positions[2*i] * radius, y = cy + positions[2*i+1] * radius;
-                float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
+                float pulse = GARLAND_BRIGHTNESS;
                 int color = garlandColor(i, accent);
                 garlandPaint.setColor(color);
                 garlandPaint.setAlpha(Math.round(35 * pulse * opacity));
@@ -788,7 +788,6 @@ public final class OriGramSnowEngine {
                 garlandPaint.setAlpha(Math.round(205 * pulse * opacity));
                 canvas.drawCircle(x - dp(.3f) * scale, y - dp(.3f) * scale, dp(.55f) * scale, garlandPaint);
             }
-            if (!frozen) scheduleGarlandFrame(host, now);
         }
     }
 
@@ -1042,7 +1041,7 @@ public final class OriGramSnowEngine {
         paintPine(canvas, shape, alpha, scale, frozen);
     }
 
-    private static void drawPerimeterLights(Canvas canvas, float length, float scale, float alpha, double seconds,
+    private static void drawPerimeterLights(Canvas canvas, float length, float scale, float alpha,
                                             PerimeterKey key) {
         GarlandGeometry geometry = key == null ? null : perimeterLightCache.get(key);
         if (geometry == null) {
@@ -1078,7 +1077,7 @@ public final class OriGramSnowEngine {
         for (int i = 0; i < count; i++) {
             float x = geometry.positions[2*i], y = geometry.positions[2*i+1];
             if (Float.isNaN(x)) continue;
-            float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
+            float pulse = GARLAND_BRIGHTNESS;
             int color = garlandColor(i, accent);
             garlandPaint.setColor(color);
             if (!avatar) {
@@ -1095,8 +1094,6 @@ public final class OriGramSnowEngine {
             canvas.drawCircle(x - dp(.3f) * scale, y - dp(.3f) * scale, dp(.55f) * scale, garlandPaint);
         }
     }
-
-    private static final java.util.WeakHashMap<View, Long> garlandInvalidations = new java.util.WeakHashMap<>();
 
     private static float garlandEdge(float x, float top, GarlandContour contour) {
         return top - (contour == null ? 0f : contour.heightAt(x));
@@ -1132,8 +1129,6 @@ public final class OriGramSnowEngine {
         float opacity = Math.max(0f, Math.min(1f, alpha)) * (preview ? 1f : decorationAlpha(host));
         if (opacity <= .002f) return;
         final float scale = compact ? .65f : 1f;
-        final long now = SystemClock.uptimeMillis();
-        double seconds = frozen ? 2.4 : now / 1000.0;
         // Known capsule/button bounds and sheet upper rims use the real edge.
         // Content strips explicitly request the real upper edge, without wrapping.
         boolean edgeAligned = topEdgeOnly || !content && bottom > top + dp(8);
@@ -1150,8 +1145,7 @@ public final class OriGramSnowEngine {
         }
         if (!lights) return;
         if (wrapLights) {
-            drawPerimeterLights(canvas, perimeter, scale, opacity, seconds, perimeterKey);
-            if (!frozen) scheduleGarlandFrame(host, now);
+            drawPerimeterLights(canvas, perimeter, scale, opacity, perimeterKey);
             return;
         }
         GarlandGeometry geometry = stripLights(left, top, right, centerGap, compact, contour, edgeAligned, content, count);
@@ -1168,7 +1162,7 @@ public final class OriGramSnowEngine {
         for (int i = 0; i < count; i++) {
             float x = geometry.positions[2*i], y = geometry.positions[2*i+1];
             if (Float.isNaN(x)) continue;
-            float pulse = .76f + .24f * (float) Math.sin(seconds * (1.1f + i % 4 * .17f) + i * 2.39f);
+            float pulse = GARLAND_BRIGHTNESS;
             final int lightColor = garlandColor(i, accent);
             garlandPaint.setColor(lightColor);
             garlandPaint.setAlpha(Math.round(18 * pulse * opacity));
@@ -1187,18 +1181,6 @@ public final class OriGramSnowEngine {
                     : androidx.core.graphics.ColorUtils.blendARGB(lightColor, 0xffffffff, .72f));
             garlandPaint.setAlpha(Math.round(205 * pulse * opacity));
             canvas.drawCircle(x - dp(.35f)*scale, y + dp(.1f)*scale, dp(.65f)*scale, garlandPaint);
-        }
-        if (!frozen) scheduleGarlandFrame(host, now);
-    }
-
-    private static void scheduleGarlandFrame(View host, long now) {
-        if (host.isAttachedToWindow() && host.isShown()
-                && host.getWindowVisibility() == View.VISIBLE && host.hasWindowFocus()) {
-            Long scheduled = garlandInvalidations.get(host);
-            if (scheduled == null || now >= scheduled) {
-                garlandInvalidations.put(host, now + 33L);
-                host.postInvalidateDelayed(33L);
-            }
         }
     }
 
