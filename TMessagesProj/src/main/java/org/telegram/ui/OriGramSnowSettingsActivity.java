@@ -1345,14 +1345,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
     }
 
-    private static final String[] DECOR_TARGET_LABELS = {"decor_avatars", "pine_round", "pine_capsules", "decor_content"};
-    private static final int[] DECOR_TARGET_BITS = {OriGramSnowEngine.DECOR_AVATARS, OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES, OriGramSnowEngine.DECOR_CONTENT};
+    private static final String[] DECOR_TARGET_LABELS = {"pine_round", "pine_capsules", "decor_content"};
+    private static final int[] DECOR_TARGET_BITS = {OriGramSnowEngine.DECOR_ROUND, OriGramSnowEngine.DECOR_CAPSULES, OriGramSnowEngine.DECOR_CONTENT};
 
     private OriGramDropdown addDecorTargets(Context context, LinearLayout column, String key,
                                   java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
-        // Snow only collects on round controls and capsules; festive trim still supports avatars.
+        // Snow only collects on round controls and capsules; festive trim also supports content.
         final boolean snow = "snow_targets".equals(key);
-        final int offset = snow ? 1 : 0;
+        final int offset = 0;
         String[] choices = new String[snow ? 2 : DECOR_TARGET_LABELS.length];
         for (int i = 0; i < choices.length; i++) choices[i] = text(DECOR_TARGET_LABELS[i + offset]);
         OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), text("pine_placement"), choices,

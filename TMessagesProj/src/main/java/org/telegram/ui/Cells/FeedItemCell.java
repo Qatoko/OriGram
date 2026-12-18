@@ -570,10 +570,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return 20 + SharedConfig.fontSize;
     }
 
-    private static int avatarDecorationInset(int avatarSize) {
-        return Math.max(dp(8), (int) Math.ceil(avatarSize * .16f));
-    }
-
     private static int expandedColumn() {
         return dp(14 + expandedAvatarDp() + 10);
     }
@@ -1667,11 +1663,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         // [NEWS-MORPH] The avatar keeps its expanded box and only scales (compact size at p=0): a size measured in whole
         // pixels stepped visibly as the spring slowed into the end.
         int avatarSize = dp(expandedAvatarDp());
-        // Reserve room for decorations inside the avatar view, without disabling
-        // the clipping of the post's text and gallery children.
-        int avatarBoxSize = avatarSize + 2 * avatarDecorationInset(avatarSize);
-        if (avatar.getMeasuredWidth() != avatarBoxSize) avatar.setSize(avatarSize, avatarSize);
-        avatar.measure(MeasureSpec.makeMeasureSpec(avatarBoxSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarBoxSize, MeasureSpec.EXACTLY));
+        if (avatar.getMeasuredWidth() != avatarSize) avatar.setSize(avatarSize, avatarSize);
+        avatar.measure(MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY));
         for (int i = 0; i < thumbnails.length; i++) {
             int w = mediaCount >= 3 ? half : mediaCount == 2 ? dp(PAIR_WIDTH) : dp(72), h = mediaCount >= 3 && i > 0 ? half : dp(72);
             if (i < mediaCount && i < itemW.length && p > 0) {
@@ -1726,13 +1719,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float headerCY = lerp(compactHeaderCY, expandedHeaderCY, p);
 
         int avatarSize = dp(expandedAvatar);
-        // Apply in the stable expanded coordinate space. The native morph
-        // scales the whole avatar and its reserved decoration overflow together.
+        // Apply in the stable expanded coordinate space before the native morph.
         org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatar.getImageReceiver(),
                 oriGramAvatarPeer,avatarSize/2,avatarSize/2);
         float avatarScale = lerp((float) compactAvatar, (float) expandedAvatar, p) / expandedAvatar;
-        float avatarInset = avatarDecorationInset(avatarSize) * avatarScale;
-        place(avatar, dp(14) - avatarInset, lerp(compactHeaderCY - dp(compactAvatar) / 2f, dp(12), p) - avatarInset, avatarScale);
+        place(avatar, dp(14), lerp(compactHeaderCY - dp(compactAvatar) / 2f, dp(12), p), avatarScale);
 
         float scale = titleScale();
         float titleWidth = title.getMeasuredWidth() * scale;

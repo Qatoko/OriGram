@@ -945,7 +945,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         ProfileGalleryView avatarsViewPager;
         public boolean hasStories;
         private float progressToInsets = 1f;
-        private boolean externalAvatarDecoration;
         private org.telegram.ui.Components.OriGramAvatarShape oriGramProfileShape;
         private org.telegram.ui.Components.OriGramAvatarShape.Expansion oriGramExpansion;
         private float oriGramExpandProgress;
@@ -959,7 +958,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             imageReceiver.setOriGramAvatarShape(shape);
             setRoundRadius(shape==null ? roundRadiusExpand : 0);
             invalidate();
-            invalidateExternalAvatarDecoration();
         }
         public void setOriGramExpandProgress(float progress) {
             progress=Math.max(0f,Math.min(1f,progress));
@@ -967,18 +965,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             oriGramExpandProgress=progress;
             if (oriGramProfileShape!=null) {
                 invalidate();
-                invalidateExternalAvatarDecoration();
-            }
-        }
-
-        public void setExternalAvatarDecoration(boolean value) {
-            externalAvatarDecoration = value;
-            invalidate();
-        }
-
-        private void invalidateExternalAvatarDecoration() {
-            if (externalAvatarDecoration && getParent() instanceof View) {
-                ((View) getParent()).invalidate();
             }
         }
 
@@ -1094,7 +1080,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             blurSizeFraction = value;
             this.avatarScale = avatarScale;
             this.isPulledDown = isPulledDown;
-            invalidateExternalAvatarDecoration();
         }
 
         public void setRoundRadiusCollapse(int roundRadiusCollapse) {
@@ -1134,8 +1119,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             int r = /*isMetaballWorking && !hasStories ? roundRadiusCollapse : */roundRadiusExpand;
             final int photoClip = canvas.save();
-            final boolean deferDecoration = externalAvatarDecoration || r > 0 && !shouldDrawBlur;
-            boolean avatarDrawn = false;
             if (r > 0 && oriGramProfileShape==null) {
                 clipPath.rewind();
                 AndroidUtilities.rectTmp.set(inset, inset, thisWidth - inset, thisHeight - inset);
@@ -1179,7 +1162,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     animateFromImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     animateFromImageReceiver.setAlpha(fromAlpha);
                     if (oriGramProfileShape!=null) animateFromImageReceiver.drawWithExternalOriGramAvatarMask(canvas);
-                    else if (deferDecoration) animateFromImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
                     else animateFromImageReceiver.draw(canvas);
                     animateFromImageReceiver.setImageCoords(wasImageX, wasImageY, wasImageW, wasImageH);
                     animateFromImageReceiver.setAlpha(wasAlpha);
@@ -1194,8 +1176,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(0);
                     }
-                    avatarDrawn = oriGramProfileShape!=null ? imageReceiver.drawWithExternalOriGramAvatarMask(canvas)
-                            : deferDecoration ? imageReceiver.drawWithoutOriGramAvatarDecoration(canvas) : imageReceiver.draw(canvas);
+                    if (oriGramProfileShape!=null) imageReceiver.drawWithExternalOriGramAvatarMask(canvas);
+                    else imageReceiver.draw(canvas);
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(wasRadius);
                     }
@@ -1207,7 +1189,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     foregroundImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     foregroundImageReceiver.setAlpha(alpha * foregroundAlpha);
                     if (oriGramProfileShape!=null) foregroundImageReceiver.drawWithExternalOriGramAvatarMask(canvas);
-                    else if (deferDecoration) foregroundImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
                     else foregroundImageReceiver.draw(canvas);
                 } else {
                     rect.set(0f, 0f, thisWidth, thisHeight);
@@ -1225,54 +1206,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             canvas.restore();
             canvas.restoreToCount(photoClip);
-            // The portrait clip must not trim the hat or wreath above the round photo.
-            if (!externalAvatarDecoration && deferDecoration && imageReceiver != null && drawAvatar && (avatarDrawn || (drawForeground && foregroundAlpha > 0f))) {
-                final int decorationSave = canvas.save();
-                canvas.scale(bounceScale, bounceScale, getMeasuredWidth() / 2f, getMeasuredHeight() / 2f);
-                imageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
-                imageReceiver.drawOriGramAvatarDecoration(canvas);
-                canvas.restoreToCount(decorationSave);
-            }
-        }
-
-        /**
-         * Draw only the weather artwork in the parent's unbounded recording.
-         * The photo/blur remain in the original hardware-backed AvatarImageView.
-         * Use the same geometry as onDraw without changing the receiver's state.
-         */
-        public void drawExternalAvatarDecoration(Canvas canvas, View recordingHost) {
-            if (!externalAvatarDecoration || !drawAvatar
-                    || (oriGramProfileShape==null && roundRadiusExpand<=0)
-                    || oriGramExpandProgress>=1f
-                    || getVisibility() != View.VISIBLE || getWidth() <= 0 || getHeight() <= 0) return;
-            final float fade = 1f - Math.max(0f, Math.min(1f, Math.max(blurSizeFraction,oriGramExpandProgress) / .20f));
-            final float opacity = fade * getAlpha();
-            if (opacity <= .01f) return;
-            ImageReceiver receiver = animatedEmojiDrawable != null ? animatedEmojiDrawable.getImageReceiver() : imageReceiver;
-            if (receiver == null) return;
-
-            final int width = getMeasuredWidth();
-            final int originalHeight = getMeasuredHeight();
-            int height = originalHeight;
-            final boolean shouldDrawBlur = avatarsViewPager != null
-                    && avatarsViewPager.getVisibility() == View.VISIBLE && blurEnabled
-                    && blurSizeFraction > 0f && avatarsViewPager.getBlurDrawer() != null;
-            if (shouldDrawBlur) {
-                height = isPulledDown ? Math.min(height, width)
-                        : (int) (height - AndroidUtilities.lerp(0f, actionsSize / Math.max(.001f, avatarScale), blurSizeFraction));
-            }
-            float inset = hasStories ? (int) AndroidUtilities.dpf2(3.5f) : 0;
-            inset *= (1f - progressToExpand) * progressToInsets * (1f - foregroundAlpha);
-            if (width <= inset * 2f || height <= inset * 2f) return;
-
-            // Weather's independent redraw clock must invalidate the parent display
-            // list as well as the original receiver's host.
-            org.telegram.ui.Components.OriGramSnowEngine.watch(recordingHost);
-            final int save = canvas.save();
-            canvas.scale(bounceScale, bounceScale, width / 2f, originalHeight / 2f);
-            receiver.drawOriGramAvatarDecoration(canvas, inset, inset,
-                    width - inset * 2f, height - inset * 2f, opacity);
-            canvas.restoreToCount(save);
         }
 
         public void setProgressToStoriesInsets(float progressToInsets) {
@@ -1319,7 +1252,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void invalidate() {
             super.invalidate();
-            invalidateExternalAvatarDecoration();
             if (avatarsViewPager != null) {
                 avatarsViewPager.invalidate();
             }
@@ -1331,7 +1263,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void invalidate(Rect dirty) {
             super.invalidate(dirty);
-            invalidateExternalAvatarDecoration();
             if (invalidateCallback != null) {
                 invalidateCallback.run();
             }
@@ -1340,7 +1271,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void invalidate(int l, int t, int r, int b) {
             super.invalidate(l, t, r, b);
-            invalidateExternalAvatarDecoration();
             if (invalidateCallback != null) {
                 invalidateCallback.run();
             }
@@ -6258,21 +6188,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         avatarContainer = new FrameLayout(context) {
             @Override
-            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                final boolean result = super.drawChild(canvas, child, drawingTime);
-                if (child == avatarImage && child.getVisibility() == View.VISIBLE) {
-                    // Same child matrix as the photograph, but outside its hardware texture.
-                    // Draw before the next sibling (the avatar upload progress indicator).
-                    final int save = canvas.save();
-                    canvas.translate(child.getLeft() - getScrollX(), child.getTop() - getScrollY());
-                    canvas.concat(child.getMatrix());
-                    avatarImage.drawExternalAvatarDecoration(canvas, this);
-                    canvas.restoreToCount(save);
-                }
-                return result;
-            }
-
-            @Override
             public void setScaleX(float scaleX) {
                 super.setScaleX(scaleX);
                 updateGooey();
@@ -6427,7 +6342,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         };
         // Keep the original hardware layer for the photo and blur. The parent
         // draws seasonal artwork without the texture's rectangular bounds.
-        avatarImage.setExternalAvatarDecoration(true);
         avatarImage.setClipToOutline(false);
         avatarImage.createBlurEffect(getActionsExtraHeight());
         avatarImage.getImageReceiver().setAllowDecodeSingleFrame(true);

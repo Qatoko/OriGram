@@ -21,7 +21,7 @@ public final class OriGramSnowEngine {
     private static final boolean[] options = {false, false, false, false, false, false, true, false, false};
     private static boolean loaded;
     private static boolean garlandEnabled;
-    public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = 7;
+    public static final int DECOR_AVATARS = 1, DECOR_ROUND = 2, DECOR_CAPSULES = 4, DECOR_ALL = DECOR_ROUND | DECOR_CAPSULES;
     public static final int DECOR_MESSAGES = 8, DECOR_POSTS = 16, DECOR_CONTENT = DECOR_MESSAGES | DECOR_POSTS,
             FESTIVE_ALL = DECOR_ALL | DECOR_CONTENT;
     private static int garlandPalette, garlandPlacement, garlandDensity = 100;
@@ -228,27 +228,13 @@ public final class OriGramSnowEngine {
             nextFallFrameNanos = 0;
         }
     }
-    /** Verified peer avatars receive only cached contour decorations. */
+    /** Compatibility entry points: festive overlays no longer decorate peer avatars. */
     public static void drawAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
                                             View host, float left, float top, float width, float height,
-                                            float cornerRadius, float alpha) {
-        if (host == null || width < dp(20) || height < dp(20) || width > dp(180)
-                || Math.abs(width - height) > Math.min(width, height) * .12f
-                || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
-                || !host.isAttachedToWindow() || !allowsCapOwner(host)
-                || cameraActive() || alpha <= .01f) return;
-        final float r = Math.max(0f, Math.min(cornerRadius, Math.min(width, height) / 2f));
-        drawAvatarWreath(canvas, host, left, top, width, height, r, alpha, false, receiver.getOriGramAvatarShape());
-    }
+                                            float cornerRadius, float alpha) {}
 
     public static void drawPreviewAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
-                                                    View host, float left, float top, float size, boolean live) {
-        if (live) {
-            drawAvatarDecoration(canvas, receiver, host, left, top, size, size, size / 2f, 1f);
-        } else {
-            drawAvatarWreath(canvas, host, left, top, size, size, size / 2f, 1f, true, receiver.getOriGramAvatarShape());
-        }
-    }
+                                                    View host, float left, float top, float size, boolean live) {}
 
     // Real screen-space displacement, accumulated once per snowfall frame.
     private static float windX, windY, pendingX, pendingY;
@@ -375,6 +361,9 @@ public final class OriGramSnowEngine {
         tiltEnabled = p.getBoolean("tilt_enabled", true);
         garlandEnabled = p.getBoolean("garland_enabled", false);
         garlandPlacement = readDecorTargets(p, "garland");
+        if (p.contains("garland_targets") && p.getInt("garland_targets", FESTIVE_ALL) != garlandPlacement) {
+            p.edit().putInt("garland_targets", garlandPlacement).apply();
+        }
         garlandDensity = Math.max(25, Math.min(200, p.getInt("garland_density", 100)));
         final int oldSnowTargets = p.getInt("snow_targets", SNOW_TARGETS_ALL);
         snowTargets = oldSnowTargets & SNOW_TARGETS_ALL;
@@ -385,6 +374,9 @@ public final class OriGramSnowEngine {
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = readDecorTargets(p, "pine");
+        if (p.contains("pine_targets") && p.getInt("pine_targets", FESTIVE_ALL) != pinePlacement) {
+            p.edit().putInt("pine_targets", pinePlacement).apply();
+        }
         pinePalette = Math.max(0, Math.min(PINE_COLORS.length - 1, p.getInt("pine_palette", 0)));
         pineDensity = Math.max(100, Math.min(170, p.getInt("pine_density", 130)));
         garlandAround = p.getBoolean("garland_around", false);
@@ -454,7 +446,7 @@ public final class OriGramSnowEngine {
         if (p.contains(key + "_targets")) return normalizeFestiveTargets(p.getInt(key + "_targets", FESTIVE_ALL));
         if (!p.contains(key + "_placement")) return FESTIVE_ALL;
         int previous = p.getInt(key + "_placement", 0);
-        return previous == 1 ? DECOR_CAPSULES : previous == 2 ? DECOR_AVATARS | DECOR_ROUND : DECOR_ALL;
+        return previous == 1 ? DECOR_CAPSULES : previous == 2 ? DECOR_ROUND : DECOR_ALL;
     }
 
     public static boolean garlandEnabled() { load(); return garlandEnabled; }
@@ -724,48 +716,6 @@ public final class OriGramSnowEngine {
     }
 
     /** Verified peer avatars retain their own placement setting at every corner radius. */
-    private static final Path customAvatarWreathPath = new Path();
-    private static final android.graphics.Matrix customAvatarWreathMatrix = new android.graphics.Matrix();
-
-    private static void drawAvatarWreath(Canvas canvas, View host, float left, float top,
-                                         float width, float height, float radius, float alpha, boolean frozen,
-                                         OriGramAvatarShape shape) {
-        final float size = Math.min(width, height);
-        if (shape == null && Math.abs(width - height) < .5f && Math.abs(radius - size / 2f) < .5f) {
-            drawPineWreath(canvas, host, left, top, size, alpha, frozen, true);
-            return;
-        }
-        final boolean pine = pineAvatarsEnabled(), lights = garlandAvatarsEnabled();
-        if ((!pine && !lights) || host == null || size < dp(20) || alpha <= .01f
-                || cameraActive() || ApplicationLoader.mainInterfacePaused
-                || (!frozen && !allowsCapOwner(host)) || (frozen && settingsPreviewActive())) return;
-        final float opacity = Math.max(0f, Math.min(1f, alpha)) * (frozen ? 1f : editorScreenAlpha());
-        if (opacity <= .002f) return;
-        watch(host);
-        final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42)));
-        // Local coordinates keep identical avatars on the same cached geometry.
-        final PerimeterKey key = new PerimeterKey(0f, 0f, width, height, radius, scale, true, shape);
-        final boolean needsPerimeter = (pine && perimeterPineCache.get(key) == null)
-                || (lights && perimeterLightCache.get(key) == null);
-        Path outline = null;
-        if (shape != null && needsPerimeter) {
-            shape.copyPath(customAvatarWreathPath);
-            customAvatarWreathMatrix.setScale(width,height);
-            customAvatarWreathPath.transform(customAvatarWreathMatrix);
-            outline = customAvatarWreathPath;
-        }
-        final float length = needsPerimeter ? prepareDecorPerimeter(0f, 0f, width, height, radius, outline) : 0f;
-        final int save = canvas.save();
-        canvas.translate(left, top);
-        if (pine) drawPerimeterPine(canvas, length, scale, opacity, frozen, key);
-        if (lights) {
-            final long now = SystemClock.uptimeMillis();
-            drawPerimeterLights(canvas, length, scale, opacity, frozen ? 2.4 : now / 1000.0, key);
-            if (!frozen) scheduleGarlandFrame(host, now);
-        }
-        canvas.restoreToCount(save);
-    }
-
     private static float wreathRadius(float size) {
         return Math.max(dp(4), size / 2f);
     }
