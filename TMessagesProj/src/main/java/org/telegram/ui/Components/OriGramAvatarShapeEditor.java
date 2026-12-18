@@ -165,13 +165,14 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
 
         strip=new HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
-        strip.setHorizontalFadingEdgeEnabled(true);
-        strip.setFadingEdgeLength(dp(20));
+        // Do not dim the shapes themselves at the scrolling edges.
+        strip.setHorizontalFadingEdgeEnabled(false);
+        strip.setClipChildren(true);
         strip.setFillViewport(true);
         presets=new LinearLayout(context);
         presets.setGravity(Gravity.CENTER);
         // Keep translated neighbours drawable until they reach the scrolling
-        // viewport's fading edge, rather than clipping them at the inner row.
+        // viewport, rather than clipping them at the inner row.
         presets.setClipChildren(false);
         presets.setClipToPadding(false);
         strip.addView(presets,new HorizontalScrollView.LayoutParams(-2,-1));
@@ -399,7 +400,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         }
         drawToolButton.setToolDescription(lasso?tr("Лассо, сменить на кисть","Lasso, switch to brush"):tr("Кисть, сменить на лассо","Brush, switch to lasso"));
         eraserButton.setVisibility(visibility);
-        setToolSelected(drawToolButton,mode==1&&!erasing);
+        // Lasso/brush chooses a tool geometry for both drawing and erasing.
+        // It is not a separate active mode and must stay neutral.
+        setToolSelected(drawToolButton,false);
         setToolSelected(eraserButton,erasing);
         for(int i=0;i<modes.length;i++)setToolSelected(modes[i],i==mode);
     }

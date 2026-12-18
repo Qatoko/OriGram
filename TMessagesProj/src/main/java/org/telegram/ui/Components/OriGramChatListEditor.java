@@ -1368,6 +1368,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             });
             addControl(online);
             OriGramActionButton exceptions=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.COLLECTION, "");
+            exceptions.setExceptionStyle(true);
             exceptions.setMinHeight(dp(54));
             Runnable updateExceptions=()->exceptions.setText(tr("Индивидуальные формы","Individual shapes")
                     +" · "+OriGramAvatarExceptions.count());
@@ -1993,9 +1994,22 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         final int count=system?2:5;
         LinearLayout row=new LinearLayout(getContext());
         row.setGravity(Gravity.CENTER_VERTICAL);row.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        TextView back=new TextView(getContext());back.setText("‹");back.setTextSize(26);back.setGravity(Gravity.CENTER);
-        back.setTextColor(color(Theme.key_dialogTextBlack));back.setContentDescription(tr("Назад к аватаркам","Back to avatars"));
-        back.setOnClickListener(v->openAvatarEditor(-1));row.addView(back,new LayoutParams(dp(28),dp(42)));
+        View back=new View(getContext()){
+            private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path chevron=new Path();
+            @Override protected void onDraw(Canvas canvas){
+                super.onDraw(canvas);
+                float x=getWidth()/2f,y=getHeight()/2f;
+                ink.setColor(color(Theme.key_dialogTextBlack));ink.setStyle(Paint.Style.STROKE);
+                ink.setStrokeWidth(dp(1.8f));ink.setStrokeCap(Paint.Cap.ROUND);ink.setStrokeJoin(Paint.Join.ROUND);
+                chevron.rewind();chevron.moveTo(x+dp(2),y-dp(5));chevron.lineTo(x-dp(2),y);chevron.lineTo(x+dp(2),y+dp(5));
+                canvas.drawPath(chevron,ink);
+            }
+        };
+        back.setContentDescription(tr("Назад к аватаркам","Back to avatars"));
+        back.setFocusable(true);
+        back.setOnClickListener(v->openAvatarEditor(-1));
+        row.addView(back,new LayoutParams(dp(28),dp(OriGramPreviewEditor.TAB_HEIGHT)));
         OriGramPreviewEditor.TabStrip tabs=new OriGramPreviewEditor.TabStrip(getContext(),()->color(Theme.key_windowBackgroundGray));
         tabs.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
         row.addView(tabs,new LinearLayout.LayoutParams(0,dp(OriGramPreviewEditor.TAB_HEIGHT),1f));

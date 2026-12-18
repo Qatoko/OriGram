@@ -1984,6 +1984,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 if (action == null || choiceId != next.id) {
                     if (action != null) removeView(action);
                     action = new OriGramActionButton(getContext(), resourceProvider, kind, "");
+                    action.setExceptionStyle(type == VIEW_TYPE_BUTTON && next.id == 6);
                     action.setOnClickListener(v -> click());
                     addView(action, new LinearLayout.LayoutParams(-1, -2));
                     choiceId = next.id;

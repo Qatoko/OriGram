@@ -18,6 +18,7 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
     public enum Kind { ACTION, PANEL, PAGE, COLLECTION, DESTRUCTIVE }
     private final Theme.ResourcesProvider provider;
     private final Kind kind;
+    private boolean exceptionStyle;
     private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path arrow = new Path();
 
@@ -38,11 +39,66 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
 
     private int color(int key) { return Theme.getColor(key, provider); }
 
+    /** A local override is independent of the action's navigation/shape. */
+    public void setExceptionStyle(boolean enabled) {
+        if (exceptionStyle == enabled) return;
+        exceptionStyle = enabled;
+        updateColors();
+    }
+
+    private static float hueDistance(float a, float b) {
+        float d = Math.abs(a - b) % 360f;
+        return Math.min(d, 360f - d);
+    }
+
+    private int exceptionAccent(int base) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color(Theme.key_featuredStickers_addButton), hsl);
+        float hue = hsl[1] < .08f ? 200f : (hsl[0] + 180f) % 360f;
+        float[] danger = new float[3];
+        ColorUtils.colorToHSL(color(Theme.key_text_RedBold), danger);
+        // Keep semantic exceptions distinct from destructive reds.
+        if (hueDistance(hue, 0f) < 35f || hueDistance(hue, danger[0]) < 35f) {
+            hue = hue < 90f ? 55f : 305f;
+            if (hueDistance(hue, danger[0]) < 35f) hue = hue == 55f ? 305f : 55f;
+        }
+        hsl[0] = hue;
+        hsl[1] = Math.max(.40f, Math.min(.68f, hsl[1]));
+        int surface = ColorUtils.setAlphaComponent(base, 255);
+        float target = Math.max(.26f, Math.min(.78f, hsl[2]));
+        int best = ColorUtils.HSLToColor(hsl);
+        double bestContrast = 0;
+        float bestDistance = Float.MAX_VALUE;
+        boolean found = false;
+        // Test the actual tinted background, preserving hue in light and AMOLED themes.
+        for (int step = 0; step <= 100; step++) {
+            hsl[2] = step / 100f;
+            int candidate = ColorUtils.HSLToColor(hsl);
+            int tinted = ColorUtils.blendARGB(surface, candidate, .14f);
+            double contrast = ColorUtils.calculateContrast(candidate, tinted);
+            float distance = Math.abs(hsl[2] - target);
+            if (contrast >= 4.5) {
+                if (!found || distance < bestDistance) {
+                    best = candidate; bestDistance = distance; found = true;
+                }
+            } else if (!found && contrast > bestContrast) {
+                best = candidate; bestContrast = contrast;
+            }
+        }
+        return best;
+    }
+
     @Override public void updateColors() {
         int base = color(Theme.key_windowBackgroundWhite);
         int surrounding = color(Theme.key_dialogBackground);
         if (base == surrounding) base = color(Theme.key_windowBackgroundGray);
-        setTextColor(color(kind == Kind.DESTRUCTIVE ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText));
+        if (exceptionStyle && kind != Kind.DESTRUCTIVE) {
+            int accent = exceptionAccent(base);
+            base = ColorUtils.blendARGB(base, accent, .14f);
+            setTextColor(accent);
+        } else {
+            setTextColor(color(kind == Kind.DESTRUCTIVE ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText));
+        }
         Drawable front = Theme.createSimpleSelectorRoundRectDrawable(dp(16), base, color(Theme.key_listSelector), 0xFF000000);
         if (kind == Kind.COLLECTION) {
             Drawable far = Theme.createRoundRectDrawable(dp(16), ColorUtils.blendARGB(surrounding, base, .48f));
@@ -94,6 +150,7 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         keys.add(Theme.key_windowBackgroundWhiteBlackText);
         keys.add(Theme.key_windowBackgroundWhiteGrayText);
         keys.add(Theme.key_text_RedBold);
+        keys.add(Theme.key_featuredStickers_addButton);
         keys.add(Theme.key_listSelector);
     }
 }
