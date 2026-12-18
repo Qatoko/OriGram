@@ -34,7 +34,7 @@ import java.util.function.IntFunction;
 /** The shared OriGram discrete capsule, with optional live changes and a secondary marker. */
 public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorable {
     private final Theme.ResourcesProvider provider;
-    private final String title;
+    private String title;
     private final IntFunction<CharSequence> formatter;
     private final IntConsumer listener;
     private final boolean live;
@@ -106,6 +106,19 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             step.setLayoutParams(lp);
         }
         label.setTextSize(compact ? 13 : 15);
+    }
+
+    /** A single-track editor can omit the two step buttons without changing other sliders. */
+    public void setStepButtonsVisible(boolean visible) {
+        previous.setVisibility(visible ? VISIBLE : GONE);
+        next.setVisibility(visible ? VISIBLE : GONE);
+    }
+
+    public void setCaption(String title) {
+        if (this.title.equals(title)) return;
+        this.title = title;
+        label.setText(title);
+        render();
     }
 
     /** Optional inline icon, used by weather settings without affecting other sliders. */
