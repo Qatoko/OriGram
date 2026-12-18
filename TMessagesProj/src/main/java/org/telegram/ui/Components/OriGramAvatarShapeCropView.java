@@ -115,7 +115,8 @@ final class OriGramAvatarShapeCropView extends View {
         if(!fitAll){
             float l=cropRect.left,r=cropRect.right,t=cropRect.top,b=cropRect.bottom;
             paint.setStyle(Paint.Style.FILL);
-            for(float x:new float[]{l,r})for(float y:new float[]{t,b}){
+            for(int i=0;i<4;i++){
+                float x=(i&1)==0?l:r,y=(i&2)==0?t:b;
                 paint.setColor(0xffffffff);canvas.drawCircle(x,y,dp(5),paint);
                 paint.setColor(accent);canvas.drawCircle(x,y,dp(3),paint);
             }

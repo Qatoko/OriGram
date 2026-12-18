@@ -146,20 +146,4 @@ public final class OriGramAvatarShapeLibrary {
         next.add(0,new Entry(UUID.randomUUID().toString(),name.trim(),shape,Math.max(0,Math.min(28,radius))));
         return persist(next);
     }
-    /** Display order is reversed relative to the stored newest-first list. */
-    public static synchronized boolean moveDisplay(String id,int position){
-        load();int from=index(id);if(from<0||position<0||position>=entries.size())return false;
-        int to=entries.size()-1-position;if(from==to)return true;
-        ArrayList<Entry> next=new ArrayList<>(entries);Entry entry=next.remove(from);next.add(to,entry);return persist(next);
-    }
-    public static synchronized boolean rename(String id,String name){
-        load();int i=index(id);if(i<0||!nameAvailable(name,id))return false;
-        Entry old=entries.get(i);ArrayList<Entry> next=new ArrayList<>(entries);
-        next.set(i,new Entry(id,name.trim(),old.shape,old.radius));
-        return persist(next);
-    }
-    public static synchronized boolean remove(String id){
-        load();int i=index(id);if(i<0)return false;
-        ArrayList<Entry> next=new ArrayList<>(entries);next.remove(i);return persist(next);
-    }
 }

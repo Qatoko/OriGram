@@ -118,6 +118,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         if (this.title.equals(title)) return;
         this.title = title;
         label.setText(title);
+        previous.updateDescription();
+        next.updateDescription();
         render();
     }
 
@@ -171,6 +173,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     @Override public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
         if (track == null) return;
+        if (!enabled) track.cancelGesture();
         track.setEnabled(enabled);
         previous.setEnabled(enabled);
         next.setEnabled(enabled);
@@ -250,6 +253,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     }
 
     @Override protected void onDetachedFromWindow() {
+        track.cancelGesture();
         progressFollow.stop();
         if (progressAnimator != null) progressAnimator.cancel();
         if (markerAnimator != null) markerAnimator.cancel();
@@ -272,12 +276,18 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             this.direction = direction;
             setFocusable(true);
             setClickable(true);
-            setContentDescription(title + (direction < 0 ? ": −" : ": +"));
+            updateDescription();
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(2));
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             setOnClickListener(v -> step(direction));
+        }
+        void updateDescription() {
+            setContentDescription(title + (direction < 0 ? ": −" : ": +"));
+        }
+        @Override public CharSequence getAccessibilityClassName() {
+            return android.widget.Button.class.getName();
         }
         void updateColors() {
             paint.setColor(accent());
@@ -333,6 +343,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         private final RectF bounds = new RectF();
         private final Path clip = new Path();
         private final int slop;
+        private boolean tracking;
         Track(Context context) {
             super(context);
             setMinimumHeight(dp(54));
@@ -369,10 +380,22 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         private void position(float x) {
             if (getWidth() > 0) preview(min + Math.round(Math.max(0f, Math.min(1f, x / getWidth())) * (max - min)));
         }
+        private void cancelGesture() {
+            if (!tracking) return;
+            tracking = dragging = false;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            if (index != committed) {
+                index = committed;
+                render();
+            }
+        }
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (!isEnabled()) return false;
+            // A second pointer cancels the entire stream, including its final UP.
+            if (!tracking && event.getActionMasked() != MotionEvent.ACTION_DOWN) return true;
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    tracking = true;
                     downX = event.getX(); downY = event.getY(); dragging = false;
                     return true;
                 case MotionEvent.ACTION_MOVE:
@@ -388,6 +411,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                     if (dragging) position(event.getX());
                     return true;
                 case MotionEvent.ACTION_UP:
+                    tracking = false;
                     boolean apply = dragging || Math.abs(event.getY() - downY) <= slop;
                     if (apply) position(event.getX());
                     dragging = false;
@@ -400,9 +424,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    dragging = false;
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                    index = committed; render();
+                    cancelGesture();
                     return true;
             }
             return super.onTouchEvent(event);
@@ -419,6 +441,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             super.onInitializeAccessibilityNodeInfo(info);
             info.setClassName("android.widget.SeekBar");
             info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, min, max, index));
+            if (!isEnabled()) return;
             if (index > min) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
             if (index < max) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
             if (Build.VERSION.SDK_INT >= 24) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
@@ -430,7 +453,9 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                 return true;
             }
             if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId() && args != null) {
-                preview(Math.round(args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
+                float progress = args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN);
+                if (!Float.isFinite(progress)) return false;
+                preview(Math.round(progress));
                 commit();
                 return true;
             }

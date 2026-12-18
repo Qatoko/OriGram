@@ -16,7 +16,9 @@ public final class OriGramIconPacks {
     private static final String KEY = "selected_pack";
     private static volatile int selectedPack = NATIVE;
     private static volatile int requestedPack = NATIVE;
-    private static volatile Maps maps;
+    // IDs are stable for the process. Cache the three maps independently, including previews.
+    private static final java.util.concurrent.atomic.AtomicReferenceArray<Maps> maps =
+            new java.util.concurrent.atomic.AtomicReferenceArray<>(SOLAR + 1);
 
     private OriGramIconPacks() {}
 
@@ -55,24 +57,28 @@ public final class OriGramIconPacks {
 
     static int resolve(Resources base, int id) {
         if (id == 0) return 0;
-        Maps current = maps;
-        if (current == null) {
-            synchronized (OriGramIconPacks.class) {
-                current = maps;
-                if (current == null) {
-                    current = new Maps(base);
-                    maps = current;
-                }
+        return mapsFor(base, selectedPack).replacements.get(id, id);
+    }
+
+    private static Maps mapsFor(Resources base, int pack) {
+        Maps current = maps.get(pack);
+        if (current != null) return current;
+        synchronized (maps) {
+            current = maps.get(pack);
+            if (current == null) {
+                current = new Maps(base, pack);
+                maps.set(pack, current);
             }
+            return current;
         }
-        return current.replacements.get(id, id);
     }
 
     static int nativePreviewId(Resources base, int id) {
-        return new Maps(base, NATIVE).replacements.get(id, id);
+        return mapsFor(base, NATIVE).replacements.get(id, id);
     }
+
     static int[] previewIds(Resources base, int[] ids) {
-        Maps preview = new Maps(base, requestedPack);
+        Maps preview = mapsFor(base, requestedPack);
         int[] result = new int[ids.length];
         for (int i = 0; i < ids.length; i++) result[i] = preview.replacements.get(ids[i], ids[i]);
         return result;
@@ -80,10 +86,6 @@ public final class OriGramIconPacks {
 
     private static final class Maps {
         final SparseIntArray replacements = new SparseIntArray();
-
-        Maps(Resources res) {
-            this(res, selectedPack);
-        }
 
         Maps(Resources res, int pack) {
             String packageName = res.getResourcePackageName(R.array.origram_icon_pack_native_map);

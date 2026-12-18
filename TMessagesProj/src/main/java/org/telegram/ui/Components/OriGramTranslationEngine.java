@@ -49,6 +49,7 @@ public final class OriGramTranslationEngine {
     private static final String KEY_ALIAS = "origram_translation_credentials_v1";
     private static final String REVISION = "deepl_credential_revision";
     private static final Object REQUEST_LOCK = new Object();
+    private static final AtomicLongArray SESSIONS = new AtomicLongArray(org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT);
     private static final HashMap<String, Request> ACTIVE = new HashMap<>();
     private static final AtomicLongArray PAUSED_UNTIL = new AtomicLongArray(SharedConfig.TRANSLATE_DEEPL + 1);
 
@@ -68,12 +69,15 @@ public final class OriGramTranslationEngine {
 
     private static final class Request {
         final String cacheKey, transportKey;
-        final int provider;
+        final int account, provider;
+        final long session;
         final CancellationSignal transport = new CancellationSignal();
         final ArrayList<Subscriber> subscribers = new ArrayList<>();
         Runnable task;
         volatile String failure;
-        Request(String cacheKey, String transportKey, int provider) {
+        Request(int account, long session, String cacheKey, String transportKey, int provider) {
+            this.account = account;
+            this.session = session;
             this.cacheKey = cacheKey;
             this.transportKey = transportKey;
             this.provider = provider;
@@ -99,6 +103,32 @@ public final class OriGramTranslationEngine {
     public static void invalidate(int account, int provider, String text, String from, String to) {
         CACHE.remove(cacheKey(account, transportKey(provider), sourceCode(provider, from),
                 OriGramTranslationLanguages.apiCode(provider, to), text));
+    }
+
+    /** A slot can be reused by a different user without restarting the process. */
+    public static void clearAccount(int account) {
+        ArrayList<Request> removed = new ArrayList<>();
+        synchronized (REQUEST_LOCK) {
+            SESSIONS.incrementAndGet(account);
+            String prefix = account + ":";
+            for (String key : CACHE.snapshot().keySet()) {
+                if (key.startsWith(prefix)) CACHE.remove(key);
+            }
+            var iterator = ACTIVE.values().iterator();
+            while (iterator.hasNext()) {
+                Request request = iterator.next();
+                if (request.account != account) continue;
+                iterator.remove();
+                removed.add(request);
+            }
+        }
+        // Cancellation listeners can re-enter the engine.
+        for (Request request : removed) {
+            if (request.task != null) HTTP.remove(request.task);
+            request.transport.cancel();
+            for (Subscriber subscriber : request.subscribers) subscriber.signal.cancel();
+            request.subscribers.clear();
+        }
     }
 
     private static void unsubscribe(Request request, Subscriber subscriber) {
@@ -131,10 +161,12 @@ public final class OriGramTranslationEngine {
                 subscribers = new ArrayList<>(request.subscribers);
                 request.subscribers.clear();
             }
+            // A successful system translation also owns a Translator until cancellation.
+            if (request.provider == SharedConfig.TRANSLATE_ANDROID) request.transport.cancel();
             // Never call a subscriber while holding the request lock.
             for (Subscriber subscriber : subscribers) {
                 subscriber.signal.setOnCancelListener(null);
-                if (!subscriber.signal.isCanceled()) subscriber.callback.run(result,
+                if (request.session == SESSIONS.get(request.account) && !subscriber.signal.isCanceled()) subscriber.callback.run(result,
                         result != null ? null : request.failure == null ? "empty" : request.failure);
             }
         });
@@ -198,14 +230,13 @@ public final class OriGramTranslationEngine {
         }
     }
 
-    public static boolean requiresKey(int provider) { return false; }
-
     public static boolean supportsCredentials(int provider) {
         return provider == SharedConfig.TRANSLATE_DEEPL;
     }
 
     public static boolean hasCredential(int provider) {
-        return supportsCredentials(provider) && !TextUtils.isEmpty(credential(provider));
+        // Rendering settings must not open AndroidKeyStore or decrypt the user's key.
+        return supportsCredentials(provider) && preferences().contains("key_" + provider);
     }
 
     private static SharedPreferences preferences() {
@@ -226,7 +257,8 @@ public final class OriGramTranslationEngine {
         return generator.generateKey();
     }
 
-    public static boolean saveCredentials(int provider, String apiKey, String extra) {
+    /** Worker only. Serialize disk commits independently of transport dispatch. */
+    public static synchronized boolean saveCredentials(int provider, String apiKey) {
         if (!supportsCredentials(provider) || Build.VERSION.SDK_INT < 23) return false;
         try {
             SharedPreferences.Editor editor = preferences().edit();
@@ -238,22 +270,18 @@ public final class OriGramTranslationEngine {
                 byte[] encrypted = cipher.doFinal(apiKey.trim().getBytes(StandardCharsets.UTF_8));
                 editor.putString("key_" + provider, Base64.encodeToString(encrypted, Base64.NO_WRAP));
                 editor.putString("iv_" + provider, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP));
-                editor.putString("extra_" + provider, extra == null ? "" : extra.trim());
+                editor.remove("extra_" + provider);
             }
-            synchronized (REQUEST_LOCK) {
-                editor.putLong(REVISION, preferences().getLong(REVISION, 0) + 1);
-                boolean saved = editor.commit();
-                CACHE.evictAll();
-                return saved;
-            }
+            editor.putLong(REVISION, preferences().getLong(REVISION, 0) + 1);
+            boolean saved = editor.commit();
+            CACHE.evictAll();
+            return saved;
         } catch (Exception ignored) {
             return false;
         }
     }
 
-    public static String extra(int provider) { return preferences().getString("extra_" + provider, ""); }
-
-    private static String credential(int provider) {
+    private static synchronized String credential(int provider) {
         if (Build.VERSION.SDK_INT < 23) return null;
         try {
             String encrypted = preferences().getString("key_" + provider, "");
@@ -267,10 +295,6 @@ public final class OriGramTranslationEngine {
         }
     }
 
-    public static boolean configured(int provider) {
-        return !requiresKey(provider) || !TextUtils.isEmpty(credential(provider));
-    }
-
     /** Source language may be null or "auto". No implicit provider fallback. */
     public static void translate(int account, int provider, String text, String from, String to,
                                  CancellationSignal signal, Utilities.Callback<String> done) {
@@ -280,7 +304,7 @@ public final class OriGramTranslationEngine {
     public static void translateDetailed(int account, int provider, String text, String from, String to,
                                          CancellationSignal signal, DetailedCallback done) {
         if (signal.isCanceled()) return;
-        if (TextUtils.isEmpty(text) || text.length() > 16000 || !OriGramTranslationLanguages.supports(provider, to)) {
+        if (account < 0 || account >= SESSIONS.length() || TextUtils.isEmpty(text) || text.length() > 16000 || !OriGramTranslationLanguages.supports(provider, to)) {
             AndroidUtilities.runOnUIThread(() -> { if (!signal.isCanceled()) done.run(null, "invalid"); });
             return;
         }
@@ -293,12 +317,14 @@ public final class OriGramTranslationEngine {
         Request request;
         String existing;
         boolean launch = false;
+        final long session;
         synchronized (REQUEST_LOCK) {
+            session = SESSIONS.get(account);
             existing = CACHE.get(cacheKey);
             request = ACTIVE.get(cacheKey);
             if (existing == null) {
                 if (request == null && ACTIVE.size() < 64) {
-                    request = new Request(cacheKey, transportKey, provider);
+                    request = new Request(account, session, cacheKey, transportKey, provider);
                     ACTIVE.put(cacheKey, request);
                     launch = true;
                 }
@@ -311,7 +337,7 @@ public final class OriGramTranslationEngine {
         }
         if (existing != null) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (!signal.isCanceled()) {
+                if (session == SESSIONS.get(account) && !signal.isCanceled()) {
                     boolean current = transportKey.equals(transportKey(provider));
                     done.run(current ? existing : null, current ? null : "changed");
                 }
@@ -324,7 +350,7 @@ public final class OriGramTranslationEngine {
         }
         final Request shared = request;
         signal.setOnCancelListener(() -> unsubscribe(shared, subscriber));
-        if (launch && !shared.transport.isCanceled()) {
+        if (launch && session == SESSIONS.get(account) && !shared.transport.isCanceled()) {
             start(account, provider, text, source, target, shared);
         }
     }
@@ -597,6 +623,7 @@ public final class OriGramTranslationEngine {
                     return new String(out.toByteArray(), StandardCharsets.UTF_8);
                 }
             } finally {
+                signal.setOnCancelListener(null);
                 connection.disconnect();
             }
         }

@@ -14735,7 +14735,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (translateController.isContextTranslateEnabled()) {
                     final MessageObject messageObject = newMessageObject;
                     translateController.detectPhotoLanguage(messageObject, lng -> {
-                        if (index != switchingToIndex) {
+                        if (index != switchingToIndex || index < 0 || index >= imagesArr.size() || imagesArr.get(index) != messageObject) {
                             return;
                         }
                         captionDetectedLanguage = lng;

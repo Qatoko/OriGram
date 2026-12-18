@@ -117,8 +117,10 @@ public final class OriGramUpdateDownloadService extends Service {
         boolean wasActive = active;
         active = false;
         if (instance != null) {
-            instance.stopForeground(true);
-            instance.stopSelf();
+            OriGramUpdateDownloadService stopping = instance;
+            instance = null;
+            stopping.stopForeground(true);
+            stopping.stopSelf();
         }
         try {
             NotificationManager manager = manager();
@@ -143,6 +145,7 @@ public final class OriGramUpdateDownloadService extends Service {
         }
         instance = this;
         if (!active) {
+            instance = null;
             stopForeground(true);
             stopSelf(startId);
         } else {
@@ -154,6 +157,7 @@ public final class OriGramUpdateDownloadService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public void onTimeout(int startId, int fgsType) {
+        if (instance == this) instance = null;
         stopForeground(true);
         stopSelf(startId);
     }

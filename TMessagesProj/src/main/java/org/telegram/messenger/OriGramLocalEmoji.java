@@ -28,13 +28,15 @@ public final class OriGramLocalEmoji {
     private static final int SIDE = 64;
     private static volatile String active = "";
     private static volatile File root;
+    private static final Object RENDER_LOCK = new Object();
     private static boolean attempted;
     private static FontFace face;
     private OriGramLocalEmoji() {}
 
     public static boolean supported() { return Build.VERSION.SDK_INT >= 31; }
     public static void initialize(Context context) {
-        active = prefs(context).getString(KEY, "");
+        String selected = prefs(context).getString(KEY, "");
+        active = safe(selected) ? selected : "";
     }
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -120,8 +122,10 @@ public final class OriGramLocalEmoji {
 
     /** Invoked by Emoji.loadEmoji on globalQueue. No second persistent bitmap cache. */
     public static Bitmap bitmap(String text) {
-        if (!supported() || !safe(active)) return null;
-        synchronized (OriGramLocalEmoji.class) {
+        if (!supported() || active.isEmpty()) return null;
+        // The active file is immutable for this process. Importing another font
+        // can block on a content provider and must not stall globalQueue.
+        synchronized (RENDER_LOCK) {
             if (!attempted) {
                 attempted = true;
                 try {

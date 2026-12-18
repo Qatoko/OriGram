@@ -130,6 +130,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         return editor;
     }
     private void saveLive(){
+        // A slow import must never overwrite a later edit, including in draft dialogs.
+        importGeneration++;
         if(liveSaved==null||(sameShape(lastSavedShape,shape)&&lastSavedRadius==nativeRadius))return;
         lastSavedShape=shape;lastSavedRadius=nativeRadius;liveSaved.save(shape,nativeRadius);
     }
@@ -664,6 +666,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         importGeneration++;
         if(importPicker!=null){ChatAttachAlert picker=importPicker;importPicker=null;picker.dismiss(true);}
         if(draggingPreset!=null)resetPresetDrag();
+        if(pointAnimator!=null){pointAnimator.cancel();pointAnimator=null;}
+        pointAlpha=previewOnly?0f:1f;
+        outline.animate().cancel();outline.setAlpha(1f);outline.setScaleX(1f);outline.setScaleY(1f);
         presets.setLayoutTransition(presetTransition);
         presetGesture=false;super.onDetachedFromWindow();
     }
@@ -990,6 +995,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         private int nearest(float x,float y){int best=-1;double distance=dp(23);for(int i=0;i<shape.size();i++){double d=Math.hypot(px(i)-x,py(i)-y);if(d<distance){best=i;distance=d;}}return best;}
         @Override public boolean onTouchEvent(MotionEvent event){
             int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN)importGeneration++;
             int idx=action==MotionEvent.ACTION_DOWN?0:event.findPointerIndex(pointer);
             if(idx<0)idx=0;
             float x=event.getX(idx),y=event.getY(idx);bounds();

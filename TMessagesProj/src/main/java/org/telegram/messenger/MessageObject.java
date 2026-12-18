@@ -3880,7 +3880,6 @@ public class MessageObject {
             TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage) &&
             translateController.isOriGramTranslationValid(this)
         ) {
-            if (messageOwner.translatedText != null && messageOwner.translatedText == translateController.newsTranslationText(messageOwner)) android.util.Log.d("NEWSTR", "show " + getDialogId() + "_" + getId() + " translated=" + translated + " type=" + type + " obj=" + System.identityHashCode(this));
             if (translated && !summarized && !force) {
                 return replyUpdated || false;
             }

@@ -13,7 +13,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Build;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
@@ -22,7 +21,6 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.style.ClickableSpan;
 import android.text.style.URLSpan;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -42,19 +40,9 @@ import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.common.base.Charsets;
-//import com.google.mlkit.common.model.RemoteModelManager;
-//import com.google.mlkit.nl.translate.TranslateLanguage;
-//import com.google.mlkit.nl.translate.TranslateRemoteModel;
-//import com.google.mlkit.nl.translate.Translation;
-//import com.google.mlkit.nl.translate.Translator;
-//import com.google.mlkit.nl.translate.TranslatorOptions;
 
-import org.json.JSONArray;
-import org.json.JSONTokener;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
-import org.telegram.messenger.LanguageDetector;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -76,12 +64,6 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.TextSelectionHelper;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.net.HttpURLConnection;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -90,6 +72,7 @@ import java.util.Locale;
 public class TranslateAlert2 extends BottomSheet implements NotificationCenter.NotificationCenterDelegate {
 
     private Integer reqId;
+    private int translationGeneration;
     private android.os.CancellationSignal oriGramTranslationSignal;
     private Runnable oriGramTranslationTimeout;
     private boolean oriGramProtectedText, oriGramStarted;
@@ -325,6 +308,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     public void translate() {
         cancelOriGramTranslation();
+        final int generation = translationGeneration;
         if (reqId != null) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
             reqId = null;
@@ -338,13 +322,11 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
 
         final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
-        if (!oriGramProtectedText && reqRichMessage == null && !reqSum && "alternative".equalsIgnoreCase(method)) {
+        if (!oriGramProtectedText && reqRichMessage == null && !reqSum && "alternative".equalsIgnoreCase(method)
+                && SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
             translateAlt();
             return;
-        }/* else if ("system".equalsIgnoreCase(method)) {
-            translateSystem();
-            return;
-        }*/
+        }
 
         String lang = toLanguage;
         if (lang != null) {
@@ -362,6 +344,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             req.to_lang = normalizeLanguage(lang);
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (generation != translationGeneration || isDismissed()) return;
                     reqId = null;
                     if (res instanceof TLRPC.TL_messages_translatedRichMessage &&
                         !((TLRPC.TL_messages_translatedRichMessage) res).result.isEmpty() &&
@@ -398,6 +381,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             req.id = reqMessageId;
             req.to_lang = normalizeLanguage(lang);
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+                if (generation != translationGeneration || isDismissed()) return;
                 reqId = null;
                 if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
                     translateAlt();
@@ -437,6 +421,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         req.to_lang = normalizeLanguage(lang);
         reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
             AndroidUtilities.runOnUIThread(() -> {
+                if (generation != translationGeneration || isDismissed()) return;
                 reqId = null;
                 if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
                     translateAlt();
@@ -465,6 +450,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     private void cancelOriGramTranslation() {
+        translationGeneration++;
         if (oriGramTranslationTimeout != null) AndroidUtilities.cancelRunOnUIThread(oriGramTranslationTimeout);
         oriGramTranslationTimeout = null;
         if (oriGramTranslationSignal != null) oriGramTranslationSignal.cancel();
@@ -484,13 +470,8 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 MessageObject.addEntitiesToText(translated, value.entities, false, true, false, false);
                 textView.setText(preprocessText(translated));
                 adapter.updateMainView(textViewContainer);
-            } else if (firstTranslation) {
-                dismiss();
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
             } else {
-                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-                headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
-                adapter.updateMainView(textViewContainer);
+                showTranslationFailure(R.string.TranslationFailedAlert2);
             }
         };
         oriGramTranslationTimeout = () -> done.run(null);
@@ -498,428 +479,59 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         OriGramTranslationMarkup.translate(currentAccount, provider, reqText == null ? "" : reqText.toString(), reqMessageEntities, fromLanguage, target, signal, done);
     }
 
-    public static final String[] userAgents = new String[] {
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.45 Safari/537.36",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.110 Safari/537.36",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:94.0) Gecko/20100101 Firefox/94.0",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:95.0) Gecko/20100101 Firefox/95.0",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.93 Safari/537.36",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.55 Safari/537.36"
-    };
     private void translateAlt() {
-        if (oriGramProtectedText || reqRichMessage != null || reqSum) {
-            if (firstTranslation) {
-                dismiss();
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
-            } else {
-                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-                headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
-                adapter.updateMainView(textViewContainer);
-            }
+        if (oriGramProtectedText || reqRichMessage != null || reqSum
+                || !SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
+            showTranslationFailure(R.string.TranslationFailedAlert2);
             return;
         }
-        final String text = reqText == null ? "" : reqText.toString();
-        String _fromLng = fromLanguage;
-        if (_fromLng != null) {
-            _fromLng = _fromLng.split("_")[0];
-        }
-        if ("nb".equals(_fromLng)) {
-            _fromLng = "no";
-        }
-        final String fromLng = _fromLng;
-        String _toLng = toLanguage;
-        if (_toLng != null) {
-            _toLng = _toLng.split("_")[0];
-        }
-        if ("nb".equals(_toLng)) {
-            _toLng = "no";
-        }
-        final String toLng = _toLng;
-
-        alternativeTranslate(text, fromLng, toLng, (res, rateLimit) -> {
-            if (res != null) {
-                firstTranslation = false;
-                textView.setText(preprocessText(res));
-                adapter.updateMainView(textViewContainer);
-            } else {
-                if (isDismissed()) return;
-//                if ("system".equals(MessagesController.getInstance(currentAccount).translationsManualEnabled)) {
-//                    translateSystem();
-//                    return;
-//                }
-                if (firstTranslation) {
-                    dismiss();
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
-                } else {
-                    BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2)).show();
-                    headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+        // Keep the plain-text fallback independent from the selected provider.
+        final android.os.CancellationSignal signal = new android.os.CancellationSignal();
+        oriGramTranslationSignal = signal;
+        oriGramTranslationTimeout = () -> {
+            if (signal != oriGramTranslationSignal) return;
+            cancelOriGramTranslation();
+            showTranslationFailure(R.string.TranslationFailedAlert2);
+        };
+        AndroidUtilities.runOnUIThread(oriGramTranslationTimeout, 20000);
+        OriGramTranslationEngine.translateDetailed(currentAccount, SharedConfig.TRANSLATE_GOOGLE,
+                reqText == null ? "" : reqText.toString(), fromLanguage, normalizeLanguage(toLanguage), signal,
+                (value, failure) -> {
+                    if (signal != oriGramTranslationSignal || isDismissed()) return;
+                    cancelOriGramTranslation();
+                    if (TextUtils.isEmpty(value)) {
+                        showTranslationFailure("HTTP 429".equals(failure) || "paused".equals(failure)
+                                ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2);
+                        return;
+                    }
+                    firstTranslation = false;
+                    textView.setText(preprocessText(value));
                     adapter.updateMainView(textViewContainer);
-                }
-            }
-        });
-    }
-
-    private static int lastIndexOfSafe(String text, String target, int start, int end) {
-        int idx = text.lastIndexOf(target, end - 1);
-        return (idx >= start) ? idx : -1;
-    }
-
-    public static ArrayList<String> cut(String encodedText, int maxLength) {
-        ArrayList<String> result = new ArrayList<>();
-        int start = 0;
-        while (start < encodedText.length()) {
-            int end = Math.min(start + maxLength, encodedText.length());
-            int splitPos = -1;
-
-            splitPos = lastIndexOfSafe(encodedText, "%0A", start, end);
-            if (splitPos == -1) {
-                splitPos = lastIndexOfSafe(encodedText, "%20", start, end);
-            }
-            if (splitPos == -1) {
-                splitPos = end;
-            } else {
-                splitPos += 3;
-            }
-
-            result.add(encodedText.substring(start, splitPos));
-            start = splitPos;
-        }
-        return result;
-    }
-
-    public static void alternativeTranslate(String text, String fromLng, String toLng, Utilities.Callback2<String, Boolean> done) {
-        if (done == null) return;
-        if (!org.telegram.messenger.SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
-            AndroidUtilities.runOnUIThread(() -> done.run(null, false));
-            return;
-        }
-        if (fromLng == null) {
-            LanguageDetector.detectLanguage(text, lng -> {
-                alternativeTranslate(text, lng, toLng, done);
-            }, e -> {
-                alternativeTranslate(text, "en", toLng, done);
-            });
-            return;
-        }
-        final String etext = Uri.encode(text);
-        if (etext.length() > 5000) {
-            ArrayList<String> parts = cut(etext, 5000);
-            ArrayList<String> results = new ArrayList<>();
-            for (int i = 0; i < parts.size(); ++i) {
-                results.add(null);
-            }
-
-            final boolean[] fullyDone = new boolean[1];
-            for (int i = 0; i < parts.size(); ++i) {
-                final int index = i;
-                alternativeTranslateInternal(parts.get(i), fromLng, toLng, (res, rateLimit) -> {
-                    if (fullyDone[0]) return;
-                    if (res != null) {
-                        results.set(index, res);
-                        boolean allDone = true;
-                        for (int j = 0; j < results.size(); ++j) {
-                            if (results.get(j) == null) {
-                                allDone = false;
-                                break;
-                            }
-                        }
-                        if (allDone) {
-                            fullyDone[0] = true;
-                            done.run(TextUtils.join("", results), false);
-                        }
-                    } else {
-                        fullyDone[0] = true;
-                        done.run(null, rateLimit);
-                    }
                 });
-            }
+    }
+
+    private void showTranslationFailure(int error) {
+        if (isDismissed()) return;
+        if (firstTranslation) {
+            dismiss();
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(error));
         } else {
-            alternativeTranslateInternal(etext, fromLng, toLng, done);
+            BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(error)).show();
+            headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+            adapter.updateMainView(textViewContainer);
         }
     }
-    private static void alternativeTranslateInternal(String text, String fromLng, String toLng, Utilities.Callback2<String, Boolean> done) {
-        if (done == null) return;
-        new Thread() {
-            @Override
-            public void run() {
-                String uri;
-                HttpURLConnection connection = null;
-                try {
-                    uri = "https://translate.goo";
-                    uri += "gleapis.com/transl";
-                    uri += "ate_a";
-                    uri += "/singl";
-                    uri += "e?client=gtx&sl=" + Uri.encode(fromLng) + "&tl=" + Uri.encode(toLng) + "&dt=t" + "&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=";
-                    uri += text;
-                    connection = (HttpURLConnection) new URI(uri).toURL().openConnection();
-                    connection.setRequestMethod("GET");
-                    connection.setRequestProperty("User-Agent", userAgents[(int) Math.round(Math.random() * (userAgents.length - 1))]);
-                    connection.setRequestProperty("Content-Type", "application/json");
 
-                    StringBuilder textBuilder = new StringBuilder();
-                    try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), Charsets.UTF_8))) {
-                        int c = 0;
-                        while ((c = reader.read()) != -1) {
-                            textBuilder.append((char) c);
-                        }
-                    }
-                    String jsonString = textBuilder.toString();
-
-                    JSONTokener tokener = new JSONTokener(jsonString);
-                    JSONArray array = new JSONArray(tokener);
-                    JSONArray array1 = array.getJSONArray(0);
-                    String sourceLanguage = null;
-                    try {
-                        sourceLanguage = array.getString(2);
-                    } catch (Exception e2) {}
-                    if (sourceLanguage != null && sourceLanguage.contains("-")) {
-                        sourceLanguage = sourceLanguage.substring(0, sourceLanguage.indexOf("-"));
-                    }
-                    String result = "";
-                    for (int i = 0; i < array1.length(); ++i) {
-                        String blockText = array1.getJSONArray(i).getString(0);
-                        if (blockText != null && !blockText.equals("null"))
-                            result += /*(i > 0 ? "\n" : "") +*/ blockText;
-                    }
-                    if (text.length() > 0 && text.charAt(0) == '\n')
-                        result = "\n" + result;
-                    final String finalResult = result;
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (done != null)
-                            done.run(finalResult, false);
-                    });
-                } catch (Exception e) {
-                    try {
-                        Log.e("translate", "failed to translate a text " + (connection != null ? connection.getResponseCode() : null) + " " + (connection != null ? connection.getResponseMessage() : null));
-                    } catch (IOException ioException) {
-                        ioException.printStackTrace();
-                    }
-                    e.printStackTrace();
-
-                    try {
-                        final boolean rateLimit = connection != null && connection.getResponseCode() == 429;
-                        AndroidUtilities.runOnUIThread(() -> {
-                            done.run(null, rateLimit);
-                        });
-                    } catch (Exception e2) {
-                        AndroidUtilities.runOnUIThread(() -> {
-                            done.run(null, false);
-                        });
-                    }
-                }
-            }
-        }.start();
+    private static boolean validRange(TLRPC.MessageEntity entity, String text) {
+        return entity != null && entity.offset >= 0 && entity.length > 0 && entity.offset <= text.length() - entity.length;
     }
-
-//    private ArrayList<Runnable> cancelTrackingDownloads = new ArrayList<>();
-//    private ArrayList<String> downloadingModels;
-//    private ArrayList<Float> downloadingModelsPercent;
-//    private Bulletin downloadingModelsBulletin;
-//
-//    private void translateSystem() {
-//        final String text = reqText == null ? "" : reqText.toString();
-//        String _fromLng = fromLanguage;
-//        if (_fromLng != null) {
-//            _fromLng = _fromLng.split("_")[0];
-//        }
-//        if ("nb".equals(_fromLng)) {
-//            _fromLng = "no";
-//        }
-//        final String fromLng = TranslateLanguage.fromLanguageTag(_fromLng);
-//        String _toLng = toLanguage;
-//        if (_toLng != null) {
-//            _toLng = _toLng.split("_")[0];
-//        }
-//        if ("nb".equals(_toLng)) {
-//            _toLng = "no";
-//        }
-//        final String toLng = TranslateLanguage.fromLanguageTag(_toLng);
-//
-//        final Utilities.Callback<String> onSuccess = (translatedText) -> {
-//            firstTranslation = false;
-//            textView.setText(preprocessText(translatedText));
-//            adapter.updateMainView(textViewContainer);
-//        };
-//        final Utilities.Callback<Boolean> onFail = (rateLimit) -> {
-//            if (isDismissed()) return;
-//            if (firstTranslation) {
-//                dismiss();
-//                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
-//            } else {
-//                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2)).show();
-//                headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
-//                adapter.updateMainView(textViewContainer);
-//            }
-//        };
-//
-//        if (fromLng == null || toLng == null) {
-//            onFail.run(false);
-//            return;
-//        }
-//
-//        for (Runnable cancel : cancelTrackingDownloads) {
-//            cancel.run();
-//        }
-//        cancelTrackingDownloads.clear();
-//        if (downloadingModelsBulletin != null) {
-//            downloadingModels = null;
-//            downloadingModelsBulletin.hide();
-//            downloadingModelsBulletin = null;
-//        }
-//
-//        final boolean[] downloaded = new boolean[2];
-//        final boolean[] done = new boolean[2];
-//        final Runnable checkedIsDownloaded = () -> {
-//            final ArrayList<String> toDownload = new ArrayList<>();
-//            if (!downloaded[0])
-//                toDownload.add(fromLng);
-//            if (!downloaded[1])
-//                toDownload.add(toLng);
-//
-//            if (!toDownload.isEmpty()) {
-//                downloadingModels = toDownload;
-//                downloadingModelsPercent = new ArrayList<>();
-//                for (int i = 0; i < toDownload.size(); ++i) {
-//                    downloadingModelsPercent.add(0.0f);
-//                }
-//                final ArrayList<String> toDownloadNames = new ArrayList<>();
-//                for (int i = 0; i < toDownload.size(); ++i) {
-//                    toDownloadNames.add(languageName(toDownload.get(i)));
-//                }
-//
-//                final Bulletin.ProgressTwoLineAnimatedTitleLottieLayout layout = new Bulletin.ProgressTwoLineAnimatedTitleLottieLayout(getContext(), resourcesProvider);
-//                layout.setAnimation(R.raw.msg_translate, 36, 36);
-//                layout.titleTextView.setText(LocaleController.getString(R.string.DownloadingTranslationModelsTitle));
-//                layout.subtitleTextView.setText(LocaleController.formatPluralString(
-//                    "DownloadingTranslationModelsText",
-//                    toDownloadNames.size(),
-//                    toDownloadNames.size() == 2 ?
-//                        LocaleController.formatString(R.string.DownloadingTranslationModelsTextAnd, toDownloadNames.get(0), toDownloadNames.get(1)) :
-//                        TextUtils.join(", ", toDownloadNames))
-//                );
-//                downloadingModelsBulletin = BulletinFactory.of(topBulletinContainer, resourcesProvider).create(layout, Bulletin.DURATION_LONG);
-//                downloadingModelsBulletin.setCanHide(false);
-//                downloadingModelsBulletin.setCanHideOnShow = false;
-//                downloadingModelsBulletin.show();
-//
-//                for (int i = 0; i < toDownload.size(); ++i) {
-//                    final int a = i;
-//                    final String lng = toDownload.get(i);
-//                    cancelTrackingDownloads.add(TranslateController.trackDownloadingProgress(lng, progress -> {
-//                        downloadingModelsPercent.set(a, progress);
-//                        updateBulletinPercent();
-//                    }));
-//                }
-//            }
-//
-//            TranslatorOptions.Builder options = new TranslatorOptions.Builder();
-//            options.setSourceLanguage(fromLng);
-//            options.setTargetLanguage(toLng);
-//            final Translator translator = Translation.getClient(options.build());
-//
-//            FileLog.d("[mlkit] downloadModelIfNeeded started");
-//            final long start = System.currentTimeMillis();
-//            final int[] triesCount = new int[1];
-//            final Runnable[] tryDownloadModelIfNeeded = new Runnable[1];
-//            tryDownloadModelIfNeeded[0] = () -> {
-//                translator.downloadModelIfNeeded()
-//                    .addOnSuccessListener(v -> {
-//                        if (downloadingModelsBulletin != null) {
-//                            downloadingModelsBulletin.hide();
-//                        }
-//                        FileLog.d("[mlkit] downloadModelIfNeeded success took " + (System.currentTimeMillis() - start) + "ms");
-//                        FileLog.d("[mlkit] translate started");
-//                        final String[] lines = text.split("\n");
-//                        final String[] result = new String[lines.length];
-//                        final boolean[] sent = new boolean[1];
-//                        final Utilities.Callback0Return<Boolean> isDone = () -> {
-//                            boolean allDone = true;
-//                            for (int i = 0; i < result.length; ++i) {
-//                                if (result[i] == null) {
-//                                    allDone = false;
-//                                    break;
-//                                }
-//                            }
-//                            return allDone;
-//                        };
-//
-//                        for (int i = 0; i < lines.length; ++i) {
-//                            final int index = i;
-//                            final String line = lines[i];
-//                            if (TextUtils.isEmpty(line) || line.replaceAll("[\\t\\n\\r]", "").isEmpty()) {
-//                                result[i] = line;
-//                                if (isDone.run() && !sent[0]) {
-//                                    sent[0] = true;
-//                                    AndroidUtilities.runOnUIThread(() -> {
-//                                        onSuccess.run(TextUtils.join("\n", result));
-//                                    });
-//                                }
-//                            } else {
-//                                final long start2 = System.currentTimeMillis();
-//                                translator.translate(line)
-//                                    .addOnSuccessListener(res -> {
-//                                        FileLog.d("[mlkit] translate success took " + (System.currentTimeMillis() - start2) + "ms");
-//                                        AndroidUtilities.runOnUIThread(() -> {
-//                                            result[index] = res;
-//                                            if (isDone.run() && !sent[0]) {
-//                                                sent[0] = true;
-//                                                AndroidUtilities.runOnUIThread(() -> {
-//                                                    onSuccess.run(TextUtils.join("\n", result));
-//                                                });
-//                                            }
-//                                        });
-//                                    })
-//                                    .addOnFailureListener(err -> {
-//                                        FileLog.d("[mlkit] translate fail took " + (System.currentTimeMillis() - start2) + "ms");
-//                                        FileLog.e("[mlkit] translate failed", err);
-//                                        if (!sent[0]) {
-//                                            sent[0] = true;
-//                                            onFail.run(false);
-//                                        }
-//                                    });
-//                            }
-//                        }
-//                    })
-//                    .addOnFailureListener(err -> {
-//                        FileLog.d("[mlkit] downloadModelIfNeeded fail took " + (System.currentTimeMillis() - start) + "ms");
-//                        FileLog.e("[mlkit] downloadModelIfNeeded failed", err);
-//                        if (triesCount[0] < 3) {
-//                            FileLog.d("[mlkit] downloadModelIfNeeded trying again (try count = "+triesCount[0]+")");
-//                            triesCount[0]++;
-//                            AndroidUtilities.runOnUIThread(tryDownloadModelIfNeeded[0], 250);
-//                            return;
-//                        }
-//                        onFail.run(false);
-//                    });
-//            };
-//            tryDownloadModelIfNeeded[0].run();
-//        };
-//
-//        for (int i = 0; i < 2; ++i) {
-//            final int a = i;
-//            final String lng = a == 0 ? fromLng : toLng;
-//            RemoteModelManager.getInstance().isModelDownloaded(new TranslateRemoteModel.Builder(lng).build())
-//                .addOnSuccessListener(res -> {
-//                    downloaded[a] = res == null ? false : res;
-//                    done[a] = true;
-//                    if (done[1 - a]) {
-//                        AndroidUtilities.runOnUIThread(checkedIsDownloaded);
-//                    }
-//                })
-//                .addOnFailureListener(err -> {
-//                    downloaded[a] = false;
-//                    done[a] = true;
-//                    if (done[1 - a]) {
-//                        AndroidUtilities.runOnUIThread(checkedIsDownloaded);
-//                    }
-//                });
-//        }
-//    }
 
     public static TLRPC.TL_textWithEntities preprocess(TLRPC.TL_textWithEntities source, TLRPC.TL_textWithEntities received) {
         if (received == null || received.text == null) {
             return null;
         }
+        if (received.entities == null) received.entities = new ArrayList<>();
+        received.entities.removeIf(entity -> !validRange(entity, received.text));
         for (int i = 0; i < received.entities.size(); ++i) {
             TLRPC.MessageEntity entity = received.entities.get(i);
             if (entity instanceof TLRPC.TL_messageEntityTextUrl) {
@@ -948,13 +560,13 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 }
             }
         }
-        if (source != null && source.text != null && !source.entities.isEmpty()) {
+        if (source != null && source.text != null && source.entities != null && !source.entities.isEmpty()) {
             HashMap<String, ArrayList<Emoji.EmojiSpanRange>> srcIndexes = groupEmojiRanges(source.text);
             HashMap<String, ArrayList<Emoji.EmojiSpanRange>> destIndexes = groupEmojiRanges(received.text);
 
             for (int i = 0; i < source.entities.size(); ++i) {
                 TLRPC.MessageEntity entity = source.entities.get(i);
-                if (entity instanceof TLRPC.TL_messageEntityCustomEmoji) {
+                if (entity instanceof TLRPC.TL_messageEntityCustomEmoji && validRange(entity, source.text)) {
                     String code = source.text.substring(entity.offset, entity.offset + entity.length);
                     if (TextUtils.isEmpty(code)) {
                         continue;
@@ -1563,19 +1175,15 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
             if (textSelectionHelper != null && textSelectionOverlay != null) {
-                if (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_UP) {
-                    Log.d("TA2", "container dispatch act=" + ev.getAction() + " inSel=" + textSelectionHelper.isInSelectionMode());
-                }
-                if (textSelectionHelper.isInSelectionMode() && textSelectionOverlay.onTouchEvent(ev)) {
-                    Log.d("TA2", "overlay consumed (handle)");
-                    return true;
-                }
-                boolean tap = textSelectionOverlay.checkOnTap(ev);
-                if (ev.getAction() == MotionEvent.ACTION_UP) {
-                    Log.d("TA2", "checkOnTap=" + tap);
-                }
-                if (tap) {
-                    ev.setAction(MotionEvent.ACTION_CANCEL);
+                if (textSelectionHelper.isInSelectionMode() && textSelectionOverlay.onTouchEvent(ev)) return true;
+                if (textSelectionOverlay.checkOnTap(ev)) {
+                    MotionEvent cancel = MotionEvent.obtain(ev);
+                    try {
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        return super.dispatchTouchEvent(cancel);
+                    } finally {
+                        cancel.recycle();
+                    }
                 }
             }
             return super.dispatchTouchEvent(ev);
@@ -1830,8 +1438,6 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             translate();
         }
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
-        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.translationModelDownloaded);
-        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.translationModelDownloading);
     }
 
     @Override
@@ -1839,11 +1445,6 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         cancelOriGramTranslation();
         super.dismiss();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.translationModelDownloaded);
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.translationModelDownloading);
-//        for (Runnable cancel : cancelTrackingDownloads) {
-//            cancel.run();
-//        }
     }
 
     @Override
@@ -1852,60 +1453,8 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             loadingTextView.invalidate();
             textView.invalidate();
         }
-//        else if (id == NotificationCenter.translationModelDownloaded) {
-//            final String lang = (String) args[0];
-//            final boolean success = (boolean) args[1];
-//            if (downloadingModels == null || !downloadingModels.contains(lang)) return;
-//            if (!success) {
-//                if (isDismissed()) return;
-//                if (firstTranslation) {
-//                    dismiss();
-//                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
-//                } else {
-//                    BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-//                    headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
-//                    adapter.updateMainView(textViewContainer);
-//                }
-//                return;
-//            }
-//
-//            final int index = downloadingModels.indexOf(lang);
-//
-//            downloadingModelsPercent.remove(index);
-//            downloadingModels.remove(lang);
-//            if (downloadingModels.isEmpty()) {
-//                if (downloadingModelsBulletin != null) {
-//                    downloadingModelsBulletin.hide();
-//                    downloadingModelsBulletin = null;
-//                }
-//                downloadingModels = null;
-//                downloadingModelsPercent = null;
-//                translateSystem();
-//            } else {
-//                updateBulletinPercent();
-//            }
-//        } else if (id == NotificationCenter.translationModelDownloading) {
-//            final String lang = (String) args[0];
-//            final float percent = (float) args[1];
-//            if (downloadingModels == null) return;
-//            final int index = downloadingModels.indexOf(lang);
-//            downloadingModelsPercent.set(index, percent);
-//            updateBulletinPercent();
-//        }
     }
 
-//    private void updateBulletinPercent() {
-//        if (downloadingModelsPercent == null || downloadingModelsBulletin == null) return;
-//        float total = 0.0f;
-//        for (int i = 0; i < downloadingModelsPercent.size(); ++i) {
-//            total += downloadingModelsPercent.get(i);
-//        }
-//        final float percent = downloadingModelsPercent.isEmpty() ? 1.0f : total / downloadingModelsPercent.size();
-//
-//        ((Bulletin.ProgressTwoLineAnimatedTitleLottieLayout) downloadingModelsBulletin.getLayout())
-//            .setProgress(percent);
-//    }
-//
     private Boolean buttonShadowShown;
     private void updateButtonShadow(boolean show) {
         if (buttonShadowShown == null || buttonShadowShown != show) {

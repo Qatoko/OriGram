@@ -401,7 +401,7 @@ public final class OriGramSheetMotion {
                 private final Runnable connect = this::connect;
 
                 private void connect() {
-                    if (disposed) return;
+                    if (disposed || gestureStarted) return;
                     android.window.OnBackInvokedDispatcher next = window.getOnBackInvokedDispatcher();
                     if (next == null && decor.isAttachedToWindow()) next = decor.findOnBackInvokedDispatcher();
                     if (next == null) return;
@@ -436,13 +436,14 @@ public final class OriGramSheetMotion {
                 }
 
                 @Override public void onWindowFocusChanged(boolean hasFocus) {
-                    if (hasFocus && !disposed && motion == null) {
+                    if (hasFocus && !disposed && !gestureStarted) {
                         decor.removeCallbacks(connect);
                         decor.post(connect);
                     }
                 }
 
                 @Override public void onBackStarted(android.window.BackEvent event) {
+                    if (disposed || dispatcher == null) return;
                     if (motion != null) motion.restoreNow();
                     gestureStarted = true;
                     motion = begin.get();
@@ -450,19 +451,25 @@ public final class OriGramSheetMotion {
                 }
 
                 @Override public void onBackProgressed(android.window.BackEvent event) {
+                    if (disposed || dispatcher == null) return;
                     // Some devices deliver progress before start. Initialize once,
                     // but do not switch a local/fallback gesture into panel motion.
-                    if (!gestureStarted) onBackStarted(event);
+                    if (!gestureStarted) {
+                        onBackStarted(event);
+                        return;
+                    }
                     if (motion != null) motion.progress(event.getProgress());
                 }
 
                 @Override public void onBackCancelled() {
+                    if (disposed || dispatcher == null) return;
                     if (motion != null) motion.cancel();
                     motion = null;
                     gestureStarted = false;
                 }
 
                 @Override public void onBackInvoked() {
+                    if (disposed || dispatcher == null) return;
                     BackMotion old = motion;
                     motion = null;
                     gestureStarted = false;

@@ -21,18 +21,20 @@ public class LanguageDetector {
             if (initializeFirst) {
                 com.google.mlkit.common.sdkinternal.MlKitContext.zza(ApplicationLoader.applicationContext);
             }
-            com.google.mlkit.nl.languageid.LanguageIdentification.getClient()
-                .identifyLanguage(text)
-                .addOnSuccessListener(str -> {
-                    if (onSuccess != null) {
-                        onSuccess.run(str);
-                    }
-                })
-                .addOnFailureListener(e -> {
-                    if (onFail != null) {
-                        onFail.run(e);
+            var client = com.google.mlkit.nl.languageid.LanguageIdentification.getClient();
+            try {
+                client.identifyLanguage(text).addOnCompleteListener(task -> {
+                    client.close();
+                    if (task.isSuccessful()) {
+                        if (onSuccess != null) onSuccess.run(task.getResult());
+                    } else if (onFail != null) {
+                        onFail.run(task.getException());
                     }
                 });
+            } catch (Throwable error) {
+                client.close();
+                throw error;
+            }
         } catch (IllegalStateException e) {
             if (!initializeFirst) {
                 detectLanguage(text, onSuccess, onFail, true);

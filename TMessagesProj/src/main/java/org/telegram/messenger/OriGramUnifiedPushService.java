@@ -10,8 +10,16 @@ import org.unifiedpush.android.connector.data.PushEndpoint;
 import org.unifiedpush.android.connector.data.PushMessage;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public final class OriGramUnifiedPushService extends PushService {
+    // processRemoteMessage can await notification delivery for up to eight seconds.
+    // Preserve delivery order without blocking Telegram's shared media and disk queue.
+    private static final ThreadPoolExecutor deliveries = new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(), task -> new Thread(task, "OriGramUnifiedPush"));
+
     @Override public void onNewEndpoint(PushEndpoint endpoint, String instance) {
         AndroidUtilities.runOnUIThread(() -> {
             if (!OriGramUnifiedPush.accepts(instance)) return;
@@ -38,11 +46,9 @@ public final class OriGramUnifiedPushService extends PushService {
 
     @Override public void onMessage(PushMessage message, String instance) {
         if (!OriGramUnifiedPush.accepts(instance)) return;
-        PowerManager manager = (PowerManager) getSystemService(POWER_SERVICE);
-        PowerManager.WakeLock lock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "origram:unifiedpush");
-        lock.acquire(30_000L);
         byte[] body = message.getContent();
-        Utilities.globalQueue.postRunnable(() -> {
+        PowerManager.WakeLock lock = acquire();
+        deliveries.execute(() -> {
             boolean handedOff = false;
             try {
                 if (!OriGramUnifiedPush.accepts(instance)) return;
@@ -64,7 +70,7 @@ public final class OriGramUnifiedPushService extends PushService {
                         return;
                     }
                     ApplicationLoader.postInitApplication();
-                    Utilities.stageQueue.postRunnable(() -> {
+                    if (!Utilities.stageQueue.postRunnable(() -> {
                         try {
                             if (!OriGramUnifiedPush.accepts(instance)) return;
                             for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
@@ -76,7 +82,7 @@ public final class OriGramUnifiedPushService extends PushService {
                         } finally {
                             release(lock);
                         }
-                    });
+                    })) release(lock);
                 });
                 handedOff = true;
             } finally {
@@ -85,7 +91,21 @@ public final class OriGramUnifiedPushService extends PushService {
         });
     }
 
+    private PowerManager.WakeLock acquire() {
+        try {
+            PowerManager manager = (PowerManager) getSystemService(POWER_SERVICE);
+            if (manager == null) return null;
+            PowerManager.WakeLock lock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "origram:unifiedpush");
+            lock.acquire(30_000L);
+            return lock;
+        } catch (RuntimeException unavailable) {
+            // Still process the delivery if the system refuses a wake lock.
+            return null;
+        }
+    }
+
     private static void release(PowerManager.WakeLock lock) {
+        if (lock == null) return;
         try {
             if (lock.isHeld()) lock.release();
         } catch (RuntimeException ignored) {}

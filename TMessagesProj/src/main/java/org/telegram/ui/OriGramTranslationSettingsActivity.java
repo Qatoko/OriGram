@@ -42,7 +42,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private CancellationSignal signal;
     private Runnable timeout;
     private String result, status;
-    private boolean failed;
+    private boolean failed, savingCredentials;
     private static final String[] SOURCE_CODES = {"eo", "en", "ja"};
     private static final String[] SOURCE_TEXTS = {"mi amas vin en ĉiuj disponeblaj lingvoj", "i love you in every available language", "利用できるすべての言語で君を愛してる"};
 
@@ -143,13 +143,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         renderPreview();
         timeout = () -> finishPreview(id, null, engine, "timeout");
         AndroidUtilities.runOnUIThread(timeout, 20000);
-        if (!OriGramTranslationEngine.configured(provider)) {
-            finishPreview(id, null, engine, "invalid");
-            status = engine + " · " + tr("Нужен API-ключ", "API key required");
-            failed = false;
-            renderPreview();
-            return;
-        }
         signal = new CancellationSignal();
         OriGramTranslationEngine.translateDetailed(currentAccount, provider, text, from, target, signal,
                 (value, failure) -> finishPreview(id, value, engine, failure));
@@ -197,7 +190,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         fallback.setOnClickListener(v -> {
             option.set(!option.enabled());
             fallback.setChecked(option.enabled());
-
+            notifyChatTranslationChanged();
         });
         content.addView(fallback, LayoutHelper.createLinear(-1, -2));
         externalChatCell = new TextCheckCell(context, 16, false, resourceProvider);
@@ -342,6 +335,33 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         requestPreview();
     }
 
+    private void saveCredentials(int provider, String secret) {
+        if (savingCredentials) return;
+        savingCredentials = true;
+        credentialsCell.setEnabled(false);
+        externalChatCell.setEnabled(false);
+        cancelPending();
+        // Revoke automatic translation before changing between public and paid transport.
+        if (SharedConfig.translationExternalChat()) setExternalChat(false);
+        new Thread(() -> {
+            boolean saved = OriGramTranslationEngine.saveCredentials(provider, secret);
+            AndroidUtilities.runOnUIThread(() -> {
+                savingCredentials = false;
+                if (previewHost == null || isFinished) return;
+                credentialsCell.setEnabled(true);
+                externalChatCell.setEnabled(true);
+                if (provider != SharedConfig.translationProvider()) return;
+                if (saved) {
+                    requestPreview();
+                } else {
+                    status = secret.isEmpty() ? tr("Не удалось удалить API-ключ", "Could not remove API key")
+                            : tr("Не удалось сохранить API-ключ", "Could not save API key");
+                    renderPreview();
+                }
+            });
+        }, "OriGramTranslationKey").start();
+    }
+
     private void chooseCredentials() {
         if (getParentActivity() == null) return;
         int provider = SharedConfig.translationProvider();
@@ -360,25 +380,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setMessage(tr("Без ключа используется обычный перевод. Личный ключ включает официальный DeepL API (возможна тарификация), хранится на устройстве в зашифрованном виде.", "Without a key, ordinary translation is used. A personal key enables the official DeepL API (charges may apply) and is encrypted on this device."));
         builder.setView(form);
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        builder.setNeutralButton(tr("Удалить ключ", "Remove key"), (dialog, which) -> {
-            if (OriGramTranslationEngine.saveCredentials(provider, "", "")) {
-                setExternalChat(false);
-                requestPreview();
-            } else {
-                status = tr("Не удалось удалить API-ключ", "Could not remove API key");
-                renderPreview();
-            }
-        });
+        builder.setNeutralButton(tr("Удалить ключ", "Remove key"), (dialog, which) -> saveCredentials(provider, ""));
         builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
             String secret = key.getText().toString().trim();
-            if (secret.isEmpty()) return;
-            if (OriGramTranslationEngine.saveCredentials(provider, secret, "")) {
-                setExternalChat(false);
-                requestPreview();
-            } else {
-                status = tr("Не удалось сохранить API-ключ", "Could not save API key");
-                renderPreview();
-            }
+            if (!secret.isEmpty()) saveCredentials(provider, secret);
         });
         AlertDialog alert = builder.create();
         showDialog(alert);

@@ -32,6 +32,9 @@ public final class OriGramBackgroundDownloadService extends Service {
     private final HashMap<String, Long> previousBytes = new HashMap<>();
     private long previousTime, lastWakeRenewal, lastProgressTime;
     private double speed;
+    private String lastDetail;
+    private int lastPercent;
+    private boolean lastIndeterminate;
     private PowerManager.WakeLock wakeLock;
 
     public static boolean isEnabled() {
@@ -146,11 +149,19 @@ public final class OriGramBackgroundDownloadService extends Service {
                 detail = downloads.size() + " · " + loadedText + " / " + totalText + " · " + speedText
                         + ("ru".equals(OriGramSettingsStrings.language()) ? "/с" : "/s");
             }
-            try {
-                NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(detail, percent, !knownTotal || total <= 0));
-            } catch (RuntimeException e) {
-                FileLog.e(e);
+            boolean indeterminate = !knownTotal || total <= 0;
+            if (percent != lastPercent || indeterminate != lastIndeterminate || !detail.equals(lastDetail)) {
+                try {
+                    NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                    if (manager != null) {
+                        manager.notify(NOTIFICATION_ID, buildNotification(detail, percent, indeterminate));
+                        lastDetail = detail;
+                        lastPercent = percent;
+                        lastIndeterminate = indeterminate;
+                    }
+                } catch (RuntimeException e) {
+                    FileLog.e(e);
+                }
             }
             AndroidUtilities.runOnUIThread(this, UPDATE_MS);
         }
@@ -217,7 +228,13 @@ public final class OriGramBackgroundDownloadService extends Service {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
-        if (instance == this) return START_NOT_STICKY;
+        // A start may already be queued when a previous tick calls stopSelf.
+        // Re-evaluate the queue without creating a second polling loop.
+        if (instance == this) {
+            AndroidUtilities.cancelRunOnUIThread(tick);
+            tick.run();
+            return START_NOT_STICKY;
+        }
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -234,12 +251,12 @@ public final class OriGramBackgroundDownloadService extends Service {
             return START_NOT_STICKY;
         }
         instance = this;
-        if (!isEnabled() || activeDownloads().isEmpty()) {
+        if (!isEnabled()) {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
         lastProgressTime = SystemClock.elapsedRealtime();
-        renewWakeLock(lastProgressTime);
+        lastWakeRenewal = lastProgressTime - WAKE_TIMEOUT_MS;
         tick.run();
         return START_NOT_STICKY;
     }

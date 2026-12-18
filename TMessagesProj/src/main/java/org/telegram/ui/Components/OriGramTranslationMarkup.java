@@ -30,6 +30,10 @@ public final class OriGramTranslationMarkup {
         if (entities == null || entities.isEmpty()) return text;
         StringBuilder out = new StringBuilder("markup-v1:").append(text.length()).append(':').append(text);
         for (TLRPC.MessageEntity e : entities) {
+            if (e == null) {
+                out.append(":null");
+                continue;
+            }
             out.append(':').append(e.getClass().getName()).append(':').append(e.offset).append(':')
                     .append(e.length).append(':').append(e.flags).append(':').append(e.collapsed);
             appendField(out, e.url);

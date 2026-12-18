@@ -7520,10 +7520,6 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
         final String identity = OriGramTranslationMarkup.identity(snapshot.text, snapshot.entities);
-        if (!OriGramTranslationEngine.configured(provider)) {
-            showOriGramDraftNotice("Настройте API-ключ в разделе «Язык → Переводчик».", "Set an API key in Language → Translator.");
-            return;
-        }
         cancelOriGramDraftTranslation();
         final android.os.CancellationSignal signal = new android.os.CancellationSignal();
         oriGramDraftTranslation = signal;

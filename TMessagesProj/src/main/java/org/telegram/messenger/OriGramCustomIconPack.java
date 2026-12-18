@@ -27,6 +27,8 @@ public final class OriGramCustomIconPack {
     private static final long MAX_ARCHIVE = 100L * 1024 * 1024;
     private static final int MAX_DIMENSION = 512;
     private static final int MAX_METADATA = 256 * 1024;
+    private static final java.util.regex.Pattern INDEX_FILE = java.util.regex.Pattern.compile("icon-[0-9]{1,4}");
+    private static final java.util.regex.Pattern ICON_KEY = java.util.regex.Pattern.compile("[A-Za-z0-9_]+");
     private static final Object INDEX_LOCK = new Object();
     private static volatile File activeRoot;
     private static volatile List<String> activeGenerations = Collections.emptyList();
@@ -303,7 +305,7 @@ public final class OriGramCustomIconPack {
                     String path = requireString(icons, key);
                     OriGramIconArchive.requireEntry(manifest, path);
                     String lower = path.toLowerCase(Locale.ROOT);
-                    if (!key.matches("[A-Za-z0-9_]+") || key.startsWith("origram_pack_")
+                    if (!ICON_KEY.matcher(key).matches() || key.startsWith("origram_pack_")
                             || resources.getIdentifier(key, "drawable", packageName) == 0
                             || !(lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".svg"))) {
                         skipped++; continue;
@@ -408,7 +410,7 @@ public final class OriGramCustomIconPack {
                 Iterator<String> keys = index.keys();
                 while (keys.hasNext()) {
                     String key = keys.next(), file = index.optString(key, "");
-                    if (file.matches("icon-[0-9]{1,4}")) {
+                    if (INDEX_FILE.matcher(file).matches()) {
                         List<File> candidates = result.get(key);
                         if (candidates == null) { candidates = new ArrayList<>(); result.put(key, candidates); }
                         candidates.add(new File(directory, file));

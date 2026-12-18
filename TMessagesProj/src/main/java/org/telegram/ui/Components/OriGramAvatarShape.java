@@ -32,25 +32,36 @@ public final class OriGramAvatarShape {
         final int frameMs,previewIndex;
         final OriGramAvatarShape[] frames;
         final String payload;
-        AnimationData(byte[][] masks,int frameMs){
+        AnimationData(byte[][] masks,int frameMs,String storedPayload){
             if(masks.length<2||masks.length>MAX_ANIMATION_FRAMES||frameMs<80||frameMs>1000)throw new IllegalArgumentException("Invalid animation");
             this.masks=masks;this.frameMs=frameMs;frames=new OriGramAvatarShape[masks.length];
             int preview=-1;
-            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
-            try(java.util.zip.DeflaterOutputStream out=new java.util.zip.DeflaterOutputStream(bytes)){
-                for(int i=0;i<masks.length;i++){
-                    if(masks[i].length!=MASK_BYTES)throw new IllegalArgumentException("Invalid frame");
-                    if(preview<0)for(byte b:masks[i])if(b!=0){preview=i;break;}
-                    out.write(masks[i]);
-                }
-            }catch(java.io.IOException ex){throw new IllegalArgumentException(ex);}
+            for(int i=0;i<masks.length;i++){
+                if(masks[i].length!=MASK_BYTES)throw new IllegalArgumentException("Invalid frame");
+                if(preview<0)for(byte b:masks[i])if(b!=0){preview=i;break;}
+            }
             if(preview<0)throw new IllegalArgumentException("Empty animation");
             previewIndex=preview;
+            // Decoding an existing preset already verified the compressed stream.
+            if(storedPayload!=null){
+                payload=storedPayload;
+                return;
+            }
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            try(java.util.zip.DeflaterOutputStream out=new java.util.zip.DeflaterOutputStream(bytes)){
+                for(byte[] mask:masks)out.write(mask);
+            }catch(java.io.IOException ex){throw new IllegalArgumentException(ex);}
             payload=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
         }
         synchronized OriGramAvatarShape frame(int index){
             OriGramAvatarShape result=frames[index];
-            if(result==null)frames[index]=result=new OriGramAvatarShape(masks[index],null,true);
+            if(result==null){
+                // Hold frames in GIF, APNG and WebP often repeat the same bitmap.
+                for(int i=0;i<frames.length;i++){
+                    if(frames[i]!=null&&java.util.Arrays.equals(masks[i],masks[index]))return frames[index]=frames[i];
+                }
+                frames[index]=result=new OriGramAvatarShape(masks[index],null,true);
+            }
             return result;
         }
     }
@@ -96,7 +107,7 @@ public final class OriGramAvatarShape {
         for(int i=1;i<frames.length;i++)if(!java.util.Arrays.equals(frames[0],frames[i])){different=true;break;}
         if(!different)return null;
         try{
-            AnimationData data=new AnimationData(frames,frameMs);
+            AnimationData data=new AnimationData(frames,frameMs,null);
             for(int i=0;i<frames.length;i++)data.frame(i);
             return new OriGramAvatarShape(data,null);
         }catch(IllegalArgumentException ex){return null;}
@@ -200,15 +211,9 @@ public final class OriGramAvatarShape {
         }
         if(mask!=null){
             if(maskEdges==null){
-                // Build boundary segments once, including holes and all components.
-                float[] edges=new float[MASK_SIDE*MASK_SIDE*16];int n=0;
-                for(int iy=0;iy<MASK_SIDE;iy++)for(int ix=0;ix<MASK_SIDE;ix++)if(maskAt(ix,iy)){
-                    if(ix==0||!maskAt(ix-1,iy))n=appendEdge(edges,n,ix,iy,ix,iy+1);
-                    if(ix==MASK_SIDE-1||!maskAt(ix+1,iy))n=appendEdge(edges,n,ix+1,iy,ix+1,iy+1);
-                    if(iy==0||!maskAt(ix,iy-1))n=appendEdge(edges,n,ix,iy,ix+1,iy);
-                    if(iy==MASK_SIDE-1||!maskAt(ix,iy+1))n=appendEdge(edges,n,ix,iy+1,ix+1,iy+1);
-                }
-                maskEdges=java.util.Arrays.copyOf(edges,n);maskTransform.mapPoints(maskEdges);
+                float[] edges=OriGramMaskBoundary.segments(mask,MASK_SIDE);
+                maskTransform.mapPoints(edges);
+                maskEdges=edges;
             }
             if(maskEdges.length==0){out[0]=x;out[1]=y;return;}
             float best=Float.MAX_VALUE;
@@ -245,10 +250,6 @@ public final class OriGramAvatarShape {
         }
     }
 
-    private static int appendEdge(float[] edges,int n,int ax,int ay,int bx,int by){
-        edges[n++]=ax/(float)MASK_SIDE;edges[n++]=ay/(float)MASK_SIDE;
-        edges[n++]=bx/(float)MASK_SIDE;edges[n++]=by/(float)MASK_SIDE;return n;
-    }
     private void buildPath() {
         for (int i = 0; i < size(); i++) {
             int p = (i + size() - 1) % size(), n = (i + 1) % size();
@@ -512,7 +513,7 @@ public final class OriGramAvatarShape {
                     for(byte[] frame:frames)in.readFully(frame);
                     if(in.read()!=-1)return null;
                 }catch(java.io.IOException ex){return null;}
-                return new OriGramAvatarShape(new AnimationData(frames,ms),corners);
+                return new OriGramAvatarShape(new AnimationData(frames,ms,parts[3]),corners);
             }
             if(value.length()>4096)return null;
             if(value.startsWith("mask:")){
