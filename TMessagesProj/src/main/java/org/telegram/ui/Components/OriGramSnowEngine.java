@@ -268,7 +268,7 @@ public final class OriGramSnowEngine {
                 : decoration == 1 && allowSnow && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow;
         final float wreathAlpha = alpha;
         if (!wreathAfter)
-            drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false);
+            drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false, receiver.getOriGramAvatarShape());
         alpha *= editorScreenAlpha();
         // Compact portraits permit hats even in capsules but never collect snow.
         if (decoration == 0 || (decoration == 2 && !allowHat)
@@ -288,10 +288,10 @@ public final class OriGramSnowEngine {
             cap.local.registered = false;
             drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, r, alpha, false);
             canvas.restoreToCount(save);
-            if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false);
+            if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false, receiver.getOriGramAvatarShape());
             return;
         }
-        cap.update(width, r);
+        cap.update(width, r, receiver.getOriGramAvatarShape());
         cap.local.target = DECOR_AVATARS;
         registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
         // A shallow dusting hugs the avatar instead of floating above its rim.
@@ -299,15 +299,30 @@ public final class OriGramSnowEngine {
         deformCap(canvas, width);
         paintCap(canvas, cap.base, cap.snow, avatarPaint, cap.local, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
         canvas.restoreToCount(save);
-        if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false);
+        if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false, receiver.getOriGramAvatarShape());
     }
 
     private static void drawFestiveAvatarHat(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
                                              View host, AvatarCap cap, float left, float top, float w, float r, float alpha, boolean frozen) {
-        cap.updateHat(w, r);
         final String key = receiver.getImageKey();
         final int hash = key != null ? key.hashCode() : (int)(cap.seed * 1000f);
         final float direction = (hash & 1) == 0 ? 1f : -1f;
+        final OriGramAvatarShape shape = receiver.getOriGramAvatarShape();
+        final float avatarWidth = w;
+        if (shape != null) {
+            final OriGramAvatarShape.UpperEdge edge = shape.upperEdge();
+            final float span = Math.max(.01f, edge.right-edge.left);
+            final float hatFraction = Math.min(.68f, span*.82f);
+            final float center = Math.max(edge.left+hatFraction/2f, Math.min(edge.right-hatFraction/2f, edge.crownX));
+            final float start = center-hatFraction/2f;
+            left += start*avatarWidth;
+            top += edge.heightAt(center)*avatarWidth;
+            w = avatarWidth*hatFraction;
+            r = w/2f;
+            cap.updateHat(w,r,shape,start,hatFraction,direction);
+        } else {
+            cap.updateHat(w,r,null,0f,1f,direction);
+        }
         final float target = clamp((getTiltEnabled() ? tiltX * 5f : 0f)
                 + windX / Math.max(1f, dp(45)), 9f);
         final long now = SystemClock.uptimeMillis();
@@ -365,7 +380,7 @@ public final class OriGramSnowEngine {
         }
         final int decoration = getAvatarDecoration();
         final boolean wreathAfter = decoration == 2 ? decorOverHat : decoration == 1 && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow;
-        if (!wreathAfter) drawPineWreath(canvas, host, left, top, size, 1f, true, true);
+        if (!wreathAfter) drawAvatarWreath(canvas, host, left, top, size, size, size / 2f, 1f, true, receiver.getOriGramAvatarShape());
         if (decoration == 0 || (decoration == 1 && !snowTargetEnabled(DECOR_AVATARS))) return;
         AvatarCap cap = avatarCaps.get(receiver);
         if (cap == null) {
@@ -377,10 +392,10 @@ public final class OriGramSnowEngine {
             drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, size / 2f, 1f, true);
             canvas.restoreToCount(save);
         } else {
-            cap.update(size, size / 2f);
+            cap.update(size, size / 2f, receiver.getOriGramAvatarShape());
             drawFrozenCap(canvas, left, top, cap.base, cap.snow);
         }
-        if (wreathAfter) drawPineWreath(canvas, host, left, top, size, 1f, true, true);
+        if (wreathAfter) drawAvatarWreath(canvas, host, left, top, size, size, size / 2f, 1f, true, receiver.getOriGramAvatarShape());
     }
 
     private static final class AvatarCap {
@@ -392,10 +407,16 @@ public final class OriGramSnowEngine {
         final Path hatCuff = new Path(), hatCuffShadow = new Path();
         float hatWidth = -1f, hatRadius = -1f, hatSway;
         long hatFrame;
-        void updateHat(float w, float r) {
-            if (hatWidth == w && hatRadius == r) return;
+        OriGramAvatarShape snowShape, hatShape;
+        float hatStart, hatFraction, hatDirection, hatAnchor;
+        void updateHat(float w, float r, OriGramAvatarShape shape, float start, float fraction, float direction) {
+            if (hatWidth == w && hatRadius == r && hatShape == shape
+                    && (shape == null || hatStart == start && hatFraction == fraction && hatDirection == direction)) return;
             hatWidth = w;
             hatRadius = r;
+            hatShape = shape;
+            hatStart = start; hatFraction = fraction; hatDirection = direction;
+            hatAnchor = shape == null ? 0f : shape.upperEdge().heightAt(start+fraction/2f);
             // Keep the circular artwork, offsetting it onto the real upper rim.
             hatShadow.rewind();
             hatShadow.moveTo(.115f*w, hatY(w, r, .115f, .15f));
@@ -421,6 +442,12 @@ public final class OriGramSnowEngine {
         }
 
         private float hatY(float w, float r, float x, float y) {
+            if (hatShape != null) {
+                float actualX = hatStart + hatFraction * (hatDirection > 0f ? x : 1f-x);
+                float contour = (hatShape.upperEdge().heightAt(actualX)-hatAnchor)*w/hatFraction;
+                // Keep the crown recognizable even on a deeply indented rim.
+                return y*w + clamp(contour-edge(x*w,w,w/2f), .18f*w);
+            }
             return y * w + edge(x * w, w, r) - edge(x * w, w, w / 2f);
         }
 
@@ -439,12 +466,18 @@ public final class OriGramSnowEngine {
             final float dx = Math.max(0f, r - Math.min(x, w - x));
             return r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
         }
-        void update(float w, float r) {
-            if (width == w && radius == r) return;
+        private float snowEdge(float x, float w, float r) {
+            return snowShape == null ? edge(x,w,r) : snowShape.upperEdge().heightAt(x/w)*w;
+        }
+        void update(float w, float r, OriGramAvatarShape shape) {
+            if (width == w && radius == r && snowShape == shape) return;
             width = w;
             radius = r;
+            snowShape = shape;
             final float shift = .065f * (float) Math.sin(seed * 1.7f);
-            final float start = w * (.17f + shift), end = w * (.83f + shift);
+            final float l = shape == null ? 0f : shape.upperEdge().left;
+            final float span = shape == null ? 1f : shape.upperEdge().right-l;
+            final float start = w * (l + span*(.17f + shift)), end = w * (l + span*(.83f + shift));
             final float thickness = Math.min(dp(3f), w * .065f);
             final float center = .43f + .13f * (float) Math.sin(seed);
             for (int layer = 0; layer < 2; layer++) {
@@ -455,14 +488,14 @@ public final class OriGramSnowEngine {
                     final float taper = (float) Math.sin(Math.PI * u);
                     final float pile = .22f + .67f * mound(u, center, .31f)
                             + .23f * mound(u, .74f, .18f);
-                    final float y = edge(x, w, r) - taper * thickness * pile;
+                    final float y = snowEdge(x, w, r) - taper * thickness * pile;
                     if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
                 }
                 for (int i = 24; i >= 0; i--) {
                     final float u = i / 24f, x = start + (end - start) * u;
                     final float taper = (float) Math.sin(Math.PI * u);
                     final float pile = .30f + .70f * mound(u, center + .08f, .35f);
-                    p.lineTo(x, edge(x, w, r) + taper * thickness * pile * (layer == 0 ? .48f : .26f));
+                    p.lineTo(x, snowEdge(x, w, r) + taper * thickness * pile * (layer == 0 ? .48f : .26f));
                 }
                 p.close();
             }
@@ -940,10 +973,14 @@ public final class OriGramSnowEngine {
     }
 
     /** Verified peer avatars retain their own placement setting at every corner radius. */
+    private static final Path customAvatarWreathPath = new Path();
+    private static final android.graphics.Matrix customAvatarWreathMatrix = new android.graphics.Matrix();
+
     private static void drawAvatarWreath(Canvas canvas, View host, float left, float top,
-                                         float width, float height, float radius, float alpha, boolean frozen) {
+                                         float width, float height, float radius, float alpha, boolean frozen,
+                                         OriGramAvatarShape shape) {
         final float size = Math.min(width, height);
-        if (Math.abs(width - height) < .5f && Math.abs(radius - size / 2f) < .5f) {
+        if (shape == null && Math.abs(width - height) < .5f && Math.abs(radius - size / 2f) < .5f) {
             drawPineWreath(canvas, host, left, top, size, alpha, frozen, true);
             return;
         }
@@ -956,10 +993,17 @@ public final class OriGramSnowEngine {
         watch(host);
         final float scale = Math.min(1.25f, Math.max(.60f, size / dp(42)));
         // Local coordinates keep identical avatars on the same cached geometry.
-        final PerimeterKey key = new PerimeterKey(0f, 0f, width, height, radius, scale, true);
+        final PerimeterKey key = new PerimeterKey(0f, 0f, width, height, radius, scale, true, shape);
         final boolean needsPerimeter = (pine && perimeterPineCache.get(key) == null)
                 || (lights && perimeterLightCache.get(key) == null);
-        final float length = needsPerimeter ? prepareDecorPerimeter(0f, 0f, width, height, radius, null) : 0f;
+        Path outline = null;
+        if (shape != null && needsPerimeter) {
+            shape.copyPath(customAvatarWreathPath);
+            customAvatarWreathMatrix.setScale(width,height);
+            customAvatarWreathPath.transform(customAvatarWreathMatrix);
+            outline = customAvatarWreathPath;
+        }
+        final float length = needsPerimeter ? prepareDecorPerimeter(0f, 0f, width, height, radius, outline) : 0f;
         final int save = canvas.save();
         canvas.translate(left, top);
         if (pine) drawPerimeterPine(canvas, length, scale, opacity, frozen, key);
@@ -1225,11 +1269,16 @@ public final class OriGramSnowEngine {
         final float left, top, right, bottom, radius, scale, density;
         final int amount;
         final boolean avatar;
+        final OriGramAvatarShape shape;
         PerimeterKey(float left, float top, float right, float bottom, float radius, float scale) {
             this(left, top, right, bottom, radius, scale, false);
         }
         PerimeterKey(float left, float top, float right, float bottom, float radius, float scale, boolean avatar) {
+            this(left,top,right,bottom,radius,scale,avatar,null);
+        }
+        PerimeterKey(float left, float top, float right, float bottom, float radius, float scale, boolean avatar, OriGramAvatarShape shape) {
             this.avatar=avatar;
+            this.shape=shape;
             this.left=left; this.top=top; this.right=right; this.bottom=bottom;
             this.radius=radius; this.scale=scale;
             density=dp(1f); amount=pineDensity;
@@ -1240,14 +1289,14 @@ public final class OriGramSnowEngine {
             return Float.compare(left,k.left)==0 && Float.compare(top,k.top)==0
                     && Float.compare(right,k.right)==0 && Float.compare(bottom,k.bottom)==0
                     && Float.compare(radius,k.radius)==0 && Float.compare(scale,k.scale)==0
-                    && Float.compare(density,k.density)==0 && amount==k.amount && avatar==k.avatar;
+                    && Float.compare(density,k.density)==0 && amount==k.amount && avatar==k.avatar && shape==k.shape;
         }
         @Override public int hashCode() {
             int h=Float.floatToIntBits(left);
             h=31*h+Float.floatToIntBits(top); h=31*h+Float.floatToIntBits(right);
             h=31*h+Float.floatToIntBits(bottom); h=31*h+Float.floatToIntBits(radius);
             h=31*h+Float.floatToIntBits(scale); h=31*h+Float.floatToIntBits(density);
-            return 31*(31*h+amount)+(avatar ? 1 : 0);
+            return 31*(31*(31*h+amount)+(avatar ? 1 : 0))+System.identityHashCode(shape);
         }
     }
     private static final android.util.LruCache<PerimeterKey, PineShape> perimeterPineCache =

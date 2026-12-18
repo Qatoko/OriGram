@@ -13,6 +13,7 @@ public final class OriGramAvatarShape {
     private final int[] rounding;
     private final Path unitPath = new Path();
     private float[] boundarySamples;
+    private UpperEdge upperEdge;
 
     private OriGramAvatarShape(float[] points, int[] corners) {
         xy = points.clone();
@@ -49,6 +50,65 @@ public final class OriGramAvatarShape {
             float px = ax+t*dx, py = ay+t*dy;
             float distance = (px-x)*(px-x)+(py-y)*(py-y);
             if (distance < best) { best=distance; out[0]=px; out[1]=py; }
+        }
+    }
+
+    /** Cached top silhouette of the rounded path, in normalized coordinates. */
+    public UpperEdge upperEdge() {
+        if (upperEdge == null) upperEdge = new UpperEdge(unitPath);
+        return upperEdge;
+    }
+
+    public static final class UpperEdge {
+        private static final int COLUMNS = 96, SAMPLES = 512;
+        private final float[] heights = new float[COLUMNS + 1];
+        public final float left, right, top, crownX;
+
+        private UpperEdge(Path path) {
+            android.graphics.RectF bounds = new android.graphics.RectF();
+            path.computeBounds(bounds, true);
+            left = bounds.left; right = bounds.right; top = bounds.top;
+            java.util.Arrays.fill(heights, Float.POSITIVE_INFINITY);
+            android.graphics.PathMeasure measure = new android.graphics.PathMeasure(path, true);
+            float[] a = new float[2], b = new float[2];
+            float length = measure.getLength();
+            measure.getPosTan(0, a, null);
+            float best = Float.POSITIVE_INFINITY, crown = (left + right) / 2f;
+            for (int j = 1; j <= SAMPLES; j++) {
+                measure.getPosTan(j == SAMPLES ? 0f : length * j / SAMPLES, b, null);
+                float score = b[1] + .10f * Math.abs(b[0] - (left + right) / 2f);
+                if (score < best) { best = score; crown = b[0]; }
+                float dx = b[0] - a[0];
+                if (Math.abs(dx) > .000001f) {
+                    int from = Math.max(0, (int)Math.ceil((Math.min(a[0], b[0]) - left) / (right - left) * COLUMNS));
+                    int to = Math.min(COLUMNS, (int)Math.floor((Math.max(a[0], b[0]) - left) / (right - left) * COLUMNS));
+                    for (int k = from; k <= to; k++) {
+                        float x = left + (right-left)*k/COLUMNS;
+                        float t = (x-a[0])/dx;
+                        heights[k] = Math.min(heights[k], a[1]+(b[1]-a[1])*t);
+                    }
+                }
+                a[0]=b[0]; a[1]=b[1];
+            }
+            // Bounds can include off-curve control points; fill any unsampled
+            // columns with their nearest valid neighbour rather than infinity.
+            for (int k=0;k<=COLUMNS;k++) {
+                if (Float.isFinite(heights[k])) continue;
+                int distance=1;
+                while (distance<=COLUMNS) {
+                    if (k-distance>=0 && Float.isFinite(heights[k-distance])) { heights[k]=heights[k-distance]; break; }
+                    if (k+distance<=COLUMNS && Float.isFinite(heights[k+distance])) { heights[k]=heights[k+distance]; break; }
+                    distance++;
+                }
+                if (!Float.isFinite(heights[k])) heights[k]=top;
+            }
+            crownX=crown;
+        }
+
+        public float heightAt(float x) {
+            float p=Math.max(0f,Math.min(COLUMNS,(x-left)/Math.max(.0001f,right-left)*COLUMNS));
+            int i=Math.min(COLUMNS-1,(int)p);
+            return heights[i]+(heights[i+1]-heights[i])*(p-i);
         }
     }
 
