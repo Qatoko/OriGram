@@ -494,7 +494,6 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         backupImageView.setForUserOrChat(user, avatarDrawable);
         backupImageView.setRoundRadius(dp(11));
         backupImageView.setSize(dp(22), dp(22));
-        backupImageView.getImageReceiver().setCompactOriGramAvatarDecoration(true);
         tab.backupImageView = backupImageView;
 
         // Keep the 22dp portrait at its original position, with 4dp of drawing space on every side.

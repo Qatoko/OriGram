@@ -780,7 +780,6 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         glassMode = true;
         // The small capsule portrait may wear the festive hat, but must
         // never accumulate the interactive snow mound.
-        avatarImageView.getImageReceiver().setCompactOriGramAvatarDecoration(true);
         // Keep the crown visible above the portrait's own view bounds.
         setClipChildren(false);
     }

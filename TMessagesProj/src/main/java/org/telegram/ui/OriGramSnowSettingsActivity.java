@@ -1095,7 +1095,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             case "snow_posts": case "snow_messages": case "snow_fall_over_messages": return R.drawable.msg_msgbubble;
             case "weather_over_media": return R.drawable.msg_photos;
             case "snow_regrow_caps": case "fog_restore": return R.drawable.msg_reset;
-            case "snow_avatar_decoration": return R.drawable.ori_native_avatar_decoration;
             case "snow_particle_type": return R.drawable.ori_native_snow_types;
             case "leaf_types": return R.drawable.ori_native_leaf_types;
             case "storm_scorch_style": case "leaf_palette": case "fog_style": return R.drawable.msg_palette;
@@ -1346,11 +1345,14 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private OriGramDropdown addDecorTargets(Context context, LinearLayout column, String key,
                                   java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
-        String[] choices = new String["snow_targets".equals(key) ? 3 : DECOR_TARGET_LABELS.length];
-        for (int i = 0; i < choices.length; i++) choices[i] = text(DECOR_TARGET_LABELS[i]);
+        // Snow only collects on round controls and capsules; festive trim still supports avatars.
+        final boolean snow = "snow_targets".equals(key);
+        final int offset = snow ? 1 : 0;
+        String[] choices = new String[snow ? 2 : DECOR_TARGET_LABELS.length];
+        for (int i = 0; i < choices.length; i++) choices[i] = text(DECOR_TARGET_LABELS[i + offset]);
         OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), text("pine_placement"), choices,
-                i -> (get.getAsInt() & DECOR_TARGET_BITS[i]) != 0,
-                i -> set.accept(get.getAsInt() ^ DECOR_TARGET_BITS[i]), true, null);
+                i -> (get.getAsInt() & DECOR_TARGET_BITS[i + offset]) != 0,
+                i -> set.accept(get.getAsInt() ^ DECOR_TARGET_BITS[i + offset]), true, null);
         dropdown.setStandaloneOverlay(effectsPanel.overlay);
         dropdown.setTag(key);
         dropdown.setMutedAccent(true);
@@ -1360,7 +1362,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (count == choices.length) return text("pine_everywhere");
             StringBuilder selected = new StringBuilder();
             for (int i = 0; i < choices.length; i++) {
-                if ((get.getAsInt() & DECOR_TARGET_BITS[i]) == 0) continue;
+                if ((get.getAsInt() & DECOR_TARGET_BITS[i + offset]) == 0) continue;
                 if (selected.length() > 0) selected.append(", ");
                 selected.append(choices[i]);
             }
@@ -1607,9 +1609,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             placeToggle(accumulation, cells[2]);
             addDecorTargets(context, panel, "snow_targets", OriGramSnowEngine::getSnowTargets, OriGramSnowEngine::setSnowTargets);
             placeToggle(panel, cells[7]);
-            addSelector(context, panel, "snow_avatar_decoration",
-                    new String[]{text("snow_avatar_none"), text("snow_avatar_mounds"), text("snow_avatar_hats")},
-                    OriGramSnowEngine::getAvatarDecoration, OriGramSnowEngine::setAvatarDecoration);
             OriGramCapsuleSlider growth = new OriGramCapsuleSlider(context, getResourceProvider(), text("snow_cap_growth"),
                     n -> n + "%", OriGramSnowEngine::setCapGrowthSpeed, true, true);
             growth.setTag("snow_cap_growth");
@@ -1716,7 +1715,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
     }
 
     private static void resetSetting(int kind, String key) {
-        if (kind == 0 && "snow_targets".equals(key)) { OriGramSnowEngine.setSnowTargets(OriGramSnowEngine.DECOR_ALL); return; }
+        if (kind == 0 && "snow_targets".equals(key)) { OriGramSnowEngine.setSnowTargets(OriGramSnowEngine.SNOW_TARGETS_ALL); return; }
         if (key == null) return;
         if (kind >= 0 && kind < COMMON) {
             int[] effects={OriGramSnowEngine.SNOW,OriGramSnowEngine.RAIN,OriGramSnowEngine.STORM,OriGramSnowEngine.FROST,OriGramSnowEngine.LEAVES,OriGramSnowEngine.FOG};
@@ -1742,7 +1741,6 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     case "flood_shake_action": OriGramSnowEngine.setShakeAction(1); break;
                     case "snow_cap_growth": OriGramSnowEngine.setCapGrowthSpeed(50); break;
                     case "snow_particle_type": OriGramSnowEngine.setParticleType(1); break;
-                    case "snow_avatar_decoration": OriGramSnowEngine.setAvatarDecoration(1); break;
                     case "snow_intensity": OriGramSnowEngine.setIntensity(100); break;
                     case "snow_gesture_strength": OriGramSnowEngine.setGestureStrength(200); break;
                     case "snow_fall_speed": OriGramSnowEngine.setFallSpeed(200); break;
@@ -1819,7 +1817,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
     private static void resetTabSettings(int kind) {
         String[][] keys={
-            {"leaf_motion","flood_shake_action","snow_particle_type","snow_avatar_decoration","snow_targets","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
+            {"leaf_motion","flood_shake_action","snow_particle_type","snow_targets","snow_cap_growth","snow_intensity","snow_gesture_strength","snow_fall_speed","weather_audio_snow","weather_haptic_snow"},
             {"leaf_motion","flood_intensity","flood_max_level","flood_water_level","flood_shake_action","flood_flip_action","weather_audio_rain","weather_audio_water","weather_audio_duck","weather_haptic_water"},
             {"weather_storm","storm_bolts","weather_over_media","storm_frequency","storm_brightness","storm_burn_ui","storm_scorch_duration","storm_scorch_size","storm_scorch_style","weather_audio_thunder","weather_haptic_thunder"},
             {"weather_frost","frost_break","frost_duration","frost_maximum","weather_wipe_area","frost_break_area","frost_break_mode","weather_audio_ice","weather_haptic_ice"},

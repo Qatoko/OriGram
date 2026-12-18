@@ -4596,8 +4596,6 @@ public class ChatActivity extends BaseFragment implements
                 if (quickPreviewTitle == null) return;
                 quickPreviewAvatar = new ImageReceiver(this);
                 // Match compact header portraits, including their overflow decorations.
-                quickPreviewAvatar.setCompactOriGramAvatarDecoration(true);
-                quickPreviewAvatar.setOriGramAvatarHatOverflowAllowed(true);
                 quickPreviewAvatar.setCurrentAccount(currentAccount);
                 quickPreviewAvatar.onAttachedToWindow();
                 if (isTopic) {

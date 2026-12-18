@@ -246,31 +246,11 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     private boolean suppressOriGramAvatarMask;
     private boolean suppressOriGramAvatarSnow;
-    private boolean compactOriGramAvatarDecoration;
-    private boolean oriGramAvatarHatOverflowAllowed;
     private boolean oriGramAnonymousAvatarPlaceholder;
 
     /** Opt in a known anonymous-peer placeholder, not arbitrary platform icons. */
     public void setOriGramAnonymousAvatarPlaceholder(boolean enabled) {
         oriGramAnonymousAvatarPlaceholder = enabled;
-    }
-
-    /** The caller provides room above the portrait; seat the hat on its real rim. */
-    public void setOriGramAvatarHatOverflowAllowed(boolean allowed) {
-        oriGramAvatarHatOverflowAllowed = allowed;
-    }
-
-    public boolean isOriGramAvatarHatOverflowAllowed() {
-        return oriGramAvatarHatOverflowAllowed;
-    }
-
-    /** Small UI portraits retain festive trim and hats, but never collect snow. */
-    public void setCompactOriGramAvatarDecoration(boolean compact) {
-        compactOriGramAvatarDecoration = compact;
-    }
-
-    public boolean isCompactOriGramAvatarDecoration() {
-        return compactOriGramAvatarDecoration;
     }
 
     public void setSuppressOriGramAvatarSnow(boolean suppress) {
@@ -311,7 +291,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     || oriGramAnonymousAvatarPlaceholder && staticThumbDrawable != null
                     || currentImageLocation != null && currentImageLocation.photoPeer != null
                     || currentThumbLocation != null && currentThumbLocation.photoPeer != null)) {
-            org.telegram.ui.Components.OriGramSnowEngine.drawAvatarCap(canvas, this, parentView,
+            org.telegram.ui.Components.OriGramSnowEngine.drawAvatarDecoration(canvas, this, parentView,
                     left, top, width, height, roundRadius[0], overrideAlpha * opacity);
         }
     }

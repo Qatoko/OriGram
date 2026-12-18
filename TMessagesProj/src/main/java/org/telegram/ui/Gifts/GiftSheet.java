@@ -1443,7 +1443,6 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             avatarView = new BackupImageView(context);
             avatarView.setRoundRadius(dp(20));
             avatarView.setSize(dp(20), dp(20));
-            avatarView.getImageReceiver().setCompactOriGramAvatarDecoration(true);
             avatarView.setVisibility(View.GONE);
             // Reserve room for the wreath and hat inside the gift card, not outside its bounds.
             card.addView(avatarView, avatarViewLayout1 = LayoutHelper.createFrame(28, 28, Gravity.TOP | Gravity.LEFT, 2, 2, 2, 2));

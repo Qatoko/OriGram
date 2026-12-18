@@ -1790,7 +1790,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             imageView = new BackupImageView(context);
             imageView.setRoundRadius(dp(46));
             // The row already provides room above the avatar: remove the hat safety inset.
-            imageView.getImageReceiver().setOriGramAvatarHatOverflowAllowed(true);
             imageViewContainer.addView(imageView, LayoutHelper.createFrame(46, 46, Gravity.CENTER_VERTICAL, 13, 0, 13, 0));
 
             textLayout = new LinearLayout(context);

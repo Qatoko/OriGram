@@ -25,14 +25,14 @@ public final class OriGramSnowEngine {
     public static final int DECOR_MESSAGES = 8, DECOR_POSTS = 16, DECOR_CONTENT = DECOR_MESSAGES | DECOR_POSTS,
             FESTIVE_ALL = DECOR_ALL | DECOR_CONTENT;
     private static int garlandPalette, garlandPlacement, garlandDensity = 100;
-    private static int snowTargets = DECOR_ALL;
+    public static final int SNOW_TARGETS_ALL = DECOR_ROUND | DECOR_CAPSULES;
+    private static int snowTargets = SNOW_TARGETS_ALL;
     private static boolean pineEnabled;
     private static int pinePlacement, pineDensity = 100, pinePalette;
-    private static final boolean decorOverSnow = true, decorOverHat = false;
+    private static final boolean decorOverSnow = true;
     private static boolean garlandAround, pineAround;
     private static int lastWeatherTab, lastWeatherEffect;
     private static int intensity = 100, shakeAction = 1, particleType = 1, capGrowthSpeed = 50;
-    private static int avatarDecoration = 1; // 0 none, 1 snow, 2 festive hat
     private static float fallFadeFrom, fallFadeTo;
     private static long fallFadeStart, fallFadeDuration = 450L;
     private static boolean initialCapGrowth;
@@ -228,277 +228,25 @@ public final class OriGramSnowEngine {
             nextFallFrameNanos = 0;
         }
     }
-    private static final java.util.WeakHashMap<org.telegram.messenger.ImageReceiver, AvatarCap> avatarCaps = new java.util.WeakHashMap<>();
-    private static final Paint avatarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-    private static boolean avatarInsideCapsule(View host) {
-        for (View v = host; v != null; ) {
-            if (v instanceof org.telegram.ui.Components.ChatAvatarContainer
-                    || v instanceof org.telegram.ui.ActionBar.ActionBar) return true;
-            for (Class<?> c = v.getClass(); c != null && c != View.class; c = c.getSuperclass()) {
-                final String n = c.getSimpleName();
-                if (n.equals("SimpleActionBar") || n.equals("OriSettingsMosaic")
-                        || n.equals("MenuOverlay") || n.equals("ItemOptions")
-                        || n.equals("ProfileActionsView") || n.equals("ProfileMusicView")
-                        || n.equals("ChatActivityEnterView") || n.equals("MainTabsLayout")) return true;
-            }
-            final android.view.ViewParent parent = v.getParent();
-            v = parent instanceof View ? (View) parent : null;
-        }
-        return false;
-    }
-
-    /** Draw a small cap on a verified peer avatar, not on arbitrary rounded media. */
-    public static void drawAvatarCap(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
-                                     View host, float left, float top, float width, float height,
-                                     float cornerRadius, float alpha) {
+    /** Verified peer avatars receive only cached contour decorations. */
+    public static void drawAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
+                                            View host, float left, float top, float width, float height,
+                                            float cornerRadius, float alpha) {
         if (host == null || width < dp(20) || height < dp(20) || width > dp(180)
                 || Math.abs(width - height) > Math.min(width, height) * .12f
                 || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
-                || !host.isAttachedToWindow()) return;
-        watch(host);
-        if (!allowsCapOwner(host) || cameraActive() || alpha <= .01f) return;
+                || !host.isAttachedToWindow() || !allowsCapOwner(host)
+                || cameraActive() || alpha <= .01f) return;
         final float r = Math.max(0f, Math.min(cornerRadius, Math.min(width, height) / 2f));
-        final boolean compact = receiver.isCompactOriGramAvatarDecoration();
-        final boolean inside = avatarInsideCapsule(host);
-        final boolean allowHat = compact || !inside;
-        final boolean allowSnow = !compact && !inside;
-        final int decoration = getAvatarDecoration();
-        final boolean wreathAfter = decoration == 2 ? allowHat && decorOverHat
-                : decoration == 1 && allowSnow && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow;
-        final float wreathAlpha = alpha;
-        if (!wreathAfter)
-            drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false, receiver.getOriGramAvatarShape());
-        alpha *= editorScreenAlpha();
-        // Compact portraits permit hats even in capsules but never collect snow.
-        if (decoration == 0 || (decoration == 2 && !allowHat)
-                || (decoration == 1 && (!allowSnow || !snowTargetEnabled(DECOR_AVATARS)))) {
-            AvatarCap previous = avatarCaps.get(receiver);
-            if (previous != null) previous.local.registered = false;
-            return;
-        }
-        AvatarCap cap = avatarCaps.get(receiver);
-        if (cap == null) {
-            cap = new AvatarCap();
-            avatarCaps.put(receiver, cap);
-        }
-        final int save = canvas.save();
-        if (decoration == 2) {
-            // Hats replace avatar snow entirely, including the interactive snow mound.
-            cap.local.registered = false;
-            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, width, r, alpha, false);
-            canvas.restoreToCount(save);
-            if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false, receiver.getOriGramAvatarShape());
-            return;
-        }
-        cap.update(width, r, receiver.getOriGramAvatarShape());
-        cap.local.target = DECOR_AVATARS;
-        registerLocalCap(cap.local, host, host, left, top, left + width, top + height, false);
-        // A shallow dusting hugs the avatar instead of floating above its rim.
-        canvas.translate(left, top + Math.max(0f, dp(1.5f) - top));
-        deformCap(canvas, width);
-        paintCap(canvas, cap.base, cap.snow, avatarPaint, cap.local, alpha, 0xffb7d4e5, 0xfff6fbff, 225, 250);
-        canvas.restoreToCount(save);
-        if (wreathAfter) drawAvatarWreath(canvas, host, left, top, width, height, r, wreathAlpha, false, receiver.getOriGramAvatarShape());
+        drawAvatarWreath(canvas, host, left, top, width, height, r, alpha, false, receiver.getOriGramAvatarShape());
     }
 
-    private static void drawFestiveAvatarHat(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
-                                             View host, AvatarCap cap, float left, float top, float w, float r, float alpha, boolean frozen) {
-        final String key = receiver.getImageKey();
-        final int hash = key != null ? key.hashCode() : (int)(cap.seed * 1000f);
-        final float direction = (hash & 1) == 0 ? 1f : -1f;
-        final OriGramAvatarShape shape = receiver.getOriGramAvatarShape();
-        final float avatarWidth = w;
-        if (shape != null) {
-            final OriGramAvatarShape.UpperEdge edge = shape.upperEdge();
-            final float span = Math.max(.01f, edge.right-edge.left);
-            final float hatFraction = Math.min(.68f, span*.82f);
-            final float center = Math.max(edge.left+hatFraction/2f, Math.min(edge.right-hatFraction/2f, edge.crownX));
-            final float start = center-hatFraction/2f;
-            left += start*avatarWidth;
-            top += edge.heightAt(center)*avatarWidth;
-            w = avatarWidth*hatFraction;
-            r = w/2f;
-            cap.updateHat(w,r,shape,start,hatFraction,direction);
-        } else {
-            cap.updateHat(w,r,null,0f,1f,direction);
-        }
-        final float target = clamp((getTiltEnabled() ? tiltX * 5f : 0f)
-                + windX / Math.max(1f, dp(45)), 9f);
-        final long now = SystemClock.uptimeMillis();
-        if (!frozen) {
-            final long elapsed = cap.hatFrame == 0L ? 100L : Math.min(100L, Math.max(0L, now - cap.hatFrame));
-            cap.hatFrame = now;
-            if (elapsed > 0L && target != cap.hatSway)
-                cap.hatSway += (target - cap.hatSway) * (1f - (float)Math.exp(-elapsed / 95f));
-            if (Math.abs(target - cap.hatSway) > .12f && host.isShown()) host.postInvalidateOnAnimation();
-        }
-        final float sway = frozen ? 0f : cap.hatSway;
-
-        // Anchor the cuff to the avatar's actual upper arc. Profile avatars can
-        // draw outside their local bounds; do not shift the crown into the face.
-        // Compact chat-header portraits allow drawing above their bounds, like profiles.
-        // Retain a tiny safety inset only for other small, tightly packed rows.
-        final float inset = receiver.isCompactOriGramAvatarDecoration()
-                || receiver.isOriGramAvatarHatOverflowAllowed() || w >= dp(56)
-                ? 0f : Math.min(dp(1.5f), Math.max(0f, .13f * w - top));
-        canvas.translate(left, top + inset);
-        // Keep the cuff seated on the avatar; only the loose tip/pom moves.
-        canvas.scale(direction, 1f, .5f * w, 0f);
-        final float flash = frozen ? 0f : OriGramStormEngine.flash();
-        final int opacity = Math.round(255f * Math.min(1f, alpha));
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xff783d46, flash*.55f));
-        avatarPaint.setAlpha(opacity);
-        canvas.drawPath(cap.hatShadow, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffad5660, flash*.55f));
-        avatarPaint.setAlpha(opacity);
-        canvas.drawPath(cap.hatBody, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffc7c9c7, flash*.65f));
-        avatarPaint.setAlpha(opacity);
-        canvas.drawPath(cap.hatCuffShadow, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffe6e3dd, flash*.75f));
-        avatarPaint.setAlpha(opacity);
-        canvas.drawPath(cap.hatCuff, avatarPaint);
-        final int pom = canvas.save();
-        canvas.rotate(sway * direction, .79f*w, cap.hatY(w, r, .79f, -.015f));
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffc3c6c3, flash*.65f));
-        avatarPaint.setAlpha(opacity);
-        canvas.drawCircle(.87f*w, cap.hatY(w, r, .87f, .055f), .067f*w, avatarPaint);
-        avatarPaint.setColor(OriGramStormEngine.litColor(0xffe6e3dd, flash*.75f));
-        avatarPaint.setAlpha(opacity);
-        canvas.drawCircle(.86f*w, cap.hatY(w, r, .86f, .040f), .061f*w, avatarPaint);
-        canvas.restoreToCount(pom);
-
-    }
-
-    /** Preview avatars use the same silhouettes, without advancing or registering frozen weather. */
     public static void drawPreviewAvatarDecoration(Canvas canvas, org.telegram.messenger.ImageReceiver receiver,
                                                     View host, float left, float top, float size, boolean live) {
         if (live) {
-            drawAvatarCap(canvas, receiver, host, left, top, size, size, size / 2f, 1f);
-            return;
-        }
-        final int decoration = getAvatarDecoration();
-        final boolean wreathAfter = decoration == 2 ? decorOverHat : decoration == 1 && snowTargetEnabled(DECOR_AVATARS) && decorOverSnow;
-        if (!wreathAfter) drawAvatarWreath(canvas, host, left, top, size, size, size / 2f, 1f, true, receiver.getOriGramAvatarShape());
-        if (decoration == 0 || (decoration == 1 && !snowTargetEnabled(DECOR_AVATARS))) return;
-        AvatarCap cap = avatarCaps.get(receiver);
-        if (cap == null) {
-            cap = new AvatarCap();
-            avatarCaps.put(receiver, cap);
-        }
-        if (decoration == 2) {
-            int save = canvas.save();
-            drawFestiveAvatarHat(canvas, receiver, host, cap, left, top, size, size / 2f, 1f, true);
-            canvas.restoreToCount(save);
+            drawAvatarDecoration(canvas, receiver, host, left, top, size, size, size / 2f, 1f);
         } else {
-            cap.update(size, size / 2f, receiver.getOriGramAvatarShape());
-            drawFrozenCap(canvas, left, top, cap.base, cap.snow);
-        }
-        if (wreathAfter) drawAvatarWreath(canvas, host, left, top, size, size, size / 2f, 1f, true, receiver.getOriGramAvatarShape());
-    }
-
-    private static final class AvatarCap {
-        final LocalCap local = new LocalCap();
-        final Path base = new Path(), snow = new Path();
-        final float seed = ++nextCapSeed * 1.618f;
-        float width = -1, radius;
-        final Path hatBody = new Path(), hatShadow = new Path();
-        final Path hatCuff = new Path(), hatCuffShadow = new Path();
-        float hatWidth = -1f, hatRadius = -1f, hatSway;
-        long hatFrame;
-        OriGramAvatarShape snowShape, hatShape;
-        float hatStart, hatFraction, hatDirection, hatAnchor;
-        void updateHat(float w, float r, OriGramAvatarShape shape, float start, float fraction, float direction) {
-            if (hatWidth == w && hatRadius == r && hatShape == shape
-                    && (shape == null || hatStart == start && hatFraction == fraction && hatDirection == direction)) return;
-            hatWidth = w;
-            hatRadius = r;
-            hatShape = shape;
-            hatStart = start; hatFraction = fraction; hatDirection = direction;
-            hatAnchor = shape == null ? 0f : shape.upperEdge().heightAt(start+fraction/2f);
-            // Keep the circular artwork, offsetting it onto the real upper rim.
-            hatShadow.rewind();
-            hatShadow.moveTo(.115f*w, hatY(w, r, .115f, .15f));
-            hatShadow.cubicTo(.17f*w, hatY(w, r, .17f, -.03f),.28f*w, hatY(w, r, .28f, -.145f),.49f*w, hatY(w, r, .49f, -.145f));
-            hatShadow.cubicTo(.68f*w, hatY(w, r, .68f, -.145f),.80f*w, hatY(w, r, .80f, -.065f),.88f*w, hatY(w, r, .88f, .035f));
-            hatShadow.lineTo(.82f*w, hatY(w, r, .82f, .065f));
-            hatShadow.cubicTo(.79f*w, hatY(w, r, .79f, .035f),.76f*w, hatY(w, r, .76f, .02f),.735f*w, hatY(w, r, .735f, .025f));
-            hatShadow.lineTo(.885f*w, hatY(w, r, .885f, .15f));
-            hatShadow.quadTo(.50f*w, hatY(w, r, .50f, -.075f),.115f*w, hatY(w, r, .115f, .15f));
-            hatShadow.close();
-            hatBody.rewind();
-            hatBody.moveTo(.135f*w, hatY(w, r, .135f, .125f));
-            hatBody.cubicTo(.19f*w, hatY(w, r, .19f, -.025f),.30f*w, hatY(w, r, .30f, -.132f),.49f*w, hatY(w, r, .49f, -.132f));
-            hatBody.cubicTo(.66f*w, hatY(w, r, .66f, -.132f),.79f*w, hatY(w, r, .79f, -.06f),.86f*w, hatY(w, r, .86f, .028f));
-            hatBody.lineTo(.82f*w, hatY(w, r, .82f, .045f));
-            hatBody.cubicTo(.77f*w, hatY(w, r, .77f, .005f),.725f*w, hatY(w, r, .725f, -.005f),.70f*w, hatY(w, r, .70f, .013f));
-            hatBody.lineTo(.86f*w, hatY(w, r, .86f, .125f));
-            hatBody.quadTo(.50f*w, hatY(w, r, .50f, -.09f),.135f*w, hatY(w, r, .135f, .125f));
-            hatBody.close();
-            // The broad fur cuff follows the upper arc rather than a straight stripe.
-            buildHatCuff(hatCuffShadow, w, r, .026f);
-            buildHatCuff(hatCuff, w, r, 0f);
-        }
-
-        private float hatY(float w, float r, float x, float y) {
-            if (hatShape != null) {
-                float actualX = hatStart + hatFraction * (hatDirection > 0f ? x : 1f-x);
-                float contour = (hatShape.upperEdge().heightAt(actualX)-hatAnchor)*w/hatFraction;
-                // Keep the crown recognizable even on a deeply indented rim.
-                return y*w + clamp(contour-edge(x*w,w,w/2f), .18f*w);
-            }
-            return y * w + edge(x * w, w, r) - edge(x * w, w, w / 2f);
-        }
-
-        private void buildHatCuff(Path path, float w, float r, float shadow) {
-            path.rewind();
-            path.moveTo(.115f*w, hatY(w, r, .115f, .135f));
-            path.cubicTo(.23f*w, hatY(w, r, .23f, .015f),.36f*w, hatY(w, r, .36f, -.035f),.50f*w, hatY(w, r, .50f, -.035f));
-            path.cubicTo(.64f*w, hatY(w, r, .64f, -.035f),.77f*w, hatY(w, r, .77f, .015f),.885f*w, hatY(w, r, .885f, .135f));
-            path.quadTo(.92f*w, hatY(w, r, .92f, .18f),.865f*w, hatY(w, r, .865f, (.19f+shadow)));
-            path.cubicTo(.76f*w, hatY(w, r, .76f, (.095f+shadow)),.64f*w, hatY(w, r, .64f, (.045f+shadow)),.50f*w, hatY(w, r, .50f, (.045f+shadow)));
-            path.cubicTo(.36f*w, hatY(w, r, .36f, (.045f+shadow)),.24f*w, hatY(w, r, .24f, (.095f+shadow)),.135f*w, hatY(w, r, .135f, (.19f+shadow)));
-            path.quadTo(.08f*w, hatY(w, r, .08f, .18f),.115f*w, hatY(w, r, .115f, .135f));
-            path.close();
-        }
-        private float edge(float x, float w, float r) {
-            final float dx = Math.max(0f, r - Math.min(x, w - x));
-            return r - (float) Math.sqrt(Math.max(0f, r * r - dx * dx));
-        }
-        private float snowEdge(float x, float w, float r) {
-            return snowShape == null ? edge(x,w,r) : snowShape.upperEdge().heightAt(x/w)*w;
-        }
-        void update(float w, float r, OriGramAvatarShape shape) {
-            if (width == w && radius == r && snowShape == shape) return;
-            width = w;
-            radius = r;
-            snowShape = shape;
-            final float shift = .065f * (float) Math.sin(seed * 1.7f);
-            final float l = shape == null ? 0f : shape.upperEdge().left;
-            final float span = shape == null ? 1f : shape.upperEdge().right-l;
-            final float start = w * (l + span*(.17f + shift)), end = w * (l + span*(.83f + shift));
-            final float thickness = Math.min(dp(3f), w * .065f);
-            final float center = .43f + .13f * (float) Math.sin(seed);
-            for (int layer = 0; layer < 2; layer++) {
-                final Path p = layer == 0 ? base : snow;
-                p.rewind();
-                for (int i = 0; i <= 24; i++) {
-                    final float u = i / 24f, x = start + (end - start) * u;
-                    final float taper = (float) Math.sin(Math.PI * u);
-                    final float pile = .22f + .67f * mound(u, center, .31f)
-                            + .23f * mound(u, .74f, .18f);
-                    final float y = snowEdge(x, w, r) - taper * thickness * pile;
-                    if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
-                }
-                for (int i = 24; i >= 0; i--) {
-                    final float u = i / 24f, x = start + (end - start) * u;
-                    final float taper = (float) Math.sin(Math.PI * u);
-                    final float pile = .30f + .70f * mound(u, center + .08f, .35f);
-                    p.lineTo(x, snowEdge(x, w, r) + taper * thickness * pile * (layer == 0 ? .48f : .26f));
-                }
-                p.close();
-            }
+            drawAvatarWreath(canvas, host, left, top, size, size, size / 2f, 1f, true, receiver.getOriGramAvatarShape());
         }
     }
 
@@ -628,7 +376,12 @@ public final class OriGramSnowEngine {
         garlandEnabled = p.getBoolean("garland_enabled", false);
         garlandPlacement = readDecorTargets(p, "garland");
         garlandDensity = Math.max(25, Math.min(200, p.getInt("garland_density", 100)));
-        snowTargets = p.getInt("snow_targets", DECOR_ALL) & DECOR_ALL;
+        final int oldSnowTargets = p.getInt("snow_targets", SNOW_TARGETS_ALL);
+        snowTargets = oldSnowTargets & SNOW_TARGETS_ALL;
+        if (oldSnowTargets != snowTargets || p.contains("avatar_decoration") || p.contains("decor_hat_layer") || p.contains("decor_over_hat")) {
+            p.edit().putInt("snow_targets", snowTargets).remove("avatar_decoration")
+                    .remove("decor_hat_layer").remove("decor_over_hat").apply();
+        }
         garlandPalette = Math.max(0, Math.min(5, p.getInt("garland_palette", 0)));
         pineEnabled = p.getBoolean("pine_enabled", false);
         pinePlacement = readDecorTargets(p, "pine");
@@ -639,7 +392,6 @@ public final class OriGramSnowEngine {
         lastWeatherTab = Math.max(0, Math.min(6, p.getInt("last_weather_tab", 0)));
         lastWeatherEffect = Math.max(0, Math.min(5, p.getInt("last_weather_effect", 0)));
         particleType = Math.max(0, Math.min(2, p.getInt("particle_type", 1)));
-        avatarDecoration = Math.max(0, Math.min(2, p.getInt("avatar_decoration", 1)));
         capGrowthSpeed = Math.max(1, Math.min(100, p.getInt("cap_growth_speed", 50)));
         fallFadeTo = options[1] ? 1f : 0f;
         fallFadeStart = SystemClock.uptimeMillis();
@@ -790,7 +542,6 @@ public final class OriGramSnowEngine {
     public static int getPineDensity() { load(); return pineDensity; }
     public static boolean decorationsBelowSnow() { load(); return !decorOverSnow; }
     public static int getDecorSnowLayer() { load(); return decorOverSnow ? 1 : 0; }
-    public static int getDecorHatLayer() { load(); return decorOverHat ? 1 : 0; }
     public static int getGarlandWrap() { load(); return garlandAround ? 1 : 0; }
     public static int getPineWrap() { load(); return pineAround ? 1 : 0; }
     public static void setGarlandWrap(int value) {
@@ -1502,18 +1253,6 @@ public final class OriGramSnowEngine {
     }
 
     public static int getIntensity() { load(); return intensity; }
-    public static int getAvatarDecoration() { load(); return avatarDecoration; }
-    public static void setAvatarDecoration(int value) {
-        load();
-        value = Math.max(0, Math.min(2, value));
-        if (avatarDecoration == value) return;
-        avatarDecoration = value;
-        prefs().edit().putInt("avatar_decoration", value).apply();
-        if (value != 1) {
-            for (AvatarCap cap : avatarCaps.values()) cap.local.registered = false;
-        }
-        invalidateWeatherHosts();
-    }
     public static int getParticleType() { load(); return particleType; }
     public static void setParticleType(int value) {
         load();
@@ -1671,7 +1410,7 @@ public final class OriGramSnowEngine {
     public static void setSnowTargets(int value) {
         load();
         boolean oldCaps = hasSnowCaps();
-        snowTargets = value & DECOR_ALL;
+        snowTargets = value & SNOW_TARGETS_ALL;
         prefs().edit().putInt("snow_targets", snowTargets).apply();
         if (!hasSnowCaps()) resetCapCover();
         else if (!oldCaps) { capCover = 0f; initialCapGrowth = true; lastCoverFrame = 0L; }

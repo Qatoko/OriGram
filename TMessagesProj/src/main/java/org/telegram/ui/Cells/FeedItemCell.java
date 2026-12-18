@@ -184,7 +184,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         setWillNotDraw(false);
         avatar = new BackupImageView(context);
         avatar.setRoundRadius(dp(8));
-        avatar.getImageReceiver().setOriGramAvatarHatOverflowAllowed(true);
         addView(avatar);
         // Drawn at the expanded size and scaled down in compact, so the morph only scales it (the source name keeps its
         // own size; preview 15 follows the chat list; name and time 13 in compact).
