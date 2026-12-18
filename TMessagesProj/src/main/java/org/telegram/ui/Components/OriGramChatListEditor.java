@@ -160,7 +160,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         preview.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
         manager = new LinearLayoutManager(context);
         preview.setLayoutManager(manager);
-        previewOrder = buildPreviewOrder(russian);
+        previewOrder = folderOrder(0);
         adapter = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             @Override public int getItemCount() { return previewOrder.size(); }
             @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
@@ -440,9 +440,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private ArrayList<Integer> folderOrder(int folder) {
-        // Add the bot example only in the avatar editor; other previews retain four rows.
+        // All list-editor tabs share five examples in a four-row viewport.
         ArrayList<Integer> order = buildPreviewOrder(russian);
-        if (!foldersOnly && selected == 1) order.add(4);
+        order.add(4);
         return order;
     }
 
@@ -851,7 +851,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         int folderHeight = folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp())
                 + folderPreview.getPaddingTop() + folderPreview.getPaddingBottom();
         return foldersOnly ? folderHeight
-                // Five avatar examples share the same four-row scrollable viewport.
+                // Five examples share the same four-row scrollable viewport.
                 : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;
     }
 
@@ -863,25 +863,25 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         switch (index) {
             case 0:
                 d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_GROUP;
-                d.name = tr(russian, "Мастерская", "Workshop");
+                d.name = tr(russian, "Группа «Мастерская котов»", "Cat workshop group");
                 d.message = tr(russian, "Сегодня наконец-то сложили журавлика 🪽", "We finally folded a paper crane today 🪽");
                 d.previewSenderName = tr(russian, "Мира", "Mira");
                 d.message = d.previewSenderName + ": " + d.message;
                 d.pinned = true; d.unread_count = 3; break;
             case 1:
-                d.name = "Джипти";
+                d.name = tr(russian, "Джипти · ЛС", "Джипти · DM");
                 d.previewOnline = true;
                 d.message = tr(russian, "Ты уже шестой раз сказал «последняя правка»", "You've said ‘one last change’ six times already");
                 d.sent = DialogCell.SENT_STATE_READ; break;
             case 2:
-                d.name = tr(russian, "Палата № 404", "Room 404");
+                d.name = tr(russian, "Форум «Палата № 404»", "Room 404 forum");
                 d.previewForum = true;
                 d.previewSenderName = tr(russian, "Кот", "Cat");
                 d.message = tr(russian, "Общее · Кот: Я случайно удалил интернет", "General · Cat: I accidentally deleted the internet");
                 d.muted = true; d.unread_count = 128; break;
             case 3:
                 d.previewAvatarType = DialogCell.ORIGRAM_AVATAR_CHANNEL;
-                d.name = tr(russian, "Бумажные истории", "Paper stories");
+                d.name = tr(russian, "Канал «Бумажные истории»", "Paper stories channel");
                 d.verified = true;
                 d.message = tr(russian, "Иногда одна маленькая идея превращается в огромный проект, и в итоге снова никто не спит", "Sometimes one small idea turns into a huge project and nobody gets any sleep");
                 d.unread_count = 9999; break;
