@@ -1135,7 +1135,7 @@ public final class OriGramSnowEngine {
         final long now = SystemClock.uptimeMillis();
         double seconds = frozen ? 2.4 : now / 1000.0;
         // Known capsule/button bounds and sheet upper rims use the real edge.
-        // Message strips retain their existing placement.
+        // Content strips explicitly request the real upper edge, without wrapping.
         boolean edgeAligned = topEdgeOnly || !content && bottom > top + dp(8);
         boolean wrapPine = !topEdgeOnly && edgeAligned && pine && pineAround;
         boolean wrapLights = !topEdgeOnly && edgeAligned && lights && garlandAround;
@@ -1401,7 +1401,7 @@ public final class OriGramSnowEngine {
         if (pine) {
             drawGarland(canvas, host, left + Math.max(0f, lm - inset), top,
                     right - Math.max(0f, rm - inset), alpha, 0f, false, frozen, frozen,
-                    contour, 0f, 0f, null, false, true, true);
+                    contour, 0f, 0f, null, false, true, true, true);
         }
         if (lights) {
             // Content lights stay on the upper edge only. Do not follow the side/tail
@@ -1422,7 +1422,7 @@ public final class OriGramSnowEngine {
                 lightRight = origin + width * .75f;
             }
             drawGarland(canvas, host, lightLeft, top, lightRight, alpha, 0f, false, frozen, frozen,
-                    lightContour, 0f, 0f, null, true, false, true);
+                    lightContour, 0f, 0f, null, true, false, true, true);
         }
     }
 
