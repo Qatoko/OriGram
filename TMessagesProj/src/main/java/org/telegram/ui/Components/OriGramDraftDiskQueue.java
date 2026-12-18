@@ -73,6 +73,10 @@ final class OriGramDraftDiskQueue {
             int removed = -1;
             try {
                 removed = store().deleteInventory(account, userId, selected);
+                // Settings can be the first entry point after a restart.
+                // The cleaner still requires its own successful global
+                // reference query and all process leases before deletion.
+                sweepEnabled = true;
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }

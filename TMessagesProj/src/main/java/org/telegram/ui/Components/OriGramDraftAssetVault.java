@@ -105,7 +105,7 @@ final class OriGramDraftAssetVault {
         File[] files = source.listFiles();
         if (files == null || files.length == 0) throw new IOException("Missing draft asset generation");
         File workRoot = checkedWorkingRoot();
-        if (!workRoot.isDirectory() && !workRoot.mkdirs()) throw new IOException("Cannot create draft working directory");
+        ensurePrivateRoot(workRoot);
         File target = new File(workRoot, UUID.randomUUID().toString());
         File staging = new File(workRoot, target.getName() + ".part");
         if (target.exists() || !staging.mkdir()) throw new IOException("Cannot create draft working copy");
@@ -127,8 +127,11 @@ final class OriGramDraftAssetVault {
             // durably before any path can escape to the editor.
             File marker = new File(staging, UNCLAIMED_MARKER);
             if (!marker.createNewFile()) throw new IOException("Cannot mark unclaimed working copy");
-            syncDirectory(staging);
+            syncGenerationDirectories(staging);
             if (!staging.renameTo(target)) throw new IOException("Cannot publish draft working copy");
+            // Claim also syncs the parent before exposing any path. Persist
+            // this marked publication now so recovery has a stable marker.
+            syncDirectory(workRoot);
             success = true;
             return paths;
         } finally {
@@ -152,6 +155,44 @@ final class OriGramDraftAssetVault {
         copyChecked(file, copy);
         paths.put(new File(new File(root, generation), relative).getAbsolutePath(),
                 new File(target, relative).getAbsolutePath());
+    }
+
+    private File checkedAssetRoot() throws IOException {
+        File expected = new File(root.getParentFile().getCanonicalFile(), root.getName());
+        if (!expected.equals(root.getCanonicalFile())) throw new IOException("Unexpected asset root link");
+        return expected;
+    }
+
+    private static void ensurePrivateRoot(File directory) throws IOException {
+        if (!directory.equals(directory.getCanonicalFile())) throw new IOException("Unexpected draft root link");
+        if (!directory.isDirectory() && !directory.mkdir()) throw new IOException("Cannot create draft root");
+        // Sync the parent even if a previous interrupted operation created
+        // the root but never persisted its directory entry.
+        syncDirectory(directory.getParentFile());
+    }
+
+    /** File data is already synced; make every nested name durable too. */
+    private static void syncGenerationDirectories(File directory) throws IOException {
+        if (!directory.equals(directory.getCanonicalFile()) || !directory.isDirectory()) {
+            throw new IOException("Unexpected draft generation directory");
+        }
+        File[] children = directory.listFiles();
+        if (children == null) throw new IOException("Cannot list draft generation");
+        for (File child : children) {
+            if (!child.equals(child.getCanonicalFile())) throw new IOException("Unexpected draft asset link");
+            if (child.isDirectory()) {
+                if (!slotName(child.getName())) throw new IOException("Unexpected draft asset directory");
+                File[] files = child.listFiles();
+                if (files == null || files.length != 1 || !files[0].isFile()
+                        || !files[0].equals(files[0].getCanonicalFile())) {
+                    throw new IOException("Invalid draft asset slot");
+                }
+                syncDirectory(child);
+            } else if (!child.isFile()) {
+                throw new IOException("Unexpected draft asset entry");
+            }
+        }
+        syncDirectory(directory);
     }
 
     private File checkedWorkingRoot() throws IOException {
@@ -331,7 +372,8 @@ final class OriGramDraftAssetVault {
     /** Publish a complete generation by renaming a staging directory on the same volume. */
     void materialize(Plan plan) throws IOException {
         if (plan == null || !root.equals(plan.root)) throw new IllegalArgumentException("Foreign asset plan");
-        if (!root.isDirectory() && !root.mkdirs()) throw new IOException("Cannot create draft asset vault");
+        File assetRoot = checkedAssetRoot();
+        ensurePrivateRoot(assetRoot);
         File target = child(plan.generation);
         File staging = child(plan.generation + ".part");
         if (target.exists() || !staging.mkdir()) throw new IOException("Draft asset generation already exists");
@@ -358,7 +400,11 @@ final class OriGramDraftAssetVault {
                     copyChecked(source, destination);
                 }
             }
+            // A successful DB write must never reference an undurable
+            // directory rename or an unsynced document slot.
+            syncGenerationDirectories(staging);
             if (!staging.renameTo(target)) throw new IOException("Cannot publish draft asset generation");
+            syncDirectory(assetRoot);
             published = true;
         } finally {
             if (!published) removeFlatDirectory(staging);
@@ -371,8 +417,12 @@ final class OriGramDraftAssetVault {
             throw new IOException("Unsupported draft document URI");
         }
         android.content.ContentResolver resolver = org.telegram.messenger.ApplicationLoader.applicationContext.getContentResolver();
-        try (android.os.ParcelFileDescriptor descriptor = resolver.openFileDescriptor(uri, "r")) {
-            if (descriptor == null || org.telegram.messenger.AndroidUtilities.isInternalUri(descriptor.getFd())) {
+        android.os.ParcelFileDescriptor descriptor = resolver.openFileDescriptor(uri, "r");
+        if (descriptor == null) throw new IOException("Draft document URI unavailable");
+        // AutoCloseInputStream owns the descriptor. Do not separately close a
+        // FileInputStream and ParcelFileDescriptor wrapping the same fd.
+        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor)) {
+            if (org.telegram.messenger.AndroidUtilities.isInternalUri(descriptor.getFd())) {
                 throw new IOException("Draft document URI unavailable or private");
             }
             long expected = descriptor.getStatSize();
@@ -380,8 +430,7 @@ final class OriGramDraftAssetVault {
             long copied = 0;
             // Keep the descriptor open throughout the copy; no URI grant is
             // needed after the protected snapshot is committed.
-            try (java.io.InputStream in = new FileInputStream(descriptor.getFileDescriptor());
-                 FileOutputStream out = new FileOutputStream(target)) {
+            try (FileOutputStream out = new FileOutputStream(target)) {
                 byte[] buffer = new byte[128 * 1024];
                 int n;
                 while ((n = in.read(buffer)) != -1) {
@@ -421,7 +470,7 @@ final class OriGramDraftAssetVault {
         if (!name.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\\.part)?")) {
             throw new IllegalArgumentException("Invalid draft asset generation");
         }
-        File base = root.getCanonicalFile();
+        File base = checkedAssetRoot();
         File file = new File(base, name);
         if (!file.equals(file.getCanonicalFile())) throw new IOException("Unexpected asset directory link");
         return file;
@@ -467,7 +516,9 @@ final class OriGramDraftAssetVault {
     }
 
     private static void removeFlatDirectory(File directory) throws IOException {
+        if (!directory.equals(directory.getCanonicalFile())) throw new IOException("Unexpected cleanup directory link");
         if (!directory.exists()) return;
+        if (!directory.isDirectory()) throw new IOException("Expected cleanup directory");
         File[] files = directory.listFiles();
         if (files == null) throw new IOException("Cannot list draft assets");
         for (File file : files) {
