@@ -62,9 +62,29 @@ public final class OriGramAvatarShape {
         }
         return true;
     }
+    private static float frameCross(float[] a,int i){
+        int j=(i+1)%4,k=(i+2)%4;
+        return cross(a[2*i],a[2*i+1],a[2*j],a[2*j+1],a[2*k],a[2*k+1]);
+    }
     public OriGramAvatarShape moveMaskCorner(int i,float x,float y){
-        if(mask==null||i<0||i>3)return this;
+        if(mask==null||i<0||i>3||!Float.isFinite(x)||!Float.isFinite(y))return this;
         float[] a=frame.clone();a[2*i]=Math.max(0,Math.min(1,x));a[2*i+1]=Math.max(0,Math.min(1,y));
+        if(java.util.Arrays.equals(a,frame))return this;
+        // Each corner cross product is affine when only one vertex moves.
+        // Clip the requested segment at the first convexity/conditioning limit.
+        // The three stationary vertices set a scale-independent safety margin.
+        float margin=Math.max(.000001f,frameCross(frame,(i+1)%4)*.02f);
+        float t=1f;
+        for(int j=0;j<4;j++){
+            float from=frameCross(frame,j),to=frameCross(a,j);
+            float min=Math.max(.000001f,Math.min(from,margin));
+            if(to<min&&to<from)t=Math.min(t,Math.max(0f,(from-min)/(from-to)));
+        }
+        if(t<1f){
+            t*=.9999f;
+            a[2*i]=frame[2*i]+(a[2*i]-frame[2*i])*t;
+            a[2*i+1]=frame[2*i+1]+(a[2*i+1]-frame[2*i+1])*t;
+        }
         if(!validFrame(a)||java.util.Arrays.equals(a,frame))return this;
         try{return new OriGramAvatarShape(mask,a);}catch(IllegalArgumentException ex){return this;}
     }

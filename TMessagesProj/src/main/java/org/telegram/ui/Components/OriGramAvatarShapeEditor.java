@@ -906,12 +906,17 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(pointer<0)return false;
             if(action==MotionEvent.ACTION_MOVE&&moving>=0){
                 float nx=(x+grabX-rect.left)/rect.width(),ny=(y+grabY-rect.top)/rect.height();
-                OriGramAvatarShape next=start.shape.moveMaskCorner(moving,nx,ny);
-                if(next!=start.shape||changed){shape=next;changed=next!=start.shape;invalidate();}
+                OriGramAvatarShape next=shape.moveMaskCorner(moving,nx,ny);
+                if(next!=shape){shape=next;changed=true;invalidate();}
+                // Rebase at the actual corner so overshooting the limit does
+                // not create a dead zone when the finger reverses direction.
+                float[] frame=shape.maskFrame();
+                grabX=rect.left+frame[2*moving]*rect.width()-x;
+                grabY=rect.top+frame[2*moving+1]*rect.height()-y;
                 return true;
             }
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
-                if(action==MotionEvent.ACTION_UP){if(changed){push(undo,start);redo.clear();saveLive();}}
+                if(action==MotionEvent.ACTION_UP){if(changed&&!sameShape(start.shape,shape)){push(undo,start);redo.clear();saveLive();}}
                 else if(start!=null)shape=start.shape;
                 start=null;moving=-1;pointer=-1;changed=false;getParent().requestDisallowInterceptTouchEvent(false);refresh();return true;
             }
