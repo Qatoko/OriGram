@@ -62,6 +62,7 @@ public class AvatarDrawable extends Drawable {
     private float scaleSize = 1f;
     private StringBuilder stringBuilder = new StringBuilder(5);
     private int roundRadius = -1;
+    private final android.graphics.Path archiveContourClip = new android.graphics.Path();
 
     private int gradientTop, gradientBottom;
     private int gradientColor1, gradientColor2;
@@ -664,7 +665,23 @@ public class AvatarDrawable extends Drawable {
         if (avatarType == AVATAR_TYPE_ARCHIVED) {
             if (archivedAvatarProgress != 0) {
                 backgroundPaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_backgroundArchived), alpha));
-                canvas.drawCircle(size / 2.0f, size / 2.0f, size / 2.0f * archivedAvatarProgress, backgroundPaint);
+                if (roundRadius == -2 || roundRadius > 0 && roundRadius < size / 2f) {
+                    // Fill the complete configured contour at the end of the archive reveal.
+                    int save = canvas.save();
+                    if (roundRadius > 0) {
+                        android.graphics.Path clip = archiveContourClip;
+                        clip.rewind();
+                        AndroidUtilities.rectTmp.set(0,0,size,size);
+                        clip.addRoundRect(AndroidUtilities.rectTmp,roundRadius,roundRadius,android.graphics.Path.Direction.CW);
+                        canvas.clipPath(clip);
+                    } else {
+                        canvas.clipRect(0,0,size,size);
+                    }
+                    canvas.drawCircle(size/2f,size/2f,size*.707107f*archivedAvatarProgress,backgroundPaint);
+                    canvas.restoreToCount(save);
+                } else {
+                    canvas.drawCircle(size / 2.0f, size / 2.0f, size / 2.0f * archivedAvatarProgress, backgroundPaint);
+                }
                 if (Theme.dialogs_archiveAvatarDrawableRecolored) {
                     Theme.dialogs_archiveAvatarDrawable.beginApplyLayerColors();
                     Theme.dialogs_archiveAvatarDrawable.setLayerColor("Arrow1", Theme.getNonAnimatedColor(Theme.key_avatar_backgroundArchived));

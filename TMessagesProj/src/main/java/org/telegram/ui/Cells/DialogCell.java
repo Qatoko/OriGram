@@ -484,12 +484,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public static final int ORIGRAM_AVATAR_CHANNEL = 2;
     public static final int ORIGRAM_AVATAR_BOT = 3;
     public static final int ORIGRAM_AVATAR_FORUM = 4;
+    public static final int ORIGRAM_AVATAR_SAVED = 5;
+    public static final int ORIGRAM_AVATAR_ARCHIVE = 6;
+    public static final int ORIGRAM_AVATAR_COUNT = 7;
+
     private static final String[] ORIGRAM_AVATAR_RADIUS_KEYS = {
             "origram_person_avatar_radius", "origram_group_avatar_radius",
             "origram_channel_avatar_radius", "origram_bot_avatar_radius",
-            "origram_forum_avatar_radius"
+            "origram_forum_avatar_radius", "origram_saved_avatar_radius", "origram_archive_avatar_radius"
     };
-    private static final int[] oriGramTypedAvatarRadii = {-1, -1, -1, -1, -1};
+    private static final int[] oriGramTypedAvatarRadii = {-1, -1, -1, -1, -1, -1, -1};
 
     public static synchronized int getOriGramTypedAvatarRadius(int type) {
         if (type < 0 || type >= ORIGRAM_AVATAR_RADIUS_KEYS.length) type = ORIGRAM_AVATAR_PERSON;
@@ -499,7 +503,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             // it when one of the new controls is adjusted.
             oriGramTypedAvatarRadii[type] = Math.max(0, Math.min(28,
                     MessagesController.getGlobalMainSettings().getInt(
-                            ORIGRAM_AVATAR_RADIUS_KEYS[type], getOriGramAvatarRadius())));
+                            ORIGRAM_AVATAR_RADIUS_KEYS[type], type >= ORIGRAM_AVATAR_SAVED ? 28 : getOriGramAvatarRadius())));
         }
         return oriGramTypedAvatarRadii[type];
     }
@@ -534,10 +538,28 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 ? ORIGRAM_AVATAR_FORUM : customDialog.previewAvatarType);
     }
 
+    private int oriGramSystemAvatarType() {
+        if (customDialog != null) {
+            return customDialog.previewAvatarType >= ORIGRAM_AVATAR_SAVED ? customDialog.previewAvatarType : -1;
+        }
+        if (parentFragment == null && !oriGramRealPreview) return -1;
+        if (isTopic || isShareToStoryCell || drawMonoforumAvatar || drawCommunityAvatar) return -1;
+        if (currentDialogFolderId != 0 && avatarDrawable.getAvatarType() == AvatarDrawable.AVATAR_TYPE_ARCHIVED) {
+            return ORIGRAM_AVATAR_ARCHIVE;
+        }
+        if (avatarDrawable.getAvatarType() == AvatarDrawable.AVATAR_TYPE_SAVED) return ORIGRAM_AVATAR_SAVED;
+        return -1;
+    }
+
     private void applyOriGramDialogAvatarShape() {
         org.telegram.ui.Components.OriGramAvatarShape shape = null;
         int radius;
-        if (customDialog != null) {
+        int systemType = oriGramSystemAvatarType();
+        if (systemType >= 0) {
+            radius = dp(getOriGramTypedAvatarRadius(systemType));
+            shape = org.telegram.ui.Components.OriGramAvatarShape.get(systemType);
+            if (shape == null && radius == 0) shape = SystemAvatarSquare.SHAPE;
+        } else if (customDialog != null) {
             radius = dp(customDialog.previewAvatarRes != 0 ? oriGramPreviewAvatarRadius() : 26);
             if (customDialog.previewAvatarRes != 0) {
                 shape = org.telegram.ui.Components.OriGramAvatarShape.get(customDialog.previewForum
@@ -564,8 +586,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (avatarImage.getRoundRadius()[0] != desiredRadius) avatarImage.setRoundRadius(desiredRadius);
     }
 
+    private static final class SystemAvatarSquare {
+        static final org.telegram.ui.Components.OriGramAvatarShape SHAPE =
+                org.telegram.ui.Components.OriGramAvatarShape.square(0);
+    }
+
     public void refreshOriGramPreviewAvatarRadius() {
-        if (oriGramRealPreview || customDialog != null && customDialog.previewAvatarRes != 0) {
+        if (oriGramRealPreview || customDialog != null && (customDialog.previewAvatarRes != 0 || oriGramSystemAvatarType() >= 0)) {
             applyOriGramDialogAvatarShape();
             invalidate();
         }
@@ -3773,6 +3800,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             avatarDrawable.setInfo(customDialog.id, customDialog.name, null);
             if (isShareToStoryCell) {
                 avatarImage.setImage(null, "50_50", repostStoryDrawable, null, 0);
+            } else if (oriGramSystemAvatarType() >= 0) {
+                avatarDrawable.setAvatarType(oriGramSystemAvatarType() == ORIGRAM_AVATAR_ARCHIVE
+                        ? AvatarDrawable.AVATAR_TYPE_ARCHIVED : AvatarDrawable.AVATAR_TYPE_SAVED);
+                avatarImage.setImage(null, "50_50", avatarDrawable, null, 0);
             } else if (customDialog.previewAvatarPeer != null) {
                 avatarDrawable.setInfo(currentAccount, customDialog.previewAvatarPeer);
                 avatarImage.setCurrentAccount(currentAccount);

@@ -7,8 +7,8 @@ import org.telegram.messenger.MessagesController;
 public final class OriGramAvatarShape {
     public static final int MAX_POINTS = 32;
     private static final String KEY = "origram_avatar_outline_v1_";
-    private static final OriGramAvatarShape[] cache = new OriGramAvatarShape[5];
-    private static final boolean[] loaded = new boolean[5];
+    private static final OriGramAvatarShape[] cache = new OriGramAvatarShape[7];
+    private static final boolean[] loaded = new boolean[7];
     private final float[] xy;
     private final int[] rounding;
     private final Path unitPath = new Path();

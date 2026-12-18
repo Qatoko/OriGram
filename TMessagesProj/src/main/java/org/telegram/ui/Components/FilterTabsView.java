@@ -1381,6 +1381,121 @@ public class FilterTabsView extends FrameLayout {
         }
     }
 
+    // When every folder fits, the list is a fixed tab strip rather than a scroll surface.
+    private boolean fixedFolderStrip, folderTouchCandidate, folderTouchDragging, folderTouchSettling;
+    private float folderTouchX, folderTouchY;
+    private int folderTouchPointer = -1;
+    private final OriGramGestureFollow folderTouchFollow = new OriGramGestureFollow(0f, .002f, value -> invalidate());
+
+    private boolean canDragFixedFolderStrip() {
+        return fixedFolderStrip && isEnabled() && !isEditing && tabs.size() > 1
+                && delegate != null && delegate.canPerformActions() && !delegate.isTabMenuVisible()
+                && manualScrollingToPosition == -1;
+    }
+
+    private float fixedFolderCenter(int index) {
+        return folderSelectorCenter(index, 0f);
+    }
+
+    private float fixedFolderPosition(float x) {
+        x -= listView.getLeft();
+        int last = tabs.size() - 1;
+        if (last <= 0 || x <= fixedFolderCenter(0)) return 0f;
+        for (int i = 0; i < last; i++) {
+            float a = fixedFolderCenter(i), b = fixedFolderCenter(i + 1);
+            if (x <= b) return i + (x - a) / Math.max(1f, b - a);
+        }
+        return last;
+    }
+
+    private void endFixedFolderTouch(boolean commit, float x) {
+        final boolean wasDragging = folderTouchDragging;
+        folderTouchCandidate = folderTouchDragging = false;
+        folderTouchPointer = -1;
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        if (!wasDragging) return;
+        int target = commit && canDragFixedFolderStrip()
+                ? Math.round(fixedFolderPosition(x)) : currentPosition;
+        if (target >= 0 && target < tabs.size() && target != currentPosition && commit
+                && canDragFixedFolderStrip()) {
+            scrollToTab(tabs.get(target), target);
+        }
+        folderTouchSettling = true;
+        folderTouchFollow.setTarget(currentPosition);
+        invalidate();
+    }
+
+    private void clearFixedFolderTouch() {
+        if (folderTouchCandidate || folderTouchDragging) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        }
+        folderTouchCandidate = folderTouchDragging = folderTouchSettling = false;
+        folderTouchPointer = -1;
+        folderTouchFollow.stop();
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            folderTouchCandidate = canDragFixedFolderStrip()
+                    && event.getY() >= listView.getTop() && event.getY() < listView.getBottom();
+            folderTouchDragging = false;
+            if (folderTouchCandidate) {
+                folderTouchPointer = event.getPointerId(0);
+                folderTouchX = event.getX();
+                folderTouchY = event.getY();
+                // The outer DialogsActivity also recognizes horizontal page swipes.
+                // A gesture begun on this fitted strip belongs to the strip.
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            }
+        }
+        if (folderTouchCandidate && action == MotionEvent.ACTION_MOVE) {
+            int index = event.findPointerIndex(folderTouchPointer);
+            if (index >= 0 && canDragFixedFolderStrip()) {
+                float x = event.getX(index), y = event.getY(index);
+                float dx = Math.abs(x - folderTouchX), dy = Math.abs(y - folderTouchY);
+                int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!folderTouchDragging && dx > slop && dx > dy) {
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    listView.stopScroll();
+                    listView.hideSelector(true);
+                    if (!folderTouchSettling) {
+                        float start = animatingIndicator
+                                ? lerp(previousPosition, currentPosition, animatingIndicatorProgress) : currentPosition;
+                        folderTouchFollow.snap(Math.max(0, start));
+                    }
+                    folderTouchSettling = false;
+                    folderTouchDragging = true;
+                } else if (!folderTouchDragging && dy > slop && dy >= dx) {
+                    endFixedFolderTouch(false, x);
+                }
+                if (folderTouchDragging) {
+                    folderTouchFollow.setTarget(fixedFolderPosition(x));
+                    return true;
+                }
+            } else {
+                boolean handled = folderTouchDragging;
+                endFixedFolderTouch(false, 0f);
+                if (handled) return true;
+            }
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_POINTER_DOWN) {
+            boolean handled = folderTouchDragging;
+            if (folderTouchCandidate || handled) endFixedFolderTouch(action == MotionEvent.ACTION_UP, event.getX());
+            if (handled) return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        clearFixedFolderTouch();
+        super.onDetachedFromWindow();
+    }
+
     private boolean animatingIndicator;
     private long folderSelectorFrameTime;
     private float folderSelectorCenter, folderSelectorStretch;
@@ -1496,6 +1611,11 @@ public class FilterTabsView extends FrameLayout {
 
         setHorizontalScrollBarEnabled(false);
         listView = new RecyclerListView(context) {
+            @Override
+            public void setOverScrollMode(int mode) {
+                super.setOverScrollMode(fixedFolderStrip ? View.OVER_SCROLL_NEVER : mode);
+            }
+
             @Override
             public void setAlpha(float alpha) {
                 super.setAlpha(alpha);
@@ -1667,7 +1787,7 @@ public class FilterTabsView extends FrameLayout {
 
             @Override
             public int scrollHorizontallyBy(int dx, RecyclerView.Recycler recycler, RecyclerView.State state) {
-                if (compactActive || delegate.isTabMenuVisible()) {
+                if (compactActive || fixedFolderStrip || delegate.isTabMenuVisible()) {
                     dx = 0;
                 }
                 return super.scrollHorizontallyBy(dx, recycler, state);
@@ -2283,7 +2403,46 @@ public class FilterTabsView extends FrameLayout {
         canvas.restore();
     }
 
+    private void drawFixedFolderTouchSelector(Canvas canvas) {
+        float position = Math.max(0f, Math.min(tabs.size() - 1, folderTouchFollow.get()));
+        int a = (int) position, b = Math.min(tabs.size() - 1, a + 1);
+        float fraction = position - a;
+        float center = lerp(fixedFolderCenter(a), fixedFolderCenter(b), fraction);
+        float width = lerp(folderSelectorWidth(a), folderSelectorWidth(b), fraction);
+        long now = SystemClock.uptimeMillis();
+        long dt = folderSelectorFrameTime == 0 ? 0 : now - folderSelectorFrameTime;
+        float limit = Math.min(dpf2(18), width * .4f);
+        if (dt > 0) {
+            float target = dt <= 80 ? Math.max(-limit, Math.min(limit, (center - folderSelectorCenter) * 32f / dt)) : 0f;
+            folderSelectorStretch = lerp(folderSelectorStretch, target, 1f - (float)Math.exp(-Math.min(dt, 80) / 45f));
+        }
+        folderSelectorFrameTime = now;
+        folderSelectorCenter = center;
+        float stretch = Math.abs(folderSelectorStretch);
+        float left = Math.max(listView.getPaddingLeft(), center - width / 2f - stretch * (folderSelectorStretch < 0 ? .65f : .35f));
+        float right = Math.min(listView.getWidth() - listView.getPaddingRight(), center + width / 2f + stretch * (folderSelectorStretch > 0 ? .65f : .35f));
+        int halfHeight = folderSelectorHalfHeight();
+        int y = listView.getTop() + listView.getMeasuredHeight() / 2 - halfHeight;
+        selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + 2 * halfHeight);
+        selectorDrawable.setAlpha(31);
+        selectorDrawable.draw(canvas);
+        if (stretch > .25f) postInvalidateOnAnimation();
+    }
+
     private void drawSelector(Canvas canvas) {
+        if (fixedFolderStrip && (folderTouchDragging || folderTouchSettling) && !tabs.isEmpty()) {
+            if (folderTouchSettling) {
+                folderTouchFollow.setTarget(currentPosition);
+                if (!animatingIndicator && Math.abs(folderTouchFollow.get() - currentPosition) <= .002f) {
+                    folderTouchSettling = false;
+                    resetFolderSelectorMotion();
+                }
+            }
+            if (folderTouchDragging || folderTouchSettling) {
+                drawFixedFolderTouchSelector(canvas);
+                return;
+            }
+        }
         if (usesOriGramFolderGeometry() && oriGramCompact) {
             drawFolderSelector(canvas);
             return;
@@ -2414,6 +2573,20 @@ public class FilterTabsView extends FrameLayout {
         } else {
             compactActive = false;
         }
+        int availableWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - listViewPaddingH * 2);
+        int occupiedWidth = 0;
+        for (int i = 0; i < tabs.size(); i++) {
+            occupiedWidth += positionToWidth.get(i) + horizontalTabPadding(tabs.get(i));
+        }
+        boolean fits = oriGramFolderPresentationEnabled && !isEditing && !tabs.isEmpty() && occupiedWidth <= availableWidth;
+        if (fixedFolderStrip != fits) {
+            clearFixedFolderTouch();
+            fixedFolderStrip = fits;
+            listView.stopScroll();
+            listView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            scrollingToChild = -1;
+            if (fits) layoutManager.scrollToPositionWithOffset(0, 0);
+        }
         final int rowHeight = dp(getFolderBarHeightDp());
         listView.getLayoutParams().height = rowHeight;
         if (unreadOnlyBanner != null) ((FrameLayout.LayoutParams) unreadOnlyBanner.getLayoutParams()).topMargin = rowHeight;
@@ -2474,7 +2647,7 @@ public class FilterTabsView extends FrameLayout {
     }
 
     private void scrollToChild(int position) {
-        if (compactActive || tabs.isEmpty() || scrollingToChild == position || position < 0 || position >= tabs.size()) {
+        if (compactActive || fixedFolderStrip || tabs.isEmpty() || scrollingToChild == position || position < 0 || position >= tabs.size()) {
             return;
         }
         scrollingToChild = position;
@@ -2570,6 +2743,7 @@ public class FilterTabsView extends FrameLayout {
         boolean presentationChanges = isEditing != value && oriGramFolderPresentationEnabled
                 && (oriGramMode != OriGramFolderLayout.TEXT || oriGramCompact);
         isEditing = value;
+        if (value) clearFixedFolderTouch();
         if (presentationChanges) invalidateOriGramFolderPresentation();
         editingForwardAnimation = true;
         listView.invalidateViews();

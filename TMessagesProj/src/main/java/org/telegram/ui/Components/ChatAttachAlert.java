@@ -8434,7 +8434,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     || layout.gridView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
             computeSheetMetrics();
             if (!galleryCanResizeFromList(sheetMetrics)) return;
-            final float edge = sheetMetrics.sheetTop;
+            final float edge = Float.isNaN(nativeGalleryRawTop) ? sheetMetrics.sheetTop : nativeGalleryRawTop;
             final float landing = galleryReturnLandingTop(edge, sheetMetrics);
             if (Math.abs(edge - landing) > .5f) snapGalleryToEdge(landing);
         });
@@ -10285,6 +10285,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             m.round = 1f;
         }
+        applyNativeGalleryFullscreenThreshold(m);
         oriGramCaptionGalleryLift = 0f;
         if (isFullscreenGalleryOwner() && !oriGramAttachmentMinimized && !oriGramChatKeyboardMode
                 && !oriGramGalleryMinimizing && !oriGramGalleryExpanding && keyboardMetrics.bottomPanelShift > 0) {
@@ -10507,7 +10508,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         } else if (currentSheetAnimationType != 1 && openOvershootSettle == null) {
             if (usesUnifiedMediaSheet(currentAttachLayout)) {
                 setLayoutTranslationY(currentAttachLayout, mediaSheetOffset
-                        - (currentAttachLayout == photoLayout ? oriGramCaptionGalleryLift : 0f));
+                        + (currentAttachLayout == photoLayout ? nativeGalleryThresholdOffset - oriGramCaptionGalleryLift : 0f));
             }
             if (usesUnifiedMediaSheet(nextAttachLayout)) {
                 final float natural = Math.max(m.insetTop, m.insetTop + m.itemTop[1] - m.headerOffset - dp(12));
@@ -10893,6 +10894,40 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // Outside that range, the released height stays freely adjustable.
     private static final int ATTACHMENT_FULLSCREEN_CHROME_DP = 48;
 
+    private float nativeGalleryRawTop = Float.NaN;
+    private float nativeGalleryThresholdOffset;
+    private final OriGramGestureFollow nativeGalleryThresholdFollow = new OriGramGestureFollow(0f, .5f, value -> {
+        if (containerView != null && !isDismissed()) {
+            containerView.invalidate();
+        }
+    });
+
+    private void applyNativeGalleryFullscreenThreshold(AttachSheetMetrics m) {
+        final boolean nativeGallery = isFullscreenGalleryOwner() && manualMediaTop < 0f
+                && !photoLayout.isOriGramGalleryOpening() && !m.switching && !m.sliding
+                && !oriGramAttachmentMinimized && !oriGramGalleryMinimizing && !oriGramGalleryExpanding
+                && !oriGramChatKeyboardMode && !isKeyboardUp() && !isKeyboardAnimating()
+                && keyboardMetrics.bottomPanelShift == 0 && !closingBelowAttachmentMinimum
+                && !attachmentHeaderDragging && currentSheetAnimationType != 1 && openOvershootSettle == null;
+        if (!nativeGallery) {
+            nativeGalleryRawTop = Float.NaN;
+            nativeGalleryThresholdOffset = 0f;
+            if (nativeGalleryThresholdFollow.get() != 0f) nativeGalleryThresholdFollow.snap(0f);
+            else nativeGalleryThresholdFollow.stop();
+            m.put(nativeGalleryThresholdOffset);
+            return;
+        }
+        nativeGalleryRawTop = m.sheetTop;
+        final float target = galleryFullscreenLandingTop(nativeGalleryRawTop, m);
+        nativeGalleryThresholdFollow.setTarget(target - nativeGalleryRawTop);
+        // Keep the list's native anchor intact so a reversal sees the very
+        // same threshold. Move the entire visual grid with its header.
+        final float displayed = Math.max(m.insetTop, nativeGalleryRawTop + nativeGalleryThresholdFollow.get());
+        nativeGalleryThresholdOffset = displayed - nativeGalleryRawTop;
+        m.sheetTop = displayed;
+        m.put(nativeGalleryThresholdOffset);
+    }
+
     private boolean hasFullscreenChromeMorph() {
         return usesSharedAttachmentSheet() && nextAttachLayout == null && !inBubbleMode
                 && currentAttachLayout != null && (isFullscreenGalleryOwner()
@@ -10910,7 +10945,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     // A single full-screen threshold, not a pair of magnetic landing points.
-    // On release, crossing it in either direction chooses fullscreen or free height.
+    // Crossing it in either direction chooses fullscreen or free height,
+    // including while the pointer is still held.
     private float galleryFullscreenLandingTop(float top, AttachSheetMetrics m) {
         if (!usesSharedAttachmentSheet() || nextAttachLayout != null || inBubbleMode
                 || !(isFullscreenGalleryOwner() || currentAttachLayout == locationLayout
@@ -11497,7 +11533,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private void moveAttachmentHeader(float dy) {
         if (attachmentFollowOwner == currentAttachLayout && !Float.isNaN(rawAttachmentHeaderTop)) {
             rawAttachmentHeaderTop = nextAttachmentHeaderTop(rawAttachmentHeaderTop, dy);
-            attachmentHeaderFollow.setTarget(rawAttachmentHeaderTop);
+            attachmentHeaderFollow.setTarget(galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics));
             return;
         }
         setAttachmentHeaderTop(nextAttachmentHeaderTop(sheetMetrics.sheetTop, dy));
@@ -11957,7 +11993,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             } else if (attachmentFollowOwner == owner && !Float.isNaN(rawAttachmentHeaderTop)) {
                 rawAttachmentHeaderTop = Math.max(sheetMetrics.insetTop, Math.min(rawAttachmentHeaderTop + step,
                         attachmentGestureMaximumTop(false)));
-                attachmentHeaderFollow.setTarget(rawAttachmentHeaderTop);
+                attachmentHeaderFollow.setTarget(galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics));
             } else {
                 height.resizeHeader(Math.min(attachmentGestureMaximumTop(false), sheetMetrics.sheetTop + step));
                 computeSheetMetrics();
@@ -12159,7 +12195,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 } else if (attachmentFollowOwner == currentAttachLayout && !Float.isNaN(rawAttachmentHeaderTop)) {
                     rawAttachmentHeaderTop = Math.max(sheetMetrics.insetTop, Math.min(rawAttachmentHeaderTop + step,
                             attachmentGestureMaximumTop(false)));
-                    attachmentHeaderFollow.setTarget(rawAttachmentHeaderTop);
+                    attachmentHeaderFollow.setTarget(galleryFullscreenLandingTop(rawAttachmentHeaderTop, sheetMetrics));
                 } else {
                     contacts.resizeHeader(Math.min(attachmentGestureMaximumTop(false), target));
                 }
@@ -12320,6 +12356,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (list != null) list.stopScroll();
                     if (galleryBodyDragCandidate && currentAttachLayout == photoLayout) {
                         setAttachmentHeaderTop(sheetMetrics.sheetTop);
+                        beginAttachmentFollow(null);
                     } else if (!galleryBodyDragCandidate && usesSharedAttachmentSheet()) {
                         beginAttachmentFollow(null);
                     }
@@ -12327,7 +12364,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 final float delta = mediaHeaderY - event.getRawY();
                 if (galleryBodyDragCandidate && currentAttachLayout == photoLayout) {
                     final RecyclerView list = photoLayout.getKeyboardList();
-                    final float room = Math.max(0f, sheetMetrics.sheetTop - sheetMetrics.insetTop);
+                    final float rawEdge = Float.isNaN(rawAttachmentHeaderTop) ? sheetMetrics.sheetTop : rawAttachmentHeaderTop;
+                    final float room = Math.max(0f, rawEdge - sheetMetrics.insetTop);
                     if (delta > 0f && delta > room) {
                         if (room > .01f) moveAttachmentHeader(room);
                         if (list != null) list.scrollBy(0, Math.round(delta - room));
@@ -12465,6 +12503,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             unlockGalleryAtFullHeight();
                         }
                     }
+                }
+                if (handled && !released && currentAttachLayout == photoLayout
+                        && usesSharedAttachmentSheet()) {
+                    final float target = galleryFullscreenLandingTop(clampManualTop(rawTop, sheetMetrics, false), sheetMetrics);
+                    if (Math.abs(target - sheetMetrics.sheetTop) > .5f) snapGalleryToEdge(target);
                 }
                 releaseMediaHeaderDrag();
                 if (handled && event.getActionMasked() == MotionEvent.ACTION_CANCEL
