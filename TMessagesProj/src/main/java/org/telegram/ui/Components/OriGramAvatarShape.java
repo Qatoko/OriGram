@@ -250,9 +250,46 @@ public final class OriGramAvatarShape {
         }
         receiver.setOriGramAvatarShape(shape);
         int[] old = receiver.getRoundRadius();
-        if (old[0]!=radius || old[1]!=radius || old[2]!=radius || old[3]!=radius)
+        if (old[0]!=radius || old[1]!=radius || old[2]!=radius || old[3]!=radius) {
             receiver.setRoundRadius(radius);
-        receiver.invalidate();
+            receiver.invalidate();
+        }
+    }
+
+    private static final Path backdropPath = new Path();
+    private static final android.graphics.Matrix backdropMatrix = new android.graphics.Matrix();
+
+    /** Draw a matching filled selection or separation silhouette on the UI thread. */
+    public static boolean drawBackdrop(android.graphics.Canvas canvas,
+                                       org.telegram.messenger.ImageReceiver receiver,
+                                       float left, float top, float width, float height,
+                                       float padding, android.graphics.Paint paint) {
+        OriGramAvatarShape shape = receiver.getOriGramAvatarShape();
+        if (shape == null || width <= 0 || height <= 0) return false;
+        shape.copyPath(backdropPath);
+        backdropMatrix.setScale(width,height);
+        backdropMatrix.postTranslate(left,top);
+        backdropPath.transform(backdropMatrix);
+        android.graphics.Paint.Style style = paint.getStyle();
+        android.graphics.Paint.Join join = paint.getStrokeJoin();
+        float stroke = paint.getStrokeWidth();
+        paint.setStyle(padding > 0 ? android.graphics.Paint.Style.FILL_AND_STROKE : android.graphics.Paint.Style.FILL);
+        paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        paint.setStrokeWidth(padding*2f);
+        canvas.drawPath(backdropPath,paint);
+        paint.setStrokeWidth(stroke);
+        paint.setStrokeJoin(join);
+        paint.setStyle(style);
+        return true;
+    }
+
+    /** Position a badge in the parent coordinate system, following scaled avatar bounds. */
+    public static void anchor(org.telegram.messenger.ImageReceiver receiver,
+                              float left, float top, float width, float height, float[] point) {
+        OriGramAvatarShape shape = receiver.getOriGramAvatarShape();
+        if (shape == null || width <= 0 || height <= 0) return;
+        shape.nearestBoundary((point[0]-left)/width,(point[1]-top)/height,point);
+        point[0]=left+point[0]*width; point[1]=top+point[1]*height;
     }
 
     public static synchronized OriGramAvatarShape get(int type) {

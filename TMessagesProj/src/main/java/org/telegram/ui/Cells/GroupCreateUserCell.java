@@ -200,6 +200,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
     public void setPremium() {
         currentPremium = true;
         currentObject = "premium";
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(),null,dp(24),dp(24));
         avatarImageView.setImageDrawable(makePremiumUsersDrawable(getContext(), false));
         nameTextView.setText(LocaleController.getString(R.string.PrivacyPremium));
         statusTextView.setTag(Theme.key_windowBackgroundWhiteGrayText);
@@ -211,6 +212,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
     public void setMiniapps() {
         currentMiniapps = true;
         currentObject = "miniapps";
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(),null,dp(24),dp(24));
         avatarImageView.setImageDrawable(makeMiniAppsDrawable(getContext(), false));
         nameTextView.setText(LocaleController.getString(R.string.PrivacyMiniapps));
         statusTextView.setTag(Theme.key_windowBackgroundWhiteGrayText);
@@ -343,6 +345,10 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
         String newName = null;
 
         TLRPC.Chat currentChat = null;
+        final TLObject shapePeer = currentObject instanceof TLObject ? (TLObject)currentObject : null;
+        final boolean nativeSaved = shapePeer instanceof TLRPC.User && showSelfAsSaved && UserObject.isUserSelf((TLRPC.User)shapePeer);
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(), nativeSaved ? null : shapePeer,
+                shapePeer instanceof TLRPC.Chat && ((TLRPC.Chat)shapePeer).forum ? dp(14) : dp(24), dp(24));
         if (currentObject instanceof String) {
             ((LayoutParams) nameTextView.getLayoutParams()).topMargin = AndroidUtilities.dp(15);
             avatarImageView.getLayoutParams().width = avatarImageView.getLayoutParams().height = AndroidUtilities.dp(38);
@@ -542,7 +548,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
             }
         }
 
-        avatarImageView.setRoundRadius(currentChat != null && currentChat.forum ? AndroidUtilities.dp(14) : AndroidUtilities.dp(24));
+        // Geometry was bound before setting the image, including saved-message placeholders.
         if (currentStatus != null) {
             statusTextView.setText(currentStatus, true);
             statusTextView.setTag(Theme.key_windowBackgroundWhiteGrayText);
@@ -567,7 +573,9 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
             paint.setColor(Theme.getColor(Theme.key_checkboxSquareBackground, resourcesProvider));
             float cx = avatarImageView.getLeft() + avatarImageView.getMeasuredWidth() / 2;
             float cy = avatarImageView.getTop() + avatarImageView.getMeasuredHeight() / 2;
-            canvas.drawCircle(cx, cy, AndroidUtilities.dp(18) + AndroidUtilities.dp(4) * checkProgress, paint);
+            float r=AndroidUtilities.dp(18)+AndroidUtilities.dp(4)*checkProgress;
+            if (!org.telegram.ui.Components.OriGramAvatarShape.drawBackdrop(canvas,avatarImageView.getImageReceiver(),cx-r,cy-r,r*2,r*2,0,paint))
+                canvas.drawCircle(cx,cy,r,paint);
         }
         if (drawDivider) {
             int start = AndroidUtilities.dp(LocaleController.isRTL ? 0 : 72 + padding);

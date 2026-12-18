@@ -224,6 +224,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
     public void setDialog(long uid, boolean checked, CharSequence name) {
         avatarDrawable.setScaleSize(1f);
         if (uid == Long.MAX_VALUE) {
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(imageView.getImageReceiver(), null, dp(28), dp(28));
             nameTextView.setText(repostToCustomName());
             if (repostStoryDrawable == null) {
                 repostStoryDrawable = new RepostStoryDrawable(getContext(), imageView, true, resourcesProvider);
@@ -262,7 +263,8 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 nameTextView.setText(userName);
                 imageView.setForUserOrChat(user, avatarDrawable);
             }
-            imageView.setRoundRadius(dp(28));
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(imageView.getImageReceiver(),
+                    currentType != TYPE_CREATE && UserObject.isUserSelf(user) ? null : user, dp(28), dp(28));
         } else {
             user = null;
             premiumBlocked = false;
@@ -287,7 +289,8 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 avatarDrawable.setInfo(currentAccount, chat);
                 imageView.setForUserOrChat(chat, avatarDrawable);
             }
-            imageView.setRoundRadius(chat != null && (chat.forum || chat.monoforum)? dp(16) : dp(28));
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(imageView.getImageReceiver(), chat,
+                    chat != null && (chat.forum || chat.monoforum) ? dp(16) : dp(28), dp(28));
         }
         currentDialog = uid;
         checkBox.setChecked(checked, false);
@@ -362,6 +365,15 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
         }
     }
 
+    private float[] oriGramBadgePoint;
+    private void anchorOriGramBadge(float x,float y) {
+        if (oriGramBadgePoint==null) oriGramBadgePoint=new float[2];
+        oriGramBadgePoint[0]=x; oriGramBadgePoint[1]=y;
+        float w=imageView.getWidth()*imageView.getScaleX(), h=imageView.getHeight()*imageView.getScaleY();
+        org.telegram.ui.Components.OriGramAvatarShape.anchor(imageView.getImageReceiver(),
+                imageView.getLeft()+(imageView.getWidth()-w)/2f,
+                imageView.getTop()+(imageView.getHeight()-h)/2f,w,h,oriGramBadgePoint);
+    }
     private PremiumGradient.PremiumGradientTools premiumGradient;
     private Drawable lockDrawable;
 
@@ -408,6 +420,10 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 if (lockT > 0) {
                     int top = imageView.getBottom() - dp(9);
                     int left = imageView.getRight() - dp(9.33f);
+                    if (imageView.getImageReceiver().getOriGramAvatarShape()!=null) {
+                        anchorOriGramBadge(left,top);
+                        left=Math.round(oriGramBadgePoint[0]); top=Math.round(oriGramBadgePoint[1]);
+                    }
 
                     canvas.save();
                     Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -436,6 +452,10 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 if (isOnline || onlineProgress != 0) {
                     int top = imageView.getBottom() - dp(6);
                     int left = imageView.getRight() - dp(10);
+                    if (imageView.getImageReceiver().getOriGramAvatarShape()!=null) {
+                        anchorOriGramBadge(left,top);
+                        left=Math.round(oriGramBadgePoint[0]); top=Math.round(oriGramBadgePoint[1]);
+                    }
                     Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     canvas.drawCircle(left, top, dp(7) * onlineProgress * (1.0f - lockT) * (1.0f - priceT), Theme.dialogs_onlineCirclePaint);
                     Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_chats_onlineCircle));
@@ -473,7 +493,9 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
         Theme.checkboxSquare_checkPaint.setAlpha((int) (checkBox.getProgress() * 255));
         int radius = dp(currentType == TYPE_CREATE ? 24 : 28);
         AndroidUtilities.rectTmp.set(cx - radius, cy - radius, cx + radius, cy + radius);
-        canvas.drawRoundRect(AndroidUtilities.rectTmp, imageView.getRoundRadius()[0], imageView.getRoundRadius()[0], Theme.checkboxSquare_checkPaint);
+        if (!org.telegram.ui.Components.OriGramAvatarShape.drawBackdrop(canvas, imageView.getImageReceiver(),
+                cx-radius, cy-radius, radius*2f, radius*2f, 0f, Theme.checkboxSquare_checkPaint))
+            canvas.drawRoundRect(AndroidUtilities.rectTmp, imageView.getRoundRadius()[0], imageView.getRoundRadius()[0], Theme.checkboxSquare_checkPaint);
         super.onDraw(canvas);
     }
 

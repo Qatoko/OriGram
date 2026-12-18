@@ -1537,6 +1537,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private float commentProgressAlpha;
     private long commentProgressLastUpadteTime;
     private ImageReceiver[] commentAvatarImages;
+    private final TLObject[] oriGramCommentPeers = new TLObject[3];
     private AvatarDrawable[] commentAvatarDrawables;
     private boolean[] commentAvatarImagesVisible;
     StaticLayout commentLayout;
@@ -6863,7 +6864,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                         chat = null;
                                     }
                                     final int A = a;
+                                    oriGramCommentPeers[A] = user != null ? user : chat;
+                                    final TLObject shapePeer = oriGramCommentPeers[A];
                                     post(() -> {
+                                        if (oriGramCommentPeers[A] != shapePeer) return;
+                                        org.telegram.ui.Components.OriGramAvatarShape.applyTo(commentAvatarImages[A],shapePeer,dp(12),dp(12));
                                         if (user != null) {
                                             commentAvatarDrawables[A].setInfo(currentAccount, user);
                                             commentAvatarImages[A].setForUserOrChat(user, commentAvatarDrawables[A]);
@@ -6877,13 +6882,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                     commentAvatarImagesVisible[a] = true;
                                     avatarsOffset += a == 0 ? 2 : 17;
                                 } else if (size != 0) {
+                                    oriGramCommentPeers[a] = null;
+                                    commentAvatarImages[a].setOriGramAvatarShape(null);
                                     commentAvatarImages[a].setImageBitmap((Drawable) null);
                                     commentAvatarImagesVisible[a] = false;
                                 }
                             }
                         } else if (commentAvatarImages != null) {
                             for (int a = 0; a < commentAvatarImages.length; a++) {
-                                commentAvatarImages[a].setImageBitmap((Drawable) null);
+                                oriGramCommentPeers[a] = null;
+                                    commentAvatarImages[a].setOriGramAvatarShape(null);
+                                    commentAvatarImages[a].setImageBitmap((Drawable) null);
                                 commentAvatarImagesVisible[a] = false;
                             }
                         }
@@ -21087,11 +21096,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 final float ax = cx + avatarStep * (avatars - 1 - i);
                 i++;
-                commentAvatarImages[a].setRoundRadius(size / 2);
+                org.telegram.ui.Components.OriGramAvatarShape.applyTo(commentAvatarImages[a],oriGramCommentPeers[a],size/2,size/2);
                 commentAvatarImages[a].setImageCoords(ax, y, size, size);
                 if (a != commentAvatarImages.length - 1) {
                     borderPaint.setColor(borderColor);
-                    canvas.drawCircle(ax + size / 2f, y + size / 2f, size / 2f + dp(1.33f), borderPaint);
+                    if (!org.telegram.ui.Components.OriGramAvatarShape.drawBackdrop(canvas,commentAvatarImages[a],ax,y,size,size,dp(1.33f),borderPaint))
+                        canvas.drawCircle(ax + size / 2f, y + size / 2f, size / 2f + dp(1.33f), borderPaint);
                 }
                 commentAvatarImages[a].draw(canvas);
             }
@@ -21238,10 +21248,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         if (!commentAvatarImagesVisible[a] || !commentAvatarImages[a].hasImageSet()) {
                             continue;
                         }
-                        commentAvatarImages[a].setImageX(ax + toAdd * a);
-                        commentAvatarImages[a].setImageY(y - dp(4) + (pinnedBottom ? dp(2) : 0));
+                        final ImageReceiver commentAvatar = commentAvatarImages[a];
+                        org.telegram.ui.Components.OriGramAvatarShape.applyTo(commentAvatar,oriGramCommentPeers[a],dp(12),dp(12));
+                        commentAvatar.setImageCoords(ax+toAdd*a,y-dp(4)+(pinnedBottom?dp(2):0),dp(24),dp(24));
                         if (a != commentAvatarImages.length - 1) {
-                            canvas.drawCircle(commentAvatarImages[a].getCenterX(), commentAvatarImages[a].getCenterY(), dp(13), currentBackgroundDrawable.getPaint());
+                            if (!org.telegram.ui.Components.OriGramAvatarShape.drawBackdrop(canvas,commentAvatar,commentAvatar.getImageX(),commentAvatar.getImageY(),
+                                    commentAvatar.getImageWidth(),commentAvatar.getImageHeight(),dp(1),currentBackgroundDrawable.getPaint()))
+                                canvas.drawCircle(commentAvatar.getCenterX(),commentAvatar.getCenterY(),dp(13),currentBackgroundDrawable.getPaint());
                         }
                         commentAvatarImages[a].draw(canvas);
                         drawnAvatars = true;
