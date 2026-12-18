@@ -122,8 +122,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         addView(tools,new LayoutParams(-1,dp(42)));
         slider=new OriGramCapsuleSlider(context,provider,tr("Скругление","Rounding"),v->v+"%",v->{
             if(shape==null){
-                int radius=Math.round(v*28/100f);
-                if(radius!=nativeRadius){if(sliderStart==null)remember();nativeRadius=radius;}
+                int newRadius=Math.round(v*28/100f);
+                if(newRadius!=nativeRadius){if(sliderStart==null)remember();nativeRadius=newRadius;}
             }else{
                 OriGramAvatarShape next=shape.roundMirrored(selected,v,symmetry);
                 if(next!=shape){if(sliderStart==null)remember();shape=next;}

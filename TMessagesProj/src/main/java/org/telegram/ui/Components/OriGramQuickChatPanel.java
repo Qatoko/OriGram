@@ -249,7 +249,6 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             setBackground(Theme.createRadSelectorDrawable(color(Theme.key_listSelector), 12, 12));
             avatar = new BackupImageView(context);
             avatar.getImageReceiver().setCurrentAccount(account);
-            avatar.getImageReceiver().setOriGramAvatarHatOverflowAllowed(true);
             // Keep the 36 dp photo in its original position, but provide an
             // actual 8 dp drawing margin on every side within the row.
             avatar.setSize(dp(36), dp(36));
