@@ -545,7 +545,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         } else {
             radius = resolveDialogAvatarRadius();
-            if (parentFragment != null && !drawMonoforumAvatar && !drawCommunityAvatar
+            if ((parentFragment != null || oriGramRealPreview) && !drawMonoforumAvatar && !drawCommunityAvatar
                     && !isTopic && !isShareToStoryCell && currentDialogFolderId == 0
                     && !(user != null && user.self)
                     && !(user != null && (UserObject.isReplyUser(user) || UserObject.isAnonymous(user)))) {
@@ -565,7 +565,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void refreshOriGramPreviewAvatarRadius() {
-        if (customDialog != null && customDialog.previewAvatarRes != 0) {
+        if (oriGramRealPreview || customDialog != null && customDialog.previewAvatarRes != 0) {
             applyOriGramDialogAvatarShape();
             invalidate();
         }
@@ -575,6 +575,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private int currentAccount;
     private CustomDialog customDialog;
+    private boolean oriGramRealPreview;
     private long currentDialogId;
     private String customMessage;
     private int currentDialogFolderId;
@@ -833,8 +834,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private boolean isOriGramChatListCell() {
-        return parentFragment != null && isDialogCell && !isTopic
-                && parentFragment.isOriGramUnreadPriorityAvailable(dialogsType);
+        return isDialogCell && !isTopic && (oriGramRealPreview
+                || parentFragment != null && parentFragment.isOriGramUnreadPriorityAvailable(dialogsType));
     }
 
     /** Only the actual peer supplied with a normal group message; never infer a hidden author. */
@@ -1161,6 +1162,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             buildLayout();
             requestLayout();
         }
+    }
+
+    /** Bind a normal read-only chat-list row in the local personalization preview. */
+    public void setOriGramPreviewDialog(TLRPC.Dialog dialog) {
+        oriGramRealPreview = true;
+        customDialog = null;
+        setDialog(dialog, DialogsActivity.DIALOGS_TYPE_DEFAULT, dialog.folder_id);
     }
 
     public void setDialog(TLRPC.Dialog dialog, int type, int folder) {
@@ -3731,12 +3739,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (drawMonoforumAvatar) return 1;
         if (drawCommunityAvatar) return dp(12);
         if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar) {
-            return dp(parentFragment != null ? getOriGramForumAvatarRadius() : 16);
+            return dp(parentFragment != null || oriGramRealPreview ? getOriGramForumAvatarRadius() : 16);
         }
         if (!isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
             return dp(16);
         }
-        if (parentFragment == null) return dp(28);
+        if (parentFragment == null && !oriGramRealPreview) return dp(28);
         final TLObject peer = useFromUserAsAvatar && message != null ? message.getFromPeerObject()
                 : chat != null ? chat : user;
         return dp(getOriGramTypedAvatarRadius(oriGramAvatarType(peer)));
@@ -3851,7 +3859,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     lastMessageDate = 0;
                     clearingDialog = false;
                 }
-                drawAvatarSelector = currentDialogId != 0 && currentDialogId == RightSlidingDialogContainer.fragmentDialogId;
+                drawAvatarSelector = !oriGramRealPreview && currentDialogId != 0 && currentDialogId == RightSlidingDialogContainer.fragmentDialogId;
             } else {
                 drawPin = false;
             }
@@ -4034,7 +4042,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 if (!continueUpdate) {
-                    if (parentFragment != null) {
+                    if (parentFragment != null || oriGramRealPreview) {
                         applyOriGramDialogAvatarShape();
                     }
                     //if (invalidate) {
@@ -7122,7 +7130,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 if (!MessagesController.getInstance(currentAccount).getTopicsController().endIsReached(chat.id)) {
-                    MessagesController.getInstance(currentAccount).getTopicsController().preloadTopics(chat.id);
+                    if (!oriGramRealPreview) MessagesController.getInstance(currentAccount).getTopicsController().preloadTopics(chat.id);
                     formattedNames = getString(R.string.Loading);
                     isLoadingState = true;
                 } else {
