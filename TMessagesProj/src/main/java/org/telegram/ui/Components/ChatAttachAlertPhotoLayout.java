@@ -5157,16 +5157,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         isHidden = true;
         // the preview of the selected photos is still the gallery: the camera only pauses there; another tab releases it
         final boolean releaseCamera = !(parentAlert.getNextAttachLayout() instanceof ChatAttachAlertPhotoLayoutPreview) && !cameraOpened;
-        if (!releaseCamera) {
-            int count = gridView.getChildCount();
-            for (int a = 0; a < count; a++) {
-                View child = gridView.getChildAt(a);
-                if (child instanceof PhotoAttachCameraCell) {
-                    saveLastCameraBitmap();
-                    break;
+        if (!releaseCamera && !hasHeaderCamera()) {
+            // The header-only camera has no grid thumbnail. For the legacy
+            // tile, capture and decode at most once, not once per visible row.
+            if (cameraView != null) {
+                for (int a = 0, count = gridView.getChildCount(); a < count; a++) {
+                    if (gridView.getChildAt(a) instanceof PhotoAttachCameraCell) {
+                        saveLastCameraBitmap();
+                        break;
+                    }
                 }
-                cameraViewItemDecoration.updateBitmap();
             }
+            cameraViewItemDecoration.updateBitmap();
         }
 
         if (headerAnimator != null) {
@@ -5258,12 +5260,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (cameraView != null) {
             cameraView.setVisibility(GONE);
         }
+        boolean resetSpoilers = false;
         for (Map.Entry<Object, Object> en : pickerSelectedPhotos.entrySet()) {
             if (en.getValue() instanceof MediaController.PhotoEntry) {
-                ((MediaController.PhotoEntry) en.getValue()).isAttachSpoilerRevealed = false;
+                MediaController.PhotoEntry entry = (MediaController.PhotoEntry) en.getValue();
+                if (entry.isAttachSpoilerRevealed) {
+                    entry.isAttachSpoilerRevealed = false;
+                    resetSpoilers = true;
+                }
             }
         }
-        adapter.notifyDataSetChanged();
+        // Avoid rebinding the entire grid behind the new attachment tab.
+        if (resetSpoilers) adapter.notifyDataSetChanged();
     }
 
     @Override

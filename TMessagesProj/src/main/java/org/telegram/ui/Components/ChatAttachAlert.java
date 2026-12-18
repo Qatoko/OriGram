@@ -7191,7 +7191,22 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 });
                 viewChangeAnimator = animator;
                 ATTACH_ALERT_LAYOUT_TRANSLATION.set(currentAttachLayout, 0f);
-                animator.start();
+                // Like the photo preview, a freshly attached tab needs its
+                // first measure/layout before we start the animation clock.
+                // Keep the outgoing tab visible while the incoming one lays out.
+                containerView.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                    @Override
+                    public boolean onPreDraw() {
+                        containerView.getViewTreeObserver().removeOnPreDrawListener(this);
+                        if (viewChangeAnimator != animator || nextAttachLayout != layout || isDismissed()) {
+                            return true;
+                        }
+                        updateLayout(layout, false, 0);
+                        computeSheetMetrics();
+                        animator.start();
+                        return true;
+                    }
+                });
             } else {
                 currentAttachLayout.setAlpha(0.0f);
                 onEnd.run();

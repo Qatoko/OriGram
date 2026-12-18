@@ -919,6 +919,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     public void setTitleLeadingView(View view) {
         if (titleLeadingView == view) return;
         titleLeadingView = view;
+        titleLayout.requestLayout();
         requestLayout();
         invalidate();
     }
@@ -1280,6 +1281,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         titleLayout.setTitleAnimated(title, fromBottom, duration, CubicBezierInterpolator.EASE_OUT_QUINT);
         // the incoming view may still carry the arrow of the title it showed before
         titleLayout.applyArrow(0);
+        titleLayout.titleViews[0].requestLayout();
+        titleLayout.requestLayout();
     }
 
     /**
@@ -1298,6 +1301,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             titleLayout.arrow = arrow;
             // the shown title; one that fades out keeps its own
             titleLayout.applyArrow(0);
+            if (titleLayout.titleViews[0] != null) {
+                titleLayout.titleViews[0].requestLayout();
+            }
             titleLayout.requestLayout();
         }
     }
@@ -2435,8 +2441,15 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             titleViews[0].animate().cancel();
             titleViews[0].setAlpha(1f);
             titleViews[0].setTranslationY(0);
-            titleViews[0].setText(value);
+            boolean textChanged = titleViews[0].setText(value);
             titleViews[0].setVisibility(TextUtils.isEmpty(value) ? INVISIBLE : VISIBLE);
+            if (textChanged) {
+                // SimpleTextView can update its internal text offsets without
+                // requesting layout. The pill position also depends on those
+                // offsets, so recompute it even when the row size is unchanged.
+                titleViews[0].requestLayout();
+                requestLayout();
+            }
         }
 
         void setTitleAnimated(CharSequence value, boolean fromBottom, long duration, Interpolator interpolator) {
