@@ -4483,25 +4483,42 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 int account = Integer.parseInt(key.substring(0, key.indexOf(':')));
                 OriGramAttachmentDraft decoded = decodeOriGramDraft(entry, account);
                 if (decoded == null) return;
-                draft.gallery = decoded.gallery;
-                draft.poll = decoded.poll;
-                draft.contacts = decoded.contacts;
-                draft.restoredGalleryFromDisk = decoded.restoredGalleryFromDisk;
-                draft.restoredContactsFromDisk = decoded.restoredContactsFromDisk;
-                draft.restoredPollFromDisk = decoded.restoredPollFromDisk;
-                draft.assetBackedGallery = decoded.assetBackedGallery;
-                draft.protectedAssetGeneration = decoded.protectedAssetGeneration;
+                draft.adoptDecodedContent(decoded);
                 if ((draft.restoredGalleryFromDisk || (draft.restoredPollFromDisk
                         && OriGramDraftPollMediaCodec.hasGalleryOriginals(draft.poll)))
                         && org.telegram.utils.gallery.GalleryStore.getInstance().snapshot() == null) {
                     MediaController.loadGalleryPhotosAlbums(0);
                 }
-                callback.run();
+                runOriGramDraftReady(key, draft, callback);
             } catch (RuntimeException error) {
                 FileLog.e(error);
+                releaseOriGramIdleDraftContent(key, id);
             }
         });
         return true;
+    }
+
+    // A continuation either transfers the draft, opens a preview, or
+    // starts another asynchronous stage. Otherwise it owns nothing.
+    private static void runOriGramDraftReady(String key, OriGramAttachmentDraft draft, Runnable callback) {
+        long epoch = draft.previewEpoch;
+        try {
+            callback.run();
+        } finally {
+            if (findOriGramDraft(key, draft.info.id) == draft && draft.previewEpoch == epoch) {
+                releaseOriGramIdleDraftContent(key, draft.info.id);
+            }
+        }
+    }
+
+    public static void releaseOriGramIdleDraftContent(String key, long id) {
+        OriGramAttachmentDraft draft = findOriGramDraft(key, id);
+        if (draft != null && !draft.loadingContent && !draft.preparingWorkingCopy
+                && !draft.savingAssets && draft.afterAssetSave == null
+                && draft.afterContentLoad == null && draft.afterWorkingCopy == null) {
+            draft.releaseCommittedContent();
+            trimOriGramDraftCache();
+        }
     }
 
     /** Evict decoded snapshots, never delete files or uncommitted content. */
@@ -4590,7 +4607,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             }
                             Runnable ready = draft.afterAssetSave;
                             draft.afterAssetSave = null;
-                            if (ready != null && findOriGramDraft(key, draft.info.id) == draft) ready.run();
+                            if (ready != null && findOriGramDraft(key, draft.info.id) == draft) runOriGramDraftReady(key, draft, ready);
                             else if (draft.releaseWhenSaved) draft.releaseCommittedContent();
                             trimOriGramDraftCache();
                         });
@@ -4614,7 +4631,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 Runnable ready = draft.afterAssetSave;
                 draft.afterAssetSave = null;
-                if (ready != null && findOriGramDraft(key, draft.info.id) == draft) ready.run();
+                if (ready != null && findOriGramDraft(key, draft.info.id) == draft) runOriGramDraftReady(key, draft, ready);
                 else if (draft.releaseWhenSaved) draft.releaseCommittedContent();
                 trimOriGramDraftCache();
             });
@@ -4735,6 +4752,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return gallery != null || poll != null || contacts != null;
         }
 
+        void adoptDecodedContent(OriGramAttachmentDraft decoded) {
+            gallery = decoded.gallery;
+            poll = decoded.poll;
+            contacts = decoded.contacts;
+            restoredGalleryFromDisk = decoded.restoredGalleryFromDisk;
+            restoredContactsFromDisk = decoded.restoredContactsFromDisk;
+            restoredPollFromDisk = decoded.restoredPollFromDisk;
+            assetBackedGallery = decoded.assetBackedGallery;
+            protectedAssetGeneration = decoded.protectedAssetGeneration;
+        }
+
         void releaseCommittedContent() {
             if (!diskCommitted || savingAssets || preparingWorkingCopy) return;
             // Do not call discard(): a preview or uploader may still hold
@@ -4810,30 +4838,48 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         draft.afterWorkingCopy = ready;
         if (draft.preparingWorkingCopy) return true;
         draft.preparingWorkingCopy = true;
-        OriGramDraftDiskQueue.prepareWorkingCopy(draft.protectedAssetGeneration, paths -> {
+        final String generation = draft.protectedAssetGeneration;
+        OriGramDraftDiskQueue.prepareWorkingCopy(key, id, generation, (entry, paths) -> {
             draft.preparingWorkingCopy = false;
             Runnable callback = draft.afterWorkingCopy;
             draft.afterWorkingCopy = null;
-            if (paths == null || callback == null || draft.releaseWhenSaved
-                    || findOriGramDraft(key, id) != draft || !draft.hasContent()) {
+            if (entry == null || paths == null || callback == null || draft.releaseWhenSaved
+                    || findOriGramDraft(key, id) != draft || !draft.hasContent()
+                    || !generation.equals(draft.protectedAssetGeneration)) {
                 // No paths were handed to the editor: this copy cannot be
                 // referenced by a pending send or a preview.
                 OriGramDraftDiskQueue.discardUnclaimedWorkingCopy(paths);
-                if (draft.releaseWhenSaved) draft.releaseCommittedContent();
+                if (findOriGramDraft(key, id) == draft) releaseOriGramIdleDraftContent(key, id);
                 trimOriGramDraftCache();
                 return;
             }
+            OriGramAttachmentDraft mutable;
             try {
-                if (draft.gallery != null) {
-                    OriGramDraftGalleryCodec.remapWorkingFiles(draft.gallery, paths);
-                } else if (draft.poll != null) {
-                    OriGramDraftPollMediaCodec.remapWorkingFiles(draft.poll, paths);
-                } else {
-                    return;
+                int account = Integer.parseInt(key.substring(0, key.indexOf(':')));
+                mutable = decodeOriGramDraft(entry, account);
+                if (mutable == null || !generation.equals(mutable.protectedAssetGeneration)) {
+                    throw new IllegalStateException("Missing committed draft generation");
                 }
-                draft.protectedAssetGeneration = null;
-                callback.run();
+                if (mutable.gallery != null) {
+                    OriGramDraftGalleryCodec.remapWorkingFiles(mutable.gallery, paths);
+                } else if (mutable.poll != null) {
+                    OriGramDraftPollMediaCodec.remapWorkingFiles(mutable.poll, paths);
+                } else {
+                    throw new IllegalStateException("Unsupported mutable draft");
+                }
             } catch (RuntimeException error) {
+                // Nothing escaped: even a partially remapped object was local.
+                FileLog.e(error);
+                OriGramDraftDiskQueue.discardUnclaimedWorkingCopy(paths);
+                releaseOriGramIdleDraftContent(key, id);
+                return;
+            }
+            mutable.protectedAssetGeneration = null;
+            draft.adoptDecodedContent(mutable);
+            try {
+                runOriGramDraftReady(key, draft, callback);
+            } catch (RuntimeException error) {
+                // Handoff may already have happened. Never delete on uncertainty.
                 FileLog.e(error);
             }
         });

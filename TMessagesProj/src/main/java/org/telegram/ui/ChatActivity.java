@@ -15538,7 +15538,9 @@ public class ChatActivity extends BaseFragment implements
                     target.onOriGramAttachmentDraftBump(id, false, true);
                 }
             })) return;
-            ChatAttachAlert.showOriGramAttachmentDraftPreview(key, id, this, themeDelegate);
+            if (!ChatAttachAlert.showOriGramAttachmentDraftPreview(key, id, this, themeDelegate)) {
+                ChatAttachAlert.releaseOriGramIdleDraftContent(key, id);
+            }
             return;
         }
         if (replacing) {
@@ -15551,13 +15553,18 @@ public class ChatActivity extends BaseFragment implements
             ChatAttachAlert.discardOriGramChatAttachmentDraft(key, id);
             refreshOriGramAttachmentDrafts();
         } else {
+            final java.lang.ref.WeakReference<ChatActivity> host = new java.lang.ref.WeakReference<>(this);
             if (ChatAttachAlert.prepareOriGramDraftForEditing(key, id, () -> {
-                if (oriGramDraftInteraction == interaction && key.equals(oriGramChatMediaDraftKey())
+                ChatActivity target = host.get();
+                if (target != null && target.oriGramDraftInteraction == interaction
+                        && key.equals(target.oriGramChatMediaDraftKey())
                         && !ChatAttachAlert.hasOriGramPendingDraftReplacement(key)) {
-                    onOriGramAttachmentDraftBump(id, false, false);
+                    target.onOriGramAttachmentDraftBump(id, false, false);
                 }
             })) return;
             openAttachMenuForDraft(id);
+            // Successful restoration removes the detached record.
+            ChatAttachAlert.releaseOriGramIdleDraftContent(key, id);
         }
     }
 

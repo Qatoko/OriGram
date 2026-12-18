@@ -204,13 +204,20 @@ final class OriGramDraftDiskQueue {
     }
 
     interface WorkingCopy {
-        void onReady(java.util.Map<String, String> paths);
+        void onReady(OriGramAttachmentDraftStore.Entry entry, java.util.Map<String, String> paths);
     }
 
-    static void prepareWorkingCopy(String generation, WorkingCopy callback) {
+    static void prepareWorkingCopy(String key, long id, String generation, WorkingCopy callback) {
         queue.execute(() -> {
             java.util.Map<String, String> result = null;
+            OriGramAttachmentDraftStore.Entry source = null;
             try {
+                // A visible preview may still own the old decoded PhotoEntries.
+                source = store().readEntry(key, id);
+                if (source == null || !generation.equals(source.assetGeneration)) {
+                    AndroidUtilities.runOnUIThread(() -> callback.onReady(null, null));
+                    return;
+                }
                 readGenerations.add(generation);
                 OriGramDraftAssetVault assets = vault();
                 result = assets.workingCopy(generation);
@@ -233,7 +240,8 @@ final class OriGramDraftDiskQueue {
                 FileLog.e(error);
             }
             final java.util.Map<String, String> paths = result;
-            AndroidUtilities.runOnUIThread(() -> callback.onReady(paths));
+            final OriGramAttachmentDraftStore.Entry entry = paths == null ? null : source;
+            AndroidUtilities.runOnUIThread(() -> callback.onReady(entry, paths));
         });
     }
 
