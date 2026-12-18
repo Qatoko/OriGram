@@ -114,6 +114,7 @@ import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.StarRatingView;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
+import org.telegram.ui.Components.OriGramAvatarShape;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -897,6 +898,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (avatarView == null) return;
         updateTitleStatus(user);
         updateTitleRating();
+        // The large settings avatar has a 90 dp image, not the dialog-cell size.
+        OriGramAvatarShape.applyTo(avatarView.getImageReceiver(), user, dp(45), dp(45));
         if (avatarUploadingRequest != -1) return;
 
         avatarDrawable.setInfo(user);
@@ -1349,6 +1352,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 fallback.setInfo(account, user);
                 avatar.getImageReceiver().setCurrentAccount(account);
                 avatar.setForUserOrChat(user, fallback);
+                // The carousel scales the whole 90 dp image for neighbouring slots.
+                // Apply the normalized outline before the slot scale.
+                OriGramAvatarShape.applyTo(avatar.getImageReceiver(), user, dp(45), dp(45));
                 avatar.setContentDescription(UserObject.getUserName(user));
             }
         }
@@ -4181,6 +4187,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             avatarDrawable.setInfo(account, user);
             avatarView.getImageReceiver().setCurrentAccount(account);
             avatarView.setForUserOrChat(user, avatarDrawable);
+            OriGramAvatarShape.applyTo(avatarView.getImageReceiver(), user, dp(14), dp(14));
             textView.setText(UserObject.getUserName(user));
 
             botDrawable.setCurrentAccount(account);
