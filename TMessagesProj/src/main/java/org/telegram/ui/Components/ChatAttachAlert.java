@@ -4255,6 +4255,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean oriGramGalleryMinimizing, oriGramGalleryExpanding;
     private ChatAttachAlertPollLayout oriGramFormDraftTransferred;
     private final java.util.HashSet<AttachAlertLayout> oriGramDraftReservations = new java.util.HashSet<>();
+    // UI thread only. Weak picker keys do not pin windows or activities.
+    private static final java.util.WeakHashMap<ChatAttachAlert, String> oriGramDraftReservationHosts =
+            new java.util.WeakHashMap<>();
+    private static final java.util.HashMap<String, Integer> oriGramUnsupportedDraftCounts = new java.util.HashMap<>();
     // Detached drafts belong to a chat/topic, not to the current attachment window.
     private static final java.util.HashMap<String, java.util.ArrayList<OriGramAttachmentDraft>> oriGramChatMediaDrafts = new java.util.HashMap<>();
     private static long newOriGramAttachmentDraftId() {
@@ -4326,6 +4330,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramDiskLoaded.remove(key);
             oriGramDiskLoading.remove(key);
             oriGramDiskRetryAfter.remove(key);
+            oriGramUnsupportedDraftCounts.remove(key);
         }
     }
 
@@ -4381,6 +4386,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             oriGramDiskRetryAfter.remove(key);
             oriGramDiskLoaded.add(key);
+            int unsupported = 0;
+            for (OriGramAttachmentDraftStore.Header header : entries) {
+                if (header.kind != OriGramDraftDiskQueue.GALLERY && header.kind != OriGramDraftDiskQueue.CONTACTS
+                        && header.kind != OriGramDraftDiskQueue.TEXT_POLL && header.kind != OriGramDraftDiskQueue.TEXT_TODO) unsupported++;
+            }
+            if (unsupported == 0) oriGramUnsupportedDraftCounts.remove(key);
+            else oriGramUnsupportedDraftCounts.put(key, unsupported);
             final java.util.ArrayList<OriGramAttachmentDraft> existing = oriGramChatMediaDrafts.get(key);
             final java.util.Set<Long> opened = oriGramOpenedDraftIds(key);
             java.util.ArrayList<OriGramAttachmentDraft> restored = OriGramDraftHeaderMerge.merge(
@@ -5222,6 +5234,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramDiskLoading.keySet().removeIf(key -> key.startsWith(prefix));
         oriGramDiskRetryAfter.keySet().removeIf(key -> key.startsWith(prefix));
         oriGramManagementDeleting.keySet().removeIf(key -> key.startsWith(prefix));
+        oriGramUnsupportedDraftCounts.keySet().removeIf(key -> key.startsWith(prefix));
+        oriGramDraftReservationHosts.entrySet().removeIf(entry -> entry.getValue().startsWith(prefix));
         OriGramDraftDiskQueue.clearAccount(account);
         final java.util.Iterator<java.util.Map.Entry<String, OriGramAttachmentDraft>> pendingIterator =
                 oriGramPendingDraftReplacements.entrySet().iterator();
@@ -5260,20 +5274,70 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && editingMessageObject == null && oriGramChatDraftKey() != null;
     }
 
-    // Reserve room while an editor is open, including across a width change.
+    private boolean ownsOriGramOpenedSlot(String key, AttachAlertLayout owner) {
+        return oriGramOpenedDraftInfo != null && oriGramOpenedDraftOwner == owner
+                && java.util.Objects.equals(key, oriGramOpenedDraftKey);
+    }
+
+    private void clearOriGramDraftReservations() {
+        oriGramDraftReservations.clear();
+        oriGramDraftReservationHosts.remove(this);
+    }
+
+    private static boolean oriGramDraftSlotsReady(String key) {
+        return key != null && oriGramDiskLoaded.contains(key)
+                && !oriGramManagementDeleting.containsKey(key);
+    }
+
+    // Reserve room across every attachment window for the same chat/topic.
     private boolean reserveOriGramDraftSlot(AttachAlertLayout layout) {
         final AttachAlertLayout owner = oriGramDraftOwner(layout);
         if (owner == null || !usesOriGramDraftLimit()) return false;
-        final java.util.Iterator<AttachAlertLayout> iterator = oriGramDraftReservations.iterator();
-        while (iterator.hasNext()) {
-            final AttachAlertLayout other = iterator.next();
-            if (other != owner && !hasOriGramDraftContent(other)) iterator.remove();
+        final String key = oriGramChatDraftKey();
+        if (!java.util.Objects.equals(key, oriGramDraftReservationHosts.get(this))) {
+            clearOriGramDraftReservations();
         }
-        if (oriGramDraftReservations.contains(owner)) return true;
-        final java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(oriGramChatDraftKey());
-        final int count = drafts == null ? 0 : drafts.size();
-        if (count + oriGramDraftReservations.size()
-                >= ((ChatActivity) baseFragment).getOriGramAttachmentDraftCapacity()) return false;
+        oriGramDraftReservationHosts.put(this, key);
+        if (ownsOriGramOpenedSlot(key, owner)) return true;
+        if (!oriGramDraftSlotsReady(key)) {
+            loadOriGramAttachmentDrafts(key, (ChatActivity) baseFragment);
+            return false;
+        }
+
+        // Opened logical drafts count even when their editor becomes empty.
+        // Its own reservation does not count a second time.
+        java.util.Set<Long> opened = oriGramOpenedDraftIds(key);
+        int reservations = 0;
+        for (java.util.Map.Entry<ChatAttachAlert, String> entry :
+                new java.util.ArrayList<>(oriGramDraftReservationHosts.entrySet())) {
+            ChatAttachAlert picker = entry.getKey();
+            if (picker == null || !key.equals(entry.getValue())) continue;
+            if (picker.oriGramOpenedDraftInfo != null
+                    && key.equals(picker.oriGramOpenedDraftKey)) {
+                opened.add(picker.oriGramOpenedDraftInfo.id);
+            }
+            java.util.Iterator<AttachAlertLayout> it = picker.oriGramDraftReservations.iterator();
+            while (it.hasNext()) {
+                AttachAlertLayout other = it.next();
+                if (picker.ownsOriGramOpenedSlot(key, other)) continue;
+                if (other != picker.oriGramDraftOwner(picker.currentAttachLayout)
+                        && !(picker == this && other == owner)
+                        && !picker.hasOriGramDraftContent(other)) {
+                    it.remove();
+                    continue;
+                }
+                reservations++;
+            }
+        }
+        java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.get(key);
+        int detached = 0;
+        if (drafts != null) {
+            for (OriGramAttachmentDraft draft : drafts) if (!opened.contains(draft.info.id)) detached++;
+        }
+        int unknown = oriGramUnsupportedDraftCounts.getOrDefault(key, 0);
+        if (!OriGramDraftCapacity.canReserve(true, detached + unknown, opened.size(), reservations,
+                oriGramDraftReservations.contains(owner), false,
+                ((ChatActivity) baseFragment).getOriGramAttachmentDraftCapacity())) return false;
         oriGramDraftReservations.add(owner);
         return true;
     }
@@ -5359,8 +5423,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return false;
         }
+        // Never interpret an unfinished header query as an empty chat.
+        // The current selection stays in the picker until the user retries.
+        if (!oriGramDraftSlotsReady(key) && !ownsOriGramOpenedSlot(key, oriGramDraftOwner(currentAttachLayout))) {
+            loadOriGramAttachmentDrafts(key, (ChatActivity) baseFragment);
+            return false;
+        }
         final boolean replace = !reserveOriGramDraftSlot(currentAttachLayout);
-        // No target exists when the window is too narrow for even one draft.
+        // No replacement is possible when all slots are held by editors.
         if (replace && (!hasOriGramChatMediaDraft(key) || hasOriGramPendingDraftReplacement(key))) return false;
         final OriGramAttachmentDraft draft;
         if (hasForm) {
@@ -5662,7 +5732,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramOpenedDraftOwner = oriGramDraftOwner(currentAttachLayout);
         removeOriGramDraft(key, draft);
         // A reopened draft retains its slot even after a width reduction.
-        oriGramDraftReservations.clear();
+        clearOriGramDraftReservations();
+        oriGramDraftReservationHosts.put(this, key);
         final AttachAlertLayout owner = oriGramDraftOwner(currentAttachLayout);
         if (owner != null) oriGramDraftReservations.add(owner);
         ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
@@ -13183,7 +13254,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         oriGramComposerTapTarget = oriGramDeferredComposerTarget = null;
         oriGramFormDraftTransferred = null;
         clearOriGramOpenedDraft();
-        oriGramDraftReservations.clear();
+        clearOriGramDraftReservations();
         cancelGalleryListFling();
         clearOriGramMinimizedAttachment();
         finishOriGramChatKeyboard(false);
@@ -13527,6 +13598,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     public void onDestroy() {
         if (destroyed) return;
+        clearOriGramDraftReservations();
         if (clearOriGramOpenedDraft() && baseFragment instanceof ChatActivity) {
             ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
         }
@@ -14438,7 +14510,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             OriGramDraftDiskQueue.delete(oriGramOpenedDraftKey, oriGramOpenedDraftInfo.id);
         }
         final boolean hadOpenedDraft = clearOriGramOpenedDraft();
-        oriGramDraftReservations.clear();
+        clearOriGramDraftReservations();
         if (hadOpenedDraft && baseFragment instanceof ChatActivity) {
             ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
         }
