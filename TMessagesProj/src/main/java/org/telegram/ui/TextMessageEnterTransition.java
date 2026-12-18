@@ -362,7 +362,10 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
         }
 
         // the input goes back to its one-line height once the text has left: 44 dp, or taller with a row under the field
-        listViewTargetBottomPadding = listView.getPaddingBottom()
+        // The bump is a live list inset, not part of the text field's resting
+        // height. Its independent return animation may outlast this transition.
+        oriGramStartBumpReserve = chatActivity.getOriGramMediaBumpListReserve();
+        listViewTargetBottomPadding = listView.getPaddingBottom() - oriGramStartBumpReserve
             - (chatActivity.getInputIslandHeightTarget() - chatActivityEnterView.getRestingFieldHeight());
 
         gradientMatrix = new Matrix();
@@ -438,6 +441,7 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
     private Path replyRoundRect;
     private float[] roundRectRadii;
     private float listViewTargetBottomPadding;
+    private int oriGramStartBumpReserve;
 
     public void onDraw(Canvas canvas) {
         if (drawBitmaps && !initBitmaps && crossfadeTextBitmap != null && messageView.getTransitionParams().wasDraw) {
@@ -467,7 +471,18 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             messageViewX = messageView.getX() + listView.getX() - container.getX();
             messageViewY = messageView.getTop() + messageView.getPaddingTop() + listView.getTop() - container.getY();
 
-            messageViewY -= (listViewTargetBottomPadding - listView.getPaddingBottom());
+            final int bumpReserve = chatActivity.getOriGramMediaBumpListReserve();
+            final float basePadding = listView.getPaddingBottom() - bumpReserve;
+            final float correction = listViewTargetBottomPadding - basePadding;
+            // Follow the cell's actual position as the bump collapses. Release
+            // any remaining field-height prediction before the overlay hands
+            // off to the real cell, rather than snapping at the last frame.
+            if (oriGramStartBumpReserve != 0 || bumpReserve != 0) {
+                oriGramStartBumpReserve = Math.max(oriGramStartBumpReserve, bumpReserve);
+                messageViewY -= correction * (1f - ChatListItemAnimator.DEFAULT_INTERPOLATOR.getInterpolation(this.progress));
+            } else {
+                messageViewY -= correction;
+            }
 
             lastMessageX = messageViewX;
             lastMessageY = messageViewY;

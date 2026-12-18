@@ -13862,6 +13862,10 @@ public class ChatActivity extends BaseFragment implements
 
     private int oriGramMediaBumpListReserve;
 
+    public int getOriGramMediaBumpListReserve() {
+        return oriGramMediaBumpListReserve;
+    }
+
     private void checkUi_chatListViewPaddings() {
         if (chatListView == null || chatListViewPaddingsAnimator == null) {
             return;
@@ -13889,7 +13893,12 @@ public class ChatActivity extends BaseFragment implements
         final int bumpDelta = oriGramMediaBumpListReserve - oldBumpReserve;
         final boolean bumpOnly = bumpDelta != 0 && paddingTop == chatListView.getPaddingTop()
                 && (int) paddingBottom - chatListView.getPaddingBottom() == bumpDelta;
+        // A send or a pending explicit scroll already owns the layout anchor.
+        // Reinstalling an old adapter-position anchor on every bump frame can
+        // interrupt the new message's move and make it jump at handoff.
         if (bumpOnly && chatLayoutManager != null && !chatListView.isComputingLayout()
+                && !chatLayoutManager.hasPendingScrollPosition()
+                && !chatListView.isAnimating() && animatingMessageObjects.isEmpty()
                 && !chatListView.fastScrollAnimationRunning && newsAnchorMessageId == 0) {
             final boolean atBottom = forwardEndReached[0] && !chatListView.canScrollVertically(1);
             View anchor = null;
