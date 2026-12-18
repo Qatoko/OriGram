@@ -510,21 +510,25 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             AndroidUtilities.runOnUIThread(()->{
                 if(!isAttachedToWindow()||generation!=importGeneration){if(image!=null)image.recycle();return;}
                 if(image==null){importError();return;}
-                if(image.getWidth()==image.getHeight()){
-                    Bitmap mask=OriGramAvatarShapeCropView.renderMask(image,0,0,image.getWidth(),false);
-                    float[] spec={image.getWidth(),image.getHeight(),0,0,image.getWidth(),0};
-                    image.recycle();applyImportedMask(mask,generation,uri,spec);
-                }else showImportCrop(image,generation,uri);
+                // Even a square source can need a smaller or displaced mask region.
+                showImportCrop(image,generation,uri);
             });
         },"OriGramShapeImport").start();
     }
     private void showImportCrop(Bitmap image,int generation,android.net.Uri uri){
         LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);
-        content.setPadding(dp(12),0,dp(12),dp(8));
+        content.setPadding(dp(12),dp(18),dp(12),dp(12));
+        TextView title=new TextView(getContext());
+        title.setText(tr("Область формы","Shape area"));
+        title.setTextSize(20);title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(color(Theme.key_dialogTextBlack));title.setGravity(Gravity.CENTER);
+        if(android.os.Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+        content.addView(title,new LayoutParams(-1,-2));
         OriGramAvatarShapeCropView crop=new OriGramAvatarShapeCropView(getContext(),image,provider);
         crop.setContentDescription(tr("Квадратная область формы. Перемещайте рамку и изменяйте размер за углы","Square shape area. Drag the frame or resize its corners"));
         int height=Math.max(dp(160),Math.min(dp(300),getResources().getDisplayMetrics().heightPixels/2));
-        content.addView(crop,new LayoutParams(-1,height));
+        LayoutParams cropParams=new LayoutParams(-1,height);cropParams.topMargin=dp(8);
+        content.addView(crop,cropParams);
         TextView fit=button(tr("Вместить всё","Fit all"),()->{});
         GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
         bg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color(Theme.key_featuredStickers_addButton),38));
@@ -535,13 +539,33 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         });
         LayoutParams fitParams=new LayoutParams(-1,dp(44));fitParams.topMargin=dp(8);
         content.addView(fit,fitParams);
-        new AlertDialog.Builder(getContext(),provider)
-                .setTitle(tr("Область формы","Shape area")).setView(content)
-                .setNegativeButton(tr("Отмена","Cancel"),null)
-                .setPositiveButton(tr("Применить","Apply"),(dialog,which)->{
-                    if(generation==importGeneration&&isAttachedToWindow())applyImportedMask(crop.createMask(),generation,uri,crop.cropSpec());
-                })
-                .setOnDismissListener(dialog->crop.release()).show();
+        LinearLayout actions=new LinearLayout(getContext());
+        actions.setOrientation(HORIZONTAL);actions.setGravity(Gravity.CENTER);
+        actions.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        OriGramActionButton cancel=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.ACTION,tr("Отмена","Cancel"));
+        OriGramActionButton apply=new OriGramActionButton(getContext(),provider,OriGramActionButton.Kind.ACTION,tr("Применить","Apply"));
+        int accent=color(Theme.key_featuredStickers_addButton);
+        apply.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16),Theme.multAlpha(accent,.24f),color(Theme.key_listSelector),0xFF000000));
+        apply.setTextColor(accent);
+        LayoutParams cancelParams=new LayoutParams(0,dp(48),1f);cancelParams.rightMargin=dp(4);
+        LayoutParams applyParams=new LayoutParams(0,dp(48),1f);applyParams.leftMargin=dp(4);
+        actions.addView(cancel,cancelParams);actions.addView(apply,applyParams);
+        LayoutParams actionsParams=new LayoutParams(-1,-2);actionsParams.topMargin=dp(8);
+        content.addView(actions,actionsParams);
+        final AlertDialog dialog=new AlertDialog.Builder(getContext(),provider)
+                .setView(content).setOnDismissListener(d->crop.release()).create();
+        cancel.setOnClickListener(v->dialog.dismiss());
+        apply.setOnClickListener(v->{
+            if(generation==importGeneration&&isAttachedToWindow()){
+                apply.setEnabled(false);
+                // Capture before dismissal releases the preview bitmap.
+                float[] spec=crop.cropSpec();
+                Bitmap mask=crop.createMask();
+                dialog.dismiss();
+                applyImportedMask(mask,generation,uri,spec);
+            }else dialog.dismiss();
+        });
+        dialog.show();
     }
     private void applyImportedMask(Bitmap mask,int generation,android.net.Uri uri,float[] spec){
         final android.content.ContentResolver resolver=getContext().getContentResolver();
