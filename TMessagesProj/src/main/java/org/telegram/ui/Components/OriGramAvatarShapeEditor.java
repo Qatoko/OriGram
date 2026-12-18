@@ -417,7 +417,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         new Thread(()->{
             OriGramAvatarShape result=null;
             try{
-                result=OriGramAvatarGifImport.decode(resolver,uri,spec);
+                result=OriGramAvatarAnimatedImport.decode(resolver,uri,spec);
+                if(result==null)result=OriGramAvatarGifImport.decode(resolver,uri,spec);
                 if(result==null)result=OriGramAvatarShape.fromMask(mask);
             }
             catch(Exception e){org.telegram.messenger.FileLog.e(e);}
