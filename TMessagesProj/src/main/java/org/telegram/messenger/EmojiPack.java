@@ -37,7 +37,7 @@ public final class EmojiPack {
     private final MappedByteBuffer buffer;
     private final int count;
     private final int emojiCount;
-    private final Inflater inflater = new Inflater(true);
+    private final Inflater inflater;
     private final BitmapFactory.Options options = new BitmapFactory.Options();
     private byte[] encoded = new byte[4096];
     private final byte[] decoded = new byte[PIXELS + 512];
@@ -51,19 +51,12 @@ public final class EmojiPack {
     private final byte[][] rootMaps = new byte[ROOT_CACHE_SIZE][];
     private long age;
 
-    private static final class Holder {
-        static final EmojiPack INSTANCE = open();
-        private static EmojiPack open() {
-            try {
-                return new EmojiPack();
-            } catch (IOException e) {
-                throw new IllegalStateException("Unable to open emoji.pack", e);
-            }
-        }
-    }
+    private static EmojiPack instance;
 
-    public static EmojiPack getInstance() {
-        return Holder.INSTANCE;
+    /** A transient asset error must not leave the JVM holder class permanently unusable. */
+    public static synchronized EmojiPack getInstance() throws IOException {
+        if (instance == null) instance = new EmojiPack();
+        return instance;
     }
 
     private EmojiPack() throws IOException {
@@ -91,6 +84,7 @@ public final class EmojiPack {
             throw new IOException("Invalid EPK3 record count");
         }
         validateMetadata();
+        inflater = new Inflater(true);
         Arrays.fill(rootIds, -1);
         options.inScaled = false;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;

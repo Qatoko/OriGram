@@ -36,8 +36,6 @@ import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.ColoredImageSpan;
 
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -49,26 +47,19 @@ public class Emoji {
     private final static HashMap<CharSequence, DrawableInfo> rects = new HashMap<>();
     public static int drawImgSize;
     public static int bigImgSize;
-    private static boolean inited = false;
     public static Paint placeholderPaint;
-    private final static int[] emojiCounts = new int[]{
-        EmojiData.data[0].length,
-        EmojiData.data[1].length,
-        EmojiData.data[2].length,
-        EmojiData.data[3].length,
-        EmojiData.data[4].length,
-        EmojiData.data[5].length,
-        EmojiData.data[6].length,
-        EmojiData.data[7].length
-    };
-    private static Bitmap[][] emojiBmp = new Bitmap[8][];
-    private static boolean[][] loadingEmoji = new boolean[8][];
+    private static final ArrayList<EmojiLoadSlots<Bitmap>> pages = new ArrayList<>(EmojiData.data.length);
+    private static final java.util.concurrent.atomic.AtomicBoolean invalidationPosted = new java.util.concurrent.atomic.AtomicBoolean();
+    private static long retryPackAfter;
 
     public final static HashMap<String, Integer> emojiUseHistory = new HashMap<>();
     public final static ArrayList<String> recentEmoji = new ArrayList<>();
     public final static HashMap<String, String> emojiColor = new HashMap<>();
     private static boolean recentEmojiLoaded;
-    public final static Runnable invalidateUiRunnable = () -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
+    private static final Runnable invalidateUiRunnable = () -> {
+        invalidationPosted.set(false);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
+    };
     public static float emojiDrawingYOffset;
     public static boolean emojiDrawingUseAlpha = true;
 
@@ -86,13 +77,8 @@ public class Emoji {
     static {
         drawImgSize = AndroidUtilities.dp(20);
         bigImgSize = AndroidUtilities.dp(AndroidUtilities.isTablet() ? 40 : 34);
-        for (int a = 0; a < emojiBmp.length; a++) {
-            emojiBmp[a] = new Bitmap[emojiCounts[a]];
-            loadingEmoji[a] = new boolean[emojiCounts[a]];
-        }
-
         for (int j = 0; j < EmojiData.data.length; j++) {
-            int position;
+            pages.add(new EmojiLoadSlots<>(EmojiData.data[j].length));
             for (int i = 0; i < EmojiData.data[j].length; i++) {
                 rects.put(EmojiData.data[j][i], new DrawableInfo((byte) j, (short) i, i));
             }
@@ -108,66 +94,52 @@ public class Emoji {
         }
     }
 
-    private static int memoryUsage;
-
-    private static void loadEmoji(final byte page, final short page2) {
-        if (emojiBmp[page][page2] == null) {
-            if (loadingEmoji[page][page2]) {
-                return;
-            }
-            loadingEmoji[page][page2] = true;
-            Utilities.globalQueue.postRunnable(() -> {
-                Bitmap bitmap = null;
-                try {
-                    bitmap = OriGramLocalEmoji.bitmap(EmojiData.data[page][page2]);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                if (bitmap == null) {
-                    try {
-                        final EmojiPack emojiPack = EmojiPack.getInstance();
-                        bitmap = emojiPack.getEmoji(page, page2);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                }
-                if (bitmap != null) {
-                    emojiBmp[page][page2] = bitmap;
-                    AndroidUtilities.cancelRunOnUIThread(invalidateUiRunnable);
-                    AndroidUtilities.runOnUIThread(invalidateUiRunnable);
-                }
-                loadingEmoji[page][page2] = false;
-            });
+    static void publishBitmap(EmojiLoadSlots<Bitmap> slots, int index, Bitmap bitmap) {
+        slots.complete(index, bitmap);
+        android.os.Handler handler = ApplicationLoader.applicationHandler;
+        if (bitmap != null && handler != null && invalidationPosted.compareAndSet(false, true)) {
+            if (!handler.post(invalidateUiRunnable)) invalidationPosted.set(false);
         }
     }
 
-    public static Bitmap loadBitmap(String path) {
-        try {
-            int imageResize;
-            if (AndroidUtilities.density <= 1.0f) {
-                imageResize = 2;
-            } else {
-                imageResize = 1;
-            }
-
+    private static void loadEmoji(final byte page, final short page2) {
+        EmojiLoadSlots<Bitmap> slots = pages.get(page);
+        if (!slots.reserve(page2)) return;
+        if (!Utilities.globalQueue.postRunnable(() -> {
             Bitmap bitmap = null;
             try {
-                InputStream is = ApplicationLoader.applicationContext.getAssets().open(path);
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inJustDecodeBounds = false;
-                opts.inSampleSize = imageResize;
-                bitmap = BitmapFactory.decodeStream(is, null, opts);
-                is.close();
-            } catch (Throwable e) {
-                FileLog.e(e);
+                try {
+                    bitmap = OriGramLocalEmoji.bitmap(EmojiData.data[page][page2]);
+                } catch (RuntimeException e) {
+                    FileLog.e(e);
+                }
+                if (bitmap == null && android.os.SystemClock.elapsedRealtime() >= retryPackAfter) {
+                    try {
+                        bitmap = EmojiPack.getInstance().getEmoji(page, page2);
+                    } catch (java.io.IOException e) {
+                        // Only the worker accesses this deadline. Avoid opening a broken
+                        // asset once per visible emoji while allowing a later retry.
+                        retryPackAfter = android.os.SystemClock.elapsedRealtime() + 5000;
+                        FileLog.e(e);
+                    } catch (RuntimeException e) {
+                        FileLog.e(e);
+                    }
+                }
+            } finally {
+                publishBitmap(slots, page2, bitmap);
             }
-            return bitmap;
-        } catch (Throwable x) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("Error loading emoji", x);
-            }
+        })) slots.complete(page2, null);
+    }
+
+    public static Bitmap loadBitmap(String path) {
+        try (InputStream input = ApplicationLoader.applicationContext.getAssets().open(path)) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = AndroidUtilities.density <= 1.0f ? 2 : 1;
+            return BitmapFactory.decodeStream(input, null, options);
+        } catch (java.io.IOException | RuntimeException e) {
+            FileLog.e(e);
+            return null;
         }
-        return null;
     }
 
     public static void invalidateAll(View view) {
@@ -324,7 +296,8 @@ public class Emoji {
 
         @Override
         public void draw(Canvas canvas) {
-            if (!isLoaded()) {
+            Bitmap bitmap = pages.get(info.page).get(info.page2);
+            if (bitmap == null) {
                 loadEmoji(info.page, info.page2);
                 placeholderPaint.setColor(placeholderColor);
                 Rect bounds = getBounds();
@@ -344,7 +317,7 @@ public class Emoji {
                     canvas.save();
                     canvas.scale(-1, 1, b.centerX(), b.centerY());
                 }
-                canvas.drawBitmap(emojiBmp[info.page][info.page2], null, b, paint);
+                canvas.drawBitmap(bitmap, null, b, paint);
                 if (invert) {
                     canvas.restore();
                 }
@@ -368,7 +341,7 @@ public class Emoji {
 
         @Override
         public boolean isLoaded() {
-            return emojiBmp[info.page][info.page2] != null;
+            return pages.get(info.page).get(info.page2) != null;
         }
 
         @Override

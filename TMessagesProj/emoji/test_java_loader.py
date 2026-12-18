@@ -1,41 +1,78 @@
 #!/usr/bin/env python3
-"""Host JVM logic test. BitmapFactory is stubbed with exact libwebp fixtures.
+"""Compare the production Java reader with the independent Python decoder.
 
-This is deliberately not an Android performance/premultiplication test.
-Requires the build Python dependencies and a JDK with com.sun.tools.javac.Main.
+BitmapFactory uses exact libwebp fixtures. This host test does not emulate
+Android premultiplication or measure rendering performance.
 """
-import argparse,hashlib,io,shutil,struct,subprocess,tempfile
+import argparse
+import hashlib
+import io
+import struct
+import subprocess
+import tempfile
+from contextlib import closing
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
-from verify_emoji_pack import Pack,wrap_webp
-ROOT=Path(__file__).resolve().parent
+
+from verify_emoji_pack import Pack, wrap_webp
+
+ROOT = Path(__file__).resolve().parent
+LOADER = ROOT.parent / "src/main/java/org/telegram/messenger/EmojiPack.java"
+
+
+def prepare(pack, work):
+    fixtures = work / "fixtures"
+    fixtures.mkdir(exist_ok=True)
+    for i, entry in enumerate(pack.entries):
+        if entry[7] in (0, 4):
+            continue
+        data = pack.blob(i)
+        if entry[7] == 1:
+            parents = sum(pack.entries[j][6] for j in entry[4:6] if j != 65535)
+            start = pack.palette_length(entry) + int(entry[8] in (5, 6)) + parents
+            data = wrap_webp(data[start:])
+        elif entry[7] == 2:
+            data = wrap_webp(data)
+        with Image.open(io.BytesIO(data)) as image:
+            rgba = image.convert("RGBA").tobytes()
+        (fixtures / hashlib.sha256(data).hexdigest()).write_bytes(rgba)
+
+    with (work / "expected.bin").open("wb") as stream:
+        stream.write(struct.pack(">I", pack.ne))
+        for i in range(pack.ne):
+            key, mask = pack.entries[i][:2]
+            rgba = pack.emoji(i).astype(np.uint32)
+            argb = (rgba[:, :, 3] << 24) | (rgba[:, :, 0] << 16) | (rgba[:, :, 1] << 8) | rgba[:, :, 2]
+            stream.write(struct.pack(">HH", key, mask))
+            stream.write(argb.astype(">u4").tobytes())
+    (work / "asset.bin").write_bytes(b"X" * 137 + bytes(pack.data) + b"TRAILER")
+
+
+def verify(path, work):
+    work.mkdir(parents=True, exist_ok=True)
+    with closing(Pack(path)) as pack:
+        prepare(pack, work)
+    sources = sorted((ROOT / "tests/src").rglob("*.java")) + [LOADER]
+    classes = work / "classes"
+    classes.mkdir(exist_ok=True)
+    subprocess.run(["javac", "-encoding", "UTF-8", "-d", classes, *sources], check=True)
+    subprocess.run(["java", f"-Dfixture.dir={work / 'fixtures'}", f"-Dfixture.asset={work / 'asset.bin'}",
+                    "-cp", classes, "Test", work / "expected.bin"], check=True)
+
 
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('pack');ap.add_argument('--work-dir')
-    args=ap.parse_args();work=Path(args.work_dir).resolve()if args.work_dir else Path(tempfile.mkdtemp(prefix='emoji-java-test-'))
-    work.mkdir(parents=True,exist_ok=True);fixtures=work/'fixtures';fixtures.mkdir(exist_ok=True)
-    p=Pack(args.pack)
-    for i,e in enumerate(p.entries):
-        if e[7]in (0,4):continue
-        b=p.blob(i)
-        if e[7]==1:
-            n=sum(p.entries[j][6]for j in e[4:6]if j!=65535)
-            b=wrap_webp(b[p.palette_length(e)+(1 if e[8]in(5,6)else 0)+n:])
-        elif e[7]==2:b=wrap_webp(b)
-        rgba=np.array(Image.open(io.BytesIO(b)).convert('RGBA')).tobytes()
-        (fixtures/hashlib.sha256(b).hexdigest()).write_bytes(rgba)
-    expected=work/'expected.bin'
-    with expected.open('wb')as f:
-        f.write(struct.pack('>II',p.ne,p.ne))
-        for i in range(p.ne):
-            key,mask=p.entries[i][:2];a=p.emoji(i).astype(np.uint32)
-            argb=(a[:,:,3]<<24)|(a[:,:,0]<<16)|(a[:,:,1]<<8)|a[:,:,2]
-            f.write(struct.pack('>HH',key,mask));f.write(argb.astype('>u4').tobytes())
-    asset=work/'asset.bin';asset.write_bytes(b'X'*137+bytes(p.data)+b'TRAILER');p.close()
-    sources=sorted((ROOT/'tests/src').rglob('*.java'))+[ROOT/'EmojiPack.java']
-    classes=work/'classes';classes.mkdir(exist_ok=True)
-    subprocess.run(['java','com.sun.tools.javac.Main','-source','8','-target','8','-d',str(classes)]+[str(s)for s in sources],check=True)
-    subprocess.run(['java','-Dfixture.dir='+str(fixtures),'-Dfixture.asset='+str(asset),'-cp',str(classes),'Test',str(expected)],check=True)
-    print('Fixtures:',work)
-if __name__=='__main__':main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pack", type=Path, nargs="?", default=ROOT.parent / "src/main/assets/emoji.pack")
+    parser.add_argument("--work-dir", type=Path)
+    args = parser.parse_args()
+    if args.work_dir:
+        verify(args.pack, args.work_dir.resolve())
+    else:
+        with tempfile.TemporaryDirectory(prefix="emoji-java-test-") as work:
+            verify(args.pack, Path(work))
+
+
+if __name__ == "__main__":
+    main()

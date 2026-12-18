@@ -1727,9 +1727,13 @@ public class EmojiView extends FrameLayout implements
                         colorPickerView.setupArrow(AndroidUtilities.dp(AndroidUtilities.isTablet() ? 30 : 22) - xOffset + (int) AndroidUtilities.dpf2(0.5f));
                         colorPickerView.setFocusable(true);
                         colorPickerView.showAsDropDown(view, xOffset, -view.getMeasuredHeight() - popupHeight + (view.getMeasuredHeight() - emojiSize) / 2 - yOffset);
+                        if (!colorPickerView.isShowing()) {
+                            emojiTouchedView = null;
+                            return false;
+                        }
                         pager.requestDisallowInterceptTouchEvent(true);
                         emojiGridView.hideSelector(true);
-                        emojiGridView.clearTouchesFor(view);
+                        emojiGridView.clearAllTouches();
                         return true;
                     }
                 }
@@ -2820,6 +2824,10 @@ public class EmojiView extends FrameLayout implements
 
         emojiSize = AndroidUtilities.dp(AndroidUtilities.isTablet() ? 40 : 32);
         colorPickerView = EmojiColorPickerWindow.create(context, resourcesProvider);
+        colorPickerView.setOnDismissListener(() -> {
+            emojiTouchedView = null;
+            emojiTouchedX = emojiTouchedY = -10000;
+        });
         colorPickerView.setOnSelectionUpdateListener((skinTone1, skinTone2) -> {
             if (emojiTouchedView != null && emojiTouchedView.getDrawable() instanceof CompoundEmoji.CompoundEmojiDrawable) {
                 CompoundEmoji.CompoundEmojiDrawable drawable = (CompoundEmoji.CompoundEmojiDrawable) emojiTouchedView.getDrawable();
@@ -3045,21 +3053,33 @@ public class EmojiView extends FrameLayout implements
         @Override
         public boolean onTouchEvent(MotionEvent event) {
             if (emojiTouchedView != null && colorPickerView != null) {
-                if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                    if (colorPickerView != null && colorPickerView.isShowing() && !colorPickerView.isCompound()) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    // A compound picker owns its own subsequent taps. The simple
+                    // picker must never insert an emoji on gesture cancellation.
+                    if (!colorPickerView.isCompound()) {
+                        colorPickerView.dismiss();
+                        emojiTouchedView = null;
+                    }
+                    emojiTouchedX = emojiTouchedY = -10000;
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP) {
+                    if (colorPickerView.isShowing() && !colorPickerView.isCompound()) {
+                        ImageViewEmoji selectedView = emojiTouchedView;
                         colorPickerView.dismiss();
 
                         String color = colorPickerView.getSkinTone(0);
-                        String code = (String) emojiTouchedView.getTag();
-                        if (!emojiTouchedView.isRecent) {
+                        String code = (String) selectedView.getTag();
+                        if (!selectedView.isRecent) {
                             if (color != null) {
                                 Emoji.emojiColor.put(code, color);
                                 code = addColorToCode(code, color);
                             } else {
                                 Emoji.emojiColor.remove(code);
                             }
-                            emojiTouchedView.setImageDrawable(Emoji.getEmojiBigDrawable(code), emojiTouchedView.isRecent);
-                            sendEmoji(emojiTouchedView, null);
+                            selectedView.setImageDrawable(Emoji.getEmojiBigDrawable(code), selectedView.isRecent);
+                            sendEmoji(selectedView, null);
                             try {
                                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                             } catch (Exception ignore) {}
@@ -3072,9 +3092,9 @@ public class EmojiView extends FrameLayout implements
                                     .replace("\uD83C\uDFFE", "")
                                     .replace("\uD83C\uDFFF", "");
                             if (color != null) {
-                                sendEmoji(emojiTouchedView, addColorToCode(code, color));
+                                sendEmoji(selectedView, addColorToCode(code, color));
                             } else {
-                                sendEmoji(emojiTouchedView, code);
+                                sendEmoji(selectedView, code);
                             }
                         }
                     }
@@ -3352,6 +3372,7 @@ public class EmojiView extends FrameLayout implements
 
         @Override
         protected void onDetachedFromWindow() {
+            clearAllTouches();
             super.onDetachedFromWindow();
             AnimatedEmojiSpan.release(this, animatedEmojiDrawables);
             for (int i = 0; i < lineDrawables.size(); i++) {
@@ -3364,47 +3385,31 @@ public class EmojiView extends FrameLayout implements
             lineDrawables.clear();
         }
 
-        private SparseArray<TouchDownInfo> touches;
+        private final SparseArray<TouchDownInfo> touches = new SparseArray<>();
         class TouchDownInfo {
             float x, y;
-            long time;
             View view;
+
+            void release() {
+                if (view.getBackground() instanceof RippleDrawable) {
+                    view.getBackground().setState(android.util.StateSet.NOTHING);
+                }
+                view.setPressed(false);
+            }
         }
+
         public void clearTouchesFor(View view) {
-            if (touches != null) {
-                for (int i = 0; i < touches.size(); i++) {
-                    TouchDownInfo touch = touches.valueAt(i);
-                    if (touch.view == view) {
-                        touches.removeAt(i);
-                        i--;
-                        if (touch != null) {
-                            if (touch.view != null && touch.view.getBackground() instanceof RippleDrawable) {
-                                touch.view.getBackground().setState(new int[]{});
-                            }
-                            if (touch.view != null) {
-                                touch.view.setPressed(false);
-                            }
-                        }
-                    }
+            for (int i = touches.size() - 1; i >= 0; i--) {
+                TouchDownInfo touch = touches.valueAt(i);
+                if (view == null || touch.view == view) {
+                    touches.removeAt(i);
+                    touch.release();
                 }
             }
         }
+
         public void clearAllTouches() {
-            if (touches != null) {
-                for (int i = 0; i < touches.size(); i++) {
-                    TouchDownInfo touch = touches.valueAt(i);
-                    touches.removeAt(i);
-                    i--;
-                    if (touch != null) {
-                        if (touch.view != null && touch.view.getBackground() instanceof RippleDrawable) {
-                            touch.view.getBackground().setState(new int[]{});
-                        }
-                        if (touch.view != null) {
-                            touch.view.setPressed(false);
-                        }
-                    }
-                }
-            }
+            clearTouchesFor(null);
         }
 
         public long animateExpandDuration() {
@@ -3566,13 +3571,15 @@ public class EmojiView extends FrameLayout implements
             final boolean down = ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN || ev.getActionMasked() == MotionEvent.ACTION_DOWN;
             final boolean up = ev.getActionMasked() == MotionEvent.ACTION_POINTER_UP || ev.getActionMasked() == MotionEvent.ACTION_UP;
             final boolean cancel = ev.getActionMasked() == MotionEvent.ACTION_CANCEL;
-            if (down || up || cancel) {
+            if (cancel || ev.getActionMasked() == MotionEvent.ACTION_DOWN) clearAllTouches();
+            // The picker handles the rest of the gesture, including extra pointers.
+            // Do not register a second grid tap that could fire after dismissal.
+            if (cancel || emojiTouchedView != null) {
+                return super.dispatchTouchEvent(ev);
+            }
+            if (down || up) {
                 int index = ev.getActionIndex();
                 int id = ev.getPointerId(index);
-                if (touches == null) {
-                    touches = new SparseArray<>();
-                }
-
                 float x = ev.getX(index), y = ev.getY(index);
                 View touchChild = findChildViewUnder(x, y);
 
@@ -3582,7 +3589,6 @@ public class EmojiView extends FrameLayout implements
                         touch = new TouchDownInfo();
                         touch.x = x;
                         touch.y = y;
-                        touch.time = SystemClock.elapsedRealtime();
                         touch.view = touchChild;
                         if (touchChild.getBackground() instanceof RippleDrawable) {
                             touchChild.getBackground().setState(new int[]{android.R.attr.state_pressed, android.R.attr.state_enabled});
@@ -3594,15 +3600,11 @@ public class EmojiView extends FrameLayout implements
                 } else {
                     touch = touches.get(id);
                     touches.remove(id);
-                    if (
-                        touchChild != null && touch != null &&
-                        Math.sqrt(Math.pow(x - touch.x, 2) + Math.pow(y - touch.y, 2)) < AndroidUtilities.touchSlop * 3 &&
-//                        (SystemClock.elapsedRealtime() - touch.time) <= ViewConfiguration.getTapTimeout() * 1.2f &&
-                        !cancel &&
-                        (!colorPickerView.isShowing() || SystemClock.elapsedRealtime() - touch.time < ViewConfiguration.getLongPressTimeout())
-                    ) {
+                    if (touch != null) touch.release();
+                    int position = touch == null ? RecyclerView.NO_POSITION : getChildAdapterPosition(touch.view);
+                    if (touchChild != null && position != RecyclerView.NO_POSITION && !colorPickerView.isShowing()
+                            && Math.hypot(x - touch.x, y - touch.y) < AndroidUtilities.touchSlop * 3) {
                         View view = touch.view;
-                        int position = getChildAdapterPosition(touch.view);
                         if (view instanceof ImageViewEmoji) {
                             ImageViewEmoji viewEmoji = (ImageViewEmoji) view;
                             sendEmoji(viewEmoji, null);
@@ -3619,15 +3621,9 @@ public class EmojiView extends FrameLayout implements
                             view.callOnClick();
                         }
                     }
-                    if (touch != null && touch.view != null && touch.view.getBackground() instanceof RippleDrawable) {
-                        touch.view.getBackground().setState(new int[]{});
-                    }
-                    if (touch != null && touch.view != null) {
-                        touch.view.setPressed(false);
-                    }
                 }
             }
-            return super.dispatchTouchEvent(ev) || !cancel && touches.size() > 0;
+            return super.dispatchTouchEvent(ev) || touches.size() > 0;
         }
 
         private Path lockPath;

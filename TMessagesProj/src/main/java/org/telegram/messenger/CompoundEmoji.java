@@ -1,7 +1,6 @@
 package org.telegram.messenger;
 
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -10,25 +9,20 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.util.Pair;
-import android.util.SparseArray;
 import android.view.View;
 
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
-import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 
 public class CompoundEmoji {
 
     public static List<String> skinTones = Arrays.asList("🏻", "🏼", "🏽", "🏾", "🏿");
 
     public static int getSkinTone(String string) {
-        if (string == null) {
+        if (string == null || string.length() < 2) {
             return -1;
         }
         return skinTones.indexOf(string.substring(string.length() - 2));
@@ -46,8 +40,8 @@ public class CompoundEmoji {
         Pair<Integer, Integer> handshakeTones = isHandshake(string);
         if (handshakeTones != null) {
             return new CompoundEmojiDrawable(
-                new DrawableInfo(0, overrideSkinTone1 != null ? overrideSkinTone1 : handshakeTones.first, 0),
-                new DrawableInfo(0, overrideSkinTone2 != null ? overrideSkinTone2 : handshakeTones.second, 1)
+                new DrawableInfo(overrideSkinTone1 != null ? overrideSkinTone1 : handshakeTones.first, 0),
+                new DrawableInfo(overrideSkinTone2 != null ? overrideSkinTone2 : handshakeTones.second, 1)
             );
         }
 
@@ -56,6 +50,7 @@ public class CompoundEmoji {
 
     public static Pair<Integer, Integer> isHandshake(String code) {
 
+        if (code == null) return null;
         int skinTone1 = -1, skinTone2 = -1;
 
         // simple handshake 🤝
@@ -63,10 +58,11 @@ public class CompoundEmoji {
             code.startsWith("\uD83E\uDD1D") && // 🤝
             (code.length() == 2 || code.length() == 4 && (skinTone1 = getSkinTone(code)) >= 0)
         ) {
-            return new Pair(skinTone1, skinTone1);
+            return new Pair<>(skinTone1, skinTone1);
         }
 
         // compound handshake 🫱 + ZWJ + 🫲
+        if (!code.startsWith("\uD83E\uDEF1")) return null;
         String[] parts = code.split("\u200D"); // ZWJ
         if (
             parts.length == 2 &&
@@ -75,7 +71,7 @@ public class CompoundEmoji {
             (parts[0].length() == 2 || parts[0].length() == 4 && (skinTone1 = getSkinTone(parts[0])) >= 0) &&
             (parts[1].length() == 2 || parts[1].length() == 4 && (skinTone2 = getSkinTone(parts[1])) >= 0)
         ) {
-            return new Pair(skinTone1, skinTone2);
+            return new Pair<>(skinTone1, skinTone2);
         }
 
         return null;
@@ -97,63 +93,45 @@ public class CompoundEmoji {
     }
 
     public static boolean isCompound(String string) {
-        return getCompoundEmojiDrawable(string) != null;
+        return isHandshake(string) != null;
     }
 
     private static class DrawableInfo {
 
-        private static final SparseArray<Bitmap> bitmaps = new SparseArray<>();
-        private static final ArrayList<Integer> loading = new ArrayList<>();
+        // Six tones (including the default) and two halves of the handshake.
+        private static final EmojiLoadSlots<Bitmap> bitmaps = new EmojiLoadSlots<>(12);
+        final int skin, place, index;
+        final boolean placeholder;
 
-        int emoji; // HANDSHAKE = 0
-        int skin; // YELLOW = -1, TONES = 0...4
-        int place; // LEFT = 0, RIGHT = 1
-        int hash;
-
-        boolean placeholder;
-
-        public DrawableInfo(int emoji, int skin, int place) {
-            if (skin == -2) {
-                skin = -1;
-                placeholder = true;
-            }
-            this.hash = Objects.hash(this.emoji = emoji, this.skin = skin, this.place = place);
+        DrawableInfo(int skin, int place) {
+            this.placeholder = skin == -2;
+            this.skin = skin >= 0 && skin <= 4 ? skin : -1;
+            this.place = place;
+            this.index = (this.skin + 1) * 2 + place;
         }
 
-        public DrawableInfo updateSkin(int newSkin) {
-            if (skin == newSkin) {
-                return this;
-            }
-            return new DrawableInfo(emoji, newSkin, place);
+        boolean matches(int tone) {
+            return placeholder ? tone == -2 : skin == tone;
         }
 
-        @Override
-        public int hashCode() {
-            return hash;
+        boolean isLoaded() {
+            return getBitmap() != null;
         }
 
-        public boolean isLoaded() {
-            return bitmaps.indexOfKey(hash) >= 0;
-        }
-
-        public void load() {
-            if (isLoaded() || loading.contains(hash)) {
-                return;
-            }
-            loading.add(hash);
-            Utilities.globalQueue.postRunnable(() -> {
-                final Bitmap bitmap = Emoji.loadBitmap("emoji/compound/" + emoji + "_" + skin + "_" + place + ".png");
-                if (bitmap != null) {
-                    bitmaps.put(hash, bitmap);
-                    AndroidUtilities.cancelRunOnUIThread(Emoji.invalidateUiRunnable);
-                    AndroidUtilities.runOnUIThread(Emoji.invalidateUiRunnable);
+        void load() {
+            if (!bitmaps.reserve(index)) return;
+            if (!Utilities.globalQueue.postRunnable(() -> {
+                Bitmap bitmap = null;
+                try {
+                    bitmap = Emoji.loadBitmap("emoji/compound/0_" + skin + "_" + place + ".png");
+                } finally {
+                    Emoji.publishBitmap(bitmaps, index, bitmap);
                 }
-                loading.remove((Integer) hash);
-            });
+            })) bitmaps.complete(index, null);
         }
 
-        public Bitmap getBitmap() {
-            return bitmaps.get(hash);
+        Bitmap getBitmap() {
+            return bitmaps.get(index);
         }
     }
 
@@ -188,6 +166,8 @@ public class CompoundEmoji {
 
         @Override
         public void draw(Canvas canvas) {
+            if (newLeft != null && !newLeft.isLoaded()) newLeft.load();
+            if (newRight != null && !newRight.isLoaded()) newRight.load();
             if (!isLoaded()) {
                 preload();
                 Emoji.placeholderPaint.setColor(placeholderColor);
@@ -204,7 +184,7 @@ public class CompoundEmoji {
             }
 
             if (!canvas.quickReject(b.left, b.top, b.right, b.bottom, Canvas.EdgeType.AA)) {
-                if (newLeft != null) {
+                if (newLeft != null && newLeft.isLoaded()) {
                     if (leftUpdateT == null) {
                         leftUpdateT = new AnimatedFloat(0, this::invalidate, 0, 320, CubicBezierInterpolator.EASE_OUT);
                     }
@@ -221,7 +201,7 @@ public class CompoundEmoji {
                     drawDrawableInfo(canvas, left, b, 1);
                 }
 
-                if (newRight != null) {
+                if (newRight != null && newRight.isLoaded()) {
                     if (rightUpdateT == null) {
                         rightUpdateT = new AnimatedFloat(0, this::invalidate, 0, 320, CubicBezierInterpolator.EASE_OUT);
                     }
@@ -248,20 +228,18 @@ public class CompoundEmoji {
         }
 
         public void update(int skinTone1, int skinTone2) {
-            if (left.skin != skinTone1) {
-                if (newLeft != null) {
-                    left = newLeft;
-                }
-                newLeft = left.updateSkin(skinTone1);
+            if (!(newLeft != null ? newLeft : left).matches(skinTone1)) {
+                if (newLeft != null && newLeft.isLoaded()) left = newLeft;
+                newLeft = left.matches(skinTone1) ? null : new DrawableInfo(skinTone1, left.place);
+                if (newLeft != null) newLeft.load();
                 if (leftUpdateT != null) {
                     leftUpdateT.set(0, true);
                 }
             }
-            if (right.skin != skinTone2) {
-                if (newRight != null) {
-                    right = newRight;
-                }
-                newRight = right.updateSkin(skinTone2);
+            if (!(newRight != null ? newRight : right).matches(skinTone2)) {
+                if (newRight != null && newRight.isLoaded()) right = newRight;
+                newRight = right.matches(skinTone2) ? null : new DrawableInfo(skinTone2, right.place);
+                if (newRight != null) newRight.load();
                 if (rightUpdateT != null) {
                     rightUpdateT.set(0, true);
                 }

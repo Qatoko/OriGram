@@ -111,7 +111,7 @@ public class EmojiColorPickerWindow extends PopupWindow {
     }
 
     public void setEmoji(String emoji) {
-        isCompound = CompoundEmoji.getCompoundEmojiDrawable(emoji) != null;
+        isCompound = CompoundEmoji.isCompound(emoji);
         pickerView.setEmoji(isCompound, emoji);
         setWidth(getPopupWidth());
         setHeight(getPopupHeight());
@@ -173,6 +173,8 @@ public class EmojiColorPickerWindow extends PopupWindow {
         public void setEmoji(boolean compound, String emoji) {
             isCompound = compound;
             currentEmoji = emoji;
+            touchY = -1;
+            tracking = false;
             if (compound) {
                 drawables[0] = CompoundEmoji.getCompoundEmojiDrawable(currentEmoji, -1, -1);
 
@@ -195,7 +197,6 @@ public class EmojiColorPickerWindow extends PopupWindow {
                     both = selection[0] == selection[1];
                 }
 
-                ignore = true;
             } else {
                 for (int i = 0; i < 6; ++i) {
                     String coloredCode = emoji;
@@ -228,16 +229,23 @@ public class EmojiColorPickerWindow extends PopupWindow {
         private int touchY = -1;
         private boolean both = true;
         private long downStart;
-        private boolean ignore;
+        private boolean tracking;
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (ignore) {
-                ignore = false;
+            if (!isCompound) return super.onTouchEvent(event);
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                tracking = true;
+                touchY = -1;
+                downStart = event.getEventTime();
+                both = selection[0] == selection[1];
+            } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                tracking = false;
+                touchY = -1;
+                return true;
+            } else if (!tracking) {
                 return false;
-            }
-            if (!isCompound) {
-                return super.onTouchEvent(event);
             }
 
             int index = -1;
@@ -257,16 +265,11 @@ public class EmojiColorPickerWindow extends PopupWindow {
                 }
             }
 
-            if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE || event.getAction() == MotionEvent.ACTION_UP) {
-                if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                    touchY = -1;
-                    downStart = System.currentTimeMillis();
-                    both = selection[0] == selection[1];
-                }
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
                 lastSelection[0] = selection[0];
                 lastSelection[1] = selection[1];
 
-                boolean dragging = System.currentTimeMillis() - downStart > 300 && event.getAction() == MotionEvent.ACTION_MOVE;
+                boolean dragging = event.getEventTime() - downStart > 300 && action == MotionEvent.ACTION_MOVE;
                 if (index == 0) {
                     selection[0] = -1;
                     selection[1] = -1;
@@ -290,7 +293,8 @@ public class EmojiColorPickerWindow extends PopupWindow {
                     }
                 }
                 invalidate();
-                if (event.getAction() == MotionEvent.ACTION_UP) {
+                if (action == MotionEvent.ACTION_UP) {
+                    tracking = false;
                     touchY = -1;
                 }
                 return true;
