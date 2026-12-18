@@ -15,11 +15,14 @@ import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.DisplayCutout;
+import android.view.WindowInsets;
 import android.view.View;
 import android.widget.FrameLayout;
 
@@ -44,6 +47,8 @@ public class ProfileGooeyView extends FrameLayout {
     private float pullProgress;
     private float blurIntensity;
     private boolean enabled;
+    private final Rect cameraCutout = new Rect();
+    private final int[] windowLocation = new int[2];
 
     @Nullable
     public NotchInfoUtils.NotchInfo notchInfo;
@@ -89,20 +94,64 @@ public class ProfileGooeyView extends FrameLayout {
         return notchInfo != null;
     }
 
-    /** Size of a hiding avatar, dp, when it has gone into the camera cutout. */
+    /** Read the real window cutout, not the manufacturer's private path resource.
+     * A wide notch, landscape display or unknown geometry uses the plain fade. */
+    private void updateCameraCutout(@Nullable WindowInsets insets) {
+        cameraCutout.setEmpty();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || insets == null || getWidth() > getHeight()) return;
+        final DisplayCutout cutout = insets.getDisplayCutout();
+        if (cutout == null || cutout.getSafeInsetTop() <= 0) return;
+        getLocationInWindow(windowLocation);
+        float nearest = Float.MAX_VALUE;
+        for (Rect r : cutout.getBoundingRects()) {
+            if (r.isEmpty() || r.top < 0 || r.bottom > cutout.getSafeInsetTop() + dp(2)
+                    || r.width() > dp(48) || r.height() > dp(48)
+                    || r.width() < r.height() * .6f || r.height() < r.width() * .6f) continue;
+            final float x = r.exactCenterX() - windowLocation[0];
+            final float y = r.exactCenterY() - windowLocation[1];
+            if (x < 0 || x > getWidth() || y < 0 || y > getHeight()) continue;
+            final float distance = Math.abs(x - getWidth() / 2f);
+            if (distance < nearest) {
+                nearest = distance;
+                cameraCutout.set(r);
+            }
+        }
+    }
+
+    public boolean hasCameraCutout() {
+        return !cameraCutout.isEmpty();
+    }
+
     public float getHiddenAvatarSizeDp() {
-        if (notchInfo != null && notchInfo.isLikelyCircle) {
-            return 0.5f * notchInfo.bounds.width() / AndroidUtilities.density;
+        if (hasCameraCutout()) {
+            // OEM bounds can include a safety margin around the actual lens.
+            return Math.min(24f, .65f * Math.min(cameraCutout.width(), cameraCutout.height()) / AndroidUtilities.density);
         }
         return 24f;
     }
 
-    /** Y of the center of a round camera cutout, where a hiding avatar goes; {@code fallback} without one. */
     public float getHiddenAvatarCenterY(float fallback) {
-        if (notchInfo != null && notchInfo.isLikelyCircle) {
-            return notchInfo.bounds.centerY();
-        }
-        return fallback;
+        if (!hasCameraCutout()) return fallback;
+        getLocationInWindow(windowLocation);
+        return cameraCutout.exactCenterY() - windowLocation[1];
+    }
+
+    public float getHiddenAvatarCenterX(float fallback) {
+        if (!hasCameraCutout()) return fallback;
+        getLocationInWindow(windowLocation);
+        return cameraCutout.exactCenterX() - windowLocation[0];
+    }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        updateCameraCutout(insets);
+        return super.onApplyWindowInsets(insets);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateCameraCutout(getRootWindowInsets());
     }
 
     /**
@@ -110,10 +159,14 @@ public class ProfileGooeyView extends FrameLayout {
      * 0 shown, 1 gone. The caller moves and scales the avatar towards the cutout.
      */
     public void setHideProgress(float progress) {
-        setPullProgress(progress);
-        setBlurIntensity(Math.min((MathUtils.clamp(progress, 0.2f, 0.7f) - 0.2f) / 0.5f, 0.75f));
-        setGooeyEnabled(progress > 0 && progress < 1);
-        setVisibility(progress >= 1.0f ? View.GONE : View.VISIBLE);
+        // No synthetic black camera or metaball silhouette. The actual photo
+        // shrinks towards the lens (or the top edge), retaining its own colors.
+        setGooeyEnabled(false);
+        if (blurIntensity != 0f) setBlurIntensity(0f);
+        final float start = hasCameraCutout() ? .45f : .20f;
+        final float t = MathUtils.clamp((progress - start) / (1f - start), 0f, 1f);
+        setAlpha(1f - t * t * (3f - 2f * t));
+        setVisibility(progress >= 1f ? View.INVISIBLE : View.VISIBLE);
     }
 
     public void setIntensity(float intensity) {
@@ -149,6 +202,7 @@ public class ProfileGooeyView extends FrameLayout {
             notchInfo = null;
         }
 
+        updateCameraCutout(getRootWindowInsets());
         impl.onSizeChanged(w, h);
     }
 

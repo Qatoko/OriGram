@@ -7718,7 +7718,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private void fixAvatarImageInCenter() {
         if (listView == null) return;
         final FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) avatarContainer.getLayoutParams();
-        avatarX = listView.getMeasuredWidth() / 2f - (params.width * avatarScale * 0.5f);
+        final float center = listView.getMeasuredWidth() / 2f;
+        final float targetCenter = !openAnimationInProgress && !isTopic && actionBar != null
+                && actionBar.getOccupyStatusBar() && avatarGooey != null
+                ? lerp(center, avatarGooey.getHiddenAvatarCenterX(center), pullUpProgress) : center;
+        avatarX = targetCenter - (params.width * avatarScale * 0.5f);
         if (openAnimationInProgress) {
             avatarX = lerp(prevAvatarTranslation, avatarX, avatarAnimationProgress);
         }
@@ -9949,7 +9953,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 + actionBar.getTranslationY();
 
             if (!openAnimationInProgress) {
-                final float endY = avatarGooey != null ? avatarGooey.getHiddenAvatarCenterY(-dp(29)) : -dp(29);
+                // The container has its pivot at the top left, so aim its
+                // center (not its top) at the actual camera's center.
+                final boolean intoCamera = !isTopic && actionBar.getOccupyStatusBar()
+                        && avatarGooey != null && avatarGooey.hasCameraCutout();
+                final float endY = intoCamera
+                        ? avatarGooey.getHiddenAvatarCenterY(-dp(29)) - dpf2(avatarGooey.getHiddenAvatarSizeDp()) / 2f
+                        : -dp(29);
                 float startY =
                     (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0)
                         + ActionBar.getCurrentActionBarHeight()
@@ -10222,7 +10232,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     avatarScale = lerp(42, 96, diff) / 100f;
                     pullUpProgress = 0.0f;
                 } else {
-                    final float intoSize = avatarGooey != null ? avatarGooey.getHiddenAvatarSizeDp() : 24f;
+                    final float intoSize = !isTopic && actionBar.getOccupyStatusBar() && avatarGooey != null
+                            ? avatarGooey.getHiddenAvatarSizeDp() : 24f;
                     avatarScale = lerp(intoSize, 96, diff) / 100f;
                     pullUpProgress = 1.0f - diff;
                 }
@@ -10246,7 +10257,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     avatarContainer.setScaleX(avatarScale);
                     avatarContainer.setScaleY(avatarScale);
                     fixAvatarImageInCenter();
-                    avatarContainer.setTranslationY((float) Math.ceil(avatarY));
+                    avatarContainer.setTranslationY(openAnimationInProgress ? (float) Math.ceil(avatarY) : avatarY);
 //                    if (!openAnimationInProgress) {
 //                        metaball.setVisibility(View.VISIBLE);
 //                        metaball.invalidate();
