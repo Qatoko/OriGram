@@ -4045,8 +4045,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     protected void onStop() {
         oriGramBackWindowStarted = false;
         updateOriGramHostPriorityBack();
-        resetFullscreenChromeFollow();
-        cancelFullscreenTabsAnimation();
         releaseMediaHeaderDrag();
         oriGramChipFollow.stop();
         if (oriGramBackCleanup != null) {
@@ -7071,8 +7069,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         botProgressView.setScaleX(0.1f);
         botProgressView.setScaleY(0.1f);
         botProgressView.setVisibility(View.GONE);
-        resetFullscreenChromeFollow();
-        cancelFullscreenTabsAnimation();
         buttonsRecyclerViewWrapper.setAlpha(1f);
         buttonsRecyclerViewWrapper.setTranslationY(botMainButtonOffsetY);
         for (int i = 0; i < botAttachLayouts.size(); i++) {
@@ -9292,7 +9288,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (show == (frameLayout2.getTag() != null)) {
             return false;
         }
-        cancelFullscreenTabsAnimation();
         if (commentsAnimator != null) {
             commentsAnimator.cancel();
         }
@@ -9366,7 +9361,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!typeButtonsAvailable || (currentAttachLayout != null && !currentAttachLayout.shouldHideBottomButtons())) {
             return;
         }
-        cancelFullscreenTabsAnimation();
         final boolean pinned = header.isPinned();
         final boolean hidden = show || pinned;
         buttonsRecyclerViewWrapper.setAlpha(hidden ? 0f : 1f);
@@ -9383,7 +9377,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return false;
         }
-        cancelFullscreenTabsAnimation();
         if (commentsAnimator != null) {
             commentsAnimator.cancel();
         }
@@ -10316,6 +10309,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.sheetTop = AndroidUtilities.lerp(m.sheetTop, oriGramChatKeyboardDockTop, oriGramChatKeyboardProgress);
         }
         m.put(oriGramChatKeyboardProgress);
+        if (hasFullscreenChromeMorph()) {
+            updateFullscreenTabs(attachmentFullscreenChromeProgress(m));
+        }
         if (hasSharedAttachmentHandle()) {
             // Square the corners as the header meets the status bar; restore them on the way down.
             final float rounded = hasFullscreenChromeMorph() ? 1f - attachmentFullscreenChromeProgress(m)
@@ -10389,7 +10385,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // the layouts
         final AttachAlertLayout headerOwner = nextAttachLayout != null && header != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
         if (headerOwner == locationLayout || isSharedListAttachment(headerOwner) || usesUnifiedMediaSheet(headerOwner)) {
-            final float full = headerOwner == locationLayout && usesSharedAttachmentSheet()
+            final float full = headerOwner == currentAttachLayout && hasFullscreenChromeMorph()
+                    ? attachmentFullscreenChromeProgress(m)
+                    : headerOwner == locationLayout && usesSharedAttachmentSheet()
                     ? attachmentEdgeFullscreenProgress(m)
                     : headerOwner == photoLayout ? galleryFullscreenProgress(m) : isSharedListAttachment(headerOwner) ? m.pin : 0f;
             m.headerRowTop += dp(12) * (1f - full);
@@ -10411,13 +10409,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             m.topFadeBottom = Math.max(noPanelBottom, m.topFadeBottom);
         }
         if (headerOwner == photoLayout && isFullscreenGalleryOwner()) {
-            m.topFadeAlpha = photoLayout.cameraOpened ? 0f : galleryFullscreenProgress(m);
+            m.topFadeAlpha = photoLayout.cameraOpened ? 0f : attachmentFullscreenChromeProgress(m);
         } else if (sharedListGlass && headerOwner instanceof ChatAttachAlertRichLayout) {
             // The article editor uses individually backed controls, not a full-width header fade.
             m.topFadeAlpha = 0f;
         } else if (sharedListGlass) {
-            m.topFadeAlpha = smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop)
-                    / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
+            m.topFadeAlpha = hasFullscreenChromeMorph() ? attachmentFullscreenChromeProgress(m)
+                    : attachmentEdgeFullscreenProgress(m);
         } else {
             m.topFadeAlpha = headerOwner.disableTopFade() || usesUnifiedMediaSheet(headerOwner)
                     || headerOwner == locationLayout ? 0 : getSimpleHeaderShown();
@@ -10474,7 +10472,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         final int dx = fadeHost.getLeft(), dy = fadeHost.getTop();
-        final float topFadeStart = gallerySystemBarProgress(m) > 0f ? 0f : m.sheetTop;
+        final float topFadeStart = m.sheetTop * (1f - gallerySystemBarProgress(m));
         fadeBounds.set(m.columnLeft, (int) Math.max(topFadeStart, 0), m.columnRight, (int) Math.ceil(m.topFadeBottom));
         fadeBounds.offset(-dx, -dy);
         topFadeDrawable.setBounds(fadeBounds);
@@ -10907,31 +10905,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 / dp(ATTACHMENT_FULLSCREEN_CHROME_DP));
     }
 
-    private AttachAlertLayout fullscreenChromeOwner;
-    private final OriGramGestureFollow fullscreenChromeFollow = new OriGramGestureFollow(0f, .002f, value -> {
-        if (containerView != null && !isDismissed()) containerView.postInvalidateOnAnimation();
-    });
-
-    private void resetFullscreenChromeFollow() {
-        fullscreenChromeOwner = null;
-        fullscreenChromeFollow.stop();
-    }
-
-    private float followFullscreenHeaderGlass(AttachSheetMetrics m, float fallback) {
-        if (!oriGramBackWindowStarted || !hasFullscreenChromeMorph() || appliedSpecOwner != currentAttachLayout || isDismissed()) {
-            resetFullscreenChromeFollow();
-            return fallback;
-        }
-        final float target = attachmentFullscreenChromeProgress(m);
-        if (fullscreenChromeOwner != currentAttachLayout) {
-            fullscreenChromeOwner = currentAttachLayout;
-            fullscreenChromeFollow.snap(target);
-        } else {
-            fullscreenChromeFollow.setTarget(target);
-        }
-        return fullscreenChromeFollow.get();
-    }
-
     float galleryFullscreenProgress(AttachSheetMetrics m) {
         if (!isFullscreenGalleryOwner()) return 0f;
         return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
@@ -10995,7 +10968,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** Reveal the list behind both the glass header and the status bar, as in the gallery. */
     private void clipFullscreenSharedList(Canvas canvas, AttachSheetMetrics m) {
-        final float full = attachmentEdgeFullscreenProgress(m);
+        final float full = hasFullscreenChromeMorph() ? attachmentFullscreenChromeProgress(m) : attachmentEdgeFullscreenProgress(m);
         final float edge = gallerySystemBarProgress(m);
         final float bodyTop = m.sheetTop * (1f - edge);
         sheetChrome.clipToBody(canvas, m, bodyTop);
@@ -11010,7 +10983,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void clipFullscreenGallery(Canvas canvas, AttachSheetMetrics m) {
-        final float full = galleryFullscreenProgress(m);
+        final float full = hasFullscreenChromeMorph() ? attachmentFullscreenChromeProgress(m) : galleryFullscreenProgress(m);
         final float edge = gallerySystemBarProgress(m);
         final float bodyTop = m.sheetTop * (1f - edge);
         sheetChrome.clipToBody(canvas, m, bodyTop);
@@ -12711,8 +12684,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float glass = appliedSpecOwner instanceof ChatAttachAlertLocationLayout
                 ? smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP))
                 : full;
-        // Only the glass catches up visually; header position, hit targets and pin stay geometric.
-        simpleActionBar.setFlatSheetGlassProgress(followFullscreenHeaderGlass(m, glass));
+        // Header chrome follows the same edge as the handle, corners and tabs.
+        simpleActionBar.setFlatSheetGlassProgress(hasFullscreenChromeMorph() && appliedSpecOwner == currentAttachLayout
+                ? attachmentFullscreenChromeProgress(m) : glass);
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
         if (isFullscreenGalleryOwner() && manualMediaTop >= 0f) {
             syncGalleryPin(full);
@@ -12875,10 +12849,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    private static final long FULLSCREEN_TABS_DURATION = 220L;
-    private ValueAnimator fullscreenTabsAnimator;
-    private boolean fullscreenTabsTargetHidden;
-
     private boolean hasIndependentFullscreenTabs() {
         return usesSharedAttachmentSheet() && nextAttachLayout == null && !inBubbleMode
                 && currentAttachLayout != null && !articleControlsButtons()
@@ -12892,69 +12862,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && buttonsRecyclerViewWrapper != null && !isDismissed();
     }
 
-    private void cancelFullscreenTabsAnimation() {
-        if (fullscreenTabsAnimator != null) {
-            final ValueAnimator old = fullscreenTabsAnimator;
-            fullscreenTabsAnimator = null;
-            old.cancel();
-        }
-    }
-
-    private void applyFullscreenTabsProgress(float hidden) {
+    /** Fade the fixed bottom tabs in place: the sheet's upper edge is the only moving boundary. */
+    private void updateFullscreenTabs(float progress) {
+        if (!canAnimateFullscreenTabs()) return;
+        final float hidden = Math.max(0f, Math.min(1f, progress));
         buttonsRecyclerViewWrapper.setAlpha(1f - hidden);
-        buttonsRecyclerViewWrapper.setTranslationY(dp(44) * hidden);
-    }
-
-    // Only the tabs have a timed transition. The header pin, sheet geometry,
-    // clipping and scrolling continue to follow the real edge immediately.
-    private void updateFullscreenTabs(boolean hidden) {
-        if (!canAnimateFullscreenTabs()) {
-            cancelFullscreenTabsAnimation();
-            return;
+        buttonsRecyclerViewWrapper.setTranslationY(0f);
+        final int visibility = hidden >= 1f ? View.INVISIBLE : View.VISIBLE;
+        if (buttonsRecyclerViewWrapper.getVisibility() != visibility) {
+            buttonsRecyclerViewWrapper.setVisibility(visibility);
         }
-        if (fullscreenTabsAnimator != null && fullscreenTabsTargetHidden == hidden) {
-            return;
-        }
-        cancelFullscreenTabsAnimation();
-        fullscreenTabsTargetHidden = hidden;
-        final float target = hidden ? 1f : 0f;
-        final float start = Math.max(0f, Math.min(1f, 1f - buttonsRecyclerViewWrapper.getAlpha()));
-        if (Math.abs(start - target) < .001f) {
-            if (start != target || buttonsRecyclerViewWrapper.getTranslationY() != dp(44) * target) {
-                applyFullscreenTabsProgress(target);
-            }
-            final int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
-            if (buttonsRecyclerViewWrapper.getVisibility() != visibility) {
-                buttonsRecyclerViewWrapper.setVisibility(visibility);
-            }
-            return;
-        }
-        buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
-        final ValueAnimator animator = ValueAnimator.ofFloat(start, target);
-        fullscreenTabsAnimator = animator;
-        animator.setDuration(FULLSCREEN_TABS_DURATION);
-        animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
-        animator.addUpdateListener(value -> {
-            if (fullscreenTabsAnimator != animator) return;
-            if (!canAnimateFullscreenTabs()) {
-                cancelFullscreenTabsAnimation();
-                return;
-            }
-            applyFullscreenTabsProgress((Float) value.getAnimatedValue());
-            containerView.invalidate();
-        });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (fullscreenTabsAnimator != animator) return;
-                fullscreenTabsAnimator = null;
-                if (!canAnimateFullscreenTabs()) return;
-                applyFullscreenTabsProgress(target);
-                buttonsRecyclerViewWrapper.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
-                containerView.invalidate();
-            }
-        });
-        animator.start();
     }
 
     /**
@@ -12983,10 +12900,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         pinnedToTop = pinned;
         header.setPinned(pinned);
         animatorActionBarVisible.setValue(pinned, false);
-        if (hasIndependentFullscreenTabs()) {
-            updateFullscreenTabs(pinned);
-        } else {
-            cancelFullscreenTabsAnimation();
+        if (!hasIndependentFullscreenTabs()) {
             if (typeButtonsAvailable && frameLayout2 != null && frameLayout2.getTag() == null
                     && buttonsRecyclerViewWrapper != null && !articleControlsButtons() && currentAttachLayout.shouldHideBottomButtons()) {
                 final int visibility = full >= 1f ? View.INVISIBLE : View.VISIBLE;
@@ -13237,8 +13151,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * listeners find nothing of theirs to finish.
      */
     private void resetForOpen() {
-        resetFullscreenChromeFollow();
-        cancelFullscreenTabsAnimation();
         ++attachmentFocusGeneration;
         // A predictive close may interrupt the open spring's settling animation.
         // Its last frames must never translate the retained gallery on a new open.
@@ -14450,8 +14362,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void removeFromRoot() {
-        resetFullscreenChromeFollow();
-        cancelFullscreenTabsAnimation();
         clearOriGramHostSwipeDown();
         oriGramHostSwipeOwner = null;
         if (container != null) container.setTranslationX(0f);
