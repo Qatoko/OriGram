@@ -42,6 +42,24 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private boolean trashHovered, dragMoved;
     private float dragStartY;
     private float dragInitialLeft;
+    private final LinearLayout presetRow;
+    private final LayoutTransition presetTransition;
+    private Bitmap dragBitmap;
+    private final Paint dragPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private float dragX,dragY,dragRawX,dragRawY,dragRowX,dragRowY,dragStripX,dragStripY,dragScale=1f;
+    private int dragOriginal;
+    private ValueAnimator dragLift;
+    private boolean edgePosted;
+    private final Runnable edgeScroll=new Runnable(){
+        @Override public void run(){
+            edgePosted=false;
+            if(draggingPreset==null||trashHovered)return;
+            float speed=edgeSpeed();
+            if(speed==0)return;
+            int before=strip.getScrollX();strip.scrollBy(Math.round(speed),0);
+            if(before!=strip.getScrollX()){updateDragTarget();scheduleEdgeScroll();}
+        }
+    };
     private State sliderStart;
     private final ArrayList<PresetView> presetViews=new ArrayList<>();
     private final OutlineView outline;
@@ -152,10 +170,10 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         addPreset.setVisibility(GONE);
         presets.addView(addPreset,new LayoutParams(dp(42),dp(44)));
         reloadSavedPresets();
-        LayoutTransition transition=new LayoutTransition();
-        transition.setDuration(180);transition.setAnimateParentHierarchy(false);
-        transition.enableTransitionType(LayoutTransition.CHANGING);
-        presets.setLayoutTransition(transition);
+        presetTransition=new LayoutTransition();
+        presetTransition.setDuration(180);presetTransition.setAnimateParentHierarchy(false);
+        presetTransition.enableTransitionType(LayoutTransition.CHANGING);
+        presets.setLayoutTransition(presetTransition);
 
         LinearLayout tools=new LinearLayout(context);
         tools.setGravity(Gravity.CENTER_VERTICAL);tools.setLayoutDirection(LAYOUT_DIRECTION_LTR);
@@ -183,8 +201,18 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         tools.addView(outline,new LayoutParams(0,-1,1f));
         tools.addView(right,new LayoutParams(dp(78),-1));
         addView(tools,new LayoutParams(-1,dp(210)));
-        LinearLayout presetRow=new LinearLayout(context);
+        presetRow=new LinearLayout(context){
+            @Override protected void dispatchDraw(Canvas canvas){
+                super.dispatchDraw(canvas);
+                Bitmap bitmap=dragBitmap;
+                if(bitmap==null)return;
+                float cx=dragX+bitmap.getWidth()/2f,cy=dragY+bitmap.getHeight()/2f;
+                canvas.save();canvas.scale(dragScale,dragScale,cx,cy);
+                dragPaint.setAlpha(trashHovered?120:255);canvas.drawBitmap(bitmap,dragX,dragY,dragPaint);canvas.restore();
+            }
+        };
         presetRow.setLayoutDirection(LAYOUT_DIRECTION_LTR);presetRow.setGravity(Gravity.CENTER_VERTICAL);
+        presetRow.setClipChildren(false);presetRow.setClipToPadding(false);
         trash=new View(context){
             final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas c){
@@ -195,7 +223,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 c.drawRoundRect(6,6,18,21,2,2,ink);c.drawLine(10,10,10,17,ink);c.drawLine(14,10,14,17,ink);c.restore();
             }
         };
-        trash.setContentDescription(tr("Удалить форму","Delete shape"));trash.setVisibility(GONE);
+        trash.setContentDescription(tr("Удалить форму","Delete shape"));trash.setVisibility(INVISIBLE);
         presetRow.addView(trash,new LayoutParams(dp(42),dp(44)));
         presetRow.addView(strip,new LayoutParams(0,dp(48),1f));
         addView(presetRow,new LayoutParams(-1,dp(48)));
@@ -458,57 +486,108 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         orderedViews.clear();orderedViews.addAll(next);
     }
     private void beginPresetDrag(PresetView item){
-        if(!presetGesture||!orderedViews.contains(item))return;
-        claimGesture();draggingPreset=item;dragDestination=orderedViews.indexOf(item);
-        int[] location=new int[2];presets.getLocationOnScreen(location);dragInitialLeft=location[0]+item.getLeft();
+        if(!presetGesture||!orderedViews.contains(item)||item.getWidth()<=0||item.getHeight()<=0)return;
+        claimGesture();draggingPreset=item;dragOriginal=orderedViews.indexOf(item);dragDestination=dragOriginal;
         item.getParent().requestDisallowInterceptTouchEvent(true);
-        dragMoved=false;trashHovered=false;trash.setVisibility(VISIBLE);trash.setAlpha(0f);trash.animate().alpha(1f).setDuration(120).start();
-        item.setTranslationZ(dp(8));item.animate().scaleX(1.12f).scaleY(1.12f).setDuration(100).start();
+        // No layout transition or changing viewport width during a pointer sequence.
+        presets.setLayoutTransition(null);
+        int[] location=new int[2];
+        presetRow.getLocationOnScreen(location);dragRowX=location[0];dragRowY=location[1];
+        strip.getLocationOnScreen(location);dragStripX=location[0];dragStripY=location[1];
+        item.getLocationOnScreen(location);dragInitialLeft=location[0];
+        dragX=location[0]-dragRowX;dragY=location[1]-dragRowY;
+        dragBitmap=Bitmap.createBitmap(item.getWidth(),item.getHeight(),Bitmap.Config.ARGB_8888);
+        item.draw(new Canvas(dragBitmap));
+        for(PresetView view:orderedViews){view.animate().cancel();view.dragOffset=0;view.setTranslationX(0);}
+        item.setAlpha(0f);
+        dragRawX=dragStartX;dragRawY=dragStartY;dragMoved=false;trashHovered=false;
+        trash.setVisibility(VISIBLE);trash.setAlpha(0f);trash.animate().alpha(1f).setDuration(120).start();
+        dragScale=1f;dragLift=ValueAnimator.ofFloat(1f,1.10f);dragLift.setDuration(100);
+        dragLift.addUpdateListener(v->{dragScale=(Float)v.getAnimatedValue();presetRow.invalidate();});dragLift.start();
         item.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-        item.post(()->{if(draggingPreset==item)positionDrag(item,dragStartX);});
-    }
-    private void positionDrag(PresetView item,float rawX){
-        int[] location=new int[2];presets.getLocationOnScreen(location);
-        item.setTranslationX(rawX-dragStartX+dragInitialLeft-location[0]-item.getLeft());
+        presetRow.invalidate();
     }
     private boolean overTrash(float rawX,float rawY){
-        if(trash.getVisibility()!=VISIBLE)return false;
-        int[] pos=new int[2];trash.getLocationOnScreen(pos);
-        return rawX>=pos[0]&&rawX<=pos[0]+trash.getWidth()
-                &&rawY>=pos[1]-dp(12)&&rawY<=pos[1]+trash.getHeight()+dp(12);
+        return trash.getVisibility()==VISIBLE
+                &&rawX>=dragRowX+trash.getLeft()&&rawX<=dragRowX+trash.getRight()
+                &&rawY>=dragRowY+trash.getTop()-dp(12)&&rawY<=dragRowY+trash.getBottom()+dp(12);
+    }
+    private float edgeSpeed(){
+        if(!dragMoved||trashHovered||dragRawY<dragStripY-dp(20)||dragRawY>dragStripY+strip.getHeight()+dp(20))return 0;
+        float edge=dp(28),x=dragRawX-dragStripX;
+        if(x<edge&&x>=0)return -Math.max(1,dp(9)*(1-x/edge));
+        if(x>strip.getWidth()-edge&&x<=strip.getWidth())return Math.max(1,dp(9)*(1-(strip.getWidth()-x)/edge));
+        return 0;
+    }
+    private void scheduleEdgeScroll(){
+        if(!edgePosted&&edgeSpeed()!=0){edgePosted=true;strip.postOnAnimation(edgeScroll);}
+    }
+    private void updateDragTarget(){
+        // The finger drives the ghost directly; scrolling only changes slot coordinates.
+        float center=dragX+dragRowX+draggingPreset.getWidth()/2f
+                -dragStripX+strip.getScrollX()-presets.getLeft();
+        int target=dragOriginal;
+        if(dragMoved&&!trashHovered){
+            for(int i=0;i<orderedViews.size();i++){
+                View other=orderedViews.get(i);float mid=other.getLeft()+other.getWidth()/2f;
+                if(i<dragOriginal&&center<mid){target=i;break;}
+                if(i>dragOriginal&&center>mid)target=i;
+            }
+        }
+        dragDestination=target;
+        for(int i=0;i<orderedViews.size();i++)if(i!=dragOriginal){
+            float offset=trashHovered?(i>dragOriginal?-dp(42):0)
+                    :i>dragOriginal&&i<=target?-dp(42):i<dragOriginal&&i>=target?dp(42):0;
+            PresetView other=orderedViews.get(i);
+            // Compare against the animation target, not the current interpolated value.
+            if(other.dragOffset!=offset){other.dragOffset=offset;other.animate().translationX(offset).setDuration(120).start();}
+        }
     }
     private void updatePresetDrag(PresetView item,float rawX,float rawY){
+        dragRawX=rawX;dragRawY=rawY;
         if(Math.hypot(rawX-dragStartX,rawY-dragStartY)>dp(8))dragMoved=true;
         boolean hover=dragMoved&&overTrash(rawX,rawY);
         if(hover!=trashHovered){trashHovered=hover;trash.invalidate();
             if(hover)item.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);}
-        int[] pos=new int[2];strip.getLocationOnScreen(pos);
-        if(!hover){
-            if(rawX<pos[0]+dp(24))strip.scrollBy(-dp(12),0);
-            else if(rawX>pos[0]+strip.getWidth()-dp(24))strip.scrollBy(dp(12),0);
-        }
-        positionDrag(item,rawX);
-        item.setAlpha(hover?.35f:1f);
-        presets.getLocationOnScreen(pos);
-        int original=orderedViews.indexOf(item), target=original;
-        float center=rawX-dragStartX+dragInitialLeft+item.getWidth()/2f-pos[0];
-        for(int i=0;i<orderedViews.size();i++){
-            View other=orderedViews.get(i);float mid=other.getLeft()+other.getWidth()/2f;
-            if(i<original&&center<mid){target=i;break;}
-            if(i>original&&center>mid)target=i;
-        }
-        dragDestination=target;
-        for(int i=0;i<orderedViews.size();i++)if(i!=original){
-            float offset=hover?(i>original?-dp(42):0)
-                    :i>original&&i<=target?-dp(42):i<original&&i>=target?dp(42):0;
-            View other=orderedViews.get(i);
-            if(Math.abs(other.getTranslationX()-offset)>.5f)other.animate().translationX(offset).setDuration(100).start();
-        }
+        dragX=dragInitialLeft-dragRowX+rawX-dragStartX;
+        updateDragTarget();scheduleEdgeScroll();presetRow.invalidate();
     }
     private void resetPresetDrag(){
-        for(PresetView view:orderedViews){view.animate().cancel();view.setTranslationX(0);view.setTranslationZ(0);view.setScaleX(1);view.setScaleY(1);view.setAlpha(1);view.setPressed(false);}
-        trash.animate().cancel();trash.setVisibility(GONE);trashHovered=false;trash.invalidate();
-        draggingPreset=null;presetGesture=false;
+        strip.removeCallbacks(edgeScroll);edgePosted=false;
+        if(dragLift!=null){dragLift.cancel();dragLift=null;}
+        for(PresetView view:orderedViews){view.animate().cancel();view.dragOffset=0;view.setTranslationX(0);view.setTranslationZ(0);view.setScaleX(1);view.setScaleY(1);view.setAlpha(1);view.setPressed(false);}
+        trash.animate().cancel();trash.setVisibility(INVISIBLE);trashHovered=false;trash.invalidate();
+        draggingPreset=null;presetGesture=false;dragBitmap=null;presetRow.invalidate();
+    }
+    private void finishPresetDrag(PresetView item,boolean delete,int target,boolean commit){
+        java.util.HashMap<PresetView,Float> oldX=new java.util.HashMap<>();
+        float oldScroll=strip.getScrollX();
+        for(PresetView view:orderedViews){
+            oldX.put(view,view==item?dragX+dragRowX-dragStripX+oldScroll-presets.getLeft()
+                    :view.getLeft()+view.getTranslationX());
+        }
+        resetPresetDrag();
+        if(item.getParent()!=null)item.getParent().requestDisallowInterceptTouchEvent(false);
+        if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+        if(commit&&(delete||target!=dragOriginal)){
+            OriGramAvatarShapeLibrary.PresetState before=OriGramAvatarShapeLibrary.snapshot();
+            if(OriGramAvatarShapeLibrary.editDisplay(item.id,target,delete)){
+                push(undo,new State(before,OriGramAvatarShapeLibrary.snapshot()));redo.clear();reloadSavedPresets();
+            }
+        }
+        updateActions();
+        // Animate from the last visual positions to the committed layout, with
+        // no intermediate frame in which the old positions are restored.
+        androidx.core.view.OneShotPreDrawListener.add(presets,()->{
+            if(draggingPreset!=null)return;
+            for(PresetView view:orderedViews){
+                Float x=oldX.get(view);if(x==null)continue;
+                float offset=x-view.getLeft()+strip.getScrollX()-oldScroll;
+                view.setTranslationX(offset);view.animate().translationX(0).setDuration(150).start();
+            }
+            presets.setLayoutTransition(presetTransition);
+        });
+        presets.requestLayout();
     }
     private boolean presetTouch(PresetView item,MotionEvent event){
         int action=event.getActionMasked();
@@ -519,25 +598,17 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         }
         if(action==MotionEvent.ACTION_MOVE){claimGesture();updatePresetDrag(item,event.getRawX(),event.getRawY());return true;}
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
-            int original=orderedViews.indexOf(item);
-            boolean delete=action==MotionEvent.ACTION_UP&&dragMoved&&overTrash(event.getRawX(),event.getRawY());
-            int target=dragMoved?dragDestination:original;
-            resetPresetDrag();
-            if(item.getParent()!=null)item.getParent().requestDisallowInterceptTouchEvent(false);
-            if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
-            if(action==MotionEvent.ACTION_UP&&(delete||target!=original)){
-                OriGramAvatarShapeLibrary.PresetState before=OriGramAvatarShapeLibrary.snapshot();
-                if(OriGramAvatarShapeLibrary.editDisplay(item.id,target,delete)){
-                    push(undo,new State(before,OriGramAvatarShapeLibrary.snapshot()));redo.clear();
-                    reloadSavedPresets();
-                }
-            }
-            updateActions();return true;
+            boolean commit=action==MotionEvent.ACTION_UP;
+            if(commit)updatePresetDrag(item,event.getRawX(),event.getRawY());
+            boolean delete=commit&&dragMoved&&overTrash(event.getRawX(),event.getRawY());
+            int target=dragMoved?dragDestination:dragOriginal;
+            finishPresetDrag(item,delete,target,commit);return true;
         }
         return true;
     }
     @Override protected void onDetachedFromWindow(){
         if(draggingPreset!=null)resetPresetDrag();
+        presets.setLayoutTransition(presetTransition);
         presetGesture=false;super.onDetachedFromWindow();
     }
     private void setPreview(boolean preview){
@@ -565,6 +636,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         final OriGramAvatarShape preset;
         final OriGramAvatarShapeLibrary.Entry entry;
         final String id;
+        float dragOffset;
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path path=new Path();
         final Matrix matrix=new Matrix();
@@ -582,16 +654,19 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 if(Math.abs(preset.x(i)-shape.x(i))>.001f||Math.abs(preset.y(i)-shape.y(i))>.001f)return false;
             return true;
         }
+        @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
+            super.onSizeChanged(w,h,oldw,oldh);
+            float side=dp(24),left=(w-side)/2,top=(h-side)/2;
+            rect.set(left,top,left+side,top+side);path.rewind();
+            if(preset==null){float r=entry==null?side/2:side*entry.radius/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
+            else{preset.copyPath(path);matrix.setScale(side,side);matrix.postTranslate(left,top);path.transform(matrix);}
+        }
         @Override protected void onDraw(Canvas c){
-            boolean active=active();
+            boolean active=isSelected();
             if(active){
                 paint.setColor(color(Theme.key_featuredStickers_addButton));paint.setAlpha(42);
                 c.drawRoundRect(dp(2),dp(2),getWidth()-dp(2),getHeight()-dp(2),dp(12),dp(12),paint);
             }
-            float side=dp(24),left=(getWidth()-side)/2,top=(getHeight()-side)/2;
-            rect.set(left,top,left+side,top+side);path.rewind();
-            if(preset==null){float r=entry==null?side/2:side*entry.radius/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
-            else{preset.copyPath(path);matrix.setScale(side,side);matrix.postTranslate(left,top);path.transform(matrix);}
             paint.setColor(color(active?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));paint.setAlpha(255);
             c.drawPath(path,paint);
         }
