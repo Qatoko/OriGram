@@ -2223,9 +2223,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (!usesSharedAttachmentSheet() || !hasSharedAttachmentHandle() || currentAttachLayout == null
                         || (photoLayout != null && photoLayout.cameraOpened)) return;
                 final AttachSheetMetrics m = sheetMetrics;
-                oriGramTopRim.draw(canvas, m.columnLeft, m.sheetTop, m.columnRight,
+                oriGramTopRim.draw(canvas, m.columnLeft, attachmentVisualTop(m), m.columnRight,
                         dp(AttachSheetChrome.CORNER_DP) * m.round, m.backgroundColor,
-                        m.round * (1f - galleryFullscreenProgress(m)));
+                        m.round);
             }
 
             private void drawAttachmentSnowCap(Canvas canvas) {
@@ -2233,15 +2233,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         || (photoLayout != null && photoLayout.cameraOpened)) return;
                 final AttachSheetMetrics m = sheetMetrics;
                 if (OriGramSnowEngine.decorationsBelowSnow()) {
-                OriGramSnowEngine.drawGarland(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
-                        m.round * (1f - galleryFullscreenProgress(m)), dp(28), false, null);
+                OriGramSnowEngine.drawGarland(canvas, this, m.columnLeft, attachmentVisualTop(m), m.columnRight,
+                        m.round, dp(28), false, null);
                 }
-                OriGramSnowEngine.drawSurfaceCap(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
+                OriGramSnowEngine.drawSurfaceCap(canvas, this, m.columnLeft, attachmentVisualTop(m), m.columnRight,
                         m.containerHeight, dp(AttachSheetChrome.CORNER_DP) * m.round,
-                        m.round * (1f - galleryFullscreenProgress(m)));
+                        m.round);
                 if (!OriGramSnowEngine.decorationsBelowSnow()) {
-                OriGramSnowEngine.drawGarland(canvas, this, m.columnLeft, m.sheetTop, m.columnRight,
-                        m.round * (1f - galleryFullscreenProgress(m)), dp(28), false, null);
+                OriGramSnowEngine.drawGarland(canvas, this, m.columnLeft, attachmentVisualTop(m), m.columnRight,
+                        m.round, dp(28), false, null);
                 }
             }
 
@@ -2271,31 +2271,34 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (currentAttachLayout != null) {
                     // the dim of the sheet's column above its edge (the root dims the sides), riding the sheet's moves
                     final AttachSheetMetrics m = sheetMetrics;
+                    final boolean continuousChrome = hasFullscreenChromeMorph() && m.backgroundOpaque;
+                    final float visualTop = attachmentVisualTop(m);
                     if (m.backgroundOpaque) {
-                        // down to the edge (a pixel under it, where the background may start), and under the rounded
-                        // corners as far as they reach: the opaque sheet covers the rest of those squares
-                        final float edge = m.sheetTop + dp(1);
+                        // Dim to the same edge that the single backing will cover.
+                        final float edge = visualTop + dp(1);
                         drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, edge);
                         if (m.round > 0) {
                             final int extent = dp(AttachSheetChrome.CORNER_EXTENT_DP);
-                            drawDim(canvas, m.columnLeft, edge, m.columnLeft + extent, m.sheetTop + extent);
-                            drawDim(canvas, m.columnRight - extent, edge, m.columnRight, m.sheetTop + extent);
+                            drawDim(canvas, m.columnLeft, edge, m.columnLeft + extent, visualTop + extent);
+                            drawDim(canvas, m.columnRight - extent, edge, m.columnRight, visualTop + extent);
                         }
                     } else {
                         drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, m.containerHeight + dp(45));
                     }
                     final boolean sharedHandle = hasSharedAttachmentHandle();
                     final float handle = sharedHandle ? 0f : 1f - halfShown;
-                    sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), false);
-                    final boolean continuousChrome = hasFullscreenChromeMorph() && m.backgroundOpaque;
+                    // Do not draw the native nine-patch at the old edge under
+                    // the moving rounded backing: its corners remain visible.
+                    if (!continuousChrome) {
+                        sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole(), false);
+                    }
                     if (continuousChrome || usesUnifiedMediaSheet(currentAttachLayout) && !inBubbleMode) {
                         // A single opaque backing follows the same rounded edge as
                         // the content. Never paint a second strip from y=0 down.
-                        final float top = attachmentVisualTop(m);
                         canvas.save();
-                        sheetChrome.clipToBody(canvas, m, top);
+                        sheetChrome.clipToBody(canvas, m, visualTop);
                         navigationBarFillPaint.setColor(m.backgroundColor);
-                        canvas.drawRect(m.columnLeft, top, m.columnRight, m.containerHeight, navigationBarFillPaint);
+                        canvas.drawRect(m.columnLeft, visualTop, m.columnRight, m.containerHeight, navigationBarFillPaint);
                         canvas.restore();
                     }
                     if (!continuousChrome) {
@@ -6119,7 +6122,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (automatic && Math.abs(natural - edge) > .5f
                 && photoLayout.gridView.findViewHolderForAdapterPosition(0) != null) {
             // Transfer the translated edge into the list's own opening spacer.
-            // The automatic mode must not retain the magnetic animation's anchor.
+            // The automatic mode must not retain the settling animation's anchor.
             galleryReturnStopsAtMinimum = false;
             manualMediaTop = manualGalleryAnchorTop = -1f;
             mediaSheetOffset = 0f;
@@ -10805,7 +10808,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && isAttachmentPastCollapseThreshold(m, location);
         final int normalHandle = getThemedColor(Theme.key_sheet_scrollUp);
         if (OriGramSheetMotion.drawPredictiveHandle(canvas, oriGramWaveHandlePaint, containerView,
-                (m.columnLeft + m.columnRight) / 2f, m.sheetTop - backgroundPaddingTop + dp(20),
+                (m.columnLeft + m.columnRight) / 2f, attachmentVisualTop(m) - backgroundPaddingTop + dp(20),
                 normalHandle, getThemedColor(Theme.key_chat_attachCheckBoxBackground),
                 Math.round(Color.alpha(normalHandle) * alpha))) return;
         final boolean locked = (gallery && manualMediaTop >= 0f && !galleryListControlsHeight
@@ -10836,11 +10839,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (t < 1f || target != wave) containerView.postInvalidateOnAnimation();
         if (wave <= .001f || !isFullscreenGalleryOwner() && !contacts && !location) {
+            canvas.save();
+            canvas.translate(0f, attachmentVisualTop(m) - m.sheetTop);
             sheetChrome.drawSharedHandle(canvas, m, color, alpha);
+            canvas.restore();
             return;
         }
         final float cx = (m.columnLeft + m.columnRight) / 2f;
-        final float cy = m.sheetTop - backgroundPaddingTop + dp(22);
+        final float cy = attachmentVisualTop(m) - backgroundPaddingTop + dp(22);
         final float w = dp(14), a = dpf2(2.5f) * wave;
         oriGramWaveHandlePaint.setColor(color);
         oriGramWaveHandlePaint.setAlpha(Math.round(Color.alpha(color) * alpha));
@@ -10883,7 +10889,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // Match the location sheet's short edge transition. Intermediate heights
     // should remain freely adjustable almost all the way to the status bar.
     private static final int ATTACHMENT_FULLSCREEN_TRANSITION_DP = 12;
-    // Keep the native landing band short; only the chrome starts morphing earlier.
+    // The full-screen threshold coincides with the start of the visual morph.
+    // Outside that range, the released height stays freely adjustable.
     private static final int ATTACHMENT_FULLSCREEN_CHROME_DP = 48;
 
     private boolean hasFullscreenChromeMorph() {
@@ -10902,19 +10909,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return smoothGalleryProgress(1f - Math.max(0f, m.sheetTop - m.insetTop) / dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP));
     }
 
-    private float getGalleryCompactTransitionTop(AttachSheetMetrics m) {
-        return clampManualTop(m.insetTop + dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP), m, false);
-    }
-
-    // Only the morph itself is a non-resting region; every other height remains free.
+    // A single full-screen threshold, not a pair of magnetic landing points.
+    // On release, crossing it in either direction chooses fullscreen or free height.
     private float galleryFullscreenLandingTop(float top, AttachSheetMetrics m) {
         if (!usesSharedAttachmentSheet() || nextAttachLayout != null || inBubbleMode
                 || !(isFullscreenGalleryOwner() || currentAttachLayout == locationLayout
                 || isSharedListAttachment(currentAttachLayout))) return top;
         final float full = m.insetTop;
-        final float compact = full + dp(ATTACHMENT_FULLSCREEN_TRANSITION_DP);
-        if (top <= full || top >= compact) return top;
-        return top - full <= compact - top ? full : compact;
+        return top < full + dp(ATTACHMENT_FULLSCREEN_CHROME_DP) ? full : top;
     }
 
     private float attachmentEdgeFullscreenProgress(AttachSheetMetrics m) {
@@ -11175,10 +11177,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private float galleryReturnLandingTop(float top, AttachSheetMetrics m) {
         return galleryFullscreenLandingTop(top, m);
-    }
-
-    private boolean isGalleryInMinimumMagnet(float top, float minimumTop) {
-        return top >= minimumTop - dp(32) && top < minimumTop + dp(32);
     }
 
     private static float attachmentReleaseSpeed(float velocity) {
@@ -12050,17 +12048,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 ? OriGramSheetMotion.attachmentTravel(velocity,
                         Math.max(minimumTop, decisionTop) - fullTop) : 0f;
         final float projected = clampManualTop(decisionTop + travel, sheetMetrics, location);
-        final boolean minimumMagnet = released
-                && isGalleryInMinimumMagnet(projected, minimumTop) && velocity >= -dp(250);
-        final float target = elasticReturn || minimumMagnet
-                ? minimumTop : galleryFullscreenLandingTop(projected, sheetMetrics);
+        final float target = elasticReturn ? minimumTop : galleryFullscreenLandingTop(projected, sheetMetrics);
         if (Math.abs(from - target) <= .5f) {
             galleryMinimumSnapBack = false;
             settleSharedListHeader(contacts, target);
             return;
         }
-        // Use the same free deceleration as gallery/location, with magnets only
-        // at the fullscreen transition and the existing elastic lower stop.
+        // Free deceleration with a fullscreen threshold and an elastic lower limit.
         stopMediaHeaderFling();
         galleryMinimumSnapBack = location && overshot;
         final ValueAnimator animator = ValueAnimator.ofFloat(from, target);
@@ -12369,8 +12363,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean emptyGallery = currentAttachLayout == photoLayout && photoLayout != null
                             && photoLayout.getSelectedItemsCount() == 0;
                     final boolean gallery = currentAttachLayout == photoLayout;
-                    // A small overshoot is a magnetic landing zone. The
-                    // gesture must clearly cross it to close or minimize.
+                    // Overshooting the lower limit is elastic; only a clear
+                    // crossing of the dismissal threshold closes or minimizes.
                     if (gallery && decisionTop > minimumTop + .5f
                             && (!up || !attachmentGestureMayDismiss || decisionTop < minimumTop + dp(32))) {
                         // Start while dragging is still true so the first
@@ -12427,20 +12421,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     final boolean automaticGalleryDrag = gallery && galleryListControlsHeight;
                     final boolean locationMotion = isOriGramLocationMotion();
                     final float projected = Math.min(max, clampManualTop(decisionTop - travel, sheetMetrics, owner == locationLayout));
-                    final boolean magnet = gallery
-                            && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250);
-                    if (owner == locationLayout && usesSharedAttachmentSheet()
-                            && isGalleryInMinimumMagnet(projected, max) && vy <= dp(250)
-                            && Math.abs(max - from) > .5f) {
-                        snapLocationToMinimum(max);
-                        releaseMediaHeaderDrag();
-                        return true;
-                    }
-                    if (magnet && Math.abs(max - from) > .5f) {
-                        snapGalleryToMinimum(max);
-                        releaseMediaHeaderDrag();
-                        return true;
-                    }
                     final float to = gallery || locationMotion ? galleryFullscreenLandingTop(projected, sheetMetrics) : projected;
                     if (galleryBodyDragCandidate && owner == photoLayout && from <= min + .5f && vy > dp(100)) {
                         unlockGalleryAtFullHeight();
