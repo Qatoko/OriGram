@@ -244,6 +244,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         invalidate();
     }
 
+    private boolean suppressOriGramAvatarMask;
     private boolean suppressOriGramAvatarSnow;
     private boolean compactOriGramAvatarDecoration;
     private boolean oriGramAvatarHatOverflowAllowed;
@@ -284,6 +285,17 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             return draw(canvas);
         } finally {
             suppressOriGramAvatarSnow = previous;
+        }
+    }
+
+    /** Profile owns the animated outer clip; do not intersect it with a fixed receiver mask. */
+    public boolean drawWithExternalOriGramAvatarMask(Canvas canvas) {
+        boolean old=suppressOriGramAvatarMask;
+        suppressOriGramAvatarMask=true;
+        try {
+            return drawWithoutOriGramAvatarDecoration(canvas);
+        } finally {
+            suppressOriGramAvatarMask=old;
         }
     }
 
@@ -1958,7 +1970,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     public boolean draw(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
         boolean result = false;
         int oriGramShapeSave = -1;
-        if (backgroundThreadDrawHolder == null && oriGramAvatarShape != null && imageW > 0 && imageH > 0) {
+        if (backgroundThreadDrawHolder == null && !suppressOriGramAvatarMask && oriGramAvatarShape != null && imageW > 0 && imageH > 0) {
             if (oriGramAvatarShapePath == null) {
                 oriGramAvatarShapePath = new Path();
                 oriGramAvatarShapeMatrix = new Matrix();

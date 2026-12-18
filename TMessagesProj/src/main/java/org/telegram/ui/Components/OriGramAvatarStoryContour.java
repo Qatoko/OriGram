@@ -16,7 +16,8 @@ public final class OriGramAvatarStoryContour {
     private final RectF photoBounds = new RectF(), ringBounds = new RectF();
     private final float[] pos = new float[2];
     private OriGramAvatarShape shape;
-    private float length, phase;
+    private float length, phase, expansionProgress;
+    private OriGramAvatarShape.Expansion profileExpansion;
     private boolean clockwise;
 
     public OriGramAvatarStoryContour() {
@@ -26,8 +27,13 @@ public final class OriGramAvatarStoryContour {
     }
 
     public void prepare(OriGramAvatarShape next, RectF image, RectF ring) {
-        if (shape == next && photoBounds.equals(image) && ringBounds.equals(ring)) return;
+        prepare(next,image,ring,0f);
+    }
+
+    public void prepare(OriGramAvatarShape next,RectF image,RectF ring,float progress) {
+        if (shape == next && photoBounds.equals(image) && ringBounds.equals(ring) && expansionProgress==progress) return;
         shape = next;
+        expansionProgress=progress;
         photoBounds.set(image); ringBounds.set(ring);
         length = 0;
         if (next == null || image.isEmpty() || ring.isEmpty()) return;
@@ -35,10 +41,15 @@ public final class OriGramAvatarStoryContour {
         // actual path rather than merely scaling it (important for concavity).
         final float gap = Math.min((ring.width()-image.width())/2f, (ring.height()-image.height())/2f);
         final RectF bounds = gap > 0f ? image : ring;
-        next.copyPath(photo);
-        matrix.setScale(bounds.width(), bounds.height());
-        matrix.postTranslate(bounds.left, bounds.top);
-        photo.transform(matrix);
+        if (progress>0f) {
+            if (profileExpansion==null) profileExpansion=new OriGramAvatarShape.Expansion();
+            profileExpansion.copy(next,progress,bounds,photo);
+        } else {
+            next.copyPath(photo);
+            matrix.setScale(bounds.width(), bounds.height());
+            matrix.postTranslate(bounds.left, bounds.top);
+            photo.transform(matrix);
+        }
         Path source = photo;
         if (gap > .01f) {
             expansionPaint.setStrokeWidth(2f*gap);

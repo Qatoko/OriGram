@@ -218,9 +218,7 @@ public final class OriGramAvatarShape {
             return validated(a,r);
         }catch(RuntimeException e){return null;}
     }
-    /** Opt in only at a known peer-avatar surface, never at arbitrary ImageReceivers. */
-    public static void applyTo(org.telegram.messenger.ImageReceiver receiver,
-                               org.telegram.tgnet.TLObject peer, int nativeRadius, int fullRadius) {
+    public static int typeForPeer(org.telegram.tgnet.TLObject peer) {
         int type = -1;
         if (peer instanceof org.telegram.tgnet.TLRPC.User) {
             org.telegram.tgnet.TLRPC.User user = (org.telegram.tgnet.TLRPC.User) peer;
@@ -238,21 +236,79 @@ public final class OriGramAvatarShape {
                         : org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_GROUP;
             }
         }
-        OriGramAvatarShape shape = type < 0 ? null : get(type);
+        return type;
+    }
+
+    public static OriGramAvatarShape forPeer(org.telegram.tgnet.TLObject peer) {
+        int type=typeForPeer(peer);
+        return type<0 ? null : get(type);
+    }
+
+    public static int radiusForPeer(org.telegram.tgnet.TLObject peer,int nativeRadius,int fullRadius) {
+        int type=typeForPeer(peer);
         int radius = nativeRadius;
-        if (shape != null) radius = 0;
-        else if (type >= 0) {
+        if (type >= 0) {
             final int value = org.telegram.ui.Cells.DialogCell.getOriGramTypedAvatarRadius(type);
             final int baseline = org.telegram.ui.Cells.DialogCell.defaultOriGramTypedAvatarRadius(type);
             // Preserve each surface's native forum radius at the default setting.
             radius = value <= baseline ? Math.round(nativeRadius * value / (float)baseline)
                     : Math.round(nativeRadius + (fullRadius-nativeRadius)*(value-baseline)/(float)(28-baseline));
         }
+        return radius;
+    }
+
+    /** Opt in only at a known peer-avatar surface, never at arbitrary ImageReceivers. */
+    public static void applyTo(org.telegram.messenger.ImageReceiver receiver,
+                               org.telegram.tgnet.TLObject peer, int nativeRadius, int fullRadius) {
+        OriGramAvatarShape shape=forPeer(peer);
+        int radius=shape==null ? radiusForPeer(peer,nativeRadius,fullRadius) : 0;
         receiver.setOriGramAvatarShape(shape);
         int[] old = receiver.getRoundRadius();
         if (old[0]!=radius || old[1]!=radius || old[2]!=radius || old[3]!=radius) {
             receiver.setRoundRadius(radius);
             receiver.invalidate();
+        }
+    }
+
+    /**
+     * Reusable normalized expansion. A rounded outward offset fills concavities
+     * continuously without pairing unrelated vertices or introducing crossings.
+     * The final rectangle is exact; this object belongs to one UI animation.
+     */
+    public static final class Expansion {
+        private final Path original=new Path(), grown=new Path(), unit=new Path(), frame=new Path();
+        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Matrix matrix=new android.graphics.Matrix();
+        private OriGramAvatarShape shape;
+        private float fraction=-1f;
+        public Expansion() {
+            paint.setStyle(android.graphics.Paint.Style.FILL_AND_STROKE);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            frame.addRect(0f,0f,1f,1f,Path.Direction.CW);
+        }
+        public void copy(OriGramAvatarShape next,float progress,android.graphics.RectF bounds,Path out) {
+            progress=Math.max(0f,Math.min(1f,progress));
+            if (shape!=next || fraction!=progress) {
+                shape=next; fraction=progress;
+                unit.rewind();
+                if (progress>=1f || next==null) unit.set(frame);
+                else {
+                    next.copyPath(original);
+                    unit.set(original);
+                    if (progress>0f) {
+                        // sqrt(2) is the maximum distance between points in the unit square.
+                        paint.setStrokeWidth(2f*1.414214f*progress);
+                        grown.rewind();
+                        if (paint.getFillPath(original,grown) && grown.op(original,Path.Op.UNION)
+                                && grown.op(frame,Path.Op.INTERSECT) && !grown.isEmpty()) unit.set(grown);
+                    }
+                }
+            }
+            out.set(unit);
+            matrix.setScale(bounds.width(),bounds.height());
+            matrix.postTranslate(bounds.left,bounds.top);
+            out.transform(matrix);
         }
     }
 

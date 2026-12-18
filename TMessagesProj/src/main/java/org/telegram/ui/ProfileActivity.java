@@ -946,6 +946,30 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         public boolean hasStories;
         private float progressToInsets = 1f;
         private boolean externalAvatarDecoration;
+        private org.telegram.ui.Components.OriGramAvatarShape oriGramProfileShape;
+        private org.telegram.ui.Components.OriGramAvatarShape.Expansion oriGramExpansion;
+        private float oriGramExpandProgress;
+
+        public org.telegram.ui.Components.OriGramAvatarShape getOriGramProfileShape() { return oriGramProfileShape; }
+        public float getOriGramExpandProgress() { return oriGramExpandProgress; }
+
+        public void setOriGramProfileShape(org.telegram.ui.Components.OriGramAvatarShape shape) {
+            if (oriGramProfileShape==shape) return;
+            oriGramProfileShape=shape;
+            imageReceiver.setOriGramAvatarShape(shape);
+            setRoundRadius(shape==null ? roundRadiusExpand : 0);
+            invalidate();
+            invalidateExternalAvatarDecoration();
+        }
+        public void setOriGramExpandProgress(float progress) {
+            progress=Math.max(0f,Math.min(1f,progress));
+            if (oriGramExpandProgress==progress) return;
+            oriGramExpandProgress=progress;
+            if (oriGramProfileShape!=null) {
+                invalidate();
+                invalidateExternalAvatarDecoration();
+            }
+        }
 
         public void setExternalAvatarDecoration(boolean value) {
             externalAvatarDecoration = value;
@@ -1062,12 +1086,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         public void setRoundRadiusForExpand(int value) {
-            if (!blurEnabled) {
-                setRoundRadius(value);
-            } else {
-                roundRadiusExpand = value;
-                setRoundRadius(value);
-            }
+            roundRadiusExpand = value;
+            setRoundRadius(oriGramProfileShape==null ? value : 0);
         }
 
         public void setBlurRadiusProgressForExpand(float value, float avatarScale, boolean isPulledDown) {
@@ -1116,7 +1136,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             final int photoClip = canvas.save();
             final boolean deferDecoration = externalAvatarDecoration || r > 0 && !shouldDrawBlur;
             boolean avatarDrawn = false;
-            if (r > 0) {
+            if (r > 0 && oriGramProfileShape==null) {
                 clipPath.rewind();
                 AndroidUtilities.rectTmp.set(inset, inset, thisWidth - inset, thisHeight - inset);
                 clipPath.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
@@ -1125,6 +1145,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             canvas.save();
             canvas.scale(bounceScale, bounceScale, thisWidth / 2f, thisHeight / 2f);
+            if (oriGramProfileShape!=null && oriGramExpandProgress<1f) {
+                if (oriGramExpansion==null) oriGramExpansion=new org.telegram.ui.Components.OriGramAvatarShape.Expansion();
+                rect.set(inset,inset,thisWidth-inset,thisHeight-inset);
+                oriGramExpansion.copy(oriGramProfileShape,oriGramExpandProgress,rect,clipPath);
+                canvas.clipPath(clipPath);
+            }
 
             if (shouldDrawBlur) {
                 if (isPulledDown) {
@@ -1146,7 +1172,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     final float wasAlpha = animateFromImageReceiver.getAlpha();
                     animateFromImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     animateFromImageReceiver.setAlpha(fromAlpha);
-                    if (deferDecoration) animateFromImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
+                    if (oriGramProfileShape!=null) animateFromImageReceiver.drawWithExternalOriGramAvatarMask(canvas);
+                    else if (deferDecoration) animateFromImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
                     else animateFromImageReceiver.draw(canvas);
                     animateFromImageReceiver.setImageCoords(wasImageX, wasImageY, wasImageW, wasImageH);
                     animateFromImageReceiver.setAlpha(wasAlpha);
@@ -1161,7 +1188,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(0);
                     }
-                    avatarDrawn = deferDecoration ? imageReceiver.drawWithoutOriGramAvatarDecoration(canvas) : imageReceiver.draw(canvas);
+                    avatarDrawn = oriGramProfileShape!=null ? imageReceiver.drawWithExternalOriGramAvatarMask(canvas)
+                            : deferDecoration ? imageReceiver.drawWithoutOriGramAvatarDecoration(canvas) : imageReceiver.draw(canvas);
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(wasRadius);
                     }
@@ -1172,7 +1200,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (foregroundImageReceiver.getDrawable() != null) {
                     foregroundImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     foregroundImageReceiver.setAlpha(alpha * foregroundAlpha);
-                    if (deferDecoration) foregroundImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
+                    if (oriGramProfileShape!=null) foregroundImageReceiver.drawWithExternalOriGramAvatarMask(canvas);
+                    else if (deferDecoration) foregroundImageReceiver.drawWithoutOriGramAvatarDecoration(canvas);
                     else foregroundImageReceiver.draw(canvas);
                 } else {
                     rect.set(0f, 0f, thisWidth, thisHeight);
@@ -1206,9 +1235,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
          * Use the same geometry as onDraw without changing the receiver's state.
          */
         public void drawExternalAvatarDecoration(Canvas canvas, View recordingHost) {
-            if (!externalAvatarDecoration || !drawAvatar || roundRadiusExpand <= 0
+            if (!externalAvatarDecoration || !drawAvatar
+                    || (oriGramProfileShape==null && roundRadiusExpand<=0)
+                    || oriGramExpandProgress>=1f
                     || getVisibility() != View.VISIBLE || getWidth() <= 0 || getHeight() <= 0) return;
-            final float fade = 1f - Math.max(0f, Math.min(1f, blurSizeFraction / .20f));
+            final float fade = 1f - Math.max(0f, Math.min(1f, Math.max(blurSizeFraction,oriGramExpandProgress) / .20f));
             final float opacity = fade * getAlpha();
             if (opacity <= .01f) return;
             ImageReceiver receiver = animatedEmojiDrawable != null ? animatedEmojiDrawable.getImageReceiver() : imageReceiver;
@@ -6392,6 +6423,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarImage.setClipToOutline(false);
         avatarImage.createBlurEffect(getActionsExtraHeight());
         avatarImage.getImageReceiver().setAllowDecodeSingleFrame(true);
+        avatarImage.setOriGramProfileShape(org.telegram.ui.Components.OriGramAvatarShape.forPeer(getOriGramProfilePeer()));
+        avatarImage.setOriGramExpandProgress(currentExpandAnimatorValue);
         avatarImage.setRoundRadiusForExpand(getSmallAvatarRoundRadius());
         avatarImage.setPivotX(0);
         avatarImage.setPivotY(0);
@@ -7358,6 +7391,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateAvatarRoundRadius() {
+        avatarImage.setOriGramExpandProgress(currentExpandAnimatorValue);
         avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, currentExpandAnimatorValue));
     }
 
@@ -7542,6 +7576,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarContainer.setScaleX(avatarScale);
         avatarContainer.setScaleY(avatarScale);
         avatarContainer.setTranslationY(lerp((float) Math.ceil(avatarY), 0f, value));
+        avatarImage.setOriGramExpandProgress(value);
         avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, value));
         avatarImage.setBlurRadiusProgressForExpand(value, avatarScale, isPulledDown);
         if (storyView != null) {
@@ -7690,17 +7725,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarContainer.setTranslationX(avatarX);
     }
 
+    private TLObject getOriGramProfilePeer() {
+        if (isTopic) return null;
+        if (userId!=0) return getMessagesController().getUser(userId);
+        if (chatId!=0) {
+            TLRPC.Chat peer=getMessagesController().getChat(chatId);
+            return peer==null ? currentChat : peer;
+        }
+        return null;
+    }
+
     private int getSmallAvatarRoundRadius() {
-        if (isTopic) {
-            return 0;
-        }
-        if (chatId != 0) {
-            TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
-            if (ChatObject.isForum(chatLocal)) {
-                return dp(needInsetForStories() ? 24 : 38);
-            }
-        }
-        return dp(50);
+        if (isTopic) return 0;
+        TLObject peer=getOriGramProfilePeer();
+        int nativeRadius=peer instanceof TLRPC.Chat && ChatObject.isForum((TLRPC.Chat)peer)
+                ? dp(needInsetForStories() ? 24 : 38) : dp(50);
+        return org.telegram.ui.Components.OriGramAvatarShape.radiusForPeer(peer,nativeRadius,dp(50));
     }
 
     private void updateTtlIcon() {
@@ -10132,7 +10172,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     giftsView.setExpandProgress(1f);
                 }
 
-                avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, avatarAnimationProgress));
+                avatarImage.setOriGramExpandProgress(avatarAnimationProgress);
+        avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, avatarAnimationProgress));
                 avatarContainer.setTranslationX(AndroidUtilities.lerp(avX, 0, avatarAnimationProgress));
                 avatarContainer.setTranslationY(AndroidUtilities.lerp((float) Math.ceil(avY), 0f, avatarAnimationProgress));
                 float extra = (avatarContainer.getMeasuredWidth() - dp(42)) * (avatarScale * 100 / 42);
@@ -12935,6 +12976,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         hasFallbackPhoto = false;
         hasCustomPhoto = false;
+        avatarImage.setOriGramProfileShape(org.telegram.ui.Components.OriGramAvatarShape.forPeer(getOriGramProfilePeer()));
+        updateAvatarRoundRadius();
+        if (storyView!=null) storyView.invalidate();
         if (userId != 0) {
             TLRPC.User user = getMessagesController().getUser(userId);
             if (user == null) {

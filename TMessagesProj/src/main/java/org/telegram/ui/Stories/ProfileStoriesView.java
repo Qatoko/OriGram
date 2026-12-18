@@ -608,7 +608,9 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
                 paint.setStrokeWidth(AndroidUtilities.dp(2));
                 paint.setAlpha((int) (255 * segmentsAlpha));
                 boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
-                if (isForum) {
+                if (drawOriGramMainArc(canvas,rect2,0f,360f,paint)) {
+                    // Error state follows the same contour as the normal segments.
+                } else if (isForum) {
                     float r = rect2.height() * 0.32f;
                     canvas.drawRoundRect(rect2, r, r, paint);
                 } else {
@@ -662,7 +664,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
                     AndroidUtilities.rectTmp.set(rect3);
                     AndroidUtilities.rectTmp.inset(-dp(3), -dp(3));
                     livePaint.setStrokeWidth(dpf2(2.5f));
-                    drawArc(canvas, rect3, 0, 360, false, livePaint);
+                    drawMainAvatarArc(canvas, rect3, 0, 360, livePaint);
                     livePaint.setAlpha(wasAlpha);
 
                     if (bounceScale != 1) {
@@ -689,7 +691,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
                         final int wasAlpha = paint.getAlpha();
                         paint.setAlpha((int) (wasAlpha * (1f - read) * segmentsAlpha));
                         paint.setStrokeWidth(dpf2(isLive ? 3 : 2.33f));
-                        drawArc(canvas, rect2, a, -widthAngle * appear, false, paint);
+                        drawMainAvatarArc(canvas, rect2, a, -widthAngle * appear, paint);
                         paint.setAlpha(wasAlpha);
                     }
 
@@ -698,7 +700,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
                         final int wasAlpha = paint.getAlpha();
                         paint.setAlpha((int) (wasAlpha * read * segmentsAlpha));
                         paint.setStrokeWidth(dpf2(isLive ? 3 : 1.5f));
-                        drawArc(canvas, rect3, a, -widthAngle * appear, false, paint);
+                        drawMainAvatarArc(canvas, rect3, a, -widthAngle * appear, paint);
                         paint.setAlpha(wasAlpha);
                     }
 
@@ -898,6 +900,19 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
     private final Matrix forumRoundRectMatrix = new Matrix();
     private final PathMeasure forumRoundRectPathMeasure = new PathMeasure();
     private final Path forumSegmentPath = new Path();
+
+    private org.telegram.ui.Components.OriGramAvatarStoryContour oriGramMainContour;
+    private boolean drawOriGramMainArc(Canvas canvas,RectF ring,float start,float sweep,Paint paint) {
+        org.telegram.ui.Components.OriGramAvatarShape shape=avatarImage.getOriGramProfileShape();
+        if (shape==null) return false;
+        if (oriGramMainContour==null) oriGramMainContour=new org.telegram.ui.Components.OriGramAvatarStoryContour();
+        oriGramMainContour.prepare(shape,rect1,ring,avatarImage.getOriGramExpandProgress());
+        return oriGramMainContour.draw(canvas,paint,start,sweep);
+    }
+    private void drawMainAvatarArc(Canvas canvas,RectF ring,float start,float sweep,Paint paint) {
+        if (!drawOriGramMainArc(canvas,ring,start,sweep,paint))
+            drawArc(canvas,ring,start,sweep,false,paint);
+    }
 
     private void drawArc(Canvas canvas, RectF oval, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
         boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
