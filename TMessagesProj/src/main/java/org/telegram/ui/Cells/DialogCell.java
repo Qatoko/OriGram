@@ -7130,7 +7130,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 if (!MessagesController.getInstance(currentAccount).getTopicsController().endIsReached(chat.id)) {
-                    if (!oriGramRealPreview) MessagesController.getInstance(currentAccount).getTopicsController().preloadTopics(chat.id);
+                    if (!parent.oriGramRealPreview) MessagesController.getInstance(currentAccount).getTopicsController().preloadTopics(chat.id);
                     formattedNames = getString(R.string.Loading);
                     isLoadingState = true;
                 } else {
