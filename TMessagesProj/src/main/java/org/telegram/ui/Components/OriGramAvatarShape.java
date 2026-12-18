@@ -218,6 +218,43 @@ public final class OriGramAvatarShape {
             return validated(a,r);
         }catch(RuntimeException e){return null;}
     }
+    /** Opt in only at a known peer-avatar surface, never at arbitrary ImageReceivers. */
+    public static void applyTo(org.telegram.messenger.ImageReceiver receiver,
+                               org.telegram.tgnet.TLObject peer, int nativeRadius, int fullRadius) {
+        int type = -1;
+        if (peer instanceof org.telegram.tgnet.TLRPC.User) {
+            org.telegram.tgnet.TLRPC.User user = (org.telegram.tgnet.TLRPC.User) peer;
+            if (!org.telegram.messenger.UserObject.isReplyUser(user)
+                    && !org.telegram.messenger.UserObject.isAnonymous(user)) {
+                type = user.bot ? org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_BOT
+                        : org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_PERSON;
+            }
+        } else if (peer instanceof org.telegram.tgnet.TLRPC.Chat) {
+            org.telegram.tgnet.TLRPC.Chat chat = (org.telegram.tgnet.TLRPC.Chat) peer;
+            if (!chat.monoforum && !org.telegram.messenger.ChatObject.isCommunity(chat)) {
+                type = chat.forum ? org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_FORUM
+                        : org.telegram.messenger.ChatObject.isChannelAndNotMegaGroup(chat)
+                        ? org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_CHANNEL
+                        : org.telegram.ui.Cells.DialogCell.ORIGRAM_AVATAR_GROUP;
+            }
+        }
+        OriGramAvatarShape shape = type < 0 ? null : get(type);
+        int radius = nativeRadius;
+        if (shape != null) radius = 0;
+        else if (type >= 0) {
+            final int value = org.telegram.ui.Cells.DialogCell.getOriGramTypedAvatarRadius(type);
+            final int baseline = org.telegram.ui.Cells.DialogCell.defaultOriGramTypedAvatarRadius(type);
+            // Preserve each surface's native forum radius at the default setting.
+            radius = value <= baseline ? Math.round(nativeRadius * value / (float)baseline)
+                    : Math.round(nativeRadius + (fullRadius-nativeRadius)*(value-baseline)/(float)(28-baseline));
+        }
+        receiver.setOriGramAvatarShape(shape);
+        int[] old = receiver.getRoundRadius();
+        if (old[0]!=radius || old[1]!=radius || old[2]!=radius || old[3]!=radius)
+            receiver.setRoundRadius(radius);
+        receiver.invalidate();
+    }
+
     public static synchronized OriGramAvatarShape get(int type) {
         if(type<0||type>=cache.length)return null;
         if(!loaded[type]){

@@ -889,7 +889,10 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             avatarImage.setImage(null, null, avatarDrawable, null, null, 0);
         }
 
-        avatarImage.setRoundRadius(ChatObject.isCommunity(chat) ? DrawableUtils.getCommunityCardDrawableRadius(dp(46)) : chat != null && chat.monoforum ? 0 : rectangularAvatar ? dp(10) : chat != null && chat.forum ? dp(16) : dp(23));
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImage, rectangularAvatar || savedMessages ? null : user != null ? user : chat,
+                ChatObject.isCommunity(chat) ? DrawableUtils.getCommunityCardDrawableRadius(dp(46))
+                        : chat != null && chat.monoforum ? 0 : rectangularAvatar ? dp(10)
+                        : chat != null && chat.forum ? dp(16) : dp(23), dp(23));
         if (mask != 0) {
             boolean continueUpdate = false;
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0 && user != null || (mask & MessagesController.UPDATE_MASK_CHAT_AVATAR) != 0 && chat != null) {

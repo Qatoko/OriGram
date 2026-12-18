@@ -344,9 +344,23 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public void setAvatar(MessageObject messageObject) {
         if (messageObject == null) {
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImage, null, dp(21), dp(21));
             return;
         }
         if (isAvatarVisible || hasCompactNameAvatar()) {
+            // Bind the actual displayed sender, not the enclosing dialog.
+            TLObject shapePeer = null;
+            if (messageObject.customAvatarDrawable == null && !messageObject.isSponsored()) {
+                if (currentUser != null) shapePeer = currentUser;
+                else if (currentChat != null) {
+                    if (currentChat.signature_profiles && messageObject.getDialogId() != UserObject.REPLY_BOT) {
+                        final long did = DialogObject.getPeerDialogId(messageObject.messageOwner.from_id);
+                        shapePeer = did >= 0 ? MessagesController.getInstance(messageObject.currentAccount).getUser(did)
+                                : MessagesController.getInstance(messageObject.currentAccount).getChat(-did);
+                    } else shapePeer = currentChat;
+                }
+            }
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImage, shapePeer, dp(21), dp(21));
             if (messageObject.customAvatarDrawable != null) {
                 avatarImage.setImageBitmap(messageObject.customAvatarDrawable);
             } else if (currentUser != null) {
@@ -389,6 +403,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         } else {
             currentPhoto = null;
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImage, null, dp(21), dp(21));
         }
     }
 
@@ -3820,6 +3835,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 width += dp(COMPACT_HEADER_ICON_GAP) + w;
             }
             hasAvatar = peer != null && hasCompactHeaderAvatar(peer);
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatar, hasAvatar ? peer : null,
+                    dp(COMPACT_HEADER_ROW)/2, dp(COMPACT_HEADER_ROW)/2);
             if (hasAvatar) {
                 avatarDrawable.setInfo(currentAccount, peer);
                 avatar.setForUserOrChat(peer, avatarDrawable);

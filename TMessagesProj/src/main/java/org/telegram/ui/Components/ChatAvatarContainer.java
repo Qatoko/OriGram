@@ -1402,7 +1402,8 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         avatarDrawable.setInfo(currentAccount, chat);
         if (avatarImageView != null) {
             avatarImageView.setForUserOrChat(chat, avatarDrawable);
-            avatarImageView.setRoundRadius(ChatObject.isForum(chat) ? dp(ChatObject.hasStories(chat) ? 11 : 16) : dp(21));
+            OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(), chat,
+                    ChatObject.isForum(chat) ? dp(ChatObject.hasStories(chat) ? 11 : 16) : dp(21), dp(21));
         }
     }
 
@@ -1412,6 +1413,10 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     public void setUserAvatar(TLRPC.User user, boolean showSelf) {
         avatarDrawable.setInfo(currentAccount, user);
+        if (avatarImageView != null) {
+            OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(),
+                    UserObject.isUserSelf(user) && !showSelf ? null : user, dp(21), dp(21));
+        }
         if (UserObject.isReplyUser(user)) {
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
             avatarDrawable.setScaleSize(.8f);
@@ -1454,6 +1459,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 user = null;
                 chat = parentFragment.getMessagesController().getChat(-dialogId);
             }
+        }
+        if (avatarImageView != null) {
+            final int nativeRadius = chat != null && chat.forum ? dp(ChatObject.hasStories(chat) ? 11 : 16) : dp(21);
+            OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(),
+                    user != null ? (UserObject.isUserSelf(user) ? null : user) : chat,
+                    nativeRadius, dp(21));
         }
         if (user != null) {
             avatarDrawable.setInfo(currentAccount, user);
@@ -1518,7 +1529,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             if (avatarImageView != null) {
                 avatarImageView.setAnimatedEmojiDrawable(null);
                 avatarImageView.setForUserOrChat(chat, avatarDrawable);
-                avatarImageView.setRoundRadius(chat.forum ? dp(ChatObject.hasStories(chat) ? 11 : 16) : dp(21));
+                // The peer-specific mask and radius were applied above.
             }
         }
     }

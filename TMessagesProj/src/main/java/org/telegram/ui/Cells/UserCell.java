@@ -347,6 +347,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             currentObject = null;
             nameTextView.setText("");
             statusTextView.setText("");
+            org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(), null, dp(24), dp(24));
             avatarImageView.setImageDrawable(null);
             return;
         }
@@ -547,6 +548,12 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             isCommunity = ChatObject.isCommunity(currentChat);
         }
 
+        final int fullRadius = dp(callCellStyle ? 22 : 24);
+        final int nativeRadius = isCommunity ? dp(46 * 20 / 72f)
+                : currentChat != null && currentChat.forum ? dp(14) : fullRadius;
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(),
+                selfAsSavedMessages && UserObject.isUserSelf(currentUser) ? null
+                        : currentUser != null ? currentUser : currentChat, nativeRadius, fullRadius);
         if (mask != 0) {
             boolean continueUpdate = false;
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0) {
@@ -752,8 +759,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             avatarImageView.setImageDrawable(avatarDrawable);
         }
 
-        avatarImageView.setRoundRadius(isCommunity ? dp(46 * 20 / 72f) :
-                (currentChat != null && currentChat.forum ? dp(14) : dp(24)));
+        // Avatar geometry is set before the early-update check above.
 
         ThemeBind.textColor(nameTextView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
     }

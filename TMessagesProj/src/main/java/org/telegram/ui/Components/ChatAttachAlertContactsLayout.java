@@ -161,6 +161,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                 currentName = null;
                 nameTextView.setText("");
                 statusTextView.setText("");
+                OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(), null, AndroidUtilities.dp(23), AndroidUtilities.dp(23));
                 avatarImageView.setImageDrawable(null);
                 return;
             }
@@ -289,6 +290,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             setStatus(currentStatus);
 
             lastAvatar = photo;
+            OriGramAvatarShape.applyTo(avatarImageView.getImageReceiver(), currentUser, AndroidUtilities.dp(23), AndroidUtilities.dp(23));
             if (currentUser != null) {
                 avatarImageView.setForUserOrChat(currentUser, avatarDrawable);
             } else {

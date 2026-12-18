@@ -117,6 +117,7 @@ public class AccountSelectCell extends FrameLayout {
     }
 
     public void setObject(TLObject object) {
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(imageView.getImageReceiver(), object, dp(18), dp(18));
         if (object instanceof TLRPC.User) {
             TLRPC.User user = (TLRPC.User) object;
             avatarDrawable.setInfo(user);
@@ -136,6 +137,7 @@ public class AccountSelectCell extends FrameLayout {
         avatarDrawable.setInfo(account, user);
         textView.setText(ContactsController.formatName(user.first_name, user.last_name));
         imageView.getImageReceiver().setCurrentAccount(account);
+        org.telegram.ui.Components.OriGramAvatarShape.applyTo(imageView.getImageReceiver(), user, dp(18), dp(18));
         imageView.setForUserOrChat(user, avatarDrawable);
         checkImageView.setVisibility(check && account == UserConfig.selectedAccount ? VISIBLE : INVISIBLE);
     }
