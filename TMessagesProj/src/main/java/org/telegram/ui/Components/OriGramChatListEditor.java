@@ -14,6 +14,7 @@ import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 import android.widget.ScrollView;
 import android.graphics.drawable.GradientDrawable;
@@ -91,6 +92,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private ValueAnimator tabAnimator, bodyAnimator;
     private OriGramControlMorph.Motion bodyMorph;
     private int bodyGeneration;
+    private int avatarEditType=-1;
+    private final OriGramAvatarShapeEditor[] avatarEditors=new OriGramAvatarShapeEditor[5];
     private final Runnable refreshReal = () -> {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
@@ -124,7 +127,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         setBackgroundColor(color(Theme.key_windowBackgroundGray));
         setClickable(true);
         previewArea = new FrameLayout(context);
-        previewArea.setOnClickListener(v -> close.run());
+        previewArea.setOnClickListener(v -> {if(avatarEditType>=0)openAvatarEditor(-1);else close.run();});
         addView(previewArea, new LayoutParams(-1, 0, 1f));
 
         previewCard = new LinearLayout(context);
@@ -220,7 +223,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         title.setTextColor(color(Theme.key_dialogTextBlack));
         header.addView(title, LayoutHelper.createFrame(-1, 48, Gravity.CENTER, 52, 0, 52, 0));
         reset = new OriGramPreviewEditor.ResetButton(context, provider);
-        reset.setOnClickListener(v -> { if (bodyMorph != null) return; if (resetMode) setResetMode(false); else showResetOptions(); });
+        reset.setOnClickListener(v -> { if (bodyMorph != null) return; if(avatarEditType>=0){openAvatarEditor(-1);return;} if (resetMode) setResetMode(false); else showResetOptions(); });
         header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         panel.addView(header, new LayoutParams(-1, dp(48)));
 
@@ -296,7 +299,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         panel.addView(controlsScroll, new LayoutParams(-1, -2));
         if (!foldersOnly) panel.setBodyTabGestures(controlsScroll, tabStrip,
                 () -> selected, this::select,
-                () -> !resetMode && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
+                () -> avatarEditType<0 && !resetMode && pendingTab < 0 && bodyMorph == null && !resetMenuOverlay.isOpen()
                         && (gestureOverlay == null || !gestureOverlay.isOpened()),
                 view -> view instanceof FolderArrangementPreview);
         select(foldersOnly ? 4 : 0);
@@ -853,6 +856,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (invoked) gestureOverlay.close(true);
             return true;
         }
+        if(avatarEditType>=0){if(invoked)openAvatarEditor(-1);return true;}
         return false;
     }
 
@@ -1040,6 +1044,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             return;
         }
         if (selected == tab) {
+            if(avatarEditType>=0){openAvatarEditor(-1);return;}
             pendingTab = -1;
             updateResetHeader();
             return;
@@ -1066,17 +1071,21 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     || view instanceof OriGramDropdown
                     || (view instanceof LinearLayout && view.getBackground() != null))
                 return OriGramControlMorph.CAPSULE;
-            return view instanceof ViewGroup && !(view instanceof SwipeGestureSettingsView)
+            return view instanceof ViewGroup && !(view instanceof SwipeGestureSettingsView) && !(view instanceof HorizontalScrollView)
                     && !(view.getTag() instanceof String)
                     ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
         });
     }
 
-    private void startBodyMorph(int tab) {
+    private void startBodyMorph(int tab) {startBodyMorph(tab,-1);}
+
+    private void startBodyMorph(int tab,int editType) {
         ArrayList<OriGramControlMorph.Tile> from = captureTiles();
         int generation = ++bodyGeneration;
         if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
         selected = tab;
+        avatarEditType=editType;
+        if(editType<0)java.util.Arrays.fill(avatarEditors,null);
         pendingTab = -1;
         updateResetHeader();
         buildControls();
@@ -1177,6 +1186,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             priorityDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(priorityDropdown);
 
+        } else if (selected == 1 && avatarEditType>=0) {
+            buildAvatarEditor();
         } else if (selected == 1) {
             addAvatarRadiusPair(DialogCell.ORIGRAM_AVATAR_PERSON, DialogCell.ORIGRAM_AVATAR_GROUP);
             addAvatarRadiusPair(DialogCell.ORIGRAM_AVATAR_CHANNEL, DialogCell.ORIGRAM_AVATAR_BOT);
@@ -1821,18 +1832,49 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         addControl(pair);
     }
 
+    private void openAvatarEditor(int type){
+        if(bodyMorph!=null||selected!=1||avatarEditType==type)return;
+        resetMode=false;
+        startBodyMorph(1,type);
+    }
+
+    private void buildAvatarEditor(){
+        HorizontalScrollView strip=new HorizontalScrollView(getContext());
+        strip.setHorizontalScrollBarEnabled(false);strip.setFillViewport(true);
+        LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        strip.addView(row,new HorizontalScrollView.LayoutParams(-2,-1));
+        TextView back=new TextView(getContext());back.setText("‹");back.setTextSize(28);back.setGravity(Gravity.CENTER);
+        back.setTextColor(color(Theme.key_dialogTextBlack));back.setContentDescription(tr("Назад к аватаркам","Back to avatars"));
+        back.setOnClickListener(v->openAvatarEditor(-1));row.addView(back,new LayoutParams(dp(36),dp(40)));
+        View active=null;
+        for(int i=0;i<5;i++){
+            final int type=i;
+            TextView item=new TextView(getContext());item.setText(OriGramAvatarShapeEditor.label(type,russian));
+            item.setTextSize(13);item.setGravity(Gravity.CENTER);item.setSingleLine(true);item.setPadding(dp(12),0,dp(12),0);
+            item.setTextColor(color(type==avatarEditType?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
+            if(type==avatarEditType){item.setBackground(rounded(capsuleSurface(),12));active=item;item.setSelected(true);}
+            item.setOnClickListener(v->openAvatarEditor(type));row.addView(item,new LayoutParams(-2,dp(40)));
+        }
+        addControl(strip);
+        final View activeTab=active;
+        if(activeTab!=null)strip.post(()->strip.scrollTo(Math.max(0,activeTab.getLeft()+(activeTab.getWidth()-strip.getWidth())/2),0));
+        final int type=avatarEditType;
+        OriGramAvatarShapeEditor editor=avatarEditors[type];
+        if(editor==null){
+            editor=OriGramAvatarShapeEditor.inline(getContext(),provider,russian,type,(shape,radius)->{
+                DialogCell.setOriGramTypedAvatarRadius(type,radius);
+                OriGramAvatarShape.set(type,shape);
+                for(int i=0;i<preview.getChildCount();i++)((DialogCell)preview.getChildAt(i)).refreshOriGramPreviewAvatarRadius();
+                queueRefreshReal();
+            });
+            avatarEditors[type]=editor;
+        }
+        if(editor.getParent() instanceof ViewGroup)((ViewGroup)editor.getParent()).removeView(editor);
+        addControl(editor);
+    }
+
     private View avatarRadiusSlider(int type) {
-        return OriGramAvatarShapeEditor.thumbnail(getContext(), provider, russian, type,
-                () -> OriGramAvatarShapeEditor.show(getContext(), provider, russian, type, () -> {
-                    for (int i = 0; i < preview.getChildCount(); i++) {
-                        ((DialogCell) preview.getChildAt(i)).refreshOriGramPreviewAvatarRadius();
-                    }
-                    // Refresh thumbnails without changing the scroll position of the preview.
-                    for (int i = 0; i < Math.min(3, controls.getChildCount()); i++) {
-                        invalidateAvatarThumbnail(controls.getChildAt(i));
-                    }
-                    queueRefreshReal();
-                }));
+        return OriGramAvatarShapeEditor.thumbnail(getContext(),provider,russian,type,()->openAvatarEditor(type));
     }
 
     private void invalidateAvatarThumbnail(View view) {
@@ -1875,6 +1917,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         titleMotion.show(title, resetMode ? OriGramSettingsStrings.ogText("effects_reset_hint") : titles[target],
                 resetMode ? 15 : 20, target);
         reset.setActive(resetMode);
+        reset.setVisibility(avatarEditType>=0?View.INVISIBLE:View.VISIBLE);
     }
 
     private void setResetMode(boolean enabled) {
@@ -1967,6 +2010,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void resetSettings(boolean all) {
+        avatarEditType=-1;java.util.Arrays.fill(avatarEditors,null);
         if (!foldersOnly && (all || selected == 0)) {
             SharedConfig.setUseThreeLinesLayout(false);
             SharedConfig.setOriGramUnreadPriority(0);

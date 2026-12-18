@@ -43,6 +43,11 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private final OutlineView outline;
     private final OriGramCapsuleSlider slider;
     private final TextView undoButton, redoButton;
+    private final TextView[] modes=new TextView[3];
+    private int mode;
+    private DraftSaved liveSaved;
+    private OriGramAvatarShape lastSavedShape;
+    private int lastSavedRadius;
     private static final class State {
         final OriGramAvatarShape shape; final int radius;
         State(OriGramAvatarShape shape,int radius){this.shape=shape;this.radius=radius;}
@@ -79,6 +84,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 .setPositiveButton(ru?"Готово":"Done",(d,w)->saved.save(editor.shape,editor.nativeRadius)).show();
     }
 
+    public static OriGramAvatarShapeEditor inline(Context context,Theme.ResourcesProvider provider,boolean ru,int type,DraftSaved saved){
+        OriGramAvatarShapeEditor editor=new OriGramAvatarShapeEditor(context,provider,ru,type,OriGramAvatarShape.get(type),DialogCell.getOriGramTypedAvatarRadius(type));
+        editor.lastSavedShape=editor.shape;editor.lastSavedRadius=editor.nativeRadius;editor.liveSaved=saved;
+        return editor;
+    }
+    private void saveLive(){
+        if(liveSaved==null||(sameShape(lastSavedShape,shape)&&lastSavedRadius==nativeRadius))return;
+        lastSavedShape=shape;lastSavedRadius=nativeRadius;liveSaved.save(shape,nativeRadius);
+    }
     private OriGramAvatarShapeEditor(Context context,Theme.ResourcesProvider provider,boolean ru,int type,
                                      OriGramAvatarShape initial,int radius){
         super(context);
@@ -86,7 +100,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         shape=initial;nativeRadius=radius;
         setOrientation(VERTICAL);setPadding(dp(16),dp(4),dp(16),dp(8));
         outline=new OutlineView(context);
-        addView(outline,new LayoutParams(-1,dp(210)));
+
         strip=new HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
         strip.setFillViewport(true);
@@ -103,7 +117,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             button.setOnClickListener(v->{
                 if(sameShape(shape,preset)&&(preset!=null||nativeRadius==28))return;
                 remember();shape=preset;if(preset==null)nativeRadius=28;selected=-1;
-                setPreview(true);refresh();animateOutline();
+                setPreview(true);refresh();saveLive();animateOutline();
             });
             presetViews.add(button);
             presets.addView(button,new LayoutParams(dp(42),dp(44)));
@@ -116,15 +130,25 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         transition.setDuration(180);transition.setAnimateParentHierarchy(false);
         transition.enableTransitionType(LayoutTransition.CHANGING);
         presets.setLayoutTransition(transition);
-        addView(strip,new LayoutParams(-1,dp(48)));
+
         LinearLayout tools=new LinearLayout(context);
-        tools.setGravity(Gravity.CENTER);
+        tools.setGravity(Gravity.CENTER_VERTICAL);tools.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        String[] modeNames={tr("По точкам","Points"),tr("Рисовать","Draw"),tr("Импорт","Import")};
+        for(int i=0;i<3;i++){
+            final int index=i;
+            modes[i]=button(modeNames[i],()->selectMode(index));
+            modes[i].setTextSize(12);modes[i].setPadding(0,0,0,0);
+            tools.addView(modes[i],new LayoutParams(0,dp(40),1f));
+        }
         undoButton=toolButton("↶",tr("Отменить","Undo"),()->restore(undo,redo));
         redoButton=toolButton("↷",tr("Повторить","Redo"),()->restore(redo,undo));
         undoButton.setScaleY(-1f);redoButton.setScaleY(-1f);
         for(TextView b:new TextView[]{undoButton,redoButton})
-            tools.addView(b,new LayoutParams(dp(44),dp(40)));
+            tools.addView(b,new LayoutParams(dp(36),dp(40)));
         addView(tools,new LayoutParams(-1,dp(42)));
+        addView(outline,new LayoutParams(-1,dp(210)));
+        addView(strip,new LayoutParams(-1,dp(48)));
+        updateModes();
         slider=new OriGramCapsuleSlider(context,provider,tr("Скругление","Rounding"),v->v+"%",v->{
             if(shape==null){
                 int newRadius=Math.round(v*28/100f);
@@ -133,7 +157,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 OriGramAvatarShape next=shape.round(selected,v);
                 if(next!=shape){if(sliderStart==null)remember();shape=next;}
             }
-            outline.invalidate();updateActions();
+            outline.invalidate();updateActions();if(sliderStart==null)saveLive();
         },true,true){
             private boolean ignoreMultiTouch;
             @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -152,7 +176,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                     State before=sliderStart;sliderStart=null;
                     if(before!=null){
                         if(action!=MotionEvent.ACTION_UP){shape=before.shape;nativeRadius=before.radius;refresh();}
-                        else if(before.shape!=shape||before.radius!=nativeRadius){push(undo,before);redo.clear();updateActions();}
+                        else if(before.shape!=shape||before.radius!=nativeRadius){push(undo,before);redo.clear();updateActions();saveLive();}
                     }
                 }
                 return handled;
@@ -162,6 +186,115 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         addView(slider,new LayoutParams(-1,-2));
         refresh();
     }
+    private void updateModes(){
+        for(int i=0;i<modes.length;i++){
+            TextView button=modes[i];
+            button.setTextColor(color(i==mode?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
+            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(12));
+            bg.setColor(i==mode?color(Theme.key_windowBackgroundWhite):android.graphics.Color.TRANSPARENT);
+            button.setBackground(bg);button.setSelected(i==mode);
+        }
+    }
+    private void selectMode(int index){
+        if(index==2){mode=2;selected=-1;setPreview(true);updateModes();refresh();openImport();return;}
+        if(mode==index)return;
+        mode=index;selected=-1;setPreview(true);updateModes();refresh();animateOutline();
+    }
+    private void openImport(){
+        android.content.Context context=getContext();
+        while(context instanceof android.content.ContextWrapper && !(context instanceof android.app.Activity)){
+            android.content.Context next=((android.content.ContextWrapper)context).getBaseContext();if(next==context)break;context=next;
+        }
+        if(!(context instanceof android.app.Activity)){importError();return;}
+        android.app.Activity activity=(android.app.Activity)context;
+        try{
+            android.app.FragmentManager manager=activity.getFragmentManager();
+            String tag="origram_shape_import";
+            if(manager.findFragmentByTag(tag)!=null)return;
+            ImportFragment picker=new ImportFragment();picker.target=new java.lang.ref.WeakReference<>(this);
+            manager.beginTransaction().add(picker,tag).commitAllowingStateLoss();manager.executePendingTransactions();
+            android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);intent.setType("image/png");
+            picker.startActivityForResult(intent,81);
+        }catch(Exception e){
+            android.app.FragmentManager manager=activity.getFragmentManager();android.app.Fragment pending=manager.findFragmentByTag("origram_shape_import");
+            if(pending!=null)manager.beginTransaction().remove(pending).commitAllowingStateLoss();
+            importError();
+        }
+    }
+    public static class ImportFragment extends android.app.Fragment {
+        java.lang.ref.WeakReference<OriGramAvatarShapeEditor> target;
+        @Override public void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
+            super.onActivityResult(requestCode,resultCode,data);
+            if(requestCode!=81)return;
+            OriGramAvatarShapeEditor editor=target==null?null:target.get();
+            if(editor!=null&&resultCode==android.app.Activity.RESULT_OK&&data!=null&&data.getData()!=null)editor.importImage(data.getData());
+            if(getFragmentManager()!=null)getFragmentManager().beginTransaction().remove(this).commitAllowingStateLoss();
+        }
+    }
+    private void importError(){
+        android.widget.Toast.makeText(getContext(),tr("Нужен PNG с одним непрозрачным контуром на прозрачном фоне","Use a PNG with one opaque outline on a transparent background"),android.widget.Toast.LENGTH_SHORT).show();
+    }
+    private void importImage(android.net.Uri uri){
+        android.content.ContentResolver resolver=getContext().getContentResolver();
+        new Thread(()->{
+            OriGramAvatarShape result=null;
+            try{
+                android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                try(java.io.InputStream in=resolver.openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,options);}
+                if(options.outWidth<=0||options.outHeight<=0||!"image/png".equals(options.outMimeType))throw new IllegalArgumentException();
+                options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>256)options.inSampleSize*=2;
+                options.inJustDecodeBounds=false;
+                Bitmap bitmap;
+                try(java.io.InputStream in=resolver.openInputStream(uri)){bitmap=android.graphics.BitmapFactory.decodeStream(in,null,options);}
+                if(bitmap!=null){
+                    try{
+                        int w=bitmap.getWidth(),h=bitmap.getHeight();
+                        int[] pixels=new int[w*h];bitmap.getPixels(pixels,0,w,0,0,w,h);
+                        android.graphics.Region region=new android.graphics.Region();
+                        boolean transparent=false;
+                        for(int y=0;y<h;y++){
+                            int x=0;
+                            while(x<w){
+                                if((pixels[y*w+x]>>>24)<128){transparent=true;x++;continue;}
+                                int from=x++;while(x<w&&(pixels[y*w+x]>>>24)>=128)x++;
+                                region.op(from,y,x,y+1,android.graphics.Region.Op.UNION);
+                            }
+                        }
+                        if(transparent&&!region.isEmpty()){
+                            android.graphics.Rect bounds=region.getBounds();
+                            Path boundary=region.getBoundaryPath();
+                            android.graphics.PathMeasure measure=new android.graphics.PathMeasure(boundary,true);
+                            float length=measure.getLength();
+                            // A single outline is required by the shared vector model.
+                            if(length>0&&!measure.nextContour()){
+                                measure.setPath(boundary,true);float[] pos=new float[2];
+                                float side=Math.max(bounds.width(),bounds.height());
+                                for(int count:new int[]{32,24,16,12,8}){
+                                    StringBuilder encoded=new StringBuilder();
+                                    for(int i=0;i<count;i++){
+                                        measure.getPosTan(length*i/count,pos,null);
+                                        float x=(pos[0]-bounds.exactCenterX())/side+.5f,y=(pos[1]-bounds.exactCenterY())/side+.5f;
+                                        if(i>0)encoded.append(';');
+                                        encoded.append(Math.max(0,Math.min(1,x))).append(',').append(Math.max(0,Math.min(1,y))).append(",0");
+                                    }
+                                    result=OriGramAvatarShape.decode(encoded.toString());if(result!=null)break;
+                                }
+                            }
+                        }
+                    }finally{bitmap.recycle();}
+                }
+            }catch(Exception e){org.telegram.messenger.FileLog.e(e);}
+            final OriGramAvatarShape imported=result;
+            AndroidUtilities.runOnUIThread(()->{
+                if(!isAttachedToWindow())return;
+                if(imported==null){importError();return;}
+                remember();shape=imported;selected=-1;mode=0;setPreview(true);updateModes();refresh();saveLive();animateOutline();
+            });
+        },"OriGramShapeImport").start();
+    }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();reloadSavedPresets();updateActions();}
     private static boolean sameShape(OriGramAvatarShape a,OriGramAvatarShape b){
         return a==b||(a!=null&&b!=null&&a.encode().equals(b.encode()));
     }
@@ -207,7 +340,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             view.setOnClickListener(v->{
                 if(matchesSaved(entry))return;
                 remember();shape=entry.shape;nativeRadius=entry.radius;selected=-1;
-                setPreview(true);refresh();animateOutline();
+                setPreview(true);refresh();saveLive();animateOutline();
             });
             view.setOnLongClickListener(v->{openSavedMenu(view,entry);return true;});
             savedViews.add(position,view);presets.addView(view,presetViews.size()+1+position,new LayoutParams(dp(42),dp(44)));
@@ -316,7 +449,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private void remember(){push(undo,state());redo.clear();}
     private void restore(ArrayList<State> from,ArrayList<State> to){
         if(from.isEmpty())return;push(to,state());State s=from.remove(from.size()-1);
-        shape=s.shape;nativeRadius=s.radius;selected=-1;refresh();animateOutline();
+        shape=s.shape;nativeRadius=s.radius;selected=-1;refresh();saveLive();animateOutline();
     }
     private void updateActions(){
         undoButton.setEnabled(!undo.isEmpty());redoButton.setEnabled(!redo.isEmpty());
@@ -350,6 +483,44 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         private float grabX,grabY,downX,downY;
         private boolean dragged, snappedX, snappedY;
         private boolean tapToPreview;
+        private final ArrayList<float[]> drawn=new ArrayList<>();
+        private int drawPointer=-1;
+        private void addDrawPoint(float x,float y){
+            float nx=Math.max(0,Math.min(1,(x-rect.left)/rect.width())),ny=Math.max(0,Math.min(1,(y-rect.top)/rect.height()));
+            if(!drawn.isEmpty()){float[] last=drawn.get(drawn.size()-1);if(Math.hypot(nx-last[0],ny-last[1])<.018)return;}
+            if(drawn.size()<512)drawn.add(new float[]{nx,ny});
+        }
+        private boolean drawTouch(MotionEvent event){
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN){
+                if(!rect.contains(event.getX(),event.getY()))return false;
+                drawPointer=event.getPointerId(0);drawn.clear();addDrawPoint(event.getX(),event.getY());
+                getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+            }
+            if(drawPointer<0)return false;
+            int idx=event.findPointerIndex(drawPointer);
+            if(action==MotionEvent.ACTION_MOVE&&idx>=0){addDrawPoint(event.getX(idx),event.getY(idx));invalidate();return true;}
+            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+                if(action==MotionEvent.ACTION_UP&&idx>=0){
+                    addDrawPoint(event.getX(idx),event.getY(idx));
+                    OriGramAvatarShape next=null;
+                    for(int limit:new int[]{32,24,16,12}){
+                        int n=Math.min(limit,drawn.size());if(n<3)break;
+                        StringBuilder encoded=new StringBuilder();
+                        for(int i=0;i<n;i++){
+                            float[] point=drawn.get(i*drawn.size()/n);
+                            if(i==n-1&&Math.hypot(point[0]-drawn.get(0)[0],point[1]-drawn.get(0)[1])<.012)continue;
+                            if(encoded.length()>0)encoded.append(';');encoded.append(point[0]).append(',').append(point[1]).append(",20");
+                        }
+                        next=OriGramAvatarShape.decode(encoded.toString());if(next!=null)break;
+                    }
+                    if(next!=null){remember();shape=next;selected=-1;refresh();saveLive();}
+                    else android.widget.Toast.makeText(getContext(),tr("Нарисуйте один контур без пересечений","Draw one non-intersecting outline"),android.widget.Toast.LENGTH_SHORT).show();
+                }
+                drawn.clear();drawPointer=-1;getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
+            }
+            return true;
+        }
         private final Runnable deletePoint=()->{
             if(pointer<0||moving<0||dragged||shape==null)return;
             OriGramAvatarShape next=shape.remove(moving);
@@ -368,7 +539,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(photo!=null)c.drawBitmap(photo,null,rect,paint);
             else{paint.setColor(color(Theme.key_featuredStickers_addButton));c.drawRect(rect,paint);}
             c.restoreToCount(save);
-            if(pointAlpha<=0f)return;
+            if(mode==1){
+                if(!drawn.isEmpty()){
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(color(Theme.key_featuredStickers_addButton));
+                    path.rewind();for(int i=0;i<drawn.size();i++){float[] p=drawn.get(i);float x=rect.left+p[0]*rect.width(),y=rect.top+p[1]*rect.height();if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}
+                    c.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
+                }
+                return;
+            }
+            if(mode==2||pointAlpha<=0f)return;
             int overlay=pointAlpha<1f?c.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(pointAlpha*255)):-1;
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(color(Theme.key_featuredStickers_addButton));c.drawPath(path,paint);
             if(shape!=null){
@@ -390,7 +569,11 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             paint.setStyle(Paint.Style.FILL);
             if(overlay!=-1)c.restoreToCount(overlay);
         }
-        @Override protected void onDetachedFromWindow(){removeCallbacks(deletePoint);super.onDetachedFromWindow();}
+        @Override protected void onDetachedFromWindow(){
+            removeCallbacks(deletePoint);drawn.clear();drawPointer=-1;
+            if(start!=null){shape=start.shape;nativeRadius=start.radius;selected=-1;start=null;moving=-1;pointer=-1;}
+            super.onDetachedFromWindow();
+        }
         private float px(int i){return rect.left+shape.x(i)*rect.width();}
         private float py(int i){return rect.top+shape.y(i)*rect.height();}
         private int nearest(float x,float y){int best=-1;double distance=dp(23);for(int i=0;i<shape.size();i++){double d=Math.hypot(px(i)-x,py(i)-y);if(d<distance){best=i;distance=d;}}return best;}
@@ -399,11 +582,13 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             int idx=action==MotionEvent.ACTION_DOWN?0:event.findPointerIndex(pointer);
             if(idx<0)idx=0;
             float x=event.getX(idx),y=event.getY(idx);bounds();
+            if(mode==1)return drawTouch(event);
+            if(mode==2)return false;
             switch(action){
                 case MotionEvent.ACTION_DOWN:
                     if(previewOnly){
                         if(!rect.contains(x,y))return false;
-                        if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);}
+                        if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}
                         setPreview(false);refresh();return true;
                     }
                     if(shape==null)return false;
@@ -460,7 +645,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                     if(action!=MotionEvent.ACTION_UP&&start!=null){shape=start.shape;nativeRadius=start.radius;selected=-1;}
                     else if(action==MotionEvent.ACTION_UP){
                         if(pointer>=0&&tapToPreview&&!dragged&&!changed)setPreview(true);
-                        if(changed&&start!=null){push(undo,start);redo.clear();}
+                        if(changed&&start!=null){push(undo,start);redo.clear();saveLive();}
                     }
                     moving=-1;pointer=-1;start=null;dragged=false;tapToPreview=false;snappedX=snappedY=false;refresh();return true;
             }
