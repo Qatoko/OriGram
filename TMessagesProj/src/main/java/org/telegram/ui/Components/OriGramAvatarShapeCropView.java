@@ -59,6 +59,7 @@ final class OriGramAvatarShapeCropView extends View {
     void setFitAll(boolean value){fitAll=value;dragging=resizing=multiTouch=false;invalidate();}
     void release(){Bitmap b=image;image=null;if(b!=null)b.recycle();invalidate();}
     Bitmap createMask(){return renderMask(image,left,top,side,fitAll);}
+    float[] cropSpec(){return new float[]{image.getWidth(),image.getHeight(),left,top,side,fitAll?1f:0f};}
 
     /** Crop (or letterbox) without renormalizing the opaque bounds. */
     static Bitmap renderMask(Bitmap bitmap,float left,float top,float side,boolean fit){

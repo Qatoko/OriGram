@@ -228,6 +228,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private int currentAccount;
     private View parentView;
     private org.telegram.ui.Components.OriGramAvatarShape oriGramAvatarShape;
+    private org.telegram.ui.Components.OriGramAvatarShape oriGramRenderedShape;
     private Path oriGramAvatarShapePath;
     private Matrix oriGramAvatarShapeMatrix;
     private RectF oriGramAvatarShapeBounds;
@@ -238,6 +239,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     public void setOriGramAvatarShape(org.telegram.ui.Components.OriGramAvatarShape shape) {
         if (oriGramAvatarShape == shape) return;
         oriGramAvatarShape = shape;
+        oriGramRenderedShape = null;
         if (oriGramAvatarShapePath != null) oriGramAvatarShapePath.rewind();
         if (oriGramAvatarShapeBounds != null) oriGramAvatarShapeBounds.setEmpty();
         if (staticThumbDrawable instanceof AvatarDrawable) updateDrawableRadius(staticThumbDrawable);
@@ -1956,10 +1958,13 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 oriGramAvatarShapeMatrix = new Matrix();
                 oriGramAvatarShapeBounds = new RectF();
             }
-            if (oriGramAvatarShapeBounds.left != imageX || oriGramAvatarShapeBounds.top != imageY
+            org.telegram.ui.Components.OriGramAvatarShape renderShape=oriGramAvatarShape.currentFrame();
+            if (isVisible) oriGramAvatarShape.scheduleFrame(parentView);
+            if (oriGramRenderedShape != renderShape || oriGramAvatarShapeBounds.left != imageX || oriGramAvatarShapeBounds.top != imageY
                     || oriGramAvatarShapeBounds.right != imageX + imageW || oriGramAvatarShapeBounds.bottom != imageY + imageH) {
+                oriGramRenderedShape=renderShape;
                 oriGramAvatarShapeBounds.set(imageX, imageY, imageX + imageW, imageY + imageH);
-                oriGramAvatarShape.copyPath(oriGramAvatarShapePath);
+                renderShape.copyPath(oriGramAvatarShapePath);
                 oriGramAvatarShapeMatrix.setScale(imageW, imageH);
                 oriGramAvatarShapeMatrix.postTranslate(imageX, imageY);
                 oriGramAvatarShapePath.transform(oriGramAvatarShapeMatrix);

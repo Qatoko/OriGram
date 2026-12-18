@@ -142,7 +142,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         super(context);
         this.provider=provider;this.ru=ru;this.type=type;photoAccount=account;photoPeer=peer;
         shape=initial;nativeRadius=radius;
-        if(shape!=null&&shape.isMask())mode=1;
+        if(shape!=null&&shape.isMask()&&!shape.isAnimated())mode=1;
         setOrientation(VERTICAL);setPadding(dp(4),dp(4),dp(4),dp(8));
         outline=new OutlineView(context);
 
@@ -303,6 +303,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private void selectMode(int index){
         if(index==2){openImport();return;}
         if(mode==index){if(index==0&&previewOnly){if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}setPreview(false);refresh();}return;}
+        if(index==1&&shape!=null&&shape.isAnimated()){
+            android.widget.Toast.makeText(getContext(),tr("Кисть и ластик создают статичную форму из кадра","Brush and eraser create a static shape from a frame"),android.widget.Toast.LENGTH_SHORT).show();
+        }
         erasing=false;mode=index;selected=-1;if(index==0&&shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}setPreview(index!=0);updateModes();refresh();animateOutline();
     }
     private void openImport(){
@@ -378,12 +381,13 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 if(image==null){importError();return;}
                 if(image.getWidth()==image.getHeight()){
                     Bitmap mask=OriGramAvatarShapeCropView.renderMask(image,0,0,image.getWidth(),false);
-                    image.recycle();applyImportedMask(mask,generation);
-                }else showImportCrop(image,generation);
+                    float[] spec={image.getWidth(),image.getHeight(),0,0,image.getWidth(),0};
+                    image.recycle();applyImportedMask(mask,generation,uri,spec);
+                }else showImportCrop(image,generation,uri);
             });
         },"OriGramShapeImport").start();
     }
-    private void showImportCrop(Bitmap image,int generation){
+    private void showImportCrop(Bitmap image,int generation,android.net.Uri uri){
         LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);
         content.setPadding(dp(12),0,dp(12),dp(8));
         OriGramAvatarShapeCropView crop=new OriGramAvatarShapeCropView(getContext(),image,provider);
@@ -404,14 +408,18 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 .setTitle(tr("Область формы","Shape area")).setView(content)
                 .setNegativeButton(tr("Отмена","Cancel"),null)
                 .setPositiveButton(tr("Применить","Apply"),(dialog,which)->{
-                    if(generation==importGeneration&&isAttachedToWindow())applyImportedMask(crop.createMask(),generation);
+                    if(generation==importGeneration&&isAttachedToWindow())applyImportedMask(crop.createMask(),generation,uri,crop.cropSpec());
                 })
                 .setOnDismissListener(dialog->crop.release()).show();
     }
-    private void applyImportedMask(Bitmap mask,int generation){
+    private void applyImportedMask(Bitmap mask,int generation,android.net.Uri uri,float[] spec){
+        final android.content.ContentResolver resolver=getContext().getContentResolver();
         new Thread(()->{
             OriGramAvatarShape result=null;
-            try{result=OriGramAvatarShape.fromMask(mask);}
+            try{
+                result=OriGramAvatarGifImport.decode(resolver,uri,spec);
+                if(result==null)result=OriGramAvatarShape.fromMask(mask);
+            }
             catch(Exception e){org.telegram.messenger.FileLog.e(e);}
             finally{mask.recycle();}
             final OriGramAvatarShape imported=result;
@@ -495,7 +503,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 view.setOnClickListener(v->{
                     if(matchesSaved(entry))return;
                     remember();shape=entry.shape;nativeRadius=entry.radius;selected=-1;
-                    if(shape!=null&&shape.isMask())mode=1;else if(mode==2)mode=0;
+                    if(shape!=null&&shape.isMask()&&!shape.isAnimated())mode=1;else if(mode==2||shape!=null&&shape.isAnimated())mode=0;
                     erasing=false;setPreview(true);updateModes();refresh();saveLive();animateOutline();
                 });
                 configureDrag(view);all.put(entry.id,view);
@@ -709,6 +717,11 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             else{preset.copyPath(path);matrix.setScale(side,side);matrix.postTranslate(left,top);path.transform(matrix);}
         }
         @Override protected void onDraw(Canvas c){
+            if(preset!=null&&preset.isAnimated()){
+                preset.currentFrame().copyPath(path);
+                matrix.setScale(rect.width(),rect.height());matrix.postTranslate(rect.left,rect.top);path.transform(matrix);
+                preset.scheduleFrame(this);
+            }
             boolean active=isSelected();
             if(active){
                 paint.setColor(color(Theme.key_featuredStickers_addButton));paint.setAlpha(42);
@@ -872,7 +885,11 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         @Override protected void onDraw(Canvas c){
             bounds();path.rewind();
             if(shape==null){float r=rect.width()*nativeRadius/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
-            else{shape.copyPath(path);matrix.setScale(rect.width(),rect.height());matrix.postTranslate(rect.left,rect.top);path.transform(matrix);}
+            else{
+                OriGramAvatarShape shown=previewOnly&&mode!=1?shape.currentFrame():shape;
+                shown.copyPath(path);matrix.setScale(rect.width(),rect.height());matrix.postTranslate(rect.left,rect.top);path.transform(matrix);
+                if(previewOnly&&mode!=1)shape.scheduleFrame(this);
+            }
             int save=c.save();c.clipPath(path);
             photo.draw(c,rect,paint);
             c.restoreToCount(save);
@@ -1097,7 +1114,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 rect.set(0,0,getWidth(),getHeight());path.rewind();
                 OriGramAvatarShape shape=OriGramAvatarShape.get(type);
                 if(shape==null){float r=getWidth()*DialogCell.getOriGramTypedAvatarRadius(type)/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
-                else{shape.copyPath(path);matrix.setScale(getWidth(),getHeight());path.transform(matrix);}
+                else{shape.currentFrame().copyPath(path);matrix.setScale(getWidth(),getHeight());path.transform(matrix);shape.scheduleFrame(this);}
                 int save=c.save();c.clipPath(path);
                 photo.draw(c,rect,paint);
                 c.restoreToCount(save);

@@ -19,6 +19,88 @@ public final class OriGramAvatarShape {
     private final float[] frame;
     private final android.graphics.Matrix maskTransform;
     private float[] maskEdges;
+    static final int MAX_ANIMATION_FRAMES=48;
+    private static final int MAX_ANIMATION_ENCODED=80000;
+    private static final float[] SQUARE_FRAME={0,0,1,0,1,1,0,1};
+    private static final java.util.WeakHashMap<android.view.View,Long> scheduledFrames=new java.util.WeakHashMap<>();
+    private AnimationData animation;
+    private OriGramAvatarShape[] transformedFrames;
+    private String encoded;
+
+    private static final class AnimationData {
+        final byte[][] masks;
+        final int frameMs,previewIndex;
+        final OriGramAvatarShape[] frames;
+        final String payload;
+        AnimationData(byte[][] masks,int frameMs){
+            if(masks.length<2||masks.length>MAX_ANIMATION_FRAMES||frameMs<80||frameMs>1000)throw new IllegalArgumentException("Invalid animation");
+            this.masks=masks;this.frameMs=frameMs;frames=new OriGramAvatarShape[masks.length];
+            int preview=-1;
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            try(java.util.zip.DeflaterOutputStream out=new java.util.zip.DeflaterOutputStream(bytes)){
+                for(int i=0;i<masks.length;i++){
+                    if(masks[i].length!=MASK_BYTES)throw new IllegalArgumentException("Invalid frame");
+                    if(preview<0)for(byte b:masks[i])if(b!=0){preview=i;break;}
+                    out.write(masks[i]);
+                }
+            }catch(java.io.IOException ex){throw new IllegalArgumentException(ex);}
+            if(preview<0)throw new IllegalArgumentException("Empty animation");
+            previewIndex=preview;
+            payload=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+        }
+        synchronized OriGramAvatarShape frame(int index){
+            OriGramAvatarShape result=frames[index];
+            if(result==null)frames[index]=result=new OriGramAvatarShape(masks[index],null,true);
+            return result;
+        }
+    }
+    private OriGramAvatarShape(AnimationData data,float[] corners){
+        this(data.frame(data.previewIndex),corners==null?SQUARE_FRAME:corners);
+        animation=data;
+    }
+    private OriGramAvatarShape(OriGramAvatarShape source,float[] corners){
+        xy=new float[0];rounding=new int[0];mask=source.mask;frame=corners.clone();
+        maskTransform=new android.graphics.Matrix();
+        if(!validFrame(frame)||!maskTransform.setPolyToPoly(SQUARE_FRAME,0,frame,0,4))
+            throw new IllegalArgumentException("Invalid animated mask frame");
+        unitPath.set(source.unitPath);unitPath.transform(maskTransform);
+    }
+    public boolean isAnimated(){return animation!=null;}
+    public OriGramAvatarShape currentFrame(){
+        if(animation==null)return this;
+        int index=(int)((android.os.SystemClock.uptimeMillis()/animation.frameMs)%animation.masks.length);
+        OriGramAvatarShape source=animation.frame(index);
+        if(java.util.Arrays.equals(frame,SQUARE_FRAME))return source;
+        if(transformedFrames==null)transformedFrames=new OriGramAvatarShape[animation.masks.length];
+        OriGramAvatarShape result=transformedFrames[index];
+        if(result==null){
+            try{transformedFrames[index]=result=new OriGramAvatarShape(source,frame);}
+            catch(IllegalArgumentException ex){return this;}
+        }
+        return result;
+    }
+    /** Invalidate only an attached view that actually draws a visible animation. */
+    public void scheduleFrame(android.view.View view){
+        if(animation==null||view==null||!view.isAttachedToWindow()||!view.isShown()||view.getWindowVisibility()!=android.view.View.VISIBLE)return;
+        long now=android.os.SystemClock.uptimeMillis();
+        long delay=animation.frameMs-now%animation.frameMs;
+        long deadline=now+delay;
+        Long pending=scheduledFrames.get(view);
+        if(pending!=null&&pending>now&&pending<=deadline)return;
+        scheduledFrames.put(view,deadline);
+        view.postInvalidateDelayed(Math.max(1,delay));
+    }
+    static OriGramAvatarShape fromAnimation(byte[][] frames,int frameMs){
+        if(frames==null||frames.length<2)return null;
+        boolean different=false;
+        for(int i=1;i<frames.length;i++)if(!java.util.Arrays.equals(frames[0],frames[i])){different=true;break;}
+        if(!different)return null;
+        try{
+            AnimationData data=new AnimationData(frames,frameMs);
+            for(int i=0;i<frames.length;i++)data.frame(i);
+            return new OriGramAvatarShape(data,null);
+        }catch(IllegalArgumentException ex){return null;}
+    }
 
     private OriGramAvatarShape(float[] points, int[] corners) {
         mask=null;frame=null;maskTransform=null;
@@ -28,7 +110,8 @@ public final class OriGramAvatarShape {
     }
 
     private OriGramAvatarShape(byte[] bits){this(bits,null);}
-    private OriGramAvatarShape(byte[] bits,float[] corners){
+    private OriGramAvatarShape(byte[] bits,float[] corners){this(bits,corners,false);}
+    private OriGramAvatarShape(byte[] bits,float[] corners,boolean wholeSquare){
         xy=new float[0];rounding=new int[0];mask=bits.clone();
         android.graphics.Region region=new android.graphics.Region();
         for(int y=0;y<MASK_SIDE;y++){
@@ -43,7 +126,7 @@ public final class OriGramAvatarShape {
         android.graphics.Matrix matrix=new android.graphics.Matrix();
         matrix.setScale(1f/MASK_SIDE,1f/MASK_SIDE);unitPath.transform(matrix);
         android.graphics.RectF bounds=new android.graphics.RectF();unitPath.computeBounds(bounds,true);
-        float[] original={bounds.left,bounds.top,bounds.right,bounds.top,bounds.right,bounds.bottom,bounds.left,bounds.bottom};
+        float[] original=wholeSquare?SQUARE_FRAME.clone():new float[]{bounds.left,bounds.top,bounds.right,bounds.top,bounds.right,bounds.bottom,bounds.left,bounds.bottom};
         frame=corners==null?original:corners.clone();
         maskTransform=new android.graphics.Matrix();
         if(corners!=null){
@@ -86,16 +169,22 @@ public final class OriGramAvatarShape {
             a[2*i+1]=frame[2*i+1]+(a[2*i+1]-frame[2*i+1])*t;
         }
         if(!validFrame(a)||java.util.Arrays.equals(a,frame))return this;
-        try{return new OriGramAvatarShape(mask,a);}catch(IllegalArgumentException ex){return this;}
+        try{return animation==null?new OriGramAvatarShape(mask,a):new OriGramAvatarShape(animation,a);}catch(IllegalArgumentException ex){return this;}
     }
     private boolean maskAt(int x,int y){int i=y*MASK_SIDE+x;return (mask[i>>3]&(1<<(i&7)))!=0;}
     public boolean isMask(){return mask!=null;}
+    static byte[] maskBytes(android.graphics.Bitmap bitmap){
+        if(bitmap.getWidth()!=MASK_SIDE||bitmap.getHeight()!=MASK_SIDE)throw new IllegalArgumentException("Invalid mask size");
+        int[] pixels=new int[MASK_SIDE*MASK_SIDE];bitmap.getPixels(pixels,0,MASK_SIDE,0,0,MASK_SIDE,MASK_SIDE);
+        byte[] bits=new byte[MASK_BYTES];
+        for(int i=0;i<pixels.length;i++)if((pixels[i]>>>24)>=128)bits[i>>3]|=(byte)(1<<(i&7));
+        return bits;
+    }
     public static OriGramAvatarShape fromMask(android.graphics.Bitmap bitmap){
         if(bitmap.getWidth()!=MASK_SIDE||bitmap.getHeight()!=MASK_SIDE)return null;
-        int[] pixels=new int[MASK_SIDE*MASK_SIDE];bitmap.getPixels(pixels,0,MASK_SIDE,0,0,MASK_SIDE,MASK_SIDE);
-        byte[] bits=new byte[MASK_BYTES];boolean any=false;
-        for(int i=0;i<pixels.length;i++)if((pixels[i]>>>24)>=128){bits[i>>3]|=(byte)(1<<(i&7));any=true;}
-        return any?new OriGramAvatarShape(bits):null;
+        byte[] bits=maskBytes(bitmap);
+        for(byte b:bits)if(b!=0)return new OriGramAvatarShape(bits);
+        return null;
     }
     public int size() { return rounding.length; }
     public float x(int i) { return xy[i * 2]; }
@@ -105,6 +194,10 @@ public final class OriGramAvatarShape {
 
     /** Project a normalized target onto the actual rounded outline. */
     public void nearestBoundary(float x, float y, float[] out) {
+        if(animation!=null){
+            OriGramAvatarShape active=currentFrame();
+            if(active!=this){active.nearestBoundary(x,y,out);return;}
+        }
         if(mask!=null){
             if(maskEdges==null){
                 // Build boundary segments once, including holes and all components.
@@ -117,6 +210,7 @@ public final class OriGramAvatarShape {
                 }
                 maskEdges=java.util.Arrays.copyOf(edges,n);maskTransform.mapPoints(maskEdges);
             }
+            if(maskEdges.length==0){out[0]=x;out[1]=y;return;}
             float best=Float.MAX_VALUE;
             for(int j=0;j<maskEdges.length;j+=4){
                 float ax=maskEdges[j],ay=maskEdges[j+1],dx=maskEdges[j+2]-ax,dy=maskEdges[j+3]-ay;
@@ -383,21 +477,44 @@ public final class OriGramAvatarShape {
         return new OriGramAvatarShape(a,r);
     }
     String encode() {
+        if(encoded!=null)return encoded;
+        if(animation!=null){
+            StringBuilder result=new StringBuilder("anim:").append(animation.frameMs).append(':')
+                    .append(animation.masks.length).append(':').append(animation.payload).append(':');
+            for(int i=0;i<8;i++){if(i>0)result.append(',');result.append(frame[i]);}
+            return encoded=result.toString();
+        }
         if(mask!=null){
             StringBuilder result=new StringBuilder("mask:").append(android.util.Base64.encodeToString(mask,android.util.Base64.NO_WRAP)).append(':');
             for(int i=0;i<8;i++){if(i>0)result.append(',');result.append(frame[i]);}
-            return result.toString();
+            return encoded=result.toString();
         }
         StringBuilder b=new StringBuilder();
         for(int i=0;i<size();i++){
             if(i>0)b.append(';');
             b.append(x(i)).append(',').append(y(i)).append(',').append(radius(i));
         }
-        return b.toString();
+        return encoded=b.toString();
     }
     static OriGramAvatarShape decode(String value) {
-        if(value==null||value.isEmpty()||value.length()>4096)return null;
+        if(value==null||value.isEmpty()||value.length()>MAX_ANIMATION_ENCODED)return null;
         try{
+            if(value.startsWith("anim:")){
+                String[] parts=value.split(":",5);if(parts.length!=5)return null;
+                int ms=Integer.parseInt(parts[1]),count=Integer.parseInt(parts[2]);
+                if(count<2||count>MAX_ANIMATION_FRAMES||ms<80||ms>1000)return null;
+                String[] coords=parts[4].split(",");if(coords.length!=8)return null;
+                float[] corners=new float[8];for(int i=0;i<8;i++)corners[i]=Float.parseFloat(coords[i]);
+                if(!validFrame(corners))return null;
+                byte[] compressed=android.util.Base64.decode(parts[3],android.util.Base64.NO_WRAP);
+                byte[][] frames=new byte[count][MASK_BYTES];
+                try(java.io.DataInputStream in=new java.io.DataInputStream(new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(compressed)))){
+                    for(byte[] frame:frames)in.readFully(frame);
+                    if(in.read()!=-1)return null;
+                }catch(java.io.IOException ex){return null;}
+                return new OriGramAvatarShape(new AnimationData(frames,ms),corners);
+            }
+            if(value.length()>4096)return null;
             if(value.startsWith("mask:")){
                 String[] parts=value.substring(5).split(":",-1);
                 if(parts.length>2)return null;
@@ -496,6 +613,7 @@ public final class OriGramAvatarShape {
         }
         public void copy(OriGramAvatarShape next,float progress,android.graphics.RectF bounds,Path out) {
             progress=Math.max(0f,Math.min(1f,progress));
+            if(next!=null)next=next.currentFrame();
             if (shape!=next || fraction!=progress) {
                 shape=next; fraction=progress;
                 unit.rewind();
@@ -529,7 +647,7 @@ public final class OriGramAvatarShape {
                                        float padding, android.graphics.Paint paint) {
         OriGramAvatarShape shape = receiver.getOriGramAvatarShape();
         if (shape == null || width <= 0 || height <= 0) return false;
-        shape.copyPath(backdropPath);
+        shape.currentFrame().copyPath(backdropPath);
         backdropMatrix.setScale(width,height);
         backdropMatrix.postTranslate(left,top);
         backdropPath.transform(backdropMatrix);

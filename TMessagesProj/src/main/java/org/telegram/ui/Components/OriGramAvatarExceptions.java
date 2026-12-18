@@ -63,7 +63,9 @@ public final class OriGramAvatarExceptions {
                 obj.put("radius",e.radius);obj.put("outline",e.shape==null?"":e.shape.encode());
                 data.put(Long.toString(item.getKey()),obj);
             }
-            MessagesController.getGlobalMainSettings().edit().putString(KEY,data.toString()).apply();
+            String serialized=data.toString();
+            if(serialized.length()>2200000)return false;
+            MessagesController.getGlobalMainSettings().edit().putString(KEY,serialized).apply();
             entries=next;return true;
         }catch(Exception ex){FileLog.e(ex);return false;}
     }

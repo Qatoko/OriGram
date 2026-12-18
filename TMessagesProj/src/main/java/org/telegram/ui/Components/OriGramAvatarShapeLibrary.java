@@ -117,7 +117,9 @@ public final class OriGramAvatarShapeLibrary {
             }
             JSONArray orderArray=new JSONArray();
             for(String id:nextOrder)orderArray.put(id);
-            MessagesController.getGlobalMainSettings().edit().putString(KEY,array.toString())
+            String serialized=array.toString();
+            if(serialized.length()>300000)return false;
+            MessagesController.getGlobalMainSettings().edit().putString(KEY,serialized)
                     .putString(ORDER_KEY,orderArray.toString()).apply();
             entries=next;order=nextOrder;
             return true;
