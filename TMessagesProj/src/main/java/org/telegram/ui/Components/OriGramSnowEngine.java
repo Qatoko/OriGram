@@ -1563,6 +1563,16 @@ public final class OriGramSnowEngine {
         return false;
     }
 
+    /** A foreground sheet owns the down even if its snow is absent or already shed.
+     * Outside touches on a modal sheet must not shake the obscured activity. */
+    public static void onSheetObjectTouch(View panel, android.view.MotionEvent event,
+                                          boolean inside, boolean modal) {
+        if (event.getActionMasked() != android.view.MotionEvent.ACTION_DOWN
+                || lastLocalDownTime == event.getDownTime() || (!inside && !modal)) return;
+        if (inside && panel != null) onObjectTouch(panel, event);
+        lastLocalDownTime = event.getDownTime();
+    }
+
     /** Observe the initial touch without consuming it or replacing native gestures. */
     public static void onObjectTouch(View host, android.view.MotionEvent event) {
         if (event.getActionMasked() != android.view.MotionEvent.ACTION_DOWN || !hasSnowCaps()

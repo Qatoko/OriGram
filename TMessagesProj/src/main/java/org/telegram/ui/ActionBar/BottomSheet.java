@@ -1700,7 +1700,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             public boolean dispatchTouchEvent(MotionEvent event) {
                 if (org.telegram.ui.Components.OriGramFrostEngine.onTouch(this, event)) return true;
                 org.telegram.ui.Components.OriGramFloodEngine.onOverlayTouch(this, event);
-                org.telegram.ui.Components.OriGramSnowEngine.onObjectTouch(this, event);
+                // Scope snow interaction to the actual foreground panel, not the
+                // full-screen scrim or a smaller capsule behind this sheet.
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    final boolean inside = containerView != null && containerView.getVisibility() == View.VISIBLE
+                            && event.getX() >= containerView.getX() + backgroundPaddingLeft
+                            && event.getX() < containerView.getX() + containerView.getWidth() - backgroundPaddingLeft
+                            && event.getY() >= containerView.getY() + backgroundPaddingTop - dp(2)
+                            && event.getY() < containerView.getY() + containerView.getHeight();
+                    org.telegram.ui.Components.OriGramSnowEngine.onSheetObjectTouch(containerView, event,
+                            inside, !oriGramInteractiveBackground && !oriGramInteractiveAttached);
+                }
                 return super.dispatchTouchEvent(event);
             }
 
