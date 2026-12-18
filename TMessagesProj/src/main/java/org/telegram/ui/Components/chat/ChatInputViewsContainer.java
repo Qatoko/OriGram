@@ -1325,7 +1325,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             if (oriGramLeftBumpProgress > .001f) {
                 oriGramComposerBumpX[count] = Math.min(center, oriGramLeftBumpX);
                 oriGramComposerBumpJoined[count] = false;
-                oriGramComposerBumpHeights[count++] = Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramLeftBumpProgress);
+                oriGramComposerBumpHeights[count++] = dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramLeftBumpProgress;
             }
             if (bump > .001f) {
                 oriGramComposerBumpX[count] = center;
@@ -1344,7 +1344,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             if (oriGramRightBumpProgress > .001f) {
                 oriGramComposerBumpX[count] = Math.max(center, oriGramRightBumpX);
                 oriGramComposerBumpJoined[count] = false;
-                oriGramComposerBumpHeights[count++] = Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramRightBumpProgress);
+                oriGramComposerBumpHeights[count++] = dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * oriGramRightBumpProgress;
             }
             // The path builder consumes positions from left to right.
             for (int i = 1; i < count; i++) {

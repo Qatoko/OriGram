@@ -21223,8 +21223,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (animator != null) animator.cancel();
                 final float end = raised ? 1f : 0f;
                 animator = ValueAnimator.ofFloat(progress, end);
-                final int duration = relocate ? (raised ? 380 : 320) : (raised ? 300 : 260);
-                animator.setDuration(Math.max(1, Math.round(duration * Math.abs(end - progress))));
+                // Let the side glass settle after the outgoing message starts
+                // moving. Keep one progress for the icon and the contour, also
+                // when the user types again before the return has completed.
+                final int duration = relocate ? (raised ? 380 : 420) : (raised ? 300 : 400);
+                animator.setDuration(Math.max(100, Math.round(duration * Math.abs(end - progress))));
                 animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
                 animator.addUpdateListener(a -> {
                     progress = (Float) a.getAnimatedValue();
