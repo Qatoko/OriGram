@@ -284,14 +284,45 @@ public final class OriGramAvatarShape {
     }
 
     public static OriGramAvatarShape polygon(int n, boolean star, int rounding) {
+        return polygon(n,star,rounding,49);
+    }
+
+    /** Depth is the inward displacement as a percentage of the outer radius. */
+    public static OriGramAvatarShape polygon(int n,boolean star,int rounding,int depth) {
+        n=Math.max(3,Math.min(star?MAX_POINTS/2:MAX_POINTS,n));
+        rounding=Math.max(0,Math.min(100,rounding));
+        depth=Math.max(10,Math.min(75,depth));
         int count=star?n*2:n; float[] a=new float[count*2]; int[] r=new int[count];
         for(int i=0;i<count;i++){
             double angle=2*Math.PI*i/count-Math.PI/2;
-            float rad=star&&i%2!=0?.24f:.49f;
+            float rad=star&&i%2!=0?.49f*(1-depth/100f):.49f;
             a[2*i]=.5f+(float)Math.cos(angle)*rad; a[2*i+1]=.5f+(float)Math.sin(angle)*rad;
             r[i]=rounding;
         }
         return new OriGramAvatarShape(a,r);
+    }
+
+    public OriGramAvatarShape flip(boolean horizontal) {
+        float[] a=xy.clone();
+        for(int i=0;i<size();i++) {
+            if(horizontal)a[2*i]=1f-x(i);else a[2*i+1]=1f-y(i);
+        }
+        return new OriGramAvatarShape(a,rounding);
+    }
+
+    /** Uniformly fit the control polygon into the unit square without distorting it. */
+    public OriGramAvatarShape fit() {
+        float l=1,t=1,r=0,b=0;
+        for(int i=0;i<size();i++){l=Math.min(l,x(i));t=Math.min(t,y(i));r=Math.max(r,x(i));b=Math.max(b,y(i));}
+        float scale=1f/Math.max(.0001f,Math.max(r-l,b-t));
+        float cx=(l+r)/2f,cy=(t+b)/2f;
+        float[] a=xy.clone();
+        for(int i=0;i<size();i++){
+            a[2*i]=Math.max(0f,Math.min(1f,.5f+(x(i)-cx)*scale));
+            a[2*i+1]=Math.max(0f,Math.min(1f,.5f+(y(i)-cy)*scale));
+        }
+        if(java.util.Arrays.equals(a,xy))return this;
+        OriGramAvatarShape next=validated(a,rounding);return next==null?this:next;
     }
     public static OriGramAvatarShape square(int radius) {
         return new OriGramAvatarShape(new float[]{0,0,1,0,1,1,0,1},new int[]{radius,radius,radius,radius});

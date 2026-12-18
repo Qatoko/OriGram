@@ -29,6 +29,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private OriGramAvatarShape shape;
     private int nativeRadius, selected=-1, symmetry;
     private boolean previewOnly;
+    private int gridDivisions;
+    private boolean snapToGrid=true;
     private State sliderStart;
     private final TextView symmetryButton, previewButton, editButton, rotateButton;
     private final OutlineView outline;
@@ -96,13 +98,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             previewOnly=false;selected=-1;refresh();
         });
         symmetryButton=button("",this::openSymmetryMenu);
-        rotateButton=button(tr("↻","↻"),()->{
-            if(shape==null)return;
-            remember();shape=shape.rotateQuarter();
-            if(symmetry!=0)symmetry=3-symmetry;
-            refresh();
-        });
-        rotateButton.setContentDescription(tr("Поворот на 90°","Rotate 90 degrees"));
+        rotateButton=button("⋯",this::openToolsMenu);
+        rotateButton.setContentDescription(tr("Инструменты формы","Shape tools"));
         previewButton=button(tr("Просмотр","Preview"),()->{previewOnly=!previewOnly;refresh();});
         tools.addView(editButton,new LayoutParams(0,dp(40),1));
         tools.addView(symmetryButton,new LayoutParams(0,dp(40),1.5f));
@@ -180,6 +177,125 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                 refresh();return true;
             });menu.show();
     }
+    private void replaceShape(OriGramAvatarShape next,int nextSymmetry,boolean keepSelection){
+        if(next==shape&&nextSymmetry==symmetry)return;
+        remember();shape=next;symmetry=nextSymmetry;
+        if(!keepSelection)selected=-1;
+        previewOnly=false;refresh();
+    }
+
+    private void openToolsMenu(){
+        android.widget.PopupMenu menu=new android.widget.PopupMenu(getContext(),rotateButton);
+        String[] labels={tr("Создать фигуру","Generate shape"),tr("Направляющие","Grid"),
+                tr("Привязка к сетке","Snap to grid"),tr("Координаты точки","Point coordinates"),
+                tr("Повернуть на 90°","Rotate 90°"),tr("Отразить по горизонтали","Flip horizontally"),
+                tr("Отразить по вертикали","Flip vertically"),tr("Вписать в область","Fit to bounds")};
+        for(int j=0;j<labels.length;j++)menu.getMenu().add(0,j,j,labels[j]);
+        menu.getMenu().findItem(2).setCheckable(true).setChecked(snapToGrid);
+        menu.getMenu().findItem(3).setEnabled(shape!=null&&selected>=0);
+        for(int j=4;j<labels.length;j++)menu.getMenu().findItem(j).setEnabled(shape!=null);
+        menu.setOnMenuItemClickListener(item->{
+            switch(item.getItemId()){
+                case 0:openGenerator();break;
+                case 1:openGridMenu();break;
+                case 2:snapToGrid=!snapToGrid;if(snapToGrid&&gridDivisions==0)gridDivisions=8;outline.invalidate();break;
+                case 3:openCoordinates();break;
+                case 4:replaceShape(shape.rotateQuarter(),symmetry==0?0:3-symmetry,true);break;
+                case 5:replaceShape(shape.flip(true),symmetry,true);break;
+                case 6:replaceShape(shape.flip(false),symmetry,true);break;
+                case 7:OriGramAvatarShape fit=shape.fit();replaceShape(fit,fit.mirrorPairs(symmetry)==null?0:symmetry,true);break;
+            }
+            return true;
+        });menu.show();
+    }
+
+    private void openGridMenu(){
+        android.widget.PopupMenu menu=new android.widget.PopupMenu(getContext(),rotateButton);
+        int[] grids={0,4,8,10,16};
+        for(int j=0;j<grids.length;j++){
+            int n=grids[j];
+            menu.getMenu().add(0,j,j,n==0?tr("Без сетки","No grid"):n+" × "+n).setCheckable(true).setChecked(gridDivisions==n);
+        }
+        menu.getMenu().setGroupCheckable(0,true,true);
+        menu.setOnMenuItemClickListener(item->{gridDivisions=grids[item.getItemId()];previewOnly=false;outline.invalidate();refresh();return true;});
+        menu.show();
+    }
+
+    private void openCoordinates(){
+        if(shape==null||selected<0)return;
+        final OriGramAvatarShape before=shape;
+        final int index=selected;
+        final float[] coordinates={before.x(index),before.y(index)};
+        LinearLayout panel=new LinearLayout(getContext());panel.setOrientation(VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+        OriGramCapsuleSlider x=new OriGramCapsuleSlider(getContext(),provider,"X",v->v+"%",v->coordinates[0]=v/100f,true,true);
+        OriGramCapsuleSlider y=new OriGramCapsuleSlider(getContext(),provider,"Y",v->v+"%",v->coordinates[1]=v/100f,true,true);
+        x.setState(0,100,Math.round(coordinates[0]*100));y.setState(0,100,Math.round(coordinates[1]*100));
+        panel.addView(x,new LayoutParams(-1,-2));panel.addView(y,new LayoutParams(-1,-2));
+        new AlertDialog.Builder(getContext(),provider).setTitle(tr("Координаты точки","Point coordinates"))
+                .setView(panel).setNegativeButton(tr("Отмена","Cancel"),null)
+                .setPositiveButton(tr("Применить","Apply"),(d,w)->{
+                    if(shape!=before||selected!=index)return;
+                    OriGramAvatarShape next=before.moveMirrored(index,coordinates[0],coordinates[1],symmetry);
+                    if(next==before&&(Math.abs(before.x(index)-coordinates[0])>.005f||Math.abs(before.y(index)-coordinates[1])>.005f)){
+                        android.widget.Toast.makeText(getContext(),tr("Положение недоступно для этого контура","Position is not valid for this outline"),android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                    replaceShape(next,symmetry,true);
+                }).show();
+    }
+
+    private void openGenerator(){
+        new Generator(getContext()).show();
+    }
+
+    private final class Generator {
+        private final LinearLayout panel;
+        private final View preview;
+        private final OriGramCapsuleSlider countSlider,depthSlider,roundSlider;
+        private final TextView mode;
+        private boolean star;
+        private int count=5,depth=49,rounding=20;
+        private OriGramAvatarShape generated;
+        Generator(Context context){
+            panel=new LinearLayout(context);panel.setOrientation(VERTICAL);panel.setPadding(dp(16),dp(4),dp(16),dp(8));
+            preview=new View(context){
+                final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+                final Path path=new Path();final Matrix matrix=new Matrix();final RectF bounds=new RectF();
+                @Override protected void onDraw(Canvas c){
+                    if(generated==null)return;
+                    float side=Math.max(1,Math.min(getWidth()-dp(20),getHeight()-dp(20)));
+                    bounds.set((getWidth()-side)/2,(getHeight()-side)/2,(getWidth()+side)/2,(getHeight()+side)/2);
+                    generated.copyPath(path);matrix.setScale(side,side);matrix.postTranslate(bounds.left,bounds.top);path.transform(matrix);
+                    int save=c.save();c.clipPath(path);
+                    if(outline.photo!=null)c.drawBitmap(outline.photo,null,bounds,p);
+                    else{p.setColor(color(Theme.key_featuredStickers_addButton));c.drawRect(bounds,p);}
+                    c.restoreToCount(save);
+                }
+            };
+            panel.addView(preview,new LayoutParams(-1,dp(144)));
+            mode=button("",()->toggleMode());
+            panel.addView(mode,new LayoutParams(-1,dp(42)));
+            countSlider=new OriGramCapsuleSlider(context,provider,tr("Вершины","Vertices"),v->String.valueOf(v),v->{count=v;regenerate();},true,true);
+            depthSlider=new OriGramCapsuleSlider(context,provider,tr("Глубина","Depth"),v->v+"%",v->{depth=v;regenerate();},true,true);
+            roundSlider=new OriGramCapsuleSlider(context,provider,tr("Скругление","Rounding"),v->v+"%",v->{rounding=v;regenerate();},true,true);
+            panel.addView(countSlider,new LayoutParams(-1,-2));panel.addView(depthSlider,new LayoutParams(-1,-2));panel.addView(roundSlider,new LayoutParams(-1,-2));
+            syncMode();depthSlider.setState(10,75,depth);roundSlider.setState(0,100,rounding);
+            regenerate();
+        }
+        private void toggleMode(){star=!star;count=Math.min(count,star?16:32);syncMode();regenerate();}
+        private void syncMode(){
+            mode.setText(star?tr("Звезда · сменить","Star · switch"):tr("Многоугольник · сменить","Polygon · switch"));
+            countSlider.setState(3,star?16:32,count);depthSlider.setVisibility(star?View.VISIBLE:View.GONE);
+        }
+        private void regenerate(){generated=OriGramAvatarShape.polygon(count,star,rounding,depth);preview.invalidate();}
+        void show(){
+            new AlertDialog.Builder(getContext(),provider).setTitle(tr("Создать фигуру","Generate shape"))
+                    .setView(panel).setNegativeButton(tr("Отмена","Cancel"),null)
+                    .setPositiveButton(tr("Применить","Apply"),(d,w)->{
+                        replaceShape(generated,generated.mirrorPairs(symmetry)==null?0:symmetry,false);
+                    }).show();
+        }
+    }
+
     private TextView button(String title,Runnable action){
         TextView b=new TextView(getContext());b.setText(title);b.setTextSize(13);b.setGravity(Gravity.CENTER);
         b.setTextColor(color(Theme.key_dialogTextBlack));b.setPadding(dp(7),0,dp(7),0);
@@ -203,7 +319,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         allButton.setEnabled(selected>=0);
         editButton.setEnabled(shape==null||previewOnly);
         symmetryButton.setEnabled(shape!=null&&!previewOnly);
-        rotateButton.setEnabled(shape!=null&&!previewOnly);
+        rotateButton.setEnabled(true);
         symmetryButton.setText(symmetry==1?tr("Ось ↔","Mirror ↔"):symmetry==2?tr("Ось ↕","Mirror ↕"):tr("Симметрия","Symmetry"));
         previewButton.setText(previewOnly?tr("Редактор","Edit"):tr("Просмотр","Preview"));
         for(TextView b:new TextView[]{undoButton,redoButton,allButton,removeButton,editButton,symmetryButton,rotateButton})b.setAlpha(b.isEnabled()?1f:.38f);
@@ -236,6 +352,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             else{paint.setColor(color(Theme.key_featuredStickers_addButton));c.drawRect(rect,paint);}
             c.restoreToCount(save);
             if(previewOnly)return;
+            if(gridDivisions>0){
+                paint.setColor(color(Theme.key_dialogTextGray2));paint.setAlpha(70);paint.setStrokeWidth(dp(1));
+                for(int j=0;j<=gridDivisions;j++){
+                    float f=j/(float)gridDivisions;
+                    float x=rect.left+f*rect.width(),y=rect.top+f*rect.height();
+                    c.drawLine(x,rect.top,x,rect.bottom,paint);c.drawLine(rect.left,y,rect.right,y,paint);
+                }
+                paint.setAlpha(255);
+            }
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(color(Theme.key_featuredStickers_addButton));c.drawPath(path,paint);
             if(shape!=null){
                 if(symmetry!=0){
@@ -291,7 +416,14 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
                     if(moving>=0&&pointer>=0){
                         if(!dragged)dragged=Math.hypot(x-downX,y-downY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
                         if(dragged){
-                            OriGramAvatarShape next=shape.moveMirrored(moving,(x+grabX-rect.left)/rect.width(),(y+grabY-rect.top)/rect.height(),symmetry);
+                            float nx=(x+grabX-rect.left)/rect.width(),ny=(y+grabY-rect.top)/rect.height();
+                            if(gridDivisions>0&&snapToGrid){
+                                float sx=Math.round(nx*gridDivisions)/(float)gridDivisions;
+                                float sy=Math.round(ny*gridDivisions)/(float)gridDivisions;
+                                if(Math.abs(sx-nx)*rect.width()<=dp(6))nx=sx;
+                                if(Math.abs(sy-ny)*rect.height()<=dp(6))ny=sy;
+                            }
+                            OriGramAvatarShape next=shape.moveMirrored(moving,nx,ny,symmetry);
                             if(next!=shape){shape=next;changed=true;invalidate();}
                         }
                     }return true;
