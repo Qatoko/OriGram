@@ -57,7 +57,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             float speed=edgeSpeed();
             if(speed==0)return;
             int before=strip.getScrollX();strip.scrollBy(Math.round(speed),0);
-            if(before!=strip.getScrollX()){updateDragTarget();scheduleEdgeScroll();}
+            if(before!=strip.getScrollX()){updateDragTarget();presetRow.invalidate();scheduleEdgeScroll();}
         }
     };
     private State sliderStart;
@@ -146,9 +146,15 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
 
         strip=new HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
+        strip.setHorizontalFadingEdgeEnabled(true);
+        strip.setFadingEdgeLength(dp(20));
         strip.setFillViewport(true);
         presets=new LinearLayout(context);
         presets.setGravity(Gravity.CENTER);
+        // Keep translated neighbours drawable until they reach the scrolling
+        // viewport's fading edge, rather than clipping them at the inner row.
+        presets.setClipChildren(false);
+        presets.setClipToPadding(false);
         strip.addView(presets,new HorizontalScrollView.LayoutParams(-2,-1));
         String[] names={tr("Обычная","Native"),tr("Квадрат","Square"),tr("Ромб","Diamond"),
                 tr("Шестиугольник","Hexagon"),tr("Звезда","Star"),tr("Сердце","Heart")};
@@ -509,10 +515,10 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         item.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         presetRow.invalidate();
     }
-    private boolean overTrash(float rawX,float rawY){
+    private boolean overTrash(float rawX){
+        // The entire vertical column is a drop target, not just the icon.
         return draggingPreset!=null&&draggingPreset.entry!=null&&trash.getVisibility()==VISIBLE
-                &&rawX>=dragRowX+trash.getLeft()&&rawX<=dragRowX+trash.getRight()
-                &&rawY>=dragRowY+trash.getTop()-dp(12)&&rawY<=dragRowY+trash.getBottom()+dp(12);
+                &&rawX>=dragRowX+trash.getLeft()&&rawX<=dragRowX+trash.getRight();
     }
     private float edgeSpeed(){
         if(!dragMoved||trashHovered||dragRawY<dragStripY-dp(20)||dragRawY>dragStripY+strip.getHeight()+dp(20))return 0;
@@ -524,16 +530,28 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private void scheduleEdgeScroll(){
         if(!edgePosted&&edgeSpeed()!=0){edgePosted=true;strip.postOnAnimation(edgeScroll);}
     }
+    private float slotCenter(int index){
+        View slot=orderedViews.get(index);
+        return slot.getLeft()+slot.getWidth()/2f;
+    }
     private void updateDragTarget(){
         // The finger drives the ghost directly; scrolling only changes slot coordinates.
         float center=dragX+dragRowX+draggingPreset.getWidth()/2f
                 -dragStripX+strip.getScrollX()-presets.getLeft();
-        int target=dragOriginal;
+        // Track the current insertion slot, not the original neighbour's
+        // center. A symmetric 62% crossing threshold gives 24% hysteresis
+        // between adjacent slots while keeping reversal responsive.
+        int target=dragDestination;
         if(dragMoved&&!trashHovered){
-            for(int i=0;i<orderedViews.size();i++){
-                View other=orderedViews.get(i);float mid=other.getLeft()+other.getWidth()/2f;
-                if(i<dragOriginal&&center<mid){target=i;break;}
-                if(i>dragOriginal&&center>mid)target=i;
+            while(target+1<orderedViews.size()){
+                float current=slotCenter(target),next=slotCenter(target+1);
+                if(center<current+(next-current)*.62f)break;
+                target++;
+            }
+            while(target>0){
+                float current=slotCenter(target),previous=slotCenter(target-1);
+                if(center>current-(current-previous)*.62f)break;
+                target--;
             }
         }
         dragDestination=target;
@@ -548,7 +566,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private void updatePresetDrag(PresetView item,float rawX,float rawY){
         dragRawX=rawX;dragRawY=rawY;
         if(Math.hypot(rawX-dragStartX,rawY-dragStartY)>dp(8))dragMoved=true;
-        boolean hover=dragMoved&&overTrash(rawX,rawY);
+        boolean hover=dragMoved&&overTrash(rawX);
         if(hover!=trashHovered){trashHovered=hover;trash.invalidate();
             if(hover)item.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);}
         dragX=dragInitialLeft-dragRowX+rawX-dragStartX;
@@ -602,7 +620,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
             boolean commit=action==MotionEvent.ACTION_UP;
             if(commit)updatePresetDrag(item,event.getRawX(),event.getRawY());
-            boolean delete=commit&&dragMoved&&overTrash(event.getRawX(),event.getRawY());
+            boolean delete=commit&&dragMoved&&overTrash(event.getRawX());
             int target=dragMoved?dragDestination:dragOriginal;
             finishPresetDrag(item,delete,target,commit);return true;
         }
