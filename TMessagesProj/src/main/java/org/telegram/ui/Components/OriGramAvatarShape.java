@@ -13,13 +13,41 @@ public final class OriGramAvatarShape {
     private final int[] rounding;
     private final Path unitPath = new Path();
     private float[] boundarySamples;
+    public static final int MASK_SIDE=96;
+    private static final int MASK_BYTES=MASK_SIDE*MASK_SIDE/8;
+    private final byte[] mask;
 
     private OriGramAvatarShape(float[] points, int[] corners) {
+        mask=null;
         xy = points.clone();
         rounding = corners.clone();
         buildPath();
     }
 
+    private OriGramAvatarShape(byte[] bits){
+        xy=new float[0];rounding=new int[0];mask=bits.clone();
+        android.graphics.Region region=new android.graphics.Region();
+        for(int y=0;y<MASK_SIDE;y++){
+            int x=0;
+            while(x<MASK_SIDE){
+                if(!maskAt(x,y)){x++;continue;}
+                int left=x++;while(x<MASK_SIDE&&maskAt(x,y))x++;
+                region.op(left,y,x,y+1,android.graphics.Region.Op.UNION);
+            }
+        }
+        region.getBoundaryPath(unitPath);
+        android.graphics.Matrix matrix=new android.graphics.Matrix();
+        matrix.setScale(1f/MASK_SIDE,1f/MASK_SIDE);unitPath.transform(matrix);
+    }
+    private boolean maskAt(int x,int y){int i=y*MASK_SIDE+x;return (mask[i>>3]&(1<<(i&7)))!=0;}
+    public boolean isMask(){return mask!=null;}
+    public static OriGramAvatarShape fromMask(android.graphics.Bitmap bitmap){
+        if(bitmap.getWidth()!=MASK_SIDE||bitmap.getHeight()!=MASK_SIDE)return null;
+        int[] pixels=new int[MASK_SIDE*MASK_SIDE];bitmap.getPixels(pixels,0,MASK_SIDE,0,0,MASK_SIDE,MASK_SIDE);
+        byte[] bits=new byte[MASK_BYTES];boolean any=false;
+        for(int i=0;i<pixels.length;i++)if((pixels[i]>>>24)>=128){bits[i>>3]|=(byte)(1<<(i&7));any=true;}
+        return any?new OriGramAvatarShape(bits):null;
+    }
     public int size() { return rounding.length; }
     public float x(int i) { return xy[i * 2]; }
     public float y(int i) { return xy[i * 2 + 1]; }
@@ -28,6 +56,17 @@ public final class OriGramAvatarShape {
 
     /** Project a normalized target onto the actual rounded outline. */
     public void nearestBoundary(float x, float y, float[] out) {
+        if(mask!=null){
+            // Every component and hole participates in badge/decoration anchoring.
+            float best=Float.MAX_VALUE;
+            for(int iy=0;iy<MASK_SIDE;iy++)for(int ix=0;ix<MASK_SIDE;ix++)if(maskAt(ix,iy)){
+                if(ix==0||!maskAt(ix-1,iy))best=considerEdge(x,y,ix,iy,ix,iy+1,out,best);
+                if(ix==MASK_SIDE-1||!maskAt(ix+1,iy))best=considerEdge(x,y,ix+1,iy,ix+1,iy+1,out,best);
+                if(iy==0||!maskAt(ix,iy-1))best=considerEdge(x,y,ix,iy,ix+1,iy,out,best);
+                if(iy==MASK_SIDE-1||!maskAt(ix,iy+1))best=considerEdge(x,y,ix,iy+1,ix+1,iy+1,out,best);
+            }
+            return;
+        }
         if (boundarySamples == null) {
             android.graphics.PathMeasure measure = new android.graphics.PathMeasure(unitPath, true);
             final int count = 128;
@@ -52,6 +91,12 @@ public final class OriGramAvatarShape {
         }
     }
 
+    private static float considerEdge(float x,float y,int ax,int ay,int bx,int by,float[] out,float best){
+        float px=Math.max(Math.min(ax,bx)/(float)MASK_SIDE,Math.min(Math.max(ax,bx)/(float)MASK_SIDE,x));
+        float py=Math.max(Math.min(ay,by)/(float)MASK_SIDE,Math.min(Math.max(ay,by)/(float)MASK_SIDE,y));
+        float d=(px-x)*(px-x)+(py-y)*(py-y);
+        if(d<best){out[0]=px;out[1]=py;return d;}return best;
+    }
     private void buildPath() {
         for (int i = 0; i < size(); i++) {
             int p = (i + size() - 1) % size(), n = (i + 1) % size();
@@ -95,17 +140,20 @@ public final class OriGramAvatarShape {
     }
 
     public OriGramAvatarShape move(int i, float x, float y) {
+        if(mask!=null)return this;
         float[] a=xy.clone(); a[i*2]=Math.max(0,Math.min(1,x)); a[i*2+1]=Math.max(0,Math.min(1,y));
         if(a[i*2]==xy[i*2]&&a[i*2+1]==xy[i*2+1])return this;
         OriGramAvatarShape next=validated(a,rounding); return next==null?this:next;
     }
     public OriGramAvatarShape round(int i, int value) {
+        if(mask!=null)return this;
         int[] r=rounding.clone();
         value=Math.max(0,Math.min(100,value));
         if (i<0) java.util.Arrays.fill(r,value); else r[i]=value;
         return java.util.Arrays.equals(r,rounding)?this:new OriGramAvatarShape(xy,r);
     }
     public OriGramAvatarShape insert(int after, float x, float y) {
+        if(mask!=null)return this;
         if(size()>=MAX_POINTS) return this;
         int n=after+1;
         float[] a=new float[xy.length+2]; int[] r=new int[size()+1];
@@ -115,6 +163,7 @@ public final class OriGramAvatarShape {
         OriGramAvatarShape next=validated(a,r); return next==null?this:next;
     }
     public OriGramAvatarShape remove(int i) {
+        if(mask!=null)return this;
         if(size()<=3) return this;
         float[] a=new float[xy.length-2]; int[] r=new int[size()-1];
         System.arraycopy(xy,0,a,0,i*2); System.arraycopy(xy,i*2+2,a,i*2,xy.length-i*2-2);
@@ -199,6 +248,7 @@ public final class OriGramAvatarShape {
         OriGramAvatarShape next=validated(a,r);return next==null?this:next;
     }
     public OriGramAvatarShape rotateQuarter(){
+        if(mask!=null)return this;
         float[] a=xy.clone();for(int i=0;i<size();i++){a[2*i]=1f-y(i);a[2*i+1]=x(i);}
         return new OriGramAvatarShape(a,rounding);
     }
@@ -243,6 +293,7 @@ public final class OriGramAvatarShape {
     }
 
     public OriGramAvatarShape flip(boolean horizontal) {
+        if(mask!=null)return this;
         float[] a=xy.clone();
         for(int i=0;i<size();i++) {
             if(horizontal)a[2*i]=1f-x(i);else a[2*i+1]=1f-y(i);
@@ -252,6 +303,7 @@ public final class OriGramAvatarShape {
 
     /** Uniformly fit the control polygon into the unit square without distorting it. */
     public OriGramAvatarShape fit() {
+        if(mask!=null)return this;
         float l=1,t=1,r=0,b=0;
         for(int i=0;i<size();i++){l=Math.min(l,x(i));t=Math.min(t,y(i));r=Math.max(r,x(i));b=Math.max(b,y(i));}
         float scale=1f/Math.max(.0001f,Math.max(r-l,b-t));
@@ -273,6 +325,7 @@ public final class OriGramAvatarShape {
         return new OriGramAvatarShape(a,r);
     }
     String encode() {
+        if(mask!=null)return "mask:"+android.util.Base64.encodeToString(mask,android.util.Base64.NO_WRAP);
         StringBuilder b=new StringBuilder();
         for(int i=0;i<size();i++){
             if(i>0)b.append(';');
@@ -283,6 +336,12 @@ public final class OriGramAvatarShape {
     static OriGramAvatarShape decode(String value) {
         if(value==null||value.isEmpty()||value.length()>4096)return null;
         try{
+            if(value.startsWith("mask:")){
+                byte[] bits=android.util.Base64.decode(value.substring(5),android.util.Base64.NO_WRAP);
+                if(bits.length!=MASK_BYTES)return null;
+                for(byte b:bits)if(b!=0)return new OriGramAvatarShape(bits);
+                return null;
+            }
             String[] p=value.split(";"); if(p.length<3||p.length>MAX_POINTS)return null;
             float[] a=new float[p.length*2];int[] r=new int[p.length];
             for(int i=0;i<p.length;i++){

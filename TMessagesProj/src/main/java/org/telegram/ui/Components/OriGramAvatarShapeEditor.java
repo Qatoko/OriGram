@@ -42,7 +42,14 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private final ArrayList<PresetView> presetViews=new ArrayList<>();
     private final OutlineView outline;
     private final OriGramCapsuleSlider slider;
-    private final TextView undoButton, redoButton;
+    private final View undoButton, redoButton;
+    private final TextView eraserButton;
+    private boolean erasing;
+    private PresetView draggingPreset;
+    private float dragStartX;
+    private int dragStartScroll;
+    private int dragDestination;
+    private boolean presetGesture;
     private final TextView[] modes=new TextView[3];
     private int mode;
     private DraftSaved liveSaved;
@@ -98,7 +105,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         super(context);
         this.provider=provider;this.ru=ru;this.type=type;
         shape=initial;nativeRadius=radius;
-        setOrientation(VERTICAL);setPadding(dp(16),dp(4),dp(16),dp(8));
+        if(shape!=null&&shape.isMask())mode=1;
+        setOrientation(VERTICAL);setPadding(dp(4),dp(4),dp(4),dp(8));
         outline=new OutlineView(context);
 
         strip=new HorizontalScrollView(context);
@@ -117,7 +125,8 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             button.setOnClickListener(v->{
                 if(sameShape(shape,preset)&&(preset!=null||nativeRadius==28))return;
                 remember();shape=preset;if(preset==null)nativeRadius=28;selected=-1;
-                setPreview(true);refresh();saveLive();animateOutline();
+                if(mode==2)mode=0;
+                setPreview(true);updateModes();refresh();saveLive();animateOutline();
             });
             presetViews.add(button);
             presets.addView(button,new LayoutParams(dp(42),dp(44)));
@@ -133,20 +142,27 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
 
         LinearLayout tools=new LinearLayout(context);
         tools.setGravity(Gravity.CENTER_VERTICAL);tools.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        LinearLayout left=new LinearLayout(context),right=new LinearLayout(context);
+        left.setOrientation(VERTICAL);right.setOrientation(VERTICAL);
+        left.setGravity(Gravity.CENTER);right.setGravity(Gravity.CENTER);
         String[] modeNames={tr("По точкам","Points"),tr("Рисовать","Draw"),tr("Импорт","Import")};
         for(int i=0;i<3;i++){
             final int index=i;
             modes[i]=button(modeNames[i],()->selectMode(index));
             modes[i].setTextSize(12);modes[i].setPadding(0,0,0,0);
-            tools.addView(modes[i],new LayoutParams(0,dp(40),1f));
+            (i==2?right:left).addView(modes[i],new LayoutParams(-1,dp(38)));
         }
-        undoButton=toolButton("↶",tr("Отменить","Undo"),()->restore(undo,redo));
-        redoButton=toolButton("↷",tr("Повторить","Redo"),()->restore(redo,undo));
-        undoButton.setScaleY(-1f);redoButton.setScaleY(-1f);
-        for(TextView b:new TextView[]{undoButton,redoButton})
-            tools.addView(b,new LayoutParams(dp(36),dp(40)));
-        addView(tools,new LayoutParams(-1,dp(42)));
-        addView(outline,new LayoutParams(-1,dp(210)));
+        eraserButton=button(tr("Ластик","Eraser"),()->{erasing=!erasing;updateModes();});
+        eraserButton.setTextSize(12);eraserButton.setPadding(0,0,0,0);
+        left.addView(eraserButton,new LayoutParams(-1,dp(38)));
+        undoButton=historyIcon(false,()->restore(undo,redo));
+        redoButton=historyIcon(true,()->restore(redo,undo));
+        right.addView(undoButton,new LayoutParams(dp(42),dp(38)));
+        right.addView(redoButton,new LayoutParams(dp(42),dp(38)));
+        tools.addView(left,new LayoutParams(dp(78),-1));
+        tools.addView(outline,new LayoutParams(0,-1,1f));
+        tools.addView(right,new LayoutParams(dp(78),-1));
+        addView(tools,new LayoutParams(-1,dp(210)));
         addView(strip,new LayoutParams(-1,dp(48)));
         updateModes();
         slider=new OriGramCapsuleSlider(context,provider,tr("Скругление","Rounding"),v->v+"%",v->{
@@ -187,6 +203,9 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         refresh();
     }
     private void updateModes(){
+        eraserButton.setVisibility(mode==1?VISIBLE:INVISIBLE);
+        eraserButton.setTextColor(color(erasing?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
+        eraserButton.setSelected(erasing);
         for(int i=0;i<modes.length;i++){
             TextView button=modes[i];
             button.setTextColor(color(i==mode?Theme.key_featuredStickers_addButton:Theme.key_dialogTextBlack));
@@ -197,8 +216,11 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     }
     private void selectMode(int index){
         if(index==2){mode=2;selected=-1;setPreview(true);updateModes();refresh();openImport();return;}
-        if(mode==index)return;
-        mode=index;selected=-1;setPreview(true);updateModes();refresh();animateOutline();
+        if(index==0&&shape!=null&&shape.isMask()){
+            android.widget.Toast.makeText(getContext(),tr("Маска редактируется рисованием. Выберите стандартную фигуру для точек.","Edit masks by drawing. Choose a standard shape for points."),android.widget.Toast.LENGTH_SHORT).show();return;
+        }
+        if(mode==index){if(index==0&&previewOnly){if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}setPreview(false);refresh();}return;}
+        erasing=false;mode=index;selected=-1;setPreview(index!=0);updateModes();refresh();animateOutline();
     }
     private void openImport(){
         android.content.Context context=getContext();
@@ -321,60 +343,113 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         reloadSavedPresets();updateActions();
         strip.post(()->strip.smoothScrollTo(Math.max(0,presets.getWidth()-strip.getWidth()),0));
     }
+    private void claimGesture(){
+        android.view.ViewParent parent=getParent();
+        while(parent!=null){
+            if(parent instanceof OriGramPreviewEditor.Panel){((OriGramPreviewEditor.Panel)parent).claimChildDrag();break;}
+            parent=parent.getParent();
+        }
+        if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+    }
+    private View historyIcon(boolean forward,Runnable action){
+        View view=new View(getContext()){
+            final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Path arrow=new Path();
+            @Override protected void onDraw(Canvas c){
+                c.save();c.translate(getWidth()/2f-dp(12),getHeight()/2f-dp(12));c.scale(dp(24)/24f,dp(24)/24f);
+                if(forward){c.translate(24,0);c.scale(-1,1);}
+                ink.setColor(color(Theme.key_dialogTextBlack));ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(1.9f);
+                ink.setStrokeCap(Paint.Cap.ROUND);ink.setStrokeJoin(Paint.Join.ROUND);
+                arrow.rewind();arrow.moveTo(9,5);arrow.lineTo(3,10);arrow.lineTo(9,15);
+                arrow.moveTo(3,10);arrow.lineTo(14,10);arrow.cubicTo(19,10,21,14,21,19);c.drawPath(arrow,ink);c.restore();
+            }
+        };
+        view.setContentDescription(forward?tr("Повторить","Redo"):tr("Отменить","Undo"));view.setOnClickListener(v->action.run());return view;
+    }
     private void reloadSavedPresets(){
-        // Reuse existing views so saving another form never animates the whole row.
         ArrayList<OriGramAvatarShapeLibrary.Entry> entries=OriGramAvatarShapeLibrary.list();
         for(int i=savedViews.size()-1;i>=0;i--){
             PresetView view=savedViews.get(i);boolean keep=false;
-            for(OriGramAvatarShapeLibrary.Entry entry:entries)if(entry.id.equals(view.entry.id)&&entry.name.equals(view.entry.name)){keep=true;break;}
+            for(OriGramAvatarShapeLibrary.Entry entry:entries)if(entry.id.equals(view.entry.id)){keep=true;break;}
             if(!keep){presets.removeView(view);savedViews.remove(i);}
         }
-        // The library is newest-first; display oldest-first to keep previous items in place.
         for(int i=entries.size()-1;i>=0;i--){
-            OriGramAvatarShapeLibrary.Entry entry=entries.get(i);
-            int position=entries.size()-1-i;
-            boolean exists=false;
-            for(PresetView current:savedViews)if(current.entry.id.equals(entry.id)){exists=true;break;}
-            if(exists)continue;
-            PresetView view=new PresetView(getContext(),entry.shape,entry.name,entry);
-            view.setOnClickListener(v->{
-                if(matchesSaved(entry))return;
-                remember();shape=entry.shape;nativeRadius=entry.radius;selected=-1;
-                setPreview(true);refresh();saveLive();animateOutline();
-            });
-            view.setOnLongClickListener(v->{openSavedMenu(view,entry);return true;});
-            savedViews.add(position,view);presets.addView(view,presetViews.size()+1+position,new LayoutParams(dp(42),dp(44)));
+            OriGramAvatarShapeLibrary.Entry entry=entries.get(i);int position=entries.size()-1-i;
+            PresetView view=null;
+            for(PresetView current:savedViews)if(current.entry.id.equals(entry.id)){view=current;break;}
+            if(view==null){
+                view=new PresetView(getContext(),entry.shape,tr("Своя форма","Custom shape"),entry);
+                view.setOnClickListener(v->{
+                    if(matchesSaved(entry))return;
+                    remember();shape=entry.shape;nativeRadius=entry.radius;selected=-1;
+                    if(shape!=null&&shape.isMask())mode=1;else if(mode==2)mode=0;
+                    erasing=false;setPreview(true);updateModes();refresh();saveLive();animateOutline();
+                });
+                final PresetView item=view;
+                view.setOnLongClickListener(v->{beginPresetDrag(item);return true;});
+                view.setOnTouchListener((v,event)->presetTouch(item,event));
+                savedViews.add(position,view);
+                presets.addView(view,presetViews.size()+position,new LayoutParams(dp(42),dp(44)));
+            }else if(savedViews.indexOf(view)!=position){
+                savedViews.remove(view);savedViews.add(position,view);
+                presets.removeView(view);presets.addView(view,presetViews.size()+position,new LayoutParams(dp(42),dp(44)));
+            }
         }
     }
-    private void openSavedMenu(View anchor,OriGramAvatarShapeLibrary.Entry entry){
-        android.widget.PopupMenu menu=new android.widget.PopupMenu(getContext(),anchor);
-        menu.getMenu().add(0,0,0,tr("Переименовать","Rename"));
-        menu.getMenu().add(0,1,1,tr("Удалить","Delete"));
-        menu.setOnMenuItemClickListener(item->{
-            if(item.getItemId()==0){
-                android.widget.EditText input=new android.widget.EditText(getContext());
-                input.setSingleLine(true);input.setText(entry.name);input.selectAll();
-                input.setTextColor(color(Theme.key_dialogTextBlack));
-                input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(OriGramAvatarShapeLibrary.NAME_LIMIT)});
-                LinearLayout panel=new LinearLayout(getContext());panel.setPadding(dp(20),dp(4),dp(20),dp(8));
-                panel.addView(input,new LayoutParams(-1,-2));
-                AlertDialog dialog=new AlertDialog.Builder(getContext(),provider).setTitle(tr("Переименовать","Rename"))
-                    .setView(panel).setNegativeButton(tr("Отмена","Cancel"),null)
-                    .setPositiveButton(tr("Сохранить","Save"),null).show();
-                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
-                    if(!OriGramAvatarShapeLibrary.rename(entry.id,input.getText().toString().trim())){
-                        input.setError(tr("Введите уникальное название","Enter a unique name"));return;
-                    }
-                    dialog.dismiss();reloadSavedPresets();updateActions();
-                });
-            }else new AlertDialog.Builder(getContext(),provider).setTitle(tr("Удалить форму?","Delete shape?"))
-                .setMessage(entry.name+"\n"+tr("Уже применённые формы не изменятся.","Already applied shapes will not change."))
-                .setNegativeButton(tr("Отмена","Cancel"),null)
-                .setPositiveButton(tr("Удалить","Delete"),(d,w)->{
-                    if(OriGramAvatarShapeLibrary.remove(entry.id)){reloadSavedPresets();updateActions();}
-                }).show();
+    private void beginPresetDrag(PresetView item){
+        if(!presetGesture)return;
+        claimGesture();draggingPreset=item;dragDestination=savedViews.indexOf(item);
+        dragStartScroll=strip.getScrollX();
+        item.getParent().requestDisallowInterceptTouchEvent(true);
+        item.setTranslationZ(dp(8));item.animate().scaleX(1.12f).scaleY(1.12f).setDuration(100).start();
+        item.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+    }
+    private boolean presetTouch(PresetView item,MotionEvent event){
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){presetGesture=true;dragStartX=event.getRawX();return false;}
+        if(draggingPreset!=item){
+            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)presetGesture=false;
+            return false;
+        }
+        if(action==MotionEvent.ACTION_MOVE){
+            claimGesture();float dx=event.getRawX()-dragStartX;
+            int[] location=new int[2];strip.getLocationOnScreen(location);
+            if(event.getRawX()<location[0]+dp(24))strip.scrollBy(-dp(12),0);
+            else if(event.getRawX()>location[0]+strip.getWidth()-dp(24))strip.scrollBy(dp(12),0);
+            item.setTranslationX(dx+strip.getScrollX()-dragStartScroll);
+            presets.getLocationOnScreen(location);
+            dragDestination=Math.max(0,Math.min(savedViews.size()-1,
+                (int)((event.getRawX()-location[0]-dp(42)*presetViews.size())/dp(42))));
+            int original=savedViews.indexOf(item);
+            for(int i=0;i<savedViews.size();i++)if(i!=original){
+                float offset=i>original&&i<=dragDestination?-dp(42):i<original&&i>=dragDestination?dp(42):0;
+                View other=savedViews.get(i);if(Math.abs(other.getTranslationX()-offset)>.5f)other.animate().translationX(offset).setDuration(100).start();
+            }
             return true;
-        });menu.show();
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+            int original=savedViews.indexOf(item);
+            for(PresetView view:savedViews){view.animate().cancel();view.setTranslationX(0);view.setTranslationZ(0);view.setScaleX(1);view.setScaleY(1);}
+            item.setPressed(false);item.getParent().requestDisallowInterceptTouchEvent(false);
+            draggingPreset=null;presetGesture=false;
+            if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+            if(action==MotionEvent.ACTION_UP&&dragDestination!=original)
+                OriGramAvatarShapeLibrary.moveDisplay(item.entry.id,dragDestination);
+            else if(action==MotionEvent.ACTION_UP&&event.getRawY()>bottomOf(item)+dp(42)){
+                new AlertDialog.Builder(getContext(),provider).setTitle(tr("Удалить форму?","Delete shape?"))
+                    .setNegativeButton(tr("Отмена","Cancel"),null)
+                    .setPositiveButton(tr("Удалить","Delete"),(d,w)->{
+                        OriGramAvatarShapeLibrary.remove(item.entry.id);reloadSavedPresets();updateActions();
+                    }).show();
+            }
+            reloadSavedPresets();updateActions();return true;
+        }
+        return true;
+    }
+    private int bottomOf(View item){int[] location=new int[2];item.getLocationOnScreen(location);return location[1]+item.getHeight();}
+    @Override protected void onDetachedFromWindow(){
+        if(draggingPreset!=null){for(PresetView v:savedViews){v.animate().cancel();v.setTranslationX(0);v.setTranslationZ(0);v.setScaleX(1);v.setScaleY(1);}draggingPreset=null;}
+        presetGesture=false;super.onDetachedFromWindow();
     }
     private void setPreview(boolean preview){
         if(previewOnly==preview)return;
@@ -414,6 +489,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(entry!=null)return matchesSaved(entry);
             if(savedMatch)return false;
             if(preset==null||shape==null)return preset==shape;
+            if(preset.isMask()||shape.isMask())return sameShape(preset,shape);
             if(preset.size()!=shape.size())return false;
             for(int i=0;i<shape.size();i++)
                 if(Math.abs(preset.x(i)-shape.x(i))>.001f||Math.abs(preset.y(i)-shape.y(i))>.001f)return false;
@@ -441,6 +517,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     }
     private int mean(){
         if(shape==null)return Math.round(nativeRadius*100/28f);
+        if(shape.isMask())return 0;
         int sum=0;for(int i=0;i<shape.size();i++)sum+=shape.radius(i);
         return Math.round((float)sum/shape.size());
     }
@@ -449,11 +526,12 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private void remember(){push(undo,state());redo.clear();}
     private void restore(ArrayList<State> from,ArrayList<State> to){
         if(from.isEmpty())return;push(to,state());State s=from.remove(from.size()-1);
-        shape=s.shape;nativeRadius=s.radius;selected=-1;refresh();saveLive();animateOutline();
+        shape=s.shape;nativeRadius=s.radius;selected=-1;if(shape!=null&&shape.isMask())mode=1;
+        updateModes();refresh();saveLive();animateOutline();
     }
     private void updateActions(){
         undoButton.setEnabled(!undo.isEmpty());redoButton.setEnabled(!redo.isEmpty());
-        for(TextView b:new TextView[]{undoButton,redoButton}){
+        for(View b:new View[]{undoButton,redoButton}){
             float target=b.isEnabled()?1f:.38f;
             b.animate().alpha(target).setDuration(120).start();
         }
@@ -465,6 +543,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         for(PresetView v:savedViews){v.setSelected(v.active());v.invalidate();}
     }
     private void refresh(){
+        slider.setVisibility(mode==1||shape!=null&&shape.isMask()?GONE:VISIBLE);
         slider.setCaption(shape!=null&&selected>=0?tr("Скругление точки","Point rounding"):tr("Скругление","Rounding"));
         slider.setState(0,100,shape!=null&&selected>=0?shape.radius(selected):mean());
         updateActions();outline.invalidate();
@@ -490,32 +569,51 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(!drawn.isEmpty()){float[] last=drawn.get(drawn.size()-1);if(Math.hypot(nx-last[0],ny-last[1])<.018)return;}
             if(drawn.size()<512)drawn.add(new float[]{nx,ny});
         }
+        private OriGramAvatarShape drawResult(){
+            int side=OriGramAvatarShape.MASK_SIDE;
+            Bitmap bitmap=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+            try{
+                Canvas canvas=new Canvas(bitmap);Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+                brush.setColor(android.graphics.Color.WHITE);
+                if(shape!=null&&(shape.isMask()||erasing)){
+                    Path previous=new Path();shape.copyPath(previous);Matrix m=new Matrix();m.setScale(side,side);previous.transform(m);canvas.drawPath(previous,brush);
+                }else if(shape==null&&erasing){
+                    float r=side*nativeRadius/56f;canvas.drawRoundRect(0,0,side,side,r,r,brush);
+                }
+                Path stroke=new Path();
+                for(int i=0;i<drawn.size();i++){float[] p=drawn.get(i);if(i==0)stroke.moveTo(p[0]*side,p[1]*side);else stroke.lineTo(p[0]*side,p[1]*side);}
+                if(erasing){
+                    brush.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+                    brush.setStrokeWidth(side*.12f);brush.setStrokeCap(Paint.Cap.ROUND);brush.setStrokeJoin(Paint.Join.ROUND);
+                    brush.setStyle(Paint.Style.STROKE);canvas.drawPath(stroke,brush);
+                    if(!drawn.isEmpty()){float[] p=drawn.get(0);brush.setStyle(Paint.Style.FILL);canvas.drawCircle(p[0]*side,p[1]*side,side*.06f,brush);}
+                }else{
+                    stroke.setFillType(Path.FillType.WINDING);stroke.close();canvas.drawPath(stroke,brush);
+                }
+                return OriGramAvatarShape.fromMask(bitmap);
+            }finally{bitmap.recycle();}
+        }
         private boolean drawTouch(MotionEvent event){
             int action=event.getActionMasked();
             if(action==MotionEvent.ACTION_DOWN){
                 if(!rect.contains(event.getX(),event.getY()))return false;
-                drawPointer=event.getPointerId(0);drawn.clear();addDrawPoint(event.getX(),event.getY());
+                claimGesture();drawPointer=event.getPointerId(0);drawn.clear();addDrawPoint(event.getX(),event.getY());
                 getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
             }
             if(drawPointer<0)return false;
             int idx=event.findPointerIndex(drawPointer);
-            if(action==MotionEvent.ACTION_MOVE&&idx>=0){addDrawPoint(event.getX(idx),event.getY(idx));invalidate();return true;}
+            if(action==MotionEvent.ACTION_MOVE&&idx>=0){
+                for(int i=0;i<event.getHistorySize();i++)addDrawPoint(event.getHistoricalX(idx,i),event.getHistoricalY(idx,i));
+                addDrawPoint(event.getX(idx),event.getY(idx));invalidate();return true;
+            }
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
                 if(action==MotionEvent.ACTION_UP&&idx>=0){
                     addDrawPoint(event.getX(idx),event.getY(idx));
-                    OriGramAvatarShape next=null;
-                    for(int limit:new int[]{32,24,16,12}){
-                        int n=Math.min(limit,drawn.size());if(n<3)break;
-                        StringBuilder encoded=new StringBuilder();
-                        for(int i=0;i<n;i++){
-                            float[] point=drawn.get(i*drawn.size()/n);
-                            if(i==n-1&&Math.hypot(point[0]-drawn.get(0)[0],point[1]-drawn.get(0)[1])<.012)continue;
-                            if(encoded.length()>0)encoded.append(';');encoded.append(point[0]).append(',').append(point[1]).append(",20");
-                        }
-                        next=OriGramAvatarShape.decode(encoded.toString());if(next!=null)break;
+                    if(erasing||drawn.size()>=3){
+                        OriGramAvatarShape next=drawResult();
+                        if(next!=null&&!sameShape(shape,next)){remember();shape=next;selected=-1;refresh();saveLive();}
+                        else if(next==null&&erasing)android.widget.Toast.makeText(getContext(),tr("Нельзя оставить аватарку полностью пустой","The avatar cannot be completely empty"),android.widget.Toast.LENGTH_SHORT).show();
                     }
-                    if(next!=null){remember();shape=next;selected=-1;refresh();saveLive();}
-                    else android.widget.Toast.makeText(getContext(),tr("Нарисуйте один контур без пересечений","Draw one non-intersecting outline"),android.widget.Toast.LENGTH_SHORT).show();
                 }
                 drawn.clear();drawPointer=-1;getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
             }
@@ -530,7 +628,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         };
         private final DashPathEffect guideDash=new DashPathEffect(new float[]{dp(4),dp(3)},0);
         OutlineView(Context context){super(context);photo=OriGramPreviewAvatars.bitmap(context,sample(type));setContentDescription(tr("Контур аватарки","Avatar outline"));}
-        private void bounds(){float side=Math.max(1,Math.min(getWidth()-dp(36),getHeight()-dp(32)));rect.set((getWidth()-side)/2,(getHeight()-side)/2,(getWidth()+side)/2,(getHeight()+side)/2);}
+        private void bounds(){float side=Math.max(1,Math.min(getWidth()-dp(8),getHeight()-dp(20)));rect.set((getWidth()-side)/2,(getHeight()-side)/2,(getWidth()+side)/2,(getHeight()+side)/2);}
         @Override protected void onDraw(Canvas c){
             bounds();path.rewind();
             if(shape==null){float r=rect.width()*nativeRadius/56f;path.addRoundRect(rect,r,r,Path.Direction.CW);}
@@ -541,13 +639,13 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             c.restoreToCount(save);
             if(mode==1){
                 if(!drawn.isEmpty()){
-                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(color(Theme.key_featuredStickers_addButton));
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(erasing?rect.width()*.12f:dp(2));paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(color(Theme.key_featuredStickers_addButton));
                     path.rewind();for(int i=0;i<drawn.size();i++){float[] p=drawn.get(i);float x=rect.left+p[0]*rect.width(),y=rect.top+p[1]*rect.height();if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}
                     c.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
                 }
                 return;
             }
-            if(mode==2||pointAlpha<=0f)return;
+            if(mode==2||pointAlpha<=0f||shape!=null&&shape.isMask())return;
             int overlay=pointAlpha<1f?c.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(pointAlpha*255)):-1;
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(color(Theme.key_featuredStickers_addButton));c.drawPath(path,paint);
             if(shape!=null){
@@ -583,17 +681,18 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
             if(idx<0)idx=0;
             float x=event.getX(idx),y=event.getY(idx);bounds();
             if(mode==1)return drawTouch(event);
-            if(mode==2)return false;
+            if(mode==2||shape!=null&&shape.isMask())return false;
             switch(action){
                 case MotionEvent.ACTION_DOWN:
                     if(previewOnly){
                         if(!rect.contains(x,y))return false;
+                        claimGesture();getParent().requestDisallowInterceptTouchEvent(true);
                         if(shape==null){remember();shape=OriGramAvatarShape.editableNative(nativeRadius);saveLive();}
                         setPreview(false);refresh();return true;
                     }
                     if(shape==null)return false;
                     pointer=event.getPointerId(0);downX=x;downY=y;dragged=false;snappedX=snappedY=false;tapToPreview=false;
-                    getParent().requestDisallowInterceptTouchEvent(true);
+                    claimGesture();getParent().requestDisallowInterceptTouchEvent(true);
                     moving=nearest(x,y);start=state();changed=false;
                     if(moving>=0)postDelayed(deletePoint,android.view.ViewConfiguration.getLongPressTimeout());
                     if(moving<0&&shape.size()<OriGramAvatarShape.MAX_POINTS){
