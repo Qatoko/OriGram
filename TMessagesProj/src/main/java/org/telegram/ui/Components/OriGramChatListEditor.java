@@ -462,10 +462,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private void setPreviewFolder(int folder) {
         if (previewFolder == folder) return;
         previewFolder = folder;
-        previewOrder = folderOrder(folder);
-        preview.stopScroll();
-        adapter.notifyDataSetChanged();
-        manager.scrollToPositionWithOffset(0, 0);
+        ArrayList<Integer> nextOrder = folderOrder(folder);
+        // All demo folders currently share the same rows. Changing the folder
+        // indicator must not disturb their vertical scroll position.
+        if (!nextOrder.equals(previewOrder)) refreshPreview();
         preview.invalidate();
     }
 
@@ -1095,10 +1095,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void refreshPreview() {
         clearPreviewSwipe();
-        previewOrder = folderOrder(previewFolder);
+        ArrayList<Integer> nextOrder = folderOrder(previewFolder);
         preview.stopScroll();
+        // Keep the first visible example and its pixel offset, not just its
+        // adapter index (unread priority can reorder the examples).
+        int first = manager.findFirstVisibleItemPosition();
+        View anchor = first == RecyclerView.NO_POSITION ? null : manager.findViewByPosition(first);
+        int role = first >= 0 && first < previewOrder.size() ? previewOrder.get(first) : -1;
+        int offset = anchor == null ? 0 : manager.getDecoratedTop(anchor) - preview.getPaddingTop();
+        previewOrder = nextOrder;
         adapter.notifyDataSetChanged();
-        manager.scrollToPositionWithOffset(0, 0);
+        if (anchor != null && role >= 0) {
+            int target = nextOrder.indexOf(role);
+            if (target >= 0) manager.scrollToPositionWithOffset(target, offset);
+        }
         preview.requestLayout();
         controlsScroll.requestLayout();
         panel.requestLayout();
@@ -1248,7 +1258,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             folderPreview = null;
         }
         setPreviewFolder(0);
-        refreshPreview();
+        // Rebuilding controls does not change chat rows. Leave the live
+        // preview (including its scroll anchor) alone during tab morphs.
         controls.removeAllViews();
         if (selected == 4) {
             createFolderPreview();
