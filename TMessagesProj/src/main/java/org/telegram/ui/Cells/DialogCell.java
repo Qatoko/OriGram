@@ -773,12 +773,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return;
         }
         MessagesController controller = MessagesController.getInstance(currentAccount);
-        TLRPC.User peer = controller.getUser(currentDialogId);
+        TLRPC.User peer = getPreviewUser(currentDialogId);
         if (peer == null || peer.self || peer.bot || UserObject.isDeleted(peer)
                 || UserObject.isReplyUser(peer) || UserObject.isAnonymous(peer) || peer.status == null) return;
         int expiry = peer.status.expires;
-        int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-        if (expiry > now || expiry <= 0 && controller.onlinePrivacy.containsKey(peer.id)) {
+        int now = oriGramPreviewSnapshot == null ? ConnectionsManager.getInstance(currentAccount).getCurrentTime()
+                : oriGramPreviewSnapshot.now;
+        if (oriGramPreviewSnapshot != null ? oriGramPreviewSnapshot.online
+                : expiry > now || expiry <= 0 && controller.onlinePrivacy.containsKey(peer.id)) {
             oriGramActivityOnline = true;
             oriGramActivityText = getString(R.string.Online);
         } else if (expiry > 0) {
@@ -786,6 +788,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             java.util.Calendar seen = java.util.Calendar.getInstance();
             seen.setTimeInMillis(expiry * 1000L);
             java.util.Calendar today = java.util.Calendar.getInstance();
+            if (oriGramPreviewSnapshot != null) today.setTimeInMillis(now * 1000L);
             LocaleController locale = LocaleController.getInstance();
             java.util.Date date = seen.getTime();
             String time = locale.getFormatterDay().format(date);
@@ -834,7 +837,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private void scheduleOriGramActivityRefresh() {
-        if (customDialog != null || oriGramActivityRefreshPending || !isAttachedToWindow()
+        if (customDialog != null || oriGramPreviewSnapshot != null || oriGramActivityRefreshPending || !isAttachedToWindow()
                 || !visibleOnScreen || !isShown() || getWindowVisibility() != View.VISIBLE
                 || !oriGramActivityEligible() && oriGramActivityLaidOutText == null) return;
         oriGramActivityRefreshPending = true;
@@ -877,12 +880,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         long id = DialogObject.getPeerDialogId(message.messageOwner.from_id);
         MessagesController controller = MessagesController.getInstance(currentAccount);
         if (DialogObject.isUserDialog(id)) {
-            TLRPC.User sender = controller.getUser(id);
+            TLRPC.User sender = getPreviewUser(id);
             return sender == null || UserObject.isDeleted(sender) || UserObject.isAnonymous(sender) ? null : sender;
         }
         if (id >= 0 || id == currentDialogId
                 || message.messageOwner.fwd_from != null && message.messageOwner.fwd_from.from_name != null) return null;
-        return controller.getChat(-id);
+        return getPreviewChat(-id);
     }
 
     private CharSequence prependOriGramSender(CharSequence text, TLObject peer, int availableWidth) {
@@ -1191,11 +1194,179 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
-    /** Bind a normal read-only chat-list row in the local personalization preview. */
-    public void setOriGramPreviewDialog(TLRPC.Dialog dialog) {
+    /** A local settings-session snapshot. The normal native renderer still owns layout. */
+    public static final class OriGramPreviewSnapshot {
+        public final TLRPC.Dialog dialog;
+        final TLObject peer;
+        final ArrayList<MessageObject> messages = new ArrayList<>();
+        final HashMap<Long, TLObject> peers = new HashMap<>();
+        final ArrayList<TLRPC.TL_forumTopic> topics = new ArrayList<>();
+        final int[] forumCounts;
+        final TLRPC.DraftMessage draft;
+        final boolean draftVoice, muted, online, spam, premium, topicsLoaded;
+        final int now, storyState;
+        final String printing;
+
+        private interface Decoder<T extends TLObject> {
+            T read(org.telegram.tgnet.SerializedData data, int constructor);
+        }
+
+        private static <T extends TLObject> T copy(T source, Decoder<T> decoder) {
+            if (source == null) return null;
+            org.telegram.tgnet.SerializedData out = new org.telegram.tgnet.SerializedData();
+            org.telegram.tgnet.SerializedData in = null;
+            try {
+                source.serializeToStream(out);
+                in = new org.telegram.tgnet.SerializedData(out.toByteArray());
+                return decoder.read(in, in.readInt32(true));
+            } catch (Exception ex) {
+                FileLog.e(ex);
+                return null;
+            } finally {
+                if (in != null) in.cleanup();
+                out.cleanup();
+            }
+        }
+
+        private static TLObject copyPeer(TLObject source) {
+            if (source instanceof TLRPC.User) {
+                return copy((TLRPC.User) source, (data, c) -> TLRPC.User.TLdeserialize(data, c, true));
+            }
+            if (source instanceof TLRPC.Chat) {
+                return copy((TLRPC.Chat) source, (data, c) -> TLRPC.Chat.TLdeserialize(data, c, true));
+            }
+            return null;
+        }
+
+        private void capturePeer(MessagesController controller, long id) {
+            if (id == 0 || peers.containsKey(id)) return;
+            TLObject source = id > 0 ? controller.getUser(id) : controller.getChat(-id);
+            peers.put(id, copyPeer(source));
+        }
+
+        public OriGramPreviewSnapshot(int account, TLRPC.Dialog source, TLObject sourcePeer) {
+            MessagesController controller = MessagesController.getInstance(account);
+            dialog = new TLRPC.TL_dialog();
+            dialog.id = source.id;
+            dialog.folder_id = source.folder_id;
+            dialog.pinned = source.pinned;
+            dialog.top_message = source.top_message;
+            dialog.last_message_date = source.last_message_date;
+            dialog.read_outbox_max_id = source.read_outbox_max_id;
+            dialog.unread_count = source.unread_count;
+            dialog.unread_mark = source.unread_mark;
+            dialog.unread_mentions_count = source.unread_mentions_count;
+            dialog.unread_reactions_count = source.unread_reactions_count;
+            dialog.unread_poll_votes_count = source.unread_poll_votes_count;
+            dialog.ttl_period = source.ttl_period;
+            peer = copyPeer(sourcePeer);
+            peers.put(dialog.id, peer);
+            now = ConnectionsManager.getInstance(account).getCurrentTime();
+            muted = controller.isDialogMuted(dialog.id, 0);
+            TLRPC.User u = sourcePeer instanceof TLRPC.User ? (TLRPC.User) sourcePeer : null;
+            online = u != null && !u.self && !u.bot && !MessagesController.isSupportUser(u)
+                    && u.status != null && (u.status.expires > now
+                    || u.status.expires <= 0 && controller.onlinePrivacy.containsKey(u.id));
+            spam = u != null && controller.isDialogSpam(u.id);
+            premium = u != null && controller.isPremiumUser(u);
+            storyState = StoriesUtilities.getPredictiveUnreadState(controller.getStoriesController(), dialog.id);
+            CharSequence print = controller.getPrintingString(dialog.id, 0, true);
+            printing = print == null ? null : print.toString();
+            draftVoice = MediaDataController.getInstance(account).getDraftVoice(dialog.id, 0) != null;
+            draft = draftVoice ? null : copy(MediaDataController.getInstance(account).getDraft(dialog.id, 0),
+                    (data, c) -> TLRPC.DraftMessage.TLdeserialize(data, c, true));
+            ArrayList<MessageObject> originals = controller.dialogMessage.get(dialog.id);
+            if (originals != null) {
+                for (MessageObject original : originals) {
+                    if (original == null || original.deleted || original.messageOwner == null) continue;
+                    TLRPC.Message owner = copy(original.messageOwner,
+                            (data, c) -> TLRPC.Message.TLdeserialize(data, c, true));
+                    if (owner == null) continue;
+                    owner.send_state = original.messageOwner.send_state;
+                    owner.unread = original.messageOwner.unread;
+                    owner.media_unread = original.messageOwner.media_unread;
+                    owner.dialog_id = original.messageOwner.dialog_id;
+                    owner.attachPath = original.messageOwner.attachPath;
+                    MessageObject frozen = new MessageObject(account, owner, false, false);
+                    frozen.messageText = original.messageText == null ? null : new SpannableString(original.messageText);
+                    frozen.caption = original.caption == null ? null : new SpannableString(original.caption);
+                    frozen.translated = original.translated;
+                    messages.add(frozen);
+                    capturePeer(controller, original.getFromChatId());
+                    if (owner.from_id != null) capturePeer(controller, DialogObject.getPeerDialogId(owner.from_id));
+                    if (owner.fwd_from != null) {
+                        if (owner.fwd_from.from_id != null) capturePeer(controller, DialogObject.getPeerDialogId(owner.fwd_from.from_id));
+                        if (owner.fwd_from.saved_from_id != null) capturePeer(controller, DialogObject.getPeerDialogId(owner.fwd_from.saved_from_id));
+                    }
+                    if (messages.size() >= 10) break;
+                }
+            }
+            if (sourcePeer instanceof TLRPC.Chat && ((TLRPC.Chat) sourcePeer).forum) {
+                TLRPC.Chat c = (TLRPC.Chat) sourcePeer;
+                int[] counts = controller.getTopicsController().getForumUnreadCount(c.id);
+                forumCounts = counts == null ? new int[5] : java.util.Arrays.copyOf(counts, 5);
+                java.util.List<TLRPC.TL_forumTopic> cached = controller.getTopicsController().getTopics(c.id);
+                topicsLoaded = cached != null || controller.getTopicsController().endIsReached(c.id);
+                if (cached != null) {
+                    for (TLRPC.TL_forumTopic item : cached) {
+                        if (item == null) continue;
+                        TLRPC.TL_forumTopic topic = new TLRPC.TL_forumTopic();
+                        topic.id = item.id;
+                        topic.title = item.title;
+                        topic.icon_color = item.icon_color;
+                        topic.icon_emoji_id = item.icon_emoji_id;
+                        topic.top_message = item.top_message;
+                        topic.unread_count = item.unread_count;
+                        topics.add(topic);
+                    }
+                }
+            } else {
+                forumCounts = null;
+                topicsLoaded = true;
+            }
+        }
+
+        public boolean valid() { return peer != null; }
+        public TLObject avatarPeer() { return peer; }
+        public int unreadCount() { return forumCounts == null ? dialog.unread_count : forumCounts[0]; }
+        public boolean muted() { return muted && (forumCounts == null || forumCounts[3] == 0); }
+        TLRPC.TL_forumTopic topic(long id) {
+            for (TLRPC.TL_forumTopic t : topics) if (t.id == id) return t;
+            return null;
+        }
+    }
+
+    private OriGramPreviewSnapshot oriGramPreviewSnapshot;
+
+    private TLRPC.User getPreviewUser(long id) {
+        if (oriGramPreviewSnapshot == null) return MessagesController.getInstance(currentAccount).getUser(id);
+        TLObject peer = oriGramPreviewSnapshot.peers.get(id);
+        return peer instanceof TLRPC.User ? (TLRPC.User) peer : null;
+    }
+
+    private TLRPC.Chat getPreviewChat(long id) {
+        if (oriGramPreviewSnapshot == null) return MessagesController.getInstance(currentAccount).getChat(id);
+        TLObject peer = oriGramPreviewSnapshot.peers.get(-id);
+        return peer instanceof TLRPC.Chat ? (TLRPC.Chat) peer : null;
+    }
+
+    /** Bind frozen data while retaining the native dialog renderer. */
+    public void setOriGramPreviewDialog(OriGramPreviewSnapshot snapshot) {
+        if (oriGramPreviewSnapshot == snapshot) {
+            applyOriGramDialogAvatarShape();
+            onlineProgress = isOnline() ? 1f : 0f;
+            updateLayout = true;
+            requestLayout();
+            invalidate();
+            return;
+        }
         oriGramRealPreview = true;
+        oriGramPreviewSnapshot = snapshot;
         customDialog = null;
-        setDialog(dialog, DialogsActivity.DIALOGS_TYPE_DEFAULT, dialog.folder_id);
+        forumFormattedNames = null;
+        removeCallbacks(oriGramActivityRefresh);
+        oriGramActivityRefreshPending = false;
+        setDialog(snapshot.dialog, DialogsActivity.DIALOGS_TYPE_DEFAULT, snapshot.dialog.folder_id);
     }
 
     public void setDialog(TLRPC.Dialog dialog, int type, int folder) {
@@ -1257,7 +1428,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private void checkOnline() {
-        if (user != null) {
+        if (user != null && oriGramPreviewSnapshot == null) {
             TLRPC.User newUser = MessagesController.getInstance(currentAccount).getUser(user.id);
             if (newUser != null) {
                 user = newUser;
@@ -1268,6 +1439,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private boolean isOnline() {
+        if (oriGramPreviewSnapshot != null) {
+            return oriGramPreviewSnapshot.online && SharedConfig.isOriGramOnlineIndicator();
+        }
         if (customDialog != null && customDialog.previewAvatarRes != 0) {
             return customDialog.previewOnline && SharedConfig.isOriGramOnlineIndicator();
         }
@@ -1303,6 +1477,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private void checkChatTheme() {
+        if (oriGramPreviewSnapshot != null) return;
         if (message != null && message.messageOwner != null && message.messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme && lastUnreadState) {
             TLRPC.TL_messageActionSetChatTheme setThemeAction = (TLRPC.TL_messageActionSetChatTheme) message.messageOwner.action;
             ChatThemeController.getInstance(currentAccount).setDialogTheme(currentDialogId, setThemeAction.theme, false);
@@ -1713,7 +1888,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         updateOriGramActivityText();
         boolean activityChanged = !Objects.equals(oriGramActivityLaidOutText, oriGramActivityText)
                 || oriGramActivityLayoutDialogId != currentDialogId || oriGramActivityLayoutAccount != currentAccount;
-        if (isDialogCell) {
+        if (isDialogCell && oriGramPreviewSnapshot == null) {
             boolean needUpdate = updateHelper.update();
             if (!needUpdate && !activityChanged && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && encryptedChat == null) {
                 return;
@@ -1757,7 +1932,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         CharSequence messageNameString = null;
         CharSequence printingString = null;
         CharSequence buttonString = null;
-        if (!isForumCell() && (isDialogCell || isTopic)) {
+        if (oriGramPreviewSnapshot == null && !isForumCell() && (isDialogCell || isTopic)) {
             printingString = MessagesController.getInstance(currentAccount).getPrintingString(currentDialogId, getTopicId(), true);
         }
         currentMessagePaint = Theme.dialogs_messagePaint[paintIndex];
@@ -1795,7 +1970,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             hasNameInMessage = false;
         }
 
-        if (message != null) {
+        if (message != null && oriGramPreviewSnapshot == null) {
             message.updateTranslation();
         }
         CharSequence msgText = message != null ? message.messageText : null;
@@ -1986,14 +2161,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         } else if (user.fake) {
                             drawScam = 2;
                             Theme.dialogs_fakeDrawable.checkText();
-                        } else if (encryptedChat == null && !DialogObject.isEncryptedDialog(currentDialogId) && MessagesController.getInstance(currentAccount).isDialogSpam(user.id)) {
+                        } else if (encryptedChat == null && !DialogObject.isEncryptedDialog(currentDialogId) && (oriGramPreviewSnapshot != null ? oriGramPreviewSnapshot.spam : MessagesController.getInstance(currentAccount).isDialogSpam(user.id))) {
                             drawScam = DRAW_SCAM_SPAM;
                             Theme.dialogs_spamDrawable.checkText();
                         } else {
                             drawVerified = !forbidVerified && user.verified;
                             drawBotVerified = !forbidVerified && !UserObject.isUserSelf(user) && user.bot_verification_icon != 0;
                         }
-                        drawPremium = drawScam != DRAW_SCAM_SPAM && MessagesController.getInstance(currentAccount).isPremiumUser(user) && UserConfig.getInstance(currentAccount).clientUserId != user.id && user.id != 0;
+                        drawPremium = drawScam != DRAW_SCAM_SPAM && (oriGramPreviewSnapshot != null ? oriGramPreviewSnapshot.premium : MessagesController.getInstance(currentAccount).isPremiumUser(user)) && UserConfig.getInstance(currentAccount).clientUserId != user.id && user.id != 0;
                         if (drawPremium) {
                             Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
                             emojiStatus.center = LocaleController.isRTL;
@@ -2019,7 +2194,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 lastDate = message.messageOwner.date;
             }
 
-            if (isTopic) {
+            if (oriGramPreviewSnapshot != null) {
+                draftVoice = oriGramPreviewSnapshot.draftVoice;
+                draftMessage = oriGramPreviewSnapshot.draft;
+            } else if (isTopic) {
                 draftVoice = MediaDataController.getInstance(currentAccount).getDraftVoice(currentDialogId, getTopicId()) != null;
                 draftMessage = !draftVoice ? MediaDataController.getInstance(currentAccount).getDraft(currentDialogId, getTopicId()) : null;
                 if (draftMessage != null && TextUtils.isEmpty(draftMessage.message)) {
@@ -2180,9 +2358,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         TLRPC.Chat fromChat = null;
                         long fromId = message.getFromChatId();
                         if (DialogObject.isUserDialog(fromId)) {
-                            fromUser = MessagesController.getInstance(currentAccount).getUser(fromId);
+                            fromUser = getPreviewUser(fromId);
                         } else {
-                            fromChat = MessagesController.getInstance(currentAccount).getChat(-fromId);
+                            fromChat = getPreviewChat(-fromId);
                         }
                         drawCount2 = true;
                         boolean lastMessageIsReaction = false;
@@ -2752,6 +2930,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
 
+        if (oriGramPreviewSnapshot != null && !isForumCell() && !TextUtils.isEmpty(oriGramPreviewSnapshot.printing)) {
+            messageString = oriGramPreviewSnapshot.printing.replace("**oo**", "");
+            messageNameString = null;
+            oriGramSenderPeer = null;
+            thumbsCount = 0;
+            currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];
+        }
         int timeWidth;
         if (drawTime) {
             final TextPaint tp = getTimeTextPaint();
@@ -3821,6 +4006,46 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             drawCommunityAvatar = false;
             applyOriGramDialogAvatarShape();
             drawUnmute = false;
+        } else if (oriGramPreviewSnapshot != null) {
+            OriGramPreviewSnapshot frozen = oriGramPreviewSnapshot;
+            TLRPC.Dialog dialog = frozen.dialog;
+            user = frozen.peer instanceof TLRPC.User ? (TLRPC.User) frozen.peer : null;
+            chat = frozen.peer instanceof TLRPC.Chat ? (TLRPC.Chat) frozen.peer : null;
+            encryptedChat = null;
+            groupMessages = frozen.messages;
+            message = groupMessages.isEmpty() ? null : groupMessages.get(0);
+            readOutboxMaxId = dialog.read_outbox_max_id;
+            ttlPeriod = dialog.ttl_period;
+            lastUnreadState = message != null && message.isUnread();
+            unreadCount = frozen.unreadCount();
+            mentionCount = frozen.forumCounts == null ? dialog.unread_mentions_count : frozen.forumCounts[1];
+            reactionMentionCount = frozen.forumCounts == null ? dialog.unread_reactions_count : frozen.forumCounts[2];
+            pollVotesMentionCount = frozen.forumCounts == null ? dialog.unread_poll_votes_count : frozen.forumCounts[4];
+            hasUnmutedTopics = frozen.forumCounts != null && frozen.forumCounts[3] != 0;
+            hasUnmutedCommunityDialogs = false;
+            markUnread = dialog.unread_mark;
+            lastMessageDate = dialog.last_message_date;
+            currentEditDate = message != null ? message.messageOwner.edit_date : 0;
+            drawPin = dialog.pinned;
+            dialogMuted = frozen.muted;
+            drawUnmute = false;
+            clearingDialog = false;
+            drawMonoforumAvatar = false;
+            drawCommunityAvatar = false;
+            drawAvatarSelector = false;
+            if (message != null) lastSendState = message.messageOwner.send_state;
+            if (mask == 0) {
+                avatarDrawable.setInfo(currentAccount, frozen.peer);
+                avatarImage.setForUserOrChat(frozen.peer, avatarDrawable);
+                animatorPollVotesMentionVisible.setValue(pollVotesMentionCount != 0, false);
+                updateHelper.typingProgres = 0f;
+                updateHelper.lastDrawnPrintingType = null;
+                typingLayout = null;
+            }
+            applyOriGramDialogAvatarShape();
+            rebuildLayout = true;
+            requestLayout = true;
+            animated = false;
         } else {
             int oldUnreadCount = unreadCount;
             boolean oldHasReactionsMentions = reactionMentionCount != 0;
@@ -4277,7 +4502,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (!isTopic && (getMeasuredWidth() != 0 || getMeasuredHeight() != 0)) {
             rebuildLayout = true;
         }
-        if (!invalidate) {
+        if (!invalidate && oriGramPreviewSnapshot == null) {
             boolean currentStoriesIsEmpty = storyParams.currentState == StoriesUtilities.STATE_EMPTY;
             boolean newStateStoriesIsEmpty = StoriesUtilities.getPredictiveUnreadState(MessagesController.getInstance(currentAccount).getStoriesController(), getDialogId()) == StoriesUtilities.STATE_EMPTY;
             if (!newStateStoriesIsEmpty || (!currentStoriesIsEmpty && newStateStoriesIsEmpty)) {
@@ -4304,7 +4529,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 updateLayout = true;
             }
         }
-        updatePremiumBlocked(animated);
+        if (oriGramPreviewSnapshot == null) updatePremiumBlocked(animated);
         return requestLayout;
     }
 
@@ -5347,6 +5572,20 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 DrawableUtils.drawCommunityCardDrawable(canvas, Theme.dialogs_communityCardsDrawable,
                     avatarImage.getCenterX(), avatarImage.getCenterY(), dp(48));
                 avatarImage.draw(canvas);
+            } else if (oriGramPreviewSnapshot != null) {
+                final int state = oriGramPreviewSnapshot.storyState;
+                if (state == StoriesUtilities.STATE_EMPTY) {
+                    avatarImage.setImageCoords(storyParams.originalAvatarRect);
+                    avatarImage.draw(canvas);
+                } else {
+                    final int oldState = storyParams.forceState;
+                    final boolean oldAnimate = storyParams.animate;
+                    storyParams.forceState = state;
+                    storyParams.animate = false;
+                    StoriesUtilities.drawAvatarWithStory(currentDialogId, canvas, avatarImage, true, storyParams);
+                    storyParams.forceState = oldState;
+                    storyParams.animate = oldAnimate;
+                }
             } else {
                 storyParams.drawHiddenStoriesAsSegments = isShareToStoryCell || currentDialogFolderId != 0;
                 int s = storyParams.forceState;
@@ -6507,9 +6746,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
         if (DialogObject.isUserDialog(fromId)) {
-            fromUser = MessagesController.getInstance(currentAccount).getUser(fromId);
+            fromUser = getPreviewUser(fromId);
         } else {
-            fromChat = MessagesController.getInstance(currentAccount).getChat(-fromId);
+            fromChat = getPreviewChat(-fromId);
         }
 
         if (currentDialogId == selfId) {
@@ -6525,16 +6764,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             } else {
                 long did = DialogObject.getPeerDialogId(message.messageOwner.fwd_from.from_id);
                 if (DialogObject.isUserDialog(did)) {
-                    fromUser = MessagesController.getInstance(currentAccount).getUser(did);
+                    fromUser = getPreviewUser(did);
                     return UserObject.getUserName(fromUser);
                 } else {
-                    fromChat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    fromChat = getPreviewChat(-did);
                     return fromChat == null ? "" : fromChat.title;
                 }
             }
         } else if (message.isOutOwner() && fromUser != null) {
             return getString(R.string.FromYou);
-        } else if (!isSavedDialog && message != null && message.messageOwner != null && message.messageOwner.from_id instanceof TLRPC.TL_peerUser && (user = MessagesController.getInstance(currentAccount).getUser(message.messageOwner.from_id.user_id)) != null) {
+        } else if (!isSavedDialog && message != null && message.messageOwner != null && message.messageOwner.from_id instanceof TLRPC.TL_peerUser && (user = getPreviewUser(message.messageOwner.from_id.user_id)) != null) {
             return AndroidUtilities.escape(UserObject.getFirstName(user).replace("\n", ""));
         } else if (message != null && message.messageOwner != null && message.messageOwner.fwd_from != null && message.messageOwner.fwd_from.from_name != null) {
             return AndroidUtilities.escape(message.messageOwner.fwd_from.from_name);
@@ -7076,7 +7315,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             lastMessageId = messageId;
             Paint currentMessagePaint = Theme.dialogs_messagePaint[0];
             if (chat != null) {
-                List<TLRPC.TL_forumTopic> topics = MessagesController.getInstance(currentAccount).getTopicsController().getTopics(chat.id);
+                List<TLRPC.TL_forumTopic> topics = parent.oriGramPreviewSnapshot != null
+                        ? parent.oriGramPreviewSnapshot.topics
+                        : MessagesController.getInstance(currentAccount).getTopicsController().getTopics(chat.id);
 
                 boolean hasDivider = false;
                 if (topics != null && !topics.isEmpty()) {
@@ -7087,7 +7328,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     int boldLen = 0;
                     if (message != null && !ChatObject.isMonoForum(chat)) {
                         topMessageTopicId = MessageObject.getTopicId(currentAccount, message.messageOwner, true);
-                        TLRPC.TL_forumTopic topic = MessagesController.getInstance(currentAccount).getTopicsController().findTopic(chat.id, topMessageTopicId);
+                        TLRPC.TL_forumTopic topic = parent.oriGramPreviewSnapshot != null
+                                ? parent.oriGramPreviewSnapshot.topic(topMessageTopicId)
+                                : MessagesController.getInstance(currentAccount).getTopicsController().findTopic(chat.id, topMessageTopicId);
                         if (topic != null) {
                             CharSequence topicString = ForumUtilities.getTopicSpannedName(topic, currentMessagePaint, false);
                             spannableStringBuilder.append(topicString);
@@ -7160,7 +7403,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     return;
                 }
 
-                if (!MessagesController.getInstance(currentAccount).getTopicsController().endIsReached(chat.id)) {
+                if (parent.oriGramPreviewSnapshot != null ? !parent.oriGramPreviewSnapshot.topicsLoaded
+                        : !MessagesController.getInstance(currentAccount).getTopicsController().endIsReached(chat.id)) {
                     if (!parent.oriGramRealPreview) MessagesController.getInstance(currentAccount).getTopicsController().preloadTopics(chat.id);
                     formattedNames = getString(R.string.Loading);
                     isLoadingState = true;
