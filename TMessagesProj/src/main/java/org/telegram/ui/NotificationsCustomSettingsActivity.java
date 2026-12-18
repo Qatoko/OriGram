@@ -92,6 +92,10 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EmptyTextProgressView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.ListView.AdapterWithDiffUtils;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
@@ -430,16 +434,43 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         emptyView.showTextView();
 
         listView = new RecyclerListView(context);
-        listView.setSections();
 //        listView.setTranslateSelector(true);
         listView.setEmptyView(emptyView);
-        listView.setSectionsDrawBackground(true);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         frameLayout.addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setAdapter(adapter = new ListAdapter(context));
-        listView.setOnItemClickListener((view, position, x, y) -> {
+        OriGramSettingsCapsules.install(listView, resourceProvider, type ->
+                listView.getAdapter() == searchAdapter ? type == 0 : type != VIEW_TYPE_SHADOW);
+        getSimpleMenuOverlay();
+        listView.setOnItemClickListener((view, position, x, y) -> onRowClick(context, view, position, x)); 
+        DefaultItemAnimator itemAnimator = new DefaultItemAnimator() {
+            @Override
+            protected void onMoveAnimationUpdate(RecyclerView.ViewHolder holder) {
+                listView.invalidate();
+            }
+        };
+        itemAnimator.setAddDuration(150);
+        itemAnimator.setMoveDuration(350);
+        itemAnimator.setChangeDuration(0);
+        itemAnimator.setRemoveDuration(0);
+        itemAnimator.setDelayAnimations(false);
+        itemAnimator.setMoveInterpolator(new OvershootInterpolator(1.1f));
+        itemAnimator.setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        itemAnimator.setSupportsChangeAnimations(false);
+        listView.setItemAnimator(itemAnimator);
+        listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING && getParentActivity() != null) {
+                    AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                }
+            }
+        });
+        return fragmentView;
+    }
+
+    private void onRowClick(Context context, View view, int position, float x) {
             boolean enabled = false;
             if (getParentActivity() == null) {
                 return;
@@ -785,8 +816,6 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 }
             } else if (item.id == BUTTON_ENABLE || item.id == BUTTON_NEW_STORIES) {
                 enabled = getNotificationsController().isGlobalNotificationsEnabled(currentType);
-                TextCheckCell checkCell = (TextCheckCell) view;
-                RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(position);
 
                 if (currentType == TYPE_STORIES) {
                     SharedPreferences preferences = getNotificationsSettings();
@@ -833,69 +862,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     return;
                 }
                 showDialog(AlertsCreator.createColorSelectDialog(getParentActivity(), 0, 0, currentType, () -> {
-                    if (view instanceof TextColorCell) {
-                        if (position >= 0 && position < items.size()) {
-                            items.get(position).color = getLedColor();
-                        }
-                        ((TextColorCell) view).setTextAndColor(getString("LedColor", R.string.LedColor), getLedColor(), true);
-                    } else {
-                        updateRows(true);
-                    }
-                }));
-            } else if (item.id == 2) {
-                if (!view.isEnabled()) {
-                    return;
-                }
-                showDialog(AlertsCreator.createPopupSelectDialog(getParentActivity(), currentType, () -> {
-                    if (view instanceof TextSettingsCell) {
-                        if (position >= 0 && position < items.size()) {
-                            items.get(position).text2 = getPopupOption();
-                        }
-                        ((TextSettingsCell) view).setTextAndValue(getString("PopupNotification", R.string.PopupNotification), getPopupOption(), true, ((TextSettingsCell) view).needDivider);
-                    } else {
-                        updateRows(true);
-                    }
-                }));
-            } else if (item.id == 1) {
-                if (!view.isEnabled()) {
-                    return;
-                }
-                final String key;
-                if (currentType == TYPE_PRIVATE) {
-                    key = "vibrate_messages";
-                } else if (currentType == TYPE_GROUP) {
-                    key = "vibrate_group";
-                } else if (currentType == TYPE_STORIES) {
-                    key = "vibrate_stories";
-                } else if (currentType == TYPE_REACTIONS_MESSAGES || currentType == TYPE_REACTIONS_STORIES) {
-                    key = "vibrate_react";
-                } else {
-                    key = "vibrate_channel";
-                }
-                showDialog(AlertsCreator.createVibrationSelectDialog(getParentActivity(), 0, 0, key, () -> {
-                    if (view instanceof TextSettingsCell) {
-                        String value = getString(vibrateLabels[Utilities.clamp(getNotificationsSettings().getInt(key, 0), vibrateLabels.length - 1, 0)]);
-                        if (position >= 0 && position < items.size()) {
-                            items.get(position).text2 = value;
-                        }
-                        ((TextSettingsCell) view).setTextAndValue(getString("Vibrate", R.string.Vibrate), value, true, true);
-                    } else {
-                        updateRows(true);
-                    }
-                }));
-            } else if (item.id == 4) {
-                if (!view.isEnabled()) {
-                    return;
-                }
-                showDialog(AlertsCreator.createPrioritySelectDialog(getParentActivity(), 0, 0, currentType, () -> {
-                    if (view instanceof TextSettingsCell) {
-                        if (position >= 0 && position < items.size()) {
-                            items.get(position).text2 = getPriorityOption();
-                        }
-                        ((TextSettingsCell) view).setTextAndValue(getString("NotificationsImportance", R.string.NotificationsImportance), getPriorityOption(), true, ((TextSettingsCell) view).needDivider);
-                    } else {
-                        updateRows(true);
-                    }
+                    updateRows(true);
                 }));
             } else if (item.id == BUTTON_IMPORTANT_STORIES) {
                 if (!view.isEnabled()) {
@@ -915,9 +882,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     storiesEnabled = false;
                     item.checked = storiesAuto = false;
                 }
-                if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(storiesAuto);
-                }
+                if (view instanceof SettingsRow) ((SettingsRow) view).toggle.setChecked(storiesAuto);
                 editor.commit();
                 if (storiesAuto != showAutoExceptions) {
                     toggleShowAutoExceptions();
@@ -948,92 +913,10 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 }
                 editor.commit();
                 getNotificationsController().updateServerNotificationsSettings(currentType);
-                if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(!enabled);
-                }
-            } else if (item != null && (item.id == BUTTON_MESSAGES_REACTIONS || item.id == BUTTON_STORIES_REACTIONS)) {
-                final boolean check = LocaleController.isRTL ? x < dp(76) : x > view.getMeasuredWidth() - dp(76);
-
-                SharedPreferences prefs = getNotificationsSettings();
-                if (check) {
-                    final String key = item.id == BUTTON_MESSAGES_REACTIONS ? "EnableReactionsMessages" : "EnableReactionsStories";
-                    SharedPreferences.Editor editor = prefs.edit();
-                    editor.putBoolean(key, !prefs.getBoolean(key, true));
-                    editor.apply();
-                    updateRows(true);
-                    getNotificationsController().updateServerNotificationsSettings(currentType);
-                } else {
-                    final String key = item.id == BUTTON_MESSAGES_REACTIONS ? "EnableReactionsMessagesContacts" : "EnableReactionsStoriesContacts";
-                    final LinearLayout linearLayout = new LinearLayout(context);
-                    linearLayout.setOrientation(LinearLayout.VERTICAL);
-
-                    boolean[] contacts = new boolean[] { prefs.getBoolean(key, false) };
-
-                    RadioColorCell[] cells = new RadioColorCell[2];
-                    for (int a = 0; a < cells.length; ++a) {
-                        cells[a] = new RadioColorCell(context, getResourceProvider());
-                        cells[a].setPadding(dp(4), 0, dp(4), 0);
-                        cells[a].setCheckColor(Theme.getColor(Theme.key_radioBackground), Theme.getColor(Theme.key_dialogRadioBackgroundChecked));
-                        cells[a].setTextAndValue(getString(a == 0 ? R.string.NotifyAboutReactionsFromEveryone : R.string.NotifyAboutReactionsFromContacts), a == 0 ? !contacts[0] : contacts[0]);
-                        ThemeBind.selectorBackground(cells[a], Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector));
-                        linearLayout.addView(cells[a]);
-                        final int finalA = a;
-                        cells[a].setOnClickListener(v -> {
-                            contacts[0] = finalA == 1;
-                            for (int i = 0; i < cells.length; ++i) {
-                                cells[i].setChecked(contacts[0] == (i == 1), true);
-                            }
-                        });
-                    }
-
-                    showDialog(
-                        new AlertDialog.Builder(getContext(), resourceProvider)
-                            .setTitle(getString(R.string.NotifyAboutReactionsFrom))
-                            .setView(linearLayout)
-                            .setNegativeButton(getString(R.string.Cancel), null)
-                            .setPositiveButton(getString(R.string.Save), (di, w) -> {
-                                SharedPreferences.Editor editor = prefs.edit();
-                                editor.putBoolean(key, contacts[0]);
-                                editor.apply();
-                                updateRows(true);
-                                getNotificationsController().updateServerNotificationsSettings(currentType);
-                            })
-                            .create()
-                    );
-                }
-            }
-        });
-        DefaultItemAnimator itemAnimator = new DefaultItemAnimator() {
-            @Override
-            protected void onMoveAnimationUpdate(RecyclerView.ViewHolder holder) {
-                listView.invalidate();
-            }
-        };
-        itemAnimator.setAddDuration(150);
-        itemAnimator.setMoveDuration(350);
-        itemAnimator.setChangeDuration(0);
-        itemAnimator.setRemoveDuration(0);
-        itemAnimator.setDelayAnimations(false);
-        itemAnimator.setMoveInterpolator(new OvershootInterpolator(1.1f));
-        itemAnimator.setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        itemAnimator.setSupportsChangeAnimations(false);
-        listView.setItemAnimator(itemAnimator);
-
-        listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                    AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
-                }
+                item.checked = !enabled;
+                if (view instanceof SettingsRow) ((SettingsRow) view).toggle.setChecked(!enabled);
             }
 
-            @Override
-            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                super.onScrolled(recyclerView, dx, dy);
-            }
-        });
-
-        return fragmentView;
     }
 
     @Override
@@ -1041,71 +924,25 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         return listView;
     }
 
-    private void checkRowsEnabled() {
-        if (!exceptions.isEmpty() && currentType != TYPE_STORIES) {
-            return;
-        }
-        int count = listView.getChildCount();
-        ArrayList<Animator> animators = new ArrayList<>();
-        final boolean globalEnabled;
+    private boolean rowEnabled(ItemInner item) {
+        if (item.id == BUTTON_IMPORTANT_STORIES || item.id == BUTTON_NEW_STORIES
+                || item.id == BUTTON_ENABLE || item.viewType == VIEW_TYPE_CHECK2
+                || item.viewType == VIEW_TYPE_BUTTON || item.viewType == VIEW_TYPE_EXPAND) return true;
+        if (currentType == -1 || currentType != TYPE_STORIES && (exceptions == null || !exceptions.isEmpty())) return true;
         if (currentType == TYPE_STORIES) {
-            globalEnabled = storiesEnabled == null || storiesEnabled || exceptions != null && !exceptions.isEmpty();
-        } else {
-            globalEnabled = getNotificationsController().isGlobalNotificationsEnabled(currentType);
+            return storiesEnabled == null || storiesEnabled || exceptions != null && !exceptions.isEmpty();
         }
-        for (int a = 0; a < count; a++) {
-            View child = listView.getChildAt(a);
-            RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.getChildViewHolder(child);
+        return getNotificationsController().isGlobalNotificationsEnabled(currentType);
+    }
+
+    private void checkRowsEnabled() {
+        if (listView == null || listView.getAdapter() != adapter) return;
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            View child = listView.getChildAt(i);
             int position = listView.getChildAdapterPosition(child);
-            ItemInner item = null;
-            if (position >= 0 && position < items.size()) {
-                item = items.get(position);
+            if (child instanceof SettingsRow && position >= 0 && position < items.size()) {
+                ((SettingsRow) child).setControlsEnabled(rowEnabled(items.get(position)));
             }
-            final boolean enabled;
-            if (item != null && (item.id == BUTTON_IMPORTANT_STORIES || item.id == BUTTON_NEW_STORIES || item.id == BUTTON_ENABLE)) {
-                enabled = true;
-            } else {
-                enabled = globalEnabled;
-            }
-            switch (holder.getItemViewType()) {
-                case 0: {
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
-                    headerCell.setEnabled(enabled, animators);
-                    break;
-                }
-                case 1: {
-                    TextCheckCell textCell = (TextCheckCell) holder.itemView;
-                    textCell.setEnabled(enabled, animators);
-                    break;
-                }
-                case 3: {
-                    TextColorCell textCell = (TextColorCell) holder.itemView;
-                    textCell.setEnabled(enabled, animators);
-                    break;
-                }
-                case 5: {
-                    TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
-                    textCell.setEnabled(enabled, animators);
-                    break;
-                }
-            }
-        }
-        if (!animators.isEmpty()) {
-            if (animatorSet != null) {
-                animatorSet.cancel();
-            }
-            animatorSet = new AnimatorSet();
-            animatorSet.playTogether(animators);
-            animatorSet.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animator) {
-                    if (animator.equals(animatorSet)) {
-                        animatorSet = null;
-                    }
-                }
-            });
-            animatorSet.setDuration(150);
-            animatorSet.start();
         }
     }
 
@@ -1986,6 +1823,186 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     private final ArrayList<ItemInner> oldItems = new ArrayList<>();
     private final ArrayList<ItemInner> items = new ArrayList<>();
 
+    private String categorySuffix() {
+        if (currentType == TYPE_PRIVATE) return "messages";
+        if (currentType == TYPE_GROUP) return "group";
+        if (currentType == TYPE_STORIES) return "stories";
+        if (currentType == TYPE_REACTIONS_MESSAGES || currentType == TYPE_REACTIONS_STORIES) return "react";
+        return "channel";
+    }
+
+    private CharSequence settingLabel(CharSequence title, CharSequence value) {
+        if (TextUtils.isEmpty(value)) return title;
+        android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
+        label.append('\n');
+        int start = label.length();
+        label.append(value);
+        int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), flags);
+        label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), flags);
+        label.setSpan(new android.text.style.CharacterStyle() {
+            @Override public void updateDrawState(android.text.TextPaint paint) {
+                paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+            }
+        }, start, label.length(), flags);
+        return label;
+    }
+
+    private final class SettingsRow extends LinearLayout {
+        final int type;
+        OriGramToggleButton toggle;
+        OriGramActionButton action;
+        OriGramDropdown dropdown;
+        ItemInner item;
+        int choiceId = -1;
+
+        SettingsRow(Context context, int type) {
+            super(context);
+            this.type = type;
+            setOrientation(VERTICAL);
+            setPadding(dp(6), dp(3), dp(6), dp(3));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            if (type == VIEW_TYPE_CHECK || type == VIEW_TYPE_CHECK2) {
+                toggle = new OriGramToggleButton(context, resourceProvider, "");
+                toggle.setMaxLines(6);
+                toggle.setMinHeight(dp(48));
+                toggle.setOnClickListener(v -> {
+                    if (item == null || !isEnabled()) return;
+                    if (type == VIEW_TYPE_CHECK2) {
+                        String key = reactionKey(false);
+                        SharedPreferences prefs = getNotificationsSettings();
+                        prefs.edit().putBoolean(key, !prefs.getBoolean(key, true)).apply();
+                        updateRows(true);
+                        getNotificationsController().updateServerNotificationsSettings(currentType);
+                    } else click();
+                });
+                addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+            }
+        }
+
+        String reactionKey(boolean contacts) {
+            return (item.id == BUTTON_MESSAGES_REACTIONS ? "EnableReactionsMessages" : "EnableReactionsStories")
+                    + (contacts ? "Contacts" : "");
+        }
+
+        void click() {
+            int position = listView.getChildAdapterPosition(this);
+            if (position >= 0 && isEnabled() && listView.getAdapter() == adapter) {
+                onRowClick(getContext(), this, position, getWidth() / 2f);
+            }
+        }
+
+        void setControlsEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            setAlpha(enabled ? 1f : .52f);
+            if (toggle != null) toggle.setEnabled(enabled);
+            if (action != null) action.setEnabled(enabled);
+            if (dropdown != null) {
+                boolean available = enabled && (type != VIEW_TYPE_CHECK2 ||
+                        getNotificationsSettings().getBoolean(reactionKey(false), true));
+                dropdown.setEnabled(available);
+            }
+        }
+
+        void ensureDropdown() {
+            if (dropdown != null && choiceId == item.id) return;
+            if (dropdown != null) removeView(dropdown);
+            if (action != null) { removeView(action); action = null; }
+            choiceId = item.id;
+            final String key;
+            final int[] values;
+            final int[] labels;
+            final int def;
+            if (type == VIEW_TYPE_CHECK2) {
+                dropdown = new OriGramDropdown(getContext(), resourceProvider, getString(R.string.NotifyAboutReactionsFrom),
+                        new String[]{getString(R.string.NotifyAboutReactionsFromEveryone), getString(R.string.NotifyAboutReactionsFromContacts)},
+                        i -> getNotificationsSettings().getBoolean(reactionKey(true), false) == (i == 1),
+                        i -> {
+                            getNotificationsSettings().edit().putBoolean(reactionKey(true), i == 1).apply();
+                            getNotificationsController().updateServerNotificationsSettings(currentType);
+                        }, false, null);
+                dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.topMargin = dp(6);
+                addView(dropdown, lp);
+                return;
+            }
+            if (item.id == 1) {
+                key = "vibrate_" + categorySuffix();
+                values = new int[]{2, 0, 1, 3, 4};
+                labels = new int[]{R.string.VibrationDisabled, R.string.VibrationDefault, R.string.Short, R.string.Long, R.string.OnlyIfSilent};
+                def = 0;
+            } else if (item.id == 2) {
+                key = currentType == TYPE_PRIVATE ? "popupAll" : currentType == TYPE_GROUP ? "popupGroup" : "popupChannel";
+                values = new int[]{0, 1, 2, 3};
+                labels = popupOptions;
+                def = 0;
+            } else {
+                key = "priority_" + categorySuffix();
+                values = new int[]{4, 5, 0, 1};
+                labels = new int[]{R.string.NotificationsPriorityLow, R.string.NotificationsPriorityMedium,
+                        R.string.NotificationsPriorityHigh, R.string.NotificationsPriorityUrgent};
+                def = 1;
+            }
+            final int setting = item.id;
+            String[] options = new String[labels.length];
+            for (int i = 0; i < labels.length; i++) options[i] = getString(labels[i]);
+            dropdown = new OriGramDropdown(getContext(), resourceProvider, item.text.toString(), options,
+                    i -> {
+                        int value = getNotificationsSettings().getInt(key, def);
+                        if (setting == 4) {
+                            if (value == 2) value = 1;
+                            if (value == 3) value = 5;
+                        }
+                        return value == values[i];
+                    }, i -> {
+                        getNotificationsSettings().edit().putInt(key, values[i]).commit();
+                        if (setting != 2) getNotificationsController().deleteNotificationChannelGlobal(currentType);
+                    }, false, null);
+            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void bind(ItemInner next, boolean last) {
+            item = next;
+            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            if (type == VIEW_TYPE_CHECK || type == VIEW_TYPE_CHECK2) {
+                toggle.setText(next.text);
+                toggle.setChecked(next.checked);
+                if (type == VIEW_TYPE_CHECK2) {
+                    ensureDropdown();
+                    dropdown.refresh();
+                }
+            } else if (type == VIEW_TYPE_SETTING && next.id != 3) {
+                ensureDropdown();
+                dropdown.refresh();
+            } else {
+                if (dropdown != null) { removeView(dropdown); dropdown = null; choiceId = -1; }
+                OriGramActionButton.Kind kind = type == VIEW_TYPE_SETTING ? OriGramActionButton.Kind.PAGE
+                        : type == VIEW_TYPE_BUTTON && next.id == 7 ? OriGramActionButton.Kind.DESTRUCTIVE
+                        : OriGramActionButton.Kind.ACTION;
+                if (action == null || choiceId != next.id) {
+                    if (action != null) removeView(action);
+                    action = new OriGramActionButton(getContext(), resourceProvider, kind, "");
+                    action.setOnClickListener(v -> click());
+                    addView(action, new LinearLayout.LayoutParams(-1, -2));
+                    choiceId = next.id;
+                }
+                CharSequence label = settingLabel(next.text, next.text2);
+                if (type == VIEW_TYPE_EXPAND) {
+                    label = (next.resId == 1 ? "⌄  " : "⌃  ") + next.text + (next.resId == 1 ? "  ⌄" : "  ⌃");
+                } else if (type == VIEW_TYPE_COLOR) {
+                    android.text.SpannableStringBuilder colorLabel = new android.text.SpannableStringBuilder(next.text).append("  ●");
+                    colorLabel.setSpan(new android.text.style.ForegroundColorSpan(next.color), colorLabel.length() - 1,
+                            colorLabel.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    label = colorLabel;
+                }
+                action.setText(label);
+            }
+            setControlsEnabled(rowEnabled(next));
+        }
+    }
+
     private class ListAdapter extends AdapterWithDiffUtils {
 
         private Context mContext;
@@ -1997,7 +2014,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int type = holder.getItemViewType();
-            return type != VIEW_TYPE_HEADER && type != VIEW_TYPE_SHADOW;
+            return type == VIEW_TYPE_USER;
         }
 
         @Override
@@ -2009,33 +2026,25 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
-                case VIEW_TYPE_HEADER:
-                    view = new HeaderCell(mContext);
+                case VIEW_TYPE_HEADER: {
+                    TextView header = new TextView(mContext);
+                    header.setGravity(Gravity.CENTER);
+                    header.setTextSize(14);
+                    header.setTypeface(AndroidUtilities.bold());
+                    header.setPadding(dp(10), dp(12), dp(10), dp(6));
+                    ThemeBind.textColor(header, Theme.key_windowBackgroundWhiteGrayText);
+                    view = header;
                     break;
-                case VIEW_TYPE_CHECK:
-                    view = new TextCheckCell(mContext);
-                    break;
+                }
                 case VIEW_TYPE_USER:
                     view = new UserCell(mContext, 6, 0, false);
                     break;
-                case VIEW_TYPE_COLOR:
-                    view = new TextColorCell(mContext);
-                    break;
                 case VIEW_TYPE_SHADOW:
                     view = new TextInfoPrivacyCell(mContext);
+                    view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     break;
-                case VIEW_TYPE_SETTING:
-                    view = new TextSettingsCell(mContext);
-                    break;
-                case VIEW_TYPE_CHECK2:
-                    view = new NotificationsCheckCell(mContext, 21, 64, true, resourceProvider);
-                    break;
-                case VIEW_TYPE_BUTTON:
                 default:
-                    view = new TextCell(mContext);
-                    break;
-                case VIEW_TYPE_EXPAND:
-                    view = new ExpandView(mContext);
+                    view = new SettingsRow(mContext, viewType);
                     break;
             }
             return new RecyclerListView.Holder(view);
@@ -2047,115 +2056,23 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 return;
             }
             final ItemInner item = items.get(position);
-            final boolean divider = position + 1 < items.size() && items.get(position + 1).viewType != VIEW_TYPE_SHADOW;
+            boolean last = position + 1 >= items.size() || items.get(position + 1).viewType == VIEW_TYPE_SHADOW;
             switch (holder.getItemViewType()) {
-                case VIEW_TYPE_HEADER: {
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
-                    headerCell.setText(item.text);
+                case VIEW_TYPE_HEADER:
+                    ((TextView) holder.itemView).setText(item.text);
                     break;
-                }
-                case VIEW_TYPE_CHECK: {
-                    TextCheckCell checkCell = (TextCheckCell) holder.itemView;
-                    checkCell.setTextAndCheck("" + item.text, item.checked, divider);
+                case VIEW_TYPE_USER:
+                    ((UserCell) holder.itemView).setException(item.exception, null, false);
                     break;
-                }
-                case VIEW_TYPE_USER: {
-                    UserCell cell = (UserCell) holder.itemView;
-                    cell.setException(item.exception, null, divider);
-                    break;
-                }
-                case VIEW_TYPE_COLOR: {
-                    TextColorCell textColorCell = (TextColorCell) holder.itemView;
-                    textColorCell.setTextAndColor("" + item.text, item.color, divider);
-                    break;
-                }
                 case VIEW_TYPE_SHADOW: {
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                    if (item.text == null) {
-                        cell.setFixedSize(12);
-                        cell.setText(null);
-                    } else {
-                        cell.setFixedSize(0);
-                        cell.setText(item.text);
-                    }
+                    cell.setFixedSize(item.text == null ? 8 : 0);
+                    cell.setText(item.text);
                     break;
                 }
-                case VIEW_TYPE_SETTING: {
-                    TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
-                    textCell.setTextAndValue(item.text, item.text2, divider);
+                default:
+                    ((SettingsRow) holder.itemView).bind(item, last);
                     break;
-                }
-                case VIEW_TYPE_CHECK2: {
-                    NotificationsCheckCell checkCell = (NotificationsCheckCell) holder.itemView;
-                    checkCell.setDrawLine(true);
-                    checkCell.setChecked(item.checked);
-                    checkCell.setTextAndValueAndIconAndCheck(item.text, item.text2, item.resId, item.checked, 0, false, divider, true);
-                    break;
-                }
-                case VIEW_TYPE_BUTTON: {
-                    TextCell textCell = (TextCell) holder.itemView;
-                    if (item.resId == 0) {
-                        textCell.setColors(-1, Theme.key_text_RedRegular);
-                        textCell.setText("" + item.text, divider);
-                    } else {
-                        textCell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlueButton);
-                        textCell.setTextAndIcon("" + item.text, item.resId, divider);
-                    }
-                    break;
-                }
-                case VIEW_TYPE_EXPAND: {
-                    ExpandView textCell = (ExpandView) holder.itemView;
-                    textCell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlueButton);
-                    textCell.set(item.text, item.resId == 1, divider);
-                    break;
-                }
-            }
-        }
-
-        @Override
-        public void onViewAttachedToWindow(RecyclerView.ViewHolder holder) {
-            if (currentType != TYPE_STORIES && (exceptions == null || !exceptions.isEmpty())) {
-                return;
-            }
-            final boolean globalEnabled;
-            if (currentType == TYPE_STORIES) {
-                globalEnabled = storiesEnabled == null || storiesEnabled || exceptions != null && !exceptions.isEmpty();;
-            } else {
-                globalEnabled = getNotificationsController().isGlobalNotificationsEnabled(currentType);
-            }
-            final int position = holder.getAdapterPosition();
-            ItemInner item = null;
-            if (position >= 0 && position < items.size()) {
-                item = items.get(position);
-            }
-            final boolean enabled;
-            if (item != null && item.id == BUTTON_IMPORTANT_STORIES) {
-                return;
-//                enabled = storiesEnabled == null || !storiesEnabled;
-            } else {
-                enabled = globalEnabled;
-            }
-            switch (holder.getItemViewType()) {
-                case 0: {
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
-                    headerCell.setEnabled(enabled, null);
-                    break;
-                }
-                case 1: {
-                    TextCheckCell textCell = (TextCheckCell) holder.itemView;
-                    textCell.setEnabled(enabled, null);
-                    break;
-                }
-                case 3: {
-                    TextColorCell textCell = (TextColorCell) holder.itemView;
-                    textCell.setEnabled(enabled, null);
-                    break;
-                }
-                case 5: {
-                    TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
-                    textCell.setEnabled(enabled, null);
-                    break;
-                }
             }
         }
 
@@ -2217,21 +2134,17 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
 
         ThemeDescription.ThemeDescriptionDelegate cellDelegate = this::cellDelegateThemeColors;
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{HeaderCell.class, TextCheckCell.class, TextColorCell.class, TextSettingsCell.class, UserCell.class, NotificationsCheckCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        // The grouped surface owns its background; exception rows remain transparent.
 
 //        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
 
 
 
 
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{UserCell.class}, new String[]{"statusOnlineColor"}, null, null, cellDelegate, Theme.key_windowBackgroundWhiteBlueText));
 
 
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{NotificationsCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{NotificationsCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
 
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CHECKTAG, new Class[]{TextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueButton));
@@ -2253,6 +2166,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             super.onThemeColorsChanged();
             updateUserCellStatusColors();
             cellDelegateThemeColors();
+            if (adapter != null) adapter.notifyDataSetChanged();
 
         } catch (Exception e) {
             FileLog.e(e);
