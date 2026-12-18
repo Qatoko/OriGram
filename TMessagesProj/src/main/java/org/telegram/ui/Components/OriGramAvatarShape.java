@@ -156,13 +156,14 @@ public final class OriGramAvatarShape {
 
     public OriGramAvatarShape move(int i, float x, float y) {
         float[] a=xy.clone(); a[i*2]=Math.max(0,Math.min(1,x)); a[i*2+1]=Math.max(0,Math.min(1,y));
+        if(a[i*2]==xy[i*2]&&a[i*2+1]==xy[i*2+1])return this;
         OriGramAvatarShape next=validated(a,rounding); return next==null?this:next;
     }
     public OriGramAvatarShape round(int i, int value) {
         int[] r=rounding.clone();
         value=Math.max(0,Math.min(100,value));
         if (i<0) java.util.Arrays.fill(r,value); else r[i]=value;
-        return new OriGramAvatarShape(xy,r);
+        return java.util.Arrays.equals(r,rounding)?this:new OriGramAvatarShape(xy,r);
     }
     public OriGramAvatarShape insert(int after, float x, float y) {
         if(size()>=MAX_POINTS) return this;
@@ -180,6 +181,108 @@ public final class OriGramAvatarShape {
         System.arraycopy(rounding,0,r,0,i); System.arraycopy(rounding,i+1,r,i,size()-i-1);
         OriGramAvatarShape next=validated(a,r); return next==null?this:next;
     }
+    // A mirror reverses cyclic vertex order. Accept only a complete pairing
+    // so editing cannot silently move an unrelated vertex on an irregular shape.
+    public static final int MIRROR_NONE=0, MIRROR_VERTICAL=1, MIRROR_HORIZONTAL=2;
+    private static float mirrorX(float x,int mode){return mode==MIRROR_VERTICAL?1f-x:x;}
+    private static float mirrorY(float y,int mode){return mode==MIRROR_HORIZONTAL?1f-y:y;}
+    public int[] mirrorPairs(int mode){
+        if(mode==MIRROR_NONE)return null;
+        final int n=size();
+        for(int offset=0;offset<n;offset++){
+            int[] pair=new int[n];boolean valid=true;
+            for(int i=0;i<n;i++){
+                int j=(offset-i+n)%n;pair[i]=j;
+                if(Math.abs(x(j)-mirrorX(x(i),mode))>.003f
+                        || Math.abs(y(j)-mirrorY(y(i),mode))>.003f){valid=false;break;}
+            }
+            if(valid)return pair;
+        }
+        return null;
+    }
+    public OriGramAvatarShape symmetric(int mode){
+        int[] pair=mirrorPairs(mode);if(pair==null)return this;
+        float[] a=xy.clone();int[] r=rounding.clone();
+        for(int i=0;i<size();i++){
+            int j=pair[i];if(j<i)continue;
+            float xx=(x(i)+mirrorX(x(j),mode))/2f, yy=(y(i)+mirrorY(y(j),mode))/2f;
+            a[2*i]=xx;a[2*i+1]=yy;a[2*j]=mirrorX(xx,mode);a[2*j+1]=mirrorY(yy,mode);
+            r[i]=r[j]=(rounding[i]+rounding[j]+1)/2;
+        }
+        if(java.util.Arrays.equals(a,xy)&&java.util.Arrays.equals(r,rounding))return this;
+        OriGramAvatarShape next=validated(a,r);return next==null?this:next;
+    }
+    public OriGramAvatarShape moveMirrored(int i,float x,float y,int mode){
+        int[] pair=mirrorPairs(mode);if(pair==null)return move(i,x,y);
+        int j=pair[i];x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
+        if(i==j){if(mode==MIRROR_VERTICAL)x=.5f;else y=.5f;}
+        if(x==x(i)&&y==y(i))return this;
+        float[] a=xy.clone();a[2*i]=x;a[2*i+1]=y;a[2*j]=mirrorX(x,mode);a[2*j+1]=mirrorY(y,mode);
+        OriGramAvatarShape next=validated(a,rounding);return next==null?this:next;
+    }
+    public OriGramAvatarShape roundMirrored(int i,int value,int mode){
+        int[] pair=mirrorPairs(mode);if(i<0||pair==null)return round(i,value);
+        int[] r=rounding.clone();r[i]=r[pair[i]]=Math.max(0,Math.min(100,value));
+        return java.util.Arrays.equals(r,rounding)?this:new OriGramAvatarShape(xy,r);
+    }
+    public int insertedIndex(int after,int mode){
+        int[] pair=mirrorPairs(mode);
+        int other=pair==null?after:pair[(after+1)%size()];
+        return after+1+(other<after?1:0);
+    }
+    public OriGramAvatarShape insertMirrored(int after,float x,float y,int mode){
+        int[] pair=mirrorPairs(mode);if(pair==null)return insert(after,x,y);
+        int other=pair[(after+1)%size()];
+        if(other==after){
+            // A self-mirrored edge has exactly one fixed point at its midpoint.
+            int next=(after+1)%size();
+            return insert(after,(x(after)+x(next))/2f,(y(after)+y(next))/2f);
+        }
+        if(size()+2>MAX_POINTS)return this;
+        float[] a=new float[(size()+2)*2];int[] r=new int[size()+2];int n=0;
+        for(int k=0;k<size();k++){
+            a[2*n]=x(k);a[2*n+1]=y(k);r[n++]=rounding[k];
+            if(k==after||k==other){
+                a[2*n]=k==after?x:mirrorX(x,mode);
+                a[2*n+1]=k==after?y:mirrorY(y,mode);r[n++]=0;
+            }
+        }
+        OriGramAvatarShape next=validated(a,r);return next==null?this:next;
+    }
+    public OriGramAvatarShape removeMirrored(int i,int mode){
+        int[] pair=mirrorPairs(mode);if(pair==null||pair[i]==i)return remove(i);
+        if(size()<5)return this;
+        float[] a=new float[(size()-2)*2];int[] r=new int[size()-2];int n=0;
+        for(int k=0;k<size();k++)if(k!=i&&k!=pair[i]){
+            a[2*n]=x(k);a[2*n+1]=y(k);r[n++]=rounding[k];
+        }
+        OriGramAvatarShape next=validated(a,r);return next==null?this:next;
+    }
+    public OriGramAvatarShape rotateQuarter(){
+        float[] a=xy.clone();for(int i=0;i<size();i++){a[2*i]=1f-y(i);a[2*i+1]=x(i);}
+        return new OriGramAvatarShape(a,rounding);
+    }
+    /** Convert the native radius into an editable, approximately equivalent outline. */
+    public static OriGramAvatarShape editableNative(int radius){
+        float r=Math.max(0f,Math.min(.5f,radius/56f));
+        if(r<.04f)return square(Math.round(r*200));
+        float[] a=new float[32];int[] corners=new int[16];int n=0;
+        for(int k=0;k<4;k++){
+            float cx=(k==0||k==3)?1f-r:r,cy=k<2?1f-r:r;
+            // Clockwise: bottom right, bottom left, top left, top right.
+            for(int j=0;j<4;j++){
+                double angle=(k*90+j*30)*Math.PI/180;
+                float xx=cx+r*(float)Math.cos(angle),yy=cy+r*(float)Math.sin(angle);
+                xx=Math.max(0f,Math.min(1f,xx)); yy=Math.max(0f,Math.min(1f,yy));
+                if(n>0&&Math.hypot(xx-a[2*n-2],yy-a[2*n-1])<.012)continue;
+                if(n>0&&Math.hypot(xx-a[0],yy-a[1])<.012)continue;
+                a[2*n]=xx;a[2*n+1]=yy;corners[n++]=35;
+            }
+        }
+        OriGramAvatarShape next=validated(java.util.Arrays.copyOf(a,n*2),java.util.Arrays.copyOf(corners,n));
+        return next==null?square(Math.round(r*200)):next;
+    }
+
     public static OriGramAvatarShape polygon(int n, boolean star, int rounding) {
         int count=star?n*2:n; float[] a=new float[count*2]; int[] r=new int[count];
         for(int i=0;i<count;i++){
