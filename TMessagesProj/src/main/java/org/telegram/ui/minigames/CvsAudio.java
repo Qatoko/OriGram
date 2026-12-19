@@ -26,7 +26,7 @@ final class CvsAudio {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AudioManager manager;
     private final CvsMusic music;
-    private float musicVolume=.42f;
+    private float musicVolume=CvsAudioBalance.DEFAULT_MUSIC/100f;
     private final CvsSoundGate gate=new CvsSoundGate();
     private static final String ASSET_DIR="origram/cvs/sfx";
     private static final int VARIANTS=3, STRIDE=VARIANTS+1, MAX_ASSET_BYTES=256*1024;
@@ -49,7 +49,7 @@ final class CvsAudio {
     private android.media.AudioFocusRequest focusRequest;
     private int focusRetries;
     private final Runnable retryFocus=()->{if(requested&&!focusHeld&&!closed)requestFocus();};
-    private float volume=.65f;
+    private float volume=CvsAudioBalance.DEFAULT_EFFECTS/100f;
     private final AudioManager.OnAudioFocusChangeListener focusListener=change -> {
         if(Looper.myLooper()==Looper.getMainLooper()) onFocus(change);
         else main.post(() -> onFocus(change));

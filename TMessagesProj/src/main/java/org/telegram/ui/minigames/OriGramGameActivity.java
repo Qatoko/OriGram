@@ -72,8 +72,13 @@ public final class OriGramGameActivity extends Activity {
         });
         // No real-chat roster is loaded until the test battle is selected.
         soundPrefs=getSharedPreferences("origram_cvs_audio",MODE_PRIVATE);
-        effectsVolume=Math.max(0,Math.min(100,soundPrefs.getInt("effects",65)));
-        musicVolume=Math.max(0,Math.min(100,soundPrefs.getInt("music",42)));
+        effectsVolume=Math.max(0,Math.min(100,soundPrefs.getInt("effects",CvsAudioBalance.DEFAULT_EFFECTS)));
+        boolean calibrated=soundPrefs.getBoolean("mix_v2",false);
+        if(!calibrated){
+            musicVolume=soundPrefs.contains("music")?CvsAudioBalance.migrateMusic(soundPrefs.getInt("music",42))
+                    :CvsAudioBalance.DEFAULT_MUSIC;
+            soundPrefs.edit().putInt("music",musicVolume).putBoolean("mix_v2",true).apply();
+        }else musicVolume=Math.max(0,Math.min(100,soundPrefs.getInt("music",CvsAudioBalance.DEFAULT_MUSIC)));
         audio=new CvsAudio(this);
         audio.setVolume(effectsVolume/100f);
         audio.setMusicVolume(musicVolume/100f);

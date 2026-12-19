@@ -52,9 +52,9 @@ enum CvsSoundCue {
         if(resourceChime())return 1f;
         float center=(startHz+endHz)*.5f;
         if(center<180)return 1f;
-        if(center<350)return .88f;
-        if(center<650)return .76f;
-        return .60f;
+        if(center<350)return .98f;
+        if(center<650)return .95f;
+        return .90f;
     }
 
     final int durationMs, startHz, endHz, minGapMs, priority;

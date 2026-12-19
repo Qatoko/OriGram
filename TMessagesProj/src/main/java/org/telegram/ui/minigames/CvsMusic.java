@@ -40,8 +40,8 @@ final class CvsMusic {
     private ExoPlayer player;
     private Track desired;
     private boolean closed,allowed;
-    private float volume=.42f;
-    private static final float MUSIC_BUS=.72f;
+    private float volume=.40f;
+    private static final float MUSIC_BUS=CvsAudioBalance.MUSIC_BUS;
     private boolean leveling=true;
     private CvsMusicProcessor processor;
     private String currentAsset="",lastError="";
@@ -156,7 +156,7 @@ final class CvsMusic {
         String asset=currentAsset.isEmpty()?"—":currentAsset;
         return "Media3 · "+(desired==null?"—":desired.name())+" / "+asset
                 +"\n"+state+" · "+pos+" / "+Math.max(0,duration)+" ms"
-                +"\nMusic "+Math.round(volume*100)+"% · allowed="+allowed
+                +"\nMusic "+Math.round(volume*100)+"% · bus="+Math.round(volume*MUSIC_BUS*1000)/10f+"% · allowed="+allowed
                 +"\nDynamics "+(leveling?(processor!=null&&processor.isProcessing()?"ACTIVE":"WAITING"):"OFF")
                 +(lastError.isEmpty()?"":"\n"+lastError);
     }

@@ -6,6 +6,14 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsSoundTest {
+    @Test public void oldMusicSliderMigratesToNewHeadroom(){
+        assertEquals(40,CvsAudioBalance.migrateMusic(8));
+        assertEquals(0,CvsAudioBalance.migrateMusic(0));
+        assertEquals(100,CvsAudioBalance.migrateMusic(42));
+        assertEquals(.72f*.08f,CvsAudioBalance.MUSIC_BUS*.40f,.00001f);
+        assertTrue(CvsAudioBalance.effectGain(.05,.20,CvsSoundCue.SHOT)>1);
+        assertTrue(CvsAudioBalance.effectGain(.30,.95,CvsSoundCue.BOSS)<=CvsAudioBalance.EFFECT_PEAK/.95+.00001);
+    }
     @Test public void gatesRepeatedCuesAndGlobalBurst() {
         CvsSoundGate gate=new CvsSoundGate();
         assertTrue(gate.allow(CvsSoundCue.SELECT,1000));
@@ -17,7 +25,7 @@ public class CvsSoundTest {
         assertTrue(gate.allow(CvsSoundCue.SELECT,1065));
     }
 
-    @Test public void resourceChimeVariantsDifferAndRemainQuiet() throws Exception {
+    @Test public void resourceChimeVariantsDifferAndKeepSmoothEnds() throws Exception {
         for(CvsSoundCue cue:new CvsSoundCue[]{CvsSoundCue.COLLECT,CvsSoundCue.STAR_READY}) {
             ByteArrayOutputStream previous=new ByteArrayOutputStream();
             CvsSoundSynth.write(cue,previous,0);
@@ -48,7 +56,14 @@ public class CvsSoundTest {
             int peak=0;
             for(int i=44;i<wav.length;i+=2)
                 peak=Math.max(peak,Math.abs((short)((wav[i]&255)|(wav[i+1]<<8))));
-            assertTrue(peak>0 && peak<=32767*cue.amplitude+1);
+            assertTrue(peak>0 && peak<=32768*CvsAudioBalance.EFFECT_PEAK+1);
+            double energy=0;
+            for(int i=44;i<wav.length;i+=2){
+                double sample=(short)((wav[i]&255)|(wav[i+1]<<8))/32768.0;
+                energy+=sample*sample;
+            }
+            double rms=Math.sqrt(energy/((wav.length-44)/2));
+            assertTrue(cue.name()+" RMS "+rms,rms>.025 && rms<=.23);
         }
     }
 }

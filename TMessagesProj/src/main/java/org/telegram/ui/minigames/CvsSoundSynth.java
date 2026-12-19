@@ -155,7 +155,25 @@ final class CvsSoundSynth {
             int pcm=(int)(32767*Math.max(-.92,Math.min(.92,signal)));
             le(wav,44+i*2,pcm,2);
         }
+        // A bounded second pass at bank creation, not during playback.
+        // Match RMS while protecting the strongest transients and preserving the envelope.
+        normalize(wav,n,cue);
         out.write(wav);
+    }
+    private static void normalize(byte[] wav,int n,CvsSoundCue cue){
+        if(n<=0)return;
+        double energy=0;int peak=0;
+        for(int i=44;i<wav.length;i+=2){
+            int pcm=(short)((wav[i]&255)|(wav[i+1]<<8));
+            energy+=(double)pcm*pcm;peak=Math.max(peak,Math.abs(pcm));
+        }
+        if(peak==0)return;
+        double rms=Math.sqrt(energy/n)/32768.0;
+        double gain=CvsAudioBalance.effectGain(rms,peak/32768.0,cue);
+        for(int i=44;i<wav.length;i+=2){
+            int pcm=(short)((wav[i]&255)|(wav[i+1]<<8));
+            le(wav,i,(int)Math.round(pcm*gain),2);
+        }
     }
     private static void ascii(byte[] b,int at,String s) {
         for(int i=0;i<s.length();i++) b[at+i]=(byte)s.charAt(i);
