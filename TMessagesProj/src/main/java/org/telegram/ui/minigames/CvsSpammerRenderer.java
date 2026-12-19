@@ -32,11 +32,17 @@ final class CvsSpammerRenderer {
     }
 
     void draw(Canvas canvas, float distance, float speed, float time, float opacity) {
-        float fall = CvsActionTimeline.fall(time);
-        alpha = (int) (255f * CvsSkeleton.clamp01(opacity) * CvsActionTimeline.deathOpacity(time));
+        drawPose(canvas, distance, speed, time, opacity * CvsActionTimeline.deathOpacity(time),
+                CvsActionTimeline.attack(time), CvsActionTimeline.hit(time),
+                CvsActionTimeline.fall(time), CvsActionTimeline.flash(time));
+    }
+
+    void drawPose(Canvas canvas, float distance, float speed, float time, float opacity,
+                  float attack, float hit, float fall, float hitFlash) {
+        alpha = (int) (255f * CvsSkeleton.clamp01(opacity));
         if (alpha == 0) return;
-        flash = CvsActionTimeline.flash(time);
-        rig.sample(distance, speed, time);
+        flash = hitFlash;
+        rig.sample(distance, speed, time, attack, hit, fall);
         color(0x66000000);
         canvas.drawOval(-27, -5, 27 + 66 * fall, 8, paint);
         int bodySave = canvas.save();

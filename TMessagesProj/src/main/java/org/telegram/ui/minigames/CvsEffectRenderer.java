@@ -42,7 +42,7 @@ final class CvsEffectRenderer {
         }
     }
 
-    private void sparks(Canvas canvas, float age, float x, float y, int count,
+    void sparks(Canvas canvas, float age, float x, float y, int count,
                         float radius, int color) {
         paint.setColor(color);
         paint.setAlpha((int) (255f * (1f - age) * (1f - age)));

@@ -12,6 +12,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.SharedConfig;
@@ -98,8 +99,50 @@ public final class OriGramGameActivity extends Activity {
         });
         header.addView(pauseButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
         layout.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout status = new LinearLayout(this);
+        status.setOrientation(LinearLayout.HORIZONTAL);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        TextView stars = new TextView(this);
+        stars.setTextColor(0xffffd477);
+        stars.setGravity(Gravity.CENTER);
+        stars.setTextSize(15);
+        status.addView(stars, new LinearLayout.LayoutParams(dp(85), -1));
+        TextView score = new TextView(this);
+        score.setGravity(Gravity.CENTER);
+        score.setTextColor(0xffaeb9c4);
+        score.setTextSize(12);
+        status.addView(score, new LinearLayout.LayoutParams(0, -1, 1));
+        Button remove = new Button(this);
+        remove.setAllCaps(false);
+        remove.setText(text("cvs_remove"));
+        remove.setOnClickListener(v -> {
+            scene.setRemoving(!scene.isRemoving());
+            remove.setAlpha(scene.isRemoving() ? 1f : .65f);
+            if (scene.isRemoving()) deck.setActive(-1);
+        });
+        remove.setAlpha(.65f);
+        status.addView(remove, new LinearLayout.LayoutParams(dp(85), -1));
+        layout.addView(status, new LinearLayout.LayoutParams(-1, dp(36)));
+        final int[] shown = {-1, -1, -1};
+        scene.setOnChanged(() -> {
+            CvsBattleModel battle = scene.battle;
+            if (shown[0] != battle.balance) {
+                shown[0] = battle.balance;
+                stars.setText("★ " + battle.balance);
+            }
+            if (shown[1] != battle.kills || shown[2] != battle.breaches) {
+                shown[1] = battle.kills; shown[2] = battle.breaches;
+                score.setText(text("cvs_kills") + ": " + battle.kills + "  ·  " + text("cvs_breaches") + ": " + battle.breaches);
+            }
+            deck.updateBattle(battle);
+            remove.setAlpha(scene.isRemoving() ? 1f : .65f);
+        });
+        scene.setActiveFighter(0);
+        stars.setText("★ " + scene.battle.balance);
+        deck.updateBattle(scene.battle);
         gameView = new OriGramGameView(this, scene);
-        gameView.setContentDescription(text("cvs_board_hint"));
+        gameView.setContentDescription(text("cvs_battle_hint"));
         layout.addView(gameView, new LinearLayout.LayoutParams(-1, 0, 1));
         root.requestApplyInsets();
         refreshRunning();

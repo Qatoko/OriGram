@@ -20,6 +20,11 @@ final class CvsSpammerRig {
     private static float wrap(float x) { return x - (float) Math.floor(x); }
 
     void sample(float distancePixels, float speed, float time) {
+        sample(distancePixels, speed, time, CvsActionTimeline.attack(time),
+                CvsActionTimeline.hit(time), CvsActionTimeline.fall(time));
+    }
+
+    void sample(float distancePixels, float speed, float time, float attack, float hit, float fall) {
         float weight = CvsSkeleton.ease(speed);
         float phase = wrap(distancePixels / CYCLE_TRAVEL);
         float swing = (float) Math.sin(phase * 2 * Math.PI);
@@ -30,14 +35,11 @@ final class CvsSpammerRig {
         CvsSkeleton.blend(idle, walk, weight, mixed);
         solveLeg(FAR_THIGH, FAR_SHIN, FAR_FOOT, 5f, wrap(phase + .5f), weight, -4f);
         solveLeg(NEAR_THIGH, NEAR_SHIN, NEAR_FOOT, -3f, phase, weight, 3f);
-        applyAction(time);
+        applyAction(attack, hit, fall);
         skeleton.resolve(mixed);
     }
 
-    private void applyAction(float time) {
-        float attack = CvsActionTimeline.attack(time);
-        float hit = CvsActionTimeline.hit(time);
-        float fall = CvsActionTimeline.fall(time);
+    private void applyAction(float attack, float hit, float fall) {
         // Additive upper-body layers; leg IK remains independent of attacks.
         mixed.angle[BODY] += -16f * attack + 18f * hit + 14f * fall;
         mixed.angle[HEAD] += 9f * attack + 17f * hit - 12f * fall;

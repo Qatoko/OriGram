@@ -1,5 +1,9 @@
 {
   "en": {
+    "cvs_remove": "Remove",
+    "cvs_kills": "Blocked",
+    "cvs_breaches": "Breaches",
+    "cvs_battle_hint": "Collect stars, choose a fighter and tap an empty tile. Use Remove to clear a tile.",
     "cvs_choose_fighters": "Choose fighters",
     "cvs_start_test": "Start test battle",
     "cvs_cat_1": "Smokey",
@@ -324,6 +328,10 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "cvs_remove": "Убрать",
+    "cvs_kills": "Блоки",
+    "cvs_breaches": "Прорывы",
+    "cvs_battle_hint": "Собирайте звёзды, выберите бойца и нажмите на свободную клетку. Для удаления используйте «Убрать».",
     "cvs_choose_fighters": "Выбор бойцов",
     "cvs_start_test": "Начать тестовый бой",
     "cvs_cat_1": "Дымок",

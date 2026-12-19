@@ -14,6 +14,9 @@ final class CvsDeckView extends LinearLayout {
     interface Listener { void select(int index); }
     private final LinearLayout[] cards;
     private final CvsRoster.Fighter[] team;
+    private final TextView[] costs;
+    private final int[] shownSeconds;
+    private final boolean[] affordable;
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -21,6 +24,10 @@ final class CvsDeckView extends LinearLayout {
         super(context);
         this.team = team.clone();
         cards = new LinearLayout[team.length];
+        costs = new TextView[team.length];
+        shownSeconds = new int[team.length];
+        java.util.Arrays.fill(shownSeconds, -1);
+        affordable = new boolean[team.length];
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER);
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -46,6 +53,7 @@ final class CvsDeckView extends LinearLayout {
             name.setEllipsize(TextUtils.TruncateAt.END);
             card.addView(name, new LayoutParams(-1, -2));
             TextView cost = label("★ " + fighter.role.price, 12, 0xffffd477);
+            costs[i] = cost;
             card.addView(cost, new LayoutParams(-1, -2));
             card.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);
             card.setFocusable(true);
@@ -72,7 +80,20 @@ final class CvsDeckView extends LinearLayout {
         return view;
     }
 
-    private void setActive(int index) {
+    void updateBattle(CvsBattleModel battle) {
+        for (int i = 0; i < cards.length; i++) {
+            int seconds = (int) Math.ceil(battle.cooldowns[i]);
+            boolean can = battle.canPlace(i);
+            if (shownSeconds[i] != seconds || affordable[i] != can) {
+                shownSeconds[i] = seconds;
+                affordable[i] = can;
+                costs[i].setText(seconds > 0 ? seconds + " s" : "★ " + team[i].role.price);
+                cards[i].setAlpha(can ? 1f : .55f);
+            }
+        }
+    }
+
+    void setActive(int index) {
         for (int i = 0; i < cards.length; i++) {
             boolean active = i == index;
             GradientDrawable bg = new GradientDrawable();
