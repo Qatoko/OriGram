@@ -9,7 +9,6 @@ import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 /** Six compact cards. Same prepared avatar as the board, no additional image loads. */
 final class CvsDeckView extends LinearLayout {
@@ -24,11 +23,11 @@ final class CvsDeckView extends LinearLayout {
     void setDragListener(DragListener value) { dragListener=value; }
     private final LinearLayout[] cards;
     private final CvsRoster.Fighter[] team;
-    private final TextView[] costs;
+    private final CvsHudValue[] costs;
     private final int[] shownSeconds;
     private final int[] shownDeficit;
     private final View[] portraits;
-    private final TextView[] states;
+    private final CvsHudValue[] states;
     private final GradientDrawable[] backgrounds;
     private final View[] progress;
     private final int[] shownProgress;
@@ -40,13 +39,13 @@ final class CvsDeckView extends LinearLayout {
         super(context);
         this.team = team.clone();
         cards = new LinearLayout[team.length];
-        costs = new TextView[team.length];
+        costs = new CvsHudValue[team.length];
         shownSeconds = new int[team.length];
         java.util.Arrays.fill(shownSeconds, -1);
         shownDeficit = new int[team.length];
         java.util.Arrays.fill(shownDeficit,-1);
         portraits=new View[team.length];
-        states=new TextView[team.length];
+        states=new CvsHudValue[team.length];
         backgrounds=new GradientDrawable[team.length];
         progress = new View[team.length];
         shownProgress = new int[team.length];
@@ -78,7 +77,8 @@ final class CvsDeckView extends LinearLayout {
             LinearLayout emblem=new LinearLayout(context);
             emblem.setOrientation(HORIZONTAL);
             emblem.setGravity(Gravity.CENTER);
-            emblem.addView(avatar,new LayoutParams(dp(25),dp(25)));
+            // Share the available card width on compact screens instead of clipping.
+            emblem.addView(avatar,new LayoutParams(0,dp(25),1.5f));
             View roleIcon=new View(context) {
                 private final CvsRoleIcon icon=new CvsRoleIcon();
                 @Override protected void onDraw(Canvas canvas) {
@@ -86,19 +86,21 @@ final class CvsDeckView extends LinearLayout {
                 }
             };
             roleIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LayoutParams iconParams=new LayoutParams(dp(16),dp(16));
-            iconParams.leftMargin=dp(3);
+            LayoutParams iconParams=new LayoutParams(0,dp(16),1);
+            iconParams.leftMargin=dp(1);
             emblem.addView(roleIcon,iconParams);
             card.addView(emblem,new LayoutParams(-1,dp(25)));
-            TextView cost = label("★ " + fighter.role.price, 12, 0xffffd477);
+            CvsHudValue cost=new CvsHudValue(context,12);
+            cost.setValue(Integer.toString(fighter.role.price),CvsHudValue.Icon.STAR,0xffffd477);
+            cost.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             costs[i] = cost;
             LinearLayout bottom=new LinearLayout(context);
             bottom.setOrientation(VERTICAL);bottom.setGravity(Gravity.CENTER);
-            bottom.addView(cost,new LayoutParams(-2,-2));
-            TextView state=label(" ",9,0xffaeb9c4);
-            state.setSingleLine(true);
+            bottom.addView(cost,new LayoutParams(-1,dp(16)));
+            CvsHudValue state=new CvsHudValue(context,9);
+            state.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             states[i]=state;
-            LayoutParams stateParams=new LayoutParams(-2,-2);
+            LayoutParams stateParams=new LayoutParams(-1,dp(12));
             bottom.addView(state,stateParams);
             card.addView(bottom,new LayoutParams(-1,-2));
             View bar = new View(context) {
@@ -168,16 +170,6 @@ final class CvsDeckView extends LinearLayout {
         setActive(-1);
     }
 
-    private TextView label(String value, int size, int color) {
-        TextView view = new TextView(getContext());
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        view.setGravity(Gravity.CENTER);
-        view.setIncludeFontPadding(false);
-        return view;
-    }
-
     void updateBattle(CvsBattleModel battle) {
         for (int i = 0; i < cards.length; i++) {
             int seconds = (int) Math.ceil(battle.cooldowns[i]);
@@ -190,12 +182,13 @@ final class CvsDeckView extends LinearLayout {
             if (shownSeconds[i] != seconds || shownDeficit[i] != deficit) {
                 shownSeconds[i] = seconds;
                 shownDeficit[i] = deficit;
-                costs[i].setTextColor(deficit>0?0xffffa69a:0xffffd477);
-                states[i].setText(seconds>0?seconds+"s":deficit>0?"−"+deficit+" ★":" ");
-                states[i].setTextColor(seconds>0?0xffb5c3d5:0xffffa69a);
+                costs[i].setValue(Integer.toString(battle.team[i].price),CvsHudValue.Icon.STAR,deficit>0?0xffffa69a:0xffffd477);
+                states[i].setValue(seconds>0?Integer.toString(seconds):deficit>0?"−"+deficit:"",
+                        seconds>0?CvsHudValue.Icon.CLOCK:deficit>0?CvsHudValue.Icon.STAR:CvsHudValue.Icon.NONE,
+                        seconds>0?0xffb5c3d5:0xffffa69a);
                 portraits[i].setAlpha(deficit>0?.42f:seconds>0?.65f:1f);
                 cards[i].setContentDescription(team[i].name+", "+team[i].role.description()+", "+team[i].role.price
-                        +(deficit>0?", "+ "−"+deficit+" ★":"")
+                        +(deficit>0?", −"+deficit:"")
                         +(seconds>0?", "+seconds+" s":""));
                 updateBackground(i);
             }

@@ -22,12 +22,7 @@ final class CvsResourceArt {
     // A soft halo follows the star contour, without a circular badge or a
     // software blur layer. Also used by the collection flight overlay.
     static void glowStar(Canvas c,Paint paint,Path path,float x,float y,float radius,float opacity){
-        path.rewind();
-        for(int i=0;i<10;i++){
-            float px=x+SX[i]*radius,py=y+SY[i]*radius;
-            if(i==0)path.moveTo(px,py);else path.lineTo(px,py);
-        }
-        path.close();
+        starPath(path,x,y,radius);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStrokeWidth(radius*.48f);
@@ -39,6 +34,14 @@ final class CvsResourceArt {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(((int)(255*opacity)<<24)|0x00ffe09a);
         c.drawPath(path,paint);
+    }
+    static void starPath(Path path,float x,float y,float radius){
+        path.rewind();
+        for(int i=0;i<10;i++){
+            float px=x+SX[i]*radius,py=y+SY[i]*radius;
+            if(i==0)path.moveTo(px,py);else path.lineTo(px,py);
+        }
+        path.close();
     }
     private void canvasTrail(Canvas c,float x,float y) {
         c.drawRoundRect(x-2,y-39,x+2,y-26,2,2,paint);

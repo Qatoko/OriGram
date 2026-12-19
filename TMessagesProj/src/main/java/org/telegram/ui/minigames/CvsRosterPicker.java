@@ -150,9 +150,10 @@ final class CvsRosterPicker extends LinearLayout {
             desc.setEllipsize(TextUtils.TruncateAt.END);
             identity.addView(desc);
             row.addView(identity, new LayoutParams(0, -2, 1));
-            TextView price = label("★ " + fighter.role.price, 15, 0xffffd477);
-            price.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            row.addView(price, new LayoutParams(dp(64), -2));
+            CvsHudValue price=new CvsHudValue(context,14);
+            price.setValue(Integer.toString(fighter.role.price),CvsHudValue.Icon.STAR,0xffffd477);
+            price.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(price,new LayoutParams(dp(58),dp(30)));
             View emblem=new View(context) {
                 private final CvsRoleIcon icon=new CvsRoleIcon();
                 private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);

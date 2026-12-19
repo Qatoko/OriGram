@@ -15,9 +15,10 @@ final class CvsStarFlightView extends View {
     private final Path path=new Path();
     private final float[] sx=new float[CAPACITY],sy=new float[CAPACITY],radius=new float[CAPACITY],age=new float[CAPACITY];
     private final int[] loc=new int[2],origin=new int[2],target=new int[2];
-    private final View source,counter;
+    private final View source;
+    private final CvsHudValue counter;
     private int cursor;
-    CvsStarFlightView(Context context,View source,View counter) {
+    CvsStarFlightView(Context context,View source,CvsHudValue counter) {
         super(context);
         this.source=source;this.counter=counter;
         java.util.Arrays.fill(age,DURATION);
@@ -42,7 +43,7 @@ final class CvsStarFlightView extends View {
         super.onDraw(c);
         if(!counter.isAttachedToWindow())return;
         getLocationInWindow(origin);counter.getLocationInWindow(target);
-        float tx=target[0]-origin[0]+counter.getWidth()*.5f;
+        float tx=target[0]-origin[0]+counter.iconCenterX();
         float ty=target[1]-origin[1]+counter.getHeight()*.5f;
         for(int i=0;i<CAPACITY;i++) if(age[i]<DURATION) {
             float t=CvsSkeleton.clamp01(age[i]/DURATION);

@@ -267,11 +267,8 @@ public final class OriGramGameActivity extends Activity {
         status.setOrientation(LinearLayout.HORIZONTAL);
         status.setGravity(Gravity.CENTER_VERTICAL);
         status.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        TextView stars = new TextView(this);
-        stars.setTextColor(0xffffd477);
-        stars.setGravity(Gravity.CENTER);
-        stars.setTextSize(15);
-        status.addView(stars, new LinearLayout.LayoutParams(dp(85), -1));
+        CvsHudValue stars=new CvsHudValue(this,16);
+        status.addView(stars,new LinearLayout.LayoutParams(dp(90),-1));
         CvsWaveArt waveRail=new CvsWaveArt(this,scene.battle.level);
         // Reserve matching width on both sides to centre the wave rail.
         header.addView(new View(this),1,new LinearLayout.LayoutParams(dp(40),1));
@@ -310,7 +307,8 @@ public final class OriGramGameActivity extends Activity {
             CvsBattleModel battle = scene.battle;
             if (shown[0] != battle.balance) {
                 shown[0] = battle.balance;
-                stars.setText("★ " + battle.balance);
+                stars.setValue(Integer.toString(battle.balance),CvsHudValue.Icon.STAR,0xffffd477);
+                stars.setContentDescription(text("pvs_star_balance")+" "+battle.balance);
             }
             CvsLevel level = battle.level;
             int phase = level.bossStarted ? 1 : 0;
@@ -326,7 +324,8 @@ public final class OriGramGameActivity extends Activity {
                 showResult(team, battle,story);
             }
         });
-        stars.setText("★ " + scene.battle.balance);
+        stars.setValue(Integer.toString(scene.battle.balance),CvsHudValue.Icon.STAR,0xffffd477);
+        stars.setContentDescription(text("pvs_star_balance")+" "+scene.battle.balance);
         deck.updateBattle(scene.battle);
         final OriGramGameView boardView=gameView;
         deck.setDragListener(new CvsDeckView.DragListener() {
