@@ -2377,8 +2377,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
         choices.setOrientation(LinearLayout.VERTICAL);
         choices.setPadding(dp(4), dp(4), dp(4), dp(4));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color(Theme.key_actionBarDefaultSubmenuBackground));
+        final int popupSurface = color(Theme.key_actionBarDefaultSubmenuBackground);
+        bg.setColor(popupSurface);
         bg.setCornerRadius(dp(14));
+        // The chooser floats over a preview of the same menu surface. Give it a
+        // subtle theme-aware outline so the underlying rows cannot look like its contents.
+        bg.setStroke(dp(1), ColorUtils.blendARGB(popupSurface,
+                color(Theme.key_actionBarDefaultSubmenuItem), .24f));
         choices.setBackground(bg);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(choices,
                 dp(208), ViewGroup.LayoutParams.WRAP_CONTENT, true);
