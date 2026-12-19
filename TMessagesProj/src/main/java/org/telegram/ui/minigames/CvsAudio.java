@@ -1,7 +1,6 @@
 package org.telegram.ui.minigames;
 
 import android.content.Context;
-import android.content.res.AssetManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.SoundPool;
@@ -13,12 +12,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Random;
 
-/** One instance per battle. All SoundPool/focus calls on the main thread;
- * the optional local OGG variants and generated fallback WAV bank are prepared
- * off the UI thread, then handed off.
+/** All SoundPool/focus calls on the main thread. Installed OGG files are
+ * loaded directly; only original fallback WAVs are generated off the UI thread.
  * No pending playback is queued while paused, loading or without audio focus. */
 final class CvsAudio {
     private static final int MAX_STREAMS=6;
@@ -38,7 +35,6 @@ final class CvsAudio {
         return mask;
     }
     private void resetGates(){gate.reset();resourceGate.reset();}
-    private static final String ASSET_DIR="origram/cvs/sfx";
     private static final int VARIANTS=3, STRIDE=VARIANTS+1, MAX_ASSET_BYTES=256*1024;
     private final int[] samples=new int[CUES.length*STRIDE];
     private final boolean[] loaded=new boolean[samples.length];
@@ -46,13 +42,14 @@ final class CvsAudio {
     private final boolean[] externalSample=new boolean[samples.length];
     private final int[] nextVariant=new int[CUES.length];
     private final Random variation=new Random();
-    // At 24 ms minimum spacing, 32 handles cover all <=620 ms samples.
-    // SoundPool independently caps actual concurrent playback at six.
-    private final int[] streams=new int[32];
+    // Two admission lanes and longer recorded effects may overlap. SoundPool
+    // independently caps actual concurrent playback at six.
+    private final int[] streams=new int[128];
     private int streamCursor, cueCursor;
     private SoundPool pool;
     private final Context app;
-    private int bankGeneration, loadErrors, playErrors, played;
+    private volatile int bankGeneration;
+    private int loadErrors, playErrors, played;
     private boolean preparingBank;
     private String effectsError="";
     private File bank;
@@ -77,7 +74,7 @@ final class CvsAudio {
         preparingBank=true;
         prepared.addAll(cues);
         File cache=app.getCacheDir();
-        new Thread(()->prepare(cache,app.getAssets(),generation,cues),"CvS-audio-bank").start();
+        new Thread(()->prepare(cache,generation,cues),"CvS-audio-bank").start();
     }
     private volatile boolean closed;
     private boolean requested, focused, focusHeld,effectsAllowed;
@@ -122,70 +119,59 @@ final class CvsAudio {
         }
     }
 
-    private void prepare(File cache,AssetManager assets,int generation,java.util.EnumSet<CvsSoundCue> cues) {
+    private boolean stale(int generation){return closed||generation!=bankGeneration;}
+    private void prepare(File cache,int generation,java.util.EnumSet<CvsSoundCue> cues) {
         File dir=null;
         boolean handedOff=false;
         try {
             dir=File.createTempFile("cvs-audio-",".tmp",cache);
             if(!dir.delete() || !dir.mkdir()) return;
-            java.util.HashSet<String> available=new java.util.HashSet<>();
-            try {
-                String[] entries=assets.list(ASSET_DIR);
-                if(entries!=null) java.util.Collections.addAll(available,entries);
-            } catch(IOException | RuntimeException ignored) {}
-            byte[] buffer=new byte[8192];
+            File[] sources=new File[samples.length];
             float[] gains=new float[samples.length];
             java.util.Arrays.fill(gains,1f);
             boolean[] externalFlags=new boolean[samples.length];
             File externalRoot=org.telegram.messenger.OriGramPvSPacks.directory(app,org.telegram.messenger.OriGramPvSPacks.Pack.EFFECTS);
             for(CvsSoundCue cue:cues) {
-                if(closed) return;
-                // Keep a fallback even if an optional asset cannot be decoded.
-                try(FileOutputStream out=new FileOutputStream(file(dir,cue))) {
+                if(stale(generation))return;
+                int index=cue.ordinal()*STRIDE;
+                File fallback=file(dir,cue);
+                try(FileOutputStream out=new FileOutputStream(fallback)){
                     CvsSoundSynth.write(cue,out);
                 }
-                // The resource chimes are intentionally synthesized; old
-                // packaged variants have a sharper envelope and must not override them.
-                if(cue.resourceChime()) {
-                    for(int v=0;v<VARIANTS;v++) {
-                        if(closed)return;
-                        try(FileOutputStream out=new FileOutputStream(resourceVariant(dir,cue,v))) {
+                sources[index]=fallback;
+                // The resource chimes are intentionally original synthesized notes.
+                if(cue.resourceChime()){
+                    for(int v=0;v<VARIANTS;v++){
+                        if(stale(generation))return;
+                        File variant=resourceVariant(dir,cue,v);
+                        try(FileOutputStream out=new FileOutputStream(variant)){
                             CvsSoundSynth.write(cue,out,v+1);
                         }
+                        sources[index+1+v]=variant;
                     }
                     continue;
                 }
-                java.util.List<CvsRecordedAudio.Sample> curated=externalRoot==null?java.util.Collections.emptyList():
-                        CvsRecordedAudio.variants(externalRoot,cue);
-                java.util.List<File> external=curated.isEmpty()?externalVariants(cue):java.util.Collections.emptyList();
-                boolean copiedExternal=false;
-                int index=cue.ordinal()*STRIDE;
-                for(int v=0;v<VARIANTS;v++) {
-                    if(closed)return;
-                    String name=variantName(cue,v);
-                    File target=new File(dir,name);
+                if(externalRoot==null)continue;
+                java.util.List<CvsRecordedAudio.Sample> curated=CvsRecordedAudio.variants(externalRoot,cue);
+                java.util.List<File> external=curated.isEmpty()?externalVariants(externalRoot,cue):java.util.Collections.emptyList();
+                for(int v=0;v<VARIANTS;v++){
+                    if(stale(generation))return;
+                    int slot=index+1+v;
                     if(v<curated.size()){
                         CvsRecordedAudio.Sample sample=curated.get(v);
-                        copyExternalVariant(sample.file,target,buffer);
-                        if(target.isFile())gains[index+1+v]=sample.gain;
+                        sources[slot]=sample.file;gains[slot]=sample.gain;
                     }else if(v<external.size()){
-                        copyExternalVariant(external.get(v),target,buffer);
-                        if(target.isFile()&&!cue.spawn())gains[index+1+v]=.65f;
+                        sources[slot]=external.get(v);
+                        if(!cue.spawn())gains[slot]=.65f;
                     }
-                    if(target.isFile()){externalFlags[index+1+v]=true;copiedExternal=true;}
-                }
-                // Do not mix the new sound identity with unrelated older samples.
-                if(!copiedExternal)for(int v=0;v<VARIANTS;v++){
-                    if(closed)return;
-                    String name=variantName(cue,v);
-                    if(available.contains(name))copyVariant(assets,name,new File(dir,name),buffer);
+                    externalFlags[slot]=sources[slot]!=null;
                 }
             }
-            if(closed) return;
+            if(stale(generation))return;
             final File ready=dir;
             handedOff=main.post(() -> {
                 if(closed||generation!=bankGeneration){deleteBank(ready);return;}
-                load(ready,cues,gains,externalFlags);preparingBank=false;
+                load(ready,cues,sources,gains,externalFlags);preparingBank=false;
                 if(battleCues!=null&&volume>0&&!prepared.containsAll(battleCues))prepareMissing();
             });
         } catch(IOException | RuntimeException error) {
@@ -202,10 +188,7 @@ final class CvsAudio {
         return new File(dir,cue.name()+"_soft_"+variant+".wav");
     }
     private static File file(File dir,CvsSoundCue cue) { return new File(dir,cue.name()+".wav"); }
-    private static String variantName(CvsSoundCue cue,int variant) { return cue.name()+"_"+variant+".ogg"; }
-    private java.util.List<File> externalVariants(CvsSoundCue cue){
-        File root=org.telegram.messenger.OriGramPvSPacks.directory(app,org.telegram.messenger.OriGramPvSPacks.Pack.EFFECTS);
-        if(root==null)return java.util.Collections.emptyList();
+    private java.util.List<File> externalVariants(File root,CvsSoundCue cue){
         if(cue.spawn())return CvsSpawnAudio.variants(root,cue);
         String event;
         switch(cue){
@@ -222,34 +205,6 @@ final class CvsAudio {
         java.util.Collections.shuffle(result);
         return result;
     }
-    private void copyExternalVariant(File source,File destination,byte[] buffer){
-        boolean complete=false;
-        try(InputStream in=new FileInputStream(source);FileOutputStream out=new FileOutputStream(destination)){
-            int size=0,n;
-            while((n=in.read(buffer))!=-1){
-                size+=n;if(closed||size>MAX_ASSET_BYTES)return;out.write(buffer,0,n);
-            }
-            complete=size>0&&size==source.length();
-        }catch(IOException|RuntimeException ignored){}
-        finally{if(!complete)destination.delete();}
-    }
-    private void copyVariant(AssetManager assets,String name,File destination,byte[] buffer) {
-        boolean complete=false;
-        try(InputStream in=assets.open(ASSET_DIR+"/"+name);
-            FileOutputStream out=new FileOutputStream(destination)) {
-            int size=0,n;
-            while((n=in.read(buffer))!=-1) {
-                size+=n;
-                if(closed || size>MAX_ASSET_BYTES)return;
-                out.write(buffer,0,n);
-            }
-            complete=size>0;
-        } catch(IOException | RuntimeException ignored) {
-            complete=false;
-        } finally {
-            if(!complete)destination.delete();
-        }
-    }
     private static void deleteBank(File dir) {
         if(dir==null)return;
         if(dir.isDirectory()) {
@@ -258,7 +213,7 @@ final class CvsAudio {
         }
         dir.delete();
     }
-    private void load(File dir,java.util.EnumSet<CvsSoundCue> cues,float[] gains,boolean[] externalFlags) {
+    private void load(File dir,java.util.EnumSet<CvsSoundCue> cues,File[] sources,float[] gains,boolean[] externalFlags) {
         if(closed || pool==null) { deleteBank(dir);return; }
         // SoundPool retains its own descriptor after load. The last batch can now be dropped.
         File prior=bank;
@@ -269,7 +224,7 @@ final class CvsAudio {
             int base=cue.ordinal()*STRIDE;
             sampleGain[base]=1f;
             externalSample[base]=false;
-            loadSample(file(dir,cue),base,cue.priority);
+            loadSample(sources[base],base,cue.priority);
         }
         for(CvsSoundCue cue:cues) {
             int i=cue.ordinal()*STRIDE;
@@ -277,12 +232,12 @@ final class CvsAudio {
                 int slot=i+1+v;
                 sampleGain[slot]=gains[slot];
                 externalSample[slot]=externalFlags[slot];
-                loadSample(cue.resourceChime()?resourceVariant(dir,cue,v):new File(dir,variantName(cue,v)),slot,cue.priority);
+                loadSample(sources[slot],slot,cue.priority);
             }
         }
     }
     private void loadSample(File sample,int index,int priority) {
-        if(!sample.isFile())return;
+        if(sample==null||!sample.isFile())return;
         try(FileInputStream in=new FileInputStream(sample)) {
             samples[index]=pool.load(in.getFD(),0,sample.length(),1);
             if(samples[index]!=0)decoding++;else{loadErrors++;effectsError="load returned 0: "+sample.getName();}
@@ -383,7 +338,10 @@ final class CvsAudio {
                 +(effectsError.isEmpty()?"":"\nSFX: "+effectsError);
     }
     void retryEffects(){
-        if(closed||preparingBank)return;
+        if(closed)return;
+        // A newly installed pack must replace even a bank currently preparing.
+        // Old worker callbacks and partial files are isolated by generation.
+        bankGeneration++;
         stopStreams();
         if(pool!=null){pool.setOnLoadCompleteListener(null);pool.release();pool=null;}
         deleteBank(bank);bank=null;

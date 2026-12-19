@@ -18,6 +18,30 @@ final class CvsRecordedAudio {
     static List<Sample> variants(File root,CvsSoundCue cue){
         ArrayList<Sample> list=new ArrayList<>(3);
         switch(cue){
+            case SELECT:
+                add(list,root,"01_ui_interface","select_48kHz_16bit_0.04s_01_s13.ogg",.916f);
+                add(list,root,"01_ui_interface","select_48kHz_16bit_0.04s_02_s13.ogg",.833f);
+                add(list,root,"01_ui_interface","click_48kHz_16bit_0.09s_03_s16.ogg",.739f);
+                break;
+            case PLACE:
+                add(list,root,"01_ui_interface","switch_004_48kHz_16bit_0.22s_01_s13.ogg",.906f);
+                add(list,root,"01_ui_interface","switch_005_48kHz_16bit_0.22s_01_s13.ogg",.676f);
+                add(list,root,"01_ui_interface","toggle_48kHz_16bit_0.14s_01_s13.ogg",.619f);
+                break;
+            case REMOVE:
+                add(list,root,"01_ui_interface","close_48kHz_16bit_0.15s_01_s13.ogg",.722f);
+                add(list,root,"01_ui_interface","back_48kHz_16bit_0.09s_03_s13.ogg",.826f);
+                add(list,root,"01_ui_interface","close_004_48kHz_16bit_0.32s_01_s13.ogg",.831f);
+                break;
+            case REJECT:
+                add(list,root,"01_ui_interface","error_48kHz_16bit_0.16s_01_s13.ogg",.91f);
+                add(list,root,"01_ui_interface","negative_48kHz_16bit_0.31s_01_s18.ogg",.521f);
+                break;
+            case BATTLE_START:
+                add(list,root,"01_ui_interface","power_up_48kHz_16bit_0.61s_01_s11.ogg",.618f);
+                add(list,root,"01_ui_interface","power_up_48kHz_16bit_0.63s_02_s11.ogg",.555f);
+                add(list,root,"01_ui_interface","power_up_48kHz_16bit_0.8s_03_s11.ogg",.565f);
+                break;
             case SHOT:
                 add(list,root,"12_items_inventory","bottle_clay_uncork_48kHz_16bit_0.33s_01_s32.ogg",0.679f);
                 add(list,root,"12_items_inventory","bottle_cork_48kHz_16bit_0.49s_01_s32.ogg",0.692f);
