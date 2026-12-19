@@ -12,7 +12,6 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.SharedConfig;
@@ -34,6 +33,8 @@ public final class OriGramGameActivity extends Activity {
         intent.putExtra("account", account);
         activity.startActivity(intent);
     }
+
+    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private static String text(String key) {
         return OriGramSettingsStrings.ogText(key);
@@ -76,57 +77,30 @@ public final class OriGramGameActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         root.addView(layout, new FrameLayout.LayoutParams(-1, -1));
+        CvsBoardScene scene = new CvsBoardScene(team);
         LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        header.setGravity(Gravity.CENTER_VERTICAL);
         Button exit = new Button(this);
-        exit.setText(text("minigames_exit"));
+        exit.setText("‹");
+        exit.setTextSize(26);
+        exit.setContentDescription(text("minigames_exit"));
         exit.setOnClickListener(v -> finish());
-        header.addView(exit);
-        TextView title = new TextView(this);
-        title.setText(text("cvs_title"));
-        title.setGravity(Gravity.CENTER);
-        title.setTextColor(0xfff0f3f5);
-        title.setTextSize(18);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(exit, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
+        header.addView(deck, new LinearLayout.LayoutParams(0, dp(76), 1));
         pauseButton = new Button(this);
+        pauseButton.setTextSize(20);
         pauseButton.setOnClickListener(v -> {
             manuallyPaused = !manuallyPaused;
             refreshRunning();
         });
-        header.addView(pauseButton);
+        header.addView(pauseButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
         layout.addView(header, new LinearLayout.LayoutParams(-1, -2));
-        CvsBoardScene scene = new CvsBoardScene(team);
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        Button[] choices = new Button[team.length];
-        for (int i = 0; i < team.length; i++) {
-            final int index = i;
-            Button choice = new Button(this);
-            choice.setSingleLine(true);
-            choice.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            choice.setAllCaps(false);
-            choice.setText(team[i].name + " · ★" + team[i].role.price);
-            choices[i] = choice;
-            choice.setOnClickListener(v -> {
-                scene.setActiveFighter(index);
-                for (int j = 0; j < choices.length; j++)
-                    choices[j].setAlpha(j == index ? 1f : .65f);
-            });
-            choice.setAlpha(i == 0 ? 1f : .65f);
-            toolbar.addView(choice, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        layout.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_board_hint"));
         layout.addView(gameView, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView hint = new TextView(this);
-        hint.setText(text("cvs_board_hint"));
-        hint.setGravity(Gravity.CENTER);
-        hint.setTextColor(0xffaeb9c4);
-        hint.setTextSize(13);
-        hint.setPadding(0, 0, 0, 8);
-        layout.addView(hint, new LinearLayout.LayoutParams(-1, -2));
         root.requestApplyInsets();
         refreshRunning();
     }
@@ -134,7 +108,8 @@ public final class OriGramGameActivity extends Activity {
     private void refreshRunning() {
         if (gameView == null) return;
         gameView.setRunning(resumed && hasWindowFocus() && !manuallyPaused);
-        pauseButton.setText(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
+        pauseButton.setText(manuallyPaused ? "▶" : "Ⅱ");
+        pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
     }
 
     @Override protected void onResume() {

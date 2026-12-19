@@ -19,12 +19,14 @@ import java.util.ArrayList;
 final class CvsRosterPicker extends LinearLayout {
     interface Listener { void start(CvsRoster.Fighter[] team); }
     private final ArrayList<CvsRoster.Fighter> candidates;
-    private final boolean[] selected;
+    private final CvsTeamSelection selection;
     private final TextView[] checks;
     private final LinearLayout[] rows;
     private final TextView counter;
     private final Button start;
-    private int count;
+    private final LinearLayout slots;
+    private final TextView[] slotLabels;
+    private final android.graphics.Paint emptySlotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -32,7 +34,8 @@ final class CvsRosterPicker extends LinearLayout {
     CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Listener listener) {
         super(context);
         candidates = fighters;
-        selected = new boolean[fighters.size()];
+        selection = new CvsTeamSelection(fighters.size(), CvsRoster.TEAM_SIZE);
+        slotLabels = new TextView[CvsRoster.TEAM_SIZE];
         checks = new TextView[fighters.size()];
         rows = new LinearLayout[fighters.size()];
         setOrientation(VERTICAL);
@@ -56,6 +59,44 @@ final class CvsRosterPicker extends LinearLayout {
         View spacer = new View(context);
         header.addView(spacer, new LayoutParams(dp(88), 1));
         addView(header, new LayoutParams(-1, dp(58)));
+        emptySlotPaint.setColor(0xff334047);
+        emptySlotPaint.setStyle(android.graphics.Paint.Style.STROKE);
+        emptySlotPaint.setStrokeWidth(dp(1));
+        slots = new LinearLayout(context);
+        slots.setGravity(Gravity.CENTER);
+        slots.setPadding(dp(12), 0, dp(12), dp(6));
+        for (int i = 0; i < slotLabels.length; i++) {
+            final int slot = i;
+            LinearLayout cell = new LinearLayout(context);
+            cell.setOrientation(VERTICAL);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(dp(2), dp(3), dp(2), dp(3));
+            View portrait = new View(context) {
+                private final CvsFighterAvatar renderer = new CvsFighterAvatar();
+                @Override protected void onDraw(Canvas canvas) {
+                    if (slot < selection.count()) {
+                        renderer.draw(canvas, candidates.get(selection.at(slot)),
+                                getWidth() / 2f, getHeight() / 2f, Math.min(getWidth(), getHeight()) / 2f);
+                    } else {
+                        android.graphics.Paint p = emptySlotPaint;
+                        canvas.drawCircle(getWidth() / 2f, getHeight() / 2f,
+                                Math.min(getWidth(), getHeight()) / 2f - dp(1), p);
+                    }
+                }
+            };
+            cell.addView(portrait, new LayoutParams(dp(32), dp(32)));
+            TextView number = label(Integer.toString(i + 1), 11, 0xffaeb9c4);
+            number.setGravity(Gravity.CENTER);
+            number.setSingleLine(true);
+            number.setEllipsize(TextUtils.TruncateAt.END);
+            slotLabels[i] = number;
+            cell.addView(number, new LayoutParams(-1, -2));
+            cell.setOnClickListener(v -> {
+                if (slot < selection.count()) toggle(selection.at(slot));
+            });
+            slots.addView(cell, new LayoutParams(0, -2, 1));
+        }
+        addView(slots, new LayoutParams(-1, -2));
 
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
@@ -113,10 +154,9 @@ final class CvsRosterPicker extends LinearLayout {
         start = new Button(context);
         start.setText(text("cvs_start_test"));
         start.setOnClickListener(v -> {
-            if (count != CvsRoster.TEAM_SIZE) return;
-            CvsRoster.Fighter[] team = new CvsRoster.Fighter[count];
-            int next = 0;
-            for (int i = 0; i < selected.length; i++) if (selected[i]) team[next++] = candidates.get(i);
+            if (!selection.full()) return;
+            CvsRoster.Fighter[] team = new CvsRoster.Fighter[selection.count()];
+            for (int i = 0; i < team.length; i++) team[i] = candidates.get(selection.at(i));
             listener.start(team);
         });
         LayoutParams bottom = new LayoutParams(-1, dp(54));
@@ -134,20 +174,27 @@ final class CvsRosterPicker extends LinearLayout {
     }
 
     private void toggle(int i) {
-        if (!selected[i] && count >= CvsRoster.TEAM_SIZE) return;
-        selected[i] = !selected[i];
-        count += selected[i] ? 1 : -1;
-        refresh();
+        if (selection.toggle(i)) refresh();
     }
 
     private void refresh() {
-        for (int i = 0; i < selected.length; i++) {
-            checks[i].setText(selected[i] ? "✓" : "○");
-            checks[i].setTextColor(selected[i] ? 0xff70bea9 : 0xff88979f);
-            rows[i].setBackgroundColor(selected[i] ? 0xff243b36 : Color.TRANSPARENT);
-            rows[i].setSelected(selected[i]);
+        for (int i = 0; i < candidates.size(); i++) {
+            int position = selection.position(i);
+            boolean checked = position >= 0;
+            checks[i].setText(checked ? Integer.toString(position + 1) : "○");
+            checks[i].setTextColor(checked ? 0xff70bea9 : 0xff88979f);
+            rows[i].setBackgroundColor(checked ? 0xff243b36 : Color.TRANSPARENT);
+            rows[i].setSelected(checked);
         }
-        counter.setText(count + " / " + CvsRoster.TEAM_SIZE);
-        start.setEnabled(count == CvsRoster.TEAM_SIZE);
+        for (int i = 0; i < slotLabels.length; i++) {
+            LinearLayout cell = (LinearLayout) slots.getChildAt(i);
+            boolean filled = i < selection.count();
+            slotLabels[i].setText(filled ? candidates.get(selection.at(i)).name : Integer.toString(i + 1));
+            cell.setContentDescription(slotLabels[i].getText());
+            cell.setEnabled(filled);
+            cell.getChildAt(0).invalidate();
+        }
+        counter.setText(selection.count() + " / " + CvsRoster.TEAM_SIZE);
+        start.setEnabled(selection.full());
     }
 }

@@ -65,8 +65,6 @@ final class CvsBoardScene implements OriGramGameView.Scene {
 
         color(0xff1a2529);
         canvas.drawRect(0, 0, 1000, 420, paint);
-        color(0xff202f35);
-        canvas.drawRoundRect(45, 37, 955, 89, 15, 15, paint);
         // Flat, slightly raised chat-lane platform rather than a top-down grid.
         tile(canvas, -.10f, -.06f, 9.10f, 5.12f, 0xff101c20);
         for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
@@ -127,8 +125,8 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         color(0xff476e64);
         canvas.drawRoundRect(-19, -36, 19, 0, 8, 8, paint);
         color(fighter.role.color);
-        canvas.drawCircle(0, -49, 27, paint);
-        avatar.draw(canvas, fighter, 0, -49, 24);
+        canvas.drawRoundRect(-13, -11, 13, -5, 3, 3, paint);
+        avatar.draw(canvas, fighter, 0, -49, 26);
         canvas.restoreToCount(save);
     }
 

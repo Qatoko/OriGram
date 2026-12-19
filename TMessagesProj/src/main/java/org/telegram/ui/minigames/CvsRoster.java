@@ -15,6 +15,9 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Components.OriGramPreviewAvatars;
+import org.telegram.ui.Components.OriGramAvatarShape;
+import org.telegram.ui.Cells.DialogCell;
+import org.telegram.tgnet.TLObject;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -76,31 +79,45 @@ final class CvsRoster {
             for (long id : sampler.items()) {
                 String name;
                 TLRPC.FileLocation photo;
+                TLObject peer;
                 if (DialogObject.isUserDialog(id)) {
                     TLRPC.User user = controller.getUser(id);
                     if (user == null) continue;
                     // Do not fall back to the phone number.
                     name = ((user.first_name == null ? "" : user.first_name) + " "
                             + (user.last_name == null ? "" : user.last_name)).trim();
+                    peer = user;
                     photo = user.photo == null ? null : user.photo.photo_small;
                 } else {
                     TLRPC.Chat chat = controller.getChat(-id);
                     if (chat == null) continue;
                     name = chat.title;
+                    peer = chat;
                     photo = chat.photo == null ? null : chat.photo.photo_small;
                 }
                 if (TextUtils.isEmpty(name)) continue;
-                Bitmap avatar = cachedAvatar(account, photo);
-                fighters.add(new Fighter(name, roles.get(fighters.size()), avatar, true));
+                Role role = roles.get(fighters.size());
+                Bitmap original = cachedAvatar(account, photo);
+                int type = OriGramAvatarShape.typeForPeer(peer);
+                int nativeRadius = type == DialogCell.ORIGRAM_AVATAR_FORUM ? 10 : 28;
+                Bitmap avatar = CvsFighterAvatar.prepare(original, name, role.color,
+                        OriGramAvatarShape.forPeer(peer),
+                        OriGramAvatarShape.radiusForPeer(peer, nativeRadius, 28));
+                if (original != null) original.recycle();
+                fighters.add(new Fighter(name, role, avatar, true));
             }
         }
         int cat = 0;
         while (fighters.size() < CANDIDATES) {
             int index = fighters.size();
             int number = ++cat;
-            fighters.add(new Fighter(text("cvs_cat_" + ((number - 1) % 5 + 1))
-                    + (number > 5 ? " " + number : ""), roles.get(index),
-                    OriGramPreviewAvatars.bitmap(context, OriGramPreviewAvatars.forSample(number - 1)), false));
+            String name = text("cvs_cat_" + ((number - 1) % 5 + 1)) + (number > 5 ? " " + number : "");
+            Role role = roles.get(index);
+            int type = number % 5 == 3 ? DialogCell.ORIGRAM_AVATAR_BOT : DialogCell.ORIGRAM_AVATAR_PERSON;
+            Bitmap avatar = CvsFighterAvatar.prepare(
+                    OriGramPreviewAvatars.bitmap(context, OriGramPreviewAvatars.forSample(number - 1)),
+                    name, role.color, OriGramAvatarShape.get(type), DialogCell.getOriGramTypedAvatarRadius(type));
+            fighters.add(new Fighter(name, role, avatar, false));
         }
         Collections.shuffle(fighters, random);
         return fighters;

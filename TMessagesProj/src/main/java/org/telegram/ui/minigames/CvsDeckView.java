@@ -1,0 +1,86 @@
+package org.telegram.ui.minigames;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/** Six compact cards. Same prepared avatar as the board, no additional image loads. */
+final class CvsDeckView extends LinearLayout {
+    interface Listener { void select(int index); }
+    private final LinearLayout[] cards;
+    private final CvsRoster.Fighter[] team;
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    CvsDeckView(Context context, CvsRoster.Fighter[] team, Listener listener) {
+        super(context);
+        this.team = team.clone();
+        cards = new LinearLayout[team.length];
+        setOrientation(HORIZONTAL);
+        setGravity(Gravity.CENTER);
+        setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        setPadding(dp(2), dp(2), dp(2), dp(2));
+        for (int i = 0; i < team.length; i++) {
+            final int index = i;
+            CvsRoster.Fighter fighter = team[i];
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(2), dp(3), dp(2), dp(3));
+            cards[i] = card;
+            View avatar = new View(context) {
+                private final CvsFighterAvatar renderer = new CvsFighterAvatar();
+                @Override protected void onDraw(Canvas canvas) {
+                    renderer.draw(canvas, fighter, getWidth() / 2f, getHeight() / 2f,
+                            Math.min(getWidth(), getHeight()) / 2f);
+                }
+            };
+            card.addView(avatar, new LayoutParams(dp(30), dp(30)));
+            TextView name = label(fighter.name, 10, 0xffe6edf0);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            card.addView(name, new LayoutParams(-1, -2));
+            TextView cost = label("★ " + fighter.role.price, 12, 0xffffd477);
+            card.addView(cost, new LayoutParams(-1, -2));
+            card.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);
+            card.setFocusable(true);
+            card.setClickable(true);
+            card.setOnClickListener(v -> {
+                setActive(index);
+                listener.select(index);
+            });
+            LayoutParams params = new LayoutParams(0, -1, 1);
+            params.leftMargin = dp(2);
+            params.rightMargin = dp(2);
+            addView(card, params);
+        }
+        setActive(0);
+    }
+
+    private TextView label(String value, int size, int color) {
+        TextView view = new TextView(getContext());
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER);
+        view.setIncludeFontPadding(false);
+        return view;
+    }
+
+    private void setActive(int index) {
+        for (int i = 0; i < cards.length; i++) {
+            boolean active = i == index;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(active ? 0xff263c36 : 0xff202b31);
+            bg.setCornerRadius(dp(10));
+            bg.setStroke(dp(1), active ? team[i].role.color : 0xff39464c);
+            cards[i].setBackground(bg);
+            cards[i].setSelected(active);
+        }
+    }
+}
