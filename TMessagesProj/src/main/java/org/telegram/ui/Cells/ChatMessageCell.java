@@ -3737,7 +3737,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean checkSummaryTouchEvent(MotionEvent event) {
-        if (!drawSummaryReply || summaryTitle == null || summaryBounce == null || delegate == null) return false;
+        if (SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled() || !drawSummaryReply || summaryTitle == null || summaryBounce == null || delegate == null) return false;
         float x = getEventX(event);
         float y = getEventY(event);
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
@@ -6311,6 +6311,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 | (SharedConfig.MessageOption.POST_REACTION_TOTAL.enabled() ? 1 << 10 : 0)
                 | (SharedConfig.MessageOption.POST_REACTION_PAID.enabled() ? 1 << 11 : 0)
                 | (SharedConfig.MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() ? 1 << 12 : 0)
+                | (SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled() ? 1 << 13 : 0)
                 | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
         dataChanged |= options != messageDisplayOptions;
         if (hasOriGramPostCounters(messageObject)) {
@@ -14046,7 +14047,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         final TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
         final boolean translating = translateController.isTranslating(currentMessageObject);
         final boolean shouldTranslate = currentMessageObject != null && TranslateController.isTranslatable(currentMessageObject) && translateController.isTranslatingDialog(currentMessageObject.getDialogId());
-        final boolean shouldSummarize = currentMessageObject != null && currentMessageObject.messageOwner.summarizedOpen;
+        final boolean shouldSummarize = TranslateController.isMessageSummaryOpen(currentMessageObject);
         final boolean isFinal = shouldTranslate == (currentMessageObject != null && currentMessageObject.translated) && shouldSummarize == (currentMessageObject != null && currentMessageObject.summarized);
         if (origin == !isFinal) {
             if (translationLoadingFloat == null) {
@@ -19416,7 +19417,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         summarizeButtonY = getPaddingTop() + dp(8);
         summarizeButtonY = Math.max(Math.min(-childPosition2 + dp(4), sideStartY - dp(42)), summarizeButtonY);
 
-        if (drawSummarizeButton && sideButtonVisible) {
+        if (drawSummarizeButton && sideButtonVisible && !SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled()) {
             rect.set(summarizeButtonX, summarizeButtonY, summarizeButtonX + dp(32), summarizeButtonY + dp(32));
 
             applyServiceShaderMatrix();

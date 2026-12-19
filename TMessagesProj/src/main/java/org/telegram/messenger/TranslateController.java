@@ -97,7 +97,7 @@ public class TranslateController extends BaseController {
     private boolean oriGramExternalText(MessageObject m) {
         return oriGramExternalChatEnabled() && oriGramSafeText(m)
                 && m.type != MessageObject.TYPE_ARTICLE && m.type != MessageObject.TYPE_POLL
-                && !m.messageOwner.voiceTranscriptionOpen && !m.messageOwner.summarizedOpen
+                && !m.messageOwner.voiceTranscriptionOpen && !isMessageSummaryOpen(m)
                 && m.messageOwner.rich_message == null && !TextUtils.isEmpty(m.messageOwner.message)
                 && org.telegram.ui.Components.OriGramTranslationMarkup.supports(m.messageOwner.message, m.messageOwner.entities);
     }
@@ -280,8 +280,14 @@ public class TranslateController extends BaseController {
         messagesController.getMainSettings().edit().putBoolean("translate_chat_button", chatTranslateEnabled = enable).apply();
     }
 
+    public static boolean isMessageSummaryOpen(MessageObject messageObject) {
+        return !SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled() && messageObject != null
+                && messageObject.messageOwner != null && messageObject.messageOwner.summarizedOpen;
+    }
+
     public static boolean isSummarizable(MessageObject messageObject) {
         return (
+            !SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled() &&
             messageObject != null &&
             messageObject.messageOwner != null &&
             messageObject.messageOwner.summary_from_language != null &&
@@ -797,7 +803,7 @@ public class TranslateController extends BaseController {
 
         final long dialogId = messageObject.getDialogId();
 
-        if (onScreen && messageObject.messageOwner.summarizedOpen && messageObject.messageOwner.summaryText == null && !isTranslatingDialog(messageObject.getDialogId())) {
+        if (onScreen && isMessageSummaryOpen(messageObject) && messageObject.messageOwner.summaryText == null && !isTranslatingDialog(messageObject.getDialogId())) {
             final MessageObject finalMessageObject = messageObject;
             pushToSummarize(finalMessageObject, null, (text) -> {
                 finalMessageObject.messageOwner.summaryText = text;
@@ -895,7 +901,7 @@ public class TranslateController extends BaseController {
                         }
                     });
                 }
-            } else if (finalMessageObject.messageOwner.summarizedOpen) {
+            } else if (isMessageSummaryOpen(finalMessageObject)) {
                 if (finalMessageObject.messageOwner.translatedSummaryText == null || !language.equals(finalMessageObject.messageOwner.translatedSummaryLanguage)) {
                     pushToSummarize(finalMessageObject, language, text -> {
                         finalMessageObject.messageOwner.translatedSummaryLanguage = text != null ? language : null;
@@ -1205,6 +1211,7 @@ public class TranslateController extends BaseController {
         Utilities.Callback<TLRPC.TL_textWithEntities> callback
     ) {
         final int generation = session;
+        if (!isMessageSummaryOpen(message)) return;
         final String id = oriGramMessageId(message) + ":" + language;
         if (!loadingSummarizations.add(id)) return;
 
@@ -1217,6 +1224,7 @@ public class TranslateController extends BaseController {
         }
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             if (generation != session || !loadingSummarizations.remove(id)) return;
+            if (SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled()) return;
             if (res != null) {
                 callback.run(res);
             } else {
@@ -1598,7 +1606,7 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isTranslating(MessageObject messageObject) {
-        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.summarizedOpen)
+        if (isMessageSummaryOpen(messageObject))
             return loadingSummarizations.contains(oriGramMessageId(messageObject) + ":"
                     + (isTranslatingDialog(messageObject.getDialogId()) ? getDialogTranslateTo(messageObject.getDialogId()) : null));
         return isTranslating(messageObject, null);

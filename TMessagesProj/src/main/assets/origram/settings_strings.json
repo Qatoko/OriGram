@@ -1,5 +1,7 @@
 {
   "en": {
+    "hide_message_summary": "Hide message summaries",
+    "hide_message_summary_info": "AI summaries of long messages",
     "hide_ai_editor": "Hide AI editor",
     "hide_ai_editor_info": "Writing tools and automatic rewriting",
     "hide_greeting_sticker": "Hide greeting sticker",
@@ -273,6 +275,8 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "hide_message_summary": "Скрыть саммари",
+    "hide_message_summary_info": "Краткий пересказ длинных сообщений",
     "hide_ai_editor": "Скрыть AI-редактор",
     "hide_ai_editor_info": "Редактирование и автопереписывание текста с AI",
     "hide_greeting_sticker": "Скрыть приветствие",

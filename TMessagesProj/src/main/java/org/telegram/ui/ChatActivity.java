@@ -32787,9 +32787,27 @@ public class ChatActivity extends BaseFragment implements
 
     Bulletin.Delegate bulletinDelegate;
 
+    private boolean lastHideMessageSummary = SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled();
+
+    private void refreshMessageSummaryPreference() {
+        boolean hide = SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled();
+        if (lastHideMessageSummary == hide) return;
+        lastHideMessageSummary = hide;
+        if (chatListView == null || chatAdapter == null) return;
+        saveGeneralScroll();
+        chatAdapter.notifyDataSetChanged(true);
+        boolean pinnedUpdated = false;
+        for (MessageObject pinned : pinnedMessageObjects.values()) {
+            if (pinned != null && pinned.updateTranslation(false)) pinnedUpdated = true;
+        }
+        if (pinnedUpdated) updatePinnedMessageView(true, 1);
+        checkTranslation(true);
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        refreshMessageSummaryPreference();
         if (greetingsViewContainer != null) {
             greetingsViewContainer.setHideGreetingSticker(SharedConfig.MessageOption.HIDE_GREETING_STICKER.enabled());
         }
@@ -42900,7 +42918,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didPressSummarize(ChatMessageCell cell, boolean byReply) {
+            if (SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled()) return;
             final MessageObject msg = cell.getMessageObject();
+            if (!TranslateController.isSummarizable(msg)) return;
             msg.messageOwner.summarizedOpen = !msg.messageOwner.summarizedOpen;
             final boolean opened = msg.messageOwner.summarizedOpen;
             msg.updateTranslation(true);
