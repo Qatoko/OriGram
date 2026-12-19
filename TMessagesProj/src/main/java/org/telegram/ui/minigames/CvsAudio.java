@@ -1,6 +1,7 @@
 package org.telegram.ui.minigames;
 
 import android.content.Context;
+import android.content.res.AssetManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.SoundPool;
@@ -11,9 +12,12 @@ import android.os.SystemClock;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.Random;
 
 /** One instance per battle. All SoundPool/focus calls on the main thread;
- * the tiny generated WAV bank is prepared off the UI thread, then handed off.
+ * the optional local OGG variants and generated fallback WAV bank are prepared
+ * off the UI thread, then handed off.
  * No pending playback is queued while paused, loading or without audio focus. */
 final class CvsAudio {
     private static final int MAX_STREAMS=6;
@@ -21,8 +25,12 @@ final class CvsAudio {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AudioManager manager;
     private final CvsSoundGate gate=new CvsSoundGate();
-    private final int[] samples=new int[CUES.length];
-    private final boolean[] loaded=new boolean[CUES.length];
+    private static final String ASSET_DIR="origram/cvs/sfx";
+    private static final int VARIANTS=3, STRIDE=VARIANTS+1, MAX_ASSET_BYTES=256*1024;
+    private final int[] samples=new int[CUES.length*STRIDE];
+    private final boolean[] loaded=new boolean[samples.length];
+    private final int[] nextVariant=new int[CUES.length];
+    private final Random variation=new Random();
     // At 24 ms minimum spacing, 32 handles cover all <=620 ms samples.
     // SoundPool independently caps actual concurrent playback at six.
     private final int[] streams=new int[32];
@@ -51,23 +59,35 @@ final class CvsAudio {
                 for(int i=0;i<samples.length;i++) if(samples[i]==id) loaded[i]=true;
             });
             File cache=app.getCacheDir();
-            new Thread(() -> prepare(cache),"CvS-audio-bank").start();
+            new Thread(() -> prepare(cache,app.getAssets()),"CvS-audio-bank").start();
         } catch(RuntimeException ignored) {
             if(pool!=null) pool.release();
             pool=null;
         }
     }
 
-    private void prepare(File cache) {
+    private void prepare(File cache,AssetManager assets) {
         File dir=null;
         boolean handedOff=false;
         try {
             dir=File.createTempFile("cvs-audio-",".tmp",cache);
             if(!dir.delete() || !dir.mkdir()) return;
+            java.util.HashSet<String> available=new java.util.HashSet<>();
+            try {
+                String[] entries=assets.list(ASSET_DIR);
+                if(entries!=null) java.util.Collections.addAll(available,entries);
+            } catch(IOException | RuntimeException ignored) {}
+            byte[] buffer=new byte[8192];
             for(CvsSoundCue cue:CUES) {
                 if(closed) return;
+                // Keep a fallback even if an optional asset cannot be decoded.
                 try(FileOutputStream out=new FileOutputStream(file(dir,cue))) {
                     CvsSoundSynth.write(cue,out);
+                }
+                for(int v=0;v<VARIANTS;v++) {
+                    if(closed)return;
+                    String name=variantName(cue,v);
+                    if(available.contains(name))copyVariant(assets,name,new File(dir,name),buffer);
                 }
             }
             if(closed) return;
@@ -80,6 +100,24 @@ final class CvsAudio {
         }
     }
     private static File file(File dir,CvsSoundCue cue) { return new File(dir,cue.name()+".wav"); }
+    private static String variantName(CvsSoundCue cue,int variant) { return cue.name()+"_"+variant+".ogg"; }
+    private void copyVariant(AssetManager assets,String name,File destination,byte[] buffer) {
+        boolean complete=false;
+        try(InputStream in=assets.open(ASSET_DIR+"/"+name);
+            FileOutputStream out=new FileOutputStream(destination)) {
+            int size=0,n;
+            while((n=in.read(buffer))!=-1) {
+                size+=n;
+                if(closed || size>MAX_ASSET_BYTES)return;
+                out.write(buffer,0,n);
+            }
+            complete=size>0;
+        } catch(IOException | RuntimeException ignored) {
+            complete=false;
+        } finally {
+            if(!complete)destination.delete();
+        }
+    }
     private static void deleteBank(File dir) {
         if(dir==null)return;
         if(dir.isDirectory()) {
@@ -92,9 +130,27 @@ final class CvsAudio {
         if(closed || pool==null) { deleteBank(dir);return; }
         bank=dir;
         for(CvsSoundCue cue:CUES) {
-            try { samples[cue.ordinal()]=pool.load(file(dir,cue).getAbsolutePath(),cue.priority); }
-            catch(RuntimeException ignored) { samples[cue.ordinal()]=0; }
+            int i=cue.ordinal()*STRIDE;
+            loadSample(file(dir,cue),i,cue.priority);
+            for(int v=0;v<VARIANTS;v++)
+                loadSample(new File(dir,variantName(cue,v)),i+1+v,cue.priority);
         }
+    }
+    private void loadSample(File sample,int index,int priority) {
+        if(!sample.isFile())return;
+        try { samples[index]=pool.load(sample.getAbsolutePath(),priority); }
+        catch(RuntimeException ignored) { samples[index]=0; }
+    }
+    private int chooseSample(int cueIndex) {
+        int base=cueIndex*STRIDE;
+        for(int offset=0;offset<VARIANTS;offset++) {
+            int v=(nextVariant[cueIndex]+offset)%VARIANTS;
+            if(loaded[base+1+v]) {
+                nextVariant[cueIndex]=(v+1)%VARIANTS;
+                return base+1+v;
+            }
+        }
+        return loaded[base]?base:-1;
     }
 
     void setRunning(boolean running) {
@@ -153,11 +209,15 @@ final class CvsAudio {
 
     private boolean tryPlay(CvsSoundCue cue) {
         int i=cue.ordinal();
-        if(closed || !requested || !focused || pool==null || volume<=0 || !loaded[i])return false;
-        if(!gate.allow(cue,SystemClock.elapsedRealtime()))return false;
+        if(closed || !requested || !focused || pool==null || volume<=0)return false;
+        int sample=chooseSample(i);
+        if(sample<0 || !gate.allow(cue,SystemClock.elapsedRealtime()))return false;
         try {
-            // SoundPool itself bounds and prioritizes simultaneous streams.
-            int id=pool.play(samples[i],volume,volume,cue.priority,0,1f);
+            // Keep variations subtle, without changing simulation timing.
+            boolean recorded=sample%STRIDE!=0;
+            float rate=recorded?.96f+.08f*variation.nextFloat():1f;
+            float gain=volume*(recorded?.92f+.08f*variation.nextFloat():1f);
+            int id=pool.play(samples[sample],gain,gain,cue.priority,0,rate);
             if(id!=0) {
                 int slot=streamCursor;
                 streamCursor=(streamCursor+1)%streams.length;

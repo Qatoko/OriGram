@@ -1,0 +1,3 @@
+# Optional CvS CC0 sound bank
+
+The game can load prepared Kenney recordings from this directory. The supplied CvS_Kenney_SFX.zip is a separate artifact: extract it at repository root (preserve TMessagesProj/src/main/assets/origram/cvs/sfx). The generated pack includes 85 mono Vorbis clips, CC0 licenses, credits and provenance manifest. Files are named after CvsSoundCue: CUE_0.ogg through CUE_2.ogg. The loader falls back to original synthesized PCM if variants are missing or fail to load. No runtime network access. The binary pack is not included in this commit. Do not claim recordings are bundled until the actual OGG files have been added to Git.
