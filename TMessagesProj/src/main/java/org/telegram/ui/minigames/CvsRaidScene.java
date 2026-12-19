@@ -132,9 +132,11 @@ final class CvsRaidScene implements OriGramGameView.Scene {
             float fall=b.hp>0?0:1-b.death/.48f;
             float phase=CvsPortraitMotion.phase(pos*86,CvsEnemyMotion.forKind(kind));
             int local=c.save();c.translate(x,y+size*.84f);c.scale(size/41,size/41);
+            float reveal=CvsSpawnMotion.reveal(kind,b.spawnAge,b.hp<=0||b.hit>0);
+            if(reveal<1)c.clipRect(-75,-108*reveal,75,15);
             rig.bot(c,kind,CvsCharacterRig.View.BACK,raid.clock+i,phase,b.x>b.previous?1:0,
                     b.attack/.24f,b.hp>0?b.hit/.24f:0,fall,CvsDamageArt.stage(b.hp,b.unit.hp),b.armLossAge,false,true,
-                     (int)(255*CvsDamageArt.bodyOpacity(fall)),b.hitSide,b.hitSide,allies[b.unit.ordinal()],b.limbs);
+                     (int)(255*CvsDamageArt.bodyOpacity(fall)*(.55f+.45f*reveal)),b.hitSide,b.hitSide,allies[b.unit.ordinal()],b.limbs);
             c.restoreToCount(local);
             if(selected==REMOVE&&b.hp>0){
                 p.setStyle(Paint.Style.STROKE);p.setColor(0xffe99490);p.setStrokeWidth(Math.max(1,w/420f*1.3f));

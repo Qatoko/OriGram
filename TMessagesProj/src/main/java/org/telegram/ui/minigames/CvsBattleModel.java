@@ -377,6 +377,7 @@ final class CvsBattleModel {
         enemy.limbs.damage(enemy.hp,enemy.maxHp);
         if(oldHp>enemy.maxHp*.5f && enemy.hp<=enemy.maxHp*.5f)
             enemy.armLossAge=0;
+        enemy.spawnAge=99; // Once hit, the socket reveal must never cover the body again.
         enemy.hitAge = 0;enemy.hitSide=CvsDamageArt.nextSide(enemy.hitSide);
         reveal(enemy);
         if (slow) enemy.slow = Math.max(enemy.slow,2.5f);
@@ -687,6 +688,7 @@ final class CvsBattleModel {
         free.revealed = kind != EnemyKind.SCAM;
         free.phaseClock = 0; free.phased = false;free.digStage=0;free.digTimer=free.digStart=0;
         free.target = -1; free.struck = false;
+        sounds.emit(CvsSpawnMotion.cue(kind));
         return true;
     }
 

@@ -39,7 +39,7 @@ final class CvsRaid {
         float x,previous,timer,hit,death,attack,signal;
         boolean paid;
         int hitSide=1;
-        float armLossAge=99;
+        float armLossAge=99,spawnAge=99;
         final CvsLimbState limbs=new CvsLimbState();
     }
     static final class Guard {
@@ -179,7 +179,9 @@ final class CvsRaid {
         for(Bot b:bots)if(b.hp<=0&&b.death<=0){
             b.purchased=paid;b.unit=unit;b.hp=unit.hp;b.lane=lane;b.x=b.previous=unit==Unit.FARM?.28f:.55f;
             b.timer=unit==Unit.FARM?5:0;b.hit=b.attack=b.signal=0;b.paid=false;
-            b.hitSide=lane%2==0?1:-1;b.armLossAge=99;b.limbs.reset(unit.model(),lane+wave*3+java.util.Arrays.asList(bots).indexOf(b));return true;
+            b.hitSide=lane%2==0?1:-1;b.armLossAge=99;b.spawnAge=0;
+            b.limbs.reset(unit.model(),lane+wave*3+java.util.Arrays.asList(bots).indexOf(b));
+            sounds.emit(CvsSpawnMotion.cue(unit.model()));return true;
         }
         return false;
     }
@@ -249,7 +251,7 @@ final class CvsRaid {
             boolean ready=g.readiness.step(front!=null,dt);
             if(!ready||front==null||g.timer>0)continue;
             int oldHp=front.hp;
-            front.hp=Math.max(0,front.hp-(g.type==1?6:g.type==2?12:15));front.hit=.24f;
+            front.hp=Math.max(0,front.hp-(g.type==1?6:g.type==2?12:15));front.hit=.24f;front.spawnAge=99;
             front.limbs.damage(front.hp,front.unit.hp);
             front.hitSide=CvsDamageArt.nextSide(front.hitSide);
             if(oldHp>front.unit.hp*.5f&&front.hp<=front.unit.hp*.5f)front.armLossAge=0;
@@ -269,7 +271,11 @@ final class CvsRaid {
         for(int i=0;i<LANES;i++){launch[i]=Math.max(0,launch[i]-dt);rush[i]=Math.max(0,rush[i]-dt);}
         for(Bot b:bots){
             if(b.death>0)b.death=Math.max(0,b.death-dt);
-            if(b.hp>0||b.death>0){b.armLossAge=Math.min(99,b.armLossAge+dt);b.limbs.step(dt);}
+            if(b.hp>0||b.death>0){
+                b.armLossAge=Math.min(99,b.armLossAge+dt);
+                b.spawnAge=Math.min(99,b.spawnAge+dt/PACE); // sound duration is real time
+                b.limbs.step(dt);
+            }
         }
         defend(dt);
         int moving=0;

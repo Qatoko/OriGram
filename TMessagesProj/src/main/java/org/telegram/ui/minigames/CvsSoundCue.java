@@ -53,8 +53,12 @@ enum CvsSoundCue {
     BATTLE_START(420,320,850,.33f,650,6),
     BAIT_STRIKE(145,740,490,.19f,150,2),
     BAIT_MESSAGE(235,660,990,.19f,300,3),
-    DIG_STRIKE(170,145,85,.22f,150,2), DIG_START(460,220,85,.25f,350,4), DIG_EMERGE(300,100,310,.27f,350,4);
+    DIG_STRIKE(170,145,85,.22f,150,2), DIG_START(460,220,85,.25f,350,4), DIG_EMERGE(300,100,310,.27f,350,4),
+    BOT_SPAWN_LIGHT(460,260,115,.12f,180,2),
+    BOT_SPAWN_MEDIUM(850,185,85,.15f,260,3),
+    BOT_SPAWN_HEAVY(1200,125,55,.18f,450,4);
 
+    boolean spawn(){return this==BOT_SPAWN_LIGHT||this==BOT_SPAWN_MEDIUM||this==BOT_SPAWN_HEAVY;}
     boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
     /** Approximate phone-speaker compensation; not a measured loudness calibration. */
     float playbackGain() {

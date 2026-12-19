@@ -173,6 +173,9 @@ final class CvsAudio {
     private static File file(File dir,CvsSoundCue cue) { return new File(dir,cue.name()+".wav"); }
     private static String variantName(CvsSoundCue cue,int variant) { return cue.name()+"_"+variant+".ogg"; }
     private java.util.List<File> externalVariants(CvsSoundCue cue){
+        File root=org.telegram.messenger.OriGramPvSPacks.directory(app,org.telegram.messenger.OriGramPvSPacks.Pack.EFFECTS);
+        if(root==null)return java.util.Collections.emptyList();
+        if(cue.spawn())return CvsSpawnAudio.variants(root,cue);
         String event;
         switch(cue){
             case IMPACT:event="bot_hit_light";break;
@@ -180,8 +183,6 @@ final class CvsAudio {
             case ARMOR_BREAK:event="bot_hit_heavy";break;
             default:return java.util.Collections.emptyList();
         }
-        File root=org.telegram.messenger.OriGramPvSPacks.directory(app,org.telegram.messenger.OriGramPvSPacks.Pack.EFFECTS);
-        if(root==null)return java.util.Collections.emptyList();
         File[] list=new File(root,"sfx/"+event).listFiles(f->f.isFile()&&f.getName().endsWith(".ogg")
                 &&f.length()>0&&f.length()<=MAX_ASSET_BYTES);
         if(list==null)return java.util.Collections.emptyList();
@@ -433,6 +434,7 @@ final class CvsAudio {
             boolean recorded=sample%STRIDE!=0 && !cue.resourceChime();
             float rate=cue.resourceChime()?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
+            if(cue.spawn())gain*=.62f;
             gain=Math.min(1,gain);
             int id=pool.play(samples[sample],gain,gain,cue.priority,0,rate);
             int base=i*STRIDE;

@@ -217,7 +217,7 @@ final class CvsPortraitArt {
             c.clipRect(-80,-110,80,2);c.translate(0,70*CvsSkeleton.ease(sink));
         }
         float death=e.deathAge<0?0:CvsSkeleton.clamp01(e.deathAge/CvsBattleModel.DEATH_DURATION);
-        float reveal=CvsSpawnMotion.reveal(e.spawnAge,e.hitAge<.42f||e.deathAge>=0);
+        float reveal=CvsSpawnMotion.reveal(e.kind,e.spawnAge,e.hitAge<.42f||e.deathAge>=0);
         alpha=(int)(255*CvsDamageArt.bodyOpacity(death)*(e.phased?.35f:1));
         if(e.freeze>0)oval(c,0xaa99deff,-21,-8,21,5);
         if(reveal<1){

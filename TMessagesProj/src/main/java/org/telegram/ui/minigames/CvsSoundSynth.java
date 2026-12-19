@@ -34,6 +34,14 @@ final class CvsSoundSynth {
             noiseLow+=.12*(noise-noiseLow);
             double high=noise-noiseLow;
             switch(cue) {
+                case BOT_SPAWN_LIGHT:
+                case BOT_SPAWN_MEDIUM:
+                case BOT_SPAWN_HEAVY:
+                    // Low mechanical fallback, rather than a notification-like chirp.
+                    sample=(.48*noiseLow+.15*high+.24*Math.sin(phase)+.13*Math.sin(phase*2.7))
+                            *(.72+.28*Math.cos(t*18*Math.PI));
+                    env=Math.min(1,t/.12)*Math.min(1,(1-t)/.18);
+                    break;
                 case BATTERY:
                     sample=.6*Math.sin(phase)+.25*Math.sin(phase*2.35)+.12*high*(1-t);
                     break;
