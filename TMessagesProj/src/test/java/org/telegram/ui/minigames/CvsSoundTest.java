@@ -14,6 +14,15 @@ public class CvsSoundTest {
         assertTrue(CvsAudioBalance.effectGain(.05,.20,CvsSoundCue.SHOT)>1);
         assertTrue(CvsAudioBalance.effectGain(.30,.95,CvsSoundCue.BOSS)<=CvsAudioBalance.EFFECT_PEAK/.95+.00001);
     }
+    @Test public void calibratedGroupsKeepHeadroom(){
+        assertTrue(.933f*CvsAudioBalance.groupedGain(CvsSoundCue.IMPACT,2)<=.64f);
+        assertTrue(.195f*CvsAudioBalance.groupedGain(CvsSoundCue.FIGHTER_HIT,0)<=.115f);
+        assertTrue(.948f*CvsAudioBalance.groupedGain(CvsSoundCue.BOSS,2)<=.64f);
+        assertTrue(CvsAudioBalance.EFFECTS_BUS<1);
+        assertTrue(CvsAudioBalance.effectGain(.19,.95,CvsSoundCue.BLAST)*.95<=.640001);
+        assertEquals(CvsSoundCue.COLLECT,CvsSoundEvents.highest(
+                CvsSoundEvents.bit(CvsSoundCue.COLLECT)|CvsSoundEvents.bit(CvsSoundCue.BATTERY_DROP)));
+    }
     @Test public void gatesRepeatedCuesAndGlobalBurst() {
         CvsSoundGate gate=new CvsSoundGate();
         assertTrue(gate.allow(CvsSoundCue.SELECT,1000));

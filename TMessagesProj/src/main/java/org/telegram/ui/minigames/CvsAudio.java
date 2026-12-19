@@ -163,7 +163,7 @@ final class CvsAudio {
                         int slot=index+1+v;
                         sources[slot]=materialVariant(externalRoot,cue,v);
                         externalFlags[slot]=sources[slot]!=null;
-                        gains[slot]=.65f;
+                        gains[slot]=CvsAudioBalance.groupedGain(cue,v);
                     }
                     continue;
                 }
@@ -177,7 +177,7 @@ final class CvsAudio {
                         sources[slot]=sample.file;gains[slot]=sample.gain;
                     }else if(v<external.size()){
                         sources[slot]=external.get(v);
-                        if(!cue.spawn())gains[slot]=.65f;
+                        gains[slot]=CvsAudioBalance.groupedGain(cue,v);
                     }
                     externalFlags[slot]=sources[slot]!=null;
                 }
@@ -496,6 +496,7 @@ final class CvsAudio {
         if(cue.materialVariants()){
             int preferred=i*STRIDE+1+CvsImpactAudio.tier(strength);
             if(loaded[preferred])sample=preferred;
+            else if(loaded[i*STRIDE])sample=i*STRIDE; // Never use a heavy record for a missing light tier.
         }
         long now=SystemClock.elapsedRealtime();
         if(sample<0 || !(cue.resourceEvent()?resourceGate:cue.contact()?contactGate:gate).allow(cue,now))return false;
@@ -511,7 +512,7 @@ final class CvsAudio {
             int extra=mainSample==base?sample:base;
             layered=layered&&extra!=mainSample;
             float rate=cue.resourceChime()||cue==CvsSoundCue.BOSS?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
-            float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f)
+            float gain=volume*CvsAudioBalance.EFFECTS_BUS*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f)
                     *CvsMixDynamics.gain(cue,density);
             int priority=CvsMixDynamics.priority(cue);
             if(cue.contact()){
@@ -536,8 +537,12 @@ final class CvsAudio {
                     // a higher-priority primary sound. Same spatial position.
                     nextLayer=now+CvsSoundLayers.MIN_GAP_MS;
                     float secondary=Math.min(1,gain*sampleGain[extra]*CvsSoundLayers.bodyGain(cue));
-                    int layer=pool.play(samples[extra],secondary*left,secondary*right,0,0,1f);
-                    if(layer!=0)rememberStream(layer);
+                    // An optional layer failing must not invalidate an
+                    // already played main voice or cause another cue to play.
+                    try{
+                        int layer=pool.play(samples[extra],secondary*left,secondary*right,0,0,1f);
+                        if(layer!=0)rememberStream(layer);
+                    }catch(RuntimeException ignored){}
                 }
                 return true;
             }

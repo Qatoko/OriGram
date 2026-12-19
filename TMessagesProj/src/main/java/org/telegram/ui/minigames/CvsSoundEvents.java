@@ -43,7 +43,7 @@ final class CvsSoundEvents {
         CvsSoundCue best=null;
         for(int i=0;i<CUES.length;i++) {
             CvsSoundCue cue=CUES[(start+i)%CUES.length];
-            if((mask&bit(cue))!=0 && (best==null || cue.priority>best.priority)) best=cue;
+            if((mask&bit(cue))!=0 && (best==null || CvsMixDynamics.priority(cue)>CvsMixDynamics.priority(best))) best=cue;
         }
         return best;
     }

@@ -50,13 +50,13 @@ final class CvsLoadout {
             if(role==CvsBattleModel.Kind.STICKER)cues.add(STICKER_LAND);
             if(role==CvsBattleModel.Kind.REACTOR)cues.add(REACTOR_CHAIN);
         }
-        if(level.requiresBoss)cues.addAll(EnumSet.of(BOSS,BOSS_CHARGE,BOSS_PULSE,BOSS_DOWN));
+        if(level.requiresBoss)cues.addAll(EnumSet.of(BOSS,BOSS_CHARGE,BOSS_PULSE,BOSS_DOWN,ARMOR_HIT));
         for(CvsBattleModel.EnemyKind kind:level.opponents()){
             cues.add(CvsCharacterAudio.strike(kind));
             switch(kind){
                 case SCAM:cues.add(SCAM_REVEAL);break;
                 case THIEF:cues.add(THIEF_STEAL);break;
-                case PREMIUM:cues.add(ARMOR_HIT);cues.add(ARMOR_BREAK);break;
+                case AD:case PREMIUM:cues.add(ARMOR_HIT);cues.add(ARMOR_BREAK);break;
                 case CHANNEL:case GIANT:cues.add(CHANNEL_SUMMON);break;
                 case GHOST:cues.add(GHOST_PHASE);break;
                 case BAIT:cues.add(BAIT_MESSAGE);break;
