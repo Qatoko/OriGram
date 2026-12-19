@@ -1,5 +1,6 @@
 {
   "en": {
+    "cvs_board_hint": "Field test · Tap a tile to place or remove a placeholder",
     "minigames_title": "Mini-games",
     "cvs_title": "Chats vs. Spam",
     "cvs_prototype_info": "Technical prototype · no combat yet",
@@ -304,6 +305,7 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "cvs_board_hint": "Тест поля · Нажмите на клетку, чтобы поставить или убрать бойца",
     "minigames_title": "Мини-игры",
     "cvs_title": "Чаты против спама",
     "cvs_prototype_info": "Технический прототип · боя пока нет",

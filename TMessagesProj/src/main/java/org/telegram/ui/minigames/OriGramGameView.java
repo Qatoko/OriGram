@@ -2,10 +2,10 @@ package org.telegram.ui.minigames;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 /** Vsync rendering with bounded, fixed-step simulation. Scenes own only local game state. */
 final class OriGramGameView extends View implements Choreographer.FrameCallback {
@@ -22,10 +22,14 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     private boolean scheduled;
     private long previousFrame;
     private double accumulator;
+    private final int touchSlop;
+    private float downX, downY;
+    private boolean tapCandidate;
 
     OriGramGameView(Context context, Scene scene) {
         super(context);
         this.scene = scene;
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         setClickable(true);
         setFocusable(true);
     }
@@ -47,7 +51,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         if (scheduled) Choreographer.getInstance().removeFrameCallback(this);
         scheduled = false;
         previousFrame = 0;
-        accumulator = 0;
+        tapCandidate = false;
     }
 
     @Override protected void onAttachedToWindow() {
@@ -84,53 +88,37 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-            if (requested && getWidth() > 0 && getHeight() > 0) {
-                scene.tap(event.getX(), event.getY(), getWidth(), getHeight());
-                invalidate();
-            }
-            performClick();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = event.getX();
+                downY = event.getY();
+                tapCandidate = requested;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(event.getX() - downX) > touchSlop
+                        || Math.abs(event.getY() - downY) > touchSlop) tapCandidate = false;
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_CANCEL:
+                tapCandidate = false;
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (tapCandidate && requested && getWidth() > 0 && getHeight() > 0
+                        && Math.abs(event.getX() - downX) <= touchSlop
+                        && Math.abs(event.getY() - downY) <= touchSlop) {
+                    scene.tap(event.getX(), event.getY(), getWidth(), getHeight());
+                    invalidate();
+                    performClick();
+                }
+                tapCandidate = false;
+                return true;
+            default:
+                return true;
         }
-        return true;
     }
 
     @Override public boolean performClick() {
         super.performClick();
         return true;
-    }
-
-    /** Temporary visual probe: motion, frame pacing, touch coordinates and pause. */
-    static final class TestScene implements Scene {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float time;
-        private float tapX = -1;
-        private float tapY = -1;
-
-        @Override public void step(float seconds) {
-            time = (time + seconds) % 4f;
-        }
-
-        @Override public void draw(Canvas canvas, int width, int height, float interpolation) {
-            canvas.drawColor(0xff202b2e);
-            paint.setColor(0xff35454a);
-            for (int row = 1; row < 5; row++) {
-                float y = height * row / 5f;
-                canvas.drawLine(0, y, width, y, paint);
-            }
-            float phase = (time + interpolation / 60f) % 4f;
-            float radius = Math.max(1, Math.min(width, height) * 0.06f);
-            float x = radius + (width - 2 * radius) * (1f - Math.abs(phase - 2f) / 2f);
-            paint.setColor(0xff73cbb0);
-            canvas.drawCircle(x, height / 2f, radius, paint);
-            if (tapX >= 0) {
-                paint.setColor(0xffffd36d);
-                canvas.drawCircle(tapX * width, tapY * height, radius * 0.4f, paint);
-            }
-        }
-
-        @Override public void tap(float x, float y, int width, int height) {
-            tapX = Math.max(0, Math.min(1, x / width));
-            tapY = Math.max(0, Math.min(1, y / height));
-        }
     }
 }

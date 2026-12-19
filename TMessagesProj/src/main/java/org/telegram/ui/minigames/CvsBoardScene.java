@@ -1,0 +1,142 @@
+package org.telegram.ui.minigames;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+
+/** Perspective and depth prototype. No combat or chat data yet. */
+final class CvsBoardScene implements OriGramGameView.Scene {
+    private final CvsBoardGeometry board = new CvsBoardGeometry();
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    private final boolean[][] placed = new boolean[CvsBoardGeometry.ROWS][CvsBoardGeometry.COLS];
+    private float previousTime;
+    private float time;
+    private int selected = -1;
+
+    CvsBoardScene() {
+        placed[0][1] = true;
+        placed[2][2] = true;
+        placed[4][1] = true;
+    }
+
+    @Override public void step(float seconds) {
+        previousTime = time;
+        time += seconds;
+        // Keep floats bounded. All demo movement cycles are 10 seconds.
+        if (time >= 10f) {
+            time -= 10f;
+            previousTime -= 10f;
+        }
+    }
+
+    private void color(int value) {
+        paint.setColor(value);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void tile(Canvas canvas, float left, float top, float right, float bottom, int fill) {
+        path.rewind();
+        path.moveTo(board.x(left, top), board.y(top));
+        path.lineTo(board.x(right, top), board.y(top));
+        path.lineTo(board.x(right, bottom), board.y(bottom));
+        path.lineTo(board.x(left, bottom), board.y(bottom));
+        path.close();
+        color(fill);
+        canvas.drawPath(path, paint);
+    }
+
+    @Override public void draw(Canvas canvas, int width, int height, float interpolation) {
+        canvas.drawColor(0xff14191e);
+        if (width <= 0 || height <= 0) return;
+        board.resize(width, height);
+        int save = canvas.save();
+        canvas.translate(board.offsetX(), board.offsetY());
+        canvas.scale(board.scale(), board.scale());
+        canvas.clipRect(0, 0, CvsBoardGeometry.DESIGN_WIDTH, CvsBoardGeometry.DESIGN_HEIGHT);
+
+        color(0xff1a2529);
+        canvas.drawRect(0, 0, 1000, 420, paint);
+        color(0xff202f35);
+        canvas.drawRoundRect(45, 37, 955, 89, 15, 15, paint);
+        // Flat, slightly raised chat-lane platform rather than a top-down grid.
+        tile(canvas, -.10f, -.06f, 9.10f, 5.12f, 0xff101c20);
+        for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
+            for (int col = 0; col < CvsBoardGeometry.COLS; col++) {
+                int fill = ((row + col) & 1) == 0 ? 0xff2b4543 : 0xff263c3c;
+                if (selected == row * CvsBoardGeometry.COLS + col) fill = 0xff456b5c;
+                tile(canvas, col + .018f, row + .027f, col + .982f, row + .973f, fill);
+            }
+            // Reserved position for the future one-use anti-spam device.
+            float y = board.y(row + .70f);
+            float x = board.x(-.55f, row + .70f);
+            color(0xff39494d);
+            canvas.drawRoundRect(x - 21, y - 28, x + 21, y + 5, 7, 7, paint);
+            color(0xff90a4ae);
+            canvas.drawRect(x - 9, y - 18, x + 9, y - 13, paint);
+        }
+        float renderTime = previousTime + (time - previousTime) * Math.max(0, Math.min(1, interpolation));
+        // Painter order: far lanes first. Same-depth actors are ordered by X.
+        for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
+            float depth = row + .72f;
+            float phase = (renderTime + row * 1.7f + 10f) % 10f / 10f;
+            float enemyX = 9.65f - phase * 7.8f;
+            boolean enemyDrawn = false;
+            for (int col = 0; col < CvsBoardGeometry.COLS; col++) {
+                if (!enemyDrawn && enemyX < col + .5f) {
+                    drawActor(canvas, enemyX, depth, true);
+                    enemyDrawn = true;
+                }
+                if (placed[row][col]) drawActor(canvas, col + .5f, depth, false);
+            }
+            if (!enemyDrawn) drawActor(canvas, enemyX, depth, true);
+        }
+        canvas.restoreToCount(save);
+    }
+
+    private void drawActor(Canvas canvas, float column, float row, boolean enemy) {
+        float x = board.x(column, row);
+        float y = board.y(row);
+        int save = canvas.save();
+        canvas.translate(x, y);
+        float s = board.actorScale(row);
+        canvas.scale(s, s);
+        color(0x66000000);
+        canvas.drawOval(-27, -6, 27, 8, paint);
+        if (enemy) {
+            // Upright side-facing placeholder: feet, body, head and nose.
+            color(0xff6b454a);
+            canvas.drawRoundRect(-14, -25, -2, 1, 4, 4, paint);
+            canvas.drawRoundRect(3, -25, 15, 1, 4, 4, paint);
+            color(0xffac646a);
+            canvas.drawRoundRect(-20, -54, 18, -21, 8, 8, paint);
+            color(0xffcb9691);
+            canvas.drawRoundRect(-22, -86, 15, -52, 9, 9, paint);
+            canvas.drawRoundRect(-27, -74, -12, -65, 3, 3, paint);
+            color(0xff263137);
+            canvas.drawCircle(-13, -74, 3, paint);
+        } else {
+            color(0xff476e64);
+            canvas.drawRoundRect(-19, -36, 19, 0, 8, 8, paint);
+            color(0xff85c4ae);
+            canvas.drawCircle(0, -49, 25, paint);
+            color(0xff38554e);
+            canvas.drawCircle(8, -52, 3, paint);
+            canvas.drawCircle(17, -52, 3, paint);
+        }
+        canvas.restoreToCount(save);
+    }
+
+    @Override public void tap(float x, float y, int width, int height) {
+        board.resize(width, height);
+        int hit = board.hit(x, y);
+        if (hit < 0) {
+            selected = -1;
+            return;
+        }
+        selected = hit;
+        int row = hit / CvsBoardGeometry.COLS;
+        int col = hit % CvsBoardGeometry.COLS;
+        placed[row][col] = !placed[row][col];
+    }
+}

@@ -60,11 +60,11 @@ public final class OriGramGameActivity extends Activity {
         });
         header.addView(pauseButton);
         layout.addView(header, new LinearLayout.LayoutParams(-1, -2));
-        gameView = new OriGramGameView(this, new OriGramGameView.TestScene());
-        gameView.setContentDescription(text("cvs_test_hint"));
+        gameView = new OriGramGameView(this, new CvsBoardScene());
+        gameView.setContentDescription(text("cvs_board_hint"));
         layout.addView(gameView, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView hint = new TextView(this);
-        hint.setText(text("cvs_test_hint"));
+        hint.setText(text("cvs_board_hint"));
         hint.setGravity(Gravity.CENTER);
         hint.setTextColor(0xffaeb9c4);
         hint.setTextSize(13);
