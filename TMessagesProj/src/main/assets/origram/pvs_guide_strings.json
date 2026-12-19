@@ -320,7 +320,16 @@
     "pvs_audio_pack_hint": "Download each pack once. After installation, internet is not required.",
     "pvs_wifi_reserve": "Wi-Fi reservoir",
     "pvs_wifi_pull": "Pull lever ↓",
-    "pvs_wifi_minimum": "Minimum"
+    "pvs_wifi_minimum": "Minimum",
+    "fvs_title": "Freedom vs. Safety",
+    "fvs_subtitle": "Two ideals. Four paths.",
+    "fvs_freedom": "Freedom",
+    "fvs_safety": "Safety",
+    "fvs_defense": "Defense",
+    "fvs_attack": "Attack",
+    "fvs_defense_desc": "Defend your space using stars.",
+    "fvs_attack_desc": "Advance through enemy lines using Wi-Fi.",
+    "cvs_guide_rkz": "RKN-tan"
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -643,6 +652,15 @@
     "pvs_audio_pack_hint": "Загрузите нужные архивы один раз. После установки интернет не требуется.",
     "pvs_wifi_reserve": "Накопитель Wi-Fi",
     "pvs_wifi_pull": "Потяни рычаг ↓",
-    "pvs_wifi_minimum": "Минимум"
+    "pvs_wifi_minimum": "Минимум",
+    "fvs_title": "Свобода против безопасности",
+    "fvs_subtitle": "Два идеала. Четыре пути.",
+    "fvs_freedom": "Свобода",
+    "fvs_safety": "Безопасность",
+    "fvs_defense": "Оборона",
+    "fvs_attack": "Нападение",
+    "fvs_defense_desc": "Защищай своё пространство за звёзды.",
+    "fvs_attack_desc": "Прорывай линии противника с помощью Wi-Fi.",
+    "cvs_guide_rkz": "РКН-тян"
   }
 }

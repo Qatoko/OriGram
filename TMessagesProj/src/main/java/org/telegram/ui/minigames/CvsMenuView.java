@@ -17,13 +17,13 @@ import org.telegram.messenger.OriGramSettingsStrings;
 
 /** Symmetric, scrollable local menu. Campaign cards share exactly the same geometry. */
 final class CvsMenuView extends FrameLayout {
-    interface Listener { void campaign(CvsCampaign campaign); }
+    interface Listener { void campaign(CvsRoute route); }
     interface LevelListener { void level(CvsStoryLevel level); }
     private static final int BACKGROUND=0xff14191e, CARD=0xff222b31, PRIMARY=0xfff0f3f5, SECONDARY=0xffaeb9c4;
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid) {
+    CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -34,7 +34,7 @@ final class CvsMenuView extends FrameLayout {
         header.setPadding(dp(8),dp(6),dp(8),dp(6));
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.addView(headerButton(CvsHudButton.Icon.BACK,text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(52),dp(44)));
-        TextView heading=label(text(selected==null?"cvs_menu_title":selected.title),19,PRIMARY);
+        TextView heading=label(text(selected==null?"fvs_title":activeRoute.role()),19,PRIMARY);
         heading.setPadding(dp(4),0,dp(4),0);
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         header.addView(headerButton(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(52),dp(44)));
@@ -50,19 +50,22 @@ final class CvsMenuView extends FrameLayout {
         body.setPadding(dp(16),dp(16),dp(16),dp(24));
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         if(selected==null) {
-            addLabel(body,"PvS",48,PRIMARY,0);
-            addLabel(body,text("cvs_menu_subtitle"),14,SECONDARY,4);
-            LinearLayout cards=new LinearLayout(context);
-            cards.setOrientation(LinearLayout.HORIZONTAL);
-            cards.setGravity(Gravity.CENTER);
-            cards.setBaselineAligned(false);
-            LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);
-            row.topMargin=dp(24);body.addView(cards,row);
-            for(CvsCampaign campaign:CvsCampaign.values()) {
-                LinearLayout card=campaignCard(campaign,()->listener.campaign(campaign));
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(232),1);
-                cp.setMargins(dp(4),0,dp(4),0);
-                cards.addView(card,cp);
+            addLabel(body,"FvS",48,PRIMARY,0);
+            addLabel(body,text("fvs_subtitle"),14,SECONDARY,4);
+            for(CvsCampaign mentor:CvsCampaign.values()){
+                addLabel(body,text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),22,mentor.accent,20);
+                addLabel(body,text(mentor.guide),14,SECONDARY,4);
+                LinearLayout cards=new LinearLayout(context);
+                cards.setOrientation(LinearLayout.HORIZONTAL);cards.setGravity(Gravity.CENTER);
+                cards.setBaselineAligned(false);
+                LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.topMargin=dp(10);
+                body.addView(cards,row);
+                for(CvsRoute route:CvsRoute.values()){
+                    if(route.mentor!=mentor)continue;
+                    LinearLayout card=campaignCard(route,()->listener.campaign(route));
+                    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(136),1);
+                    cp.setMargins(dp(4),0,dp(4),0);cards.addView(card,cp);
+                }
             }
             TextView testButton=action(text("pvs_portrait_test"),test);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(54));
@@ -71,8 +74,8 @@ final class CvsMenuView extends FrameLayout {
             addLabel(body,text("pvs_portrait_desc"),12,SECONDARY,6);
         } else if(selected==CvsCampaign.BOTS&&progress!=null){
             body.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-            addLabel(body,text(selected.guide),22,selected.accent,8);
-            addLabel(body,text("pvs_raid_intro"),15,SECONDARY,10);
+            addLabel(body,text(activeRoute.guide()),22,activeRoute.mentor.accent,8);
+            addLabel(body,text("fvs_attack_desc"),15,SECONDARY,10);
             addLabel(body,progress.completed+" / "+CvsRaid.MISSIONS,16,PRIMARY,12);
             body.addView(CvsLootArt.wallet(context,progress),new LinearLayout.LayoutParams(-1,dp(40)));
             body.addView(action(text("pvs_raid_shop"),shop),new LinearLayout.LayoutParams(-1,dp(52)));
@@ -86,6 +89,7 @@ final class CvsMenuView extends FrameLayout {
             }
         } else if(selected==CvsCampaign.CHATS && progress!=null){
             body.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+            addLabel(body,text(activeRoute.guide()),22,activeRoute.mentor.accent,8);
             LinearLayout dashboard=new LinearLayout(context);
             dashboard.setOrientation(LinearLayout.VERTICAL);dashboard.setGravity(Gravity.CENTER);
             dashboard.setPadding(dp(12),dp(12),dp(12),dp(12));
@@ -114,9 +118,9 @@ final class CvsMenuView extends FrameLayout {
         } else {
             Emblem emblem=new Emblem(context,selected);
             body.addView(emblem,new LinearLayout.LayoutParams(dp(112),dp(112)));
-            addLabel(body,text(selected.title),25,PRIMARY,12);
-            addLabel(body,text(selected.guide),17,selected.accent,12);
-            addLabel(body,text(selected.description),15,SECONDARY,8);
+            addLabel(body,text(activeRoute.role()),25,PRIMARY,12);
+            addLabel(body,text(activeRoute.guide()),17,activeRoute.mentor.accent,12);
+            addLabel(body,text(selected==CvsCampaign.CHATS?"fvs_defense_desc":"fvs_attack_desc"),15,SECONDARY,8);
             addLabel(body,text("cvs_story_save_error"),14,SECONDARY,26);
             TextView returnButton=action(text("cvs_menu_back"),back);
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(52));
@@ -125,21 +129,21 @@ final class CvsMenuView extends FrameLayout {
         addLabel(body,text("cvs_fiction_notice"),11,SECONDARY,20);
     }
 
-    private LinearLayout campaignCard(CvsCampaign campaign,Runnable click) {
+    private LinearLayout campaignCard(CvsRoute route,Runnable click) {
+        CvsCampaign campaign=route.mode;
         LinearLayout card=new LinearLayout(getContext());
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
         card.setPadding(dp(10),dp(12),dp(10),dp(12));
         card.setBackground(surface(CARD,20));
         card.setClickable(true);card.setFocusable(true);
-        card.setContentDescription(text(campaign.title)+", "+text(campaign.guide)+", "+text("cvs_story_levels"));
+        card.setContentDescription(text(route.role())+", "+text(route.guide())+", "+text("cvs_story_levels"));
         card.setOnClickListener(v->click.run());
         card.addView(new Emblem(getContext(),campaign),new LinearLayout.LayoutParams(dp(66),dp(66)));
-        TextView title=label(text(campaign.title),17,PRIMARY);
+        TextView title=label(text(route.role()),17,PRIMARY);
         title.setMaxLines(3);
         card.addView(title,new LinearLayout.LayoutParams(-1,0,1));
-        addLabel(card,text(campaign.guide),13,campaign.accent,3);
-        addLabel(card,text("cvs_story_levels"),11,SECONDARY,10);
+        
         return card;
     }
     private CvsHudButton headerButton(CvsHudButton.Icon symbol,String description,Runnable click) {

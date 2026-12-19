@@ -11,7 +11,8 @@ final class CvsStoryProgress {
     private final int account;
     private final CvsCampaignStore store;
     private final Random random=new Random();
-    CvsStoryProgress(int account){this.account=account;store=new CvsCampaignStore(account);}
+    CvsStoryProgress(int account){this(account,null);}
+    CvsStoryProgress(int account,CvsRoute route){this.account=account;store=new CvsCampaignStore(account,route);}
     CvsCampaignProgress load(CvsCampaign campaign){return store.load(campaign);}
     // A previous release may have paid batteries before a new class was added to that level.
     private CvsCampaignProgress reconcile(CvsCampaignProgress p){

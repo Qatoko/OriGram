@@ -101,6 +101,7 @@ public final class OriGramGameActivity extends Activity {
     private boolean realRoster;
     private FrameLayout root;
     private CvsStoryProgress storyProgress;
+    private CvsRoute activeRoute=CvsRoute.FREEDOM_DEFENSE;
     private CvsStoryLevel activeStory;
     private CvsLoot activeLoot;
     private boolean storyRoster;
@@ -195,16 +196,24 @@ public final class OriGramGameActivity extends Activity {
     private void showMenu() {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
-        root.addView(new CvsMenuView(this,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new CvsMenuView(this,null,null,this::finish,this::showAudioSettings,
+                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
+    }
+
+    private void selectRoute(CvsRoute route) {
+        if(!validAccount()){finish();return;}
+        if(!storyProgress.settle(activeLoot)){showSaveError();return;}
+        activeLoot=null;activeRoute=route;
+        storyProgress=new CvsStoryProgress(account,route);
+        showCampaign(route.mode);
     }
 
     private void showCampaign(CvsCampaign campaign) {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);shopSide=campaign;
-        root.addView(new CvsMenuView(this,campaign,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new CvsMenuView(this,campaign,activeRoute,this::showMenu,this::showAudioSettings,
+                this::showTestRoster,this::selectRoute,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -246,7 +255,7 @@ public final class OriGramGameActivity extends Activity {
         root.requestApplyInsets();refreshRunning();
         if(mission>progress.completed)picker.post(()->{
             if(!picker.isAttachedToWindow()||screen!=Screen.ROSTER||raidMission!=mission||!validAccount())return;
-            CvsGameDialog.showGuide(this,CvsCampaign.BOTS,text("cvs_guide_rkz"),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
+            CvsGameDialog.showGuide(this,activeRoute.mentor,text(activeRoute.guide()),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
                     0,0,0xffd4b28b,true,getString(android.R.string.ok),null,text("pvs_guide_skip"),null,null,null);
         });
     }
@@ -426,7 +435,7 @@ public final class OriGramGameActivity extends Activity {
         if(key==null)return;
         int count=CvsGuideScript.pageCount(story);
         boolean last=page+1==count;
-        CvsGameDialog.showGuide(this,CvsCampaign.CHATS,text("cvs_guide_pasha"),text(key),page+1,count,0xff80cbb2,true,
+        CvsGameDialog.showGuide(this,activeRoute.mentor,text(activeRoute.guide()),text(key),page+1,count,0xff80cbb2,true,
                 last?getString(android.R.string.ok):text("pvs_guide_next"),()->{
                     if(!last)showBriefing(story,page+1);
                 },last?null:text("pvs_guide_skip"),null,null,null);
@@ -850,7 +859,7 @@ public final class OriGramGameActivity extends Activity {
                     message+=text("pvs_batteries")+"  +"+(after.balance-before.balance);
                     if(!story.rewardClass.isEmpty())message+="\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
                     String line=CvsGuideScript.victory(story);
-                    if(line!=null)message+="\n\n"+text("cvs_guide_pasha")+": "+text(line);
+                    if(line!=null)message+="\n\n"+text(activeRoute.guide())+": "+text(line);
                 }
             }
         }

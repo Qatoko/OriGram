@@ -16,11 +16,13 @@ final class CvsCampaignStore {
     private static final int SCHEMA=3;
     private static final Object LOCK=new Object();
     private final int account;
+    private final CvsRoute route;
     private final long owner;
     interface Change { CvsCampaignProgress apply(CvsCampaignProgress current); }
 
-    CvsCampaignStore(int account) {
-        this.account=account;
+    CvsCampaignStore(int account) { this(account,null); }
+    CvsCampaignStore(int account,CvsRoute route) {
+        this.account=account;this.route=route;
         owner=CvsRoster.accountValid(account)?UserConfig.getInstance(account).getClientUserId():0;
     }
     private boolean valid() {
@@ -28,7 +30,7 @@ final class CvsCampaignStore {
                 && UserConfig.getInstance(account).getClientUserId()==owner;
     }
     private SharedPreferences prefs() { return UserConfig.getInstance(account).getPreferences(); }
-    private String key(CvsCampaign campaign) { return PREFIX+campaign.id; }
+    private String key(CvsCampaign campaign) { return PREFIX+(route==null?campaign.id:route.keySuffix(campaign)); }
 
     /** Null denotes unavailable, invalid or newer data, never an empty save. */
     CvsCampaignProgress load(CvsCampaign campaign) {
