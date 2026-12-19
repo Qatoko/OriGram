@@ -71,6 +71,12 @@ final class CvsRaid {
         }
         reinforce();
     }
+    static int hudHeight(int width){return Math.round(width*32f/420);}
+    /** The resource HUD is not a launch lane, even when it shares the canvas. */
+    static int laneAt(float x,float y,int width,int height){
+        if(width<=0||!(x>=0&&x<width&&y>=hudHeight(width)&&y<height))return -1;
+        return Math.min(LANES-1,(int)(LANES*x/width));
+    }
     boolean ended(){return won||lost;}
     boolean producing(){return wave<waves;}
     int distinct(){

@@ -4,6 +4,23 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsArcadeTest {
+    @Test public void raidHudAndOutsideCanvasAreNotLaunchLanes(){
+        for(int w:new int[]{320,420,1080}){
+            int h=w*2,band=CvsRaid.hudHeight(w);
+            for(int lane=0;lane<CvsRaid.LANES;lane++){
+                float x=(lane+.5f)*w/CvsRaid.LANES;
+                assertEquals(-1,CvsRaid.laneAt(x,band-1,w,h));
+                assertEquals(lane,CvsRaid.laneAt(x,band,w,h));
+                assertEquals(lane,CvsRaid.laneAt(x,h-1,w,h));
+                assertEquals(-1,CvsRaid.laneAt(x,h,w,h));
+            }
+            assertEquals(-1,CvsRaid.laneAt(-1,band,w,h));
+            assertEquals(-1,CvsRaid.laneAt(w,band,w,h));
+            assertEquals(-1,CvsRaid.laneAt(0,band,w,band));
+        }
+        assertEquals(-1,CvsRaid.laneAt(0,0,0,0));
+        assertEquals(-1,CvsRaid.laneAt(Float.NaN,100,420,840));
+    }
     @Test public void allRaidsHaveLegalSolutionsAndStackingOneLaneLoses(){
         for(int m=1;m<=CvsRaid.MISSIONS;m++)for(int tactic=0;tactic<2;tactic++){
             CvsRaid b=new CvsRaid(m,CvsCampaignProgress.empty(CvsCampaign.BOTS));

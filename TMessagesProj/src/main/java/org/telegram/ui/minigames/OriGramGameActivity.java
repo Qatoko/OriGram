@@ -257,6 +257,7 @@ public final class OriGramGameActivity extends Activity {
         root.requestApplyInsets();refreshRunning();
     }
     private void finishArcade(int mission,int choice,boolean won){
+        if(finishedBattle||isFinishing())return;
         if(!validAccount()){finish();return;}
         finishedBattle=true;refreshRunning();
         boolean saved=storyProgress.settle(activeLoot);

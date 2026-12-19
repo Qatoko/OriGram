@@ -54,8 +54,8 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         }
     }
     public void tap(float x,float y,int width,int height){
-        if(width<=0||x<0||x>=width)return;
-        int lane=(int)(5*x/width);
+        int lane=CvsRaid.laneAt(x,y,width,height);
+        if(lane<0)return;
         boolean ok=selected>=6?raid.cast(lane,selected==7):raid.deploy(lane,selected);
         if(ok&&selected>=6)selected=0;
         wifiArt.step(0,raid.wifi);
@@ -65,7 +65,8 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(x-w,y-h,x+w,y+h,h*.4f,h*.4f,p);
     }
     public void draw(Canvas c,int w,int h,float alpha){
-        int band=Math.round(w*32f/420);
+        int band=CvsRaid.hudHeight(w);
+        if(w<=0||h<=band)return;
         h-=band;
         int save=c.save();c.translate(0,band);
         float lane=w/5f,step=h/11f,s=Math.min(lane*.31f,step*.43f);

@@ -99,11 +99,16 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
             double elapsed = Math.max(0, (frameTimeNanos - previousFrame) / 1e9);
             accumulator = Math.min(accumulator + elapsed, STEP * MAX_STEPS);
             int steps = 0;
-            while (accumulator >= STEP && steps < MAX_STEPS) {
+            // A result callback may stop or replace the view inside a simulation step.
+            while (requested && isAttachedToWindow() && accumulator >= STEP && steps < MAX_STEPS) {
                 scene.step((float) STEP);
                 accumulator -= STEP;
                 steps++;
             }
+        }
+        if (!requested || !isAttachedToWindow()) {
+            invalidate();
+            return;
         }
         previousFrame = frameTimeNanos;
         // A falling star can reach a stationary held finger between touch events.
