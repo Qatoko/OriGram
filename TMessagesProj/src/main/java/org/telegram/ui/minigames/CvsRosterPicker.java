@@ -54,6 +54,7 @@ final class CvsRosterPicker extends LinearLayout {
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        header.setPadding(dp(8),dp(6),dp(8),dp(6));
         CvsHudButton back = new CvsHudButton(context,CvsHudButton.Icon.BACK);
         back.setContentDescription(text("cvs_menu_back"));
         back.setOnClickListener(v -> exit.run());
@@ -83,7 +84,7 @@ final class CvsRosterPicker extends LinearLayout {
             LinearLayout cell = new LinearLayout(context);
             cell.setOrientation(VERTICAL);
             cell.setGravity(Gravity.CENTER);
-            cell.setPadding(dp(2), dp(3), dp(2), dp(3));
+            cell.setPadding(dp(2), dp(6), dp(2), dp(6));
             View portrait = new View(context) {
                 private final CvsFighterAvatar renderer = new CvsFighterAvatar();
                 @Override protected void onDraw(Canvas canvas) {
@@ -107,7 +108,9 @@ final class CvsRosterPicker extends LinearLayout {
             cell.setOnClickListener(v -> {
                 if (slot < selection.count()) toggle(selection.at(slot));
             });
-            slots.addView(cell, new LayoutParams(0, -2, 1));
+            LayoutParams cellParams=new LayoutParams(0,-2,1);
+            cellParams.setMargins(dp(2),0,dp(2),0);
+            slots.addView(cell,cellParams);
         }
         addView(slots, new LayoutParams(-1, -2));
 
@@ -115,6 +118,7 @@ final class CvsRosterPicker extends LinearLayout {
         scroll.setFillViewport(true);
         LinearLayout list = new LinearLayout(context);
         list.setOrientation(VERTICAL);
+        list.setPadding(dp(12),dp(6),dp(12),dp(6));
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         addView(scroll, new LayoutParams(-1, 0, 1));
         for (int i = 0; i < fighters.size(); i++) {
@@ -184,12 +188,9 @@ final class CvsRosterPicker extends LinearLayout {
             row.setClickable(true);
             row.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);
             row.setOnClickListener(v -> toggle(index));
-            list.addView(row, new LayoutParams(-1, dp(70)));
-            View divider = new View(context);
-            divider.setBackgroundColor(0xff29343a);
-            LayoutParams dividerParams = new LayoutParams(-1, dp(1));
-            dividerParams.leftMargin = dp(72);
-            list.addView(divider, dividerParams);
+            LayoutParams rowParams=new LayoutParams(-1,dp(72));
+            rowParams.bottomMargin=dp(6);
+            list.addView(row,rowParams);
         }
         TextView fiction = label(text("cvs_fiction_notice"), 11, 0xffaeb9c4);
         fiction.setGravity(Gravity.CENTER);
@@ -233,7 +234,8 @@ final class CvsRosterPicker extends LinearLayout {
             int position = selection.position(i);
             boolean checked = position >= 0;
             roleIcons[i].invalidate();
-            rows[i].setBackgroundColor(checked ? 0xff243b36 : Color.TRANSPARENT);
+            rows[i].setBackground(CvsGameUi.surface(getContext(),checked?0xff243b36:0xff222d32,
+                    checked?0xff80cbb2:0xff3c5156,14,true));
             rows[i].setSelected(checked);
         }
         for (int i = 0; i < slotLabels.length; i++) {
@@ -242,10 +244,13 @@ final class CvsRosterPicker extends LinearLayout {
             slotLabels[i].setText(filled ? candidates.get(selection.at(i)).name : Integer.toString(i + 1));
             cell.setContentDescription(slotLabels[i].getText());
             cell.setEnabled(filled);
+            cell.setBackground(CvsGameUi.surface(getContext(),filled?0xff243b36:0xff1a2328,
+                    filled?0xff527b6b:0xff334047,10,filled));
             cell.getChildAt(0).invalidate();
         }
         counter.setText(selection.count() + " / " + limit);
         start.setEnabled(canStart());
+        start.setAlpha(canStart()?1f:.55f);
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[selection.count()];
         for (int i = 0; i < kinds.length; i++)
             kinds[i] = CvsBattleModel.Kind.valueOf(candidates.get(selection.at(i)).role.name());

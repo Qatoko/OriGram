@@ -31,12 +31,13 @@ final class CvsMenuView extends FrameLayout {
         addView(shell,new LayoutParams(-1,-1));
         LinearLayout header=new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8),dp(6),dp(8),dp(6));
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        header.addView(headerButton(CvsHudButton.Icon.BACK,text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(56),dp(52)));
+        header.addView(headerButton(CvsHudButton.Icon.BACK,text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(52),dp(44)));
         TextView heading=label(text(selected==null?"cvs_menu_title":selected.title),19,PRIMARY);
         heading.setPadding(dp(4),0,dp(4),0);
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        header.addView(headerButton(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(56),dp(52)));
+        header.addView(headerButton(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(52),dp(44)));
         shell.addView(header,new LinearLayout.LayoutParams(-1,dp(60)));
 
         ScrollView scroll=new ScrollView(context);
@@ -85,10 +86,18 @@ final class CvsMenuView extends FrameLayout {
                     String state=!level.playable?text("cvs_campaign_pending_short")
                             :level.number<=progress.completed?text("cvs_story_completed")
                             :ready?text("cvs_story_play"):text("cvs_story_locked");
-                    TextView entry=action(text("cvs_story_level")+" "+level.number+" · "+text("cvs_story_level_"+level.number)+"\n"+state,()->levels.level(level));
-                    entry.setEnabled(ready);
-                    entry.setAlpha(ready?1f:.46f);
-                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(66));
+                    LinearLayout entry=new LinearLayout(context);
+                    entry.setOrientation(LinearLayout.VERTICAL);entry.setGravity(Gravity.CENTER);
+                    entry.setPadding(dp(8),dp(10),dp(8),dp(10));
+                    boolean completed=level.number<=progress.completed;
+                    entry.setBackground(CvsGameUi.surface(context,ready?0xff253439:0xff1a2328,
+                            completed?0xff527b6b:ready?0xff52686a:0xff2b383e,14,true));
+                    addLabel(entry,text("cvs_story_level")+" "+level.number+" · "+text("cvs_story_level_"+level.number),16,PRIMARY,0);
+                    addLabel(entry,state,12,completed?0xff80cbb2:SECONDARY,4);
+                    entry.setContentDescription(text("cvs_story_level")+" "+level.number+" · "+text("cvs_story_level_"+level.number)+" · "+state);
+                    entry.setOnClickListener(v->levels.level(level));
+                    entry.setEnabled(ready);entry.setFocusable(ready);entry.setAlpha(ready?1f:.65f);
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
                     lp.setMargins(dp(4),dp(8),dp(4),0);body.addView(entry,lp);
                 }
             } else addLabel(body,text(selected==CvsCampaign.CHATS?"cvs_story_save_error":"cvs_campaign_pending"),14,SECONDARY,26);
@@ -127,8 +136,7 @@ final class CvsMenuView extends FrameLayout {
         v.setOnClickListener(w->click.run());return v;
     }
     private RippleDrawable surface(int color,int radius) {
-        GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));
-        return new RippleDrawable(ColorStateList.valueOf(0x24ffffff),shape,null);
+        return CvsGameUi.surface(getContext(),color,0xff3c5156,radius,true);
     }
     private TextView label(String value,int size,int color) {
         TextView v=new TextView(getContext());

@@ -24,7 +24,7 @@ final class CvsCollectionView extends LinearLayout {
         t.setTextColor(color);t.setGravity(Gravity.CENTER);return t;
     }
     private GradientDrawable shape(int tint,int radius){
-        GradientDrawable d=new GradientDrawable();d.setColor(tint);d.setCornerRadius(dp(radius));return d;
+        return CvsGameUi.shape(getContext(),tint,0xff3c5156,radius);
     }
     private CvsHudButton iconAction(CvsHudButton.Icon icon,String description,Runnable run){
         CvsHudButton v=new CvsHudButton(getContext(),icon);
@@ -74,7 +74,10 @@ final class CvsCollectionView extends LinearLayout {
                 CvsHudButton redraw=iconAction(CvsHudButton.Icon.REROLL,text("pvs_reroll")+" · "+title.getText(),()->listener.reroll(role));
                 row.addView(redraw,new LayoutParams(dp(44),dp(44)));
             } else {
-                TextView lock=label("—",18,SECONDARY);row.addView(lock,new LayoutParams(dp(44),dp(44)));
+                CvsHudButton lock=new CvsHudButton(context,CvsHudButton.Icon.LOCK);
+                lock.setEnabled(false);lock.setClickable(false);lock.setFocusable(false);
+                lock.setContentDescription(text("cvs_story_locked"));
+                row.addView(lock,new LayoutParams(dp(44),dp(44)));
                 row.setAlpha(.65f);
             }
             LayoutParams rp=new LayoutParams(-1,-2);rp.bottomMargin=dp(6);body.addView(row,rp);

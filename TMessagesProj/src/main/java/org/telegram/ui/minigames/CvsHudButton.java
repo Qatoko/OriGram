@@ -12,7 +12,7 @@ import android.widget.Button;
 
 /** Shared game controls, independent of system glyphs and font metrics. */
 final class CvsHudButton extends Button {
-    enum Icon { BACK, MUSIC, PAUSE, PLAY, ERASE, REROLL }
+    enum Icon { BACK, MUSIC, PAUSE, PLAY, ERASE, REROLL, LOCK }
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
     private Icon icon;
@@ -24,10 +24,7 @@ final class CvsHudButton extends Button {
     }
     void setIcon(Icon value){if(icon!=value){icon=value;invalidate();}}
     static void styleText(Button button){
-        float d=button.getResources().getDisplayMetrics().density;
-        GradientDrawable bg=new GradientDrawable();bg.setColor(0xff26373b);
-        bg.setCornerRadius(12*d);bg.setStroke(Math.max(1,Math.round(d)),0xff3d5357);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24ffffff),bg,null));
+        button.setBackground(CvsGameUi.surface(button.getContext(),0xff26373b,0xff3d5357,12,true));
         button.setAllCaps(false);button.setTextColor(0xffe6edf0);
         button.setStateListAnimator(null);button.setGravity(Gravity.CENTER);
     }
@@ -68,6 +65,9 @@ final class CvsHudButton extends Button {
             case ERASE:
                 poly(c,3,14,13,4,21,12,13,20,9,20,3,14);
                 line(c,8,9,16,17);line(c,13,20,21,20);break;
+            case LOCK:
+                c.drawRoundRect(5,10,19,21,2,2,p);c.drawArc(8,3,16,14,180,180,false,p);
+                line(c,8,8,8,10);line(c,16,8,16,10);line(c,12,14,12,17);break;
             case REROLL:
                 c.drawArc(4,4,20,20,-72,300,false,p);
                 poly(c,20,3,20,9,14,9);break;

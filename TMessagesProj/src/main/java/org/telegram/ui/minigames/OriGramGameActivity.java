@@ -134,16 +134,13 @@ public final class OriGramGameActivity extends Activity {
 
     private void confirmReroll(CvsRoster.Role role) {
         if(isFinishing() || screen!=Screen.COLLECTION || !validAccount())return;
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(text("pvs_reroll"))
-                .setMessage(text("pvs_reroll_confirm"))
-                .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(text("pvs_reroll"),(d,w)->{
+        CvsGameDialog.show(this,text("pvs_reroll"),text("pvs_reroll_confirm"),0,0,0xff80cbb2,true,
+                text("pvs_reroll"),()->{
                     if(isFinishing() || screen!=Screen.COLLECTION || !validAccount())return;
                     if(storyProgress.reroll(role))showCollection();
-                    else new android.app.AlertDialog.Builder(this).setMessage(text("pvs_reroll_error"))
-                            .setPositiveButton(android.R.string.ok,null).show();
-                }).show();
+                    else CvsGameDialog.show(this,text("pvs_reroll"),text("pvs_reroll_error"),0,0,0xffe39b91,true,
+                            getString(android.R.string.ok),null,null,null,null,null);
+                },getString(android.R.string.cancel),null,null,null);
     }
 
     private void startStoryLevel(CvsStoryLevel story) {
@@ -160,15 +157,11 @@ public final class OriGramGameActivity extends Activity {
         if(key==null){prepareStoryTeam(story);return;}
         int count=CvsGuideScript.pageCount(story);
         boolean last=page+1==count;
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(text("cvs_guide_pasha")+" · "+(page+1)+"/"+count)
-                .setMessage(text(key))
-                .setNegativeButton(android.R.string.cancel,null)
-                .setNeutralButton(text("pvs_guide_skip"),(d,w)->prepareStoryTeam(story))
-                .setPositiveButton(text(last?"pvs_guide_start":"pvs_guide_next"),(d,w)->{
+        CvsGameDialog.show(this,text("cvs_guide_pasha"),text(key),page+1,count,0xff80cbb2,true,
+                text(last?"pvs_guide_start":"pvs_guide_next"),()->{
                     if(last)prepareStoryTeam(story);
                     else showBriefing(story,page+1);
-                }).show();
+                },text("pvs_guide_skip"),()->prepareStoryTeam(story),getString(android.R.string.cancel),null);
     }
 
     private void prepareStoryTeam(CvsStoryLevel story) {
@@ -213,12 +206,10 @@ public final class OriGramGameActivity extends Activity {
     }
     private void leaveBattle() {
         if(finishedBattle){returnFromBattle();return;}
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(text("cvs_leave_battle"))
-                .setMessage(text(activeStory==null?"cvs_leave_battle_desc":"cvs_story_leave_desc"))
-                .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(text(activeStory==null?"cvs_menu_back":"cvs_story_levels"),(d,w)->returnFromBattle())
-                .show();
+        CvsGameDialog.show(this,text("cvs_leave_battle"),
+                text(activeStory==null?"cvs_leave_battle_desc":"cvs_story_leave_desc"),0,0,0xffd5b875,true,
+                text(activeStory==null?"cvs_menu_back":"cvs_story_levels"),this::returnFromBattle,
+                getString(android.R.string.cancel),null,null,null);
     }
 
     @Override public void onBackPressed() {
@@ -481,28 +472,25 @@ public final class OriGramGameActivity extends Activity {
     private void showResult(CvsRoster.Fighter[] team, CvsBattleModel battle,CvsStoryLevel story) {
         if (isFinishing()) return;
         boolean won = battle.level.result == CvsLevel.Result.WON;
-        String message=text("cvs_kills")+": "+battle.kills;
+        String message="";
         if(won && story!=null) {
             CvsCampaignProgress before=storyProgress.load(CvsCampaign.CHATS);
             boolean saved=storyProgress.win(story);
-            if(!saved)message+="\n"+text("cvs_story_save_error");
+            if(!saved)message=text("cvs_story_save_error");
             else if(before!=null && before.completed<story.number) {
                 CvsCampaignProgress after=storyProgress.load(CvsCampaign.CHATS);
                 if(after!=null) {
-                    message+="\n+"+(after.coins-before.coins)+" "+text("cvs_story_coins")
+                    message+="+"+(after.coins-before.coins)+" "+text("cvs_story_coins")
                         +"\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
                     String line=CvsGuideScript.victory(story);
                     if(line!=null)message+="\n\n"+text("cvs_guide_pasha")+": "+text(line);
                 }
             }
         }
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(text(won ? "cvs_win" : "cvs_loss"))
-                .setMessage(message)
-                .setPositiveButton(text("cvs_retry"), (dialog, which) -> startBattle(team,story))
-                .setNegativeButton(text(story==null?"cvs_menu_back":"cvs_story_levels"), (dialog, which) -> returnFromBattle())
-                .setCancelable(false)
-                .show();
+        CvsGameDialog.show(this,text(won?"cvs_win":"cvs_loss"),message,0,0,
+                won?0xff80cbb2:0xffe39b91,false,
+                text("cvs_retry"),()->startBattle(team,story),
+                text(story==null?"cvs_menu_back":"cvs_story_levels"),this::returnFromBattle,null,null);
     }
 
     private void refreshRunning() {
