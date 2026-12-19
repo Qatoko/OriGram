@@ -94,6 +94,7 @@ public final class OriGramGameActivity extends Activity {
     private boolean manuallyPaused;
     private boolean finishedBattle;
     private CvsResultView resultView;
+    private CvsCountdownView countdown;
 
     private int account=-1;
     private boolean observing;
@@ -187,7 +188,7 @@ public final class OriGramGameActivity extends Activity {
         storyProgress.settle(activeLoot);activeLoot=null;
         cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
-        gameView=null;pauseButton=null;resultView=null;java.util.Arrays.fill(powers,null);
+        gameView=null;pauseButton=null;resultView=null;countdown=null;java.util.Arrays.fill(powers,null);
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;mode=raidMission=0;
@@ -360,6 +361,7 @@ public final class OriGramGameActivity extends Activity {
         scene.removeButton=remove;
         if(firstLine!=null)firstLine.addView(remove,new LinearLayout.LayoutParams(dp(48),-1));
         scene.update();root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
+        beginCountdown(CvsCampaign.BOTS);
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -522,7 +524,7 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null)audio.selectMusic(theme);
         manuallyPaused = false;
         finishedBattle = false;
-        resultView=null;
+        resultView=null;countdown=null;
         screen=Screen.BATTLE;
         activeStory=story;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -658,6 +660,7 @@ public final class OriGramGameActivity extends Activity {
         CvsStarFlightView flights=new CvsStarFlightView(this,gameView,stars);
         root.addView(flights,new FrameLayout.LayoutParams(-1,-1));
         scene.setStarFlights(flights);
+        beginCountdown(CvsCampaign.CHATS);
         root.requestApplyInsets();
         refreshRunning();
     }
@@ -873,14 +876,25 @@ public final class OriGramGameActivity extends Activity {
         refreshRunning();
     }
 
+    private void beginCountdown(CvsCampaign side){
+        countdown=new CvsCountdownView(this,side,go->{if(audio!=null)audio.play(go?CvsSoundCue.BATTLE_START:CvsSoundCue.COUNTDOWN);},()->{
+            CvsCountdownView done=countdown;
+            if(done==null||!done.isAttachedToWindow()||screen!=Screen.BATTLE||isFinishing())return;
+            countdown=null;root.removeView(done);refreshRunning();
+        });
+        root.addView(countdown,new FrameLayout.LayoutParams(-1,-1));
+    }
+
     private void refreshRunning() {
-        boolean running=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
+        boolean foreground=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
+        boolean running=foreground&&countdown==null;
+        if(countdown!=null)countdown.setRunning(foreground);
         if(gameView!=null)gameView.setRunning(running);
         for(CvsAbilityButton abilityButton:powers)if(abilityButton!=null)abilityButton.update(running);
         if(audio!=null){
             boolean result=resultView!=null&&finishedBattle&&loading==null;
             audio.setResultMode(result);
-            audio.setEffectsAllowed(running||(result&&resumed&&hasWindowFocus()&&!isFinishing()));
+            audio.setEffectsAllowed(foreground||(result&&resumed&&hasWindowFocus()&&!isFinishing()));
             // A settings/briefing dialog steals window focus but not the foreground Activity.
             audio.setRunning(resumed && !isFinishing() && !manuallyPaused && (!finishedBattle||result));
         }

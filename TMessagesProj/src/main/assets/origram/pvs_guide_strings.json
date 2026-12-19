@@ -304,7 +304,9 @@
     "pvs_raid_unit_desc_3": "Proxy · fast bot, ignores moderator slowdown.",
     "pvs_raid_unit_desc_4": "Thief · earns 15 Wi-Fi for finishing a defender before income ends.",
     "pvs_raid_unit_desc_5": "Ad · earns 15 Wi-Fi once on crossing midfield while income is active.",
-    "pvs_two_bloggers": "Two rows of Bloggers behind your fighters help fund long battles."
+    "pvs_two_bloggers": "Two rows of Bloggers behind your fighters help fund long battles.",
+    "pvs_start_defend": "DEFEND!",
+    "pvs_start_attack": "ATTACK!"
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -611,6 +613,8 @@
     "pvs_raid_unit_desc_3": "Прокси · быстрый бот, игнорирует замедление модератора.",
     "pvs_raid_unit_desc_4": "Вор · получает 15 Wi-Fi за добивание защитника до окончания производства.",
     "pvs_raid_unit_desc_5": "Реклама · однократно получает 15 Wi-Fi при пересечении середины поля, пока действует производство.",
-    "pvs_two_bloggers": "Для долгой обороны выгодно иметь два ряда блогеров за бойцами."
+    "pvs_two_bloggers": "Для долгой обороны выгодно иметь два ряда блогеров за бойцами.",
+    "pvs_start_defend": "ЗАЩИЩАЙ!",
+    "pvs_start_attack": "В АТАКУ!"
   }
 }

@@ -48,7 +48,9 @@ enum CvsSoundCue {
     MINE_POP(260,145,60,.26f,230,4),PIERCE(90,960,230,.16f,115,2),
     HEAL(160,450,710,.15f,220,2),REDIRECT(155,760,350,.16f,180,2),
     BATTERY(136,770,1230,.15f,65,4), EYE(160,280,580,.17f,65,4),
-    DEFEAT(620,390,95,.43f,1200,7);
+    DEFEAT(620,390,95,.43f,1200,7),
+    COUNTDOWN(150,520,380,.24f,250,4),
+    BATTLE_START(420,320,850,.33f,650,6);
 
     boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
     /** Approximate phone-speaker compensation; not a measured loudness calibration. */
