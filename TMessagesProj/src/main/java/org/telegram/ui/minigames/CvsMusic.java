@@ -12,11 +12,17 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.util.UnstableApi;
 import java.io.IOException;
 import java.util.ArrayList;
 
 /** Required tracks are compiled Android raw resources, not discovered via AssetManager.list().
  * A single focus owner (CvsAudio) controls both the music and SoundPool. */
+@UnstableApi
 final class CvsMusic {
     enum Track {
         MENU("menu"), BATTLE("battle"), BATTLE_ALT("battle_alt"),
@@ -45,6 +51,9 @@ final class CvsMusic {
     private Track desired;
     private boolean closed,allowed;
     private float volume=.42f;
+    private static final float MUSIC_BUS=.72f;
+    private boolean leveling=true;
+    private CvsMusicProcessor processor;
     private String currentAsset="",lastError="";
     private Source[] choices=new Source[0];
     private int index;
@@ -98,12 +107,23 @@ final class CvsMusic {
         Source source=choices[index++];
         currentAsset=source.name;
         try{
-            final ExoPlayer candidate=new ExoPlayer.Builder(app).build();
+            final CvsMusicProcessor pcm=new CvsMusicProcessor(leveling);
+            DefaultRenderersFactory renderers=new DefaultRenderersFactory(app){
+                @Override protected AudioSink buildAudioSink(Context context,boolean enableFloatOutput,boolean enableAudioOutputPlaybackParams){
+                    // Force integer PCM through our processor; no device-specific
+                    // global equalizer or audio session effects.
+                    return new DefaultAudioSink.Builder(context)
+                            .setEnableFloatOutput(false)
+                            .setAudioProcessors(new AudioProcessor[]{pcm}).build();
+                }
+            };
+            final ExoPlayer candidate=new ExoPlayer.Builder(app,renderers).build();
+            processor=pcm;
             player=candidate;
             candidate.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(C.USAGE_GAME).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),false);
             candidate.setRepeatMode(Player.REPEAT_MODE_ONE);
-            candidate.setVolume(volume);
+            candidate.setVolume(volume*MUSIC_BUS);
             candidate.addListener(new Player.Listener(){
                 @Override public void onPlaybackStateChanged(int state){
                     if(player!=candidate||closed)return;
@@ -140,10 +160,11 @@ final class CvsMusic {
     private void sync(){
         if(player==null||closed)return;
         try{
-            player.setVolume(volume);
+            player.setVolume(volume*MUSIC_BUS);
             player.setPlayWhenReady(allowed&&volume>0);
         }catch(RuntimeException e){fail(e.getClass().getSimpleName());}
     }
+    void setLeveling(boolean value){leveling=value;if(processor!=null)processor.setEnabled(value);}
     void setAllowed(boolean value){allowed=value;sync();}
     void setVolume(float value){volume=CvsSkeleton.clamp01(value);sync();}
     String diagnostics(){
@@ -160,11 +181,12 @@ final class CvsMusic {
         return "Media3 · "+(desired==null?"—":desired.name())+" / "+asset
                 +"\n"+state+" · "+pos+" / "+Math.max(0,duration)+" ms"
                 +"\nMusic "+Math.round(volume*100)+"% · allowed="+allowed
+                +"\nDynamics "+(leveling?(processor!=null&&processor.isProcessing()?"ACTIVE":"WAITING"):"OFF")
                 +(lastError.isEmpty()?"":"\n"+lastError);
     }
     private void dispose(){
         main.removeCallbacks(timeout);main.removeCallbacks(next);
-        ExoPlayer old=player;player=null;
+        ExoPlayer old=player;player=null;processor=null;
         if(old!=null)try{old.release();}catch(RuntimeException ignored){}
     }
     void close(){if(!closed){closed=true;allowed=false;dispose();}}

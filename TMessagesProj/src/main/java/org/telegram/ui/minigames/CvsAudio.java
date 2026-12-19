@@ -256,6 +256,7 @@ final class CvsAudio {
         if(volume==0)stopStreams();
         refreshVolumeFocus();
     }
+    void setMusicLeveling(boolean value){if(!closed)music.setLeveling(value);}
     void setMusicVolume(float value) {
         musicVolume=CvsSkeleton.clamp01(value);
         music.setVolume(musicVolume);

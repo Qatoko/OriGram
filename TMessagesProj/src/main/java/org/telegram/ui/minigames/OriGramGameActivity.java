@@ -89,6 +89,7 @@ public final class OriGramGameActivity extends Activity {
         audio=new CvsAudio(this);
         audio.setVolume(effectsVolume/100f);
         audio.setMusicVolume(musicVolume/100f);
+        audio.setMusicLeveling(soundPrefs.getBoolean("music_leveling",true));
         audio.selectMusic(CvsMusic.Track.MENU);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         setContentView(root);
@@ -406,6 +407,14 @@ public final class OriGramGameActivity extends Activity {
         content.setPadding(dp(24),dp(12),dp(24),dp(4));
         addAudioSlider(content,"cvs_music_volume",true);
         addAudioSlider(content,"cvs_effect_volume",false);
+        android.widget.CheckBox leveling=new android.widget.CheckBox(this);
+        leveling.setText(text("pvs_music_leveling"));
+        leveling.setChecked(soundPrefs.getBoolean("music_leveling",true));
+        leveling.setOnCheckedChangeListener((v,checked)->{
+            soundPrefs.edit().putBoolean("music_leveling",checked).apply();
+            if(audio!=null)audio.setMusicLeveling(checked);
+        });
+        content.addView(leveling,new LinearLayout.LayoutParams(-1,-2));
         TextView diagnostic=new TextView(this);
         diagnostic.setTextSize(12);diagnostic.setTextIsSelectable(true);
         diagnostic.setPadding(0,dp(8),0,dp(6));
