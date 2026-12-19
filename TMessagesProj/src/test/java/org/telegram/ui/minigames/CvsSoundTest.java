@@ -1,0 +1,38 @@
+package org.telegram.ui.minigames;
+
+import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class CvsSoundTest {
+    @Test public void gatesRepeatedCuesAndGlobalBurst() {
+        CvsSoundGate gate=new CvsSoundGate();
+        assertTrue(gate.allow(CvsSoundCue.SELECT,1000));
+        assertFalse(gate.allow(CvsSoundCue.PLACE,1010));
+        assertTrue(gate.allow(CvsSoundCue.PLACE,1024));
+        assertFalse(gate.allow(CvsSoundCue.SELECT,1040));
+        assertTrue(gate.allow(CvsSoundCue.SELECT,1065));
+        gate.reset();
+        assertTrue(gate.allow(CvsSoundCue.SELECT,1065));
+    }
+
+    @Test public void allSamplesAreDeterministicValidPcm() throws Exception {
+        for(CvsSoundCue cue:CvsSoundCue.values()) {
+            ByteArrayOutputStream a=new ByteArrayOutputStream(),b=new ByteArrayOutputStream();
+            CvsSoundSynth.write(cue,a);CvsSoundSynth.write(cue,b);
+            byte[] wav=a.toByteArray();
+            assertArrayEquals(wav,b.toByteArray());
+            assertEquals(44+2*(CvsSoundSynth.RATE*cue.durationMs/1000),wav.length);
+            assertEquals("RIFF",new String(Arrays.copyOfRange(wav,0,4),"US-ASCII"));
+            assertEquals("WAVE",new String(Arrays.copyOfRange(wav,8,12),"US-ASCII"));
+            assertEquals("data",new String(Arrays.copyOfRange(wav,36,40),"US-ASCII"));
+            assertEquals(0,wav[44]);assertEquals(0,wav[45]);
+            assertEquals(0,wav[wav.length-1]);assertEquals(0,wav[wav.length-2]);
+            int peak=0;
+            for(int i=44;i<wav.length;i+=2)
+                peak=Math.max(peak,Math.abs((short)((wav[i]&255)|(wav[i+1]<<8))));
+            assertTrue(peak>0 && peak<=32767*cue.amplitude+1);
+        }
+    }
+}

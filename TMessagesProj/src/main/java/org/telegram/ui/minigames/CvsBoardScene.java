@@ -18,6 +18,9 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsResourceArt resourceArt = new CvsResourceArt();
     private final CvsBattleModel.Enemy[] renderEnemies = new CvsBattleModel.Enemy[CvsBattleModel.ENEMIES_PER_LANE];
     private Runnable onChanged;
+    private CvsAudio audio;
+    void setAudio(CvsAudio value) { audio=value; }
+    private void sound(CvsSoundCue cue) { if(audio!=null) audio.play(cue); }
     private final CvsRoster.Fighter[] team;
     private final CvsFighterRenderer fighterRenderer = new CvsFighterRenderer();
     private int activeFighter;
@@ -36,10 +39,16 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
 
     void setActiveFighter(int index) {
-        if (index >= 0 && index < team.length) { activeFighter = index; removing = false; }
+        if (index >= 0 && index < team.length) {
+            if(activeFighter!=index || removing) sound(CvsSoundCue.SELECT);
+            activeFighter = index; removing = false;
+        }
     }
 
-    void setRemoving(boolean value) { removing = value; }
+    void setRemoving(boolean value) {
+        if(removing!=value) sound(CvsSoundCue.SELECT);
+        removing = value;
+    }
     boolean isRemoving() { return removing; }
     int activeFighter() { return activeFighter; }
     void setOnChanged(Runnable listener) { onChanged = listener; }
@@ -52,7 +61,12 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         feedbackAge = Math.min(99, feedbackAge + seconds);
         // Only breathing time wraps; battle state uses fixed-step timers.
         if (time >= 120f) { time -= 120f; previousTime -= 120f; }
+        int oldWave=battle.level.wave;
+        boolean wasPreparing=battle.level.preparing, wasBoss=battle.level.bossStarted;
         battle.step(seconds);
+        if(!wasBoss && battle.level.bossStarted) sound(CvsSoundCue.BOSS);
+        else if((oldWave!=battle.level.wave || wasPreparing) && !battle.level.preparing)
+            sound(CvsSoundCue.WAVE);
         changed();
     }
 
@@ -394,7 +408,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         for (int i = battle.stars.length - 1; i >= 0; i--) {
             CvsBattleModel.Star star = battle.stars[i];
             if (star.active && CvsResourceArt.contains(board,star,px,py)) {
-                battle.collect(i);
+                if(battle.collect(i)) sound(CvsSoundCue.COLLECT);
                 changed();
                 return;
             }
@@ -409,6 +423,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         int col = hit % CvsBoardGeometry.COLS;
         placementAccepted = removing ? battle.remove(row,col) : battle.place(row,col,activeFighter);
         feedbackAge = 0;
+        sound(!placementAccepted ? CvsSoundCue.REJECT : removing ? CvsSoundCue.REMOVE : CvsSoundCue.PLACE);
         changed();
     }
 }

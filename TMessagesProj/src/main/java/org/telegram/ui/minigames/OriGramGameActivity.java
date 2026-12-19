@@ -20,6 +20,7 @@ import org.telegram.messenger.SharedConfig;
 /** Private local game host. Real roster is ephemeral and disabled with app passcode. */
 public final class OriGramGameActivity extends Activity {
     private OriGramGameView gameView;
+    private CvsAudio audio;
     private Button pauseButton;
     private boolean resumed;
     private boolean manuallyPaused;
@@ -75,6 +76,9 @@ public final class OriGramGameActivity extends Activity {
             return;
         }
         if (gameView != null) gameView.setRunning(false);
+        if (audio != null) audio.close();
+        audio = new CvsAudio(this);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         manuallyPaused = false;
         finishedBattle = false;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -83,6 +87,7 @@ public final class OriGramGameActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         root.addView(layout, new FrameLayout.LayoutParams(-1, -1));
         CvsBoardScene scene = new CvsBoardScene(team);
+        scene.setAudio(audio);
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -180,7 +185,9 @@ public final class OriGramGameActivity extends Activity {
 
     private void refreshRunning() {
         if (gameView == null) return;
-        gameView.setRunning(resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle);
+        boolean running=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
+        gameView.setRunning(running);
+        if(audio!=null) audio.setRunning(running);
         pauseButton.setText(manuallyPaused ? "▶" : "Ⅱ");
         pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
     }
@@ -219,6 +226,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (gameView != null) gameView.setRunning(false);
+        if(audio!=null) { audio.close(); audio=null; }
         super.onDestroy();
     }
 }
