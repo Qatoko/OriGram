@@ -53,7 +53,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 CvsAbilityState skill=i==6?raid.surge:raid.silence;
                 button.setText(text(i==6?"pvs_surge":"pvs_silence")+(skill.ready()?"":" · "+CvsRaid.realSeconds(skill.remaining())));
                 button.setEnabled(skill.ready());
-            }else button.setEnabled(raid.wifi>=CvsRaid.UNITS[i].cost&&(i!=1||raid.producing()));
+            }else button.setEnabled(raid.wifi>=CvsRaid.UNITS[i].cost);
             button.setAlpha(button.isEnabled()?1:.5f);
         }
     }

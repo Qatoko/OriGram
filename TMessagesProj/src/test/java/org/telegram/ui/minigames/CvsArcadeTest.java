@@ -133,10 +133,34 @@ public class CvsArcadeTest {
         assertFalse(b.drainWifi());
         for(int i=0;i<6;i++){farm.timer=0;b.step(.02f);}
         assertEquals(105,b.storedWifi);assertEquals(0,b.wifi);
-        assertFalse(b.deploy(1,1));
+        assertFalse(b.deploy(1,1)); // Reserve is not yet spendable.
         farm.hp=0;b.step(.02f);
         assertFalse(b.ended()); // A full reserve must not be mistaken for defeat.
         assertTrue(b.drainWifi());assertTrue(b.deploy(1,0));
+    }
+    @Test public void finalWaveAllowsNewFarmsButNoAutomaticIncomeOrReinforcements(){
+        CvsRaid b=new CvsRaid(2,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        for(CvsRaid.Bot bot:b.bots)bot.hp=0;
+        for(CvsRaid.Guard[] lane:b.guards)for(CvsRaid.Guard g:lane)g.hp=0;
+        b.buildDelay=1000;b.wave=b.waves;b.nextWave=0;b.income=0;
+        b.wifi=45;b.storedWifi=0;
+        assertTrue(b.deploy(2,1));
+        assertEquals(0,b.wifi);
+        CvsRaid.Bot farm=null;
+        for(CvsRaid.Bot bot:b.bots)if(bot.hp>0&&bot.unit==CvsRaid.Unit.FARM)farm=bot;
+        assertNotNull(farm);
+        farm.timer=0;b.step(.02f);
+        assertEquals(15,b.storedWifi);
+        assertEquals(0,b.wifi);assertFalse(b.ended());
+        assertEquals(b.waves,b.wave);
+        int living=0;
+        for(CvsRaid.Bot bot:b.bots)if(bot.hp>0)living++;
+        assertEquals(1,living);
+        b.wifi=45;b.launch[2]=0;
+        assertFalse(b.deploy(2,1)); // One living Farm per lane.
+        assertEquals(45,b.wifi);
+        assertTrue(b.deploy(3,1));
+        assertEquals(0,b.wifi);
     }
     @Test public void finalWaveWithoutFundsOrFarmLoses(){
         CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));

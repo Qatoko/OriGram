@@ -136,8 +136,8 @@ final class CvsRaid {
         return true;
     }
     boolean ended(){return won||lost;}
-    // The final reinforcement wave closes automatic income and new Farm
-    // purchases, not the battle or the output of units already on the field.
+    // The final reinforcement wave closes automatic income and reinforcements,
+    // not purchases, combat, or the output of player-owned Farms.
     boolean producing(){return wave<waves;}
     private void earnWifi(int amount){
         storedWifi=(int)Math.min(Integer.MAX_VALUE,(long)storedWifi+amount);
@@ -177,7 +177,6 @@ final class CvsRaid {
         if(ended()||lane<0||lane>=LANES||index<0||index>=unlocked||(deckMask&(1<<index))==0||launch[lane]>0)return false;
         Unit u=UNITS[index];
         if(u==Unit.FARM){
-            if(!producing())return false;
             for(Bot b:bots)if(b.hp>0&&b.lane==lane&&b.unit==u)return false;
         }
         if(wifi<u.cost||!spawn(lane,u,true))return false;
