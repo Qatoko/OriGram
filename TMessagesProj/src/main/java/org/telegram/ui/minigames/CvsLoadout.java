@@ -35,14 +35,14 @@ final class CvsLoadout {
         EnumSet<CvsSoundCue> cues=EnumSet.of(SELECT,PLACE,REJECT,COLLECT,WAVE,DEFEAT,COUNTDOWN,BATTLE_START,
                 BOT_SPAWN_LIGHT,BOT_SPAWN_MEDIUM,BOT_SPAWN_HEAVY);
         if(level==null){
-            cues.addAll(EnumSet.of(EYE,BOT_DOWN,FIGHTER_DOWN,SHOT,CHANNEL_SUMMON,REMOVE,IMPACT));
+            cues.addAll(EnumSet.of(EYE,EYE_DROP,WIFI_COLLECT,WAVE_CLEAR,BOT_DOWN,FIGHTER_DOWN,SHOT,CHANNEL_SUMMON,REMOVE,IMPACT));
             if(mission>=2)cues.add(SHIELD_HIT);
             if(mission>=3)cues.add(MODERATOR_SHOT);
             for(int i=0;i<Math.min(mission+1,CvsRaid.UNITS.length);i++)
                 if(CvsRaid.UNITS[i]!=CvsRaid.Unit.FARM)cues.add(CvsCharacterAudio.strike(CvsRaid.UNITS[i].model()));
             return cues;
         }
-        if(level.storyMode)cues.add(BATTERY);
+        if(level.storyMode)cues.addAll(EnumSet.of(BATTERY,BATTERY_DROP));
         cues.addAll(EnumSet.of(REMOVE,IMPACT,BOT_DOWN,FIGHTER_DOWN,SWEEP,WAVE_CLEAR,VOICE_WAVE));
         for(CvsBattleModel.Kind role:team){
             CvsSoundCue cue=CvsCharacterAudio.attack(role);

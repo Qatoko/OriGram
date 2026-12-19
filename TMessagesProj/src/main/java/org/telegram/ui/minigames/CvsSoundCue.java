@@ -56,10 +56,14 @@ enum CvsSoundCue {
     DIG_STRIKE(170,145,85,.22f,150,2), DIG_START(460,220,85,.25f,350,4), DIG_EMERGE(300,100,310,.27f,350,4),
     BOT_SPAWN_LIGHT(460,260,115,.12f,180,2),
     BOT_SPAWN_MEDIUM(850,185,85,.15f,260,3),
-    BOT_SPAWN_HEAVY(1200,125,55,.18f,450,4);
+    BOT_SPAWN_HEAVY(1200,125,55,.18f,450,4),
+    BATTERY_DROP(240,340,155,.12f,140,3),
+    EYE_DROP(320,270,115,.12f,140,3),
+    WIFI_COLLECT(260,440,880,.065f,200,2);
 
     boolean spawn(){return this==BOT_SPAWN_LIGHT||this==BOT_SPAWN_MEDIUM||this==BOT_SPAWN_HEAVY;}
-    boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
+    boolean resourceChime(){return this==COLLECT||this==STAR_READY||this==BATTERY||this==EYE||this==WIFI_COLLECT;}
+    boolean resourceEvent(){return resourceChime()||this==BATTERY_DROP||this==EYE_DROP;}
     /** Approximate phone-speaker compensation; not a measured loudness calibration. */
     float playbackGain() {
         if(resourceChime())return 1f;

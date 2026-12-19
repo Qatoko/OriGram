@@ -30,6 +30,14 @@ final class CvsAudio {
     private float ambienceVolume=CvsAudioBalance.DEFAULT_AMBIENCE/100f;
     private float musicVolume=CvsAudioBalance.DEFAULT_MUSIC/100f;
     private final CvsSoundGate gate=new CvsSoundGate();
+    private final CvsSoundGate resourceGate=new CvsSoundGate();
+    private static final long RESOURCE_MASK=resourceMask();
+    private static long resourceMask(){
+        long mask=0;
+        for(CvsSoundCue cue:CUES)if(cue.resourceEvent())mask|=CvsSoundEvents.bit(cue);
+        return mask;
+    }
+    private void resetGates(){gate.reset();resourceGate.reset();}
     private static final String ASSET_DIR="origram/cvs/sfx";
     private static final int VARIANTS=3, STRIDE=VARIANTS+1, MAX_ASSET_BYTES=256*1024;
     private final int[] samples=new int[CUES.length*STRIDE];
@@ -317,7 +325,7 @@ final class CvsAudio {
         if(!running){
             focused=false;music.setAllowed(false);syncAmbience();stopStreams();abandonFocus();return;
         }
-        gate.reset();focusRetries=0;requestFocus();syncAmbience();
+        resetGates();focusRetries=0;requestFocus();syncAmbience();
     }
     private void requestFocus(){
         if(closed||!requested||focusHeld||manager==null||(volume<=0&&musicVolume<=0&&ambienceVolume<=0))return;
@@ -382,7 +390,7 @@ final class CvsAudio {
         java.util.Arrays.fill(samples,0);java.util.Arrays.fill(loaded,false);
         java.util.Arrays.fill(externalSample,false);
         java.util.Arrays.fill(nextVariant,0);
-        decoding=loadErrors=playErrors=played=0;effectsError="";gate.reset();
+        decoding=loadErrors=playErrors=played=0;effectsError="";resetGates();
         startBank();
     }
     // Explicit preview is allowed in the settings dialog (battle itself is paused).
@@ -397,7 +405,7 @@ final class CvsAudio {
     private void onFocus(int change) {
         if(closed || !requested || !focusHeld)return;
         if(change==AudioManager.AUDIOFOCUS_GAIN) {
-            focused=true;gate.reset();music.setAllowed(!resultMode);
+            focused=true;resetGates();music.setAllowed(!resultMode);
         } else {
             focused=false;music.setAllowed(false);stopStreams();
             if(change==AudioManager.AUDIOFOCUS_LOSS) abandonFocus();
@@ -449,6 +457,12 @@ final class CvsAudio {
     void play(CvsSoundCue cue) { tryPlay(cue); }
 
     void playBatch(long mask) {
+        // At most one resource and one combat event per batch; pickups are
+        // not drowned out just because a strike happened in the same frame.
+        playLane(mask&RESOURCE_MASK);
+        playLane(mask&~RESOURCE_MASK);
+    }
+    private void playLane(long mask){
         while(mask!=0) {
             CvsSoundCue cue=CvsSoundEvents.highest(mask,cueCursor);
             if(cue==null) return;
@@ -465,13 +479,15 @@ final class CvsAudio {
         int i=cue.ordinal();
         if(closed || !requested || (!preview&&!effectsAllowed) || !focused || pool==null || volume<=0)return false;
         int sample=chooseSample(i);
-        if(sample<0 || !gate.allow(cue,SystemClock.elapsedRealtime()))return false;
+        if(sample<0 || !(cue.resourceEvent()?resourceGate:gate).allow(cue,SystemClock.elapsedRealtime()))return false;
         try {
             // Keep variations subtle, without changing simulation timing.
             boolean recorded=sample%STRIDE!=0 && !cue.resourceChime();
             float rate=cue.resourceChime()?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
             if(cue.spawn())gain*=.62f;
+            if(cue==CvsSoundCue.WIFI_COLLECT)gain*=.50f;
+            else if(cue==CvsSoundCue.BATTERY||cue==CvsSoundCue.EYE)gain*=.78f;
             float calibrated=Math.min(1,gain*sampleGain[sample]);
             int id=pool.play(samples[sample],calibrated,calibrated,cue.priority,0,rate);
             int base=i*STRIDE;

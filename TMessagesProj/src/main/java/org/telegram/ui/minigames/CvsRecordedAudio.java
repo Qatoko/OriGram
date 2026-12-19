@@ -180,6 +180,16 @@ final class CvsRecordedAudio {
                 add(list,root,"18_sci_fi_energy","space_shield_sounds_8_48kHz_16bit_1.12s_01_s59.ogg",1f);
                 add(list,root,"18_sci_fi_energy","wall_48kHz_16bit_0.95s_01_s69.ogg",1f);
                 break;
+            case BATTERY_DROP:
+                add(list,root,"12_items_inventory","metal_small1_48kHz_16bit_0.2s_01_s35.ogg",.63f);
+                add(list,root,"12_items_inventory","metal_small2_48kHz_16bit_0.28s_01_s35.ogg",.60f);
+                add(list,root,"12_items_inventory","metal_small3_48kHz_16bit_0.34s_01_s35.ogg",.63f);
+                break;
+            case EYE_DROP:
+                add(list,root,"12_items_inventory","bubble2_48kHz_16bit_0.42s_01_s35.ogg",.58f);
+                add(list,root,"12_items_inventory","bubble_48kHz_16bit_0.45s_01_s35.ogg",.58f);
+                add(list,root,"12_items_inventory","bubble3_48kHz_16bit_0.68s_01_s35.ogg",.53f);
+                break;
             default:break;
         }
         Collections.shuffle(list);

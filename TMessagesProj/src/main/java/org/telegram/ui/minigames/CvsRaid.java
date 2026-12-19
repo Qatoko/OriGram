@@ -283,7 +283,7 @@ final class CvsRaid {
             b.signal=Math.max(0,b.signal-dt);
             b.attack=Math.max(0,b.attack-dt);b.previous=b.x;b.hit=Math.max(0,b.hit-dt);b.timer-=dt;
             if(b.unit==Unit.FARM){
-                if(producing()&&b.timer<=0){wifi+=15;b.signal=.65f;b.timer=5;b.attack=.24f;sounds.emit(CvsSoundCue.CHANNEL_SUMMON);}
+                if(producing()&&b.timer<=0){wifi+=15;b.signal=.65f;b.timer=5;b.attack=.24f;}
                 continue;
             }
             moving++;

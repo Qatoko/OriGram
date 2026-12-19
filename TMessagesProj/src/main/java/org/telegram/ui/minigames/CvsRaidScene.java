@@ -52,13 +52,15 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     }
     public void step(float dt){
         if(raid.loot.step(dt))audio.play(CvsSoundCue.EYE);
-        int wave=raid.wave,points=raid.points;
+        int wave=raid.wave,points=raid.points,wifi=raid.wifi;
         raid.stepRealTime(dt);wifiArt.step(dt,raid.wifi);
+        if(raid.loot.takeDropSound())audio.play(CvsSoundCue.EYE_DROP);
+        if(raid.wifi>wifi)audio.play(CvsSoundCue.WIFI_COLLECT);
         long cues=raid.sounds.drain();
         if(cues!=0)audio.playBatch(cues);
         if(raid.ended()){if(!raid.loot.flying())done.run();return;}
         if(wave!=raid.wave)audio.play(CvsSoundCue.WAVE);
-        if(points!=raid.points)audio.play(CvsSoundCue.COLLECT);
+        if(points!=raid.points)audio.play(CvsSoundCue.WAVE_CLEAR);
         if(++tick%30==0){
             update();
             audio.raidScore(raid.producing()?raid.wave==1?0:1:2);

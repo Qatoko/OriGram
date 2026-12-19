@@ -42,11 +42,34 @@ final class CvsSoundSynth {
                             *(.72+.28*Math.cos(t*18*Math.PI));
                     env=Math.min(1,t/.12)*Math.min(1,(1-t)/.18);
                     break;
+                case BATTERY_DROP:
+                    sample=.44*Math.sin(phase)+.29*Math.sin(phase*2.71)+.18*high+.09*noiseLow;
+                    break;
+                case EYE_DROP:
+                    sample=.78*Math.sin(phase+1.6*Math.sin(8*t))+.12*noiseLow+.1*Math.sin(phase*2);
+                    break;
                 case BATTERY:
-                    sample=.6*Math.sin(phase)+.25*Math.sin(phase*2.35)+.12*high*(1-t);
+                    // Short, rounded two-tone electrical confirmation.
+                    sample=.63*Math.sin(2*Math.PI*cue.startHz*pitch*i/RATE)
+                            +.24*Math.sin(2*Math.PI*cue.endHz*pitch*i/RATE);
+                    env=Math.min(1,t/.10)*Math.pow(1-t,2.1);
                     break;
                 case EYE:
-                    sample=.82*Math.sin(phase+2*Math.sin(12*t))+.15*Math.sin(phase*2);
+                    // A softer, lower elastic plop with a fixed, gentle tail.
+                    sample=.78*Math.sin(phase*pitch+1.1*Math.sin(7*t))+.12*Math.sin(phase*2*pitch);
+                    env=Math.min(1,t/.12)*Math.pow(1-t,2.4);
+                    break;
+                case WIFI_COLLECT:
+                    // Three tiny ascending packets, different from the two-note star chime.
+                    sample=0;
+                    for(int note=0;note<3;note++){
+                        double offset=note*.18,local=(t-offset)/(.64-offset*.12);
+                        if(local<0||local>1)continue;
+                        double freq=cue.startHz*pitch*Math.pow(2,note/2.0);
+                        double envelope=Math.min(1,local/.13)*Math.pow(1-local,2.6);
+                        sample+=(.48-note*.055)*Math.sin(2*Math.PI*freq*(i-offset*n)/RATE)*envelope;
+                    }
+                    env=1;
                     break;
                 case SHOT:
                     sample=.6*sample+.20*high+.15*Math.sin(phase*1.5);
@@ -177,8 +200,7 @@ final class CvsSoundSynth {
                 default: break;
             }
             // Add a small audible harmonic to deep effects on phone speakers.
-            if(cue!=CvsSoundCue.COLLECT && cue!=CvsSoundCue.STAR_READY
-                    && (cue.startHz+cue.endHz)*.5<220)
+            if(!cue.resourceChime() && (cue.startHz+cue.endHz)*.5<220)
                 sample=.78*sample+.22*Math.sin(phase*3);
             sample=Math.max(-1,Math.min(1,sample));
             double signal=cue.amplitude*env*sample*(cue.resourceChime()?2.8:2.1);
