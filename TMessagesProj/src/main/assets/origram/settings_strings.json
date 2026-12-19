@@ -1,5 +1,8 @@
 {
   "en": {
+    "cvs_advice_attack": "Recommended: at least two ranged attackers",
+    "cvs_advice_economy": "Recommended: a star-generating blogger",
+    "cvs_advice_ready": "Team has ranged attacks and star generation",
     "cvs_prepare": "Get ready",
     "cvs_wave": "Wave",
     "cvs_win": "Victory!",
@@ -333,6 +336,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "cvs_advice_attack": "Совет: возьмите хотя бы двух бойцов дальнего боя",
+    "cvs_advice_economy": "Совет: возьмите блогера для генерации звёзд",
+    "cvs_advice_ready": "В команде есть дальние атаки и генерация звёзд",
     "cvs_prepare": "Подготовка",
     "cvs_wave": "Волна",
     "cvs_win": "Победа!",

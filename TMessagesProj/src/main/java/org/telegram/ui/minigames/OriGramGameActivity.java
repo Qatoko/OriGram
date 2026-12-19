@@ -128,7 +128,7 @@ public final class OriGramGameActivity extends Activity {
         remove.setAlpha(.65f);
         status.addView(remove, new LinearLayout.LayoutParams(dp(85), -1));
         layout.addView(status, new LinearLayout.LayoutParams(-1, dp(36)));
-        final int[] shown = {-1, -1, -1, -1, -1, -1};
+        final int[] shown = {-1, -1, -1, -1, -1, -1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
             if (shown[0] != battle.balance) {
@@ -136,15 +136,16 @@ public final class OriGramGameActivity extends Activity {
                 stars.setText("★ " + battle.balance);
             }
             CvsLevel level = battle.level;
-            int seconds = level.waitingForClear || level.bossStarted ? -1 : (int) Math.ceil(Math.max(0, level.timer));
+            int seconds = level.preparing && !level.bossStarted ? (int) Math.ceil(Math.max(0, level.timer)) : -1;
             int phase = level.bossStarted ? 1 : 0;
             if (shown[1] != battle.kills || shown[2] != battle.breaches
-                    || shown[3] != level.wave || shown[4] != seconds || shown[5] != phase) {
+                    || shown[3] != level.wave || shown[4] != seconds || shown[5] != phase || shown[6] != level.cleared) {
                 shown[1] = battle.kills; shown[2] = battle.breaches;
-                shown[3] = level.wave; shown[4] = seconds; shown[5] = phase;
+                shown[3] = level.wave; shown[4] = seconds; shown[5] = phase; shown[6] = level.cleared;
                 String wave = level.bossStarted ? "MAX" : level.wave == 0 ? text("cvs_prepare")
                         : text("cvs_wave") + " " + level.wave + "/" + CvsLevel.WAVES;
                 score.setText(wave + (seconds >= 0 ? " · " + seconds + "s" : "")
+                        + (level.bossStarted ? "" : "  ·  " + level.cleared + "/" + CvsLevel.WAVES)
                         + "  ·  " + text("cvs_kills") + ": " + battle.kills);
             }
             deck.updateBattle(battle);

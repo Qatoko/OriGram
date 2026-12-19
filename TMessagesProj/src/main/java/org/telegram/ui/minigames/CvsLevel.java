@@ -4,7 +4,10 @@ package org.telegram.ui.minigames;
 final class CvsLevel {
     enum Result { RUNNING, WON, LOST }
     static final int WAVES = 4;
-    private static final float[] DELAYS = {18f, 9f, 9f, 8f};
+    static final int START_BALANCE = 250;
+    static final float SKY_INTERVAL = 4f;
+    private static final float[] DELAYS = {18f, 7f, 7f, 6f};
+    private static final int[] REWARDS = {50, 75, 100, 125};
     private static final CvsBattleModel.EnemyKind[][] TYPES = {
         {CvsBattleModel.EnemyKind.SPAM, CvsBattleModel.EnemyKind.SPAM, CvsBattleModel.EnemyKind.SPAM,
          CvsBattleModel.EnemyKind.SPAM, CvsBattleModel.EnemyKind.SPAM},
@@ -22,7 +25,8 @@ final class CvsLevel {
     };
     int wave, next;
     float timer = DELAYS[0];
-    boolean waitingForClear, bossStarted;
+    boolean waitingForClear, bossStarted, preparing = true;
+    int cleared;
     Result result = Result.RUNNING;
 
     void advance(CvsBattleModel battle, float dt) {
@@ -35,25 +39,30 @@ final class CvsLevel {
         if (waitingForClear) {
             if (battle.hasOrdinaryEnemies()) return;
             waitingForClear = false;
+            cleared = wave;
+            battle.balance = Math.min(CvsBattleModel.MAX_STARS, battle.balance + REWARDS[wave - 1]);
             if (wave == WAVES) {
                 bossStarted = battle.startBoss();
                 return;
             }
             timer = DELAYS[wave];
             wave++;
+            preparing = true;
             return;
         }
         timer -= dt;
         if (timer > 0) return;
         if (wave == 0) wave = 1;
         if (battle.spawnEnemy(LANES[wave - 1][next], TYPES[wave - 1][next])) {
+            preparing = false;
             next++;
             if (next >= TYPES[wave - 1].length) {
                 waitingForClear = true;
                 next = 0;
-            } else timer = wave == 4 ? .8f : 2.8f;
+            } else timer = wave == 4 ? 1.1f : wave == 1 ? 3.4f : 2.8f;
         } else timer = .35f;
     }
 
+    int nextReward() { return cleared < WAVES ? REWARDS[cleared] : 0; }
     void lose() { result = Result.LOST; }
 }

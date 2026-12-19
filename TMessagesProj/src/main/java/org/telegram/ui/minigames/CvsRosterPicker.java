@@ -23,6 +23,7 @@ final class CvsRosterPicker extends LinearLayout {
     private final TextView[] checks;
     private final LinearLayout[] rows;
     private final TextView counter;
+    private final TextView advice;
     private final Button start;
     private final LinearLayout slots;
     private final TextView[] slotLabels;
@@ -151,6 +152,10 @@ final class CvsRosterPicker extends LinearLayout {
             dividerParams.leftMargin = dp(72);
             list.addView(divider, dividerParams);
         }
+        advice = label("", 12, 0xffaeb9c4);
+        advice.setGravity(Gravity.CENTER);
+        advice.setPadding(dp(12), dp(4), dp(12), 0);
+        addView(advice, new LayoutParams(-1, -2));
         start = new Button(context);
         start.setText(text("cvs_start_test"));
         start.setOnClickListener(v -> {
@@ -196,5 +201,13 @@ final class CvsRosterPicker extends LinearLayout {
         }
         counter.setText(selection.count() + " / " + CvsRoster.TEAM_SIZE);
         start.setEnabled(selection.full());
+        CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[selection.count()];
+        for (int i = 0; i < kinds.length; i++)
+            kinds[i] = CvsBattleModel.Kind.valueOf(candidates.get(selection.at(i)).role.name());
+        CvsTeamAdvice.Advice recommendation = CvsTeamAdvice.evaluate(kinds);
+        advice.setText(text(recommendation == CvsTeamAdvice.Advice.ADD_ATTACKER
+                ? "cvs_advice_attack" : recommendation == CvsTeamAdvice.Advice.ADD_ECONOMY
+                ? "cvs_advice_economy" : "cvs_advice_ready"));
+        advice.setTextColor(recommendation == CvsTeamAdvice.Advice.READY ? 0xff70bea9 : 0xffd5b875);
     }
 }

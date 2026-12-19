@@ -111,7 +111,11 @@ final class CvsBattleModel {
         for (int i = 0; i < stars.length; i++) stars[i] = new Star();
     }
 
-    void enableLevel() { if (level == null) level = new CvsLevel(); }
+    void enableLevel() {
+        if (level != null) return;
+        level = new CvsLevel();
+        balance = CvsLevel.START_BALANCE;
+    }
 
     boolean running() { return level == null || level.result == CvsLevel.Result.RUNNING; }
 
@@ -224,7 +228,7 @@ final class CvsBattleModel {
     private boolean voice(int lane, float origin, int damage) {
         boolean hit = false;
         for (Enemy e : enemies[lane]) {
-            if (alive(e) && e.x >= origin && e.x - origin <= VOICE_RANGE) {
+            if (alive(e) && !e.phased && e.x >= origin && e.x - origin <= VOICE_RANGE) {
                 hurt(e, damage, false);
                 hit = true;
             }
@@ -254,7 +258,7 @@ final class CvsBattleModel {
         if (skyTimer <= 0) {
             int k = skyIndex++ % 15;
             spawnStar(1.0f + (k * 7 % 8), .24f + (k % ROWS));
-            skyTimer += 5.5f;
+            skyTimer += level == null ? 5.5f : CvsLevel.SKY_INTERVAL;
         }
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) {
@@ -382,7 +386,10 @@ final class CvsBattleModel {
     private void advanceLane(int row, float dt) {
         // Enemies are non-solid to each other. Each walks and attacks independently.
         // Defenders still block every enemy that reaches their cell.
-        for (Enemy e : enemies[row]) if (e.active && e.kind != EnemyKind.MAX) advanceEnemy(row, e, dt);
+        for (Enemy e : enemies[row]) if (e.active && e.kind != EnemyKind.MAX) {
+            advanceEnemy(row, e, dt);
+            if (!running()) return;
+        }
         // Summoning happens after movement. A channel can create at most two bots.
         for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.CHANNEL && e.summoned < 2) {
             e.abilityTimer -= dt;
@@ -572,7 +579,8 @@ final class CvsBattleModel {
                     : boss.phase == 2 ? EnemyKind.PREMIUM : EnemyKind.FLOOD;
             if (spawnEnemy(lane, kind)) {
                 boss.reinforcementLane = (lane + 1) % ROWS;
-                boss.spawnTimer = boss.phase == 3 ? 2.5f : 4.5f;
+                boss.spawnTimer = level != null ? (boss.phase == 3 ? 4f : 6f)
+                        : (boss.phase == 3 ? 2.5f : 4.5f);
             } else {
                 boss.reinforcementLane = (lane + 1) % ROWS;
                 boss.spawnTimer = .5f;
