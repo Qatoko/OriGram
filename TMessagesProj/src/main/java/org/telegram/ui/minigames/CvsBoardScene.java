@@ -18,7 +18,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsBattleModel.Enemy[] renderEnemies = new CvsBattleModel.Enemy[CvsBattleModel.ENEMIES_PER_LANE];
     private Runnable onChanged;
     private final CvsRoster.Fighter[] team;
-    private final CvsFighterAvatar avatar = new CvsFighterAvatar();
+    private final CvsFighterRenderer fighterRenderer = new CvsFighterRenderer();
     private int activeFighter;
     private float previousTime;
     private float time;
@@ -111,7 +111,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                     drawEnemy(canvas, e, enemyX(e, a), depth, renderTime, a);
                 }
                 CvsBattleModel.Defender d = battle.defenders[row][col];
-                if (d.slot >= 0) drawDefender(canvas, col + .5f, depth, renderTime, d);
+                if (d.slot >= 0 || d.defeatedSlot >= 0) drawDefender(canvas, col + .5f, depth, renderTime, d);
             }
             while (next < count) {
                 CvsBattleModel.Enemy e = renderEnemies[next++];
@@ -376,32 +376,31 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
 
     private void drawDefender(Canvas canvas, float column, float row, float time, CvsBattleModel.Defender d) {
-        CvsRoster.Fighter fighter = team[d.slot];
+        boolean defeated = d.slot < 0;
+        int slot = defeated ? d.defeatedSlot : d.slot;
+        if (slot < 0 || slot >= team.length) return;
         int save = canvas.save();
-        canvas.translate(board.x(column, row), board.y(row));
-        float s = board.actorScale(row);
-        canvas.scale(s, s);
-        color(0x66000000);
-        canvas.drawOval(-27, -6, 27, 8, paint);
-        if (battle.support((int) row, (int) column) > 1f) {
+        canvas.translate(board.x(column,row),board.y(row));
+        float scale = board.actorScale(row);
+        canvas.scale(scale,scale);
+        if (!defeated && battle.support((int) row,(int) column) > 1f) {
             color(0xff9bb8a4);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2);
-            canvas.drawOval(-30, -9, 30, 11, paint);
+            canvas.drawOval(-30,-9,30,11,paint);
             paint.setStyle(Paint.Style.FILL);
         }
-        float breathe = (float) Math.sin(time * Math.PI * .8 + column * .8 + row);
-        canvas.translate(d.shotAge < .16f ? 4 * (1 - d.shotAge / .16f) : 0, breathe * 1.2f);
-        if (d.hitAge < .15f) canvas.translate(-4 * (1 - d.hitAge / .15f), 0);
-        color(0xff476e64);
-        canvas.drawRoundRect(-19, -36, 19, 0, 8, 8, paint);
-        color(fighter.role.color);
-        canvas.drawRoundRect(-13, -11, 13, -5, 3, 3, paint);
-        avatar.draw(canvas, fighter, 0, -49, 26);
-        drawHealth(canvas, d.hp / battle.team[d.slot].hp, -82);
-        if (d.jam > 0) {
-            color(0xffe6b278);
-            canvas.drawRoundRect(-23, -74, -23 + 46 * Math.min(1, d.jam / 2f), -71, 1, 1, paint);
+        CvsBattleModel.Kind kind = battle.team[slot];
+        fighterRenderer.draw(canvas,team[slot],kind,d,time+column*.3f+row*.4f,defeated);
+        if (!defeated) {
+            drawHealth(canvas,d.hp/kind.hp,-93);
+            if (d.jam > 0) {
+                color(0xffe6b278);
+                canvas.drawRoundRect(-23,-86,-23+46*Math.min(1,d.jam/2f),-83,1,1,paint);
+            }
+            if (d.hitAge < .25f) effects.sparks(canvas,d.hitAge/.25f,22,-33,5,26,0xffffe0a1);
+        } else if (d.defeatAge < CvsFighterMotion.DEATH_DURATION) {
+            effects.sparks(canvas,d.defeatAge/CvsFighterMotion.DEATH_DURATION,0,-25,7,40,team[slot].role.color);
         }
         canvas.restoreToCount(save);
     }

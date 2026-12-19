@@ -59,9 +59,15 @@ final class CvsFighterAvatar {
     }
 
     void draw(Canvas canvas, CvsRoster.Fighter fighter, float cx, float cy, float radius) {
+        draw(canvas, fighter, cx, cy, radius, 255);
+    }
+
+    void draw(Canvas canvas, CvsRoster.Fighter fighter, float cx, float cy, float radius, int alpha) {
         Bitmap bitmap = fighter.avatar;
         if (bitmap == null || bitmap.isRecycled()) return;
         target.set(cx - radius, cy - radius, cx + radius, cy + radius);
+        paint.setAlpha(Math.max(0, Math.min(255, alpha)));
         canvas.drawBitmap(bitmap, null, target, paint);
+        paint.setAlpha(255);
     }
 }

@@ -48,8 +48,9 @@ final class CvsBattleModel {
     };
 
     static final class Defender {
-        int slot = -1;
+        int slot = -1, defeatedSlot = -1;
         float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
+        float placeAge = 99, defeatAge = 99;
     }
     static final class Enemy {
         boolean active;
@@ -143,6 +144,8 @@ final class CvsBattleModel {
         d.hp = kind.hp;
         d.timer = kind == Kind.BLOGGER ? 3f : kind == Kind.ARGUMENT ? .75f : .45f;
         d.shotAge = d.hitAge = d.blastAge = 99f;
+        d.placeAge = 0;
+        d.defeatedSlot = -1; d.defeatAge = 99;
         d.jam = 0;
         return true;
     }
@@ -264,7 +267,12 @@ final class CvsBattleModel {
             for (int c = 0; c < COLS; c++) {
                 Defender d = defenders[r][c];
                 d.blastAge = Math.min(99, d.blastAge + dt);
+                if (d.defeatedSlot >= 0) {
+                    d.defeatAge += dt;
+                    if (d.defeatAge >= CvsFighterMotion.DEATH_DURATION) d.defeatedSlot = -1;
+                }
                 if (d.slot < 0) continue;
+                d.placeAge = Math.min(99, d.placeAge + dt);
                 d.hitAge = Math.min(99, d.hitAge + dt);
                 d.shotAge = Math.min(99, d.shotAge + dt);
                 Kind k = team[d.slot];
@@ -460,7 +468,11 @@ final class CvsBattleModel {
                 d.hp = Math.max(0, d.hp - e.kind.damage);
                 d.hitAge = 0;
                 if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
-                if (d.hp <= 0) d.slot = -1;
+                if (d.hp <= 0) {
+                    d.defeatedSlot = d.slot;
+                    d.defeatAge = 0;
+                    d.slot = -1;
+                }
             }
             if (e.attackAge >= e.kind.interval) { e.attackAge = 0; e.struck = false; }
         } else {
