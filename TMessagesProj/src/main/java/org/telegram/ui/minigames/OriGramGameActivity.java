@@ -287,6 +287,19 @@ public final class OriGramGameActivity extends Activity {
     }
     private void startRaid(int mission,CvsCampaignProgress progress){
         clearScreen(Screen.BATTLE);raidMission=mission;
+        CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.ADMIN,CvsRoster.Role.MODERATOR};
+        CvsRoster.Fighter[] defenders=new CvsRoster.Fighter[roles.length];
+        java.util.HashSet<String> taken=new java.util.HashSet<>();
+        Random random=new Random();
+        realRoster=false;
+        for(int i=0;i<roles.length;i++){
+            String identity=CvsRoster.pickCampaignIdentity(account,taken,random);
+            if(identity==null){finish();return;}
+            taken.add(identity);
+            defenders[i]=CvsRoster.resolveCampaignFighter(this,account,roles[i],identity);
+            if(defenders[i]==null){finish();return;}
+            realRoster|=defenders[i].real;
+        }
         CvsRaid raid=new CvsRaid(mission,progress);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
@@ -301,14 +314,15 @@ public final class OriGramGameActivity extends Activity {
         pauseButton.setOnLongClickListener(v->{showAudioSettings();return true;});
         header.addView(pauseButton,new LinearLayout.LayoutParams(dp(48),dp(52)));
         shell.addView(header,new LinearLayout.LayoutParams(-1,-2));
-        CvsRaidScene scene=new CvsRaidScene(raid,status,audio,()->finishArcade(mission,0,raid.won));
+        CvsRaidScene scene=new CvsRaidScene(raid,defenders,status,audio,()->finishArcade(mission,0,raid.won));
         gameView=new OriGramGameView(this,scene);
         shell.addView(gameView,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout line=null;
+        LinearLayout line=null,firstLine=null;
         for(int i=0;i<8;i++){
             if(i<6&&i>=raid.unlocked||i==6&&!raid.surge.owned()||i==7&&!raid.silence.owned())continue;
             if(i%3==0||i==7&&!raid.surge.owned()){
                 line=new LinearLayout(this);shell.addView(line,new LinearLayout.LayoutParams(-1,-2));
+                if(firstLine==null)firstLine=line;
             }
             int id=i;
             Button b=new Button(this);CvsHudButton.styleText(b);b.setTextSize(12);b.setPadding(dp(2),dp(4),dp(2),dp(4));
@@ -318,6 +332,11 @@ public final class OriGramGameActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));
             line.addView(b,lp);
         }
+        CvsHudButton remove=new CvsHudButton(this,CvsHudButton.Icon.ERASE);
+        remove.setContentDescription(text("cvs_remove"));
+        remove.setOnClickListener(v->{if(gameView!=null&&gameView.isRunning())scene.select(CvsRaidScene.REMOVE);});
+        scene.removeButton=remove;
+        if(firstLine!=null)firstLine.addView(remove,new LinearLayout.LayoutParams(dp(48),-1));
         scene.update();root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }

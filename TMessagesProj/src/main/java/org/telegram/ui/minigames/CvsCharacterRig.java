@@ -165,7 +165,9 @@ final class CvsCharacterRig {
                 core=-18;break;
         }
         if(view==View.FRONT){
-            circle(c,EDGE,0,core,14);panel(c,view,core,LIGHT,sway>.98f?0:2);
+            circle(c,EDGE,0,core,14);
+            if(fighter!=null)avatar.draw(c,fighter,0,core,11,opacity);
+            else panel(c,view,core,LIGHT,sway>.98f?0:2);
         }else{
             circle(c,INK,0,core,14);
             if(fighter!=null)avatar.draw(c,fighter,0,core,11,opacity);

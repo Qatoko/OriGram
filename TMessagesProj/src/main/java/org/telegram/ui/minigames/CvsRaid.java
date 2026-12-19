@@ -77,10 +77,36 @@ final class CvsRaid {
         reinforce();
     }
     static int hudHeight(int width){return Math.round(width*32f/420);}
-    /** The resource HUD is not a launch lane, even when it shares the canvas. */
+    /** Both resource bands are excluded from field input. */
     static int laneAt(float x,float y,int width,int height){
-        if(width<=0||!(x>=0&&x<width&&y>=hudHeight(width)&&y<height))return -1;
+        if(width<=0||!(x>=0&&x<width&&y>=hudHeight(width)&&y<height-hudHeight(width)))return -1;
         return Math.min(LANES-1,(int)(LANES*x/width));
+    }
+    static float botX(int index,Bot b,float laneWidth){return (b.lane+.5f+(index%3-1)*.14f)*laneWidth;}
+    static float botY(float position,float fieldHeight){return fieldHeight-(fieldHeight/11f)*(.5f+position);}
+    static float botSize(Bot b,float position,float laneWidth,float fieldHeight){
+        return Math.min(laneWidth*.31f,fieldHeight/11f*.43f)*(1.08f-position*.021f)*b.unit.model().scale;
+    }
+    /** Choose the closest visible live bot, not every bot in the tapped lane. */
+    int botAt(float x,float y,int width,int height,float alpha){
+        if(laneAt(x,y,width,height)<0)return -1;
+        float laneWidth=width/(float)LANES,fieldHeight=height-2*hudHeight(width);
+        float best=1;int index=-1;
+        for(int i=0;i<bots.length;i++){
+            Bot b=bots[i];if(b.hp<=0)continue;
+            float pos=CvsSkeleton.lerp(b.previous,b.x,alpha);
+            float size=botSize(b,pos,laneWidth,fieldHeight);
+            float dx=(x-botX(i,b,laneWidth))/Math.max(laneWidth*.20f,size);
+            float dy=(y-hudHeight(width)-botY(pos,fieldHeight))/Math.max(laneWidth*.20f,size*1.12f);
+            float distance=dx*dx+dy*dy;
+            if(distance<=best){best=distance;index=i;}
+        }
+        return index;
+    }
+    boolean remove(int index){
+        if(ended()||index<0||index>=bots.length||bots[index].hp<=0)return false;
+        Bot b=bots[index];b.hp=0;b.previous=b.x;b.death=.48f;b.attack=b.signal=0;
+        return true;
     }
     boolean ended(){return won||lost;}
     boolean producing(){return wave<waves;}

@@ -12,15 +12,19 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final CvsWifiArt wifiArt=new CvsWifiArt();
     private final CvsLootArt lootArt=new CvsLootArt();
+    static final int REMOVE=8;
     final CvsRaid raid;
+    private final CvsRoster.Fighter[] defenders;
+    CvsHudButton removeButton;
+    private float lastAlpha;
     private final TextView status;
     final Button[] buttons=new Button[8];
     private final CvsAudio audio;
     private final Runnable done;
     private int selected=-1,tick;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
-    CvsRaidScene(CvsRaid raid,TextView status,CvsAudio audio,Runnable done){
-        this.raid=raid;this.audio=audio;this.done=done;this.status=status;
+    CvsRaidScene(CvsRaid raid,CvsRoster.Fighter[] defenders,TextView status,CvsAudio audio,Runnable done){
+        this.raid=raid;this.defenders=defenders;this.audio=audio;this.done=done;this.status=status;
         wifiArt.step(0,raid.wifi);
     }
     void select(int i){selected=selected==i?-1:i;audio.play(CvsSoundCue.SELECT);update();}
@@ -29,6 +33,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         selected=-1;update();return true;
     }
     void update(){
+        if(removeButton!=null)removeButton.setSelected(selected==REMOVE);
         status.setText(raid.wave+"/"+raid.waves+
             (raid.producing()?"  "+CvsRaid.realSeconds(raid.nextWave)+" "+text("pvs_seconds"):"  ■")+
             "\n"+text("pvs_breach")+" "+raid.points+"/"+raid.goal+"   ·   "+text("pvs_lanes")+" "+raid.distinct()+"/"+(raid.mission<=2?2:3));
@@ -60,18 +65,20 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     public void tap(float x,float y,int width,int height){
         int lane=CvsRaid.laneAt(x,y,width,height);
         if(lane<0||selected<0)return;
-        boolean ok=selected>=6?raid.cast(lane,selected==7):raid.deploy(lane,selected);
+        boolean removing=selected==REMOVE;
+        boolean ok=removing?raid.remove(raid.botAt(x,y,width,height,lastAlpha)):
+                selected>=6?raid.cast(lane,selected==7):raid.deploy(lane,selected);
         if(ok&&selected>=6)selected=-1;
         wifiArt.step(0,raid.wifi);
-        audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);update();
+        audio.play(ok?(removing?CvsSoundCue.REMOVE:CvsSoundCue.PLACE):CvsSoundCue.REJECT);update();
     }
     private void box(Canvas c,float x,float y,float w,float h,int color){
         p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(x-w,y-h,x+w,y+h,h*.4f,h*.4f,p);
     }
     public void draw(Canvas c,int w,int h,float alpha){
         int band=CvsRaid.hudHeight(w);
-        if(w<=0||h<=band)return;
-        h-=band;
+        if(w<=0||h<=2*band)return;
+        h-=2*band;lastAlpha=alpha;
         int save=c.save();c.translate(0,band);
         float lane=w/5f,step=h/11f,s=Math.min(lane*.31f,step*.43f);
         for(int r=0;r<5;r++){
@@ -91,7 +98,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 int tint=g.jam>0?0xff747690:g.type==2?0xff90b8e4:0xff80cbb2;
                 float fall=g.hp>0?0:1-g.death/.48f;
                 int local=c.save();c.translate(x,y+s*.84f);c.scale(s/36,s/36);
-                rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,null,tint,raid.clock+r+j,
+                rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,defenders[g.type],tint,raid.clock+r+j,
                         g.attack/.24f,g.hit/.22f,fall,0,(int)(255*(1-fall)));
                 c.restoreToCount(local);
                 if(g.hp>0)box(c,x,y-s*1.18f,s*g.hp/(g.type==1?175f:g.type==2?88f:100f),s*.07f,0xffa3e6ce);
@@ -106,22 +113,26 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         }
         for(int i=0;i<raid.bots.length;i++){
             CvsRaid.Bot b=raid.bots[i];if(b.hp<=0&&b.death<=0)continue;
-            float x=(b.lane+.5f+(i%3-1)*.14f)*lane;
+            float x=CvsRaid.botX(i,b,lane);
             float pos=CvsSkeleton.lerp(b.previous,b.x,alpha);
-            float y=h-step*(.5f+pos);
+            float y=CvsRaid.botY(pos,h);
             CvsBattleModel.EnemyKind kind=b.unit.model();
-            float size=s*(1.08f-pos*.021f)*kind.scale;
+            float size=CvsRaid.botSize(b,pos,lane,h);
             float fall=b.hp>0?0:1-b.death/.48f;
             float phase=CvsPortraitMotion.phase(pos*86,CvsEnemyMotion.forKind(kind));
             int local=c.save();c.translate(x,y+size*.84f);c.scale(size/41,size/41);
             rig.bot(c,kind,CvsCharacterRig.View.BACK,raid.clock+i,phase,b.x>b.previous?1:0,
                     b.attack/.24f,b.hit/.24f,fall,CvsDamageArt.stage(b.hp,b.unit.hp),99,false,true,(int)(255*(1-fall)));
             c.restoreToCount(local);
+            if(selected==REMOVE&&b.hp>0){
+                p.setStyle(Paint.Style.STROKE);p.setColor(0xffe99490);p.setStrokeWidth(Math.max(1,w/420f*1.3f));
+                c.drawOval(x-size,y-size,x+size,y+size,p);p.setStyle(Paint.Style.FILL);
+            }
             if(b.signal>0)CvsWifiArt.signal(c,p,x,y-size*(3-b.signal*2),size*1.25f,1-b.signal/.65f,Math.min(1,b.signal*4));
             if(b.hp>0)box(c,x,y-size*1.36f,size*.78f*b.hp/b.unit.hp,size*.065f,0xfff0cc99);
         }
         c.restoreToCount(save);
-        wifiArt.draw(c,w*.35f,band*.5f,w/420f);
+        wifiArt.draw(c,w*.5f,h+band*1.5f,w/420f);
         lootArt.draw(c,raid.loot,null,w,band,h);
     }
 }

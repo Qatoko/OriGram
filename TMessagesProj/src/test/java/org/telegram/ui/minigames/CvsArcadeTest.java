@@ -4,6 +4,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsArcadeTest {
+    @Test public void removeTargetsOneBotAndNeverRefundsWifi(){
+        CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        assertTrue(b.deploy(0,0));
+        int index=-1;for(int i=0;i<b.bots.length;i++)if(b.bots[i].hp>0&&b.bots[i].purchased)index=i;
+        assertTrue(index>=0);
+        int w=420,h=840,band=CvsRaid.hudHeight(w),wifi=b.wifi,points=b.points;
+        float x=CvsRaid.botX(index,b.bots[index],w/5f),y=band+CvsRaid.botY(b.bots[index].x,h-2*band);
+        assertEquals(index,b.botAt(x,y,w,h,1));
+        assertEquals(-1,b.botAt(x,band-1,w,h,1));
+        assertTrue(b.remove(index));assertFalse(b.remove(index));
+        assertEquals(0,b.bots[index].hp);assertTrue(b.bots[index].death>0);
+        assertEquals(wifi,b.wifi);assertEquals(points,b.points);
+        assertEquals(-1,b.botAt(x,y,w,h,1));
+        assertFalse(b.remove(-1));
+    }
     @Test public void raidPresentationPaceSlowsTheWholeSimulation(){
         CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));
         float before=b.nextWave;
@@ -20,7 +35,9 @@ public class CvsArcadeTest {
                 float x=(lane+.5f)*w/CvsRaid.LANES;
                 assertEquals(-1,CvsRaid.laneAt(x,band-1,w,h));
                 assertEquals(lane,CvsRaid.laneAt(x,band,w,h));
-                assertEquals(lane,CvsRaid.laneAt(x,h-1,w,h));
+                assertEquals(lane,CvsRaid.laneAt(x,h-band-1,w,h));
+                assertEquals(-1,CvsRaid.laneAt(x,h-band,w,h));
+                assertEquals(-1,CvsRaid.laneAt(x,h-1,w,h));
                 assertEquals(-1,CvsRaid.laneAt(x,h,w,h));
             }
             assertEquals(-1,CvsRaid.laneAt(-1,band,w,h));
