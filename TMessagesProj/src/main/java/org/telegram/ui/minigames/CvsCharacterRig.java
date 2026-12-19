@@ -69,14 +69,17 @@ final class CvsCharacterRig {
                 line(c,INK,17,-15,27+3*sway,-60+12*fire,8);
                 line(c,LIGHT,19,-22,26+3*sway,-55+12*fire,4);
                 rect(c,tone,-18,-49,18,-10,10);core=-31+sway;break;
-            case BLOGGER: // A hanging lamp with a rotating sunburst.
-                rect(c,EDGE,-7,-43,7,-4,4);oval(c,INK,-21,-9,21,2);
-                core=-44+3*sway;
-                for(int i=0;i<8;i++){
-                    c.rotate(45,0,core);
-                    line(c,GOLD,0,core-22,0,core-29-7*fire,5);
-                }
-                circle(c,tone,0,core,19);break;
+            case BLOGGER: // Content creator at a publishing terminal.
+                rect(c,INK,-19,-12,19,1,6);rect(c,EDGE,-13,-33,13,-8,6);
+                core=-45+1.5f*sway;
+                circle(c,INK,0,core,21);circle(c,tone,0,core,18);
+                rect(c,EDGE,-23,core-9,-17,core+9,3);rect(c,EDGE,17,core-9,23,core+9,3);
+                line(c,EDGE,20,core+5,27,core+15,3);circle(c,LIGHT,27,core+15,2.4f);
+                for(int i=-1;i<=1;i+=2)line(c,tone,i*9,-24,i*21,-16-4*fire,5);
+                rect(c,INK,-24,-23,24,-4,5);rect(c,0xff3d5650,-21,-20,21,-8,3);
+                for(int i=0;i<3;i++)line(c,i==0?GOLD:LIGHT,-15+i*11,-14,-9+i*11,-14,2);
+                if(fire>.15f){float y=-72-12*fire;rect(c,INK,-12,y-8,12,y+8,4);line(c,GOLD,-7,y-2,7,y-2,2);line(c,LIGHT,-7,y+3,3,y+3,2);}
+                break;
             case FLOODER:
                 rect(c,INK,-29,-23,29,1,9);
                 for(int i=-1;i<=1;i+=2)barrel(c,i*21,-60+i*4*sway,tone,view,fire);
@@ -252,6 +255,28 @@ final class CvsCharacterRig {
         if(k==EnemyKind.GIANT)for(int i=-1;i<=1;i++)line(c,art.accent,i*7,15,i*7,18,2);
         else line(c,art.dark,-7,15,7,15,2);
     }
+    private void crawl(Canvas c,View view,CvsEnemyAppearance art,CvsLimbState limbs,CvsRoster.Fighter ally,float phase,float weight,float attack,float idle,boolean armored){
+        float dir=view==View.FRONT?1:-1;
+        float pull=(float)Math.sin(phase*2*Math.PI)*weight;
+        float headY=-19+dir*(8+3*pull),bodyY=headY-dir*22,width=18*art.torsoWidth;
+        oval(c,0x66000000,-width-8,Math.min(bodyY,headY)-9,width+8,Math.max(bodyY,headY)+13);
+        rect(c,art.dark,-width,bodyY-15,width,bodyY+15,8);
+        rect(c,armored?art.light:art.body,-width+3,bodyY-12,width-3,bodyY+12,6);
+        for(int i=0;i<2;i++)if(!limbs.missing(i)){
+            float side=i==0?-1:1,reach=(float)Math.sin(phase*2*Math.PI+i*Math.PI)*weight;
+            if(limbs.lostArms()==1)reach=pull;
+            float sx=side*(width-3),ex=side*(width+6),ey=bodyY+dir*(13+5*reach);
+            float hx=side*(width+4),hy=headY+dir*(17+9*reach+5*attack);
+            line(c,art.dark,sx,bodyY,ex,ey,9*art.limbWidth);
+            line(c,art.body,ex,ey,hx,hy,7*art.limbWidth);
+            circle(c,art.light,hx,hy,4.5f*art.limbWidth);
+        }
+        if(!limbs.missing(CvsLimbState.HEAD)){
+            float y=headY+(limbs.lostArms()==2?dir*(8*attack+4*pull):0);
+            rect(c,art.dark,-21,y-17,21,y+17,8);rect(c,art.body,-18,y-14,18,y+14,6);
+            if(ally!=null)avatar.draw(c,ally,0,y,11,alpha);else panel(c,view,y,art.accent,idle>.98f?0:2.4f);
+        }
+    }
     private void leg(Canvas c,CvsEnemyAppearance art,float hip,float phase,CvsEnemyMotion motion,float weight,float dir){
         float travel=CvsPortraitMotion.travel(phase,motion.stance)*weight;
         float lift=CvsPortraitMotion.lift(phase,motion.stance)*motion.lift*weight;
@@ -301,12 +326,14 @@ final class CvsCharacterRig {
         c.translate(0,-motion.bodyLift(time,fall));
         weight*=1-fall;attack*=1-fall;left*=1-fall;right*=1-fall;
         boolean walker=CvsLimbState.walker(k);
+        if(walker&&limbs!=null&&limbs.crawling()){
+            crawl(c,view,art,limbs,ally,phase,weight,attack,idle,armored);
+        }else{
         if(walker){
             if(limbs==null||!limbs.missing(CvsLimbState.LEFT_LEG))leg(c,art,-10,phase,motion,weight,dir);
             if(limbs==null||!limbs.missing(CvsLimbState.RIGHT_LEG))leg(c,art,10,phase+.5f,motion,weight,dir);
             if(limbs!=null){
-                if(limbs.crawling()){c.translate(0,25);c.rotate(dir*(9+6*weight*idle));c.scale(1.05f,.76f);}
-                else if(limbs.lostLegs()==1){c.translate(0,6);c.rotate((limbs.missing(CvsLimbState.LEFT_LEG)?-1:1)*(7+3*idle*weight));}
+                if(limbs.lostLegs()==1){c.translate(0,6);c.rotate((limbs.missing(CvsLimbState.LEFT_LEG)?-1:1)*(7+3*idle*weight));}
             }
         }
         c.translate(0,-2*hit+dir*5*attack+motion.bob*weight*(float)Math.cos(phase*4*Math.PI));
@@ -441,6 +468,7 @@ final class CvsCharacterRig {
         if(damage>=1)line(c,art.dark,-10,face+9,-4,face+14,2);
         if(damage>=2)line(c,art.dark,-4,face+14,0,face+10,2);
         if(damage>=3)line(c,art.dark,12,face-12,7,face-6,2);
+        }
         c.restoreToCount(save);
         if(walker&&limbs!=null){
             for(int part=0;part<5;part++)if(limbs.age[part]<CvsDamageArt.ARM_FLIGHT){

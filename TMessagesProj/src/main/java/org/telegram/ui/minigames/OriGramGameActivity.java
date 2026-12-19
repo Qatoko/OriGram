@@ -28,6 +28,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsAudio audio;
     private OriGramResourceManager resourceManager;
     private CvsHudButton pauseButton;
+    private android.app.Dialog battleSettings;
     private final CvsAbilityButton[] powers=new CvsAbilityButton[4];
     private SharedPreferences soundPrefs;
     private int effectsVolume,musicVolume;
@@ -323,12 +324,12 @@ public final class OriGramGameActivity extends Activity {
         header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(52)));
         TextView status=new TextView(this);status.setGravity(Gravity.CENTER);status.setTextSize(13);status.setTextColor(0xffe6edf0);
         header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
-        pauseButton=new CvsHudButton(this,CvsHudButton.Icon.PAUSE);
-        pauseButton.setOnClickListener(v->{manuallyPaused=!manuallyPaused;refreshRunning();});
-        pauseButton.setOnLongClickListener(v->{showAudioSettings();return true;});
+        pauseButton=new CvsHudButton(this,CvsHudButton.Icon.SETTINGS);
+        pauseButton.setOnClickListener(v->showAudioSettings());
         header.addView(pauseButton,new LinearLayout.LayoutParams(dp(48),dp(52)));
         shell.addView(header,new LinearLayout.LayoutParams(-1,-2));
         CvsRaidScene scene=new CvsRaidScene(raid,allies,status,audio,()->finishArcade(mission,0,raid.won));
+        scene.setBackdrop(CvsBattleBackdrop.capture());
         gameView=new OriGramGameView(this,scene);
         shell.addView(gameView,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout line=null,firstLine=null;
@@ -524,6 +525,7 @@ public final class OriGramGameActivity extends Activity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         root.removeAllViews();
         CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode);
+        scene.setBackdrop(CvsBattleBackdrop.capture());
         activeLoot=scene.battle.loot;
         scene.setAudio(audio);
         gameView = new OriGramGameView(this, scene);
@@ -548,12 +550,8 @@ public final class OriGramGameActivity extends Activity {
         exit.setOnClickListener(v -> leaveBattle());
         header.addView(exit, new LinearLayout.LayoutParams(dp(40), dp(42)));
         CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
-        pauseButton = new CvsHudButton(this,CvsHudButton.Icon.PAUSE);
-        pauseButton.setOnClickListener(v -> {
-            manuallyPaused = !manuallyPaused;
-            refreshRunning();
-        });
-        pauseButton.setOnLongClickListener(v -> { showAudioSettings();return true; });
+        pauseButton = new CvsHudButton(this,CvsHudButton.Icon.SETTINGS);
+        pauseButton.setOnClickListener(v -> showAudioSettings());
         header.addView(pauseButton, new LinearLayout.LayoutParams(dp(40), dp(42)));
         LinearLayout status = new LinearLayout(this);
         status.setOrientation(LinearLayout.HORIZONTAL);
@@ -562,13 +560,7 @@ public final class OriGramGameActivity extends Activity {
         CvsHudValue stars=new CvsHudValue(this,16);
         status.addView(stars,new LinearLayout.LayoutParams(dp(90),-1));
         CvsWaveArt waveRail=new CvsWaveArt(this,scene.battle.level);
-        // Reserve matching width on both sides to centre the wave rail.
-        header.addView(new View(this),1,new LinearLayout.LayoutParams(dp(40),1));
-        header.addView(waveRail,2,new LinearLayout.LayoutParams(0,dp(42),1));
-        CvsHudButton soundSettings=new CvsHudButton(this,CvsHudButton.Icon.MUSIC);
-        soundSettings.setContentDescription(text("cvs_audio_settings"));
-        soundSettings.setOnClickListener(v -> showAudioSettings());
-        header.addView(soundSettings,header.getChildCount()-1,new LinearLayout.LayoutParams(dp(40),dp(42)));
+        header.addView(waveRail,1,new LinearLayout.LayoutParams(0,dp(42),1));
         CvsHudButton remove = new CvsHudButton(this,CvsHudButton.Icon.ERASE);
         remove.setContentDescription(text("cvs_remove"));
         remove.setOnClickListener(v -> {
@@ -666,6 +658,9 @@ public final class OriGramGameActivity extends Activity {
 
     private void showAudioSettings() {
         if(isFinishing() || audio==null)return;
+        final boolean inBattle=screen==Screen.BATTLE&&!finishedBattle;
+        if(inBattle&&battleSettings!=null&&battleSettings.isShowing())return;
+        if(inBattle){manuallyPaused=true;refreshRunning();}
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         LinearLayout mixing=audioSection(content,text("pvs_audio_mixing"));
@@ -726,8 +721,9 @@ public final class OriGramGameActivity extends Activity {
         audioAction(tools,text("pvs_sfx_test"),()->{if(audio!=null){audio.previewEffects();refreshNow.run();}});
         audioAction(tools,text("pvs_sfx_retry"),()->{if(audio!=null){audio.retryEffects();refreshNow.run();}});
         audioAction(content,text("cvs_audio_credits"),this::showAudioCredits);
-        android.app.Dialog dialog=CvsGameDialog.content(this,text("cvs_audio_settings"),content);
-        if(dialog==null)return;
+        android.app.Dialog dialog=CvsGameDialog.content(this,text(inBattle?"pvs_battle_settings":"cvs_audio_settings"),content,inBattle?text("minigames_resume"):getString(android.R.string.ok));
+        if(dialog==null){if(inBattle){manuallyPaused=false;refreshRunning();}return;}
+        if(inBattle)battleSettings=dialog;
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){
             @Override public void run(){
@@ -738,6 +734,7 @@ public final class OriGramGameActivity extends Activity {
         dialog.setOnDismissListener(d->{
             handler.removeCallbacks(refresh);
             if(resourceManager!=null)resourceManager.cancel();
+            if(battleSettings==dialog){battleSettings=null;manuallyPaused=false;refreshRunning();}
         });
         refresh.run();
     }
@@ -893,9 +890,9 @@ public final class OriGramGameActivity extends Activity {
             audio.setRunning(resumed && !isFinishing() && !manuallyPaused && (!finishedBattle||result));
         }
         if(pauseButton!=null) {
-            pauseButton.setIcon(manuallyPaused ? CvsHudButton.Icon.PLAY : CvsHudButton.Icon.PAUSE);
+            pauseButton.setIcon(CvsHudButton.Icon.SETTINGS);
             pauseButton.setSelected(manuallyPaused);
-            pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
+            pauseButton.setContentDescription(text("pvs_battle_settings"));
         }
     }
 

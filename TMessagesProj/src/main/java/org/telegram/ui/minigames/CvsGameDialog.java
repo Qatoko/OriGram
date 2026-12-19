@@ -73,7 +73,8 @@ final class CvsGameDialog {
         w.setGravity(Gravity.CENTER);
     }
     /** Scrollable settings content; the close action remains visible on short screens. */
-    static Dialog content(Activity a,String title,LinearLayout content){
+    static Dialog content(Activity a,String title,LinearLayout content){return content(a,title,content,a.getString(android.R.string.ok));}
+    static Dialog content(Activity a,String title,LinearLayout content,String close){
         if(a.isFinishing()||a.isDestroyed())return null;
         Dialog d=new Dialog(a);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         d.setCancelable(true);d.setCanceledOnTouchOutside(true);
@@ -91,7 +92,7 @@ final class CvsGameDialog {
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setClipToPadding(false);
         scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        action(a,d,shell,a.getString(android.R.string.ok),null,true);
+        action(a,d,shell,close,null,true);
         d.setContentView(shell);d.show();
         int width=Math.min(dp(a,440),Math.max(dp(a,220),a.getResources().getDisplayMetrics().widthPixels-dp(a,32)));
         int available=a.getWindow().getDecorView().getHeight();

@@ -18,10 +18,11 @@ final class CvsLimbState {
     void damage(float hp,float max){
         if(!walker||max<=0)return;
         float fraction=hp/max;int first=variant%2;
-        if(fraction<=.75f)lose(first);
-        if(fraction<=.5f)lose(1-first);
-        if(fraction<=.375f&&variant>=2)lose(LEFT_LEG+first);
-        if(fraction<=.20f&&variant>=4)lose(LEFT_LEG+1-first);
+        // Leg-first variants retain arms long enough to pull themselves along.
+        if(fraction<=(variant==5?.30f:.75f))lose(first);
+        if(fraction<=(variant==5?.10f:variant==4?.15f:.5f))lose(1-first);
+        if(fraction<=(variant==5?.70f:variant==4?.60f:.375f)&&variant>=2)lose(LEFT_LEG+first);
+        if(fraction<=(variant==5?.45f:.40f)&&variant>=4)lose(LEFT_LEG+1-first);
         if(hp<=0)lose(HEAD);
     }
     int lostArms(){return Integer.bitCount(mask&3);}

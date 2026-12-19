@@ -153,6 +153,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         changed();
     }
 
+    void setBackdrop(CvsBattleBackdrop value){portraitArt.setBackdrop(value);}
     @Override public void draw(Canvas canvas, int width, int height, float interpolation) {
         canvas.drawColor(0xff14191e);
         if (width <= 0 || height <= 0) return;

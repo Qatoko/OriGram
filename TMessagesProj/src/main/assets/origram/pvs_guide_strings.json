@@ -311,7 +311,8 @@
     "pvs_map_trial": "Interchapter challenge",
     "pvs_map_endless": "After the finale · endless waves",
     "pvs_inspect_bait": "Bait bot · sends fake messages, distracting the nearest single-target shooter for one attack. Mines, area attacks and Bloggers are unaffected.",
-    "pvs_inspect_digger": "Digger · burrows at the first contact and emerges behind the defense. After 2.5 seconds, attacks from the rear. Flooders and Stickers can attack backwards."
+    "pvs_inspect_digger": "Digger · burrows at the first contact and emerges behind the defense. After 2.5 seconds, attacks from the rear. Flooders and Stickers can attack backwards.",
+    "pvs_battle_settings": "Settings · paused"
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -625,6 +626,7 @@
     "pvs_map_trial": "Испытание между главами",
     "pvs_map_endless": "После финала · без ограничения волн",
     "pvs_inspect_bait": "Шлюхобот · приманка. Рассылает ложные сообщения и отвлекает ближайшего стрелка на одну атаку. Мины, площадные атаки и блогеры не отвлекаются.",
-    "pvs_inspect_digger": "Подкопщик · при первом столкновении уходит под землю и появляется в тылу. После 2,5 с начинает медленную атаку с обратной стороны. Флудер и Стикер атакуют назад."
+    "pvs_inspect_digger": "Подкопщик · при первом столкновении уходит под землю и появляется в тылу. После 2,5 с начинает медленную атаку с обратной стороны. Флудер и Стикер атакуют назад.",
+    "pvs_battle_settings": "Настройки · пауза"
   }
 }

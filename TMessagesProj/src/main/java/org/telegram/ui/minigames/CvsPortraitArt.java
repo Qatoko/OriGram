@@ -8,6 +8,8 @@ import android.graphics.Path;
  * Unit sprites stay upright, projection is shared by placement and rendering. */
 final class CvsPortraitArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private CvsBattleBackdrop backdrop;
+    void setBackdrop(CvsBattleBackdrop value){backdrop=value;}
     private final Path path=new Path();
     private final CvsCharacterRig rig=new CvsCharacterRig();
     private final CvsFieldArt sweeper=new CvsFieldArt();
@@ -43,15 +45,17 @@ final class CvsPortraitArt {
               int selected,boolean accepted,float feedbackAge,int dragSlot,int dragCell,
               boolean aiming,int aimCell,int castCell,float castAge){
         alpha=255;color(0xff192328);c.drawRect(0,0,g.designWidth(),g.designHeight(),p);
-        tile(c,g,-.84f,-.08f,CvsBoardGeometry.COLS+.83f,CvsBoardGeometry.ROWS+.08f,0xff101b20);
+        if(backdrop!=null)backdrop.draw(c,g.designWidth(),g.designHeight());
+        tile(c,g,-.84f,-.08f,CvsBoardGeometry.COLS+.83f,CvsBoardGeometry.ROWS+.08f,backdrop==null?0xff101b20:0x9a101b20);
         for(int col=CvsBoardGeometry.COLS-1;col>=0;col--)for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             int cell=lane*CvsBoardGeometry.COLS+col;
             if(!battle.activeLane(lane)){
                 tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,0xff1a292e);
                 continue;
             }
-            tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,battle.water(lane)?0xff214657:
-                    battle.night?((col+lane)%2==0?0xff28344b:0xff222e42):((col+lane)&1)==0?0xff304b48:0xff2a423f);
+            int floor=battle.water(lane)?0xff214657:
+                    battle.night?((col+lane)%2==0?0xff28344b:0xff222e42):((col+lane)&1)==0?0xff304b48:0xff2a423f;
+            tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,backdrop==null?floor:(floor&0xffffff)|0x9c000000);
             if(battle.defenders[lane][col].platform)tile(c,g,col+.09f,lane+.09f,col+.91f,lane+.91f,0xff867458);
             if(battle.obscured(lane,col)){
                 tile(c,g,col+.03f,lane+.03f,col+.97f,lane+.97f,0xb35b6977);

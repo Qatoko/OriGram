@@ -10,6 +10,8 @@ import org.telegram.messenger.OriGramSettingsStrings;
 final class CvsRaidScene implements OriGramGameView.Scene {
     private final CvsCharacterRig rig=new CvsCharacterRig();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private CvsBattleBackdrop backdrop;
+    void setBackdrop(CvsBattleBackdrop value){backdrop=value;}
     private final CvsWifiArt wifiArt=new CvsWifiArt();
     private final CvsLootArt lootArt=new CvsLootArt();
     static final int REMOVE=8;
@@ -78,12 +80,13 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     public void draw(Canvas c,int w,int h,float alpha){
         int band=CvsRaid.hudHeight(w);
         if(w<=0||h<=2*band)return;
+        if(backdrop!=null)backdrop.draw(c,w,h);
         h-=2*band;lastAlpha=alpha;
         int save=c.save();c.translate(0,band);
         float lane=w/5f,step=h/11f,s=Math.min(lane*.31f,step*.43f);
         for(int r=0;r<5;r++){
             float x=(r+.5f)*lane;
-            box(c,x,h*.5f,lane*.48f,h*.495f,raid.rush[r]>0?0xff3d4149:0xff213339);
+            box(c,x,h*.5f,lane*.48f,h*.495f,raid.rush[r]>0?0xff3d4149:backdrop==null?0xff213339:0x9c213339);
             boolean ready=selected>=0&&selected<6&&raid.launch[r]<=0&&raid.wifi>=CvsRaid.UNITS[selected].cost;
             box(c,x,h-step*.28f,lane*.44f,step*.15f,raid.launch[r]>0?0xff47565b:ready?0xffffda8b:0xff8a7760);
             box(c,x,step*.34f,lane*.44f,step*.17f,raid.delivered[r]?0xff82d7af:0xff47645c);
