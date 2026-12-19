@@ -3,7 +3,8 @@ package org.telegram.ui.minigames;
 /** Mix calibration; sliders remain linear within their independently calibrated buses. */
 final class CvsAudioBalance {
     static final float MUSIC_BUS=.144f;
-    static final int DEFAULT_MUSIC=40,DEFAULT_EFFECTS=90;
+    static final float AMBIENCE_BUS=.16f;
+    static final int DEFAULT_MUSIC=40,DEFAULT_EFFECTS=90,DEFAULT_AMBIENCE=65;
     static final double EFFECT_PEAK=.84;
     private CvsAudioBalance(){}
     static int migrateMusic(int oldPercent){

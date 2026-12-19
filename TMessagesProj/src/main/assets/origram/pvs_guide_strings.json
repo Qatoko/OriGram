@@ -315,7 +315,9 @@
     "pvs_battle_settings": "Settings · paused",
     "pvs_effects_pack": "Effects & ambience",
     "pvs_music_pack": "Music pack",
-    "pvs_pack_installed": "Installed"
+    "pvs_pack_installed": "Installed",
+    "pvs_ambience_volume": "Ambience",
+    "pvs_audio_pack_hint": "Download each pack once. After installation, internet is not required."
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -633,6 +635,8 @@
     "pvs_battle_settings": "Настройки · пауза",
     "pvs_effects_pack": "Звуки и окружение",
     "pvs_music_pack": "Музыкальный архив",
-    "pvs_pack_installed": "Установлено"
+    "pvs_pack_installed": "Установлено",
+    "pvs_ambience_volume": "Окружение",
+    "pvs_audio_pack_hint": "Загрузите нужные архивы один раз. После установки интернет не требуется."
   }
 }
