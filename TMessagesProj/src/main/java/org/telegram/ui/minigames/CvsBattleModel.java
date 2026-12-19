@@ -360,7 +360,8 @@ final class CvsBattleModel {
     void hurt(Enemy enemy,int damage,boolean slow){hurt(enemy,damage,slow,CvsAttackHeight.ANY);}
     private void hurt(Enemy enemy, int damage, boolean slow,int approach) {
         if (!alive(enemy) || damage <= 0 || enemy.phased) return;
-        if (enemy.kind == EnemyKind.MAX) { damageBoss(damage); return; }
+        float pan=CvsSoundEvents.boardPan(enemy.x,enemy.lane+.5f+enemy.laneOffset);
+        if (enemy.kind == EnemyKind.MAX) { damageBoss(damage,pan); return; }
         boolean guarded=enemy.armor>0&&CvsAttackHeight.protectedFrom(enemy.kind,approach);
         float remaining = hardened&&guarded&&damage<=20?Math.max(1,damage/4):damage;
         if (guarded) {
@@ -369,11 +370,12 @@ final class CvsBattleModel {
             remaining -= absorbed;
             if (enemy.armor <= 0) {
                 enemy.armorBreakAge = 0;
-                sounds.emit(CvsSoundCue.ARMOR_BREAK,CvsSoundEvents.boardPan(enemy.x,enemy.lane+.5f+enemy.laneOffset));
-            } else sounds.emit(CvsSoundCue.ARMOR_HIT,CvsSoundEvents.boardPan(enemy.x,enemy.lane+.5f+enemy.laneOffset));
-        } else sounds.emit(CvsSoundCue.IMPACT,CvsSoundEvents.boardPan(enemy.x,enemy.lane+.5f+enemy.laneOffset));
+                sounds.impact(CvsSoundCue.ARMOR_BREAK,pan,absorbed);
+            } else sounds.impact(CvsSoundCue.ARMOR_HIT,pan,absorbed);
+        }
         float oldHp=enemy.hp;
         enemy.hp = Math.max(0, enemy.hp - remaining);
+        if(!guarded&&oldHp>enemy.hp)sounds.impact(CvsSoundCue.IMPACT,pan,oldHp-enemy.hp);
         enemy.limbs.damage(enemy.hp,enemy.maxHp);
         if(oldHp>enemy.maxHp*.5f && enemy.hp<=enemy.maxHp*.5f)
             enemy.armLossAge=0;
@@ -890,10 +892,12 @@ final class CvsBattleModel {
     }
 
     private void damageDefender(Defender d,int damage,float pan) {
-        if(d.slot<0 || d.shield>0 || damage<=0) return;
+        if(d.slot<0||damage<=0)return;
+        if(d.shield>0){sounds.impact(CvsSoundCue.SHIELD_HIT,pan,damage);return;}
+        float oldHp=d.hp;
         d.hp=Math.max(0,d.hp-damage);
         d.hitAge=0;d.hitSide=CvsDamageArt.nextSide(d.hitSide);
-        if(team[d.slot]==Kind.ADMIN) sounds.emit(CvsSoundCue.SHIELD_HIT,pan);
+        sounds.impact(team[d.slot]==Kind.ADMIN?CvsSoundCue.SHIELD_HIT:CvsSoundCue.FIGHTER_HIT,pan,oldHp-d.hp);
         if(d.hp<=0) {
             d.defeatedSlot=d.slot;
             d.defeatAge=0;
@@ -938,11 +942,12 @@ final class CvsBattleModel {
         return true;
     }
 
-    private void damageBoss(int damage) {
+    private void damageBoss(int damage,float pan) {
         if (!boss.active) return;
+        float oldHp=boss.hp;
         boss.hp = Math.max(0, boss.hp - damage);
         boss.hitAge = 0;
-        sounds.emit(CvsSoundCue.ARMOR_HIT);
+        sounds.impact(CvsSoundCue.ARMOR_HIT,pan,oldHp-boss.hp);
         for (int r = 0; r < ROWS; r++) enemies[r][BOSS_SLOT].hp = boss.hp;
         if (boss.hp == 0) {
             boss.active = false;

@@ -28,13 +28,16 @@ final class CvsAudio {
     private float musicVolume=CvsAudioBalance.DEFAULT_MUSIC/100f;
     private final CvsSoundGate gate=new CvsSoundGate();
     private final CvsSoundGate resourceGate=new CvsSoundGate();
+    private final CvsSoundGate contactGate=new CvsSoundGate();
     private static final long RESOURCE_MASK=resourceMask();
     private static long resourceMask(){
         long mask=0;
         for(CvsSoundCue cue:CUES)if(cue.resourceEvent())mask|=CvsSoundEvents.bit(cue);
         return mask;
     }
-    private void resetGates(){gate.reset();resourceGate.reset();}
+    private static final long CONTACT_MASK=contactMask();
+    private static long contactMask(){long mask=0;for(CvsSoundCue cue:CUES)if(cue.contact())mask|=CvsSoundEvents.bit(cue);return mask;}
+    private void resetGates(){gate.reset();resourceGate.reset();contactGate.reset();}
     private static final int VARIANTS=3, STRIDE=VARIANTS+1, MAX_ASSET_BYTES=256*1024;
     private final int[] samples=new int[CUES.length*STRIDE];
     private final boolean[] loaded=new boolean[samples.length];
@@ -153,6 +156,15 @@ final class CvsAudio {
                     continue;
                 }
                 if(externalRoot==null)continue;
+                if(cue.materialVariants()){
+                    for(int v=0;v<VARIANTS;v++){
+                        int slot=index+1+v;
+                        sources[slot]=materialVariant(externalRoot,cue,v);
+                        externalFlags[slot]=sources[slot]!=null;
+                        gains[slot]=.65f;
+                    }
+                    continue;
+                }
                 java.util.List<CvsRecordedAudio.Sample> curated=CvsRecordedAudio.variants(externalRoot,cue);
                 java.util.List<File> external=curated.isEmpty()?externalVariants(externalRoot,cue):java.util.Collections.emptyList();
                 for(int v=0;v<VARIANTS;v++){
@@ -189,6 +201,14 @@ final class CvsAudio {
         return new File(dir,cue.name()+"_soft_"+variant+".wav");
     }
     private static File file(File dir,CvsSoundCue cue) { return new File(dir,cue.name()+".wav"); }
+    private static File materialVariant(File root,CvsSoundCue cue,int tier){
+        String group=cue==CvsSoundCue.IMPACT?
+                (tier==0?"bot_hit_light":tier==1?"bot_hit_medium":"bot_hit_heavy"):
+                (tier==2?"fighter_hit_heavy":"fighter_hit_light");
+        File[] list=new File(root,"sfx/"+group).listFiles(f->f.isFile()&&f.getName().endsWith(".ogg")
+                &&f.length()>0&&f.length()<=MAX_ASSET_BYTES);
+        return list==null||list.length==0?null:list[java.util.concurrent.ThreadLocalRandom.current().nextInt(list.length)];
+    }
     private java.util.List<File> externalVariants(File root,CvsSoundCue cue){
         if(cue.spawn()||cue==CvsSoundCue.BOSS)return CvsSpawnAudio.variants(root,cue);
         String event;
@@ -419,17 +439,19 @@ final class CvsAudio {
     void playEvents(CvsSoundEvents events){
         long mask=events.drain();
         playLane(mask&RESOURCE_MASK,events);
-        playLane(mask&~RESOURCE_MASK,events);
+        playLane(mask&~(RESOURCE_MASK|CONTACT_MASK),events);
+        playLane(mask&CONTACT_MASK,events);
     }
     void playBatch(long mask) {
         playLane(mask&RESOURCE_MASK,null);
-        playLane(mask&~RESOURCE_MASK,null);
+        playLane(mask&~(RESOURCE_MASK|CONTACT_MASK),null);
+        playLane(mask&CONTACT_MASK,null);
     }
     private void playLane(long mask,CvsSoundEvents events){
         while(mask!=0) {
             CvsSoundCue cue=CvsSoundEvents.highest(mask,cueCursor);
             if(cue==null) return;
-            if(tryPlay(cue,false,events==null?0:events.pan(cue))) {
+            if(tryPlay(cue,false,events==null?0:events.pan(cue),events==null?.5f:events.strength(cue))) {
                 cueCursor=(cue.ordinal()+1)%CUES.length;
                 return;
             }
@@ -439,12 +461,17 @@ final class CvsAudio {
 
     private boolean tryPlay(CvsSoundCue cue) {return tryPlay(cue,false);}
     private boolean tryPlay(CvsSoundCue cue,boolean preview){return tryPlay(cue,preview,0);}
-    private boolean tryPlay(CvsSoundCue cue,boolean preview,float pan) {
+    private boolean tryPlay(CvsSoundCue cue,boolean preview,float pan){return tryPlay(cue,preview,pan,.5f);}
+    private boolean tryPlay(CvsSoundCue cue,boolean preview,float pan,float strength) {
         int i=cue.ordinal();
         if(closed || !requested || (!preview&&!effectsAllowed) || !focused || pool==null || volume<=0)return false;
         int sample=chooseSample(i);
+        if(cue.materialVariants()){
+            int preferred=i*STRIDE+1+CvsImpactAudio.tier(strength);
+            if(loaded[preferred])sample=preferred;
+        }
         long now=SystemClock.elapsedRealtime();
-        if(sample<0 || !(cue.resourceEvent()?resourceGate:gate).allow(cue,now))return false;
+        if(sample<0 || !(cue.resourceEvent()?resourceGate:cue.contact()?contactGate:gate).allow(cue,now))return false;
         try {
             int base=i*STRIDE;
             boolean recorded=externalSample[sample];
@@ -456,6 +483,10 @@ final class CvsAudio {
             layered=layered&&extra!=mainSample;
             float rate=cue.resourceChime()||cue==CvsSoundCue.BOSS?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
+            if(cue.contact()){
+                gain*=CvsImpactAudio.gain(strength);
+                rate*=CvsImpactAudio.rate(strength);
+            }
             if(cue.spawn())gain*=.62f;
             if(cue==CvsSoundCue.BOSS)gain*=.80f;
             if(cue==CvsSoundCue.WIFI_COLLECT)gain*=.64f;
@@ -464,7 +495,7 @@ final class CvsAudio {
             float left=CvsSoundEvents.left(pan),right=CvsSoundEvents.right(pan);
             int id=pool.play(samples[mainSample],calibrated*left,calibrated*right,cue.priority,0,rate);
             if(id==0&&mainSample!=base&&loaded[base]){
-                id=pool.play(samples[base],gain*left,gain*right,cue.priority,0,1f);
+                id=pool.play(samples[base],gain*left,gain*right,cue.priority,0,cue.contact()?CvsImpactAudio.rate(strength):1f);
                 layered=false;
             }
             if(id!=0){

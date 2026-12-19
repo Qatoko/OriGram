@@ -7,11 +7,17 @@ final class CvsSoundEvents {
     private long pending;
     private final float[] positions=new float[CUES.length];
     private final int[] counts=new int[CUES.length];
+    private final float[] strengths=new float[CUES.length];
     void emit(CvsSoundCue cue){emit(cue,0);}
-    void emit(CvsSoundCue cue,float pan){
+    void emit(CvsSoundCue cue,float pan){emit(cue,pan,.5f);}
+    void impact(CvsSoundCue cue,float pan,float damage){
+        emit(cue,pan,CvsImpactAudio.strength(damage));
+    }
+    private void emit(CvsSoundCue cue,float pan,float strength){
         if(cue==null)return;
         long bit=bit(cue);int i=cue.ordinal();
-        if((pending&bit)==0){positions[i]=0;counts[i]=0;}
+        if((pending&bit)==0){positions[i]=0;counts[i]=0;strengths[i]=0;}
+        strengths[i]=Math.max(strengths[i],strength);
         positions[i]+=clampPan(pan);counts[i]++;
         pending|=bit;
     }
@@ -20,6 +26,7 @@ final class CvsSoundEvents {
         int i=cue.ordinal();
         return counts[i]==0?0:clampPan(positions[i]/counts[i]);
     }
+    float strength(CvsSoundCue cue){return counts[cue.ordinal()]==0?.5f:strengths[cue.ordinal()];}
     static float clampPan(float pan){return Float.isFinite(pan)?Math.max(-1,Math.min(1,pan)):0;}
     static float lanePan(float row){return clampPan(2*row/CvsBoardGeometry.ROWS-1);}
     static float boardPan(float col,float row){

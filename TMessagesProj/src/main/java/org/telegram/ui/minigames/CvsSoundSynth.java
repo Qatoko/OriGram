@@ -85,6 +85,10 @@ final class CvsSoundSynth {
                 case IMPACT:
                     sample=.48*Math.sin(phase)+.35*noiseLow+.12*high;
                     break;
+                case FIGHTER_HIT:
+                    sample=.42*Math.sin(phase)+.44*noiseLow+.09*high;
+                    env=Math.min(1,t/.045)*Math.pow(1-t,2.1);
+                    break;
                 case ARMOR_HIT:
                     sample=.45*Math.sin(phase)+.22*Math.sin(phase*2.71)+.18*Math.sin(phase*4.12)+.08*high;
                     break;

@@ -28,6 +28,23 @@ public class CvsSoundEventsTest {
         assertTrue(CvsSoundEvents.boardPan(0,4.5f)>0);
         assertTrue(Math.abs(CvsSoundEvents.boardPan(11,.5f))<Math.abs(CvsSoundEvents.boardPan(0,.5f)));
     }
+    @Test public void materialStrengthUsesActualDamageAndResetsBetweenBatches(){
+        CvsSoundEvents e=new CvsSoundEvents();
+        e.impact(CvsSoundCue.FIGHTER_HIT,-.8f,8);
+        e.impact(CvsSoundCue.FIGHTER_HIT,.8f,100);
+        assertEquals(CvsSoundEvents.bit(CvsSoundCue.FIGHTER_HIT),e.drain());
+        assertEquals(1f,e.strength(CvsSoundCue.FIGHTER_HIT),.001f);
+        assertEquals(0f,e.pan(CvsSoundCue.FIGHTER_HIT),.001f);
+        e.impact(CvsSoundCue.FIGHTER_HIT,0,8);
+        e.drain();
+        assertEquals(0,CvsImpactAudio.tier(e.strength(CvsSoundCue.FIGHTER_HIT)));
+        assertEquals(1,CvsImpactAudio.tier(CvsImpactAudio.strength(24)));
+        assertEquals(2,CvsImpactAudio.tier(CvsImpactAudio.strength(100)));
+        assertTrue(CvsImpactAudio.rate(0)>CvsImpactAudio.rate(1));
+        assertTrue(CvsImpactAudio.gain(0)<CvsImpactAudio.gain(1));
+        // Ordinal 63 remains a valid bit even though the signed long is negative.
+        assertEquals(CvsSoundCue.FIGHTER_HIT,CvsSoundEvents.highest(CvsSoundEvents.bit(CvsSoundCue.FIGHTER_HIT)));
+    }
     @Test public void damageAndArmorAreRealEvents() {
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         assertTrue(b.spawnEnemy(0,CvsBattleModel.EnemyKind.PREMIUM));

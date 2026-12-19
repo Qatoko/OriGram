@@ -59,8 +59,11 @@ enum CvsSoundCue {
     BOT_SPAWN_HEAVY(1200,125,55,.18f,450,4),
     BATTERY_DROP(240,340,155,.12f,140,3),
     EYE_DROP(320,270,115,.12f,140,3),
-    WIFI_COLLECT(760,440,880,.105f,350,2);
+    WIFI_COLLECT(760,440,880,.105f,350,2),
+    FIGHTER_HIT(135,135,65,.22f,100,1);
 
+    boolean contact(){return this==IMPACT||this==FIGHTER_HIT||this==ARMOR_HIT||this==ARMOR_BREAK||this==SHIELD_HIT;}
+    boolean materialVariants(){return this==IMPACT||this==FIGHTER_HIT;}
     boolean spawn(){return this==BOT_SPAWN_LIGHT||this==BOT_SPAWN_MEDIUM||this==BOT_SPAWN_HEAVY;}
     boolean resourceChime(){return this==COLLECT||this==STAR_READY||this==BATTERY||this==EYE||this==WIFI_COLLECT;}
     boolean resourceEvent(){return resourceChime()||this==BATTERY_DROP||this==EYE_DROP;}

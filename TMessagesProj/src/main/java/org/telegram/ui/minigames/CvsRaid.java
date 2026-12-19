@@ -316,6 +316,7 @@ final class CvsRaid {
             int oldHp=front.hp;
             front.hp=Math.max(0,front.hp-(g.type==1?6:g.type==2?12:15));front.hit=.24f;front.spawnAge=99;
             front.limbs.damage(front.hp,front.unit.hp);
+            sounds.impact(CvsSoundCue.IMPACT,CvsSoundEvents.lanePan(r+.5f),oldHp-front.hp);
             front.hitSide=CvsDamageArt.nextSide(front.hitSide);
             if(oldHp>front.unit.hp*.5f&&front.hp<=front.unit.hp*.5f)front.armLossAge=0;
             g.attack=.24f;g.aim=front.x;
@@ -362,7 +363,10 @@ final class CvsRaid {
             }
             if(contact!=null){
                 if(b.timer<=0){
+                    int oldHp=contact.hp;
                     contact.hp-=b.limbs.attackDamage(b.unit.power);contact.hit=.22f;b.timer=rush[b.lane]>0?.45f:.8f;
+                    sounds.impact(contact.type==1?CvsSoundCue.SHIELD_HIT:CvsSoundCue.FIGHTER_HIT,
+                            CvsSoundEvents.lanePan(b.lane+.5f),oldHp-Math.max(0,contact.hp));
                     contact.hitSide=CvsDamageArt.nextSide(contact.hitSide);
                     b.attack=.24f;sounds.emit(CvsCharacterAudio.strike(b.unit.model()),CvsSoundEvents.lanePan(b.lane+.5f));
                     if(contact.hp<=0){
