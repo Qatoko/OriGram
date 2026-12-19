@@ -2,6 +2,7 @@ package org.telegram.ui.minigames;
 
 /** Shared state for a fictional, multi-lane boss encounter. */
 final class CvsBossState {
+    static final String DISPLAY_NAME = "MIN";
     static final int MAX_HP = 2400;
     static final float X = 9.5f;
     boolean active, defeated;

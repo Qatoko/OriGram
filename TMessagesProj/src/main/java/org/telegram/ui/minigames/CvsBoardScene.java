@@ -182,7 +182,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         color(0xfff3efff);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTextSize(24);
-        canvas.drawText("MAX", 0, 5, paint);
+        canvas.drawText(CvsBossState.DISPLAY_NAME, 0, 5, paint);
         color(0xffaca3dd);
         paint.setTextSize(14);
         canvas.drawText("III".substring(0, Math.max(1, b.phase)), 0, 29, paint);
@@ -195,7 +195,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             color(0xfff0edf8);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(12);
-            canvas.drawText("MAX  " + (int) b.hp + " / " + CvsBossState.MAX_HP, 500, 30, paint);
+            canvas.drawText(CvsBossState.DISPLAY_NAME + "  " + (int) b.hp + " / " + CvsBossState.MAX_HP, 500, 30, paint);
         }
     }
 

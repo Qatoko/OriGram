@@ -152,6 +152,10 @@ final class CvsRosterPicker extends LinearLayout {
             dividerParams.leftMargin = dp(72);
             list.addView(divider, dividerParams);
         }
+        TextView fiction = label(text("cvs_fiction_notice"), 11, 0xffaeb9c4);
+        fiction.setGravity(Gravity.CENTER);
+        fiction.setPadding(dp(12), dp(3), dp(12), 0);
+        addView(fiction, new LayoutParams(-1, -2));
         advice = label("", 12, 0xffaeb9c4);
         advice.setGravity(Gravity.CENTER);
         advice.setPadding(dp(12), dp(4), dp(12), 0);

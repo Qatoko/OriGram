@@ -142,7 +142,7 @@ public final class OriGramGameActivity extends Activity {
                     || shown[3] != level.wave || shown[4] != seconds || shown[5] != phase || shown[6] != level.cleared) {
                 shown[1] = battle.kills; shown[2] = battle.breaches;
                 shown[3] = level.wave; shown[4] = seconds; shown[5] = phase; shown[6] = level.cleared;
-                String wave = level.bossStarted ? "MAX" : level.wave == 0 ? text("cvs_prepare")
+                String wave = level.bossStarted ? CvsBossState.DISPLAY_NAME : level.wave == 0 ? text("cvs_prepare")
                         : text("cvs_wave") + " " + level.wave + "/" + CvsLevel.WAVES;
                 score.setText(wave + (seconds >= 0 ? " · " + seconds + "s" : "")
                         + (level.bossStarted ? "" : "  ·  " + level.cleared + "/" + CvsLevel.WAVES)
