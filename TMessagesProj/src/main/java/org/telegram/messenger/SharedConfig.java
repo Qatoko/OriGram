@@ -367,6 +367,32 @@ public class SharedConfig {
         }
     }
 
+    private static final int[] VIDEO_SEEK_INTERVALS = {3, 5, 10, 15, 20, 30, 60};
+    private static volatile int videoSeekSeconds = 10;
+
+    public static int[] videoSeekIntervals() { return VIDEO_SEEK_INTERVALS.clone(); }
+    public static int videoSeekSeconds() { return videoSeekSeconds; }
+    public static long videoSeekIntervalMs() { return videoSeekSeconds * 1000L; }
+
+    private static int normalizeVideoSeekSeconds(int seconds) {
+        for (int value : VIDEO_SEEK_INTERVALS) if (value == seconds) return value;
+        return 10;
+    }
+
+    public static void setVideoSeekSeconds(int seconds) {
+        int value = normalizeVideoSeekSeconds(seconds);
+        if (value == videoSeekSeconds) return;
+        videoSeekSeconds = value;
+        MessagesController.getGlobalMainSettings().edit().putInt("oriGramVideoSeekSeconds", value).apply();
+    }
+
+    /** The target of a discrete seek, not the continuous hold/drag gesture. */
+    public static long videoSeekTarget(long position, long duration, boolean forward) {
+        if (position < 0 || duration <= 0 || position > duration) return position;
+        long step = videoSeekIntervalMs();
+        return forward ? position + Math.min(step, duration - position) : Math.max(0, position - step);
+    }
+
     // 0 was the legacy native window, not a translation engine.
     public static final int TRANSLATE_SHEET = 0, TRANSLATE_TELEGRAM = 1, TRANSLATE_ANDROID = 2,
             TRANSLATE_GOOGLE = 3, TRANSLATE_YANDEX = 4, TRANSLATE_MICROSOFT = 5, TRANSLATE_DEEPL = 6;
@@ -772,6 +798,7 @@ public class SharedConfig {
                         .putBoolean("oriGramPublicTranslationV1", true).apply();
             }
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
+            videoSeekSeconds = normalizeVideoSeekSeconds(preferences.getInt("oriGramVideoSeekSeconds", 10));
             for (MessageOption option : MessageOption.values()) {
                 option.enabled = preferences.getBoolean("oriGram_" + option.key, false);
             }

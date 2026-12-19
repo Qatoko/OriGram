@@ -1,5 +1,6 @@
 {
   "en": {
+    "video_seek_interval": "Double-tap seek interval",
     "manual_widget_launch": "Launch widgets manually",
     "manual_widget_launch_info": "Run interactive widgets only after tapping Launch",
     "widget_launch_button": "Launch widget",
@@ -281,6 +282,7 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "video_seek_interval": "Перемотка двойным тапом",
     "manual_widget_launch": "Ручной запуск виджетов",
     "manual_widget_launch_info": "Запуск интерактивных виджетов только по нажатию",
     "widget_launch_button": "Запустить виджет",

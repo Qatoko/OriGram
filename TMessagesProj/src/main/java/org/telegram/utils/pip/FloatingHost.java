@@ -45,6 +45,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -827,21 +828,13 @@ final class FloatingHost {
         final boolean forward = e.getX() >= pipWidth * 0.5f;
         final long total = content.getDuration();
         final long old = content.getCurrentPosition();
-        long current = old + (forward ? 10000 : -10000);
-        if (current > total) {
-            current = total;
-        } else if (current < 0) {
-            if (current < -9000) {
-                return true;
-            }
-            current = 0;
-        }
+        long current = SharedConfig.videoSeekTarget(old, total, forward);
         if (old == current) {
             return false;
         }
         videoForwardDrawable.setOneShootAnimation(true);
         videoForwardDrawable.setLeftSide(!forward);
-        videoForwardDrawable.addTime(10000);
+        videoForwardDrawable.addTime(SharedConfig.videoSeekIntervalMs());
         content.seekTo(current);
         onRewindProgress(current / (float) total, true);
         showControlsTemporarily(2500);

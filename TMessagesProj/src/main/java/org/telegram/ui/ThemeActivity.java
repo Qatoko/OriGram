@@ -411,7 +411,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int raiseToSpeakRow;
     @Keep
     private int raiseToListenRow;
-    private int nextMediaTapRow;
+    private int nextMediaTapRow, videoSeekIntervalRow;
     private final android.util.SparseArray<MessageOption> messageOptions = new android.util.SparseArray<>();
     private int textToolsHeaderRow, textToolsSectionRow;
     private int hidingRow, hidingSectionRow;
@@ -2585,6 +2585,31 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    /** Shared interval for the full-screen video player and the floating player. */
+    private final class VideoSeekIntervalCell extends LinearLayout {
+        private final org.telegram.ui.Components.OriGramDropdown dropdown;
+
+        VideoSeekIntervalCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            int[] values = SharedConfig.videoSeekIntervals();
+            String[] labels = new String[values.length];
+            for (int i = 0; i < values.length; i++) labels[i] = LocaleController.formatPluralString("Seconds", values[i]);
+            dropdown = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                    ogText("video_seek_interval"), labels, i -> values[i] == SharedConfig.videoSeekSeconds(),
+                    i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
+            addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(), null, dropdown);
+        }
+
+        void refresh() {
+            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            dropdown.refresh();
+            dropdown.updateColors();
+            OriGramSettingsCapsules.refreshGroups(this);
+        }
+    }
+
     /** Centered hiding category with independent, persistent switches. */
     private final class HidingSettingsCell extends LinearLayout {
         final org.telegram.ui.Components.OriGramToggleButton trending, greeting, aiEditor, messageSummary, ivSummary;
@@ -2717,6 +2742,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         raiseToSpeakRow = -1;
         raiseToListenRow = -1;
         nextMediaTapRow = -1;
+        videoSeekIntervalRow = -1;
         messagesHeaderRow = messagesSectionRow = commentAfterForwardRow = -1;
         sendByEnterRow = -1;
         saveToGalleryOption1Row = -1;
@@ -2832,6 +2858,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             mediaSoundHeaderRow = rowCount++;
             nextMediaTapRow = rowCount++;
+            videoSeekIntervalRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.VOLUME_KEY_PLAYBACK);
             raiseToListenRow = rowCount++;
             if (SharedConfig.raiseToListen) {
@@ -5158,6 +5185,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
         private final static int TYPE_ORIGRAM_HIDING = 29;
+        private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
 
         private Context mContext;
         private boolean first = true;
@@ -5272,6 +5300,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_TEXT_CHECK:
                     view = new TextCheckCell(mContext);
+                    break;
+                case TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL:
+                    view = new VideoSeekIntervalCell(mContext);
                     break;
                 case TYPE_ORIGRAM_HIDING:
                     view = new HidingSettingsCell(mContext);
@@ -5523,6 +5554,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL:
+                    ((VideoSeekIntervalCell) holder.itemView).refresh();
+                    break;
                 case TYPE_ORIGRAM_HIDING:
                     ((HidingSettingsCell) holder.itemView).refresh();
                     break;
@@ -5886,6 +5920,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public int getItemViewType(int position) {
             if (position == hidingRow) return TYPE_ORIGRAM_HIDING;
+            if (position == videoSeekIntervalRow) return TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL;
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
                     position == contactsReimportRow || position == contactsSortRow ||

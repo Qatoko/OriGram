@@ -21222,7 +21222,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         boolean forward = x >= width / 3 * 2;
         long current = getCurrentVideoPosition();
         long total = getVideoDuration();
-        return current != C.TIME_UNSET && total > 15 * 1000 && (!forward || total - current > 10000);
+        return current != C.TIME_UNSET && current >= 0 && current <= total && total > 15 * 1000
+                && (forward ? current < total : x < width / 3 && current > 0);
     }
 
     long totalRewinding;
@@ -21237,30 +21238,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             boolean forward = x >= width / 3 * 2;
             if (canDoubleTapSeekVideo(e)) {
                 long old = current;
-                if (x >= width / 3 * 2) {
-                    current += 10000;
-                } else if (x < width / 3) {
-                    current -= 10000;
-                }
+                current = SharedConfig.videoSeekTarget(old, total, forward);
                 if (old != current) {
-                    boolean apply = true;
-                    if (current > total) {
-                        current = total;
-                    } else if (current < 0) {
-                        if (current < -9000) {
-                            apply = false;
-                        }
-                        current = 0;
-                    }
-                    if (apply) {
-                        videoForwardDrawable.setOneShootAnimation(true);
-                        videoForwardDrawable.setLeftSide(x < width / 3);
-                        videoForwardDrawable.addTime(10000);
-                        seekVideoOrWebTo(current);
-                        containerView.invalidate();
-                        videoPlayerSeekbar.setProgress(current / (float) total, true);
-                        videoPlayerSeekbarView.invalidate();
-                    }
+                    videoForwardDrawable.setOneShootAnimation(true);
+                    videoForwardDrawable.setLeftSide(!forward);
+                    videoForwardDrawable.addTime(SharedConfig.videoSeekIntervalMs());
+                    seekVideoOrWebTo(current);
+                    containerView.invalidate();
+                    videoPlayerSeekbar.setProgress(current / (float) total, true);
+                    videoPlayerSeekbarView.invalidate();
                     return true;
                 }
             }
