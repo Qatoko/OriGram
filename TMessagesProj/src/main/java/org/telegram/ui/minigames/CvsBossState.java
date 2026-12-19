@@ -3,9 +3,9 @@ package org.telegram.ui.minigames;
 /** Shared state for a fictional, multi-lane boss encounter. */
 final class CvsBossState {
     static final String DISPLAY_NAME = "MIN";
-    static final int MAX_HP = 2400;
+    static final int MAX_HP = 6000;
     static final float X = 9.5f;
-    static final float WARNING_DURATION = 1.6f, DEATH_DURATION = 1.6f;
+    static final float WARNING_DURATION = 2.4f, DEATH_DURATION = 1.6f;
     boolean active, defeated;
     float hp, attackTimer, spawnTimer, warningTime, hitAge, deathAge, pulseAge;
     int phase, warningLane = -1, pulseLane = -1, nextLane, reinforcementLane;
@@ -21,6 +21,9 @@ final class CvsBossState {
         int next = hp <= MAX_HP * .30f ? 3 : hp <= MAX_HP * .65f ? 2 : 1;
         if (phase != next) { phase = next; phaseAge = 0; }
     }
+
+    int pulseDamage() { return phase==3?35:phase==2?25:18; }
+    float pulseJam() { return phase==3?6f:phase==2?5f:4f; }
 
     void start() {
         active = true;

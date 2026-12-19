@@ -18,7 +18,7 @@ public class CvsBossTest {
         assertTrue(b.startBoss());
         assertFalse(b.startBoss());
         b.hurt(b.enemies[0][CvsBattleModel.BOSS_SLOT], 200, false);
-        assertEquals(2200f, b.enemies[4][CvsBattleModel.BOSS_SLOT].hp, .001f);
+        assertEquals(CvsBossState.MAX_HP - 200f, b.enemies[4][CvsBattleModel.BOSS_SLOT].hp, .001f);
         b.hurt(b.enemies[4][CvsBattleModel.BOSS_SLOT], 9999, false);
         assertTrue(b.boss.defeated);
         assertEquals(1, b.kills);
@@ -40,15 +40,16 @@ public class CvsBossTest {
         CvsBattleModel b = model();
         assertTrue(b.place(0, 0, 0));
         assertTrue(b.startBoss());
-        b.hurt(b.enemies[0][CvsBattleModel.BOSS_SLOT], 1600, false);
+        b.hurt(b.enemies[0][CvsBattleModel.BOSS_SLOT], CvsBossState.MAX_HP / 2, false);
         run(b, 5.2f);
         assertEquals(2, b.boss.phase);
         assertEquals(0, b.boss.warningLane);
         assertEquals(0f, b.defenders[0][0].jam, .001f);
-        run(b, 1.6f);
+        run(b, CvsBossState.WARNING_DURATION);
         assertEquals(-1, b.boss.warningLane);
+        assertEquals(CvsBattleModel.Kind.ADMIN.hp-25f,b.defenders[0][0].hp,.001f);
         assertTrue(b.defenders[0][0].jam > 2f);
-        b.hurt(b.enemies[4][CvsBattleModel.BOSS_SLOT], 100, false);
+        b.hurt(b.enemies[4][CvsBattleModel.BOSS_SLOT], CvsBossState.MAX_HP / 4, false);
         run(b, .1f);
         assertEquals(3, b.boss.phase);
     }
@@ -60,10 +61,10 @@ public class CvsBossTest {
         run(b, 3f);
         assertTrue(e.phased);
         b.hurt(e, 40, false);
-        assertEquals(110f, e.hp, .001f);
+        assertEquals(CvsBattleModel.EnemyKind.GHOST.hp, e.hp, .001f);
         run(b, 1.2f);
         assertFalse(e.phased);
         b.hurt(e, 40, false);
-        assertEquals(70f, e.hp, .001f);
+        assertEquals(CvsBattleModel.EnemyKind.GHOST.hp-40f, e.hp, .001f);
     }
 }

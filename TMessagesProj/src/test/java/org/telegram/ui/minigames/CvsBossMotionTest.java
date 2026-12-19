@@ -29,11 +29,11 @@ public class CvsBossMotionTest {
 
     @Test public void phaseTransitionRecordedOnce() {
         CvsBossState b=new CvsBossState(); b.start();
-        b.hp=1500; b.updatePhase();
+        b.hp=CvsBossState.MAX_HP*.5f; b.updatePhase();
         assertEquals(2,b.phase); assertEquals(0f,b.phaseAge,.001f);
         b.advanceVisuals(.2f); b.updatePhase();
         assertEquals(.2f,b.phaseAge,.001f);
-        b.hp=600; b.updatePhase();
+        b.hp=CvsBossState.MAX_HP*.25f; b.updatePhase();
         assertEquals(3,b.phase); assertEquals(0f,b.phaseAge,.001f);
     }
 }

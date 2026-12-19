@@ -16,7 +16,7 @@ public class CvsBalanceTest {
         assertTrue(b.place(0, 0, 0));
         b.enableLevel();
         assertEquals(150, b.balance);
-        run(b, 10.1f);
+        run(b, 12.1f);
         int stars = 0;
         for (int i = 0; i < b.stars.length; i++) if (b.collect(i)) stars++;
         assertEquals(3, stars);

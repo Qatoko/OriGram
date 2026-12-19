@@ -30,14 +30,14 @@ public class CvsEnemyCrowdTest {
         assertTrue(b.place(0, 8, 0));
         for (int i = 0; i < 3; i++)
             assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.SPAM));
-        run(b, 1.8f);
+        run(b, 2.5f);
         for (int i = 0; i < 3; i++) {
             CvsBattleModel.Enemy e = b.enemies[0][i];
             assertEquals(9.1f, e.x, .001f);
             assertEquals(8, e.target);
             assertTrue(e.struck);
         }
-        assertEquals(360f - 3 * 24f, b.defenders[0][8].hp, .001f);
+        assertEquals(CvsBattleModel.Kind.ADMIN.hp - 3 * CvsBattleModel.EnemyKind.SPAM.damage, b.defenders[0][8].hp, .001f);
     }
 
     @Test public void crowdSpawnIsLimitedOnlyByPoolAtEntrance() {

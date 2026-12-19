@@ -3,18 +3,18 @@ package org.telegram.ui.minigames;
 /** Local, deterministic, bounded sandbox simulation. No Android or Telegram dependencies. */
 final class CvsBattleModel {
     static final int ROWS = CvsBoardGeometry.ROWS, COLS = CvsBoardGeometry.COLS;
-    static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 100;
+    static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 180;
     static final float DEATH_DURATION = 1.45f;
     static final int ENEMIES_PER_LANE = 6;
     static final int BOSS_SLOT = ENEMIES_PER_LANE;
     static final float VOICE_RANGE = 2.6f, STICKER_RADIUS = .95f, REACTOR_RANGE = 1.35f;
     enum Kind {
-        WRITER(100, 100, 20, 1.25f, 4), BLOGGER(50, 80, 0, 7f, 4),
-        FLOODER(125, 90, 8, .36f, 5), ADMIN(75, 360, 0, 1, 8),
-        VOICE(175, 115, 36, 1.6f, 6), STICKER(150, 100, 32, 1.65f, 6),
-        MODERATOR(125, 100, 12, 1.3f, 5), REPOSTER(200, 100, 16, 1.5f, 7),
-        SILENT(150, 100, 60, 2.8f, 6), ARGUMENT(175, 85, 100, .75f, 10),
-        EDITOR(100, 90, 0, 1, 5), REACTOR(125, 100, 24, 1.1f, 5);
+        WRITER(100, 55, 20, 1.5f, 4), BLOGGER(50, 45, 0, 8.5f, 4),
+        FLOODER(125, 50, 8, .42f, 5), ADMIN(75, 420, 0, 1, 8),
+        VOICE(175, 70, 36, 1.85f, 6), STICKER(150, 55, 32, 1.9f, 6),
+        MODERATOR(125, 50, 12, 1.5f, 5), REPOSTER(200, 55, 16, 1.7f, 7),
+        SILENT(150, 50, 60, 3.1f, 6), ARGUMENT(175, 55, 180, .75f, 10),
+        EDITOR(100, 50, 0, 1, 5), REACTOR(125, 55, 24, 1.3f, 5);
         final int price, hp, damage;
         final float interval, cooldown;
         Kind(int price, int hp, int damage, float interval, float cooldown) {
@@ -25,15 +25,15 @@ final class CvsBattleModel {
 
     /** Values are provisional; each enemy owns its state, not the shared type. */
     enum EnemyKind {
-        SPAM(100, 0, .48f, 24, 1.1f, 1f),
-        SCAM(125, 0, .46f, 28, 1.1f, 1f),
-        FLOOD(75, 0, .88f, 12, .78f, .82f),
-        AD(270, 0, .29f, 32, 1.45f, 1.16f),
-        PREMIUM(135, 125, .40f, 30, 1.25f, 1.06f),
-        THIEF(90, 0, .70f, 18, 1f, .91f),
-        CHANNEL(200, 0, .33f, 25, 1.3f, 1.12f),
-        GHOST(110, 0, .53f, 22, 1.1f, 1f),
-        MAX(2400, 0, 0f, 0, 1f, 1f);
+        SPAM(ENEMY_HP, 0, .30f, 24, 1.3f, 1f),
+        SCAM(220, 0, .29f, 28, 1.3f, 1f),
+        FLOOD(125, 0, .55f, 12, .95f, .82f),
+        AD(460, 0, .19f, 32, 1.65f, 1.16f),
+        PREMIUM(220, 200, .26f, 30, 1.45f, 1.06f),
+        THIEF(150, 0, .44f, 18, 1.2f, .91f),
+        CHANNEL(340, 0, .22f, 25, 1.5f, 1.12f),
+        GHOST(180, 0, .33f, 22, 1.3f, 1f),
+        MAX(CvsBossState.MAX_HP, 0, 0f, 0, 1f, 1f);
 
         final int hp, armor, damage;
         final float speed, interval, scale;
@@ -477,16 +477,8 @@ final class CvsBattleModel {
             Defender d = defenders[row][target];
             if (!e.struck && e.attackAge >= .35f) {
                 e.struck = true;
-                d.hp = Math.max(0, d.hp - e.kind.damage);
-                d.hitAge = 0;
-                sounds.emit(CvsSoundCue.IMPACT);
+                damageDefender(d,e.kind.damage);
                 if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
-                if (d.hp <= 0) {
-                    d.defeatedSlot = d.slot;
-                    d.defeatAge = 0;
-                    d.slot = -1;
-                    sounds.emit(CvsSoundCue.FIGHTER_DOWN);
-                }
             }
             if (e.attackAge >= e.kind.interval) { e.attackAge = 0; e.struck = false; }
         } else {
@@ -518,6 +510,19 @@ final class CvsBattleModel {
         if (alive(e) && e.kind == EnemyKind.THIEF) {
             e.abilityTimer = Math.max(0, e.abilityTimer - dt);
             stealStar(row, e);
+        }
+    }
+
+    private void damageDefender(Defender d,int damage) {
+        if(d.slot<0 || damage<=0) return;
+        d.hp=Math.max(0,d.hp-damage);
+        d.hitAge=0;
+        sounds.emit(CvsSoundCue.IMPACT);
+        if(d.hp<=0) {
+            d.defeatedSlot=d.slot;
+            d.defeatAge=0;
+            d.slot=-1;
+            sounds.emit(CvsSoundCue.FIGHTER_DOWN);
         }
     }
 
@@ -591,11 +596,16 @@ final class CvsBattleModel {
             boss.warningTime -= dt;
             if (boss.warningTime <= 0) {
                 int lane = boss.warningLane;
-                for (Defender d : defenders[lane]) if (d.slot >= 0) d.jam = Math.max(d.jam, 3f);
+                // Telegraphed lane strike. No instant full-health kills;
+                // fragile attackers need replacement, while barriers endure.
+                for (Defender d : defenders[lane]) if (d.slot >= 0) {
+                    damageDefender(d,boss.pulseDamage());
+                    if(d.slot>=0) d.jam=Math.max(d.jam,boss.pulseJam());
+                }
                 boss.pulseLane = lane; boss.pulseAge = 0;
                 sounds.emit(CvsSoundCue.BOSS_PULSE);
                 boss.warningLane = -1;
-                boss.attackTimer = boss.phase == 3 ? 5f : 8f;
+                boss.attackTimer = boss.phase == 3 ? 5.5f : 8f;
             }
         } else if ((boss.attackTimer -= dt) <= 0) {
             boss.warningLane = boss.nextLane;

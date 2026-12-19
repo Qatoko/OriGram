@@ -19,7 +19,7 @@ public class CvsSoundEventsTest {
         CvsBattleModel.Enemy e=b.enemies[0][0];
         b.hurt(e,20,false);
         assertEquals(CvsSoundEvents.bit(CvsSoundCue.ARMOR_HIT),b.sounds.drain());
-        b.hurt(e,105,false);
+        b.hurt(e,CvsBattleModel.EnemyKind.PREMIUM.armor-20,false);
         assertEquals(CvsSoundEvents.bit(CvsSoundCue.ARMOR_BREAK),b.sounds.drain());
         b.hurt(e,999,false);
         long death=b.sounds.drain();

@@ -17,12 +17,12 @@ public class CvsEnemyKindTest {
         CvsBattleModel b = model();
         assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.PREMIUM));
         CvsBattleModel.Enemy e = b.enemies[0][0];
-        b.hurt(e, 100, false);
+        b.hurt(e, CvsBattleModel.EnemyKind.PREMIUM.armor-25, false);
         assertEquals(25f, e.armor, .001f);
-        assertEquals(135f, e.hp, .001f);
+        assertEquals(CvsBattleModel.EnemyKind.PREMIUM.hp, e.hp, .001f);
         b.hurt(e, 40, false);
         assertEquals(0f, e.armor, .001f);
-        assertEquals(120f, e.hp, .001f);
+        assertEquals(CvsBattleModel.EnemyKind.PREMIUM.hp-15f, e.hp, .001f);
         assertEquals(0f, e.armorBreakAge, .001f);
     }
 
@@ -36,14 +36,14 @@ public class CvsEnemyKindTest {
         b.hurt(e, 1, false);
         assertTrue(e.revealed);
         run(b, 1);
-        assertTrue(first - e.x > .6f);
+        assertTrue(first - e.x > CvsBattleModel.EnemyKind.SCAM.speed * 1.3f);
     }
 
     @Test public void floodJamsDefender() {
         CvsBattleModel b = model();
         assertTrue(b.place(0, 8, 0));
         assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.FLOOD));
-        run(b, 1.2f);
+        run(b, 1.6f);
         assertTrue(b.defenders[0][8].jam > 0);
         assertTrue(b.defenders[0][8].hp < CvsBattleModel.Kind.ADMIN.hp);
     }
@@ -79,7 +79,7 @@ public class CvsEnemyKindTest {
         assertFalse(e.active);
         assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.SPAM));
         assertEquals(0f, e.armor, .001f);
-        assertEquals(100f, e.hp, .001f);
+        assertEquals(CvsBattleModel.EnemyKind.SPAM.hp, e.hp, .001f);
         assertEquals(0, e.summoned);
         assertEquals(-1f, e.deathAge, .001f);
     }

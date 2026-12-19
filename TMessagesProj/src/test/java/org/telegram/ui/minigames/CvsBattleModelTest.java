@@ -48,7 +48,7 @@ public class CvsBattleModelTest {
     @Test public void writerCanDefeatEnemy() {
         CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         assertTrue(b.place(0, 0, 0));
-        run(b, 18f);
+        run(b, 24f);
         assertTrue(b.kills >= 1);
     }
     private static CvsBattleModel.Enemy enemy(CvsBattleModel b, int lane, int slot, float x) {
@@ -74,8 +74,8 @@ public class CvsBattleModelTest {
         CvsBattleModel.Enemy near = enemy(b, 0, 1, 2);
         assertTrue(b.place(0, 0, 0));
         run(b, .9f);
-        assertEquals(100f, far.hp, .001f);
-        assertEquals(80f, near.hp, .001f);
+        assertEquals(CvsBattleModel.ENEMY_HP, far.hp, .001f);
+        assertEquals(CvsBattleModel.ENEMY_HP - CvsBattleModel.Kind.WRITER.damage, near.hp, .001f);
     }
 
     @Test public void voiceDamagesEveryEnemyInRange() {
@@ -86,9 +86,9 @@ public class CvsBattleModelTest {
         CvsBattleModel.Enemy far = enemy(b, 0, 2, 5f);
         assertTrue(b.place(0, 0, 0));
         run(b, .6f);
-        assertEquals(64f, a.hp, .001f);
-        assertEquals(64f, c.hp, .001f);
-        assertEquals(100f, far.hp, .001f);
+        assertEquals(CvsBattleModel.ENEMY_HP - CvsBattleModel.Kind.VOICE.damage, a.hp, .001f);
+        assertEquals(CvsBattleModel.ENEMY_HP - CvsBattleModel.Kind.VOICE.damage, c.hp, .001f);
+        assertEquals(CvsBattleModel.ENEMY_HP, far.hp, .001f);
     }
 
     @Test public void reactorChainsAndStickerSplashes() {
@@ -98,10 +98,10 @@ public class CvsBattleModelTest {
             CvsBattleModel.Enemy c = enemy(b, 0, 1, 2.65f);
             CvsBattleModel.Enemy far = enemy(b, 0, 2, 5f);
             assertTrue(b.place(0, 0, 0));
-            run(b, 1.1f);
-            assertTrue(a.hp < 100);
-            assertTrue(c.hp < 100);
-            assertEquals(100f, far.hp, .001f);
+            run(b, 1.2f);
+            assertTrue(a.hp < CvsBattleModel.ENEMY_HP);
+            assertTrue(c.hp < CvsBattleModel.ENEMY_HP);
+            assertEquals(CvsBattleModel.ENEMY_HP, far.hp, .001f);
         }
     }
 
