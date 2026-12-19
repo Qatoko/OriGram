@@ -1,11 +1,13 @@
 # CvS music bank
 
-The author uploaded three recordings (commit 75eb093e2438fad48ed7fcaeeccaa87d0dc6a1a9). Renamed without modifying audio bytes in 0.2.428:
+Three recordings of public-domain classical compositions performed/arranged by Kevin MacLeod. The supplied optimized Ogg Vorbis editions were uploaded by the author in commit 6a7d5d35468a579e3cc38d65cc110f94d003f301.
 
 | Asset | Bytes | Recording | License |
 |---|---:|---|---|
-| battle.ogg | 4904858 | Bizet Habanera, Kevin MacLeod | CC BY 3.0 |
-| menu.mp3 | 4800178 | Tchaikovsky Dance of the Sugar Plum Fairy, Kevin MacLeod (USUAN1100625) | CC BY 4.0 |
-| finale.mp3 | 6123136 | Grieg Hall of the Mountain King, Kevin MacLeod (USUAN1200072) | CC BY 3.0 |
+| battle.ogg | 2476809 | Bizet Habanera, Kevin MacLeod | CC BY 3.0 |
+| menu.ogg | 1276221 | Tchaikovsky Dance of the Sugar Plum Fairy, Kevin MacLeod (USUAN1100625) | CC BY 4.0 |
+| finale.ogg | 1740076 | Grieg Hall of the Mountain King, Kevin MacLeod (USUAN1200072) | CC BY 3.0 |
 
-See credits.txt for source URLs and attribution. File sizes match the intended downloads; Git blob identifiers preserve the uploaded bytes. The external raw-file checksums have not been independently compared. No re-encoding has been performed. The finale track is reserved for the future final level, not MIN. The prototype uses menu and battle; missing boss track keeps battle music. The March from the Nutcracker and other recordings remain pending. Device decoding and playback are not yet verified.
+Total: 5493106 bytes, down from 15828172 (65.3% smaller). FFmpeg/libvorbis, target 96 kb/s VBR, 44.1 kHz stereo. Source and encoded Git blob IDs and sizes checked against manifest.json; all three match. The source recording URLs, licenses, and lossy re-encoding notices are in credits.txt. Originals remain in Git history, but the redundant MP3 files are removed from the current tree. No further encoding or changes to the musical content in this commit.
+
+The prototype uses menu and battle. Finale is reserved for the future final level; missing boss track keeps battle music. Other recordings remain pending. Android build, playback, looping and subjective sound quality still need device verification.
