@@ -94,7 +94,7 @@ public final class OriGramGameActivity extends Activity {
         exit.setOnClickListener(v -> finish());
         header.addView(exit, new LinearLayout.LayoutParams(dp(48), dp(48)));
         CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
-        header.addView(deck, new LinearLayout.LayoutParams(0, dp(76), 1));
+        header.addView(deck, new LinearLayout.LayoutParams(0, dp(80), 1));
         pauseButton = new Button(this);
         pauseButton.setTextSize(20);
         pauseButton.setOnClickListener(v -> {
@@ -123,7 +123,7 @@ public final class OriGramGameActivity extends Activity {
         remove.setOnClickListener(v -> {
             scene.setRemoving(!scene.isRemoving());
             remove.setAlpha(scene.isRemoving() ? 1f : .65f);
-            if (scene.isRemoving()) deck.setActive(-1);
+            deck.setActive(scene.isRemoving() ? -1 : scene.activeFighter());
         });
         remove.setAlpha(.65f);
         status.addView(remove, new LinearLayout.LayoutParams(dp(85), -1));

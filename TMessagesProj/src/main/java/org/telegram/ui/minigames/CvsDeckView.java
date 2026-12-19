@@ -2,6 +2,7 @@ package org.telegram.ui.minigames;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -17,6 +18,9 @@ final class CvsDeckView extends LinearLayout {
     private final TextView[] costs;
     private final int[] shownSeconds;
     private final boolean[] affordable;
+    private final View[] progress;
+    private final int[] shownProgress;
+    private int selected = -2;
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -28,6 +32,9 @@ final class CvsDeckView extends LinearLayout {
         shownSeconds = new int[team.length];
         java.util.Arrays.fill(shownSeconds, -1);
         affordable = new boolean[team.length];
+        progress = new View[team.length];
+        shownProgress = new int[team.length];
+        java.util.Arrays.fill(shownProgress,-1);
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER);
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -55,6 +62,23 @@ final class CvsDeckView extends LinearLayout {
             TextView cost = label("★ " + fighter.role.price, 12, 0xffffd477);
             costs[i] = cost;
             card.addView(cost, new LayoutParams(-1, -2));
+            View bar = new View(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    float fraction = Math.max(0,shownProgress[index]) / 20f;
+                    paint.setColor(0xff39464c);
+                    canvas.drawRoundRect(0,0,getWidth(),getHeight(),dp(2),dp(2),paint);
+                    if(fraction>0) {
+                        paint.setColor(fighter.role.color);
+                        canvas.drawRoundRect(0,0,getWidth()*fraction,getHeight(),dp(2),dp(2),paint);
+                    }
+                }
+            };
+            progress[i] = bar;
+            LayoutParams barParams = new LayoutParams(-1, dp(3));
+            barParams.topMargin = dp(2);
+            barParams.leftMargin = barParams.rightMargin = dp(5);
+            card.addView(bar,barParams);
             card.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);
             card.setFocusable(true);
             card.setClickable(true);
@@ -84,6 +108,11 @@ final class CvsDeckView extends LinearLayout {
         for (int i = 0; i < cards.length; i++) {
             int seconds = (int) Math.ceil(battle.cooldowns[i]);
             boolean can = battle.canPlace(i);
+            int fraction = Math.round(20*CvsSkeleton.clamp01(1-battle.cooldowns[i]/battle.team[i].cooldown));
+            if(shownProgress[i]!=fraction) {
+                shownProgress[i]=fraction;
+                progress[i].invalidate();
+            }
             if (shownSeconds[i] != seconds || affordable[i] != can) {
                 shownSeconds[i] = seconds;
                 affordable[i] = can;
@@ -94,6 +123,8 @@ final class CvsDeckView extends LinearLayout {
     }
 
     void setActive(int index) {
+        if(selected==index) return;
+        selected=index;
         for (int i = 0; i < cards.length; i++) {
             boolean active = i == index;
             GradientDrawable bg = new GradientDrawable();
