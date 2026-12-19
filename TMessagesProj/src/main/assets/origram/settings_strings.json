@@ -1,5 +1,7 @@
 {
   "en": {
+    "hide_ai_editor": "Hide AI editor",
+    "hide_ai_editor_info": "Writing tools and automatic rewriting",
     "hide_greeting_sticker": "Hide greeting sticker",
     "hide_greeting_sticker_info": "Suggested sticker in empty chats",
     "hide_trending": "Hide trending",
@@ -271,6 +273,8 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "hide_ai_editor": "Скрыть AI-редактор",
+    "hide_ai_editor_info": "Редактирование и автопереписывание текста с AI",
     "hide_greeting_sticker": "Скрыть приветствие",
     "hide_greeting_sticker_info": "Приветственный стикер в пустых чатах",
     "hide_trending": "Скрыть тренды",

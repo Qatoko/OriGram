@@ -7860,7 +7860,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         });
         // [AI-SEND-PREVIEW] auto-enhance on in this chat: the preview's send button sparkles like the composer's
         if (previewSend != null && aiFx != null && containsSendMessage && audioToSend == null
-            && AiAlways.get(currentAccount, aiDialogId()) != null) {
+            && canAutoRewrite() && AiAlways.get(currentAccount, aiDialogId()) != null) {
             previewSend.aiFx = aiFx; // the composer's own effect: same stars in the same places (a copy jumped)
             aiFx.addMirror(previewSend);
             final AiAlways.SendFx fx = aiFx;
@@ -8985,6 +8985,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     // [AI-SEND-MENU] shared by the AI button (3+ lines) and the send long-press menu (any length)
     private boolean canOpenAiEditor() {
+        if (SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) return false;
         if (parentFragment == null || parentFragment.isSecretChat() || isStories) return false;
         if (dictation != null && dictation.isActive()) return false;
         if (richDraftActive) return richDraftMessage != null;
@@ -8994,6 +8995,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void openAiEditor() {
+        if (!canOpenAiEditor()) return;
         MessagesController.getGlobalMainSettings().edit().putInt("aihintshown", 3).apply();
         MessagesController.getInstance(currentAccount).getTonesController().load();
         final long dialogId = parentFragment != null ? parentFragment.getDialogId() : dialog_id;
@@ -9028,7 +9030,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     /** [AI-INLINE] the full AI editor on a plain text: Use → {@code onUse}; Send and "Always use in this chat" as from the
      *  AI button (also for All Styles on the Enhance island, which used to get a sheet without Send / Always) */
     private void openAiEditorFor(CharSequence src, Utilities.Callback<CharSequence> onUse) {
-        if (messageEditText == null) return;
+        if (SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled() || messageEditText == null) return;
         final long dialogId = parentFragment != null ? parentFragment.getDialogId() : dialog_id;
         final boolean wasAuto = AiAlways.get(currentAccount, aiDialogId()) != null; // [AI-REWRITE-MENU]
         final AIEditorAlert sheet = new AIEditorAlert(getContext(), resourcesProvider);
@@ -9074,7 +9076,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private boolean shownAiButton;
     private void showAiButton(boolean show_) {
-        final boolean show = (show_ || richDraftActive) && parentFragment != null && !parentFragment.isSecretChat() && (dictation == null || !dictation.isActive()); // [DICTATION] the styles island replaces it
+        final boolean show = !SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled() && (show_ || richDraftActive) && parentFragment != null && !parentFragment.isSecretChat() && (dictation == null || !dictation.isActive()); // [DICTATION] the styles island replaces it
 
         if (shownAiButton == show) return;
         if (show) {
@@ -9400,13 +9402,14 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     // [AI-REWRITE-MENU] where the per-chat Auto-Rewrite exists at all (AIEditorAlert offers "Always use" only there)
     private boolean canAutoRewrite() {
-        return parentFragment != null && !parentFragment.isSecretChat() && !isStories && aiDialogId() != 0;
+        return !SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled() && parentFragment != null && !parentFragment.isSecretChat() && !isStories && aiDialogId() != 0;
     }
 
     // [AI-REWRITE-MENU] the two-line tooltip over the send button (bold state, regular how-to), its tail on the button
     private HintView2 autoRewriteHint;
     private boolean autoRewriteHintOn;
     private void showAutoRewriteHint(boolean on) {
+        if (SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) return;
         if (destroyed || sendButton == null || getWidth() == 0) return;
         // user 11-25: only with text in the field — empty, the button is the mic and its long press records a voice
         final Editable typed = messageEditText != null ? messageEditText.getText() : null;
@@ -9512,7 +9515,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void updateAiAlways() {
         if (!(sendButton instanceof SendButton)) return;
-        final boolean on = AiAlways.get(currentAccount, aiDialogId()) != null;
+        final boolean on = canAutoRewrite() && AiAlways.get(currentAccount, aiDialogId()) != null;
         if (aiFx == null) {
             if (!on) return;
             aiFx = new AiAlways.SendFx(sendButton);
@@ -9588,6 +9591,10 @@ public class ChatActivityEnterView extends FrameLayout implements
     private String aiAppliedText; // [AI-APPLIED] the field's text right after the AI Editor's Apply
 
     private boolean aiAlwaysIntercept() {
+        if (SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) {
+            if (aiBusy) aiAlwaysCancel(false);
+            return false;
+        }
         if (aiBypass) return false;
         if (aiBusy) return true; // a rewrite is running: taps are no-ops
         if (messageEditText == null || editingMessageObject != null || richDraftActive || isInScheduleMode()) return false;
@@ -11332,6 +11339,14 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void onResume() {
         isPaused = false;
+        if (SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) {
+            if (aiBusy) aiAlwaysCancel(false);
+            if (autoRewriteHint != null) autoRewriteHint.hide();
+        }
+        if (aiButton != null) {
+            showAiButton(messageEditText != null && messageEditText.getLineCount() > 2 && messageEditText.getText() != null && !TextUtils.isEmpty(messageEditText.getText().toString().trim()));
+        }
+        updateAiAlways();
         // [VOICE-FIELD-KEEP] a paused voice restored in this chat brings its field text back (the draft may land a bit later)
         if (org.telegram.ui.VoiceLive.VoiceLive.isFieldMode()) {
             for (long d : new long[]{150, 500, 1200}) {
@@ -19797,6 +19812,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (wasHeight > 0 && textFieldContainer.getMeasuredHeight() != wasHeight) {
             for (int i = 0; i < 2; ++i) {
                 final View view = i == 0 ? aiButton : richButton;
+                if (i == 0 && SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) continue;
                 view.setTranslationY(view.getTranslationY() + textFieldContainer.getMeasuredHeight() - wasHeight);
                 view.animate()
                     .translationY(0)

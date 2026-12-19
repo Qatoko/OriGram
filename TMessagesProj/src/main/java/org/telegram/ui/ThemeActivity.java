@@ -2587,15 +2587,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     /** Centered hiding category with independent, persistent switches. */
     private final class HidingSettingsCell extends LinearLayout {
-        final org.telegram.ui.Components.OriGramToggleButton trending, greeting;
+        final org.telegram.ui.Components.OriGramToggleButton trending, greeting, aiEditor;
 
         HidingSettingsCell(Context context) {
             super(context);
             setOrientation(VERTICAL);
             trending = addHidingToggle(context, MessageOption.HIDE_TRENDING);
             greeting = addHidingToggle(context, MessageOption.HIDE_GREETING_STICKER);
+            aiEditor = addHidingToggle(context, MessageOption.HIDE_AI_EDITOR);
             OriGramSettingsCapsules.wrap(this, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("hiding_category")), trending, greeting);
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("hiding_category")), trending, greeting, aiEditor);
             refresh();
         }
 
@@ -2626,6 +2627,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void refresh() {
             refreshToggle(trending, MessageOption.HIDE_TRENDING);
             refreshToggle(greeting, MessageOption.HIDE_GREETING_STICKER);
+            refreshToggle(aiEditor, MessageOption.HIDE_AI_EDITOR);
             OriGramSettingsCapsules.refreshGroups(this);
         }
     }

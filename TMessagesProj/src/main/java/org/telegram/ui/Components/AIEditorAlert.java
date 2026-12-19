@@ -1439,6 +1439,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
     @Override
     public void show() {
+        if (org.telegram.messenger.SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) return;
         super.show();
         if (actionBar != null) {
             actionBar.setTitle(getTitle());
@@ -1731,6 +1732,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private TLRPC.TL_messages_composeMessageWithAI[] lastRequest = new TLRPC.TL_messages_composeMessageWithAI[3];
     private TLRPC.TL_messages_composeRichMessageWithAI[] lastRequestRich = new TLRPC.TL_messages_composeRichMessageWithAI[3];
     private void request() {
+        if (org.telegram.messenger.SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) return;
         updateAlways(); // [AI-ALWAYS] the subtitle follows the current mode / style / language
         if (isRich()) {
             requestRich();
