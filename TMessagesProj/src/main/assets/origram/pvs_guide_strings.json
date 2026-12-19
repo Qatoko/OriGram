@@ -191,7 +191,7 @@
     "pvs_guide_start": "To battle",
     "pvs_story_choose": "Choose fighters",
     "pvs_story_start": "Start level",
-    "pvs_guide_1a": "Hi, I'm Crazy Pasha.\nI've got an internet infestation. Bots are coming out of it.\nHelp?",
+    "pvs_guide_1a": "Hi!\nI've got an internet infestation. Bots are coming out of it.\nHelp?",
     "pvs_guide_1b": "Collect stars by tapping or sweeping your finger over them. Choose a Writer card and a tile, or drag the card onto the board. Writers attack enemies in their lane automatically.",
     "pvs_guide_1c": "The antispam device on the left saves its lane once. Then it's done.\nSurvive every wave and I'll give you something.",
     "pvs_guide_2a": "Meet the Blogger. Makes stars by sitting on their ass.\nKeep them away from spammers, with Writers in front.",
@@ -244,7 +244,7 @@
     "pvs_chapter_day": "Day",
     "pvs_map_reward": "Unlocks",
     "pvs_map_boss": "Boss · MIN",
-    "pvs_shop_title": "Pasha's shop",
+    "pvs_shop_title": "Shop",
     "pvs_shop_hint": "Permanent upgrades. Purchased ranks apply in story battles only.",
     "pvs_shop_buy": "Buy upgrade",
     "pvs_shop_price": "Price",
@@ -329,11 +329,11 @@
     "fvs_attack": "Attack",
     "fvs_defense_desc": "Defend your space using stars.",
     "fvs_attack_desc": "Advance through enemy lines using Wi-Fi.",
-    "cvs_guide_rkz": "RKZ-tan",
+    "cvs_guide_rkz": "Zapretka",
     "fvs_wifi_intro": "We need Wi-Fi to advance. First it accumulates in a separate reservoir.",
     "fvs_wifi_min": "Once you have at least %d Wi-Fi, pull the lever down to transfer the reserve into your spendable balance.",
     "fvs_wifi_farm": "After the final wave, automatic income stops. Build farms to keep producing Wi-Fi.",
-    "fvs_rokza": "Rokza"
+    "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -527,7 +527,7 @@
     "pvs_guide_start": "В бой",
     "pvs_story_choose": "Выбрать бойцов",
     "pvs_story_start": "Начать уровень",
-    "pvs_guide_1a": "Привет, я Безумный Паша\nУ меня тут интернет завёлся. Теперь из него лезут боты\nПоможешь?",
+    "pvs_guide_1a": "Привет!\nУ меня тут интернет завёлся. Теперь из него лезут боты\nПоможешь?",
     "pvs_guide_1b": "Собирай звёзды с поля — можно просто провести по ним пальцем. Выбери карточку писателя и клетку либо перетащи карточку на поле. Писатель сам атакует врагов в своей линии.",
     "pvs_guide_1c": "Антиспам слева спасёт линию один раз. Потом он всё\nПереживи все волны, я тебе кое-что дам",
     "pvs_guide_2a": "Познакомься с блогером. Человек зарабатывает звёзды сидя на жопе\nСтавь его подальше от спамеров, а писателей — перед ним",
@@ -580,7 +580,7 @@
     "pvs_chapter_day": "День",
     "pvs_map_reward": "Открывает",
     "pvs_map_boss": "Босс · MIN",
-    "pvs_shop_title": "Магазин Паши",
+    "pvs_shop_title": "Магазин",
     "pvs_shop_hint": "Постоянные улучшения. Купленные уровни действуют только в сюжетных боях.",
     "pvs_shop_buy": "Купить улучшение",
     "pvs_shop_price": "Цена",
@@ -665,10 +665,10 @@
     "fvs_attack": "Нападение",
     "fvs_defense_desc": "Защищай своё пространство за звёзды.",
     "fvs_attack_desc": "Прорывай линии противника с помощью Wi-Fi.",
-    "cvs_guide_rkz": "РКЗ-тян",
+    "cvs_guide_rkz": "Запретка",
     "fvs_wifi_intro": "Для наступления нам нужен Wi-Fi. Он сначала копится в отдельной банке.",
     "fvs_wifi_min": "Когда накопится хотя бы %d Wi-Fi, потяни рычаг вниз. Только тогда запас станет доступен для трат.",
     "fvs_wifi_farm": "После последней волны автоматический генератор остановится. Ставь фермы — они продолжат добывать Wi-Fi.",
-    "fvs_rokza": "Рокза"
+    "cvs_guide_pasha": "Безуров"
   }
 }
