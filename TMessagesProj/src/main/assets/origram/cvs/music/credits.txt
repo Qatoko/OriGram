@@ -1,17 +1,16 @@
-Classical recordings bundled as of 0.2.428:
-
-Georges Bizet: Habanera — Kevin MacLeod
-CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
-https://commons.wikimedia.org/wiki/File:Kevin_MacLeod_-_Georges_Bizet_Habanera.ogg
-File: battle.ogg. Changes: filename only; volume and looping at runtime.
+CvS classical recordings — compressed editions.
 
 Pyotr Ilyich Tchaikovsky: Dance of the Sugar Plum Fairy — Kevin MacLeod (incompetech.com)
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100625
-File: menu.mp3. Changes: filename only; volume and looping at runtime.
+File: menu.ogg. Changes: lossy re-encoding to Ogg Vorbis, 44.1 kHz stereo (target 96 kb/s), filename; volume and looping at runtime.
+
+Georges Bizet: Habanera — Kevin MacLeod
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+https://commons.wikimedia.org/wiki/File:Kevin_MacLeod_-_Georges_Bizet_Habanera.ogg
+File: battle.ogg. Changes: lossy re-encoding to Ogg Vorbis, 44.1 kHz stereo (target 96 kb/s), filename; volume and looping at runtime.
 
 Edvard Grieg: Hall of the Mountain King — Kevin MacLeod (incompetech.com)
 CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
 https://commons.wikimedia.org/wiki/File:Hall_of_the_Mountain_King_(ISRC_USUAN1200072).mp3
-File: finale.mp3 (reserved for future final level).
-Changes: filename only; volume and looping at runtime.
+File: finale.ogg. Changes: lossy re-encoding to Ogg Vorbis, 44.1 kHz stereo (target 96 kb/s), filename; volume and looping at runtime.
