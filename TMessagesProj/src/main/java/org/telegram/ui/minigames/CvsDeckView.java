@@ -62,7 +62,7 @@ final class CvsDeckView extends LinearLayout {
             LinearLayout card = new LinearLayout(context);
             card.setOrientation(VERTICAL);
             card.setGravity(Gravity.CENTER);
-            card.setPadding(dp(2), dp(3), dp(2), dp(3));
+            card.setPadding(dp(2), dp(1), dp(2), dp(1));
             cards[i] = card;
             GradientDrawable bg=new GradientDrawable();
             bg.setCornerRadius(dp(10));
@@ -79,7 +79,7 @@ final class CvsDeckView extends LinearLayout {
             LinearLayout emblem=new LinearLayout(context);
             emblem.setOrientation(HORIZONTAL);
             emblem.setGravity(Gravity.CENTER);
-            emblem.addView(avatar,new LayoutParams(dp(26),dp(26)));
+            emblem.addView(avatar,new LayoutParams(dp(20),dp(20)));
             View roleIcon=new View(context) {
                 private final CvsRoleIcon icon=new CvsRoleIcon();
                 @Override protected void onDraw(Canvas canvas) {
@@ -87,21 +87,26 @@ final class CvsDeckView extends LinearLayout {
                 }
             };
             roleIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LayoutParams iconParams=new LayoutParams(dp(18),dp(18));
+            LayoutParams iconParams=new LayoutParams(dp(16),dp(16));
             iconParams.leftMargin=dp(3);
             emblem.addView(roleIcon,iconParams);
-            card.addView(emblem,new LayoutParams(-1,dp(26)));
+            card.addView(emblem,new LayoutParams(-1,dp(20)));
             TextView name = label(fighter.name, 10, 0xffe6edf0);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
             card.addView(name, new LayoutParams(-1, -2));
             TextView cost = label("★ " + fighter.role.price, 12, 0xffffd477);
             costs[i] = cost;
-            card.addView(cost, new LayoutParams(-1, -2));
+            LinearLayout bottom=new LinearLayout(context);
+            bottom.setOrientation(HORIZONTAL);bottom.setGravity(Gravity.CENTER);
+            bottom.addView(cost,new LayoutParams(-2,-2));
             TextView state=label(" ",9,0xffaeb9c4);
             state.setSingleLine(true);
             states[i]=state;
-            card.addView(state,new LayoutParams(-1,-2));
+            LayoutParams stateParams=new LayoutParams(-2,-2);
+            stateParams.leftMargin=dp(3);
+            bottom.addView(state,stateParams);
+            card.addView(bottom,new LayoutParams(-1,-2));
             View bar = new View(context) {
                 private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(Canvas canvas) {
@@ -115,8 +120,8 @@ final class CvsDeckView extends LinearLayout {
                 }
             };
             progress[i] = bar;
-            LayoutParams barParams = new LayoutParams(-1, dp(3));
-            barParams.topMargin = dp(2);
+            LayoutParams barParams = new LayoutParams(-1, dp(2));
+            barParams.topMargin = dp(1);
             barParams.leftMargin = barParams.rightMargin = dp(5);
             card.addView(bar,barParams);
             card.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);

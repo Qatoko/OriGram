@@ -18,17 +18,17 @@ final class CvsFieldArt {
         path.lineTo(g.x(l,b),g.y(b)+dy);path.close();color(tint);c.drawPath(path,paint);
     }
     void draw(Canvas c,CvsBoardGeometry g,int selected,boolean accepted,float age,int mask) {
-        color(0xff192328);c.drawRect(0,0,CvsBoardGeometry.DESIGN_WIDTH,CvsBoardGeometry.DESIGN_HEIGHT,paint);
-        rect(c,0xff141e24,24,52,976,88,10);
-        rect(c,0xff27383d,42,64,200,68,2);rect(c,0xff27383d,800,64,958,68,2);
-        for(int i=0;i<5;i++) rect(c,0xff35484d,445+i*24,64,455+i*24,68,2);
-        tile(c,g,-.82f,-.12f,9.78f,5.12f,0xff10191d,12);
-        tile(c,g,-.82f,-.12f,9.78f,5.12f,0xff34464a,5);
-        tile(c,g,-.82f,-.12f,9.78f,5.12f,0xff1a292e,0);
-        tile(c,g,-.04f,-.04f,9.04f,5.04f,0xff132327,0);
+        float width=g.designWidth(),cols=CvsBoardGeometry.COLS;
+        color(0xff192328);c.drawRect(0,0,width,CvsBoardGeometry.DESIGN_HEIGHT,paint);
+        float rail=g.top()-12;
+        rect(c,0xff27383d,30,rail,width-30,rail+3,2);
+        tile(c,g,-.82f,-.12f,cols+.78f,5.12f,0xff10191d,12);
+        tile(c,g,-.82f,-.12f,cols+.78f,5.12f,0xff34464a,5);
+        tile(c,g,-.82f,-.12f,cols+.78f,5.12f,0xff1a292e,0);
+        tile(c,g,-.04f,-.04f,cols+.04f,5.04f,0xff132327,0);
         for(int r=0;r<CvsBoardGeometry.ROWS;r++) {
             if((mask&(1<<r))==0) {
-                tile(c,g,0,r,9,r+1,0xff1a292e,0);
+                tile(c,g,0,r,cols,r+1,0xff1a292e,0);
                 continue;
             }
             for(int col=0;col<CvsBoardGeometry.COLS;col++) {
@@ -43,15 +43,15 @@ final class CvsFieldArt {
                 }
             }
             float depth=r+.65f;
-            float left=g.x(-.55f,depth),right=g.x(9.43f,depth),y=g.y(depth);
+            float left=g.x(-.55f,depth),right=g.x(cols+.43f,depth),y=g.y(depth);
             rect(c,0xff131e23,left-29,y-10,left+29,y+11,6);
             rect(c,0xff47645c,left-21,y+5,left+21,y+8,1);
             rect(c,0xff202c32,right-17,y-13,right+17,y+8,5);
             rect(c,0xffa87b76,right-10,y-8,right+10,y-5,1);
             rect(c,0xff815c5d,right-6,y-2,right+6,y+1,1);
         }
-        tile(c,g,-.8f,5.04f,9.65f,5.12f,0xff55706c,0);
-        for(int i=0;i<6;i++) rect(c,0xff293a3e,365+i*45,400,393+i*45,405,2);
+        tile(c,g,-.8f,5.04f,cols+.65f,5.12f,0xff55706c,0);
+        for(int i=0;i<6;i++) rect(c,0xff293a3e,width*.5f-135+i*45,410,width*.5f-107+i*45,414,2);
     }
     void drawSweep(Canvas c,float x,float y,float scale,boolean active,float time) {
         int save=c.save();c.translate(x,y);c.scale(scale,scale);

@@ -50,7 +50,7 @@ final class CvsMinRenderer {
             py[r]=board.y(depth)-36*board.actorScale(depth);
         }
         // The tall support column unfolds; the actual hit ports remain at lane targets.
-        float spineX=970+shift, top=py[0]-34, bottom=py[4]+31;
+        float spineX=board.designWidth()-30+shift, top=py[0]-34, bottom=py[4]+31;
         float center=(top+bottom)*.5f;
         oval(c,0x65000000,spineX-43,bottom-1,spineX+35,bottom+16);
         int save=c.save();

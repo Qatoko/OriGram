@@ -4,7 +4,7 @@ package org.telegram.ui.minigames;
 final class CvsBossState {
     static final String DISPLAY_NAME = "MIN";
     static final int MAX_HP = 6000;
-    static final float X = 9.5f;
+    static final float X = CvsBoardGeometry.COLS+.5f;
     static final float WARNING_DURATION = 2.4f, DEATH_DURATION = 1.6f;
     boolean active, defeated;
     float hp, attackTimer, spawnTimer, warningTime, hitAge, deathAge, pulseAge;

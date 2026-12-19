@@ -173,11 +173,19 @@ public final class OriGramGameActivity extends Activity {
         activeStory=story;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.removeAllViews();
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        root.addView(layout, new FrameLayout.LayoutParams(-1, -1));
         CvsBoardScene scene = new CvsBoardScene(team,story);
         scene.setAudio(audio);
+        gameView = new OriGramGameView(this, scene);
+        gameView.setContentDescription(text("cvs_battle_hint"));
+        root.addView(gameView,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(5),dp(2),dp(5),0);
+        root.addView(layout,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob) -> {
+            scene.setHudHeight(b-t);
+            if(gameView!=null)gameView.invalidate();
+        });
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -187,9 +195,9 @@ public final class OriGramGameActivity extends Activity {
         exit.setTextSize(26);
         exit.setContentDescription(text("minigames_exit"));
         exit.setOnClickListener(v -> leaveBattle());
-        header.addView(exit, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        header.addView(exit, new LinearLayout.LayoutParams(dp(40), dp(42)));
         CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
-        header.addView(deck, new LinearLayout.LayoutParams(0, dp(80), 1));
+        header.addView(deck, new LinearLayout.LayoutParams(0, dp(54), 1));
         pauseButton = new Button(this);
         pauseButton.setTextSize(20);
         pauseButton.setOnClickListener(v -> {
@@ -197,7 +205,7 @@ public final class OriGramGameActivity extends Activity {
             refreshRunning();
         });
         pauseButton.setOnLongClickListener(v -> { showAudioSettings();return true; });
-        header.addView(pauseButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        header.addView(pauseButton, new LinearLayout.LayoutParams(dp(40), dp(42)));
         layout.addView(header, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout status = new LinearLayout(this);
         status.setOrientation(LinearLayout.HORIZONTAL);
@@ -221,13 +229,14 @@ public final class OriGramGameActivity extends Activity {
         status.addView(soundSettings,new LinearLayout.LayoutParams(dp(44),-1));
         Button remove = new Button(this);
         remove.setAllCaps(false);
-        remove.setText(text("cvs_remove"));
+        remove.setText("⌫");
+        remove.setContentDescription(text("cvs_remove"));
         remove.setOnClickListener(v -> {
             scene.setRemoving(!scene.isRemoving());
         });
         remove.setAlpha(.65f);
-        status.addView(remove, new LinearLayout.LayoutParams(dp(85), -1));
-        layout.addView(status, new LinearLayout.LayoutParams(-1, dp(36)));
+        status.addView(remove, new LinearLayout.LayoutParams(dp(44), -1));
+        layout.addView(status, new LinearLayout.LayoutParams(-1, dp(24)));
         final int[] shown = {-1, -1, -1, -1, -1, -1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
@@ -260,9 +269,6 @@ public final class OriGramGameActivity extends Activity {
         });
         stars.setText("★ " + scene.battle.balance);
         deck.updateBattle(scene.battle);
-        gameView = new OriGramGameView(this, scene);
-        gameView.setContentDescription(text("cvs_battle_hint"));
-        layout.addView(gameView, new LinearLayout.LayoutParams(-1, 0, 1));
         final OriGramGameView boardView=gameView;
         deck.setDragListener(new CvsDeckView.DragListener() {
             private final int[] location=new int[2];

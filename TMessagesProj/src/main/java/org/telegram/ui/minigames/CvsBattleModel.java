@@ -8,6 +8,7 @@ final class CvsBattleModel {
     static final int ENEMIES_PER_LANE = 6;
     static final int BOSS_SLOT = ENEMIES_PER_LANE;
     static final float SWEEP_HOME = -.55f, SWEEP_CONTACT = 0f, BREACH_X = -.45f;
+    static final float SPAWN_X=COLS+.70f, EXIT_X=COLS+1.40f;
     static final float VOICE_RANGE = 2.6f, STICKER_RADIUS = .95f, REACTOR_RANGE = 1.35f;
     enum Kind {
         WRITER(100, 55, 20, 1.5f, 4), BLOGGER(50, 45, 0, 8.5f, 4),
@@ -54,6 +55,7 @@ final class CvsBattleModel {
         int slot = -1, defeatedSlot = -1;
         float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
         float placeAge = 99, defeatAge = 99;
+        float rhythm=1f;
     }
     static final class Enemy {
         boolean active;
@@ -68,6 +70,7 @@ final class CvsBattleModel {
         float walk, previousWalk, attackAge = -1, hitAge = 99, deathAge = -1;
         int target = -1;
         boolean struck;
+        float speedFactor=1f,attackFactor=1f,attackPeriod;
     }
     static final class Shot {
         boolean active;
@@ -100,7 +103,10 @@ final class CvsBattleModel {
     private float skyTimer = 2f;
     private int skyIndex;
 
-    CvsBattleModel(Kind[] team) {
+    private final java.util.Random rhythmRandom;
+    CvsBattleModel(Kind[] team) {this(team,0x505653L);}
+    CvsBattleModel(Kind[] team,long seed) {
+        rhythmRandom=new java.util.Random(seed);
         this.team = team.clone();
         cooldowns = new float[team.length];
         for (int r = 0; r < ROWS; r++) {
@@ -114,6 +120,16 @@ final class CvsBattleModel {
         }
         for (int i = 0; i < shots.length; i++) shots[i] = new Shot();
         for (int i = 0; i < stars.length; i++) stars[i] = new Star();
+    }
+
+    private float vary(float amplitude) {
+        return 1f+(rhythmRandom.nextFloat()*2f-1f)*amplitude;
+    }
+    private float nextInterval(Defender d,Kind kind) {
+        return kind.interval*d.rhythm*vary(.055f);
+    }
+    private float nextAttack(Enemy e) {
+        return Math.max(e.kind.strikeTime()+.12f,e.kind.interval*e.attackFactor*vary(.045f));
     }
 
     void enableLevel() {
@@ -167,7 +183,9 @@ final class CvsBattleModel {
         cooldowns[slot] = kind.cooldown;
         d.slot = slot;
         d.hp = kind.hp;
-        d.timer = kind == Kind.BLOGGER ? 3f : kind == Kind.ARGUMENT ? .75f : .45f;
+        d.rhythm=vary(.075f);
+        d.timer = kind == Kind.BLOGGER ? 3f*vary(.12f) : kind == Kind.ARGUMENT ? .75f
+                : .06f+rhythmRandom.nextFloat()*.94f;
         d.shotAge = d.hitAge = d.blastAge = 99f;
         d.placeAge = 0;
         d.defeatedSlot = -1; d.defeatAge = 99;
@@ -297,7 +315,7 @@ final class CvsBattleModel {
         skyTimer -= dt;
         if (skyTimer <= 0) {
             int k = skyIndex++ % 15;
-            spawnStar(1.0f + (k * 7 % 8), .24f + skyLane(k), true);
+            spawnStar(1.0f + (k * 7 % (COLS-1)), .24f + skyLane(k), true);
             skyTimer += level == null ? 5.5f : CvsLevel.SKY_INTERVAL;
         }
         for (int r = 0; r < ROWS; r++) {
@@ -318,7 +336,7 @@ final class CvsBattleModel {
                 if (d.timer > 0) continue;
                 if (k == Kind.BLOGGER) {
                     if (spawnStar(c + .5f, r + .22f, false)) {
-                        d.timer = k.interval; d.shotAge = 0;
+                        d.timer = nextInterval(d,k); d.shotAge = 0;
                         sounds.emit(CvsSoundCue.STAR_READY);
                     }
                 } else if (k == Kind.ARGUMENT) {
@@ -346,7 +364,7 @@ final class CvsBattleModel {
                         }
                     }
                     if (fired) {
-                        d.timer = k.interval; d.shotAge = 0;
+                        d.timer = nextInterval(d,k); d.shotAge = 0;
                         sounds.emit(CvsCharacterAudio.attack(k));
                     }
                 }
@@ -404,18 +422,18 @@ final class CvsBattleModel {
                 }
             }
             s.active = false;
-        } else if (s.x > 10.4f) s.active = false;
+        } else if (s.x > EXIT_X) s.active = false;
     }
 
     /** Wave scheduler can use this bounded entry point in the next stage. */
     boolean spawnEnemy(int row) { return spawnEnemy(row, EnemyKind.SPAM); }
 
     boolean spawnEnemy(int row, EnemyKind kind) {
-        return spawnAt(row,kind,9.7f,level==null?0:level.wave);
+        return spawnAt(row,kind,SPAWN_X,level==null?0:level.wave);
     }
 
     private boolean spawnAt(int row, EnemyKind kind, float x,int originWave) {
-        if (!activeLane(row) || kind == null || kind == EnemyKind.MAX || x > 9.7f || x < 0f) return false;
+        if (!activeLane(row) || kind == null || kind == EnemyKind.MAX || x > SPAWN_X || x < 0f) return false;
         Enemy free = null;
         for (Enemy e : enemies[row]) {
             if (e.visualSlot != BOSS_SLOT && !e.active && free == null) free = e;
@@ -426,6 +444,7 @@ final class CvsBattleModel {
             if (defenders[row][c].slot >= 0 && Math.abs(c + .5f - x) < .85f) return false;
         free.active = true;
         free.kind = kind; free.originWave=originWave;
+        free.speedFactor=vary(.09f);free.attackFactor=vary(.08f);free.attackPeriod=nextAttack(free);
         free.x = free.previousX = x;
         free.distance = free.previousDistance = 0;
         free.hp = kind.hp; free.armor = kind.armor;
@@ -449,9 +468,9 @@ final class CvsBattleModel {
         // Summoning happens after movement. A channel can create at most two bots.
         for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.CHANNEL && e.summoned < 2) {
             e.abilityTimer -= dt;
-            if (e.abilityTimer <= 0 && e.x < 8.8f) {
+            if (e.abilityTimer <= 0 && e.x < COLS-.2f) {
                 boolean spawned = false;
-                for (float x = e.x + .9f; x <= 9.7f; x += .8f) {
+                for (float x = e.x + .9f; x <= SPAWN_X; x += .8f) {
                     if (spawnAt(row, EnemyKind.SPAM, x,e.originWave)) { spawned = true; break; }
                 }
                 if (spawned) {
@@ -513,7 +532,7 @@ final class CvsBattleModel {
             if(phased!=e.phased) sounds.emit(CvsSoundCue.GHOST_PHASE);
             e.phased=phased;
         }
-        float speed = e.kind.speed * (e.slow > 0 ? .52f : 1f) * (level!=null?.90f:1f);
+        float speed = e.kind.speed * e.speedFactor * (e.slow > 0 ? .52f : 1f) * (level!=null?.90f:1f);
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         float next = e.x - speed * dt;
         int target = -1;
@@ -527,6 +546,7 @@ final class CvsBattleModel {
             e.walk = Math.max(0, e.walk - dt * 5);
             if (e.target != target || e.attackAge < 0) {
                 e.target = target; e.attackAge = 0; e.struck = false;
+                e.attackPeriod=nextAttack(e);
             }
             e.attackAge += dt;
             if (e.kind == EnemyKind.SCAM) reveal(e);
@@ -537,7 +557,7 @@ final class CvsBattleModel {
                 damageDefender(d,e.kind.damage);
                 if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
             }
-            if (e.attackAge >= e.kind.interval) { e.attackAge = 0; e.struck = false; }
+            if (e.attackAge >= e.attackPeriod) { e.attackAge = 0; e.struck = false; e.attackPeriod=nextAttack(e); }
         } else {
             e.target = -1; e.attackAge = -1; e.struck = false;
             boolean moving = next < e.x - .00001f;
@@ -599,7 +619,7 @@ final class CvsBattleModel {
             if (alive(e) && e.kind != EnemyKind.MAX
                     && e.x <= s.x + .35f && e.previousX >= s.previousX - .35f)
                 eliminateBySweep(e);
-        if (s.x >= 10.1f) s.active = false;
+        if (s.x >= COLS+1.1f) s.active = false;
     }
 
     void enableBossDemo() { bossDemo = true; }

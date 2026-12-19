@@ -20,12 +20,23 @@ public class CvsBoardGeometryTest {
         }
     }
 
+    @Test public void wideFieldUsesViewportAndHudKeepsProjectionConsistent() {
+        CvsBoardGeometry b=new CvsBoardGeometry();
+        b.setHudHeight(120);
+        b.resize(1536,630);
+        assertEquals(11,CvsBoardGeometry.COLS);
+        assertEquals(1536,b.designWidth()*b.scale(),.01f);
+        assertEquals(0,b.offsetX(),.01f);
+        assertEquals(-1,b.hit(768,119));
+        float row=2.5f;
+        assertEquals(2*CvsBoardGeometry.COLS+10,b.hit(b.x(10.5f,row)*b.scale()+b.offsetX(),b.y(row)*b.scale()+b.offsetY()));
+    }
     @Test public void outsideBoardRejectedAndNearObjectsBigger() {
         CvsBoardGeometry b = new CvsBoardGeometry();
         assertEquals(-1, b.hit(10, 10));
         b.resize(1000, 420);
         assertEquals(-1, b.hit(500, 99));
-        assertEquals(-1, b.hit(500, 375));
+        assertEquals(-1, b.hit(500, 400));
         assertEquals(-1, b.hit(0, 220));
         assertEquals(-1, b.hit(1000, 220));
         assertEquals(-1, b.hit(Float.NaN, 220));

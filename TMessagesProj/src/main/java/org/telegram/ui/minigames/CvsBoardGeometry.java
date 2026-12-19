@@ -3,12 +3,16 @@ package org.telegram.ui.minigames;
 /** World coordinates: columns run left to right, rows run far to near.
  * Projection and inverse use the same lane depth; no Android dependencies. */
 final class CvsBoardGeometry {
-    static final int COLS = 9;
+    static final int COLS = 11;
     static final int ROWS = 5;
     static final float DESIGN_WIDTH = 1000f;
     static final float DESIGN_HEIGHT = 420f;
-    private static final float TOP = 100f;
-    private static final float BOTTOM = 375f;
+    private static final float BOTTOM = 400f;
+    private float top=125f, designWidth=DESIGN_WIDTH;
+    private int hudHeight;
+    void setHudHeight(int pixels){hudHeight=Math.max(0,pixels);}
+    float designWidth(){return designWidth;}
+    float top(){return top;}
 
     private float scale = 1f;
     private float offsetX;
@@ -19,10 +23,13 @@ final class CvsBoardGeometry {
     void resize(int width, int height) {
         this.width = width;
         this.height = height;
-        scale = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+        scale = Math.min(width / 900f, height / DESIGN_HEIGHT);
         if (scale <= 0f) scale = 1f;
-        offsetX = (width - DESIGN_WIDTH * scale) * .5f;
+        designWidth=Math.max(900f,width/scale);
+        offsetX = (width - designWidth * scale) * .5f;
         offsetY = (height - DESIGN_HEIGHT * scale) * .5f;
+        // Reserve headroom below the overlay; hit testing shares this projection.
+        top=Math.max(112f,Math.min(170f,(hudHeight-offsetY)/scale+53f));
     }
 
     float scale() { return scale; }
@@ -31,17 +38,17 @@ final class CvsBoardGeometry {
 
     float x(float column, float row) {
         float depth = row / ROWS;
-        float left = 130f - 43f * depth;
-        float right = 903f + 36f * depth;
+        float left = 92f - 25f * depth;
+        float right = designWidth-78f+24f*depth;
         return left + (right - left) * column / COLS;
     }
 
     float y(float row) {
-        return TOP + (BOTTOM - TOP) * row / ROWS;
+        return top + (BOTTOM - top) * row / ROWS;
     }
 
     float actorScale(float row) {
-        return .84f + .16f * row / ROWS;
+        return .80f + .15f * row / ROWS;
     }
 
     /** Returns row * COLS + column, or -1 outside the half-open board. */
@@ -49,7 +56,7 @@ final class CvsBoardGeometry {
         if (width <= 0 || height <= 0 || !Float.isFinite(screenX) || !Float.isFinite(screenY)) return -1;
         float px = (screenX - offsetX) / scale;
         float py = (screenY - offsetY) / scale;
-        float row = (py - TOP) * ROWS / (BOTTOM - TOP);
+        float row = (py - top) * ROWS / (BOTTOM - top);
         if (row < 0 || row >= ROWS) return -1;
         float left = x(0, row);
         float right = x(COLS, row);

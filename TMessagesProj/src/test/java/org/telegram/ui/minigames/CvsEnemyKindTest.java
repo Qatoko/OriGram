@@ -41,18 +41,18 @@ public class CvsEnemyKindTest {
 
     @Test public void floodJamsDefender() {
         CvsBattleModel b = model();
-        assertTrue(b.place(0, 8, 0));
+        assertTrue(b.place(0, CvsBattleModel.COLS-1, 0));
         assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.FLOOD));
         run(b, 1.6f);
-        assertTrue(b.defenders[0][8].jam > 0);
-        assertTrue(b.defenders[0][8].hp < CvsBattleModel.Kind.ADMIN.hp);
+        assertTrue(b.defenders[0][CvsBattleModel.COLS-1].jam > 0);
+        assertTrue(b.defenders[0][CvsBattleModel.COLS-1].hp < CvsBattleModel.Kind.ADMIN.hp);
     }
 
     @Test public void thiefTakesOnlyUncollectedStar() {
         CvsBattleModel b = model();
         assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.THIEF));
         CvsBattleModel.Star s = b.stars[0];
-        s.active = true; s.x = 9.6f; s.row = .24f;
+        s.active = true; s.x = CvsBattleModel.SPAWN_X-.1f; s.row = .24f;
         run(b, .1f);
         assertFalse(s.active);
         assertEquals(CvsBattleModel.START_STARS, b.balance);

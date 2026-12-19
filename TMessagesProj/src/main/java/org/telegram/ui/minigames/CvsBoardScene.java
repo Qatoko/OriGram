@@ -31,6 +31,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private float feedbackAge = 99;
     private boolean placementAccepted;
     private int dragSlot=-1, dragCell=-1;
+    void setHudHeight(int height){board.setHudHeight(height);}
     private final CvsBattleModel.Defender preview=new CvsBattleModel.Defender();
 
     boolean beginDrag(int slot) {
@@ -74,7 +75,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         this.team = team.clone();
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());
-        battle = new CvsBattleModel(kinds);
+        battle = new CvsBattleModel(kinds,System.nanoTime());
         if(story==null)battle.enableLevel();else battle.enableStory(story);
     }
 
@@ -137,7 +138,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         int save = canvas.save();
         canvas.translate(board.offsetX(), board.offsetY());
         canvas.scale(board.scale(), board.scale());
-        canvas.clipRect(0, 0, CvsBoardGeometry.DESIGN_WIDTH, CvsBoardGeometry.DESIGN_HEIGHT);
+        canvas.clipRect(0, 0, board.designWidth(), CvsBoardGeometry.DESIGN_HEIGHT);
 
         float a = CvsSkeleton.clamp01(interpolation);
         float renderTime = previousTime + (time - previousTime) * a;
@@ -215,13 +216,13 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         if (!b.active || b.warningLane < 0) return;
         float charge = CvsBossMotion.charge(b.warningTime);
         int tint = ((int)(40 + 55 * charge) << 24) | 0x00e39b87;
-        tile(canvas, 0, b.warningLane, 9, b.warningLane+1, tint);
+        tile(canvas, 0, b.warningLane, CvsBoardGeometry.COLS, b.warningLane+1, tint);
         color(0xffe6aa93);
         paint.setStrokeWidth(2);
         canvas.drawLine(board.x(0,b.warningLane+.04f),board.y(b.warningLane+.04f),
-                board.x(9,b.warningLane+.04f),board.y(b.warningLane+.04f),paint);
+                board.x(CvsBoardGeometry.COLS,b.warningLane+.04f),board.y(b.warningLane+.04f),paint);
         canvas.drawLine(board.x(0,b.warningLane+.96f),board.y(b.warningLane+.96f),
-                board.x(9,b.warningLane+.96f),board.y(b.warningLane+.96f),paint);
+                board.x(CvsBoardGeometry.COLS,b.warningLane+.96f),board.y(b.warningLane+.96f),paint);
         paint.setTextSize(15); paint.setTextAlign(Paint.Align.CENTER);
         canvas.drawText("!", board.x(.25f,b.warningLane+.45f),board.y(b.warningLane+.45f),paint);
     }
@@ -230,9 +231,9 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         CvsBossState b = battle.boss;
         if (!b.active || b.pulseLane < 0 || b.pulseAge >= .55f) return;
         float t = CvsSkeleton.clamp01(b.pulseAge/.55f);
-        float front = CvsSkeleton.lerp(9.5f,-.2f,t);
+        float front = CvsSkeleton.lerp(CvsBossState.X,-.2f,t);
         int tint = ((int)(150*CvsBossMotion.pulse(b.pulseAge))<<24)|0x00b8a6e9;
-        tile(canvas,Math.max(-.2f,front-.65f),b.pulseLane,Math.min(9.5f,front+.8f),b.pulseLane+1,tint);
+        tile(canvas,Math.max(-.2f,front-.65f),b.pulseLane,Math.min(CvsBossState.X,front+.8f),b.pulseLane+1,tint);
     }
 
     private static float enemyX(CvsBattleModel.Enemy e, float a) {
@@ -344,7 +345,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         float pixels = CvsSkeleton.lerp(e.previousDistance, e.distance, a)
                 * (board.x(1, row) - board.x(0, row)) / scale;
         CvsEnemyMotion motion = CvsEnemyMotion.forKind(e.kind);
-        float attack = motion.attack(e.attackAge, e.kind.interval);
+        float attack = motion.attack(e.attackAge, e.attackPeriod>0?e.attackPeriod:e.kind.interval);
         float hit = CvsActionTimeline.hit(CvsActionTimeline.HIT_START + e.hitAge);
         float flash = CvsActionTimeline.flash(CvsActionTimeline.HIT_START + e.hitAge);
         float deathTime = CvsActionTimeline.DEATH_START + Math.max(0, e.deathAge);
