@@ -24,7 +24,7 @@ public class CvsEnemyKindTest {
         java.util.Arrays.fill(b.spawnTimers,999f);b.balance=1000;
         assertTrue(b.place(0,3,0));assertTrue(b.spawnEnemy(0,CvsBattleModel.EnemyKind.DIGGER));
         CvsBattleModel.Enemy e=b.enemies[0][0];e.x=e.previousX=1;e.digStage=3;e.digTimer=5;
-        float hp=e.hp;b.defenders[0][3].timer=0;run(b,1);
+        float hp=e.hp;b.defenders[0][3].timer=0;run(b,2);
         assertTrue(e.hp<hp);
     }
     @Test public void diggerIntroducedAfterRearDefenseClasses(){
@@ -44,7 +44,7 @@ public class CvsEnemyKindTest {
         assertEquals(0f,b.defenders[0][5].distraction,0f);
         assertFalse(b.distract(0,e));
         b.defenders[0][3].timer=0;
-        b.step(1f/60);
+        for(int i=0;i<120&&b.defenders[0][3].distraction>0;i++)b.step(1f/60);
         assertEquals(0f,b.defenders[0][3].distraction,0f);
         for(CvsBattleModel.Shot shot:b.shots)assertFalse(shot.active);
         assertFalse(b.distract(0,e));

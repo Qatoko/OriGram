@@ -48,10 +48,12 @@ final class CvsRaid {
             return type==1?CvsBattleModel.Kind.ADMIN:type==2?CvsBattleModel.Kind.MODERATOR:type==BLOGGER?CvsBattleModel.Kind.BLOGGER:CvsBattleModel.Kind.WRITER;
         }
         float timer,hit,jam,death,attack,aim,signal;
+        final CvsCombatReadiness readiness=new CvsCombatReadiness();
         int hitSide=1;
         void build(int type){
             this.type=type;hp=guardHealth(type);
-            timer=type==BLOGGER?7f:1.5f;hit=jam=death=attack=signal=0;hitSide=1;
+            timer=type==BLOGGER?7f:0;hit=jam=death=attack=signal=0;hitSide=1;
+            readiness.reset(type==1?CvsBattleModel.Kind.SILENT:role(),1f,true);
         }
     }
     // A wall absorbs rams, a moderator slows the leading bot, a writer fires rapidly.
@@ -241,10 +243,11 @@ final class CvsRaid {
                 if(producing()&&(g.timer-=dt)<=0){defenderStars+=BLOGGER_INCOME;g.timer+=BLOGGER_PERIOD;g.signal=.9f;}
                 continue;
             }
-            if((g.timer-=dt)>0)continue;
+            g.timer-=dt;
             Bot front=null;
             for(Bot b:bots)if(b.hp>0&&b.lane==r&&b.x<=position(j)+.1f&&(front==null||b.x>front.x))front=b;
-            if(front==null){g.timer=.15f;continue;}
+            boolean ready=g.readiness.step(front!=null,dt);
+            if(!ready||front==null||g.timer>0)continue;
             int oldHp=front.hp;
             front.hp=Math.max(0,front.hp-(g.type==1?6:g.type==2?12:15));front.hit=.24f;
             front.limbs.damage(front.hp,front.unit.hp);

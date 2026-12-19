@@ -61,6 +61,7 @@ final class CvsBattleModel {
         float boost,shield;
         float distraction,distractionLock;
         boolean rearNext;
+        final CvsCombatReadiness readiness=new CvsCombatReadiness();
         int slot = -1, defeatedSlot = -1;
         float hp,maxHp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
         float placeAge = 99, defeatAge = 99;
@@ -131,7 +132,7 @@ final class CvsBattleModel {
     boolean interact(int row,int col){
         if(!running()||!activeLane(row)||col<0||col>=COLS)return false;
         Defender d=defenders[row][col];
-        if(d.asleep&&d.slot>=0&&balance>=25){balance-=25;d.asleep=false;d.placeAge=0;return true;}
+        if(d.asleep&&d.slot>=0&&balance>=25){balance-=25;d.asleep=false;d.placeAge=0;d.readiness.reset(team[d.slot],d.rhythm,true);return true;}
         if(obscured(row,col)&&scanCooldown<=0){scans[row]=8;scanCooldown=12;return true;}
         if(water(row)&&!d.platform&&balance>=25){balance-=25;d.platform=true;return true;}
         return false;
@@ -308,8 +309,9 @@ final class CvsBattleModel {
         d.boost=d.shield=0;
         d.hp = d.maxHp = Math.round(kind.hp*(1+.08f*upgrades.armor));
         d.rhythm=vary(.075f);
+        d.readiness.reset(kind,d.rhythm,true);
         d.timer = kind==Kind.MINE?5f:kind == Kind.BLOGGER ? 3f*vary(.12f) : kind == Kind.ARGUMENT ? .75f
-                : .06f+rhythmRandom.nextFloat()*.94f;
+                : CvsCombatReadiness.isShooter(kind)?0:.06f+rhythmRandom.nextFloat()*.94f;
         d.shotAge = d.hitAge = d.blastAge = 99f;
         d.hitSide=1;
         d.placeAge = 0;
@@ -432,6 +434,17 @@ final class CvsBattleModel {
         return hit;
     }
 
+    private boolean hasAttackTarget(Kind k,int r,int c){
+        float x=c+.5f;
+        if(k==Kind.REPOSTER){
+            for(int y=Math.max(0,r-1);y<=Math.min(ROWS-1,r+1);y++)if(nearestAhead(y,x,k)!=null)return true;
+            return false;
+        }
+        Enemy front=nearestAhead(r,x,k);
+        if(k==Kind.VOICE)return front!=null&&front.x-x<=VOICE_RANGE;
+        if(k==Kind.FLOODER||k==Kind.STICKER)return front!=null||nearestBehind(r,x)!=null;
+        return front!=null;
+    }
     float support(int r, int c) {
         for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++) {
             if (Math.abs(dr) + Math.abs(dc) != 1) continue;
@@ -486,9 +499,11 @@ final class CvsBattleModel {
                 d.distractionLock=Math.max(0,d.distractionLock-dt);
                 d.boost=Math.max(0,d.boost-dt);
                 d.shield=Math.max(0,d.shield-dt);
-                if(d.asleep)continue;
+                if(d.asleep){d.readiness.reset(k,d.rhythm,false);continue;}
+                boolean ready=!CvsCombatReadiness.isShooter(k)||d.readiness.step(hasAttackTarget(k,r,c),dt);
                 d.timer -= dt * (d.boost>0?1.8f:1f) * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
+                if(!ready)continue;
                 if(d.distraction>0&&canDistract(k)&&(nearestAhead(r,c+.5f)!=null||k==Kind.FLOODER&&nearestBehind(r,c+.5f)!=null)){
                     // A fake incoming message consumes one opportunity, not a
                     // permanent stun or an attack-speed multiplier.

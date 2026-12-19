@@ -89,7 +89,7 @@ public class CvsBattleModelTest {
         CvsBattleModel.Enemy near = enemy(b, 0, 1, 2);
         assertTrue(b.place(0, 0, 0));
         b.defenders[0][0].timer=.1f;
-        run(b, .9f);
+        run(b, 2.0f);
         assertEquals(CvsBattleModel.ENEMY_HP, far.hp, .001f);
         assertEquals(CvsBattleModel.ENEMY_HP - CvsBattleModel.Kind.WRITER.damage, near.hp, .001f);
     }
@@ -102,7 +102,7 @@ public class CvsBattleModelTest {
         CvsBattleModel.Enemy far = enemy(b, 0, 2, 5f);
         assertTrue(b.place(0, 0, 0));
         b.defenders[0][0].timer=.1f;
-        run(b, .6f);
+        run(b, 1.8f);
         assertEquals(CvsBattleModel.ENEMY_HP - CvsBattleModel.Kind.VOICE.damage, a.hp, .001f);
         assertEquals(CvsBattleModel.ENEMY_HP - CvsBattleModel.Kind.VOICE.damage, c.hp, .001f);
         assertEquals(CvsBattleModel.ENEMY_HP, far.hp, .001f);
@@ -116,7 +116,7 @@ public class CvsBattleModelTest {
             CvsBattleModel.Enemy far = enemy(b, 0, 2, 5f);
             assertTrue(b.place(0, 0, 0));
             b.defenders[0][0].timer=.1f;
-            run(b, 1.2f);
+            run(b, 2.5f);
             assertTrue(a.hp < CvsBattleModel.ENEMY_HP);
             assertTrue(c.hp < CvsBattleModel.ENEMY_HP);
             assertEquals(CvsBattleModel.ENEMY_HP, far.hp, .001f);

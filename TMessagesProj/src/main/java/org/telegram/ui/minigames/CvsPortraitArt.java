@@ -161,6 +161,11 @@ final class CvsPortraitArt {
         float hit=preview||defeated?0:CvsFighterMotion.recoil(d.hitAge);
         c.translate(0,-2*(1-entrance));
         oval(c,0x66000000,-27,-4,27,6);
+        if(!preview&&!defeated){
+            float prepare=d.readiness.preparing();
+            c.rotate(prepare*(float)Math.sin(time*5+col*.6f+lane)*4);
+            c.translate(0,-2.5f*prepare);
+        }
         rig.fighter(c,kind,CvsCharacterRig.View.BACK,f,f.role.color,time+col*.25f+lane*.31f,
                 action,hit,death,preview?kind.interval:d.timer,alpha,preview?1:d.hitSide,preview||defeated?1:CvsSkeleton.clamp01(d.hp/Math.max(1,d.maxHp)));
         if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MEDIC&&d.shotAge<.6f){

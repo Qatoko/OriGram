@@ -98,6 +98,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 int tint=g.jam>0?0xff747690:g.type==2?0xff90b8e4:g.type==CvsRaid.BLOGGER?0xffe6c46c:0xff80cbb2;
                 float fall=g.hp>0?0:1-g.death/.48f;
                 int local=c.save();c.translate(x,y+s*.84f);c.scale(s/36,s/36);
+                if(g.hp>0){float prepare=g.readiness.preparing();c.rotate(prepare*(float)Math.sin(raid.clock*5+r+j)*4);c.translate(0,-2.5f*prepare);}
                 rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,null,tint,raid.clock+r+j,
                         g.attack/.24f,g.hp>0?g.hit/.22f:0,fall,0,(int)(255*CvsDamageArt.bodyOpacity(fall)),g.hitSide,g.hp/(float)CvsRaid.guardHealth(g.type));
                 c.restoreToCount(local);
