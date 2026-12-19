@@ -67,12 +67,19 @@ final class CvsSpammerRenderer {
         if (alpha == 0) return;
         flash = hitFlash;
         art = CvsEnemyAppearance.forKind(kind);
-        rig.sample(distance, speed, time, attack, hit, fall);
+        CvsEnemyMotion motion = CvsEnemyMotion.forKind(kind);
+        rig.sample(distance, speed, time, attack, hit, fall, motion);
         float width = 25 * art.torsoWidth;
         oval(canvas, 0x66000000, -width, -5, width + 60 * fall, 8);
         int bodySave = canvas.save();
-        canvas.translate(0, -3f * fall);
-        canvas.rotate(84f * fall);
+        canvas.translate(0, -3f * fall - motion.bodyLift(time, fall));
+        canvas.rotate(motion.fallAngle * fall);
+        if (kind == CvsBattleModel.EnemyKind.GHOST) {
+            canvas.scale(1f - .22f * fall, 1f + .14f * fall);
+        } else if (kind == CvsBattleModel.EnemyKind.FLOOD || kind == CvsBattleModel.EnemyKind.THIEF) {
+            float squash = Math.max(0, hit) * .09f;
+            canvas.scale(1f + squash, 1f - squash);
+        }
         leg(canvas, CvsSpammerRig.FAR_THIGH, CvsSpammerRig.FAR_SHIN, CvsSpammerRig.FAR_FOOT, true);
         arm(canvas, CvsSpammerRig.FAR_ARM, CvsSpammerRig.FAR_FOREARM, true);
         leg(canvas, CvsSpammerRig.NEAR_THIGH, CvsSpammerRig.NEAR_SHIN, CvsSpammerRig.NEAR_FOOT, false);

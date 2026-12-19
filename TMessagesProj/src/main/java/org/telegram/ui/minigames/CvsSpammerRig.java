@@ -9,7 +9,6 @@ final class CvsSpammerRig {
             NEAR_THIGH = 10, NEAR_SHIN = 11, NEAR_FOOT = 12;
     static final int COUNT = 13;
     private static final float LEG = 22f;
-    private static final float CYCLE_TRAVEL = 80f;
     final CvsSkeleton skeleton = new CvsSkeleton(-1, ROOT, BODY,
             BODY, FAR_ARM, BODY, NEAR_ARM, ROOT, FAR_THIGH, FAR_SHIN,
             ROOT, NEAR_THIGH, NEAR_SHIN);
@@ -25,28 +24,35 @@ final class CvsSpammerRig {
     }
 
     void sample(float distancePixels, float speed, float time, float attack, float hit, float fall) {
+        sample(distancePixels, speed, time, attack, hit, fall, CvsEnemyMotion.SPAM);
+    }
+
+    void sample(float distancePixels, float speed, float time, float attack, float hit, float fall,
+                CvsEnemyMotion motion) {
         float weight = CvsSkeleton.ease(speed);
-        float phase = wrap(distancePixels / CYCLE_TRAVEL);
+        float phase = wrap(distancePixels / motion.cycle);
         float swing = (float) Math.sin(phase * 2 * Math.PI);
         float bob = (float) Math.cos(phase * 4 * Math.PI);
         float breath = (float) Math.sin(time * 2 * Math.PI / 2.4);
-        upperBody(idle, -39f + .7f * breath, -2f, breath * 2f, 0f);
-        upperBody(walk, -39f + 1.6f * bob, -8f, -3f * swing, 28f * swing);
+        upperBody(idle, motion.root + .7f * breath, -2f, breath * 2f, 0f);
+        upperBody(walk, motion.root + motion.bob * bob, motion.lean,
+                -motion.headSwing * swing, motion.armSwing * swing);
         CvsSkeleton.blend(idle, walk, weight, mixed);
-        solveLeg(FAR_THIGH, FAR_SHIN, FAR_FOOT, 5f, wrap(phase + .5f), weight, -4f);
-        solveLeg(NEAR_THIGH, NEAR_SHIN, NEAR_FOOT, -3f, phase, weight, 3f);
-        applyAction(attack, hit, fall);
+        solveLeg(FAR_THIGH, FAR_SHIN, FAR_FOOT, 5f, wrap(phase + .5f), weight, -4f, motion);
+        solveLeg(NEAR_THIGH, NEAR_SHIN, NEAR_FOOT, -3f, phase, weight, 3f, motion);
+        applyAction(attack, hit, fall, motion);
         skeleton.resolve(mixed);
     }
 
-    private void applyAction(float attack, float hit, float fall) {
+    private void applyAction(float attack, float hit, float fall, CvsEnemyMotion motion) {
         // Additive upper-body layers; leg IK remains independent of attacks.
-        mixed.angle[BODY] += -16f * attack + 18f * hit + 14f * fall;
-        mixed.angle[HEAD] += 9f * attack + 17f * hit - 12f * fall;
-        mixed.angle[NEAR_ARM] += 84f * attack - 30f * hit + 38f * fall;
-        mixed.angle[NEAR_FOREARM] += 38f * attack + 12f * hit - 18f * fall;
-        mixed.angle[FAR_ARM] += 32f * attack - 16f * hit - 26f * fall;
-        mixed.angle[FAR_FOREARM] += 12f * attack - 15f * fall;
+        mixed.angle[BODY] += motion.bodyStrike * attack + motion.recoil * hit + 14f * fall;
+        mixed.angle[HEAD] += (motion == CvsEnemyMotion.CHANNEL ? -18f : 9f) * attack
+                + motion.recoil * (17f / 18f) * hit - 12f * fall;
+        mixed.angle[NEAR_ARM] += motion.nearStrike * attack - 30f * hit + 38f * fall;
+        mixed.angle[NEAR_FOREARM] += motion.nearStrike * (38f / 84f) * attack + 12f * hit - 18f * fall;
+        mixed.angle[FAR_ARM] += motion.farStrike * attack - 16f * hit - 26f * fall;
+        mixed.angle[FAR_FOREARM] += motion.farStrike * (12f / 32f) * attack - 15f * fall;
     }
 
     private static void upperBody(CvsSkeleton.Pose pose, float rootY, float lean,
@@ -61,18 +67,17 @@ final class CvsSpammerRig {
     }
 
     private void solveLeg(int thigh, int shin, int foot, float hipX,
-                          float phase, float weight, float idleX) {
-        // First 55% of a step is stance: foot moves backwards relative to
-        // the body at approximately the same speed as forward travel.
-        float stride = CYCLE_TRAVEL * .55f;
+                          float phase, float weight, float idleX, CvsEnemyMotion motion) {
+        // During stance the foot moves opposite to world travel; swing returns it.
+        float stride = motion.cycle * motion.stance;
         float x, lift;
-        if (phase < .55f) {
-            x = -stride * .5f + CYCLE_TRAVEL * phase;
+        if (phase < motion.stance) {
+            x = -stride * .5f + motion.cycle * phase;
             lift = 0;
         } else {
-            float t = (phase - .55f) / .45f;
+            float t = (phase - motion.stance) / (1f - motion.stance);
             x = CvsSkeleton.lerp(stride * .5f, -stride * .5f, CvsSkeleton.ease(t));
-            lift = 11f * (float) Math.sin(Math.PI * t);
+            lift = motion.lift * (float) Math.sin(Math.PI * t);
         }
         float dx = CvsSkeleton.lerp(idleX, x, weight);
         float dy = -4f - mixed.y[ROOT] - lift * weight;
