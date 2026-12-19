@@ -26,6 +26,7 @@ final class CvsSoundEvents {
         int i=cue.ordinal();
         return counts[i]==0?0:clampPan(positions[i]/counts[i]);
     }
+    int count(CvsSoundCue cue){return counts[cue.ordinal()];}
     float strength(CvsSoundCue cue){return counts[cue.ordinal()]==0?.5f:strengths[cue.ordinal()];}
     static float clampPan(float pan){return Float.isFinite(pan)?Math.max(-1,Math.min(1,pan)):0;}
     static float lanePan(float row){return clampPan(2*row/CvsBoardGeometry.ROWS-1);}

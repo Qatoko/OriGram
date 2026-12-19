@@ -29,6 +29,7 @@ final class CvsAudio {
     private final CvsSoundGate gate=new CvsSoundGate();
     private final CvsSoundGate resourceGate=new CvsSoundGate();
     private final CvsSoundGate contactGate=new CvsSoundGate();
+    private final CvsMixDynamics mix=new CvsMixDynamics();
     private static final long RESOURCE_MASK=resourceMask();
     private static long resourceMask(){
         long mask=0;
@@ -45,7 +46,7 @@ final class CvsAudio {
     private final boolean[] externalSample=new boolean[samples.length];
     private final int[] nextVariant=new int[CUES.length];
     private final Random variation=new Random();
-    // Two admission lanes and longer recorded effects may overlap. SoundPool
+    // Three admission lanes and longer recorded effects may overlap. SoundPool
     // independently caps actual concurrent playback at six.
     private final int[] streams=new int[128];
     private int streamCursor, cueCursor;
@@ -292,6 +293,7 @@ final class CvsAudio {
         syncAmbience();
     }
     void setAmbienceScene(boolean value){
+        if(!value)mix.reset();
         ambience.setScene(value);chapterAmbience.setScene(value);
     }
     void setAmbienceProfile(CvsAmbienceProfile profile){
@@ -363,6 +365,7 @@ final class CvsAudio {
         }
         return "SFX "+Math.round(volume*100)+"% · "+(preparingBank?"PREPARING":pool==null?"NO_POOL":"READY "+ready+"/"+total)
                 +" · external="+external+" · battle="+effectsAllowed+" · played="+played+" · errors="+loadErrors+"/"+playErrors
+                +" · density="+Math.round(mix.pressure(SystemClock.elapsedRealtime())*10)/10f
                 +(effectsError.isEmpty()?"":"\nSFX: "+effectsError);
     }
     void retryEffects(){
@@ -447,14 +450,29 @@ final class CvsAudio {
 
     void playEvents(CvsSoundEvents events){
         long mask=events.drain();
+        observeMix(mask,events);
         playLane(mask&RESOURCE_MASK,events);
         playLane(mask&~(RESOURCE_MASK|CONTACT_MASK),events);
         playLane(mask&CONTACT_MASK,events);
     }
     void playBatch(long mask) {
+        observeMix(mask,null);
         playLane(mask&RESOURCE_MASK,null);
         playLane(mask&~(RESOURCE_MASK|CONTACT_MASK),null);
         playLane(mask&CONTACT_MASK,null);
+    }
+    private void observeMix(long mask,CvsSoundEvents events){
+        if(mask==0||closed||!requested||!effectsAllowed||!focused||volume<=0)return;
+        float weight=0;
+        // Count actual coalesced events, not just distinct sound types.
+        // Bit 63 is valid: iterate until zero, not while mask is positive.
+        while(mask!=0&&weight<6){
+            int index=Long.numberOfTrailingZeros(mask);
+            CvsSoundCue cue=CUES[index];
+            weight+=CvsMixDynamics.weight(cue)*(events==null?1:Math.min(6,events.count(cue)));
+            mask&=mask-1;
+        }
+        if(weight>0)mix.observe(weight,SystemClock.elapsedRealtime());
     }
     private void playLane(long mask,CvsSoundEvents events){
         while(mask!=0) {
@@ -484,14 +502,18 @@ final class CvsAudio {
         try {
             int base=i*STRIDE;
             boolean recorded=externalSample[sample];
-            boolean layered=CvsSoundLayers.allow(cue,now,nextLayer,recorded,loaded[base]);
+            float density=preview?0:mix.pressure(now);
+            boolean layered=!preview&&CvsMixDynamics.allowLayer(cue,density)
+                    &&CvsSoundLayers.allow(cue,now,nextLayer,recorded,loaded[base]);
             // Wi-Fi's recorded sample is a mechanism, not the credit cue.
             // Keep the entire synthesized credit as the main voice.
             int mainSample=(cue==CvsSoundCue.WIFI_COLLECT||cue==CvsSoundCue.BOSS)&&loaded[base]?base:sample;
             int extra=mainSample==base?sample:base;
             layered=layered&&extra!=mainSample;
             float rate=cue.resourceChime()||cue==CvsSoundCue.BOSS?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
-            float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
+            float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f)
+                    *CvsMixDynamics.gain(cue,density);
+            int priority=CvsMixDynamics.priority(cue);
             if(cue.contact()){
                 gain*=CvsImpactAudio.gain(strength);
                 rate*=CvsImpactAudio.rate(strength);
@@ -502,9 +524,9 @@ final class CvsAudio {
             else if(cue==CvsSoundCue.BATTERY||cue==CvsSoundCue.EYE)gain*=.78f;
             float calibrated=Math.min(1,gain*sampleGain[mainSample]*CvsSoundLayers.mainGain(cue,layered));
             float left=CvsSoundEvents.left(pan),right=CvsSoundEvents.right(pan);
-            int id=pool.play(samples[mainSample],calibrated*left,calibrated*right,cue.priority,0,rate);
+            int id=pool.play(samples[mainSample],calibrated*left,calibrated*right,priority,0,rate);
             if(id==0&&mainSample!=base&&loaded[base]){
-                id=pool.play(samples[base],gain*left,gain*right,cue.priority,0,cue.contact()?CvsImpactAudio.rate(strength):1f);
+                id=pool.play(samples[base],gain*left,gain*right,priority,0,cue.contact()?CvsImpactAudio.rate(strength):1f);
                 layered=false;
             }
             if(id!=0){
@@ -533,7 +555,7 @@ final class CvsAudio {
         if(pool!=null) for(int id:streams) if(id!=0) {
             try { pool.stop(id); } catch(RuntimeException ignored) {}
         }
-        java.util.Arrays.fill(streams,0);streamCursor=0;nextLayer=0;
+        java.util.Arrays.fill(streams,0);streamCursor=0;nextLayer=0;mix.reset();
     }
     void close() {
         if(closed)return;
