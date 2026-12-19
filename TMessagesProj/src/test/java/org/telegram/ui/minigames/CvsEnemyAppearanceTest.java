@@ -15,7 +15,7 @@ public class CvsEnemyAppearanceTest {
             assertTrue(a.limbWidth > 0);
             assertEquals(255, a.body >>> 24);
         }
-        assertEquals(9, profiles.size());
+        assertEquals(10, profiles.size());
     }
 
     @Test public void heavyAndLightSilhouettesDiffer() {

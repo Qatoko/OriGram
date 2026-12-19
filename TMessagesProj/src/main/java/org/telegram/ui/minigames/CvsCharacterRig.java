@@ -186,12 +186,21 @@ final class CvsCharacterRig {
         }
         c.restoreToCount(save);
     }
+    private void heart(Canvas c,float x,float y,float s,int tint){
+        circle(c,tint,x-s*.37f,y-s*.22f,s*.51f);circle(c,tint,x+s*.37f,y-s*.22f,s*.51f);
+        int save=c.save();c.translate(x,y+s*.12f);c.rotate(45);
+        rect(c,tint,-s*.55f,-s*.55f,s*.55f,s*.55f,s*.08f);c.restoreToCount(save);
+    }
     /** Close-up face only. Preserve the identifying hardware of each enemy class. */
     void defeatHead(Canvas c,EnemyKind k,float time,float impact){
         alpha=255;
         CvsEnemyAppearance art=CvsEnemyAppearance.forKind(k);
         float blink=(float)Math.sin(time*5)>.96f?0:4.5f+impact*1.5f;
         switch(k){
+            case BAIT:
+                rect(c,art.dark,-30,-26,30,26,12);rect(c,art.body,-27,-23,27,23,9);
+                circle(c,art.light,-24,-23,7);circle(c,art.light,24,-23,7);
+                heart(c,0,15,7,art.accent);break;
             case FLOOD:
                 oval(c,art.dark,-30,-24,30,24);oval(c,art.body,-26,-20,26,19);
                 for(int i=-1;i<=1;i+=2){
@@ -285,6 +294,18 @@ final class CvsCharacterRig {
         c.translate(0,-2*hit+dir*5*attack+motion.bob*weight*(float)Math.cos(phase*4*Math.PI));
         float face=-56;
         switch(k){
+            case BAIT:
+                face=-49+idle*3;
+                // Floating chat-shaped head and a narrow wheeled base.
+                oval(c,art.dark,-19,-10,19,2);rect(c,art.dark,-9,-34,9,-4,5);
+                rect(c,art.dark,-28,face-24,28,face+24,10);
+                rect(c,art.body,-25,face-21,25,face+21,8);
+                for(int i=-1;i<=1;i+=2){
+                    line(c,art.dark,i*20,face+9,i*31,face+21+idle*4,5);
+                    circle(c,art.light,i*22,face-21,5);
+                }
+                heart(c,0,face+15,6,art.accent);
+                break;
             case FLOOD:
                 face=-40+idle*4;
                 for(int i=-1;i<=1;i+=2){

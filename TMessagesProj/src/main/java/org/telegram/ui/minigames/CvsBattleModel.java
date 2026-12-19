@@ -39,7 +39,8 @@ final class CvsBattleModel {
         CHANNEL(375, 0, .22f, 25, 1.5f, 1.12f),
         GHOST(200, 0, .33f, 22, 1.3f, 1f),
         GIANT(1150, 0, .15f, 115, 2.5f, 1.48f),
-        MAX(CvsBossState.MAX_HP, 0, 0f, 0, 1f, 1f);
+        MAX(CvsBossState.MAX_HP, 0, 0f, 0, 1f, 1f),
+        BAIT(150,0,.36f,12,1.45f,.94f);
 
         final int hp, armor, damage;
         final float speed, interval, scale;
@@ -51,12 +52,13 @@ final class CvsBattleModel {
     }
     private static final EnemyKind[] SANDBOX_TYPES = {
         EnemyKind.SPAM, EnemyKind.SCAM, EnemyKind.FLOOD, EnemyKind.AD,
-        EnemyKind.PREMIUM, EnemyKind.THIEF, EnemyKind.CHANNEL, EnemyKind.GHOST
+        EnemyKind.PREMIUM, EnemyKind.THIEF, EnemyKind.CHANNEL, EnemyKind.GHOST, EnemyKind.BAIT
     };
 
     static final class Defender {
         boolean asleep,platform;
         float boost,shield;
+        float distraction,distractionLock;
         int slot = -1, defeatedSlot = -1;
         float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
         float placeAge = 99, defeatAge = 99;
@@ -306,7 +308,7 @@ final class CvsBattleModel {
         d.hitSide=1;
         d.placeAge = 0;
         d.defeatedSlot = -1; d.defeatAge = 99;
-        d.jam = 0;
+        d.jam = d.distraction = d.distractionLock = 0;
         return true;
     }
 
@@ -462,11 +464,19 @@ final class CvsBattleModel {
                 d.shotAge = Math.min(99, d.shotAge + dt);
                 Kind k = team[d.slot];
                 d.jam = Math.max(0, d.jam - dt);
+                d.distraction=Math.max(0,d.distraction-dt);
+                d.distractionLock=Math.max(0,d.distractionLock-dt);
                 d.boost=Math.max(0,d.boost-dt);
                 d.shield=Math.max(0,d.shield-dt);
                 if(d.asleep)continue;
                 d.timer -= dt * (d.boost>0?1.8f:1f) * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
+                if(d.distraction>0&&canDistract(k)&&nearestAhead(r,c+.5f)!=null){
+                    // A fake incoming message consumes one opportunity, not a
+                    // permanent stun or an attack-speed multiplier.
+                    d.distraction=0;d.timer=Math.min(1.3f,nextInterval(d,k));
+                    continue;
+                }
                 if(k==Kind.MINE){
                     Enemy target=nearestAhead(r,c+.15f);
                     if(target==null||target.kind==EnemyKind.MAX||target.x>c+1.25f)continue;
@@ -619,7 +629,7 @@ final class CvsBattleModel {
         free.routeLock=free.laneOffset=free.freeze=0;free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
         free.armorBreakAge = free.abilityAge = free.armLossAge = 99;
         free.hitSide=(free.visualSlot%2==0?1:-1);
-        free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : 0f; free.summoned = 0;
+        free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : kind==EnemyKind.BAIT?2f:0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
         free.phaseClock = 0; free.phased = false;
         free.target = -1; free.struck = false;
@@ -699,6 +709,22 @@ final class CvsBattleModel {
         }
     }
 
+    private static boolean canDistract(Kind kind){
+        return kind==Kind.WRITER||kind==Kind.FLOODER||kind==Kind.MODERATOR||
+                kind==Kind.SILENT||kind==Kind.PIERCER||kind==Kind.REACTOR;
+    }
+    boolean distract(int row,Enemy e){
+        if(!alive(e)||e.kind!=EnemyKind.BAIT||e.freeze>0)return false;
+        Defender chosen=null;float best=3.4f;
+        for(int col=0;col<COLS;col++){
+            Defender d=defenders[row][col];float distance=e.x-(col+.5f);
+            if(d.slot<0||d.asleep||d.distractionLock>0||distance<0||distance>best||!canDistract(team[d.slot]))continue;
+            best=distance;chosen=d;
+        }
+        if(chosen==null)return false;
+        chosen.distraction=2.4f;chosen.distractionLock=7f;e.abilityAge=0;
+        sounds.emit(CvsSoundCue.BAIT_MESSAGE);return true;
+    }
     private void advanceEnemy(int row, Enemy e, float dt) {
         e.previousX = e.x;
         e.previousDistance = e.distance;
@@ -718,6 +744,7 @@ final class CvsBattleModel {
         if(e.laneOffset!=0)e.laneOffset=Math.copySign(Math.max(0,Math.abs(e.laneOffset)-dt*2.7f),e.laneOffset);
         if(e.freeze>0){e.freeze=Math.max(0,e.freeze-dt);return;}
         e.slow = Math.max(0, e.slow - dt);
+        if(e.kind==EnemyKind.BAIT&&(e.abilityTimer-=dt)<=0)e.abilityTimer=distract(row,e)?6f:.5f;
         if (e.kind == EnemyKind.GHOST) {
             e.phaseClock = (e.phaseClock + dt) % 4f;
             boolean phased=water(row)?e.target<0&&e.x>COLS*.5f:e.phaseClock>=2.8f;

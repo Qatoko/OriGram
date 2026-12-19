@@ -58,6 +58,7 @@ final class CvsLoadout {
                 case PREMIUM:cues.add(ARMOR_HIT);cues.add(ARMOR_BREAK);break;
                 case CHANNEL:case GIANT:cues.add(CHANNEL_SUMMON);break;
                 case GHOST:cues.add(GHOST_PHASE);break;
+                case BAIT:cues.add(BAIT_MESSAGE);break;
             }
         }
         return cues;

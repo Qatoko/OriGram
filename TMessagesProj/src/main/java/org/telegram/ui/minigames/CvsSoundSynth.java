@@ -150,6 +150,12 @@ final class CvsSoundSynth {
                 case CHANNEL_SUMMON:
                     sample=(.48*sample+.25*Math.sin(phase*1.5))*(.55+.45*Math.cos(t*6*Math.PI));
                     break;
+                case BAIT_MESSAGE:
+                    sample=(.62*Math.sin(phase)+.22*Math.sin(phase*1.5))*(.65+.35*Math.cos(t*6*Math.PI));
+                    break;
+                case BAIT_STRIKE:
+                    sample=.6*sample+.18*high;
+                    break;
                 case GHOST_STRIKE:
                 case GHOST_PHASE:
                     sample=.52*Math.sin(phase+1.6*Math.sin(t*8*Math.PI))+.18*Math.sin(phase*.5)+.19*noiseLow;

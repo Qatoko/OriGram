@@ -89,6 +89,13 @@ final class CvsLevel {
                     lanes[w][j]=phase==0&&j%3!=2?route[(story.number+j/3)%route.length]:
                             route[(j+phase*2+story.number)%route.length];
                 }
+                if(story.number>=9&&(story.number==9||story.number%3==0||phase==1)){
+                    // Replace a light slot, preserving encounter identity and wave size.
+                    int index=-1;
+                    for(int j=0;j<length;j++)if(types[w][j]==k("SPAM")){index=j;break;}
+                    if(index<0)index=1;
+                    types[w][index]=k("BAIT");
+                }
                 delays[w]=6;
                 // No global speed/HP increase. Keep a sustained attack with
                 // less downtime between spawns than the first waves.

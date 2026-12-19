@@ -4,6 +4,28 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsEnemyKindTest {
+    @Test public void baitDistractsOneShooterButNotEconomyOrAreaAttack(){
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER,CvsBattleModel.Kind.BLOGGER,CvsBattleModel.Kind.VOICE});
+        java.util.Arrays.fill(b.spawnTimers,999f);
+        b.balance=1000;
+        assertTrue(b.place(0,3,0));assertTrue(b.place(0,4,1));assertTrue(b.place(0,5,2));
+        assertTrue(b.spawnEnemy(0,CvsBattleModel.EnemyKind.BAIT));
+        CvsBattleModel.Enemy e=b.enemies[0][0];e.x=e.previousX=6;
+        assertTrue(b.distract(0,e));
+        assertTrue(b.defenders[0][3].distraction>0);
+        assertEquals(0f,b.defenders[0][4].distraction,0f);
+        assertEquals(0f,b.defenders[0][5].distraction,0f);
+        assertFalse(b.distract(0,e));
+        b.defenders[0][3].timer=0;
+        b.step(1f/60);
+        assertEquals(0f,b.defenders[0][3].distraction,0f);
+        for(CvsBattleModel.Shot shot:b.shots)assertFalse(shot.active);
+        assertFalse(b.distract(0,e));
+    }
+    @Test public void baitAppearsAfterIntroduction(){
+        assertFalse(new CvsLevel(CvsStoryLevel.DAY_6).opponents().contains(CvsBattleModel.EnemyKind.BAIT));
+        assertTrue(new CvsLevel(CvsStoryLevel.NIGHT_3).opponents().contains(CvsBattleModel.EnemyKind.BAIT));
+    }
     private static CvsBattleModel model() {
         CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.ADMIN});
         java.util.Arrays.fill(b.spawnTimers, 999f);

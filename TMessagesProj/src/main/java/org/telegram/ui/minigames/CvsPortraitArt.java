@@ -173,6 +173,12 @@ final class CvsPortraitArt {
             if(damage>=2)line(c,0xff243137,12,-31,5,-20,2);
             if(damage>=3)rect(c,0xff27383d,7,-15,15,-11,2);
             if(d.jam>0 && Math.sin(time*8)>0)circle(c,0xffe6b278,19,-40,3);
+            if(d.distraction>0){
+                float y=-79+2*(float)Math.sin(time*6);
+                rect(c,0xff713b67,-12,y-9,12,y+9,4);
+                circle(c,0xffffb9dc,-3,y-2,4);circle(c,0xffffb9dc,3,y-2,4);
+                int heart=c.save();c.translate(0,y+1);c.rotate(45);rect(c,0xffffb9dc,-4,-4,4,4,1);c.restoreToCount(heart);
+            }
         }
         if(!preview)fx.defender(c,d,f.role.color,defeated);
         c.restoreToCount(save);alpha=255;

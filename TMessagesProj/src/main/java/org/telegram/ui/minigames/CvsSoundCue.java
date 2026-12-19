@@ -50,7 +50,9 @@ enum CvsSoundCue {
     BATTERY(136,770,1230,.15f,65,4), EYE(160,280,580,.17f,65,4),
     DEFEAT(620,390,95,.43f,1200,7),
     COUNTDOWN(150,520,380,.24f,250,4),
-    BATTLE_START(420,320,850,.33f,650,6);
+    BATTLE_START(420,320,850,.33f,650,6),
+    BAIT_STRIKE(145,740,490,.19f,150,2),
+    BAIT_MESSAGE(235,660,990,.19f,300,3);
 
     boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
     /** Approximate phone-speaker compensation; not a measured loudness calibration. */

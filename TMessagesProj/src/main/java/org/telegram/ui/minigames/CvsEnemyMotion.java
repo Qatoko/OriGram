@@ -11,7 +11,8 @@ enum CvsEnemyMotion {
     THIEF(56, .48f, 13, 2.8f, -37, -15, 23, 6, 112, 22, -13, 22, 100, 4, .18f, .30f),
     CHANNEL(60, .62f, 8, 1.8f, -38, -7, 15, 12, 34, 24, -32, 18, 74, 0, .25f, .45f),
     GHOST(72, .55f, 7, 1.4f, -38, -3, 8, 5, 45, 50, -9, 12, 18, 7, .23f, .38f),
-    GIANT(96, .72f, 5, 1.2f, -39, -9, 10, 3, 125, 62, -30, 12, 72, 0, .68f, .66f);
+    GIANT(96, .72f, 5, 1.2f, -39, -9, 10, 3, 125, 62, -30, 12, 72, 0, .68f, .66f),
+    BAIT(58,.54f,8,2.1f,-36,-5,18,8,55,28,-12,16,65,0,.20f,.38f);
 
     static final float STRIKE = .35f;
     final float cycle, stance, lift, bob, root, lean, armSwing, headSwing;
@@ -37,6 +38,7 @@ enum CvsEnemyMotion {
             case CHANNEL: return CHANNEL;
             case GHOST: return GHOST;
             case GIANT: return GIANT;
+            case BAIT: return BAIT;
             default: return SPAM;
         }
     }
