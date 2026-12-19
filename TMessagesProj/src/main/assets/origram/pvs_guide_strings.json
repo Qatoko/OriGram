@@ -329,7 +329,10 @@
     "fvs_attack": "Attack",
     "fvs_defense_desc": "Defend your space using stars.",
     "fvs_attack_desc": "Advance through enemy lines using Wi-Fi.",
-    "cvs_guide_rkz": "RKN-tan"
+    "cvs_guide_rkz": "RKN-tan",
+    "fvs_wifi_intro": "We need Wi-Fi to advance. First it accumulates in a separate reservoir.",
+    "fvs_wifi_min": "Once you have at least %d Wi-Fi, pull the lever down to transfer the reserve into your spendable balance.",
+    "fvs_wifi_farm": "After the final wave, automatic income stops. Build farms to keep producing Wi-Fi."
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -661,6 +664,9 @@
     "fvs_attack": "Нападение",
     "fvs_defense_desc": "Защищай своё пространство за звёзды.",
     "fvs_attack_desc": "Прорывай линии противника с помощью Wi-Fi.",
-    "cvs_guide_rkz": "РКН-тян"
+    "cvs_guide_rkz": "РКН-тян",
+    "fvs_wifi_intro": "Для наступления нам нужен Wi-Fi. Он сначала копится в отдельной банке.",
+    "fvs_wifi_min": "Когда накопится хотя бы %d Wi-Fi, потяни рычаг вниз. Только тогда запас станет доступен для трат.",
+    "fvs_wifi_farm": "После последней волны автоматический генератор остановится. Ставь фермы — они продолжат добывать Wi-Fi."
   }
 }

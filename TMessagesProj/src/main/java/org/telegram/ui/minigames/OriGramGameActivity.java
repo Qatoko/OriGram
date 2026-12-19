@@ -86,6 +86,7 @@ public final class OriGramGameActivity extends Activity {
     private boolean finishedBattle;
     private CvsResultView resultView;
     private CvsCountdownView countdown;
+    private CvsDialogueScene dialogue;
 
     private int account=-1;
     private boolean observing;
@@ -184,6 +185,7 @@ public final class OriGramGameActivity extends Activity {
         if(gameView!=null)gameView.setRunning(false);
         if(audio!=null)audio.setAmbienceScene(false);
         gameView=null;pauseButton=null;resultView=null;countdown=null;java.util.Arrays.fill(powers,null);
+        dialogue=null;
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;mode=raidMission=0;
@@ -255,8 +257,8 @@ public final class OriGramGameActivity extends Activity {
         root.requestApplyInsets();refreshRunning();
         if(mission>progress.completed)picker.post(()->{
             if(!picker.isAttachedToWindow()||screen!=Screen.ROSTER||raidMission!=mission||!validAccount())return;
-            CvsGameDialog.showGuide(this,activeRoute.mentor,text(activeRoute.guide()),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
-                    0,0,0xffd4b28b,true,getString(android.R.string.ok),null,text("pvs_guide_skip"),null,null,null);
+            showDialogue(new CvsDialogueScene.Line[]{new CvsDialogueScene.Line(text("pvs_orders_"+mission)),
+                    new CvsDialogueScene.Line(text("pvs_raid_hint"))},null);
         });
     }
 
@@ -362,7 +364,14 @@ public final class OriGramGameActivity extends Activity {
         scene.removeButton=remove;
         if(firstLine!=null)firstLine.addView(remove,new LinearLayout.LayoutParams(dp(48),-1));
         scene.update();root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
-        beginCountdown(CvsCampaign.BOTS);
+        if(mission==1&&progress.completed==0){
+            View reservoir=scene.reservoir;
+            showDialogue(new CvsDialogueScene.Line[]{
+                    new CvsDialogueScene.Line(text("fvs_wifi_intro")),
+                    new CvsDialogueScene.Line(OriGramSettingsStrings.ogText("fvs_wifi_min",CvsRaid.WIFI_DRAIN_MIN),reservoir),
+                    new CvsDialogueScene.Line(text("fvs_wifi_farm"),reservoir)
+            },()->beginCountdown(CvsCampaign.BOTS));
+        }else beginCountdown(CvsCampaign.BOTS);
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -431,14 +440,24 @@ public final class OriGramGameActivity extends Activity {
 
     private void showBriefing(CvsStoryLevel story,int page) {
         if(isFinishing() || !validAccount() || screen!=Screen.ROSTER || !storyRoster)return;
-        String key=CvsGuideScript.page(story,page);
-        if(key==null)return;
         int count=CvsGuideScript.pageCount(story);
-        boolean last=page+1==count;
-        CvsGameDialog.showGuide(this,activeRoute.mentor,text(activeRoute.guide()),text(key),page+1,count,0xff80cbb2,true,
-                last?getString(android.R.string.ok):text("pvs_guide_next"),()->{
-                    if(!last)showBriefing(story,page+1);
-                },last?null:text("pvs_guide_skip"),null,null,null);
+        if(page<0||page>=count)return;
+        CvsDialogueScene.Line[] lines=new CvsDialogueScene.Line[count-page];
+        for(int i=page;i<count;i++)lines[i-page]=new CvsDialogueScene.Line(text(CvsGuideScript.page(story,i)));
+        showDialogue(lines,null);
+    }
+
+    private void showDialogue(CvsDialogueScene.Line[] lines,Runnable after){
+        if(dialogue!=null||isFinishing()||!validAccount())return;
+        dialogue=new CvsDialogueScene(this,activeRoute.mentor,text(activeRoute.guide()),lines,()->{
+            CvsDialogueScene old=dialogue;
+            if(old==null)return;
+            dialogue=null;root.removeView(old);
+            if(!isFinishing()&&validAccount()&&after!=null)after.run();
+            refreshRunning();
+        });
+        root.addView(dialogue,new FrameLayout.LayoutParams(-1,-1));
+        refreshRunning();
     }
 
     private void prepareStoryTeam(CvsStoryLevel story) {
@@ -484,6 +503,10 @@ public final class OriGramGameActivity extends Activity {
 
     @Override public void onBackPressed() {
         if(isFinishing())return;
+        if(dialogue!=null){
+            if(screen==Screen.BATTLE){leaveBattle();return;}
+            if(screen==Screen.ROSTER){showCampaign(activeRoute.mode);return;}
+        }
         if(loading!=null){
             cancelPreparation();
             if(screen==Screen.BATTLE&&finishedBattle&&resultView==null)returnFromBattle();
@@ -889,8 +912,9 @@ public final class OriGramGameActivity extends Activity {
 
     private void refreshRunning() {
         boolean foreground=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
-        boolean running=foreground&&countdown==null;
-        if(countdown!=null)countdown.setRunning(foreground);
+        boolean running=foreground&&countdown==null&&dialogue==null;
+        if(dialogue!=null)dialogue.setRunning(foreground);
+        if(countdown!=null)countdown.setRunning(foreground&&dialogue==null);
         if(gameView!=null)gameView.setRunning(running);
         for(CvsAbilityButton abilityButton:powers)if(abilityButton!=null)abilityButton.update(running);
         if(audio!=null){

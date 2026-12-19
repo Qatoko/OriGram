@@ -13,6 +13,8 @@ final class CvsGuideView extends View {
     private final Path path=new Path();
     private long previous;
     private float idleAge;
+    private boolean speaking;
+    void setSpeaking(boolean value){if(speaking!=value){speaking=value;invalidate();}}
     CvsGuideView(Context c,CvsCampaign side){
         super(c);this.side=side;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -46,6 +48,7 @@ final class CvsGuideView extends View {
         int model=c.save();
         float breathe=(float)Math.sin(time*2.7f),wave=happy?(float)Math.sin(time*8):0;
         boolean blink=time%4.2f>4.02f;
+        boolean talking=speaking&&((int)(time*9)%3!=0);
         p.setStyle(Paint.Style.FILL);
         final int ink=0xff202a32,skin=0xffedc4a4,light=0xfff0eee3;
         p.setColor(0xff26373b);c.drawOval(-33,47,33,53,p);
@@ -66,7 +69,7 @@ final class CvsGuideView extends View {
             rect(c,ink,-18,-32,-1,-19,5);rect(c,ink,1,-32,18,-19,5);
             rect(c,0xff9ad5cc,-15,-29,-4,-22,3);rect(c,0xff9ad5cc,4,-29,15,-22,3);
             line(c,ink,-1,-25,1,-25,3);
-            if(happy){rect(c,0xff743e41,-7,-15,7,-8,3);rect(c,light,-5,-15,5,-12,1);}
+            if(happy||talking){rect(c,0xff743e41,-7,-15,7,-8,3);rect(c,light,-5,-15,5,-12,1);}
             else line(c,0xff8e6255,-5,-12,6,-13,2);
         }else{
             // Original bureaucratic uniform, badge and clipboard.
@@ -88,7 +91,7 @@ final class CvsGuideView extends View {
                 else{circle(c,0xff4b3b40,i*7,-24,3.3f);circle(c,0xffbd9c80,i*7,-23,1.9f);circle(c,light,i*7-1,-25,1);}
                 if(happy){p.setColor(0xffdf9a90);c.drawOval(i*10-3,-19,i*10+3,-16,p);}
             }
-            if(happy){rect(c,0xffa05f62,-5,-15,5,-9,3);rect(c,light,-4,-15,4,-13,1);}
+            if(happy||talking){rect(c,0xffa05f62,-5,-15,5,-9,3);rect(c,light,-4,-15,4,-13,1);}
             else line(c,0xff96635e,-4,-14,4,-14,1.8f);
             rect(c,ink,-22,-46,22,-36,3);rect(c,0xffb39673,-17,-51,17,-39,3);
             circle(c,0xffe6ce93,0,-44,3);
