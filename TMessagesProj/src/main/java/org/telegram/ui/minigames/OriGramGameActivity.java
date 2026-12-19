@@ -23,6 +23,7 @@ public final class OriGramGameActivity extends Activity {
     private Button pauseButton;
     private boolean resumed;
     private boolean manuallyPaused;
+    private boolean finishedBattle;
 
     private int account;
     private boolean realRoster;
@@ -73,6 +74,9 @@ public final class OriGramGameActivity extends Activity {
             finish();
             return;
         }
+        if (gameView != null) gameView.setRunning(false);
+        manuallyPaused = false;
+        finishedBattle = false;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.removeAllViews();
         LinearLayout layout = new LinearLayout(this);
@@ -124,19 +128,32 @@ public final class OriGramGameActivity extends Activity {
         remove.setAlpha(.65f);
         status.addView(remove, new LinearLayout.LayoutParams(dp(85), -1));
         layout.addView(status, new LinearLayout.LayoutParams(-1, dp(36)));
-        final int[] shown = {-1, -1, -1};
+        final int[] shown = {-1, -1, -1, -1, -1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
             if (shown[0] != battle.balance) {
                 shown[0] = battle.balance;
                 stars.setText("★ " + battle.balance);
             }
-            if (shown[1] != battle.kills || shown[2] != battle.breaches) {
+            CvsLevel level = battle.level;
+            int seconds = level.waitingForClear || level.bossStarted ? -1 : (int) Math.ceil(Math.max(0, level.timer));
+            int phase = level.bossStarted ? 1 : 0;
+            if (shown[1] != battle.kills || shown[2] != battle.breaches
+                    || shown[3] != level.wave || shown[4] != seconds || shown[5] != phase) {
                 shown[1] = battle.kills; shown[2] = battle.breaches;
-                score.setText(text("cvs_kills") + ": " + battle.kills + "  ·  " + text("cvs_breaches") + ": " + battle.breaches);
+                shown[3] = level.wave; shown[4] = seconds; shown[5] = phase;
+                String wave = level.bossStarted ? "MAX" : level.wave == 0 ? text("cvs_prepare")
+                        : text("cvs_wave") + " " + level.wave + "/" + CvsLevel.WAVES;
+                score.setText(wave + (seconds >= 0 ? " · " + seconds + "s" : "")
+                        + "  ·  " + text("cvs_kills") + ": " + battle.kills);
             }
             deck.updateBattle(battle);
             remove.setAlpha(scene.isRemoving() ? 1f : .65f);
+            if (!battle.running() && !finishedBattle) {
+                finishedBattle = true;
+                refreshRunning();
+                showResult(team, battle);
+            }
         });
         scene.setActiveFighter(0);
         stars.setText("★ " + scene.battle.balance);
@@ -148,9 +165,21 @@ public final class OriGramGameActivity extends Activity {
         refreshRunning();
     }
 
+    private void showResult(CvsRoster.Fighter[] team, CvsBattleModel battle) {
+        if (isFinishing()) return;
+        boolean won = battle.level.result == CvsLevel.Result.WON;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(text(won ? "cvs_win" : "cvs_loss"))
+                .setMessage(text("cvs_kills") + ": " + battle.kills)
+                .setPositiveButton(text("cvs_retry"), (dialog, which) -> startBattle(team))
+                .setNegativeButton(text("minigames_exit"), (dialog, which) -> finish())
+                .setCancelable(false)
+                .show();
+    }
+
     private void refreshRunning() {
         if (gameView == null) return;
-        gameView.setRunning(resumed && hasWindowFocus() && !manuallyPaused);
+        gameView.setRunning(resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle);
         pauseButton.setText(manuallyPaused ? "▶" : "Ⅱ");
         pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
     }

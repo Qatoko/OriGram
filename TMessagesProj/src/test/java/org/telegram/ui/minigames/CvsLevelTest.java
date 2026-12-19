@@ -1,0 +1,57 @@
+package org.telegram.ui.minigames;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class CvsLevelTest {
+    private static CvsBattleModel model() {
+        CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableLevel();
+        return b;
+    }
+    private static void run(CvsBattleModel b, float seconds) {
+        for (int i = 0; i < Math.round(seconds * 60); i++) b.step(1f / 60f);
+    }
+    @Test public void initialPreparationThenFirstWave() {
+        CvsBattleModel b = model();
+        run(b, 17);
+        assertFalse(b.hasOrdinaryEnemies());
+        run(b, 1.2f);
+        assertEquals(1, b.level.wave);
+        assertTrue(b.hasOrdinaryEnemies());
+    }
+    @Test public void emergencySweepKillsCrowdAndSecondBreachLoses() {
+        CvsBattleModel b = model();
+        for (int i = 0; i < 3; i++) {
+            assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.PREMIUM));
+            CvsBattleModel.Enemy e = b.enemies[0][i];
+            e.x = e.previousX = i == 0 ? -.46f : i + .5f;
+        }
+        run(b, 2);
+        assertTrue(b.sweeps[0].used);
+        assertFalse(b.sweeps[0].active);
+        assertEquals(3, b.kills);
+        assertEquals(0, b.breaches);
+        assertTrue(b.spawnEnemy(0));
+        for (CvsBattleModel.Enemy e : b.enemies[0]) if (CvsBattleModel.alive(e)) e.x = e.previousX = -.46f;
+        run(b, .1f);
+        assertEquals(CvsLevel.Result.LOST, b.level.result);
+        assertEquals(1, b.breaches);
+        assertFalse(b.canPlace(0));
+    }
+    @Test public void finiteWavesLeadToBossAndVictory() {
+        CvsBattleModel b = model();
+        for (int i = 0; i < 60 * 200 && !b.boss.active; i++) {
+            b.step(1f / 60f);
+            for (CvsBattleModel.Enemy[] lane : b.enemies)
+                for (CvsBattleModel.Enemy e : lane)
+                    if (e.kind != CvsBattleModel.EnemyKind.MAX && CvsBattleModel.alive(e)) {
+                        e.phased = false; b.hurt(e, 9999, false);
+                    }
+        }
+        assertEquals(CvsLevel.WAVES, b.level.wave);
+        assertTrue(b.boss.active);
+        b.hurt(b.enemies[0][CvsBattleModel.BOSS_SLOT], 9999, false);
+        run(b, 2);
+        assertEquals(CvsLevel.Result.WON, b.level.result);
+    }
+}

@@ -28,7 +28,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());
         battle = new CvsBattleModel(kinds);
-        battle.enableBossDemo();
+        battle.enableLevel();
     }
 
     void setActiveFighter(int index) {
@@ -41,6 +41,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private void changed() { if (onChanged != null) onChanged.run(); }
 
     @Override public void step(float seconds) {
+        if (!battle.running()) return;
         previousTime = time;
         time += seconds;
         // Only breathing time wraps; battle state uses fixed-step timers.
@@ -84,13 +85,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                 if (selected == row * CvsBoardGeometry.COLS + col) fill = 0xff456b5c;
                 tile(canvas, col + .018f, row + .027f, col + .982f, row + .973f, fill);
             }
-            // Reserved position for the future one-use anti-spam device.
-            float y = board.y(row + .70f);
-            float x = board.x(-.55f, row + .70f);
-            color(0xff39494d);
-            canvas.drawRoundRect(x - 21, y - 28, x + 21, y + 5, 7, 7, paint);
-            color(0xff90a4ae);
-            canvas.drawRect(x - 9, y - 18, x + 9, y - 13, paint);
+            if (!battle.sweeps[row].used) drawSweep(canvas, -.55f, row + .70f, false);
         }
         float a = CvsSkeleton.clamp01(interpolation);
         float renderTime = previousTime + (time - previousTime) * a;
@@ -129,9 +124,27 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                     drawVoice(canvas, col + .5f, depth, d.shotAge);
             }
         }
+        for (int r = 0; r < CvsBattleModel.ROWS; r++) {
+            CvsBattleModel.Sweep sweep = battle.sweeps[r];
+            if (sweep.active) drawSweep(canvas, CvsSkeleton.lerp(sweep.previousX, sweep.x, a), r + .70f, true);
+        }
         drawBoss(canvas);
         for (CvsBattleModel.Star star : battle.stars) if (star.active) drawStar(canvas, star);
         canvas.restoreToCount(save);
+    }
+
+    private void drawSweep(Canvas canvas, float col, float row, boolean active) {
+        float x = board.x(col, row), y = board.y(row);
+        color(active ? 0x55e58d83 : 0x66000000);
+        canvas.drawOval(x - 25, y - 4, x + 25, y + 7, paint);
+        color(active ? 0xffd88f87 : 0xff516c69);
+        canvas.drawRoundRect(x - 24, y - 32, x + 24, y + 3, 8, 8, paint);
+        color(0xfff1e4dc);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(3);
+        canvas.drawCircle(x, y - 15, 10, paint);
+        canvas.drawLine(x - 7, y - 22, x + 7, y - 8, paint);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     private void drawBoss(Canvas canvas) {
@@ -375,6 +388,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
 
     @Override public void tap(float x, float y, int width, int height) {
+        if (!battle.running()) return;
         board.resize(width, height);
         float px = (x - board.offsetX()) / board.scale(), py = (y - board.offsetY()) / board.scale();
         for (int i = battle.stars.length - 1; i >= 0; i--) {

@@ -70,6 +70,10 @@ final class CvsBattleModel {
         int lane, damage, slot;
         float x, previousX, startX, endX, age, duration;
     }
+    static final class Sweep {
+        boolean used, active;
+        float x, previousX;
+    }
     static final class Star {
         boolean active;
         float x, row, age;
@@ -77,6 +81,8 @@ final class CvsBattleModel {
     final Defender[][] defenders = new Defender[ROWS][COLS];
     final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE + 1];
     final CvsBossState boss = new CvsBossState();
+    CvsLevel level;
+    final Sweep[] sweeps = new Sweep[ROWS];
     private boolean bossDemo;
     private float bossIntroTimer = 75f;
     final float[] spawnTimers = new float[ROWS];
@@ -99,12 +105,24 @@ final class CvsBattleModel {
                 enemies[r][i].visualSlot = i;
             }
             spawnTimers[r] = 8f + r * 2.4f;
+            sweeps[r] = new Sweep();
         }
         for (int i = 0; i < shots.length; i++) shots[i] = new Shot();
         for (int i = 0; i < stars.length; i++) stars[i] = new Star();
     }
 
+    void enableLevel() { if (level == null) level = new CvsLevel(); }
+
+    boolean running() { return level == null || level.result == CvsLevel.Result.RUNNING; }
+
+    boolean hasOrdinaryEnemies() {
+        for (Enemy[] lane : enemies) for (Enemy e : lane)
+            if (e.active && e.kind != EnemyKind.MAX) return true;
+        return false;
+    }
+
     boolean canPlace(int slot) {
+        if (!running()) return false;
         return slot >= 0 && slot < team.length && balance >= team[slot].price && cooldowns[slot] <= 0f;
     }
 
@@ -126,13 +144,13 @@ final class CvsBattleModel {
     }
 
     boolean remove(int row, int col) {
-        if (row < 0 || row >= ROWS || col < 0 || col >= COLS || defenders[row][col].slot < 0) return false;
+        if (!running() || row < 0 || row >= ROWS || col < 0 || col >= COLS || defenders[row][col].slot < 0) return false;
         defenders[row][col].slot = -1;
         return true; // No refund or cooldown reset.
     }
 
     boolean collect(int index) {
-        if (index < 0 || index >= stars.length || !stars[index].active) return false;
+        if (!running() || index < 0 || index >= stars.length || !stars[index].active) return false;
         stars[index].active = false;
         balance = Math.min(MAX_STARS, balance + 25);
         return true;
@@ -226,7 +244,7 @@ final class CvsBattleModel {
     }
 
     void step(float dt) {
-        if (!(dt > 0) || dt > .1f) return;
+        if (!running() || !(dt > 0) || dt > .1f) return;
         for (int i = 0; i < cooldowns.length; i++) cooldowns[i] = Math.max(0, cooldowns[i] - dt);
         for (Star star : stars) if (star.active) {
             star.age += dt;
@@ -278,9 +296,13 @@ final class CvsBattleModel {
                 }
             }
         }
-        for (int r = 0; r < ROWS; r++) advanceLane(r, dt);
+        for (int r = 0; r < ROWS; r++) {
+            advanceLane(r, dt);
+            if (!running()) return;
+        }
         for (Shot s : shots) if (s.active) advanceShot(s, dt);
         advanceBoss(dt);
+        if (level != null) level.advance(this, dt);
     }
 
     private void advanceShot(Shot s, float dt) {
@@ -376,6 +398,7 @@ final class CvsBattleModel {
                 } else e.abilityTimer = .5f;
             }
         }
+        if (level != null) { advanceSweep(row, dt); return; }
         if (boss.active) return;
         spawnTimers[row] -= dt;
         if (spawnTimers[row] <= 0f) {
@@ -439,8 +462,22 @@ final class CvsBattleModel {
             e.x = next;
             e.walk = moving ? Math.min(1, e.walk + dt * 5) : Math.max(0, e.walk - dt * 5);
             if (e.x < -.45f) {
-                breaches++;
-                e.active = false;
+                if (level == null) {
+                    breaches++;
+                    e.active = false;
+                } else {
+                    Sweep sweep = sweeps[row];
+                    if (!sweep.used) {
+                        sweep.used = sweep.active = true;
+                        sweep.x = sweep.previousX = -.65f;
+                    }
+                    if (sweep.active) eliminateBySweep(e);
+                    else {
+                        breaches++;
+                        level.lose();
+                        return;
+                    }
+                }
             }
         }
         e.distance += Math.max(0, e.previousX - e.x);
@@ -448,6 +485,25 @@ final class CvsBattleModel {
             e.abilityTimer = Math.max(0, e.abilityTimer - dt);
             stealStar(row, e);
         }
+    }
+
+    private void eliminateBySweep(Enemy e) {
+        if (!alive(e) || e.kind == EnemyKind.MAX) return;
+        // The emergency block bypasses ordinary armor and temporary phasing.
+        e.phased = false;
+        hurt(e, e.kind.hp + e.kind.armor, false);
+    }
+
+    private void advanceSweep(int row, float dt) {
+        Sweep s = sweeps[row];
+        if (!s.active) return;
+        s.previousX = s.x;
+        s.x += 6f * dt;
+        for (Enemy e : enemies[row])
+            if (alive(e) && e.kind != EnemyKind.MAX
+                    && e.x <= s.x + .35f && e.previousX >= s.previousX - .35f)
+                eliminateBySweep(e);
+        if (s.x >= 10.1f) s.active = false;
     }
 
     void enableBossDemo() { bossDemo = true; }

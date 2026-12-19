@@ -1,5 +1,10 @@
 {
   "en": {
+    "cvs_prepare": "Get ready",
+    "cvs_wave": "Wave",
+    "cvs_win": "Victory!",
+    "cvs_loss": "Defense breached",
+    "cvs_retry": "Retry",
     "cvs_remove": "Remove",
     "cvs_kills": "Blocked",
     "cvs_breaches": "Breaches",
@@ -328,6 +333,11 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "cvs_prepare": "Подготовка",
+    "cvs_wave": "Волна",
+    "cvs_win": "Победа!",
+    "cvs_loss": "Оборона прорвана",
+    "cvs_retry": "Заново",
     "cvs_remove": "Убрать",
     "cvs_kills": "Блоки",
     "cvs_breaches": "Прорывы",
