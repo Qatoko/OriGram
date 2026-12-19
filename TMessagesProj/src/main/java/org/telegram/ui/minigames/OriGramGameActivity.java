@@ -450,7 +450,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void showDialogue(CvsDialogueScene.Line[] lines,Runnable after){
         if(dialogue!=null||isFinishing()||!validAccount())return;
-        dialogue=new CvsDialogueScene(this,activeRoute.mentor,text(activeRoute.guide()),lines,()->{
+        dialogue=new CvsDialogueScene(this,activeRoute.mentor,text(activeRoute.dialogueName()),lines,()->{
             CvsDialogueScene old=dialogue;
             if(old==null)return;
             dialogue=null;root.removeView(old);
@@ -878,7 +878,7 @@ public final class OriGramGameActivity extends Activity {
                     message+=text("pvs_batteries")+"  +"+(after.balance-before.balance);
                     if(!story.rewardClass.isEmpty())message+="\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
                     String line=CvsGuideScript.victory(story);
-                    if(line!=null)message+="\n\n"+text(activeRoute.guide())+": "+text(line);
+                    if(line!=null)message+="\n\n"+text(activeRoute.dialogueName())+": "+text(line);
                 }
             }
         }
