@@ -35,7 +35,7 @@ final class CvsLoadout {
         EnumSet<CvsSoundCue> cues=EnumSet.of(SELECT,PLACE,REJECT,COLLECT,WAVE,DEFEAT,COUNTDOWN,BATTLE_START,
                 BOT_SPAWN_LIGHT,BOT_SPAWN_MEDIUM,BOT_SPAWN_HEAVY);
         if(level==null){
-            cues.addAll(EnumSet.of(EYE,BOT_DOWN,FIGHTER_DOWN,SHOT,CHANNEL_SUMMON,REMOVE));
+            cues.addAll(EnumSet.of(EYE,BOT_DOWN,FIGHTER_DOWN,SHOT,CHANNEL_SUMMON,REMOVE,IMPACT));
             if(mission>=2)cues.add(SHIELD_HIT);
             if(mission>=3)cues.add(MODERATOR_SHOT);
             for(int i=0;i<Math.min(mission+1,CvsRaid.UNITS.length);i++)

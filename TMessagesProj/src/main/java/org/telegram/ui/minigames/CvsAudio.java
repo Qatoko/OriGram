@@ -34,6 +34,8 @@ final class CvsAudio {
     private static final int VARIANTS=3, STRIDE=VARIANTS+1, MAX_ASSET_BYTES=256*1024;
     private final int[] samples=new int[CUES.length*STRIDE];
     private final boolean[] loaded=new boolean[samples.length];
+    private final float[] sampleGain=new float[samples.length];
+    private final boolean[] externalSample=new boolean[samples.length];
     private final int[] nextVariant=new int[CUES.length];
     private final Random variation=new Random();
     // At 24 ms minimum spacing, 32 handles cover all <=620 ms samples.
@@ -124,6 +126,10 @@ final class CvsAudio {
                 if(entries!=null) java.util.Collections.addAll(available,entries);
             } catch(IOException | RuntimeException ignored) {}
             byte[] buffer=new byte[8192];
+            float[] gains=new float[samples.length];
+            java.util.Arrays.fill(gains,1f);
+            boolean[] externalFlags=new boolean[samples.length];
+            File externalRoot=org.telegram.messenger.OriGramPvSPacks.directory(app,org.telegram.messenger.OriGramPvSPacks.Pack.EFFECTS);
             for(CvsSoundCue cue:cues) {
                 if(closed) return;
                 // Keep a fallback even if an optional asset cannot be decoded.
@@ -141,20 +147,37 @@ final class CvsAudio {
                     }
                     continue;
                 }
-                java.util.List<File> external=externalVariants(cue);
+                java.util.List<CvsRecordedAudio.Sample> curated=externalRoot==null?java.util.Collections.emptyList():
+                        CvsRecordedAudio.variants(externalRoot,cue);
+                java.util.List<File> external=curated.isEmpty()?externalVariants(cue):java.util.Collections.emptyList();
+                boolean copiedExternal=false;
+                int index=cue.ordinal()*STRIDE;
                 for(int v=0;v<VARIANTS;v++) {
                     if(closed)return;
                     String name=variantName(cue,v);
                     File target=new File(dir,name);
-                    if(v<external.size())copyExternalVariant(external.get(v),target,buffer);
-                    if(!target.isFile()&&available.contains(name))copyVariant(assets,name,target,buffer);
+                    if(v<curated.size()){
+                        CvsRecordedAudio.Sample sample=curated.get(v);
+                        copyExternalVariant(sample.file,target,buffer);
+                        if(target.isFile())gains[index+1+v]=sample.gain;
+                    }else if(v<external.size()){
+                        copyExternalVariant(external.get(v),target,buffer);
+                        if(target.isFile()&&!cue.spawn())gains[index+1+v]=.65f;
+                    }
+                    if(target.isFile()){externalFlags[index+1+v]=true;copiedExternal=true;}
+                }
+                // Do not mix the new sound identity with unrelated older samples.
+                if(!copiedExternal)for(int v=0;v<VARIANTS;v++){
+                    if(closed)return;
+                    String name=variantName(cue,v);
+                    if(available.contains(name))copyVariant(assets,name,new File(dir,name),buffer);
                 }
             }
             if(closed) return;
             final File ready=dir;
             handedOff=main.post(() -> {
                 if(closed||generation!=bankGeneration){deleteBank(ready);return;}
-                load(ready,cues);preparingBank=false;
+                load(ready,cues,gains,externalFlags);preparingBank=false;
                 if(battleCues!=null&&volume>0&&!prepared.containsAll(battleCues))prepareMissing();
             });
         } catch(IOException | RuntimeException error) {
@@ -181,6 +204,7 @@ final class CvsAudio {
             case IMPACT:event="bot_hit_light";break;
             case ARMOR_HIT:event="bot_armor";break;
             case ARMOR_BREAK:event="bot_hit_heavy";break;
+            case BOT_DOWN:event="bot_hit_medium";break;
             default:return java.util.Collections.emptyList();
         }
         File[] list=new File(root,"sfx/"+event).listFiles(f->f.isFile()&&f.getName().endsWith(".ogg")
@@ -226,18 +250,27 @@ final class CvsAudio {
         }
         dir.delete();
     }
-    private void load(File dir,java.util.EnumSet<CvsSoundCue> cues) {
+    private void load(File dir,java.util.EnumSet<CvsSoundCue> cues,float[] gains,boolean[] externalFlags) {
         if(closed || pool==null) { deleteBank(dir);return; }
         // SoundPool retains its own descriptor after load. The last batch can now be dropped.
         File prior=bank;
         bank=dir;
         if(prior!=null)org.telegram.messenger.Utilities.globalQueue.postRunnable(()->deleteBank(prior));
         // All base cues first, optional variants must not delay basic audio.
-        for(CvsSoundCue cue:cues)loadSample(file(dir,cue),cue.ordinal()*STRIDE,cue.priority);
+        for(CvsSoundCue cue:cues){
+            int base=cue.ordinal()*STRIDE;
+            sampleGain[base]=1f;
+            externalSample[base]=false;
+            loadSample(file(dir,cue),base,cue.priority);
+        }
         for(CvsSoundCue cue:cues) {
             int i=cue.ordinal()*STRIDE;
-            for(int v=0;v<VARIANTS;v++)
-                loadSample(cue.resourceChime()?resourceVariant(dir,cue,v):new File(dir,variantName(cue,v)),i+1+v,cue.priority);
+            for(int v=0;v<VARIANTS;v++){
+                int slot=i+1+v;
+                sampleGain[slot]=gains[slot];
+                externalSample[slot]=externalFlags[slot];
+                loadSample(cue.resourceChime()?resourceVariant(dir,cue,v):new File(dir,variantName(cue,v)),slot,cue.priority);
+            }
         }
     }
     private void loadSample(File sample,int index,int priority) {
@@ -332,10 +365,13 @@ final class CvsAudio {
     }
 
     private String effectsDiagnostics(){
-        int ready=0,total=0;
-        for(int i=0;i<samples.length;i++){if(loaded[i])ready++;if(samples[i]!=0)total++;}
+        int ready=0,total=0,external=0;
+        for(int i=0;i<samples.length;i++){
+            if(loaded[i]){ready++;if(externalSample[i])external++;}
+            if(samples[i]!=0)total++;
+        }
         return "SFX "+Math.round(volume*100)+"% · "+(preparingBank?"PREPARING":pool==null?"NO_POOL":"READY "+ready+"/"+total)
-                +" · battle="+effectsAllowed+" · played="+played+" · errors="+loadErrors+"/"+playErrors
+                +" · external="+external+" · battle="+effectsAllowed+" · played="+played+" · errors="+loadErrors+"/"+playErrors
                 +(effectsError.isEmpty()?"":"\nSFX: "+effectsError);
     }
     void retryEffects(){
@@ -344,6 +380,7 @@ final class CvsAudio {
         if(pool!=null){pool.setOnLoadCompleteListener(null);pool.release();pool=null;}
         deleteBank(bank);bank=null;
         java.util.Arrays.fill(samples,0);java.util.Arrays.fill(loaded,false);
+        java.util.Arrays.fill(externalSample,false);
         java.util.Arrays.fill(nextVariant,0);
         decoding=loadErrors=playErrors=played=0;effectsError="";gate.reset();
         startBank();
@@ -435,8 +472,8 @@ final class CvsAudio {
             float rate=cue.resourceChime()?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
             if(cue.spawn())gain*=.62f;
-            gain=Math.min(1,gain);
-            int id=pool.play(samples[sample],gain,gain,cue.priority,0,rate);
+            float calibrated=Math.min(1,gain*sampleGain[sample]);
+            int id=pool.play(samples[sample],calibrated,calibrated,cue.priority,0,rate);
             int base=i*STRIDE;
             if(id==0&&sample!=base&&loaded[base])
                 id=pool.play(samples[base],gain,gain,cue.priority,0,1f);
