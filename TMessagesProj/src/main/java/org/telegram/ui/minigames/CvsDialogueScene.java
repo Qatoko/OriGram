@@ -25,8 +25,10 @@ final class CvsDialogueScene extends FrameLayout {
     static final class Line {
         final String text;
         final View target;
-        Line(String text){this(text,null);}
-        Line(String text,View target){this.text=text;this.target=target;}
+        final CvsGuideView.Pose pose;
+        Line(String text){this(text,null,CvsGuideView.Pose.EXPLAIN);}
+        Line(String text,View target){this(text,target,target==null?CvsGuideView.Pose.EXPLAIN:CvsGuideView.Pose.POINT);}
+        Line(String text,View target,CvsGuideView.Pose pose){this.text=text;this.target=target;this.pose=pose;}
     }
     private final Line[] lines;
     private final Runnable finished;
@@ -66,7 +68,7 @@ final class CvsDialogueScene extends FrameLayout {
         row=new LinearLayout(context);row.setGravity(Gravity.BOTTOM);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(LAYOUT_DIRECTION_LTR);row.setPadding(dp(6),0,dp(12),0);
         portrait=new CvsGuideView(context,mentor);
-        row.addView(portrait,new LinearLayout.LayoutParams(dp(116),dp(160)));
+        row.addView(portrait,new LinearLayout.LayoutParams(dp(136),dp(166)));
         LinearLayout bubble=new LinearLayout(context);bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(dp(14),dp(12),dp(14),dp(12));
         bubble.setBackground(CvsGameUi.shape(context,0xffedf0ef,accent,20));
@@ -91,6 +93,7 @@ final class CvsDialogueScene extends FrameLayout {
     }
     private void showLine(){
         removeCallbacks(tick);shown=0;next=SystemClock.uptimeMillis()+80;
+        portrait.setPose(lines[index].pose);
         setContentDescription(lines[index].text);renderText();
         requestLayout();invalidate();
         if(running)post(tick);
@@ -98,6 +101,7 @@ final class CvsDialogueScene extends FrameLayout {
     void setRunning(boolean value){
         if(running==value)return;
         running=value;removeCallbacks(tick);
+        portrait.setAnimated(value);
         portrait.setSpeaking(value&&shown<lines[index].text.length());
         if(value&&!closed){next=SystemClock.uptimeMillis()+23;post(tick);}
     }

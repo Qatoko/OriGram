@@ -54,6 +54,9 @@ final class CvsMenuView extends FrameLayout {
             addLabel(body,text("fvs_subtitle"),14,SECONDARY,4);
             for(CvsCampaign mentor:CvsCampaign.values()){
                 addLabel(body,text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),22,mentor.accent,20);
+                CvsGuideView portrait=new CvsGuideView(context,mentor);
+                portrait.setAnimated(false);
+                body.addView(portrait,new LinearLayout.LayoutParams(dp(96),dp(96)));
                 addLabel(body,text(mentor.guide),14,SECONDARY,4);
                 LinearLayout cards=new LinearLayout(context);
                 cards.setOrientation(LinearLayout.HORIZONTAL);cards.setGravity(Gravity.CENTER);

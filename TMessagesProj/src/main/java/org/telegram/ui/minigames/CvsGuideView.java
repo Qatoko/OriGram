@@ -6,21 +6,35 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
 
-/** Provisional, original vector guide models. No external images or assets. */
+/** Original stylized mentor portraits, in shared logical portrait coordinates.
+ * The face, body, gesture and speech are independent layers. */
 final class CvsGuideView extends View {
+    enum Pose { CALM, EXPLAIN, POINT, FLEX, HAPPY, SERIOUS }
     private final CvsCampaign side;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
+    private static final int INK=0xff25222e, SKIN=0xffffd6bd, SHADOW=0xffe6aa94, WHITE=0xfffff7ee;
     private long previous;
-    private float idleAge;
-    private boolean speaking;
-    void setSpeaking(boolean value){if(speaking!=value){speaking=value;invalidate();}}
+    private float idleAge,gesture,goal;
+    private boolean speaking,animated=true;
+    private Pose pose=Pose.CALM;
     CvsGuideView(Context c,CvsCampaign side){
         super(c);this.side=side;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
+    void setSpeaking(boolean value){if(speaking!=value){speaking=value;invalidate();}}
+    void setAnimated(boolean value){animated=value;previous=0;invalidate();}
+    void setPose(Pose value){
+        if(value==null)value=Pose.CALM;
+        if(pose==value)return;
+        pose=value;goal=value==Pose.POINT||value==Pose.EXPLAIN||value==Pose.FLEX||value==Pose.HAPPY?1:0;
+        invalidate();
+    }
     private void rect(Canvas c,int color,float l,float t,float r,float b,float radius){
         p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);
+    }
+    private void oval(Canvas c,int color,float l,float t,float r,float b){
+        p.setColor(color);c.drawOval(l,t,r,b,p);
     }
     private void circle(Canvas c,int color,float x,float y,float radius){
         p.setColor(color);c.drawCircle(x,y,radius,p);
@@ -28,10 +42,18 @@ final class CvsGuideView extends View {
     private void line(Canvas c,int color,float x,float y,float x2,float y2,float width){
         p.setColor(color);p.setStrokeWidth(width);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,x2,y2,p);
     }
-    private void poly(Canvas c,int color,float... points){
-        path.rewind();path.moveTo(points[0],points[1]);
-        for(int i=2;i<points.length;i+=2)path.lineTo(points[i],points[i+1]);
+    private void poly(Canvas c,int color,float... xy){
+        path.rewind();path.moveTo(xy[0],xy[1]);
+        for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);
         path.close();p.setColor(color);c.drawPath(path,p);
+    }
+    private void begin(float x,float y){path.rewind();path.moveTo(x,y);}
+    private void q(float x1,float y1,float x,float y){path.quadTo(x1,y1,x,y);}
+    private void l(float x,float y){path.lineTo(x,y);}
+    private void fill(Canvas c,int color){path.close();p.setColor(color);c.drawPath(path,p);}
+    private void curve(Canvas c,int color,float width,float x,float y,float cx,float cy,float ex,float ey){
+        begin(x,y);q(cx,cy,ex,ey);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(width);
+        p.setStrokeCap(Paint.Cap.ROUND);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
@@ -39,65 +61,149 @@ final class CvsGuideView extends View {
         if(scale<=0)return;
         int save=c.save();c.translate(getWidth()*.5f,getHeight()*.5f);c.scale(scale,scale);
         long now=android.os.SystemClock.uptimeMillis();
-        if(hasWindowFocus()&&isShown()){if(previous!=0)idleAge+=Math.min(.08f,(now-previous)/1000f);previous=now;}else previous=0;
+        if(animated&&hasWindowFocus()&&isShown()){
+            if(previous!=0){
+                float dt=Math.min(.08f,(now-previous)/1000f);
+                idleAge+=dt;gesture+=(goal-gesture)*Math.min(1,dt*11);
+            }
+            previous=now;
+        }else previous=0;
         drawModel(c,idleAge,false);c.restoreToCount(save);
-        if(hasWindowFocus()&&isShown())postInvalidateDelayed(50);
+        if(animated&&hasWindowFocus()&&isShown())postInvalidateDelayed(speaking||Math.abs(gesture-goal)>.02f?33:66);
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}
+    @Override protected void onDetachedFromWindow(){previous=0;super.onDetachedFromWindow();}
     void drawModel(Canvas c,float time,boolean happy){
         int model=c.save();
-        float breathe=(float)Math.sin(time*2.7f),wave=happy?(float)Math.sin(time*8):0;
-        boolean blink=time%4.2f>4.02f;
-        boolean talking=speaking&&((int)(time*9)%3!=0);
+        float breathe=(float)Math.sin(time*2.7f);
+        boolean blink=time%4.5f>4.32f;
+        boolean talking=speaking&&((int)(time*10)%3!=0);
+        Pose current=happy?Pose.HAPPY:pose;
+        float g=happy?Math.min(1,time*5):gesture;
         p.setStyle(Paint.Style.FILL);
-        final int ink=0xff202a32,skin=0xffedc4a4,light=0xfff0eee3;
-        p.setColor(0xff26373b);c.drawOval(-33,47,33,53,p);
-        c.translate(0,breathe*.8f);c.rotate(breathe*(happy?2.2f:.7f));
-        if(side==CvsCampaign.CHATS){
-            // Improvised pilot jacket, dishevelled hair, battery and oversized goggles.
-            rect(c,ink,-17,18,-2,49,5);rect(c,ink,2,18,17,49,5);
-            rect(c,0xff4b6269,-20,42,-1,50,4);rect(c,0xff4b6269,1,42,20,50,4);
-            line(c,ink,-18,0,-29,26,13);
-            float armY=happy?-23+wave*5:21;
-            line(c,0xff557d79,18,1,32,armY,12);
-            circle(c,skin,-29,28,6);circle(c,skin,32,armY,6);
-            rect(c,ink,-22,-9,22,32,8);rect(c,0xff538a7d,-19,-6,19,29,6);
-            poly(c,light,-12,-6,0,9,12,-6);line(c,ink,0,9,0,28,2);
-            rect(c,0xffd5a35b,-16,11,-5,25,2);rect(c,light,-13,9,-8,12,1);
-            circle(c,ink,0,-28,23);circle(c,skin,0,-25,19);
-            poly(c,0xff393c40,-22,-31,-25,-43,-15,-40,-10,-53,0,-45,10,-53,16,-44,23,-42,22,-31);
-            rect(c,ink,-18,-32,-1,-19,5);rect(c,ink,1,-32,18,-19,5);
-            rect(c,0xff9ad5cc,-15,-29,-4,-22,3);rect(c,0xff9ad5cc,4,-29,15,-22,3);
-            line(c,ink,-1,-25,1,-25,3);
-            if(happy||talking){rect(c,0xff743e41,-7,-15,7,-8,3);rect(c,light,-5,-15,5,-12,1);}
-            else line(c,0xff8e6255,-5,-12,6,-13,2);
-        }else{
-            // Original bureaucratic uniform, badge and clipboard.
-            rect(c,0xff46515d,-14,25,-2,48,4);rect(c,0xff46515d,2,25,14,48,4);
-            rect(c,ink,-18,43,-1,50,4);rect(c,ink,1,43,18,50,4);
-            int hair=c.save();c.rotate(breathe*2,0,-32);
-            rect(c,0xff4c424b,-25,-43,25,10,15);c.restoreToCount(hair);
-            float armY=happy?-20+wave*4:24;
-            line(c,ink,-17,3,-30,armY,12);line(c,ink,17,3,28,13,12);
-            circle(c,skin,-30,armY,5);circle(c,skin,28,14,5);
-            rect(c,ink,-19,-9,19,20,6);rect(c,0xffaa8070,-16,-6,16,19,5);
-            poly(c,0xff555261,-16,17,16,17,21,33,-21,33);
-            poly(c,light,-10,-6,0,7,10,-6);poly(c,0xffcbb17c,-2,5,2,5,4,14,0,17,-4,14);
-            rect(c,0xffd9ba84,8,2,13,8,1);
-            circle(c,skin,0,-25,18);
-            poly(c,0xff4c424b,-20,-34,-14,-44,10,-45,21,-34,19,-18,12,-34,4,-28,-5,-34,-13,-23,-20,-17);
-            for(int i=-1;i<=1;i+=2){
-                if(blink||happy&&i==1&&wave>.4f)line(c,0xff4b3b40,i*7-3,-24,i*7+3,-24,1.8f);
-                else{circle(c,0xff4b3b40,i*7,-24,3.3f);circle(c,0xffbd9c80,i*7,-23,1.9f);circle(c,light,i*7-1,-25,1);}
-                if(happy){p.setColor(0xffdf9a90);c.drawOval(i*10-3,-19,i*10+3,-16,p);}
-            }
-            if(happy||talking){rect(c,0xffa05f62,-5,-15,5,-9,3);rect(c,light,-4,-15,4,-13,1);}
-            else line(c,0xff96635e,-4,-14,4,-14,1.8f);
-            rect(c,ink,-22,-46,22,-36,3);rect(c,0xffb39673,-17,-51,17,-39,3);
-            circle(c,0xffe6ce93,0,-44,3);
-            rect(c,0xff665446,19,5,36,29,3);rect(c,light,21,7,34,26,2);
-            for(int i=0;i<3;i++)line(c,0xffa59483,24,12+i*4,31,12+i*4,1);
-        }
+        c.translate(0,breathe*.65f);
+        c.rotate(breathe*(happy?1.8f:.45f));
+        if(side==CvsCampaign.CHATS)pasha(c,current,g,blink,talking,happy);
+        else rkn(c,current,g,blink,talking,happy);
         c.restoreToCount(model);
+    }
+    private void rkn(Canvas c,Pose mood,float g,boolean blink,boolean talking,boolean happy){
+        final int hair=0xff3d3346, hairLight=0xff62516c, coat=0xff5d647f, shade=0xff41475f, gold=0xffdcb783;
+        // Long, asymmetric hair silhouette behind the shoulders.
+        begin(-25,-36);q(-28,-55,0,-55);q(30,-55,32,-32);q(29,-9,36,22);q(26,32,14,21);
+        q(4,38,-9,25);q(-23,33,-36,25);q(-24,2,-25,-36);fill(c,hair);
+        curve(c,hairLight,2,-20,-41,-28,-5,-22,21);
+        curve(c,hairLight,2,23,-41,21,0,29,21);
+        // Fitted jacket, collar and ribbon.
+        begin(-7,-8);q(-25,-8,-31,10);l(-36,51);l(34,51);l(29,12);q(26,-7,11,-8);fill(c,INK);
+        begin(-7,-6);q(-23,-6,-27,11);l(-31,49);l(30,49);l(25,11);q(22,-6,11,-6);fill(c,coat);
+        poly(c,shade,-23,10,-11,28,-14,49,-29,49);
+        rect(c,SHADOW,-5,-17,9,0,5);
+        poly(c,WHITE,-10,-6,3,7,13,-6,12,24,-8,24);
+        poly(c,shade,-12,-6,-2,8,-11,19,-21,6);
+        poly(c,shade,14,-6,5,8,15,19,23,6);
+        poly(c,0xffac646c,-5,4,3,8,11,4,7,13,3,10,-2,14);
+        poly(c,0xffac646c,2,10,5,10,9,23,3,27,-1,22);
+        circle(c,gold,16,15,3);line(c,gold,14,15,18,15,1);
+        // Far arm carries a clipboard; near arm gestures or points.
+        line(c,INK,-25,9,-35,32,13);line(c,coat,-25,9,-35,32,9);
+        rect(c,0xff383a46,-43,18,-17,47,3);
+        rect(c,0xffe7deca,-40,21,-20,44,2);rect(c,gold,-35,17,-25,22,2);
+        for(int i=0;i<3;i++)line(c,0xff9690a1,-36,28+i*5,-24,28+i*5,1.3f);
+        oval(c,SKIN,-39,31,-30,39);
+        float handX=30+12*g,handY=32-38*g;
+        line(c,INK,23,8,30,26-9*g,12);line(c,coat,23,8,30,26-9*g,9);
+        line(c,INK,30,26-9*g,handX,handY,10);line(c,coat,30,26-9*g,handX,handY,7);
+        oval(c,SKIN,handX-4,handY-5,handX+5,handY+5);
+        if(g>.55f){line(c,SKIN,handX+2,handY-1,handX+9,handY-7,3.8f);}
+        // Three-quarter face, soft jaw and a small visible ear.
+        oval(c,SHADOW,-23,-29,-14,-13);
+        begin(-18,-36);q(-4,-49,17,-39);q(25,-29,21,-17);q(19,-7,8,-3);
+        q(-2,1,-11,-7);q(-19,-16,-18,-36);fill(c,SKIN);
+        begin(-17,-31);q(-13,-49,3,-49);q(24,-48,26,-32);q(27,-22,19,-12);
+        q(21,-30,14,-37);q(9,-29,1,-27);q(4,-32,4,-35);q(-3,-25,-13,-23);
+        q(-18,-18,-17,-10);q(-24,-21,-17,-31);fill(c,hair);
+        curve(c,hairLight,1.8f,-13,-37,-2,-50,13,-43);
+        curve(c,hairLight,1.5f,6,-36,16,-43,22,-32);
+        // Small hair clip, not a real institutional badge.
+        line(c,gold,-17,-29,-11,-34,2);line(c,gold,-16,-25,-10,-30,1.5f);
+        boolean serious=mood==Pose.SERIOUS;
+        eye(c,-5,-22,5.8f,blink,serious,0xff8c7eaa);
+        eye(c,13,-23,4.7f,blink,serious,0xff8c7eaa);
+        curve(c,hair,1.5f,-11,-30,-5,serious?-27:-32,1,-29);
+        curve(c,hair,1.4f,8,-30,13,serious?-28:-32,17,-29);
+        curve(c,SHADOW,1.1f,5,-21,8,-16,5,-15);
+        oval(c,0x55df7b87,-13,-16,-3,-12);oval(c,0x55df7b87,12,-16,19,-13);
+        mouth(c,5,-10,talking,happy||mood==Pose.HAPPY,serious);
+        circle(c,gold,-17,-13,1.8f);
+    }
+    private void eye(Canvas c,float x,float y,float w,boolean blink,boolean serious,int iris){
+        if(blink){curve(c,INK,1.6f,x-w,y,x,y+1,x+w,y-1);return;}
+        oval(c,WHITE,x-w,y-4.8f,x+w,y+4.8f);
+        oval(c,0xff514460,x-.8f,y-4,x+w-1,y+4.5f);
+        oval(c,iris,x+.2f,y-.5f,x+w-1.6f,y+4f);
+        oval(c,INK,x+1,y-2.8f,x+3.1f,y+2.7f);
+        circle(c,WHITE,x+.7f,y-2.4f,1.3f);circle(c,WHITE,x+3.5f,y+2.5f,.65f);
+        curve(c,INK,1.8f,x-w,y-.3f,x,y-7,x+w,y-.6f);
+        line(c,INK,x-w,y-.7f,x-w-1.3f,y-2.7f,1.2f);
+        if(serious)curve(c,INK,1.2f,x-w,y-1,x,y-3,x+w,y-1);
+    }
+    private void mouth(Canvas c,float x,float y,boolean talking,boolean happy,boolean serious){
+        if(talking||happy){
+            begin(x-4.2f,y);q(x,y+(serious?1:-1),x+5,y-1);q(x+3,y+6,x,y+5);q(x-3,y+4,x-4.2f,y);fill(c,0xff8e4554);
+            line(c,WHITE,x-2,y+.2f,x+3,y-.1f,1.4f);
+        }else curve(c,0xff965c60,1.45f,x-3.5f,y,x,y+(serious?-1:2.4f),x+4.3f,y-1);
+    }
+    private void pasha(Canvas c,Pose mood,float g,boolean blink,boolean talking,boolean happy){
+        final int shirt=0xff262a35, fabric=0xff414a59, hair=0xff4b332e;
+        boolean flex=mood==Pose.FLEX||mood==Pose.HAPPY;
+        boolean serious=mood==Pose.SERIOUS;
+        // Wider shoulder line and V-shaped torso; fitted black shirt.
+        begin(-12,-12);q(-35,-12,-45,10);q(-48,24,-36,30);l(-27,49);l(29,49);
+        l(36,28);q(46,27,45,11);q(37,-9,13,-12);fill(c,INK);
+        begin(-10,-10);q(-34,-8,-40,8);l(-35,22);l(-25,22);l(-20,49);l(25,49);
+        l(32,23);l(42,19);q(41,-6,13,-10);fill(c,shirt);
+        curve(c,fabric,2,-31,1,-17,-4,-7,3);curve(c,fabric,2,13,3,29,-5,37,6);
+        curve(c,0xff171b25,1.8f,-26,15,-9,23,3,17);
+        curve(c,0xff171b25,1.8f,6,17,23,23,34,11);
+        line(c,0xff343b48,4,22,5,37,1.4f);
+        rect(c,SHADOW,-7,-19,11,-4,4);
+        curve(c,fabric,1.8f,-11,-9,1,1,14,-9);
+        // Thick arms and separate elbow/hand. FLEX bends the arm upward.
+        line(c,INK,-35,15,-39,34,18);line(c,SHADOW,-35,15,-39,34,14);
+        line(c,INK,-39,34,-24,44,14);line(c,SKIN,-39,34,-24,44,11);
+        oval(c,SKIN,-30,39,-17,49);
+        float ex=36+7*g,ey=32-10*g;
+        float hx=flex?34+5*g:31+20*g,hy=flex?40-50*g:40-35*g;
+        line(c,INK,35,16,ex,ey,19);line(c,SHADOW,35,16,ex,ey,15);
+        oval(c,SKIN,ex-7,ey-9,ex+7,ey+7);
+        line(c,INK,ex,ey,hx,hy,14);line(c,SKIN,ex,ey,hx,hy,11);
+        oval(c,SKIN,hx-6,hy-6,hx+6,hy+6);
+        if(flex&&g>.6f)curve(c,SHADOW,1.2f,hx-4,hy,hx,hy+2,hx+4,hy);
+        if(!flex&&g>.6f)line(c,SKIN,hx+1,hy-1,hx+6,hy-7,4);
+        curve(c,SHADOW,1.8f,-38,22,-31,28,-38,32);
+        // Angular adult face, swept hair and a slight rightward gaze.
+        oval(c,SHADOW,-22,-31,-12,-16);
+        begin(-17,-38);q(0,-50,19,-38);q(24,-26,20,-14);l(11,-5);
+        q(3,-1,-5,-5);l(-16,-16);q(-20,-26,-17,-38);fill(c,SKIN);
+        begin(-21,-33);q(-25,-49,-7,-54);q(10,-58,23,-47);l(25,-33);
+        q(18,-38,14,-43);q(4,-34,-10,-36);l(-15,-22);l(-20,-22);fill(c,hair);
+        curve(c,0xff765147,2,-16,-43,-6,-54,12,-48);
+        curve(c,0xff765147,1.5f,-8,-39,6,-45,16,-45);
+        maleEye(c,-5,-24,5.8f,blink,serious);maleEye(c,13,-25,4.4f,blink,serious);
+        line(c,hair,-11,-31,0,serious?-27:-30,2.4f);
+        line(c,hair,8,serious?-28:-30,17,-32,2.2f);
+        curve(c,SHADOW,1.4f,5,-24,10,-17,6,-16);
+        mouth(c,6,-10,talking,happy||flex,serious);
+        curve(c,SHADOW,1.2f,-10,-12,-5,-6,1,-5);
+        // Paper airplane pin.
+        poly(c,0xffb5dae7,-13,7,-2,11,-9,15,-9,12);
+    }
+    private void maleEye(Canvas c,float x,float y,float w,boolean blink,boolean serious){
+        if(blink){line(c,INK,x-w,y,x+w,y,1.6f);return;}
+        oval(c,WHITE,x-w,y-2.8f,x+w,y+2.8f);
+        circle(c,0xff718c8a,x+1.6f,y,2.5f);circle(c,INK,x+2,y,1.4f);
+        circle(c,WHITE,x+.8f,y-1,0.7f);
+        curve(c,INK,1.5f,x-w,y,x,y-(serious?2:4),x+w,y-.5f);
     }
 }

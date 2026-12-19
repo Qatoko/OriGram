@@ -367,9 +367,9 @@ public final class OriGramGameActivity extends Activity {
         if(mission==1&&progress.completed==0){
             View reservoir=scene.reservoir;
             showDialogue(new CvsDialogueScene.Line[]{
-                    new CvsDialogueScene.Line(text("fvs_wifi_intro")),
+                    new CvsDialogueScene.Line(text("fvs_wifi_intro"),null,activeRoute.mentor==CvsCampaign.CHATS?CvsGuideView.Pose.FLEX:CvsGuideView.Pose.HAPPY),
                     new CvsDialogueScene.Line(OriGramSettingsStrings.ogText("fvs_wifi_min",CvsRaid.WIFI_DRAIN_MIN),reservoir),
-                    new CvsDialogueScene.Line(text("fvs_wifi_farm"),reservoir)
+                    new CvsDialogueScene.Line(text("fvs_wifi_farm"),reservoir,CvsGuideView.Pose.SERIOUS)
             },()->beginCountdown(CvsCampaign.BOTS));
         }else beginCountdown(CvsCampaign.BOTS);
         root.requestApplyInsets();refreshRunning();
@@ -895,7 +895,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void showResultScreen(boolean won,CvsCampaign side,CvsBattleModel.EnemyKind breach,String message,
                                   String primary,Runnable first,String secondary,Runnable second){
-        resultView=new CvsResultView(this,won,side,breach,message,primary,first,secondary,second,
+        resultView=new CvsResultView(this,won,activeRoute.mentor,breach,message,primary,first,secondary,second,
                 ()->{if(audio!=null)audio.play(CvsSoundCue.DEFEAT);});
         root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));
         refreshRunning();
