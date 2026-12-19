@@ -17,23 +17,27 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     final Button[] buttons=new Button[8];
     private final CvsAudio audio;
     private final Runnable done;
-    private int selected,tick;
+    private int selected=-1,tick;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     CvsRaidScene(CvsRaid raid,TextView status,CvsAudio audio,Runnable done){
         this.raid=raid;this.audio=audio;this.done=done;this.status=status;
         wifiArt.step(0,raid.wifi);
     }
-    void select(int i){selected=i;audio.play(CvsSoundCue.SELECT);update();}
+    void select(int i){selected=selected==i?-1:i;audio.play(CvsSoundCue.SELECT);update();}
+    @Override public boolean cancelDrag(){
+        if(selected<0)return false;
+        selected=-1;update();return true;
+    }
     void update(){
         status.setText(raid.wave+"/"+raid.waves+
-            (raid.producing()?"  "+(int)Math.ceil(raid.nextWave)+" "+text("pvs_seconds"):"  ■")+
+            (raid.producing()?"  "+CvsRaid.realSeconds(raid.nextWave)+" "+text("pvs_seconds"):"  ■")+
             "\n"+text("pvs_breach")+" "+raid.points+"/"+raid.goal+"   ·   "+text("pvs_lanes")+" "+raid.distinct()+"/"+(raid.mission<=2?2:3));
         for(int i=0;i<buttons.length;i++){
             Button button=buttons[i];if(button==null)continue;
             button.setTextColor(selected==i?0xffffda8b:0xffe6edf0);
             if(i>=6){
                 CvsAbilityState skill=i==6?raid.surge:raid.silence;
-                button.setText(text(i==6?"pvs_surge":"pvs_silence")+(skill.ready()?"":" · "+(int)Math.ceil(skill.remaining())));
+                button.setText(text(i==6?"pvs_surge":"pvs_silence")+(skill.ready()?"":" · "+CvsRaid.realSeconds(skill.remaining())));
                 button.setEnabled(skill.ready());
             }else button.setEnabled(raid.wifi>=CvsRaid.UNITS[i].cost&&(i!=1||raid.producing()));
             button.setAlpha(button.isEnabled()?1:.5f);
@@ -42,7 +46,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     public void step(float dt){
         if(raid.loot.step(dt))audio.play(CvsSoundCue.EYE);
         int wave=raid.wave,points=raid.points;
-        raid.step(dt);wifiArt.step(dt,raid.wifi);
+        raid.stepRealTime(dt);wifiArt.step(dt,raid.wifi);
         long cues=raid.sounds.drain();
         if(cues!=0)audio.playBatch(cues);
         if(raid.ended()){if(!raid.loot.flying())done.run();return;}
@@ -55,9 +59,9 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     }
     public void tap(float x,float y,int width,int height){
         int lane=CvsRaid.laneAt(x,y,width,height);
-        if(lane<0)return;
+        if(lane<0||selected<0)return;
         boolean ok=selected>=6?raid.cast(lane,selected==7):raid.deploy(lane,selected);
-        if(ok&&selected>=6)selected=0;
+        if(ok&&selected>=6)selected=-1;
         wifiArt.step(0,raid.wifi);
         audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);update();
     }
@@ -73,7 +77,8 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         for(int r=0;r<5;r++){
             float x=(r+.5f)*lane;
             box(c,x,h*.5f,lane*.48f,h*.495f,raid.rush[r]>0?0xff3d4149:0xff213339);
-            box(c,x,h-step*.28f,lane*.44f,step*.15f,raid.launch[r]>0?0xff47565b:0xffdcaf79);
+            boolean ready=selected>=0&&selected<6&&raid.launch[r]<=0&&raid.wifi>=CvsRaid.UNITS[selected].cost;
+            box(c,x,h-step*.28f,lane*.44f,step*.15f,raid.launch[r]>0?0xff47565b:ready?0xffffda8b:0xff8a7760);
             box(c,x,step*.34f,lane*.44f,step*.17f,raid.delivered[r]?0xff82d7af:0xff47645c);
             for(int j=0;j<3;j++){
                 float y=h-step*(.5f+CvsRaid.position(j));

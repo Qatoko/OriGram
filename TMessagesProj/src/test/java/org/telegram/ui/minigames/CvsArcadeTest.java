@@ -4,6 +4,15 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsArcadeTest {
+    @Test public void raidPresentationPaceSlowsTheWholeSimulation(){
+        CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        float before=b.nextWave;
+        for(int i=0;i<60;i++)b.stepRealTime(1f/60);
+        assertEquals(.65f,b.clock,.001f);
+        assertEquals(before-.65f,b.nextWave,.001f);
+        assertEquals(28,CvsRaid.realSeconds(18));
+        assertEquals(0,CvsRaid.realSeconds(0));
+    }
     @Test public void raidHudAndOutsideCanvasAreNotLaunchLanes(){
         for(int w:new int[]{320,420,1080}){
             int h=w*2,band=CvsRaid.hudHeight(w);

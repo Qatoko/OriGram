@@ -96,6 +96,7 @@ public final class OriGramGameActivity extends Activity {
 
     private int account=-1;
     private boolean observing;
+    private Object backCallback;
     private final NotificationCenter.NotificationCenterDelegate accountListener=(id,source,args)->{
         if(id==NotificationCenter.appDidLogout||!validAccount()){
             resumed=false;
@@ -164,6 +165,16 @@ public final class OriGramGameActivity extends Activity {
         audio.selectMusic(CvsMusic.Track.MENU);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         setContentView(root);
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            // Keep the system gesture inside the game's own screen stack.
+            android.window.OnBackInvokedCallback callback=this::onBackPressed;
+            backCallback=callback;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+            // Keep real roster images out of the system Recents snapshot, without
+            // disabling screenshots or recordings while the player is in the game.
+            setRecentsScreenshotEnabled(false);
+        }
         showMenu();
     }
 
@@ -424,7 +435,12 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if(loading!=null){cancelPreparation();if(raidMission>0)showCampaign(CvsCampaign.BOTS);else if(activeStory!=null||storyRoster)showCampaign(CvsCampaign.CHATS);else showMenu();return;}
+        if(isFinishing())return;
+        if(loading!=null){
+            cancelPreparation();
+            if(screen==Screen.BATTLE&&finishedBattle)returnFromBattle();
+            return;
+        }
         if(screen==Screen.BATTLE) {
             if(gameView!=null && gameView.cancelDrag()){gameView.invalidate();return;}
             leaveBattle();
@@ -433,7 +449,7 @@ public final class OriGramGameActivity extends Activity {
         else if(screen==Screen.SHOP)showCampaign(shopSide);
         else if(screen==Screen.COLLECTION || (screen==Screen.ROSTER && storyRoster))showCampaign(CvsCampaign.CHATS);
         else if(screen!=Screen.MENU)showMenu();
-        else super.onBackPressed();
+        else finish();
     }
 
     private void startBattle(CvsRoster.Fighter[] team) { startBattle(team,null); }
@@ -849,12 +865,18 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        // Do not leave a real-chat roster or a passcode-protected task behind.
-        if (realRoster || !android.text.TextUtils.isEmpty(SharedConfig.passcodeHash)) finish();
+        // In the ordinary unlocked case keep the live scene in RAM. onPause
+        // has already stopped frames and audio; resume revalidates the account.
+        // A configured app passcode still requires returning through LaunchActivity.
+        if (!android.text.TextUtils.isEmpty(SharedConfig.passcodeHash) || !validAccount()) finish();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null){
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)backCallback);
+            backCallback=null;
+        }
         cancelPreparation();
         if(observing){
             NotificationCenter.getInstance(account).removeObserver(accountListener,NotificationCenter.appDidLogout);

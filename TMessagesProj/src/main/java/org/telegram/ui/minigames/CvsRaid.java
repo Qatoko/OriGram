@@ -3,6 +3,11 @@ package org.telegram.ui.minigames;
 /** Real-time offense. Distance is measured from the bottom launch pad, 0..10. */
 final class CvsRaid {
     static final int LANES=5,MISSIONS=8;
+    // Real-time presentation pace. The deterministic model retains its original
+    // simulation seconds, so the relative economy, damage and wave balance stay intact.
+    static final float PACE=.65f;
+    static int realSeconds(float simulationSeconds){return (int)Math.ceil(Math.max(0,simulationSeconds)/PACE);}
+    void stepRealTime(float dt){step(dt*PACE);}
     enum Unit {
         PING(20,72,.72f,14), FARM(45,90,0,0), RAM(55,235,.41f,33),
         PROXY(35,82,1.08f,12), THIEF(40,115,.69f,22), AD(45,125,.53f,19);
