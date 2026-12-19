@@ -62,6 +62,7 @@ final class CvsBattleModel {
         EnemyKind kind = EnemyKind.SPAM;
         float x, previousX, distance, previousDistance, hp, slow, armor;
         float armorBreakAge = 99, abilityAge = 99, abilityTimer, armLossAge=99;
+        float spawnAge=99, spawnX;
         boolean revealed;
         int summoned, originWave;
         int visualSlot;
@@ -451,6 +452,7 @@ final class CvsBattleModel {
         free.kind = kind; free.originWave=originWave;
         free.speedFactor=vary(.09f);free.attackFactor=vary(.08f);free.attackPeriod=nextAttack(free);
         free.x = free.previousX = x;
+        free.spawnX=x;free.spawnAge=0;
         free.distance = free.previousDistance = 0;
         free.hp = kind.hp; free.armor = kind.armor;
         free.walk = free.previousWalk = 0;
@@ -521,6 +523,7 @@ final class CvsBattleModel {
         e.previousDistance = e.distance;
         e.previousWalk = e.walk;
         e.hitAge = Math.min(99, e.hitAge + dt);
+        e.spawnAge=Math.min(99,e.spawnAge+dt);
         e.armorBreakAge = Math.min(99, e.armorBreakAge + dt);
         e.armLossAge=Math.min(99,e.armLossAge+dt);
         e.abilityAge = Math.min(99, e.abilityAge + dt);

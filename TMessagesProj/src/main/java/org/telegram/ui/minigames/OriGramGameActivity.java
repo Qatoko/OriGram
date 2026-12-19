@@ -47,6 +47,18 @@ public final class OriGramGameActivity extends Activity {
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
+    private void battleButton(Button button){
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xff26353a);bg.setCornerRadius(dp(11));
+        bg.setStroke(dp(1),0xff3e5055);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33ffffff),bg,null));
+        button.setTextColor(0xffe6edf0);button.setMinWidth(0);button.setMinHeight(0);
+        button.setMinimumWidth(0);button.setMinimumHeight(0);button.setPadding(0,0,0,0);
+        button.setGravity(Gravity.CENTER);button.setIncludeFontPadding(false);
+        button.setAllCaps(false);button.setStateListAnimator(null);
+    }
+
     private static String text(String key) {
         return OriGramSettingsStrings.ogText(key);
     }
@@ -264,13 +276,15 @@ public final class OriGramGameActivity extends Activity {
         Button exit = new Button(this);
         exit.setText("‹");
         exit.setTextSize(26);
+        if(portraitBattle)battleButton(exit);
         exit.setContentDescription(text("minigames_exit"));
         exit.setOnClickListener(v -> leaveBattle());
         header.addView(exit, new LinearLayout.LayoutParams(dp(40), dp(42)));
-        CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
+        CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter,portraitBattle);
         if(!portraitBattle)header.addView(deck, new LinearLayout.LayoutParams(0, dp(54), 1));
         pauseButton = new Button(this);
         pauseButton.setTextSize(20);
+        if(portraitBattle)battleButton(pauseButton);
         pauseButton.setOnClickListener(v -> {
             manuallyPaused = !manuallyPaused;
             refreshRunning();
@@ -296,12 +310,14 @@ public final class OriGramGameActivity extends Activity {
         Button soundSettings=new Button(this);
         soundSettings.setText("♫");
         soundSettings.setTextSize(17);
+        if(portraitBattle)battleButton(soundSettings);
         soundSettings.setContentDescription(text("cvs_audio_settings"));
         soundSettings.setOnClickListener(v -> showAudioSettings());
         status.addView(soundSettings,new LinearLayout.LayoutParams(dp(44),-1));
         Button remove = new Button(this);
         remove.setAllCaps(false);
         remove.setText("⌫");
+        if(portraitBattle)battleButton(remove);
         remove.setContentDescription(text("cvs_remove"));
         remove.setOnClickListener(v -> {
             scene.setRemoving(!scene.isRemoving());

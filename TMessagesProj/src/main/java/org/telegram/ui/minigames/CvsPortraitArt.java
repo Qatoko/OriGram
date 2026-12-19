@@ -14,6 +14,7 @@ final class CvsPortraitArt {
     private final CvsFieldArt sweeper=new CvsFieldArt();
     private final CvsPortraitEffects fx=new CvsPortraitEffects();
     private final CvsPortraitMinRenderer min=new CvsPortraitMinRenderer();
+    private final CvsPortraitPorts ports=new CvsPortraitPorts();
     private final CvsBattleModel.Enemy[] enemies=new CvsBattleModel.Enemy[CvsBattleModel.ROWS*CvsBattleModel.ENEMIES_PER_LANE];
     private final int[] lanes=new int[enemies.length];
     private int alpha=255;
@@ -45,9 +46,13 @@ final class CvsPortraitArt {
         min.warning(c,g,battle.boss);
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             float r=lane+.5f;
-            if(!battle.boss.active && !battle.boss.defeated)
-                rect(c,0xff293a3e,g.x(CvsBoardGeometry.COLS+.36f,r)-12,g.y(CvsBoardGeometry.COLS+.36f,r)-5,
-                        g.x(CvsBoardGeometry.COLS+.36f,r)+12,g.y(CvsBoardGeometry.COLS+.36f,r)+5,3);
+            // Thin network traces run in the outer gutters, never across touch targets.
+            if(lane==0||lane==CvsBoardGeometry.ROWS-1){
+                float side=lane==0?-.15f:CvsBoardGeometry.ROWS+.15f;
+                line(c,0xff30464a,g.x(0,side),g.y(0,side),g.x(CvsBoardGeometry.COLS,side),g.y(CvsBoardGeometry.COLS,side),1.2f);
+                for(int col=1;col<CvsBoardGeometry.COLS;col+=3)
+                    circle(c,0xff49605c,g.x(col,side),g.y(col,side),1.8f);
+            }
             CvsBattleModel.Sweep s=battle.sweeps[lane];
             if(!s.used || s.active){
                 float col=s.active?CvsSkeleton.lerp(s.previousX,s.x,a):CvsBattleModel.SWEEP_HOME;
@@ -63,6 +68,7 @@ final class CvsPortraitArt {
                 enemies[i]=e;lanes[i]=lane;
             }
         min.draw(c,g,battle.boss,time);
+        ports.draw(c,g,battle);
         int next=0;
         // Painter order across all five lanes, not five separate overlapping stacks.
         for(int col=CvsBoardGeometry.COLS-1;col>=0;col--){
@@ -109,9 +115,19 @@ final class CvsPortraitArt {
         float breath=preview||defeated?0:(float)Math.sin(time*2.7+col*.61+lane*.83);
         c.translate(0,-2*(1-entrance)+2*action);
         oval(c,0x66000000,-27,-4,27,6);
-        line(c,0xff202c31,-10,-15,-13,0,9);line(c,0xff202c31,10,-15,13,0,9);
-        rect(c,0xff1a252a,-21,-36,21,-10,7);
-        rect(c,f.role.color,-18,-34,18,-13,6);
+        float width=kind==CvsBattleModel.Kind.ADMIN?23:kind==CvsBattleModel.Kind.BLOGGER?16:19;
+        // Layered feet, separate legs, shaped body and top-lit shoulder plates.
+        for(int side=-1;side<=1;side+=2){
+            float lx=side*width*.55f;
+            line(c,0xff202c31,lx,-18,lx+side*2,-3,9);
+            rect(c,0xff202c31,lx-7+side*2,-5,lx+7+side*2,2,3);
+            line(c,0xff53636a,lx-4,-3,lx+4,-3,1.5f);
+        }
+        rect(c,0xff1a252a,-width-2,-38,width+2,-9,7);
+        rect(c,f.role.color,-width,-36,width,-13,6);
+        rect(c,0x55202d31,-width,-22,width,-13,3);
+        line(c,0x66ffffff,-width+4,-34,width-4,-34,1.5f);
+        rect(c,0xff26343a,-width+3,-15,width-3,-10,2);
         // The avatar remains readable, with the class symbol and muzzle facing upfield.
         // Two articulated arms and class-specific silhouette, with avatar kept legible.
         line(c,0xff26343a,-17,-30,-24,-18-4*action,8);
@@ -119,8 +135,7 @@ final class CvsPortraitArt {
         avatar.draw(c,f,0,-52+3*hit+breath,23,alpha);
         equipment(c,kind,f.role.color,action,preview||defeated?0:d.timer);
         int gear=c.save();c.translate(-10,-32);
-        c.saveLayerAlpha(0,0,20,20,alpha);
-        icon.draw(c,kind,20,20);
+        icon.draw(c,kind,20,20,(alpha<<24)|0x00e6edf0);
         c.restoreToCount(gear);
         if(!preview && !defeated){
             int damage=CvsDamageArt.stage(d.hp,CvsBattleModel.Kind.valueOf(f.role.name()).hp);
@@ -190,12 +205,20 @@ final class CvsPortraitArt {
     }
     private void enemy(Canvas c,CvsBoardGeometry g,CvsBattleModel.Enemy e,float lane,float a,float time){
         float col=pos(e,a);
+        ports.summoned(c,g,e,lane);
         int save=c.save();
         float s=g.depthScale(col,lane)*e.kind.scale;
         c.translate(g.x(col,lane)+(e.visualSlot%3-1)*3,g.y(col,lane)+(e.visualSlot/3)*3);
         c.scale(s,s);
         float death=e.deathAge<0?0:CvsSkeleton.clamp01(e.deathAge/CvsBattleModel.DEATH_DURATION);
+        float reveal=CvsSpawnMotion.reveal(e.spawnAge,e.hitAge<.42f||e.deathAge>=0);
         alpha=(int)(255*(1-death)*(e.phased?.35f:1));
+        if(reveal<1){
+            // The socket builds the sprite from feet to head. No offscreen
+            // layer, no visual change to its simulated position or hitbox.
+            c.clipRect(-75,-108*reveal,75,15);
+            alpha=(int)(alpha*(.55f+.45f*reveal));
+        }
         CvsEnemyAppearance art=CvsEnemyAppearance.forKind(e.kind);
         CvsEnemyMotion motion=CvsEnemyMotion.forKind(e.kind);
         float phase=CvsPortraitMotion.phase(CvsSkeleton.lerp(e.previousDistance,e.distance,a)*86,motion);
@@ -222,12 +245,49 @@ final class CvsPortraitArt {
         arm(c,art,width-2,right,attack);
         rect(c,art.dark,-width-2,-39,width+2,-12,7);
         rect(c,e.armor>0?art.light:art.body,-width,-36,width,-15,5);
+        rect(c,0x55202933,-width,-22,width,-15,3);
+        line(c,0x66ffffff,-width+4,-34,width-4,-34,1.4f);
+        switch(e.kind){
+            case AD:case GIANT:
+                rect(c,art.dark,-width-8,-42,-width+5,-20,4);
+                rect(c,art.dark,width-5,-42,width+8,-20,4);
+                rect(c,art.body,-width-6,-40,-width+3,-25,3);
+                rect(c,art.body,width-3,-40,width+6,-25,3);
+                break;
+            case PREMIUM:
+                if(e.armor>0){rect(c,art.dark,-width-3,-38,width+3,-23,4);line(c,art.accent,-width,-34,width,-34,2);}
+                break;
+            case THIEF:
+                rect(c,art.dark,-width-12,-36,-width+1,-13,6);
+                circle(c,art.accent,-width-6,-25,3);
+                break;
+            case CHANNEL:
+                rect(c,art.dark,-width-5,-38,-width+5,-16,3);
+                rect(c,art.light,width-5,-38,width+5,-16,3);
+                break;
+            case FLOOD:
+                for(int i=0;i<3;i++)rect(c,art.dark,-12,-32+i*5,12,-29+i*5,1);
+                break;
+            case GHOST:
+                oval(c,art.body,-width-4,-31,width+4,-5);break;
+            default:
+                rect(c,art.dark,-7,-29,7,-24,2);
+        }
         int head=c.save();
         c.translate(left*motion.headSwing*.23f,0);
-        rect(c,art.dark,-24,-79,24,-36,10);
-        rect(c,art.light,-21,-76,21,-39,8);
-        rect(c,0xff20262d,-17,-67,17,-50,5);
-        circle(c,art.accent,-8,-58,3.3f);circle(c,art.accent,8,-58,3.3f);
+        float hw=e.kind==CvsBattleModel.EnemyKind.GIANT?28:e.kind==CvsBattleModel.EnemyKind.AD?27:e.kind==CvsBattleModel.EnemyKind.FLOOD?19:24;
+        float ht=e.kind==CvsBattleModel.EnemyKind.FLOOD?-71:-79;
+        rect(c,art.dark,-hw,ht,hw,-36,9);
+        rect(c,art.light,-hw+3,ht+3,hw-3,-40,7);
+        rect(c,art.body,-hw+4,ht+8,hw-4,-40,6);
+        line(c,0x77ffffff,-hw+7,ht+4,hw-7,ht+4,1.5f);
+        rect(c,0xff20262d,-hw+7,-67,hw-7,-50,5);
+        if(e.kind==CvsBattleModel.EnemyKind.GIANT || e.kind==CvsBattleModel.EnemyKind.AD){
+            rect(c,art.accent,-12,-61,-4,-57,1);
+            rect(c,art.accent,4,-61,12,-57,1);
+        }else{
+            circle(c,art.accent,-7,-58,3.3f);circle(c,art.accent,7,-58,3.3f);
+        }
         if(e.kind==CvsBattleModel.EnemyKind.SCAM)rect(c,e.revealed?art.body:art.dark,-26,-79,26,-72,2);
         else if(e.kind==CvsBattleModel.EnemyKind.AD)rect(c,art.accent,-17,-35,17,-25,2);
         else if(e.kind==CvsBattleModel.EnemyKind.CHANNEL)oval(c,art.dark,-28,-65,28,-48);
@@ -243,6 +303,10 @@ final class CvsPortraitArt {
         c.restoreToCount(head);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);
         fx.enemy(c,e,art);
+        if(reveal<1){
+            int scan=((int)(210*(1-reveal*.4f))<<24)|(art.accent&0xffffff);
+            line(c,scan,-32,-108*reveal+1,32,-108*reveal+1,2.5f);
+        }
         c.restoreToCount(save);alpha=255;
     }
 }
