@@ -1,5 +1,12 @@
 {
   "en": {
+    "minigames_title": "Mini-games",
+    "cvs_title": "Chats vs. Spam",
+    "cvs_prototype_info": "Technical prototype · no combat yet",
+    "minigames_exit": "Exit",
+    "minigames_pause": "Pause",
+    "minigames_resume": "Resume",
+    "cvs_test_hint": "Motion test · Tap the field to place a marker",
     "hide_sponsored_messages": "Hide sponsored messages",
     "hide_sponsored_messages_info": "Hides Telegram ads in channels and bots on this device. Does not enable Premium or hide ordinary posts.",
     "local_gif_collection": "Local GIFs",
@@ -297,6 +304,13 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "minigames_title": "Мини-игры",
+    "cvs_title": "Чаты против спама",
+    "cvs_prototype_info": "Технический прототип · боя пока нет",
+    "minigames_exit": "Выход",
+    "minigames_pause": "Пауза",
+    "minigames_resume": "Продолжить",
+    "cvs_test_hint": "Тест движения · Нажмите на поле для метки",
     "hide_sponsored_messages": "Скрыть рекламу",
     "hide_sponsored_messages_info": "Скрывает спонсируемые сообщения Telegram в каналах и ботах на этом устройстве. Не включает Premium и не скрывает обычные посты.",
     "local_gif_collection": "Локальные GIF",

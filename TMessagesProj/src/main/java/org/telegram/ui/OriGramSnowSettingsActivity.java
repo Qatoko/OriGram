@@ -169,6 +169,31 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 previewCard.setOnClickListener(v -> showEffectsSheet());
                 heading.setOnClickListener(v -> showEffectsSheet());
                 group.addView(previewCard, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout games = new LinearLayout(context);
+                games.setOrientation(LinearLayout.VERTICAL);
+                games.setGravity(Gravity.CENTER);
+                games.setPadding(dp(12), dp(12), dp(12), dp(12));
+                GradientDrawable gamesBackground = new GradientDrawable();
+                gamesBackground.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                gamesBackground.setCornerRadius(dp(16));
+                games.setBackground(gamesBackground);
+                TextView gamesTitle = centered(context, text("minigames_title"), 14, true, Theme.key_windowBackgroundWhiteBlueHeader);
+                games.addView(gamesTitle, new LinearLayout.LayoutParams(-1, dp(30)));
+                TextView game = centered(context, text("cvs_title"), 17, true, Theme.key_windowBackgroundWhiteBlackText);
+                games.addView(game, new LinearLayout.LayoutParams(-1, dp(36)));
+                TextView gameInfo = centered(context, text("cvs_prototype_info"), 13, false, Theme.key_windowBackgroundWhiteGrayText);
+                games.addView(gameInfo, new LinearLayout.LayoutParams(-1, -2));
+                games.setClickable(true);
+                games.setFocusable(true);
+                games.setContentDescription(text("minigames_title") + ": " + text("cvs_title") + ". " + text("cvs_prototype_info"));
+                games.setOnClickListener(v -> {
+                    if (getParentActivity() != null) {
+                        org.telegram.ui.minigames.OriGramGameActivity.open(getParentActivity());
+                    }
+                });
+                LinearLayout.LayoutParams gamesParams = new LinearLayout.LayoutParams(-1, -2);
+                gamesParams.topMargin = dp(12);
+                group.addView(games, gamesParams);
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}

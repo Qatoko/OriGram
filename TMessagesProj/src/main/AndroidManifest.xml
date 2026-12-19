@@ -305,6 +305,14 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
 
+        <!-- Local mini-games host. No external entry point or separate task. -->
+        <activity
+            android:name="org.telegram.ui.minigames.OriGramGameActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:hardwareAccelerated="true" />
+
         <activity
             android:name="org.telegram.ui.LaunchActivity"
             android:theme="@style/Theme.TMessages.Start"
