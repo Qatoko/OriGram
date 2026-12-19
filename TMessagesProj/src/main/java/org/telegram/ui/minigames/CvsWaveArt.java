@@ -27,7 +27,8 @@ final class CvsWaveArt {
         int waves=level.waveCount(),count=waves+(level.requiresBoss?1:0);
         if(count==0)return;
         float spacing=Math.min(28f,Math.min(260f,board.designWidth()*.30f)/count);
-        float right=board.designWidth()-18f,left=right-count*spacing,y=406f;
+        float right=board.portrait()?(board.designWidth()+count*spacing)*.5f:board.designWidth()-18f;
+        float left=right-count*spacing,y=board.waveY();
         color(0xcc141e24,Paint.Style.FILL,1);
         c.drawRoundRect(left-10,y-12,right+8,y+12,8,8,p);
         color(TRACK,Paint.Style.STROKE,2.4f);

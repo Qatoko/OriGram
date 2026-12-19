@@ -11,12 +11,12 @@ final class CvsStarMotion {
     static boolean landed(CvsBattleModel.Star s) { return !s.sky || s.age>=duration(s.row); }
     static float x(CvsBoardGeometry board,CvsBattleModel.Star s) { return board.x(s.x,s.row); }
     static float y(CvsBoardGeometry board,CvsBattleModel.Star s) {
-        float ground=board.y(s.row)-10;
+        float ground=board.y(s.x,s.row)-10*board.starScale();
         if(landed(s)) return ground;
         float t=CvsSkeleton.clamp01(s.age/duration(s.row));
         // Almost linear drift, gently easing out over the last part.
         float progress=t<.8f?t: .8f+.2f*(1-(1-(t-.8f)/.2f)*(1-(t-.8f)/.2f));
-        return CvsSkeleton.lerp(SKY_START_Y,ground,progress);
+        return CvsSkeleton.lerp(board.skyY(),ground,progress);
     }
     static boolean contains(CvsBoardGeometry board,CvsBattleModel.Star s,float x,float y) {
         return intersects(board,s,x,y,x,y);
@@ -28,6 +28,6 @@ final class CvsStarMotion {
         float len=vx*vx+vy*vy;
         float t=len>0?CvsSkeleton.clamp01(((cx-ax)*vx+(cy-ay)*vy)/len):0;
         float dx=ax+t*vx-cx,dy=ay+t*vy-cy;
-        return dx*dx+dy*dy<=32*32;
+        float radius=32*board.starScale();return dx*dx+dy*dy<=radius*radius;
     }
 }

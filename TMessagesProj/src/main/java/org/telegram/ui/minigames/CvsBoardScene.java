@@ -17,6 +17,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsFieldArt fieldArt = new CvsFieldArt();
     private final CvsResourceArt resourceArt = new CvsResourceArt();
     private final CvsWaveArt waveArt=new CvsWaveArt();
+    private final CvsPortraitArt portraitArt=new CvsPortraitArt();
     private final CvsBattleModel.Enemy[] renderEnemies = new CvsBattleModel.Enemy[CvsBattleModel.ENEMIES_PER_LANE];
     private Runnable onChanged;
     private CvsAudio audio;
@@ -33,6 +34,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private boolean placementAccepted;
     private int dragSlot=-1, dragCell=-1;
     void setHudHeight(int height){board.setHudHeight(height);}
+    void setBottomHudHeight(int height){board.setBottomHudHeight(height);}
     private final CvsBattleModel.Defender preview=new CvsBattleModel.Defender();
 
     boolean beginDrag(int slot) {
@@ -72,12 +74,14 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
 
     CvsBoardScene(CvsRoster.Fighter[] team) { this(team,null); }
-    CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story) {
+    CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story) {this(team,story,false);}
+    CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story,boolean portrait) {
+        board.setPortrait(portrait);
         this.team = team.clone();
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());
         battle = new CvsBattleModel(kinds,System.nanoTime());
-        if(story==null)battle.enableLevel();else battle.enableStory(story);
+        if(story==null)battle.enableLevel(!portrait);else battle.enableStory(story);
     }
 
     void setActiveFighter(int index) {
@@ -139,10 +143,17 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         int save = canvas.save();
         canvas.translate(board.offsetX(), board.offsetY());
         canvas.scale(board.scale(), board.scale());
-        canvas.clipRect(0, 0, board.designWidth(), CvsBoardGeometry.DESIGN_HEIGHT);
+        canvas.clipRect(0, 0, board.designWidth(), board.designHeight());
 
         float a = CvsSkeleton.clamp01(interpolation);
         float renderTime = previousTime + (time - previousTime) * a;
+        if(board.portrait()) {
+            portraitArt.draw(canvas,board,battle,team,a,renderTime,selected,placementAccepted,feedbackAge,dragSlot,dragCell);
+            for(CvsBattleModel.Star star:battle.stars)if(star.active)resourceArt.drawStar(canvas,board,star);
+            waveArt.draw(canvas,board,battle,renderTime);
+            canvas.restoreToCount(save);
+            return;
+        }
         fieldArt.draw(canvas,board,selected,placementAccepted,feedbackAge,battle.activeMask());
         for(int row=0;row<CvsBoardGeometry.ROWS;row++) {
             if(battle.activeLane(row) && !battle.sweeps[row].used) drawSweep(canvas,CvsBattleModel.SWEEP_HOME,row+.70f,false,renderTime);
@@ -457,7 +468,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             float sx=ox+CvsStarMotion.x(board,star)*scale;
             float sy=oy+CvsStarMotion.y(board,star)*scale;
             if(battle.collect(i)) {
-                if(starFlights!=null)starFlights.launch(sx,sy,scale);
+                if(starFlights!=null)starFlights.launch(sx,sy,scale*board.starScale());
                 collected=true;
             }
         }

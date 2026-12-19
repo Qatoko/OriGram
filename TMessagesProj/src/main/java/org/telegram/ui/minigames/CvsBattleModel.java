@@ -132,9 +132,10 @@ final class CvsBattleModel {
         return Math.max(e.kind.strikeTime()+.12f,e.kind.interval*e.attackFactor*vary(.045f));
     }
 
-    void enableLevel() {
+    void enableLevel() {enableLevel(true);}
+    void enableLevel(boolean boss) {
         if (level != null) return;
-        level = new CvsLevel();
+        level = new CvsLevel(boss);
         balance = CvsLevel.START_BALANCE;
     }
 

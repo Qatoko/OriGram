@@ -28,7 +28,9 @@
     "pvs_collection_hint": "Each character has a fixed class. ↻ randomly replaces the chat or cat without changing abilities.",
     "pvs_reroll": "Reroll character",
     "pvs_reroll_confirm": "Replace this class's character with another eligible random chat or cat? The old assignment will be replaced. No coins are spent.",
-    "pvs_reroll_error": "Couldn't replace the character. The previous assignment was retained."
+    "pvs_reroll_error": "Couldn't replace the character. The previous assignment was retained.",
+    "pvs_portrait_test": "Portrait test · experiment",
+    "pvs_portrait_desc": "Five lanes, enemies approach from the top. Separate from campaign."
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -59,6 +61,8 @@
     "pvs_collection_hint": "Класс закреплён за персонажем. ↻ — случайно заменить чат или котика, не меняя способности.",
     "pvs_reroll": "Сменить персонажа",
     "pvs_reroll_confirm": "Заменить персонажа этого класса случайным доступным чатом или котиком? Прежнее назначение будет заменено. Монеты не тратятся.",
-    "pvs_reroll_error": "Не удалось заменить персонажа. Прежнее назначение сохранено."
+    "pvs_reroll_error": "Не удалось заменить персонажа. Прежнее назначение сохранено.",
+    "pvs_portrait_test": "Вертикальный тест · эксперимент",
+    "pvs_portrait_desc": "Пять линий, враги идут сверху вниз. Отдельно от кампании."
   }
 }

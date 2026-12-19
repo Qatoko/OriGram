@@ -34,8 +34,9 @@ final class CvsLevel {
     final int mask,initialStars;
     int wave, next;
     float timer;
-    CvsLevel() {
-        this(0b11111,START_BALANCE,true,DELAYS,REWARDS,new float[]{4.2f,3.5f,3.5f,1.7f},TYPES,LANES);
+    CvsLevel() {this(true);}
+    CvsLevel(boolean boss) {
+        this(0b11111,START_BALANCE,boss,DELAYS,REWARDS,new float[]{4.2f,3.5f,3.5f,1.7f},TYPES,LANES);
     }
     CvsLevel(CvsStoryLevel story) {
         this(story.mask,story.initialStars,story==CvsStoryLevel.DAY_6,

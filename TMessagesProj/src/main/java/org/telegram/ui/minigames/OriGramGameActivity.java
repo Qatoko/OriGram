@@ -34,7 +34,7 @@ public final class OriGramGameActivity extends Activity {
     private FrameLayout root;
     private CvsStoryProgress storyProgress;
     private CvsStoryLevel activeStory;
-    private boolean storyRoster;
+    private boolean storyRoster, portraitBattle;
     private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, BATTLE }
     private Screen screen=Screen.MENU;
 
@@ -101,7 +101,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection,()->showTestRoster(true)),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -109,7 +109,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);
         root.addView(new CvsMenuView(this,campaign,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,()->showTestRoster(true)),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -193,13 +193,14 @@ public final class OriGramGameActivity extends Activity {
         }
     }
 
-    private void showTestRoster() {
+    private void showTestRoster(){showTestRoster(false);}
+    private void showTestRoster(boolean portrait) {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.ROSTER);
         realRoster=false;
         ArrayList<CvsRoster.Fighter> roster=CvsRoster.create(this,account,new Random());
         for(CvsRoster.Fighter fighter:roster)realRoster|=fighter.real;
-        root.addView(new CvsRosterPicker(this,roster,this::showMenu,this::showAudioSettings,this::startBattle),
+        root.addView(new CvsRosterPicker(this,roster,this::showMenu,this::showAudioSettings,chosen->startBattle(chosen,null,portrait)),
                 new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
@@ -229,7 +230,8 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void startBattle(CvsRoster.Fighter[] team) { startBattle(team,null); }
-    private void startBattle(CvsRoster.Fighter[] team,CvsStoryLevel story) {
+    private void startBattle(CvsRoster.Fighter[] team,CvsStoryLevel story) {startBattle(team,story,false);}
+    private void startBattle(CvsRoster.Fighter[] team,CvsStoryLevel story,boolean portrait) {
         if (!CvsRoster.accountValid(account) || (realRoster && !CvsRoster.realAllowed(account))) {
             finish();
             return;
@@ -239,10 +241,10 @@ public final class OriGramGameActivity extends Activity {
         manuallyPaused = false;
         finishedBattle = false;
         screen=Screen.BATTLE;
-        activeStory=story;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        activeStory=story;portraitBattle=portrait && story==null;
+        setRequestedOrientation(portraitBattle?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.removeAllViews();
-        CvsBoardScene scene = new CvsBoardScene(team,story);
+        CvsBoardScene scene = new CvsBoardScene(team,story,portraitBattle);
         scene.setAudio(audio);
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_battle_hint"));
@@ -266,7 +268,7 @@ public final class OriGramGameActivity extends Activity {
         exit.setOnClickListener(v -> leaveBattle());
         header.addView(exit, new LinearLayout.LayoutParams(dp(40), dp(42)));
         CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
-        header.addView(deck, new LinearLayout.LayoutParams(0, dp(54), 1));
+        if(!portraitBattle)header.addView(deck, new LinearLayout.LayoutParams(0, dp(54), 1));
         pauseButton = new Button(this);
         pauseButton.setTextSize(20);
         pauseButton.setOnClickListener(v -> {
@@ -275,7 +277,7 @@ public final class OriGramGameActivity extends Activity {
         });
         pauseButton.setOnLongClickListener(v -> { showAudioSettings();return true; });
         header.addView(pauseButton, new LinearLayout.LayoutParams(dp(40), dp(42)));
-        layout.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        if(!portraitBattle)layout.addView(header, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout status = new LinearLayout(this);
         status.setOrientation(LinearLayout.HORIZONTAL);
         status.setGravity(Gravity.CENTER_VERTICAL);
@@ -289,7 +291,8 @@ public final class OriGramGameActivity extends Activity {
         score.setGravity(Gravity.CENTER);
         score.setTextColor(0xffaeb9c4);
         score.setTextSize(12);
-        status.addView(score, new LinearLayout.LayoutParams(0, -1, 1));
+        if(!portraitBattle)status.addView(score, new LinearLayout.LayoutParams(0, -1, 1));
+        else header.addView(score,1,new LinearLayout.LayoutParams(0,dp(42),1));
         Button soundSettings=new Button(this);
         soundSettings.setText("♫");
         soundSettings.setTextSize(17);
@@ -305,7 +308,23 @@ public final class OriGramGameActivity extends Activity {
         });
         remove.setAlpha(.65f);
         status.addView(remove, new LinearLayout.LayoutParams(dp(44), -1));
-        layout.addView(status, new LinearLayout.LayoutParams(-1, dp(24)));
+        if(portraitBattle) {
+            layout.addView(header,new LinearLayout.LayoutParams(-1,dp(42)));
+            LinearLayout bottom=new LinearLayout(this);
+            bottom.setOrientation(LinearLayout.VERTICAL);
+            bottom.setPadding(dp(4),0,dp(4),dp(4));
+            bottom.setBackgroundColor(0xff192328);
+            // Star counter and utility buttons stay directly above the cards.
+            View spacer=new View(this);
+            status.addView(spacer,1,new LinearLayout.LayoutParams(0,1,1));
+            bottom.addView(status,new LinearLayout.LayoutParams(-1,dp(36)));
+            bottom.addView(deck,new LinearLayout.LayoutParams(-1,dp(64)));
+            root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+            bottom.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{
+                scene.setBottomHudHeight(b-t);
+                if(gameView!=null)gameView.invalidate();
+            });
+        } else layout.addView(status, new LinearLayout.LayoutParams(-1, dp(24)));
         final int[] shown = {-1, -1, -1, -1, -1, -1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
@@ -445,7 +464,7 @@ public final class OriGramGameActivity extends Activity {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(text(won ? "cvs_win" : "cvs_loss"))
                 .setMessage(message)
-                .setPositiveButton(text("cvs_retry"), (dialog, which) -> startBattle(team,story))
+                .setPositiveButton(text("cvs_retry"), (dialog, which) -> startBattle(team,story,portraitBattle))
                 .setNegativeButton(text(story==null?"cvs_menu_back":"cvs_story_levels"), (dialog, which) -> returnFromBattle())
                 .setCancelable(false)
                 .show();

@@ -32,6 +32,8 @@ final class CvsResourceArt {
     }
     void drawStar(Canvas c,CvsBoardGeometry board,CvsBattleModel.Star resource){
         float x=CvsStarMotion.x(board,resource),y=CvsStarMotion.y(board,resource);
+        int save=c.save();
+        c.scale(board.starScale(),board.starScale(),x,y);
         boolean landed=CvsStarMotion.landed(resource);
         float entry=.82f+.18f*CvsSkeleton.ease(resource.age/.25f);
         float bob=landed?2f*(float)Math.sin(resource.age*4):0;
@@ -50,5 +52,6 @@ final class CvsResourceArt {
             c.drawArc(x-23,y-23,x+23,y+23,-90,360*(1-urgency),false,paint);
             paint.setStyle(Paint.Style.FILL);
         }
+        c.restoreToCount(save);
     }
 }
