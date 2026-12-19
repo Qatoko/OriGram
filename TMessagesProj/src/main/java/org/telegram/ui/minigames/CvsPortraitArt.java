@@ -162,16 +162,12 @@ final class CvsPortraitArt {
         c.translate(0,-2*(1-entrance));
         oval(c,0x66000000,-27,-4,27,6);
         rig.fighter(c,kind,CvsCharacterRig.View.BACK,f,f.role.color,time+col*.25f+lane*.31f,
-                action,hit,death,preview?kind.interval:d.timer,alpha,preview?1:d.hitSide);
+                action,hit,death,preview?kind.interval:d.timer,alpha,preview?1:d.hitSide,preview||defeated?1:CvsSkeleton.clamp01(d.hp/Math.max(1,d.maxHp)));
         if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MEDIC&&d.shotAge<.6f){
             float y=-70-d.shotAge*24;
             rect(c,0xff8ad7b8,-6,y-2,6,y+2,1);rect(c,0xff8ad7b8,-2,y-6,2,y+6,1);
         }
         if(!preview && !defeated){
-            int damage=CvsDamageArt.stage(d.hp,CvsBattleModel.Kind.valueOf(f.role.name()).hp);
-            if(damage>=1)line(c,0xff243137,-13,-23,-5,-17,2);
-            if(damage>=2)line(c,0xff243137,12,-31,5,-20,2);
-            if(damage>=3)rect(c,0xff27383d,7,-15,15,-11,2);
             if(d.jam>0 && Math.sin(time*8)>0)circle(c,0xffe6b278,19,-40,3);
             if(d.distraction>0){
                 float y=-79+2*(float)Math.sin(time*6);
@@ -228,7 +224,7 @@ final class CvsPortraitArt {
         float attack=motion.attack(e.attackAge,e.attackPeriod>0?e.attackPeriod:e.kind.interval);
         rig.bot(c,e.kind,e.digStage==4?CvsCharacterRig.View.BACK:CvsCharacterRig.View.FRONT,time+e.visualSlot*.19f,phase,weight,attack,
                 CvsFighterMotion.recoil(e.hitAge),death,CvsDamageArt.stage(e.hp,e.maxHp),
-                e.armLossAge,e.armor>0,e.revealed,alpha,e.hitSide,e.hitSide);
+                e.armLossAge,e.armor>0,e.revealed,alpha,e.hitSide,e.hitSide,null,e.limbs);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);
         fx.enemy(c,e,art);
         if(e.freeze>0)oval(c,0xaa99deff,-21,-8,21,5);

@@ -46,6 +46,10 @@ final class CvsCharacterRig {
     }
     void fighter(Canvas c,Kind k,View view,CvsRoster.Fighter fighter,int tone,float t,float fire,
                  float hit,float death,float timer,int opacity,int hitSide){
+        fighter(c,k,view,fighter,tone,t,fire,hit,death,timer,opacity,hitSide,1f);
+    }
+    void fighter(Canvas c,Kind k,View view,CvsRoster.Fighter fighter,int tone,float t,float fire,
+                 float hit,float death,float timer,int opacity,int hitSide,float health){
         alpha=opacity;
         int save=c.save();
         float sway=(float)Math.sin(t*(1.9f+k.interval*.24f));
@@ -82,7 +86,9 @@ final class CvsCharacterRig {
                 rect(c,INK,-35,-48,35,0,6);rect(c,tone,-32,-44,32,-5,4);
                 for(int i=-1;i<=1;i+=2){
                     rect(c,EDGE,i*25-8,-56,i*25+8,1,5);
-                    line(c,LIGHT,i*25,-48+7*hit,i*25,-28,3);
+                    rect(c,INK,i*25-3,-48,i*25+3,-26,2);
+                    float fill=CvsSkeleton.clamp01(health);
+                    if(fill>0)rect(c,fill>.25f?LIGHT:0xffe99490,i*25-2,-27-20*fill,i*25+2,-27,1);
                 }
                 if(view==View.FRONT)line(c,INK,-15,-9,15,-9,5);
                 core=-28;break;
@@ -275,6 +281,10 @@ final class CvsCharacterRig {
     }
     void bot(Canvas c,EnemyKind k,View view,float time,float phase,float weight,float attack,float hit,
              float death,int damage,float lossAge,boolean armored,boolean revealed,int opacity,int hitSide,int fallSide,CvsRoster.Fighter ally){
+        bot(c,k,view,time,phase,weight,attack,hit,death,damage,lossAge,armored,revealed,opacity,hitSide,fallSide,ally,null);
+    }
+    void bot(Canvas c,EnemyKind k,View view,float time,float phase,float weight,float attack,float hit,
+             float death,int damage,float lossAge,boolean armored,boolean revealed,int opacity,int hitSide,int fallSide,CvsRoster.Fighter ally,CvsLimbState limbs){
         alpha=opacity;
         CvsEnemyAppearance art=CvsEnemyAppearance.forKind(k);
         CvsEnemyMotion motion=CvsEnemyMotion.forKind(k);
@@ -290,10 +300,14 @@ final class CvsCharacterRig {
         c.scale(1,1-.18f*fall);
         c.translate(0,-motion.bodyLift(time,fall));
         weight*=1-fall;attack*=1-fall;left*=1-fall;right*=1-fall;
-        boolean walker=k==EnemyKind.SPAM||k==EnemyKind.SCAM||k==EnemyKind.PREMIUM||k==EnemyKind.GIANT;
+        boolean walker=CvsLimbState.walker(k);
         if(walker){
-            leg(c,art,-10,phase,motion,weight,dir);
-            leg(c,art,10,phase+.5f,motion,weight,dir);
+            if(limbs==null||!limbs.missing(CvsLimbState.LEFT_LEG))leg(c,art,-10,phase,motion,weight,dir);
+            if(limbs==null||!limbs.missing(CvsLimbState.RIGHT_LEG))leg(c,art,10,phase+.5f,motion,weight,dir);
+            if(limbs!=null){
+                if(limbs.crawling()){c.translate(0,25);c.rotate(dir*(9+6*weight*idle));c.scale(1.05f,.76f);}
+                else if(limbs.lostLegs()==1){c.translate(0,6);c.rotate((limbs.missing(CvsLimbState.LEFT_LEG)?-1:1)*(7+3*idle*weight));}
+            }
         }
         c.translate(0,-2*hit+dir*5*attack+motion.bob*weight*(float)Math.cos(phase*4*Math.PI));
         float face=-56;
@@ -375,13 +389,14 @@ final class CvsCharacterRig {
                 oval(c,art.body,-21,face-19,21,face+24);break;
             default:
                 float width=18*art.torsoWidth;
-                if(damage<2)arm(c,art,-width+2,left,dir*attack);
-                arm(c,art,width-2,right,dir*attack);
+                if(limbs==null?damage<2:!limbs.missing(CvsLimbState.LEFT_ARM))arm(c,art,-width+2,left,dir*attack);
+                if(limbs==null||!limbs.missing(CvsLimbState.RIGHT_ARM))arm(c,art,width-2,right,dir*attack);
                 rect(c,art.dark,-width-2,-39,width+2,-12,7);
                 rect(c,armored?art.light:art.body,-width,-36,width,-15,5);
                 line(c,art.dark,-width+5,-20,width-5,-20,3);
-                c.translate(left*motion.headSwing*.23f,idle);
+                c.translate(left*motion.headSwing*.23f,idle+(limbs!=null&&limbs.lostArms()==2?dir*attack*13:0));
                 float hw=k==EnemyKind.GIANT?28:k==EnemyKind.SCAM?17:22;
+                if(limbs==null||!limbs.missing(CvsLimbState.HEAD)){
                 rect(c,art.dark,-hw,-76,hw,-36,10);
                 rect(c,art.body,-hw+3,-73,hw-3,-39,8);
                 if(k==EnemyKind.SCAM){
@@ -406,6 +421,7 @@ final class CvsCharacterRig {
                     line(c,art.dark,0,-73,idle*4,-86,4);
                     circle(c,art.accent,idle*4,-87,4);
                 }
+                }
         }
         if(view==View.BACK&&walker){
             rect(c,art.dark,-14,-42,14,-16,5);
@@ -414,7 +430,9 @@ final class CvsCharacterRig {
                 line(c,art.accent,i*8,-23,i*8,-20+3*attack,3);
             }
         }
-        if(ally!=null){
+        if(limbs!=null&&limbs.missing(CvsLimbState.HEAD)){
+            rect(c,art.dark,-9,-41,9,-35,2);
+        }else if(ally!=null){
             // A portrait plate on the rear casing keeps the silhouette and direction.
             circle(c,art.dark,0,face,13);
             avatar.draw(c,ally,0,face,11,opacity);
@@ -424,7 +442,17 @@ final class CvsCharacterRig {
         if(damage>=2)line(c,art.dark,-4,face+14,0,face+10,2);
         if(damage>=3)line(c,art.dark,12,face-12,7,face-6,2);
         c.restoreToCount(save);
-        if(walker&&damage>=2&&lossAge>=0&&lossAge<CvsDamageArt.ARM_FLIGHT){
+        if(walker&&limbs!=null){
+            for(int part=0;part<5;part++)if(limbs.age[part]<CvsDamageArt.ARM_FLIGHT){
+                float t=limbs.age[part]/CvsDamageArt.ARM_FLIGHT,side=part%2==0?-1:1;
+                int savePart=c.save();alpha=(int)(255*CvsDamageArt.partOpacity(t));
+                float y=part==CvsLimbState.HEAD?-55:part<2?-28:-8;
+                c.translate(side*(18+25*t),y+CvsDamageArt.partY(t));c.rotate(side*170*CvsSkeleton.ease(t));
+                if(part==CvsLimbState.HEAD){rect(c,art.dark,-19,-18,19,18,6);rect(c,art.body,-16,-15,16,15,4);panel(c,view,0,art.accent,0);}
+                else{line(c,art.dark,0,-8,-5,2,9*art.limbWidth);line(c,art.body,-5,2,1,13,7*art.limbWidth);circle(c,art.light,1,13,4.5f*art.limbWidth);}
+                c.restoreToCount(savePart);alpha=opacity;
+            }
+        }else if(walker&&damage>=2&&lossAge>=0&&lossAge<CvsDamageArt.ARM_FLIGHT){
             float t=lossAge/CvsDamageArt.ARM_FLIGHT;
             int part=c.save();alpha=(int)(opacity*CvsDamageArt.partOpacity(t));
             c.translate(-18*art.torsoWidth-6-25*t,-28+CvsDamageArt.partY(t));

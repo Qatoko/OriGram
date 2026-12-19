@@ -33,7 +33,7 @@ final class CvsBattleModel {
         SPAM(ENEMY_HP, 0, .30f, 24, 1.3f, 1f),
         SCAM(245, 0, .29f, 28, 1.3f, 1f),
         FLOOD(140, 0, .55f, 12, .95f, .82f),
-        AD(510, 0, .19f, 32, 1.65f, 1.16f),
+        AD(510, 160, .19f, 32, 1.65f, 1.16f),
         PREMIUM(245, 220, .26f, 30, 1.45f, 1.06f),
         THIEF(165, 0, .44f, 18, 1.2f, .91f),
         CHANNEL(375, 0, .22f, 25, 1.5f, 1.12f),
@@ -62,13 +62,14 @@ final class CvsBattleModel {
         float distraction,distractionLock;
         boolean rearNext;
         int slot = -1, defeatedSlot = -1;
-        float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
+        float hp,maxHp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
         float placeAge = 99, defeatAge = 99;
         float rhythm=1f;
         int hitSide=1;
     }
     static final class Enemy {
         boolean active;
+        final CvsLimbState limbs=new CvsLimbState();
         EnemyKind kind = EnemyKind.SPAM;
         int maxHp=ENEMY_HP;
         float freeze,laneOffset,routeLock;
@@ -305,7 +306,7 @@ final class CvsBattleModel {
         d.slot = slot;
         d.asleep=night&&kind!=Kind.VOICE&&kind!=Kind.SILENT&&kind!=Kind.EDITOR&&kind!=Kind.MINE;
         d.boost=d.shield=0;
-        d.hp = Math.round(kind.hp*(1+.08f*upgrades.armor));
+        d.hp = d.maxHp = Math.round(kind.hp*(1+.08f*upgrades.armor));
         d.rhythm=vary(.075f);
         d.timer = kind==Kind.MINE?5f:kind == Kind.BLOGGER ? 3f*vary(.12f) : kind == Kind.ARGUMENT ? .75f
                 : .06f+rhythmRandom.nextFloat()*.94f;
@@ -354,11 +355,13 @@ final class CvsBattleModel {
         return false;
     }
 
-    void hurt(Enemy enemy, int damage, boolean slow) {
+    void hurt(Enemy enemy,int damage,boolean slow){hurt(enemy,damage,slow,CvsAttackHeight.ANY);}
+    private void hurt(Enemy enemy, int damage, boolean slow,int approach) {
         if (!alive(enemy) || damage <= 0 || enemy.phased) return;
         if (enemy.kind == EnemyKind.MAX) { damageBoss(damage); return; }
-        float remaining = hardened&&enemy.armor>0&&damage<=20?Math.max(1,damage/4):damage;
-        if (enemy.armor > 0) {
+        boolean guarded=enemy.armor>0&&CvsAttackHeight.protectedFrom(enemy.kind,approach);
+        float remaining = hardened&&guarded&&damage<=20?Math.max(1,damage/4):damage;
+        if (guarded) {
             float absorbed = Math.min(enemy.armor, remaining);
             enemy.armor -= absorbed;
             remaining -= absorbed;
@@ -369,6 +372,7 @@ final class CvsBattleModel {
         } else sounds.emit(CvsSoundCue.IMPACT);
         float oldHp=enemy.hp;
         enemy.hp = Math.max(0, enemy.hp - remaining);
+        enemy.limbs.damage(enemy.hp,enemy.maxHp);
         if(oldHp>enemy.maxHp*.5f && enemy.hp<=enemy.maxHp*.5f)
             enemy.armLossAge=0;
         enemy.hitAge = 0;enemy.hitSide=CvsDamageArt.nextSide(enemy.hitSide);
@@ -392,9 +396,11 @@ final class CvsBattleModel {
     static boolean alive(Enemy e) { return e.active && e.hp > 0; }
 
     Enemy nearestAhead(int lane, float x) {
-        Enemy nearest = null;
-        for (Enemy e : enemies[lane])
-            if (alive(e) && !e.phased && e.x >= x && (nearest == null || e.x < nearest.x)) nearest = e;
+        return nearestAhead(lane,x,null);
+    }
+    private Enemy nearestAhead(int lane,float x,Kind attacker){
+        Enemy nearest=null;
+        for(Enemy e:enemies[lane])if(alive(e)&&!e.phased&&e.x>=x&&CvsAttackHeight.canHit(attacker,e.limbs.crawling(),false)&&(nearest==null||e.x<nearest.x))nearest=e;
         return nearest;
     }
 
@@ -403,11 +409,12 @@ final class CvsBattleModel {
         for(Enemy e:enemies[lane])if(alive(e)&&!e.phased&&e.x<x&&(nearest==null||e.x>nearest.x))nearest=e;
         return nearest;
     }
-    private boolean hitArea(int lane, float x, float radius, int damage) {
+    private boolean hitArea(int lane,float x,float radius,int damage){return hitArea(lane,x,radius,damage,CvsAttackHeight.ANY);}
+    private boolean hitArea(int lane, float x, float radius, int damage,int approach) {
         boolean hit = false;
         for (Enemy e : enemies[lane]) {
             if (alive(e) && !e.phased && Math.abs(e.x - x) <= radius) {
-                hurt(e, damage, false);
+                hurt(e, damage, false,approach);
                 hit = true;
             }
         }
@@ -524,7 +531,7 @@ final class CvsBattleModel {
                     boolean fired = false;
                     if (k == Kind.REPOSTER) {
                         for (int y = Math.max(0, r - 1); y <= Math.min(ROWS - 1, r + 1); y++) {
-                            Enemy target = nearestAhead(y, c + .5f);
+                            Enemy target = nearestAhead(y, c + .5f,k);
                             if (target != null) fired |= spawnShot(y, d.slot, c + .72f, k.damage, target.x);
                         }
                     } else if (k == Kind.VOICE) {
@@ -544,7 +551,7 @@ final class CvsBattleModel {
                             if(fired&&k==Kind.FLOODER)d.rearNext=!back;
                         }
                     } else {
-                        Enemy target = nearestAhead(r, c + .5f);
+                        Enemy target = nearestAhead(r, c + .5f,k);
                         if (target != null) {
                             float aim = target.x;
                             if (k == Kind.STICKER && target.target < 0)
@@ -579,9 +586,9 @@ final class CvsBattleModel {
             float t = Math.min(1, s.age / s.duration);
             s.x = s.startX + (s.endX - s.startX) * t;
             if (t >= 1) {
-                hitArea(s.lane, s.endX, STICKER_RADIUS, s.damage);
+                hitArea(s.lane, s.endX, STICKER_RADIUS, s.damage,CvsAttackHeight.TOP);
                 for(int lane=Math.max(0,s.lane-1);lane<=Math.min(ROWS-1,s.lane+1);lane++)if(lane!=s.lane&&activeLane(lane)){
-                    hitArea(lane,s.endX,STICKER_RADIUS*.72f,s.damage/2);
+                    hitArea(lane,s.endX,STICKER_RADIUS*.72f,s.damage/2,CvsAttackHeight.TOP);
                     visuals.add(CvsBattleVisualEvents.Type.STICKER_LAND,lane,s.endX,s.endX);
                 }
                 visuals.add(CvsBattleVisualEvents.Type.STICKER_LAND,s.lane,s.endX,s.endX);
@@ -596,7 +603,7 @@ final class CvsBattleModel {
         Enemy target = null;
         float first = Float.POSITIVE_INFINITY;
         for (Enemy e : enemies[s.lane]) {
-            if (!alive(e) || e.phased) continue;
+            if (!alive(e) || e.phased || !CvsAttackHeight.canHit(kind,e.limbs.crawling(),false)) continue;
             float before = (s.previousX - e.previousX)*s.direction, after = (s.x - e.x)*s.direction;
             if (before > .28f || after < -.28f) continue;
             float crossing = before >= -.28f ? 0f : (-.28f - before) / (after - before);
@@ -605,7 +612,9 @@ final class CvsBattleModel {
             }
         }
         if (target != null) {
-            hurt(target, s.damage+(kind==Kind.PIERCER&&target.armor>0?110:0), kind == Kind.MODERATOR);
+            int approach=s.direction>0?CvsAttackHeight.FRONT:CvsAttackHeight.REAR;
+            if(target.digStage==4)approach=approach==CvsAttackHeight.FRONT?CvsAttackHeight.REAR:CvsAttackHeight.FRONT;
+            hurt(target,s.damage+(kind==Kind.PIERCER&&target.armor>0&&CvsAttackHeight.protectedFrom(target.kind,approach)?110:0),kind==Kind.MODERATOR,approach);
             if (kind == Kind.REACTOR) {
                 Enemy next = null;
                 float distance = REACTOR_RANGE;
@@ -658,6 +667,7 @@ final class CvsBattleModel {
         free.routeLock=free.laneOffset=free.freeze=0;free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
         free.armorBreakAge = free.abilityAge = free.armLossAge = 99;
         free.hitSide=(free.visualSlot%2==0?1:-1);
+        free.limbs.reset(kind,free.visualSlot+row*7+originWave*3);
         free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : kind==EnemyKind.BAIT?2f:0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
         free.phaseClock = 0; free.phased = false;free.digStage=0;free.digTimer=free.digStart=0;
@@ -761,7 +771,7 @@ final class CvsBattleModel {
         e.hitAge = Math.min(99, e.hitAge + dt);
         e.spawnAge=Math.min(99,e.spawnAge+dt);
         e.armorBreakAge = Math.min(99, e.armorBreakAge + dt);
-        e.armLossAge=Math.min(99,e.armLossAge+dt);
+        e.armLossAge=Math.min(99,e.armLossAge+dt);e.limbs.step(dt);
         e.abilityAge = Math.min(99, e.abilityAge + dt);
         if (e.hp <= 0) {
             e.deathAge += dt;
@@ -792,7 +802,7 @@ final class CvsBattleModel {
             if(phased!=e.phased) sounds.emit(CvsSoundCue.GHOST_PHASE);
             e.phased=phased;
         }
-        float speed = e.kind.speed * e.speedFactor * (e.slow > 0 ? .52f : 1f) * (level!=null?.84f:1f);
+        float speed = e.kind.speed * e.limbs.speedFactor() * e.speedFactor * (e.slow > 0 ? .52f : 1f) * (level!=null?.84f:1f);
         if(water(row)&&e.kind==EnemyKind.FLOOD)speed*=1.35f;
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         boolean rear=e.kind==EnemyKind.DIGGER&&e.digStage==4;
@@ -822,7 +832,7 @@ final class CvsBattleModel {
             if (!e.struck && e.attackAge >= e.kind.strikeTime()) {
                 e.struck = true;
                 sounds.emit(CvsCharacterAudio.strike(e.kind));
-                damageDefender(d,e.kind.damage);
+                damageDefender(d,e.limbs.attackDamage(e.kind.damage));
                 if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
             }
             if (e.attackAge >= e.attackPeriod) { e.attackAge = 0; e.struck = false; e.attackPeriod=nextAttack(e); }

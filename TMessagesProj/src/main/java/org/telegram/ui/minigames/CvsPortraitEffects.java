@@ -23,7 +23,7 @@ final class CvsPortraitEffects {
     void shot(Canvas c,CvsBoardGeometry g,CvsBattleModel.Shot shot,CvsBattleModel.Kind kind,int tone,float a){
         float col=CvsSkeleton.lerp(shot.previousX,shot.x,a),lane=shot.lane+.5f;
         float scale=g.depthScale(col,lane);
-        float x=g.x(col,lane),y=g.y(col,lane)-25*scale;
+        float x=g.x(col,lane),y=g.y(col,lane)-(CvsAttackHeight.high(kind)?60:25)*scale;
         int save=c.save();c.translate(x,y);c.scale(scale,scale);
         if(shot.direction<0&&kind!=CvsBattleModel.Kind.STICKER)c.rotate(180);
         switch(kind){

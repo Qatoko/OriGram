@@ -99,9 +99,8 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 float fall=g.hp>0?0:1-g.death/.48f;
                 int local=c.save();c.translate(x,y+s*.84f);c.scale(s/36,s/36);
                 rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,null,tint,raid.clock+r+j,
-                        g.attack/.24f,g.hp>0?g.hit/.22f:0,fall,0,(int)(255*CvsDamageArt.bodyOpacity(fall)),g.hitSide);
+                        g.attack/.24f,g.hp>0?g.hit/.22f:0,fall,0,(int)(255*CvsDamageArt.bodyOpacity(fall)),g.hitSide,g.hp/(float)CvsRaid.guardHealth(g.type));
                 c.restoreToCount(local);
-                if(g.hp>0)box(c,x,y-s*1.18f,s*g.hp/CvsRaid.guardHealth(g.type),s*.07f,tint);
                 if(g.hp>0&&g.signal>0){
                     // Brief star pulse above the Blogger; no enemy balance display.
                     float t=1-g.signal/.9f,cy=y-s*(1.55f+t*.7f);
@@ -131,14 +130,13 @@ final class CvsRaidScene implements OriGramGameView.Scene {
             int local=c.save();c.translate(x,y+size*.84f);c.scale(size/41,size/41);
             rig.bot(c,kind,CvsCharacterRig.View.BACK,raid.clock+i,phase,b.x>b.previous?1:0,
                     b.attack/.24f,b.hp>0?b.hit/.24f:0,fall,CvsDamageArt.stage(b.hp,b.unit.hp),b.armLossAge,false,true,
-                     (int)(255*CvsDamageArt.bodyOpacity(fall)),b.hitSide,b.hitSide,allies[b.unit.ordinal()]);
+                     (int)(255*CvsDamageArt.bodyOpacity(fall)),b.hitSide,b.hitSide,allies[b.unit.ordinal()],b.limbs);
             c.restoreToCount(local);
             if(selected==REMOVE&&b.hp>0){
                 p.setStyle(Paint.Style.STROKE);p.setColor(0xffe99490);p.setStrokeWidth(Math.max(1,w/420f*1.3f));
                 c.drawOval(x-size,y-size,x+size,y+size,p);p.setStyle(Paint.Style.FILL);
             }
             if(b.signal>0)CvsWifiArt.signal(c,p,x,y-size*(3-b.signal*2),size*1.25f,1-b.signal/.65f,Math.min(1,b.signal*4));
-            if(b.hp>0)box(c,x,y-size*1.36f,size*.78f*b.hp/b.unit.hp,size*.065f,0xfff0cc99);
         }
         c.restoreToCount(save);
         wifiArt.draw(c,w*.5f,h+band*1.5f,w/420f);

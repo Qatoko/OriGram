@@ -40,6 +40,7 @@ final class CvsRaid {
         boolean paid;
         int hitSide=1;
         float armLossAge=99;
+        final CvsLimbState limbs=new CvsLimbState();
     }
     static final class Guard {
         int hp,type,id;
@@ -176,7 +177,7 @@ final class CvsRaid {
         for(Bot b:bots)if(b.hp<=0&&b.death<=0){
             b.purchased=paid;b.unit=unit;b.hp=unit.hp;b.lane=lane;b.x=b.previous=unit==Unit.FARM?.28f:.55f;
             b.timer=unit==Unit.FARM?5:0;b.hit=b.attack=b.signal=0;b.paid=false;
-            b.hitSide=lane%2==0?1:-1;b.armLossAge=99;return true;
+            b.hitSide=lane%2==0?1:-1;b.armLossAge=99;b.limbs.reset(unit.model(),lane+wave*3+java.util.Arrays.asList(bots).indexOf(b));return true;
         }
         return false;
     }
@@ -245,7 +246,8 @@ final class CvsRaid {
             for(Bot b:bots)if(b.hp>0&&b.lane==r&&b.x<=position(j)+.1f&&(front==null||b.x>front.x))front=b;
             if(front==null){g.timer=.15f;continue;}
             int oldHp=front.hp;
-            front.hp-=g.type==1?6:g.type==2?12:15;front.hit=.24f;
+            front.hp=Math.max(0,front.hp-(g.type==1?6:g.type==2?12:15));front.hit=.24f;
+            front.limbs.damage(front.hp,front.unit.hp);
             front.hitSide=CvsDamageArt.nextSide(front.hitSide);
             if(oldHp>front.unit.hp*.5f&&front.hp<=front.unit.hp*.5f)front.armLossAge=0;
             g.attack=.24f;g.aim=front.x;
@@ -264,7 +266,7 @@ final class CvsRaid {
         for(int i=0;i<LANES;i++){launch[i]=Math.max(0,launch[i]-dt);rush[i]=Math.max(0,rush[i]-dt);}
         for(Bot b:bots){
             if(b.death>0)b.death=Math.max(0,b.death-dt);
-            if(b.hp>0||b.death>0)b.armLossAge=Math.min(99,b.armLossAge+dt);
+            if(b.hp>0||b.death>0){b.armLossAge=Math.min(99,b.armLossAge+dt);b.limbs.step(dt);}
         }
         defend(dt);
         int moving=0;
@@ -277,7 +279,7 @@ final class CvsRaid {
             }
             moving++;
             Guard contact=null;int target=0;
-            float speed=b.unit.speed*(rush[b.lane]>0?1.65f:1);
+            float speed=b.unit.speed*b.limbs.speedFactor()*(rush[b.lane]>0?1.65f:1);
             for(int j=0;j<3;j++){
                 Guard g=guards[b.lane][j];
                 if(g.hp<=0||position(j)<b.x)continue;
@@ -287,7 +289,7 @@ final class CvsRaid {
             }
             if(contact!=null){
                 if(b.timer<=0){
-                    contact.hp-=b.unit.power;contact.hit=.22f;b.timer=rush[b.lane]>0?.45f:.8f;
+                    contact.hp-=b.limbs.attackDamage(b.unit.power);contact.hit=.22f;b.timer=rush[b.lane]>0?.45f:.8f;
                     contact.hitSide=CvsDamageArt.nextSide(contact.hitSide);
                     b.attack=.24f;sounds.emit(CvsCharacterAudio.strike(b.unit.model()));
                     if(contact.hp<=0){
