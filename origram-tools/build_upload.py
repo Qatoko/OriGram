@@ -211,23 +211,14 @@ def signing_fingerprint():
     return digest
 
 
-def verify_pvs_music(archive):
-    """Fail publication if the signed APK lost or changed the local music bank."""
-    for track in ('menu', 'battle', 'finale'):
-        entry = 'res/raw/pvs_music_' + track + '.ogg'
-        source = ROOT / 'TMessagesProj' / 'src' / 'main' / entry
-        if not source.is_file():
-            raise RuntimeError('PvS music source missing: ' + entry)
-        expected = source.read_bytes()
-        if not expected.startswith(b'OggS') or len(expected) < 10000:
-            raise RuntimeError('Invalid PvS music source: ' + entry)
-        try:
-            actual = archive.read(entry)
-        except KeyError:
-            raise RuntimeError('PvS music missing in APK: ' + entry) from None
-        if actual != expected:
-            raise RuntimeError('PvS music differs in APK: ' + entry)
-    print('PvS music: all three raw recordings verified in signed APK', flush=True)
+def verify_no_pvs_music(archive):
+    """Do not publish an APK containing the retired embedded music bank."""
+    for entry in archive.namelist():
+        lower = entry.lower()
+        if lower.startswith('res/raw/pvs_music_') or (
+                lower.startswith('assets/origram/cvs/music/') and
+                lower.endswith(('.ogg', '.mp3', '.wav', '.m4a', '.flac', '.opus', '.aac'))):
+            raise RuntimeError('Unexpected embedded PvS music: ' + entry)
 
 
 def verify(expected_cert):
@@ -244,7 +235,7 @@ def verify(expected_cert):
         raise RuntimeError('APK is testOnly')
     with zipfile.ZipFile(APK) as archive:
         abis = {name.split('/')[1] for name in archive.namelist() if name.startswith('lib/') and name.endswith('.so')}
-        verify_pvs_music(archive)
+        verify_no_pvs_music(archive)
     if abis != {'arm64-v8a'}:
         raise RuntimeError('Unexpected APK architectures: ' + ', '.join(sorted(abis)))
 

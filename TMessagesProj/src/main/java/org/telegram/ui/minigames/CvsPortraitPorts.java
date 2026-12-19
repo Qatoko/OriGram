@@ -18,6 +18,7 @@ final class CvsPortraitPorts {
     private int fade(int tint,float a){return ((int)((tint>>>24)*CvsSkeleton.clamp01(a))<<24)|(tint&0xffffff);}
     void draw(Canvas c,CvsBoardGeometry g,CvsBattleModel battle){
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
+            if(!battle.activeLane(lane))continue;
             float r=lane+.5f;
             float x=g.x(CvsBattleModel.SPAWN_X,r),y=g.y(CvsBattleModel.SPAWN_X,r);
             float width=(g.x(CvsBattleModel.SPAWN_X,r+.38f)-g.x(CvsBattleModel.SPAWN_X,r-.38f))*.5f;

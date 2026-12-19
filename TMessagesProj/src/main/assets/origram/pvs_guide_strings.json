@@ -29,14 +29,15 @@
     "pvs_reroll": "Reroll character",
     "pvs_reroll_confirm": "Replace this class's character with another eligible random chat or cat? The old assignment will be replaced. No coins are spent.",
     "pvs_reroll_error": "Couldn't replace the character. The previous assignment was retained.",
-    "pvs_portrait_test": "Portrait test · experiment",
-    "pvs_portrait_desc": "Five lanes, enemies approach from the top. Separate from campaign.",
+    "pvs_portrait_test": "Test battle",
+    "pvs_portrait_desc": "Five lanes, enemies approach from the top.",
     "pvs_music_retry": "Restart music",
     "pvs_music_download": "Update music from Telegram",
     "pvs_music_cancel": "Cancel download",
     "pvs_music_leveling": "Level music loudness",
     "pvs_sfx_test": "Test sound effects",
-    "pvs_sfx_retry": "Reload sound effects"
+    "pvs_sfx_retry": "Reload sound effects",
+    "pvs_music_download_hint": "Download music once to listen offline. The APK contains no music."
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -68,13 +69,14 @@
     "pvs_reroll": "Сменить персонажа",
     "pvs_reroll_confirm": "Заменить персонажа этого класса случайным доступным чатом или котиком? Прежнее назначение будет заменено. Монеты не тратятся.",
     "pvs_reroll_error": "Не удалось заменить персонажа. Прежнее назначение сохранено.",
-    "pvs_portrait_test": "Вертикальный тест · эксперимент",
-    "pvs_portrait_desc": "Пять линий, враги идут сверху вниз. Отдельно от кампании.",
+    "pvs_portrait_test": "Тестовый бой",
+    "pvs_portrait_desc": "Пять линий, враги наступают сверху.",
     "pvs_music_retry": "Перезапустить музыку",
     "pvs_music_download": "Обновить музыку из Telegram",
     "pvs_music_cancel": "Отменить загрузку",
     "pvs_music_leveling": "Выравнивать громкость музыки",
     "pvs_sfx_test": "Проверить звуковые эффекты",
-    "pvs_sfx_retry": "Перезагрузить звуковые эффекты"
+    "pvs_sfx_retry": "Перезагрузить звуковые эффекты",
+    "pvs_music_download_hint": "Скачайте музыку один раз для игры без интернета. В APK музыки нет."
   }
 }

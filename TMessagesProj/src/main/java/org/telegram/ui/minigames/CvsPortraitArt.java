@@ -46,6 +46,10 @@ final class CvsPortraitArt {
         tile(c,g,-.84f,-.08f,CvsBoardGeometry.COLS+.83f,CvsBoardGeometry.ROWS+.08f,0xff101b20);
         for(int col=CvsBoardGeometry.COLS-1;col>=0;col--)for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             int cell=lane*CvsBoardGeometry.COLS+col;
+            if(!battle.activeLane(lane)){
+                tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,0xff1a292e);
+                continue;
+            }
             tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,((col+lane)&1)==0?0xff304b48:0xff2a423f);
             // Small inset lane-edge marks make depth and cell boundaries legible.
             tile(c,g,col+.08f,lane+.055f,col+.13f,lane+.945f,0xff3d5650);
@@ -64,6 +68,7 @@ final class CvsPortraitArt {
                 for(int col=1;col<CvsBoardGeometry.COLS;col+=3)
                     circle(c,0xff49605c,g.x(col,side),g.y(col,side),1.8f);
             }
+            if(!battle.activeLane(lane))continue;
             CvsBattleModel.Sweep s=battle.sweeps[lane];
             if(!s.used || s.active){
                 float col=s.active?CvsSkeleton.lerp(s.previousX,s.x,a):CvsBattleModel.SWEEP_HOME;
@@ -106,6 +111,7 @@ final class CvsPortraitArt {
         min.pulse(c,g,battle.boss);
         if(dragSlot>=0 && dragCell>=0){
             int lane=dragCell/CvsBoardGeometry.COLS,col=dragCell%CvsBoardGeometry.COLS;
+            if(!battle.activeLane(lane))return;
             defender(c,g,team[dragSlot],null,col+.5f,lane+.5f,time,false,true,
                     battle.canPlaceAt(lane,col,dragSlot)?170:85);
         }

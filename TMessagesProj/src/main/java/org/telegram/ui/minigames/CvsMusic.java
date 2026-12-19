@@ -1,7 +1,6 @@
 package org.telegram.ui.minigames;
 
 import android.content.Context;
-import org.telegram.messenger.R;
 import org.telegram.messenger.OriGramResourceManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,10 +16,9 @@ import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
-import java.io.IOException;
 import java.util.ArrayList;
 
-/** Required tracks are compiled Android raw resources, not discovered via AssetManager.list().
+/** Music is read exclusively from the app-private Resource Manager catalogue.
  * A single focus owner (CvsAudio) controls both the music and SoundPool. */
 @UnstableApi
 final class CvsMusic {
@@ -32,14 +30,6 @@ final class CvsMusic {
         Track(String file){this.file=file;}
     }
     private static final String TAG="OriGramPvSMusic";
-    private static int resource(Track track){
-        switch(track){
-            case MENU:return R.raw.pvs_music_menu;
-            case BATTLE:return R.raw.pvs_music_battle;
-            case FINALE:return R.raw.pvs_music_finale;
-            default:return 0;
-        }
-    }
     private static final class Source {
         final String name,uri;
         Source(String name,String uri){this.name=name;this.uri=uri;}
@@ -79,23 +69,9 @@ final class CvsMusic {
         for(Track t:tracks){
             java.io.File cached=OriGramResourceManager.localMusic(app,t.file);
             if(cached!=null)available.add(new Source(t.file+" (Telegram)",android.net.Uri.fromFile(cached).toString()));
-            int id=resource(t);
-            if(id!=0){
-                // Compiled IDs ensure the build fails if any required track is absent.
-                // Direct resource URI avoids listing APK assets entirely.
-                available.add(new Source(t.file+".ogg","android.resource://"+app.getPackageName()+"/"+id));
-            }else{
-                // Optional future tracks can still be supplied as local assets.
-                for(String ext:new String[]{".ogg",".mp3"}){
-                    String name="origram/cvs/music/"+t.file+ext;
-                    try(java.io.InputStream in=app.getAssets().open(name)){
-                        available.add(new Source(t.file+ext,"asset:///"+name));
-                    }catch(IOException|RuntimeException ignored){}
-                }
-            }
         }
         choices=available.toArray(new Source[0]);
-        if(choices.length==0){lastError="No packaged music resources ("+desired+")";Log.w(TAG,lastError);return;}
+        if(choices.length==0){lastError="No downloaded music for "+desired+"; update from Telegram in audio settings";Log.w(TAG,lastError);return;}
         attempt();
     }
     private void attempt(){

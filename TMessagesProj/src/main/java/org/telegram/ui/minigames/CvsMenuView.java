@@ -23,7 +23,7 @@ final class CvsMenuView extends FrameLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable portraitTest) {
+    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -63,14 +63,10 @@ final class CvsMenuView extends FrameLayout {
                 cp.setMargins(dp(4),0,dp(4),0);
                 cards.addView(card,cp);
             }
-            TextView testButton=action(text("cvs_menu_test"),test);
+            TextView testButton=action(text("pvs_portrait_test"),test);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(54));
             tp.setMargins(dp(4),dp(18),dp(4),0);
             body.addView(testButton,tp);
-            addLabel(body,text("cvs_menu_test_desc"),12,SECONDARY,6);
-            TextView portrait=action(text("pvs_portrait_test"),portraitTest);
-            LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,dp(54));
-            vp.setMargins(dp(4),dp(10),dp(4),0);body.addView(portrait,vp);
             addLabel(body,text("pvs_portrait_desc"),12,SECONDARY,6);
         } else {
             Emblem emblem=new Emblem(context,selected);
