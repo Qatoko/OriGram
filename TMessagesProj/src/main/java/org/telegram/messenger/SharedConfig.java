@@ -329,6 +329,7 @@ public class SharedConfig {
         HIDE_GREETING_STICKER("hide_greeting_sticker"),
         HIDE_AI_EDITOR("hide_ai_editor"),
         HIDE_MESSAGE_SUMMARY("hide_message_summary"),
+        HIDE_IV_SUMMARY("hide_iv_summary"),
         KEEP_POSITION("keep_chat_position"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),

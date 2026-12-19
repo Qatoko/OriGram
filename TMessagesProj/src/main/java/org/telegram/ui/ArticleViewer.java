@@ -2004,18 +2004,25 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             adapter.isRtl = webPage.cached_page.rtl;
             adapter.currentPage = webPage;
 
-            int numBlocks = 0;
-            int count = webPage.cached_page.blocks.size();
+            adapter.hideIvSummary = SharedConfig.MessageOption.HIDE_IV_SUMMARY.enabled();
+            ArrayList<TL_iv.PageBlock> visiblePageBlocks = webPage.cached_page.blocks;
+            if (adapter.hideIvSummary) {
+                visiblePageBlocks = new ArrayList<>();
+                for (TL_iv.PageBlock block : webPage.cached_page.blocks) {
+                    if (!isOriGramIvSummary(block)) visiblePageBlocks.add(block);
+                }
+            }
+            int count = visiblePageBlocks.size();
             for (int a = 0; a < count; a++) {
-                TL_iv.PageBlock block = webPage.cached_page.blocks.get(a);
+                TL_iv.PageBlock block = visiblePageBlocks.get(a);
+                block.first = a == 0;
                 if (a == 0) {
-                    block.first = true;
                     if (block instanceof TL_iv.pageBlockCover) {
                         TL_iv.pageBlockCover pageBlockCover = (TL_iv.pageBlockCover) block;
                         TL_iv.RichText caption = getBlockCaption(pageBlockCover, 0);
                         TL_iv.RichText credit = getBlockCaption(pageBlockCover, 1);
                         if ((caption != null && !(caption instanceof TL_iv.textEmpty) || credit != null && !(credit instanceof TL_iv.textEmpty)) && count > 1) {
-                            TL_iv.PageBlock next = webPage.cached_page.blocks.get(1);
+                            TL_iv.PageBlock next = visiblePageBlocks.get(1);
                             if (next instanceof TL_iv.pageBlockChannel) {
                                 adapter.channelBlock = (TL_iv.pageBlockChannel) next;
                             }
@@ -2031,7 +2038,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
             if (pagesStack.size() == 1 || order == -1) {
                 SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("articles", Activity.MODE_PRIVATE);
-                String key = "article" + webPage.id;
+                String key = "article" + webPage.id + (adapter.hideIvSummary ? "_no_summary" : "");
                 int position = preferences.getInt(key, -1);
                 int offset;
                 if (preferences.getBoolean(key + "r", true) == AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
@@ -3127,6 +3134,19 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         if (end > start && (flags != 0 || quote)) {
             text.setSpan(new CustomHtml.ArticleStyle(flags, quote), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+    }
+
+    // Telegram delivers this summary as a marked quote in the page itself.
+    private static boolean isOriGramIvSummary(TL_iv.PageBlock block) {
+        TL_iv.RichText caption;
+        if (block instanceof TL_iv.pageBlockBlockquote) {
+            caption = ((TL_iv.pageBlockBlockquote) block).caption;
+        } else if (block instanceof TL_iv.pageBlockBlockquoteBlocks) {
+            caption = ((TL_iv.pageBlockBlockquoteBlocks) block).caption;
+        } else {
+            return false;
+        }
+        return TextUtils.equals("Cocoon AI Summary", getPlainText(caption));
     }
 
     public static CharSequence getPlainText(TL_iv.RichText richText) {
@@ -5743,7 +5763,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                                 pagesStack.set(0, webPage);
                             }
                             if (pagesStack.size() == 1) {
-                                ApplicationLoader.applicationContext.getSharedPreferences("articles", Activity.MODE_PRIVATE).edit().remove("article" + webPage.id).commit();
+                                ApplicationLoader.applicationContext.getSharedPreferences("articles", Activity.MODE_PRIVATE).edit().remove("article" + webPage.id).remove("article" + webPage.id + "_no_summary").commit();
                                 updateInterfaceForCurrentPage(webPage, false, openingAbove ? 1 : 0);
                                 if (anchorFinal != null) {
                                     scrollToAnchor(anchorFinal, false);
@@ -5981,7 +6001,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 offset = 0;
             }
             SharedPreferences.Editor editor = ApplicationLoader.applicationContext.getSharedPreferences("articles", Activity.MODE_PRIVATE).edit();
-            String key = "article" + pages[0].adapter.currentPage.id;
+            String key = "article" + pages[0].adapter.currentPage.id + (pages[0].adapter.hideIvSummary ? "_no_summary" : "");
             editor.putInt(key, position).putInt(key + "o", offset).putBoolean(key + "r", AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y).commit();
         }
     }
@@ -6627,6 +6647,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         private TLRPC.WebPage currentPage;
         private TL_iv.pageBlockChannel channelBlock;
         private boolean isRtl;
+        private boolean hideIvSummary;
         private int diffScrollX;
         private final boolean padding;
 
@@ -6703,6 +6724,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         }
 
         private void setRichTextParents(TL_iv.PageBlock block) {
+            if (hideIvSummary && isOriGramIvSummary(block)) return;
             if (block instanceof TL_iv.pageBlockEmbedPost) {
                 TL_iv.pageBlockEmbedPost blockEmbedPost = (TL_iv.pageBlockEmbedPost) block;
                 setRichTextParents(null, blockEmbedPost.caption.text);
@@ -6860,6 +6882,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 TL_pageBlockDetailsChild blockDetailsChild = (TL_pageBlockDetailsChild) block;
                 block = blockDetailsChild.block;
             }
+            if (hideIvSummary && isOriGramIvSummary(getLastNonListPageBlock(block))) return;
             if (!(block instanceof TL_iv.pageBlockList || block instanceof TL_iv.pageBlockOrderedList)) {
                 setRichTextParents(block);
                 addAllMediaFromBlock(adapter, block);
@@ -6946,6 +6969,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     block.level = -1;
                     for (int b = 0; b < pageBlockEmbedPost.blocks.size(); b++) {
                         TL_iv.PageBlock innerBlock = pageBlockEmbedPost.blocks.get(b);
+                        if (hideIvSummary && isOriGramIvSummary(innerBlock)) continue;
                         if (innerBlock instanceof TL_iv.pageBlockUnsupported) {
                             continue;
                         } else if (innerBlock instanceof TL_iv.pageBlockAnchor) {

@@ -1,5 +1,7 @@
 {
   "en": {
+    "hide_iv_summary": "Hide article summaries",
+    "hide_iv_summary_info": "AI summaries in Instant View",
     "hide_message_summary": "Hide message summaries",
     "hide_message_summary_info": "AI summaries of long messages",
     "hide_ai_editor": "Hide AI editor",
@@ -275,6 +277,8 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "hide_iv_summary": "Скрыть саммари статей",
+    "hide_iv_summary_info": "Краткий пересказ в Instant View",
     "hide_message_summary": "Скрыть саммари",
     "hide_message_summary_info": "Краткий пересказ длинных сообщений",
     "hide_ai_editor": "Скрыть AI-редактор",
