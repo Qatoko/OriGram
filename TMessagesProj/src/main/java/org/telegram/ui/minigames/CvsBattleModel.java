@@ -6,6 +6,7 @@ final class CvsBattleModel {
     static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 100;
     static final float DEATH_DURATION = 1.45f;
     static final int ENEMIES_PER_LANE = 6;
+    static final int BOSS_SLOT = ENEMIES_PER_LANE;
     static final float VOICE_RANGE = 2.6f, STICKER_RADIUS = .95f, REACTOR_RANGE = 1.35f;
     enum Kind {
         WRITER(100, 100, 20, 1.25f, 4), BLOGGER(50, 80, 0, 7f, 4),
@@ -30,7 +31,9 @@ final class CvsBattleModel {
         AD(270, 0, .29f, 32, 1.45f, 1.16f),
         PREMIUM(135, 125, .40f, 30, 1.25f, 1.06f),
         THIEF(90, 0, .70f, 18, 1f, .91f),
-        CHANNEL(200, 0, .33f, 25, 1.3f, 1.12f);
+        CHANNEL(200, 0, .33f, 25, 1.3f, 1.12f),
+        GHOST(110, 0, .53f, 22, 1.1f, 1f),
+        MAX(2400, 0, 0f, 0, 1f, 1f);
 
         final int hp, armor, damage;
         final float speed, interval, scale;
@@ -41,7 +44,7 @@ final class CvsBattleModel {
     }
     private static final EnemyKind[] SANDBOX_TYPES = {
         EnemyKind.SPAM, EnemyKind.SCAM, EnemyKind.FLOOD, EnemyKind.AD,
-        EnemyKind.PREMIUM, EnemyKind.THIEF, EnemyKind.CHANNEL
+        EnemyKind.PREMIUM, EnemyKind.THIEF, EnemyKind.CHANNEL, EnemyKind.GHOST
     };
 
     static final class Defender {
@@ -56,6 +59,8 @@ final class CvsBattleModel {
         boolean revealed;
         int summoned;
         int visualSlot;
+        float phaseClock;
+        boolean phased;
         float walk, previousWalk, attackAge = -1, hitAge = 99, deathAge = -1;
         int target = -1;
         boolean struck;
@@ -70,7 +75,10 @@ final class CvsBattleModel {
         float x, row, age;
     }
     final Defender[][] defenders = new Defender[ROWS][COLS];
-    final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE];
+    final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE + 1];
+    final CvsBossState boss = new CvsBossState();
+    private boolean bossDemo;
+    private float bossIntroTimer = 75f;
     final float[] spawnTimers = new float[ROWS];
     final int[] spawnCounts = new int[ROWS];
     final Shot[] shots = new Shot[128];
@@ -86,7 +94,7 @@ final class CvsBattleModel {
         cooldowns = new float[team.length];
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) defenders[r][c] = new Defender();
-            for (int i = 0; i < ENEMIES_PER_LANE; i++) {
+            for (int i = 0; i <= ENEMIES_PER_LANE; i++) {
                 enemies[r][i] = new Enemy();
                 enemies[r][i].visualSlot = i;
             }
@@ -154,7 +162,8 @@ final class CvsBattleModel {
     }
 
     void hurt(Enemy enemy, int damage, boolean slow) {
-        if (!alive(enemy) || damage <= 0) return;
+        if (!alive(enemy) || damage <= 0 || enemy.phased) return;
+        if (enemy.kind == EnemyKind.MAX) { damageBoss(damage); return; }
         float remaining = damage;
         if (enemy.armor > 0) {
             float absorbed = Math.min(enemy.armor, remaining);
@@ -179,7 +188,7 @@ final class CvsBattleModel {
     Enemy nearestAhead(int lane, float x) {
         Enemy nearest = null;
         for (Enemy e : enemies[lane])
-            if (alive(e) && e.x >= x && (nearest == null || e.x < nearest.x)) nearest = e;
+            if (alive(e) && !e.phased && e.x >= x && (nearest == null || e.x < nearest.x)) nearest = e;
         return nearest;
     }
 
@@ -271,6 +280,7 @@ final class CvsBattleModel {
         }
         for (int r = 0; r < ROWS; r++) advanceLane(r, dt);
         for (Shot s : shots) if (s.active) advanceShot(s, dt);
+        advanceBoss(dt);
     }
 
     private void advanceShot(Shot s, float dt) {
@@ -292,7 +302,7 @@ final class CvsBattleModel {
         Enemy target = null;
         float first = Float.POSITIVE_INFINITY;
         for (Enemy e : enemies[s.lane]) {
-            if (!alive(e)) continue;
+            if (!alive(e) || e.phased) continue;
             float before = s.previousX - e.previousX, after = s.x - e.x;
             if (before > .28f || after < -.28f) continue;
             float crossing = before >= -.28f ? 0f : (-.28f - before) / (after - before);
@@ -307,7 +317,7 @@ final class CvsBattleModel {
                 float distance = REACTOR_RANGE;
                 for (Enemy e : enemies[s.lane]) {
                     float d = Math.abs(e.x - target.x);
-                    if (e != target && alive(e) && d <= distance) { next = e; distance = d; }
+                    if (e != target && alive(e) && !e.phased && d <= distance) { next = e; distance = d; }
                 }
                 if (next != null) hurt(next, s.damage / 2, false);
             }
@@ -323,10 +333,10 @@ final class CvsBattleModel {
     }
 
     private boolean spawnAt(int row, EnemyKind kind, float x) {
-        if (row < 0 || row >= ROWS || kind == null || x > 9.7f || x < 0f) return false;
+        if (row < 0 || row >= ROWS || kind == null || kind == EnemyKind.MAX || x > 9.7f || x < 0f) return false;
         Enemy free = null;
         for (Enemy e : enemies[row]) {
-            if (!e.active && free == null) free = e;
+            if (e.visualSlot != BOSS_SLOT && !e.active && free == null) free = e;
         }
         if (free == null) return false;
         // A summoned enemy must not appear inside an existing defender.
@@ -342,6 +352,7 @@ final class CvsBattleModel {
         free.armorBreakAge = free.abilityAge = 99;
         free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : 0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
+        free.phaseClock = 0; free.phased = false;
         free.target = -1; free.struck = false;
         return true;
     }
@@ -349,7 +360,7 @@ final class CvsBattleModel {
     private void advanceLane(int row, float dt) {
         // Enemies are non-solid to each other. Each walks and attacks independently.
         // Defenders still block every enemy that reaches their cell.
-        for (Enemy e : enemies[row]) if (e.active) advanceEnemy(row, e, dt);
+        for (Enemy e : enemies[row]) if (e.active && e.kind != EnemyKind.MAX) advanceEnemy(row, e, dt);
         // Summoning happens after movement. A channel can create at most two bots.
         for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.CHANNEL && e.summoned < 2) {
             e.abilityTimer -= dt;
@@ -365,6 +376,7 @@ final class CvsBattleModel {
                 } else e.abilityTimer = .5f;
             }
         }
+        if (boss.active) return;
         spawnTimers[row] -= dt;
         if (spawnTimers[row] <= 0f) {
             int n = spawnCounts[row];
@@ -391,6 +403,10 @@ final class CvsBattleModel {
             return;
         }
         e.slow = Math.max(0, e.slow - dt);
+        if (e.kind == EnemyKind.GHOST) {
+            e.phaseClock = (e.phaseClock + dt) % 4f;
+            e.phased = e.phaseClock >= 2.8f;
+        }
         float speed = e.kind.speed * (e.slow > 0 ? .52f : 1f);
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         float next = e.x - speed * dt;
@@ -431,6 +447,80 @@ final class CvsBattleModel {
         if (alive(e) && e.kind == EnemyKind.THIEF) {
             e.abilityTimer = Math.max(0, e.abilityTimer - dt);
             stealStar(row, e);
+        }
+    }
+
+    void enableBossDemo() { bossDemo = true; }
+
+    /** One boss, five lane targets, shared HP. Reserved targets cannot consume the normal pool. */
+    boolean startBoss() {
+        if (boss.active || boss.defeated) return false;
+        boss.start();
+        for (int r = 0; r < ROWS; r++) {
+            Enemy e = enemies[r][BOSS_SLOT];
+            e.kind = EnemyKind.MAX; e.active = true; e.hp = CvsBossState.MAX_HP;
+            e.x = e.previousX = CvsBossState.X;
+            e.armor = 0; e.phased = false; e.hitAge = 99;
+            e.deathAge = -1; e.target = -1;
+        }
+        return true;
+    }
+
+    private void damageBoss(int damage) {
+        if (!boss.active) return;
+        boss.hp = Math.max(0, boss.hp - damage);
+        boss.hitAge = 0;
+        for (int r = 0; r < ROWS; r++) enemies[r][BOSS_SLOT].hp = boss.hp;
+        if (boss.hp == 0) {
+            boss.active = false;
+            boss.defeated = true;
+            boss.deathAge = 0;
+            boss.warningLane = -1;
+            boss.warningTime = 0;
+            for (int r = 0; r < ROWS; r++) enemies[r][BOSS_SLOT].active = false;
+            kills++;
+        }
+    }
+
+    private void advanceBoss(float dt) {
+        if (boss.defeated) {
+            boss.deathAge = Math.min(99, boss.deathAge + dt);
+            return;
+        }
+        if (!boss.active) {
+            if (bossDemo && (bossIntroTimer -= dt) <= 0) startBoss();
+            return;
+        }
+        boss.hitAge = Math.min(99, boss.hitAge + dt);
+        boss.pulseAge = Math.min(99, boss.pulseAge + dt);
+        boss.phase = boss.hp <= CvsBossState.MAX_HP * .30f ? 3
+                : boss.hp <= CvsBossState.MAX_HP * .65f ? 2 : 1;
+        if (boss.warningLane >= 0) {
+            boss.warningTime -= dt;
+            if (boss.warningTime <= 0) {
+                int lane = boss.warningLane;
+                for (Defender d : defenders[lane]) if (d.slot >= 0) d.jam = Math.max(d.jam, 3f);
+                boss.pulseLane = lane; boss.pulseAge = 0;
+                boss.warningLane = -1;
+                boss.attackTimer = boss.phase == 3 ? 5f : 8f;
+            }
+        } else if ((boss.attackTimer -= dt) <= 0) {
+            boss.warningLane = boss.nextLane;
+            boss.nextLane = (boss.nextLane + 2) % ROWS;
+            boss.warningTime = 1.6f;
+        }
+        boss.spawnTimer -= dt;
+        if (boss.spawnTimer <= 0) {
+            int lane = boss.reinforcementLane;
+            EnemyKind kind = boss.phase == 1 ? EnemyKind.SPAM
+                    : boss.phase == 2 ? EnemyKind.PREMIUM : EnemyKind.FLOOD;
+            if (spawnEnemy(lane, kind)) {
+                boss.reinforcementLane = (lane + 1) % ROWS;
+                boss.spawnTimer = boss.phase == 3 ? 2.5f : 4.5f;
+            } else {
+                boss.reinforcementLane = (lane + 1) % ROWS;
+                boss.spawnTimer = .5f;
+            }
         }
     }
 

@@ -58,6 +58,7 @@ final class CvsSpammerRenderer {
             case PREMIUM: bodyColor = 0xff8e82bd; break;
             case THIEF: bodyColor = 0xff70a89b; break;
             case CHANNEL: bodyColor = 0xff7693b4; break;
+            case GHOST: bodyColor = 0xffa2b2c2; break;
             default: bodyColor = 0xffba7476;
         }
         flash = hitFlash;

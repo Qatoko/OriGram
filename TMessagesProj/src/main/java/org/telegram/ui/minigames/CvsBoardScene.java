@@ -28,6 +28,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());
         battle = new CvsBattleModel(kinds);
+        battle.enableBossDemo();
     }
 
     void setActiveFighter(int index) {
@@ -96,7 +97,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
             float depth = row + .72f;
             int count = 0;
-            for (CvsBattleModel.Enemy enemy : battle.enemies[row]) if (enemy.active) {
+            for (CvsBattleModel.Enemy enemy : battle.enemies[row]) if (enemy.active && enemy.kind != CvsBattleModel.EnemyKind.MAX) {
                 int i = count++;
                 float x = enemyX(enemy, a);
                 while (i > 0 && (enemyX(renderEnemies[i - 1], a) > x
@@ -128,8 +129,61 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                     drawVoice(canvas, col + .5f, depth, d.shotAge);
             }
         }
+        drawBoss(canvas);
         for (CvsBattleModel.Star star : battle.stars) if (star.active) drawStar(canvas, star);
         canvas.restoreToCount(save);
+    }
+
+    private void drawBoss(Canvas canvas) {
+        CvsBossState b = battle.boss;
+        if (!b.active && (!b.defeated || b.deathAge >= 1.6f)) return;
+        if (b.warningLane >= 0) {
+            color(0x55d88f87);
+            tile(canvas, 0, b.warningLane, 9, b.warningLane + 1, 0x55d88f87);
+            color(0xfff4bca7);
+            paint.setTextSize(15);
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("!", board.x(4.5f, b.warningLane + .45f),
+                    board.y(b.warningLane + .45f), paint);
+        }
+        if (b.pulseAge < .55f && b.pulseLane >= 0) {
+            float t = b.pulseAge / .55f;
+            tile(canvas, 9 - 9 * t, b.pulseLane, Math.min(9, 10 - 9 * t),
+                    b.pulseLane + 1, ((int) (130 * (1 - t)) << 24) | 0xaaa1df);
+        }
+        int save = canvas.save();
+        float death = b.defeated ? CvsSkeleton.ease(b.deathAge / 1.6f) : 0;
+        canvas.translate(930 + 100 * death, 237);
+        canvas.scale(1 - .3f * death, 1 - .3f * death);
+        color(0xff292a48);
+        canvas.drawRoundRect(-49, -140, 49, 140, 26, 26, paint);
+        color(b.hitAge < .12f ? 0xffe6dfff : 0xff7770be);
+        canvas.drawRoundRect(-43, -133, 43, 133, 22, 22, paint);
+        color(0xff282b48);
+        canvas.drawRoundRect(-34, -104, 34, 96, 15, 15, paint);
+        for (int i = 0; i < 5; i++) {
+            float y = -102 + i * 49;
+            color(0xffa69bdf);
+            canvas.drawRoundRect(-45, y - 9, -23, y + 9, 5, 5, paint);
+        }
+        color(0xfff3efff);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(24);
+        canvas.drawText("MAX", 0, 5, paint);
+        color(0xffaca3dd);
+        paint.setTextSize(14);
+        canvas.drawText("III".substring(0, Math.max(1, b.phase)), 0, 29, paint);
+        canvas.restoreToCount(save);
+        if (b.active) {
+            color(0xff252b35);
+            canvas.drawRoundRect(310, 18, 690, 34, 8, 8, paint);
+            color(0xffaa9cde);
+            canvas.drawRoundRect(310, 18, 310 + 380 * b.hp / CvsBossState.MAX_HP, 34, 8, 8, paint);
+            color(0xfff0edf8);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(12);
+            canvas.drawText("MAX  " + (int) b.hp + " / " + CvsBossState.MAX_HP, 500, 30, paint);
+        }
     }
 
     private static float enemyX(CvsBattleModel.Enemy e, float a) {
@@ -251,6 +305,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         float deathTime = CvsActionTimeline.DEATH_START + Math.max(0, e.deathAge);
         float fall = e.deathAge < 0 ? 0 : CvsActionTimeline.fall(deathTime);
         float opacity = e.deathAge < 0 ? 1 : CvsActionTimeline.deathOpacity(deathTime);
+        if (e.phased) opacity *= .35f;
         spammer.drawPose(canvas, pixels, CvsSkeleton.lerp(e.previousWalk, e.walk, a), time,
                 opacity, attack, hit, fall, flash, e.kind, e.armor > 0, e.revealed);
         if (e.hitAge < .38f) effects.sparks(canvas, e.hitAge / .38f, -14, -70, 7, 36, 0xffffe0a1);
@@ -258,6 +313,10 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             effects.sparks(canvas, (e.deathAge - .7f) / .7f, 44, -13, 12, 72, 0xffc48f8e);
         if (e.hp > 0) {
             drawHealth(canvas, e.hp / e.kind.hp, -118);
+            if (e.phased) {
+                color(0xffa8b7c8);
+                canvas.drawRoundRect(-23, -126, 23, -122, 2, 2, paint);
+            }
             if (e.kind.armor > 0 && e.armor > 0) {
                 color(0xffb9a7ee);
                 canvas.drawRoundRect(-23, -126, -23 + 46 * e.armor / e.kind.armor, -122, 2, 2, paint);
