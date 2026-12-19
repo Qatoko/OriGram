@@ -468,12 +468,14 @@ public class UserConfig extends BaseController {
     }
 
     public void clearConfig() {
+        long localGifOwner = clientUserId;
         getPreferences().edit().clear().apply();
 
         sharingMyLocationUntil = 0;
         lastMyLocationShareTime = 0;
         currentUser = null;
         clientUserId = 0;
+        OriGramLocalGifs.clearAccount(currentAccount, localGifOwner);
         registeredForPush = false;
         contactsSavedCount = 0;
         lastSendMessageId = -210000;

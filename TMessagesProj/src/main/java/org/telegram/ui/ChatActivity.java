@@ -1620,6 +1620,8 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    public final static int OPTION_ORIGRAM_SAVE_LOCAL_GIF = 120;
+    public final static int OPTION_ORIGRAM_REMOVE_LOCAL_GIF = 121;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -36997,6 +36999,23 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_ORIGRAM_SAVE_LOCAL_GIF:
+            case OPTION_ORIGRAM_REMOVE_LOCAL_GIF: {
+                MessageObject gif = selectedObject;
+                if (isPeerNoForwards() || !org.telegram.messenger.OriGramLocalGifs.allowed(currentAccount, gif)) break;
+                org.telegram.messenger.OriGramLocalGifs.Result result = key -> {
+                    if (getParentActivity() == null || fragmentView == null || isFinished) return;
+                    BulletinFactory.of(this).createSimpleBulletin(
+                            "local_gif_saved".equals(key) || "local_gif_removed".equals(key) ? R.raw.contact_check : R.raw.error,
+                            org.telegram.messenger.OriGramSettingsStrings.ogText(key)).show();
+                };
+                if (option == OPTION_ORIGRAM_REMOVE_LOCAL_GIF) {
+                    org.telegram.messenger.OriGramLocalGifs.remove(currentAccount, gif.getDocument(), result);
+                } else {
+                    org.telegram.messenger.OriGramLocalGifs.save(currentAccount, gif, result);
+                }
+                break;
+            }
             case OPTION_ADD_TO_GIFS: {
                 TLRPC.Document document = selectedObject.getDocument();
                 getMessagesController().saveGif(selectedObject, document);
@@ -49428,6 +49447,15 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
             }
+        }
+
+        int nativeGifIndex = options.indexOf(OPTION_ADD_TO_GIFS);
+        if (nativeGifIndex >= 0 && !noforwardsOrPaidMedia && !isEphemeral
+                && org.telegram.messenger.OriGramLocalGifs.allowed(currentAccount, selectedObject)) {
+            boolean saved = org.telegram.messenger.OriGramLocalGifs.contains(currentAccount, selectedObject.getDocument());
+            items.add(nativeGifIndex + 1, org.telegram.messenger.OriGramSettingsStrings.ogText(saved ? "local_gif_remove" : "local_gif_save"));
+            options.add(nativeGifIndex + 1, saved ? OPTION_ORIGRAM_REMOVE_LOCAL_GIF : OPTION_ORIGRAM_SAVE_LOCAL_GIF);
+            icons.add(nativeGifIndex + 1, saved ? R.drawable.msg_delete : R.drawable.msg_download);
         }
 
         if (getMessagesController().config.walletAvailable.get() &&

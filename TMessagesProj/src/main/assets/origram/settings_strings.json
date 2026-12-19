@@ -1,5 +1,13 @@
 {
   "en": {
+    "local_gif_save": "Save GIF locally",
+    "local_gif_remove": "Remove local GIF",
+    "local_gif_saved": "GIF saved on this device",
+    "local_gif_removed": "Local GIF removed",
+    "local_gif_download_first": "Download the full GIF first",
+    "local_gif_no_space": "Not enough storage space",
+    "local_gif_save_failed": "Could not save GIF locally",
+    "local_gif_remove_failed": "Could not remove local GIF",
     "video_seek_interval": "Double-tap seek interval",
     "manual_widget_launch": "Launch widgets manually",
     "manual_widget_launch_info": "Run interactive widgets only after tapping Launch",
@@ -282,6 +290,14 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "local_gif_save": "Сохранить GIF локально",
+    "local_gif_remove": "Удалить локальную GIF",
+    "local_gif_saved": "GIF сохранена на устройстве",
+    "local_gif_removed": "Локальная GIF удалена",
+    "local_gif_download_first": "Сначала полностью загрузите GIF",
+    "local_gif_no_space": "Недостаточно места на устройстве",
+    "local_gif_save_failed": "Не удалось сохранить GIF",
+    "local_gif_remove_failed": "Не удалось удалить локальную GIF",
     "video_seek_interval": "Перемотка двойным тапом",
     "manual_widget_launch": "Ручной запуск виджетов",
     "manual_widget_launch_info": "Запуск интерактивных виджетов только по нажатию",
