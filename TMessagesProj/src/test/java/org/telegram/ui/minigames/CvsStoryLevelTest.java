@@ -4,6 +4,25 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class CvsStoryLevelTest {
+    @Test public void campaignExtendsAfterTutorialWithinStableLootSlots(){
+        assertEquals(2,new CvsLevel(CvsStoryLevel.DAY_1).waveCount());
+        assertEquals(2,new CvsLevel(CvsStoryLevel.DAY_2).waveCount());
+        assertEquals(4,new CvsLevel(CvsStoryLevel.DAY_3).waveCount());
+        assertEquals(5,new CvsLevel(CvsStoryLevel.DAY_6).waveCount());
+        assertEquals(6,new CvsLevel(CvsStoryLevel.FINAL_10).waveCount());
+        for(CvsStoryLevel story:CvsStoryLevel.values()){
+            CvsLevel level=new CvsLevel(story);
+            assertTrue(level.waveCount()*10<=CvsLoot.BOSS);
+            for(int w=0;w<level.waveCount();w++){
+                int count=level.encounterCount(w);
+                assertTrue(count>0&&count<=10);
+                for(int i=0;i<count;i++){
+                    assertTrue(w*10+i<CvsLoot.BOSS);
+                    assertTrue((story.mask&(1<<level.encounterLane(w,i)))!=0);
+                }
+            }
+        }
+    }
     @Test public void initialAccessAndRewardOrder() {
         CvsCampaignProgress p=CvsCampaignProgress.empty(CvsCampaign.CHATS);
         assertTrue(CvsStoryLevel.DAY_1.available(p));

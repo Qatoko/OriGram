@@ -42,14 +42,60 @@ final class CvsLevel {
     CvsLevel(boolean boss) {
         this(0b11111,START_BALANCE,boss,DELAYS,REWARDS,new float[]{4.2f,3.5f,3.5f,1.7f},TYPES,LANES);
     }
-    CvsLevel(CvsStoryLevel story) {
+    CvsLevel(CvsStoryLevel story) {this(story,new StoryPlan(story));}
+    private CvsLevel(CvsStoryLevel story,StoryPlan plan){
         this(story.mask,story.initialStars,story==CvsStoryLevel.DAY_6||story==CvsStoryLevel.FINAL_10,
-                story.plan!=null?timing(story,true):story.number<=2?new float[]{18,8}:story.number<=4?new float[]{18,8,7}:new float[]{18,8,7,6},
-                story.plan!=null?payout(story):story.number<=2?new int[]{50,75}:story.number<=4?new int[]{50,75,100}:new int[]{50,75,100,125},
-                story.plan!=null?timing(story,false):story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:
-                        story.number<=4?new float[]{5,4,3}:story.number==5?new float[]{4.8f,4,3.2f,2.8f}:new float[]{5,4,3,2.4f},
-                storyTypes(story),storyLanes(story));
+                plan.delays,plan.rewards,plan.spacing,plan.types,plan.lanes);
         storyMode=true;
+    }
+
+    /** Extend the authored waves without renumbering their existing loot slots.
+     * Each wave has ten reserved IDs; 60 remains the shared boss ID.
+     * The opening tutorials and the separate test/endless mode are untouched. */
+    private static final class StoryPlan {
+        final float[] delays,spacing;
+        final int[] rewards;
+        final CvsBattleModel.EnemyKind[][] types;
+        final int[][] lanes;
+        StoryPlan(CvsStoryLevel story){
+            CvsBattleModel.EnemyKind[][] original=storyTypes(story);
+            int[][] originalLanes=storyLanes(story);
+            int n=original.length;
+            int extra=story.number<=2?0:story.number<=16?1:2;
+            int count=Math.min(CvsLoot.BOSS/10,n+extra);
+            delays=java.util.Arrays.copyOf(story.plan!=null?timing(story,true):story.number<=2?new float[]{18,8}:story.number<=4?new float[]{18,8,7}:new float[]{18,8,7,6},count);
+            rewards=java.util.Arrays.copyOf(story.plan!=null?payout(story):story.number<=2?new int[]{50,75}:story.number<=4?new int[]{50,75,100}:new int[]{50,75,100,125},count);
+            spacing=java.util.Arrays.copyOf(story.plan!=null?timing(story,false):story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:story.number<=4?new float[]{5,4,3}:story.number==5?new float[]{4.8f,4,3.2f,2.8f}:new float[]{5,4,3,2.4f},count);
+            types=java.util.Arrays.copyOf(original,count);
+            lanes=java.util.Arrays.copyOf(originalLanes,count);
+            for(int w=n;w<count;w++){
+                int phase=w-n;
+                // Keep enemy introductions intact: the reinforcement mixes
+                // already encountered types from the authored final two waves.
+                CvsBattleModel.EnemyKind[] a=original[n-1],b=original[Math.max(0,n-2)];
+                int length=story.number<=6?7:story.number<=26?8:9;
+                types[w]=new CvsBattleModel.EnemyKind[length];
+                lanes[w]=new int[length];
+                boolean giant=false,channel=false;
+                for(int j=0;j<length;j++){
+                    CvsBattleModel.EnemyKind[] source=(j%3==1?b:a);
+                    CvsBattleModel.EnemyKind kind=source[(j+phase*2+story.number)%source.length];
+                    // Distinct heavy threats, with room for their summoned bots.
+                    if(kind==CvsBattleModel.EnemyKind.GIANT){if(giant)kind=k("SPAM");else giant=true;}
+                    if(kind==CvsBattleModel.EnemyKind.CHANNEL){if(channel)kind=k("SPAM");else channel=true;}
+                    types[w][j]=kind;
+                    int[] route=originalLanes[n-1];
+                    // Alternate a concentrated push with a cross-lane follow-up.
+                    lanes[w][j]=phase==0&&j%3!=2?route[(story.number+j/3)%route.length]:
+                            route[(j+phase*2+story.number)%route.length];
+                }
+                delays[w]=6;
+                // No global speed/HP increase. Keep a sustained attack with
+                // less downtime between spawns than the first waves.
+                spacing[w]=Math.max(1.9f,spacing[n-1]-.12f*phase);
+                rewards[w]=Math.min(175,rewards[n-1]+25+phase*25);
+            }
+        }
     }
     private CvsLevel(int mask,int initialStars,boolean boss,float[] delays,int[] rewards,float[] spacing,
                      CvsBattleModel.EnemyKind[][] types,int[][] lanes) {
@@ -75,6 +121,8 @@ final class CvsLevel {
         return kinds;
     }
     int waveCount(){return types.length;}
+    int encounterCount(int wave){return types[wave].length;}
+    int encounterLane(int wave,int index){return lanes[wave][index];}
 
     enum WaveMark { UPCOMING, SPAWNING, DEPLOYED, CLEARED }
     /** Each node follows its own wave, including out-of-order clear events. */
