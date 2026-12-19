@@ -1,5 +1,7 @@
 {
   "en": {
+    "hide_sponsored_messages": "Hide sponsored messages",
+    "hide_sponsored_messages_info": "Hides Telegram ads in channels and bots on this device. Does not enable Premium or hide ordinary posts.",
     "local_gif_collection": "Local GIFs",
     "local_gif_collection_info": "On this device · Tap to send, hold to remove",
     "local_gif_empty": "No local GIFs yet. Save a GIF from a message first.",
@@ -295,6 +297,8 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "hide_sponsored_messages": "Скрыть рекламу",
+    "hide_sponsored_messages_info": "Скрывает спонсируемые сообщения Telegram в каналах и ботах на этом устройстве. Не включает Premium и не скрывает обычные посты.",
     "local_gif_collection": "Локальные GIF",
     "local_gif_collection_info": "На этом устройстве · Нажмите для отправки, удерживайте для удаления",
     "local_gif_empty": "Здесь пока пусто. Сохраните GIF локально из сообщения.",

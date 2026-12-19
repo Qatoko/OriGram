@@ -331,6 +331,7 @@ public class SharedConfig {
         HIDE_MESSAGE_SUMMARY("hide_message_summary"),
         HIDE_IV_SUMMARY("hide_iv_summary"),
         MANUAL_WIDGET_LAUNCH("manual_widget_launch"),
+        HIDE_SPONSORED_MESSAGES("hide_sponsored_messages"),
         KEEP_POSITION("keep_chat_position"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),

@@ -27717,6 +27717,7 @@ public class ChatActivity extends BaseFragment implements
     private Pattern sponsoredUrlPattern;
     private MessageObject botSponsoredMessage;
     private void addSponsoredMessages(boolean animated) {
+        if (SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled()) return;
         if (sponsoredMessagesAdded || chatMode != 0 || !ChatObject.isChannel(currentChat) && !UserObject.isBot(currentUser) || !forwardEndReached[0] || getUserConfig().isPremium() && getMessagesController().isSponsoredDisabled() || isReport()) {
             return;
         }
@@ -28124,6 +28125,24 @@ public class ChatActivity extends BaseFragment implements
         processNewMessages(arr, true);
     }
     private void processNewMessages(ArrayList<MessageObject> arr, final boolean animatedFromBottom) {
+        if (SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled()) {
+            if (arr == notPushedSponsoredMessages) {
+                notPushedSponsoredMessages.clear();
+                return;
+            }
+            ArrayList<MessageObject> filtered = null;
+            for (int i = 0; i < arr.size(); i++) {
+                if (arr.get(i).isSponsored()) {
+                    if (filtered == null) filtered = new ArrayList<>(arr.subList(0, i));
+                } else if (filtered != null) {
+                    filtered.add(arr.get(i));
+                }
+            }
+            if (filtered != null) {
+                if (!filtered.isEmpty()) processNewMessages(filtered, animatedFromBottom);
+                return;
+            }
+        }
         FileLog.d("processNewMessages " + arr.size() + " messages");
         layOutWidgetsForSideMenu(arr);
 
@@ -32137,7 +32156,8 @@ public class ChatActivity extends BaseFragment implements
         ) || DEBUG_TOP_PANELS;
         boolean showAddProfilePicture = UserObject.isBot(currentUser) && currentUser.bot_can_edit && currentUser.photo == null;
         boolean showBizBot = currentEncryptedChat == null && preferences.getLong("dialog_botid" + did, 0) != 0 || DEBUG_TOP_PANELS;
-        boolean showBotAd = currentUser != null && currentUser.bot && messages.size() >= 2 && botSponsoredMessage != null;
+        boolean showBotAd = !SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled()
+                && currentUser != null && currentUser.bot && messages.size() >= 2 && botSponsoredMessage != null;
         if (showRestartTopic) {
             shownRestartTopic = true;
         }
@@ -32789,6 +32809,62 @@ public class ChatActivity extends BaseFragment implements
 
     Bulletin.Delegate bulletinDelegate;
 
+    private boolean lastHideSponsoredMessages = SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled();
+
+    /** Refresh a retained chat when returning from settings; never delete real history or send an RPC. */
+    private void refreshSponsoredPreference() {
+        boolean hide = SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled();
+        if (lastHideSponsoredMessages == hide) return;
+        lastHideSponsoredMessages = hide;
+        if (!hide) {
+            sponsoredMessagesAdded = false;
+            addSponsoredMessages(false);
+            return;
+        }
+        sponsoredMessagesAdded = false;
+        sponsoredMessagesPostsBetween = 0;
+        if (notPushedSponsoredMessages != null) notPushedSponsoredMessages.clear();
+        botSponsoredMessage = null;
+        if (fragmentView != null) updateTopPanel(false);
+
+        boolean changed = false;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            MessageObject message = messages.get(i);
+            if (!message.isSponsored()) continue;
+            if (!changed && chatListView != null && chatAdapter != null) saveGeneralScroll();
+            changed = true;
+            messages.remove(i);
+            for (SparseArray<MessageObject> dict : messagesDict) {
+                if (dict.get(message.getId()) == message) dict.remove(message.getId());
+            }
+            if (scrollToMessage == message) scrollToMessage = null;
+        }
+        if (changed) {
+            java.util.Iterator<java.util.Map.Entry<String, ArrayList<MessageObject>>> iterator = messagesByDays.entrySet().iterator();
+            while (iterator.hasNext()) {
+                ArrayList<MessageObject> day = iterator.next().getValue();
+                int before = day.size();
+                for (int i = day.size() - 1; i >= 0; i--) {
+                    if (day.get(i).isSponsored()) day.remove(i);
+                }
+                if (before != day.size() && day.isEmpty()) {
+                    for (int j = messagesByDaysSorted.size() - 1; j >= 0; j--) {
+                        if (messagesByDaysSorted.valueAt(j) != day) continue;
+                        int dateKey = messagesByDaysSorted.keyAt(j);
+                        long stableId = getStableIdForDateObject(dateKey);
+                        messagesByDaysSorted.removeAt(j);
+                        for (int k = messages.size() - 1; k >= 0; k--) {
+                            MessageObject date = messages.get(k);
+                            if (date.isDateObject && date.stableId == stableId) messages.remove(k);
+                        }
+                    }
+                    iterator.remove();
+                }
+            }
+            if (chatAdapter != null) chatAdapter.notifyDataSetChanged(false);
+        }
+    }
+
     private boolean lastHideMessageSummary = SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled();
 
     private void refreshMessageSummaryPreference() {
@@ -32809,6 +32885,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        refreshSponsoredPreference();
         refreshMessageSummaryPreference();
         if (greetingsViewContainer != null) {
             greetingsViewContainer.setHideGreetingSticker(SharedConfig.MessageOption.HIDE_GREETING_STICKER.enabled());
@@ -40101,7 +40178,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void markSponsoredAsRead(MessageObject object) {
-        if (object == null) {
+        if (SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES.enabled() || object == null) {
             return;
         }
         if (!object.isSponsored() || object.viewsReloaded) {

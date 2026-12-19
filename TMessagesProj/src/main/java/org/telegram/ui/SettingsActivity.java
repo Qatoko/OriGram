@@ -422,7 +422,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             () -> presentSettingFragment(new PrivacySettingsActivity()),
             () -> presentSettingFragment(new LiteModeSettingsActivity()),
             this::openOrigramUpdate, this::openAutoUpdateSettings, this::openMosaicHelp,
-            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic, this::openMosaicUtilities, this::openMosaicSounds,
+            this::openMosaicInterface, this::openMosaicMusic, this::openMosaicLogic, this::openMosaicUtilities, this::openMosaicSounds, this::openFreeFeatures,
             () -> presentSettingFragment(new OriGramSnowSettingsActivity()),
             () -> presentSettingFragment(new PrivacyUsersActivity()),
             () -> presentSettingFragment(new StickersActivity(MediaDataController.TYPE_EMOJIPACKS, null)),
@@ -1680,6 +1680,46 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void openFreeFeatures() {
+        if (getParentActivity() == null) return;
+        Context context = getParentActivity();
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(8), dp(12), dp(8), dp(8));
+        TextView title = new TextView(context);
+        title.setText(ogText("free_features"));
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setGravity(Gravity.CENTER);
+        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        SharedConfig.MessageOption option = SharedConfig.MessageOption.HIDE_SPONSORED_MESSAGES;
+        org.telegram.ui.Components.OriGramToggleButton toggle =
+                new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
+        toggle.setChecked(option.enabled());
+        toggle.setOnClickListener(v -> {
+            option.set(!option.enabled());
+            toggle.setChecked(option.enabled());
+        });
+        panel.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+        org.telegram.ui.Components.OriGramSettingsCapsules.wrap(panel, getResourceProvider(), null, toggle);
+        TextView info = new TextView(context);
+        info.setText(ogText("hide_sponsored_messages_info"));
+        info.setTextSize(13);
+        info.setGravity(Gravity.CENTER);
+        info.setPadding(dp(12), dp(2), dp(12), dp(8));
+        info.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        panel.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        builder.setCustomView(panel);
+        builder.setApplyTopPadding(false);
+        BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramModalHostRequested(true);
+        showDialog(sheet);
+    }
+
     private void openMosaicSounds() {
         presentSettingFragment(new AudioRecorderSettingsActivity());
     }
@@ -2846,7 +2886,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                           Runnable openData, Runnable openNotifications, Runnable openFolders,
                           Runnable openPremium, Runnable openBusiness, Runnable openStars, Runnable openDevices,
                           Runnable openPrivacy, Runnable openPerformance, Runnable openUpdate, Runnable openAutoUpdate, Runnable openHelp,
-                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openSounds, Runnable openFun, Runnable openBlocked,
+                          Runnable openInterface, Runnable openMusic, Runnable openLogic, Runnable openUtilities, Runnable openSounds, Runnable openFreeFeatures, Runnable openFun, Runnable openBlocked,
                           Runnable openEmoji, Runnable openStickers) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2924,7 +2964,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             freeFeaturesButton.setText(ogText("free_features"));
             freeFeaturesButton.setClickable(true);
             freeFeaturesButton.setFocusable(true);
-            freeFeaturesButton.setOnClickListener(v -> showFutureSection(ogText("free_features"), ogText("features_description")));
+            freeFeaturesButton.setOnClickListener(v -> openFreeFeatures.run());
             // Keep the upper area and divider at their original positions.
             // Expand the lower action downward by extending the entire capsule.
             premiumGroup.addView(freeFeaturesButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, FREE_FEATURES_HEIGHT, Gravity.BOTTOM));
