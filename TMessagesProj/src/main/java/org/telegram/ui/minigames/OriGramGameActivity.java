@@ -240,13 +240,13 @@ public final class OriGramGameActivity extends Activity {
         CvsCampaignProgress progress=storyProgress.load(CvsCampaign.BOTS);
         if(progress==null||mission<1||mission>progress.completed+1||mission>CvsRaid.MISSIONS){showSaveError();return;}
         clearScreen(Screen.ROSTER);raidMission=mission;
-        CvsRoster.Fighter[] defenders=raidDefenders();
-        if(defenders==null){finish();return;}
-        CvsRaidPicker picker=new CvsRaidPicker(this,new CvsRaid(mission,progress),defenders,
+        CvsRoster.Fighter[] allies=raidAllies();
+        if(allies==null){finish();return;}
+        CvsRaidPicker picker=new CvsRaidPicker(this,new CvsRaid(mission,progress),allies,
                 ()->showCampaign(CvsCampaign.BOTS),this::showAudioSettings,deck->{
             if(screen!=Screen.ROSTER||raidMission!=mission||loading!=null)return;
             prepareBattle(CvsCampaign.BOTS,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,
-                    ()->startRaid(mission,defenders,deck));
+                    ()->startRaid(mission,allies,deck));
         });
         root.addView(picker,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
@@ -290,9 +290,11 @@ public final class OriGramGameActivity extends Activity {
                 text("cvs_retry"),()->startArcade(mission,choice),
                 text("cvs_story_levels"),this::exitArcade);
     }
-    private CvsRoster.Fighter[] raidDefenders(){
-        CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.ADMIN,CvsRoster.Role.MODERATOR,CvsRoster.Role.BLOGGER};
-        CvsRoster.Fighter[] defenders=new CvsRoster.Fighter[roles.length];
+    private CvsRoster.Fighter[] raidAllies(){
+        // Role is only the portrait palette. The bot's actual class is CvsRaid.Unit.
+        CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.BLOGGER,CvsRoster.Role.ADMIN,
+                CvsRoster.Role.MODERATOR,CvsRoster.Role.EDITOR,CvsRoster.Role.STICKER};
+        CvsRoster.Fighter[] allies=new CvsRoster.Fighter[roles.length];
         java.util.HashSet<String> taken=new java.util.HashSet<>();
         Random random=new Random();
         realRoster=false;
@@ -300,18 +302,18 @@ public final class OriGramGameActivity extends Activity {
             String identity=CvsRoster.pickCampaignIdentity(account,taken,random);
             if(identity==null)return null;
             taken.add(identity);
-            defenders[i]=CvsRoster.resolveCampaignFighter(this,account,roles[i],identity);
-            if(defenders[i]==null)return null;
-            realRoster|=defenders[i].real;
+            allies[i]=CvsRoster.resolveCampaignFighter(this,account,roles[i],identity);
+            if(allies[i]==null)return null;
+            realRoster|=allies[i].real;
         }
-        return defenders;
+        return allies;
     }
-    private void startRaid(int mission,CvsRoster.Fighter[] defenders,int[] deck){
+    private void startRaid(int mission,CvsRoster.Fighter[] allies,int[] deck){
         if(!validAccount()){finish();return;}
         CvsCampaignProgress progress=storyProgress.load(CvsCampaign.BOTS);
         if(progress==null||mission>progress.completed+1){showCampaign(CvsCampaign.BOTS);return;}
         clearScreen(Screen.BATTLE);raidMission=mission;
-        for(CvsRoster.Fighter defender:defenders)realRoster|=defender.real;
+        for(CvsRoster.Fighter ally:allies)realRoster|=ally.real;
         CvsRaid raid=new CvsRaid(mission,progress);raid.setDeck(deck);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
@@ -326,7 +328,7 @@ public final class OriGramGameActivity extends Activity {
         pauseButton.setOnLongClickListener(v->{showAudioSettings();return true;});
         header.addView(pauseButton,new LinearLayout.LayoutParams(dp(48),dp(52)));
         shell.addView(header,new LinearLayout.LayoutParams(-1,-2));
-        CvsRaidScene scene=new CvsRaidScene(raid,defenders,status,audio,()->finishArcade(mission,0,raid.won));
+        CvsRaidScene scene=new CvsRaidScene(raid,allies,status,audio,()->finishArcade(mission,0,raid.won));
         gameView=new OriGramGameView(this,scene);
         shell.addView(gameView,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout line=null,firstLine=null;
@@ -341,7 +343,7 @@ public final class OriGramGameActivity extends Activity {
             }
             int id=i;
             Button b=new Button(this);CvsHudButton.styleText(b);b.setTextSize(12);b.setPadding(dp(2),dp(4),dp(2),dp(4));
-            if(i<6)CvsWifiArt.price(b,text("pvs_unit_"+i),CvsRaid.UNITS[i].cost);
+            if(i<6){CvsWifiArt.price(b,text("pvs_unit_"+i),CvsRaid.UNITS[i].cost);CvsWifiArt.portrait(b,allies[i]);}
             b.setOnClickListener(v->{if(gameView.isRunning())scene.select(id);});
             scene.buttons[i]=b;
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));

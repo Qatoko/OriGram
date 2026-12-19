@@ -17,10 +17,11 @@ final class CvsRaidPicker extends LinearLayout {
     private final Button[] cards;
     private final TextView order,description;
     private final Preview preview;
+    private final CvsRoster.Fighter[] allies;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(int n){return CvsGameUi.dp(getContext(),n);}
-    CvsRaidPicker(Context c,CvsRaid raid,CvsRoster.Fighter[] defenders,Runnable back,Runnable audio,Listener start){
-        super(c);setOrientation(VERTICAL);setBackgroundColor(0xff14191e);
+    CvsRaidPicker(Context c,CvsRaid raid,CvsRoster.Fighter[] allies,Runnable back,Runnable audio,Listener start){
+        super(c);this.allies=allies;setOrientation(VERTICAL);setBackgroundColor(0xff14191e);
         selection=new CvsTeamSelection(raid.unlocked,raid.unlocked);
         for(int i=0;i<raid.unlocked;i++)selection.toggle(i);
         cards=new Button[raid.unlocked];
@@ -33,7 +34,7 @@ final class CvsRaidPicker extends LinearLayout {
         music.setContentDescription(text("cvs_audio_settings"));music.setOnClickListener(v->audio.run());
         header.addView(music,new LayoutParams(dp(46),dp(46)));addView(header,new LayoutParams(-1,-2));
         addView(label(text("pvs_raid_scout")+" · "+text("pvs_raid_"+raid.mission),14),new LayoutParams(-1,-2));
-        preview=new Preview(c,raid,defenders,this::inspect);
+        preview=new Preview(c,raid,this::inspect);
         addView(preview,new LayoutParams(-1,0,1));
         LinearLayout panel=new LinearLayout(c);panel.setOrientation(VERTICAL);
         panel.setPadding(dp(8),dp(6),dp(8),dp(8));panel.setBackground(CvsGameUi.shape(c,0xff192328,0xff192328,18));
@@ -67,19 +68,20 @@ final class CvsRaidPicker extends LinearLayout {
             int pos=selection.position(i);
             String name=text("pvs_unit_"+i);
             CvsWifiArt.price(cards[i],(pos>=0?(pos+1)+". ":"")+name,CvsRaid.UNITS[i].cost);
+            CvsWifiArt.portrait(cards[i],allies[i]);
             cards[i].setSelected(pos>=0);cards[i].setAlpha(pos>=0?1:.5f);
             cards[i].setTextColor(pos>=0?0xffffda8b:0xffe6edf0);
             if(i==0)cards[i].setContentDescription(name+" · "+text("pvs_raid_ping_required"));
         }
     }
     private static final class Preview extends View {
-        final CvsRaid raid;final CvsRoster.Fighter[] defenders;
+        final CvsRaid raid;
         final CvsCharacterRig rig=new CvsCharacterRig();
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final java.util.function.IntConsumer inspect;
         final CvsPreviewDecor decor=new CvsPreviewDecor("RAID");
         int selected=-1;
-        Preview(Context c,CvsRaid raid,CvsRoster.Fighter[] defenders,java.util.function.IntConsumer inspect){super(c);this.raid=raid;this.defenders=defenders;this.inspect=inspect;setFocusable(true);setClickable(true);setContentDescription(text("pvs_inspect_enemies"));}
+        Preview(Context c,CvsRaid raid,java.util.function.IntConsumer inspect){super(c);this.raid=raid;this.inspect=inspect;setFocusable(true);setClickable(true);setContentDescription(text("pvs_inspect_enemies"));}
         void clearSelection(){selected=-1;setContentDescription(text("pvs_inspect_enemies"));invalidate();}
         private void choose(int index){selected=index;int type=raid.guards[index/3][index%3].type;setContentDescription(text("pvs_raid_guard_"+type));inspect.accept(type);invalidate();}
         @Override public boolean performClick(){super.performClick();for(int i=1;i<=15;i++){int index=(selected+i)%15;if(raid.guards[index/3][index%3].hp>0){choose(index);break;}}return true;}
@@ -111,7 +113,7 @@ final class CvsRaidPicker extends LinearLayout {
                     float y=CvsRaid.botY(CvsRaid.position(j),h);
                     if(selected==r*3+j){p.setColor(0x6686d7bd);c.drawRoundRect(x-lane*.42f,y-size*1.3f,x+lane*.42f,y+size,8,8,p);}
                     int save=c.save();c.translate(x,y+size*.84f);c.scale(size/36,size/36);
-                    rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,defenders[g.type],defenders[g.type].role.color,t+r,0,0,0,0,255);
+                    rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,null,g.type==CvsRaid.BLOGGER?0xffe6c46c:g.type==2?0xff90b8e4:0xff80cbb2,t+r,0,0,0,0,255);
                     c.restoreToCount(save);
                 }
             }

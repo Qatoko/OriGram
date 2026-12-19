@@ -258,6 +258,10 @@ final class CvsCharacterRig {
     }
     void bot(Canvas c,EnemyKind k,View view,float time,float phase,float weight,float attack,float hit,
              float death,int damage,float lossAge,boolean armored,boolean revealed,int opacity,int hitSide,int fallSide){
+        bot(c,k,view,time,phase,weight,attack,hit,death,damage,lossAge,armored,revealed,opacity,hitSide,fallSide,null);
+    }
+    void bot(Canvas c,EnemyKind k,View view,float time,float phase,float weight,float attack,float hit,
+             float death,int damage,float lossAge,boolean armored,boolean revealed,int opacity,int hitSide,int fallSide,CvsRoster.Fighter ally){
         alpha=opacity;
         CvsEnemyAppearance art=CvsEnemyAppearance.forKind(k);
         CvsEnemyMotion motion=CvsEnemyMotion.forKind(k);
@@ -375,7 +379,11 @@ final class CvsCharacterRig {
                 line(c,art.accent,i*8,-23,i*8,-20+3*attack,3);
             }
         }
-        panel(c,view,face,art.accent,idle>.98f||hit>.75f?0:k==EnemyKind.GIANT?1:2.4f);
+        if(ally!=null){
+            // A portrait plate on the rear casing keeps the silhouette and direction.
+            circle(c,art.dark,0,face,13);
+            avatar.draw(c,ally,0,face,11,opacity);
+        }else panel(c,view,face,art.accent,idle>.98f||hit>.75f?0:k==EnemyKind.GIANT?1:2.4f);
         if(armored&&k!=EnemyKind.PREMIUM)line(c,LIGHT,-14,face-10,14,face-10,3);
         if(damage>=1)line(c,art.dark,-10,face+9,-4,face+14,2);
         if(damage>=2)line(c,art.dark,-4,face+14,0,face+10,2);

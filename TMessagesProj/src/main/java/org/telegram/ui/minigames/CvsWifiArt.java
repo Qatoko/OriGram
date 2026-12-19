@@ -51,6 +51,15 @@ final class CvsWifiArt {
         button.setText(title);
         button.setContentDescription(name+" · "+cost+" "+OriGramSettingsStrings.ogText("pvs_wifi"));
     }
+    static void portrait(Button button,CvsRoster.Fighter ally){
+        if(ally==null||ally.avatar==null||ally.avatar.isRecycled())return;
+        android.graphics.drawable.BitmapDrawable icon=new android.graphics.drawable.BitmapDrawable(button.getResources(),ally.avatar);
+        int size=Math.round(24*button.getResources().getDisplayMetrics().density);
+        icon.setBounds(0,0,size,size);
+        button.setCompoundDrawables(null,icon,null,null);
+        button.setCompoundDrawablePadding(Math.round(2*button.getResources().getDisplayMetrics().density));
+        button.setContentDescription(ally.name+" · "+button.getContentDescription());
+    }
     void step(float dt,int balance){
         pulse=Math.max(0,pulse-dt*2.2f);
         if(shown==balance)return;

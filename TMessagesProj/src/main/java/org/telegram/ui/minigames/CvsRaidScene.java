@@ -14,7 +14,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     private final CvsLootArt lootArt=new CvsLootArt();
     static final int REMOVE=8;
     final CvsRaid raid;
-    private final CvsRoster.Fighter[] defenders;
+    private final CvsRoster.Fighter[] allies;
     CvsHudButton removeButton;
     private float lastAlpha;
     private final TextView status;
@@ -23,8 +23,8 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     private final Runnable done;
     private int selected=-1,tick;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
-    CvsRaidScene(CvsRaid raid,CvsRoster.Fighter[] defenders,TextView status,CvsAudio audio,Runnable done){
-        this.raid=raid;this.defenders=defenders;this.audio=audio;this.done=done;this.status=status;
+    CvsRaidScene(CvsRaid raid,CvsRoster.Fighter[] allies,TextView status,CvsAudio audio,Runnable done){
+        this.raid=raid;this.allies=allies;this.audio=audio;this.done=done;this.status=status;
         wifiArt.step(0,raid.wifi);
     }
     void select(int i){selected=selected==i?-1:i;audio.play(CvsSoundCue.SELECT);update();}
@@ -98,7 +98,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 int tint=g.jam>0?0xff747690:g.type==2?0xff90b8e4:g.type==CvsRaid.BLOGGER?0xffe6c46c:0xff80cbb2;
                 float fall=g.hp>0?0:1-g.death/.48f;
                 int local=c.save();c.translate(x,y+s*.84f);c.scale(s/36,s/36);
-                rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,defenders[g.type],tint,raid.clock+r+j,
+                rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,null,tint,raid.clock+r+j,
                         g.attack/.24f,g.hp>0?g.hit/.22f:0,fall,0,(int)(255*CvsDamageArt.bodyOpacity(fall)),g.hitSide);
                 c.restoreToCount(local);
                 if(g.hp>0)box(c,x,y-s*1.18f,s*g.hp/CvsRaid.guardHealth(g.type),s*.07f,tint);
@@ -131,7 +131,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
             int local=c.save();c.translate(x,y+size*.84f);c.scale(size/41,size/41);
             rig.bot(c,kind,CvsCharacterRig.View.BACK,raid.clock+i,phase,b.x>b.previous?1:0,
                     b.attack/.24f,b.hp>0?b.hit/.24f:0,fall,CvsDamageArt.stage(b.hp,b.unit.hp),b.armLossAge,false,true,
-                     (int)(255*CvsDamageArt.bodyOpacity(fall)),b.hitSide,b.hitSide);
+                     (int)(255*CvsDamageArt.bodyOpacity(fall)),b.hitSide,b.hitSide,allies[b.unit.ordinal()]);
             c.restoreToCount(local);
             if(selected==REMOVE&&b.hp>0){
                 p.setStyle(Paint.Style.STROKE);p.setColor(0xffe99490);p.setStrokeWidth(Math.max(1,w/420f*1.3f));
