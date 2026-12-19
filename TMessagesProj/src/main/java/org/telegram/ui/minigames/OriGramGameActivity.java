@@ -3,7 +3,6 @@ package org.telegram.ui.minigames;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.view.WindowManager;
 import java.util.ArrayList;
 import java.util.Random;
 import android.os.Bundle;
@@ -61,9 +60,8 @@ public final class OriGramGameActivity extends Activity {
         });
         ArrayList<CvsRoster.Fighter> roster = CvsRoster.create(this, account, new Random());
         for (CvsRoster.Fighter fighter : roster) realRoster |= fighter.real;
-        if (realRoster || !android.text.TextUtils.isEmpty(SharedConfig.passcodeHash)) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        }
+        // Author permits screenshots and screen recording of this local game.
+        // Account/passcode eligibility and onStop cleanup remain independent.
         root.addView(new CvsRosterPicker(this, roster, this::finish, this::startBattle),
                 new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
