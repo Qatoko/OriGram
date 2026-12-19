@@ -76,7 +76,7 @@ final class CvsBattleModel {
         float x, previousX;
     }
     static final class Star {
-        boolean active;
+        boolean active, sky;
         float x, row, age;
     }
     final Defender[][] defenders = new Defender[ROWS][COLS];
@@ -164,12 +164,12 @@ final class CvsBattleModel {
         return true;
     }
 
-    private boolean spawnStar(float x, float row) {
+    private boolean spawnStar(float x, float row, boolean sky) {
         for (Star star : stars) {
             if (star.active && Math.abs(star.x - x) < .24f && Math.abs(star.row - row) < .24f) return false;
         }
         for (Star star : stars) if (!star.active) {
-            star.active = true; star.x = x; star.row = row; star.age = 0; return true;
+            star.active = true; star.sky = sky; star.x = x; star.row = row; star.age = 0; return true;
         }
         return false;
     }
@@ -265,7 +265,7 @@ final class CvsBattleModel {
         skyTimer -= dt;
         if (skyTimer <= 0) {
             int k = skyIndex++ % 15;
-            spawnStar(1.0f + (k * 7 % 8), .24f + (k % ROWS));
+            spawnStar(1.0f + (k * 7 % 8), .24f + (k % ROWS), true);
             skyTimer += level == null ? 5.5f : CvsLevel.SKY_INTERVAL;
         }
         for (int r = 0; r < ROWS; r++) {
@@ -285,7 +285,7 @@ final class CvsBattleModel {
                 d.timer -= dt * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
                 if (k == Kind.BLOGGER) {
-                    if (spawnStar(c + .5f, r + .22f)) {
+                    if (spawnStar(c + .5f, r + .22f, false)) {
                         d.timer = k.interval; d.shotAge = 0;
                         sounds.emit(CvsSoundCue.STAR_READY);
                     }
@@ -624,7 +624,7 @@ final class CvsBattleModel {
     private void stealStar(int row, Enemy e) {
         if (e.abilityTimer > 0) return;
         for (Star star : stars) {
-            if (star.active && (int) star.row == row && Math.abs(star.x - e.x) < .5f) {
+            if (star.active && CvsStarMotion.landed(star) && (int) star.row == row && Math.abs(star.x - e.x) < .5f) {
                 star.active = false;
                 e.abilityAge = 0;
                 e.abilityTimer = 2f;

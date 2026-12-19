@@ -15,11 +15,8 @@ final class CvsResourceArt {
             SX[i]=(float)Math.cos(a)*r;SY[i]=(float)Math.sin(a)*r;
         }
     }
-    static float starX(CvsBoardGeometry board,CvsBattleModel.Star star) { return board.x(star.x,star.row); }
-    static float starY(CvsBoardGeometry board,CvsBattleModel.Star star) { return board.y(star.row)-10; }
     static boolean contains(CvsBoardGeometry board,CvsBattleModel.Star star,float x,float y) {
-        float dx=x-starX(board,star),dy=y-starY(board,star);
-        return dx*dx+dy*dy<=29*29;
+        return CvsStarMotion.contains(board,star,x,y);
     }
     private void color(int c){paint.setColor(c);paint.setStyle(Paint.Style.FILL);}
     private void star(Canvas c,float x,float y,float radius,int tint){
@@ -30,10 +27,18 @@ final class CvsResourceArt {
         }
         path.close();color(tint);c.drawPath(path,paint);
     }
+    private void canvasTrail(Canvas c,float x,float y) {
+        c.drawRoundRect(x-2,y-39,x+2,y-26,2,2,paint);
+    }
     void drawStar(Canvas c,CvsBoardGeometry board,CvsBattleModel.Star resource){
-        float x=starX(board,resource),y=starY(board,resource);
+        float x=CvsStarMotion.x(board,resource),y=CvsStarMotion.y(board,resource);
+        boolean landed=CvsStarMotion.landed(resource);
         float entry=.82f+.18f*CvsSkeleton.ease(resource.age/.25f);
-        float bob=2f*(float)Math.sin(resource.age*4);
+        float bob=landed?2f*(float)Math.sin(resource.age*4):0;
+        if(!landed) {
+            color(0x55f8d77f);
+            canvasTrail(c,x,y);
+        }
         float urgency=CvsSkeleton.clamp01((resource.age-10)/3);
         color(0xbb172126);c.drawCircle(x,y,23,paint);
         color(0xff756544);c.drawCircle(x,y,21,paint);

@@ -127,8 +127,6 @@ public final class OriGramGameActivity extends Activity {
         remove.setText(text("cvs_remove"));
         remove.setOnClickListener(v -> {
             scene.setRemoving(!scene.isRemoving());
-            remove.setAlpha(scene.isRemoving() ? 1f : .65f);
-            deck.setActive(scene.isRemoving() ? -1 : scene.activeFighter());
         });
         remove.setAlpha(.65f);
         status.addView(remove, new LinearLayout.LayoutParams(dp(85), -1));
@@ -154,6 +152,7 @@ public final class OriGramGameActivity extends Activity {
                         + "  ·  " + text("cvs_kills") + ": " + battle.kills);
             }
             deck.updateBattle(battle);
+            deck.setActive(scene.activeFighter());
             remove.setAlpha(scene.isRemoving() ? 1f : .65f);
             if (!battle.running() && !finishedBattle) {
                 finishedBattle = true;
@@ -161,7 +160,6 @@ public final class OriGramGameActivity extends Activity {
                 showResult(team, battle);
             }
         });
-        scene.setActiveFighter(0);
         stars.setText("★ " + scene.battle.balance);
         deck.updateBattle(scene.battle);
         gameView = new OriGramGameView(this, scene);

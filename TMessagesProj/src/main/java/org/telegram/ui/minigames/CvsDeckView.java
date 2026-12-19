@@ -17,7 +17,10 @@ final class CvsDeckView extends LinearLayout {
     private final CvsRoster.Fighter[] team;
     private final TextView[] costs;
     private final int[] shownSeconds;
-    private final boolean[] affordable;
+    private final int[] shownDeficit;
+    private final View[] portraits;
+    private final TextView[] states;
+    private final GradientDrawable[] backgrounds;
     private final View[] progress;
     private final int[] shownProgress;
     private int selected = -2;
@@ -31,7 +34,11 @@ final class CvsDeckView extends LinearLayout {
         costs = new TextView[team.length];
         shownSeconds = new int[team.length];
         java.util.Arrays.fill(shownSeconds, -1);
-        affordable = new boolean[team.length];
+        shownDeficit = new int[team.length];
+        java.util.Arrays.fill(shownDeficit,-1);
+        portraits=new View[team.length];
+        states=new TextView[team.length];
+        backgrounds=new GradientDrawable[team.length];
         progress = new View[team.length];
         shownProgress = new int[team.length];
         java.util.Arrays.fill(shownProgress,-1);
@@ -47,6 +54,10 @@ final class CvsDeckView extends LinearLayout {
             card.setGravity(Gravity.CENTER);
             card.setPadding(dp(2), dp(3), dp(2), dp(3));
             cards[i] = card;
+            GradientDrawable bg=new GradientDrawable();
+            bg.setCornerRadius(dp(10));
+            backgrounds[i]=bg;
+            card.setBackground(bg);
             View avatar = new View(context) {
                 private final CvsFighterAvatar renderer = new CvsFighterAvatar();
                 @Override protected void onDraw(Canvas canvas) {
@@ -54,7 +65,8 @@ final class CvsDeckView extends LinearLayout {
                             Math.min(getWidth(), getHeight()) / 2f);
                 }
             };
-            card.addView(avatar, new LayoutParams(dp(30), dp(30)));
+            portraits[i]=avatar;
+            card.addView(avatar, new LayoutParams(dp(26), dp(26)));
             TextView name = label(fighter.name, 10, 0xffe6edf0);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
@@ -62,6 +74,10 @@ final class CvsDeckView extends LinearLayout {
             TextView cost = label("★ " + fighter.role.price, 12, 0xffffd477);
             costs[i] = cost;
             card.addView(cost, new LayoutParams(-1, -2));
+            TextView state=label(" ",9,0xffaeb9c4);
+            state.setSingleLine(true);
+            states[i]=state;
+            card.addView(state,new LayoutParams(-1,-2));
             View bar = new View(context) {
                 private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(Canvas canvas) {
@@ -82,16 +98,13 @@ final class CvsDeckView extends LinearLayout {
             card.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);
             card.setFocusable(true);
             card.setClickable(true);
-            card.setOnClickListener(v -> {
-                setActive(index);
-                listener.select(index);
-            });
+            card.setOnClickListener(v -> listener.select(index));
             LayoutParams params = new LayoutParams(0, -1, 1);
             params.leftMargin = dp(2);
             params.rightMargin = dp(2);
             addView(card, params);
         }
-        setActive(0);
+        setActive(-1);
     }
 
     private TextView label(String value, int size, int color) {
@@ -107,17 +120,23 @@ final class CvsDeckView extends LinearLayout {
     void updateBattle(CvsBattleModel battle) {
         for (int i = 0; i < cards.length; i++) {
             int seconds = (int) Math.ceil(battle.cooldowns[i]);
-            boolean can = battle.canPlace(i);
+            int deficit=Math.max(0,battle.team[i].price-battle.balance);
             int fraction = Math.round(20*CvsSkeleton.clamp01(1-battle.cooldowns[i]/battle.team[i].cooldown));
             if(shownProgress[i]!=fraction) {
                 shownProgress[i]=fraction;
                 progress[i].invalidate();
             }
-            if (shownSeconds[i] != seconds || affordable[i] != can) {
+            if (shownSeconds[i] != seconds || shownDeficit[i] != deficit) {
                 shownSeconds[i] = seconds;
-                affordable[i] = can;
-                costs[i].setText(seconds > 0 ? seconds + " s" : "★ " + team[i].role.price);
-                cards[i].setAlpha(can ? 1f : .55f);
+                shownDeficit[i] = deficit;
+                costs[i].setTextColor(deficit>0?0xffffa69a:0xffffd477);
+                states[i].setText(seconds>0?"⏱ "+seconds+"s":deficit>0?"−"+deficit+" ★":" ");
+                states[i].setTextColor(seconds>0?0xffb5c3d5:0xffffa69a);
+                portraits[i].setAlpha(deficit>0?.42f:seconds>0?.65f:1f);
+                cards[i].setContentDescription(team[i].name+", "+team[i].role.description()+", "+team[i].role.price
+                        +(deficit>0?", "+ "−"+deficit+" ★":"")
+                        +(seconds>0?", "+seconds+" s":""));
+                updateBackground(i);
             }
         }
     }
@@ -125,14 +144,16 @@ final class CvsDeckView extends LinearLayout {
     void setActive(int index) {
         if(selected==index) return;
         selected=index;
-        for (int i = 0; i < cards.length; i++) {
-            boolean active = i == index;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(active ? 0xff263c36 : 0xff202b31);
-            bg.setCornerRadius(dp(10));
-            bg.setStroke(dp(1), active ? team[i].role.color : 0xff39464c);
-            cards[i].setBackground(bg);
-            cards[i].setSelected(active);
-        }
+        for (int i = 0; i < cards.length; i++) updateBackground(i);
+    }
+
+    private void updateBackground(int i) {
+        boolean active=i==selected;
+        boolean poor=shownDeficit[i]>0;
+        boolean charging=shownSeconds[i]>0;
+        GradientDrawable bg=backgrounds[i];
+        bg.setColor(active?0xff263c36:poor?0xff32262a:charging?0xff222a37:0xff202b31);
+        bg.setStroke(dp(active?2:1),active?team[i].role.color:poor?0xff895d5e:charging?0xff53657c:0xff39464c);
+        cards[i].setSelected(active);
     }
 }

@@ -1,0 +1,32 @@
+package org.telegram.ui.minigames;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class CvsStarMotionTest {
+    @Test public void fallingStarHitboxFollowsDrawing() {
+        CvsBoardGeometry g=new CvsBoardGeometry();g.resize(1000,420);
+        CvsBattleModel.Star s=new CvsBattleModel.Star();
+        s.active=true;s.sky=true;s.x=4;s.row=3;
+        assertEquals(-24f,CvsStarMotion.y(g,s),.001f);
+        s.age=.8f;
+        float x=CvsStarMotion.x(g,s),y=CvsStarMotion.y(g,s);
+        assertTrue(CvsStarMotion.contains(g,s,x,y));
+        assertFalse(CvsStarMotion.contains(g,s,x,g.y(s.row)-10));
+        s.age=CvsStarMotion.duration(s.row);
+        assertTrue(CvsStarMotion.landed(s));
+        assertEquals(g.y(s.row)-10,CvsStarMotion.y(g,s),.001f);
+        s.sky=false;s.age=0;
+        assertTrue(CvsStarMotion.landed(s));
+    }
+    @Test public void skyStarsCanBeCollectedInFlight() {
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        for(int i=0;i<130;i++) b.step(1f/60);
+        assertTrue(b.stars[0].active);
+        assertTrue(b.stars[0].sky);
+        assertFalse(CvsStarMotion.landed(b.stars[0]));
+        assertTrue(b.collect(0));
+        assertFalse(b.collect(0));
+        assertEquals(175,b.balance);
+    }
+}
