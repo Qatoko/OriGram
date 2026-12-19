@@ -7,7 +7,7 @@ final class CvsBoardGeometry {
     static final int ROWS = 5;
     static final float DESIGN_WIDTH = 1000f;
     static final float DESIGN_HEIGHT = 420f;
-    private static final float BOTTOM = 400f;
+    private static final float BOTTOM = 380f;
     private float top=125f, designWidth=DESIGN_WIDTH;
     private int hudHeight;
     void setHudHeight(int pixels){hudHeight=Math.max(0,pixels);}

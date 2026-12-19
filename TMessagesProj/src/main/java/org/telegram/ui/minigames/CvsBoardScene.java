@@ -16,6 +16,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsBattleInput input = new CvsBattleInput();
     private final CvsFieldArt fieldArt = new CvsFieldArt();
     private final CvsResourceArt resourceArt = new CvsResourceArt();
+    private final CvsWaveArt waveArt=new CvsWaveArt();
     private final CvsBattleModel.Enemy[] renderEnemies = new CvsBattleModel.Enemy[CvsBattleModel.ENEMIES_PER_LANE];
     private Runnable onChanged;
     private CvsAudio audio;
@@ -204,6 +205,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                     battle.canPlaceAt(row,col,dragSlot)?175:95);
             canvas.restoreToCount(ghost);
         }
+        waveArt.draw(canvas,board,battle,renderTime);
         canvas.restoreToCount(save);
     }
 

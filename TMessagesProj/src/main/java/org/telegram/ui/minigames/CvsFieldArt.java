@@ -51,7 +51,7 @@ final class CvsFieldArt {
             rect(c,0xff815c5d,right-6,y-2,right+6,y+1,1);
         }
         tile(c,g,-.8f,5.04f,cols+.65f,5.12f,0xff55706c,0);
-        for(int i=0;i<6;i++) rect(c,0xff293a3e,width*.5f-135+i*45,410,width*.5f-107+i*45,414,2);
+        // The bottom gutter belongs to the noninteractive wave timeline.
     }
     void drawSweep(Canvas c,float x,float y,float scale,boolean active,float time) {
         int save=c.save();c.translate(x,y);c.scale(scale,scale);

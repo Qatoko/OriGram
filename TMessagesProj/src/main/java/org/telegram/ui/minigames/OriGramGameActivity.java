@@ -252,11 +252,8 @@ public final class OriGramGameActivity extends Activity {
                     || shown[3] != level.wave || shown[4] != seconds || shown[5] != phase || shown[6] != level.cleared) {
                 shown[1] = battle.kills; shown[2] = battle.breaches;
                 shown[3] = level.wave; shown[4] = seconds; shown[5] = phase; shown[6] = level.cleared;
-                String wave = level.bossStarted ? CvsBossState.DISPLAY_NAME : level.wave == 0 ? text("cvs_prepare")
-                        : text("cvs_wave") + " " + level.wave + "/" + level.waveCount();
-                score.setText(wave + (seconds >= 0 ? " · " + seconds + "s" : "")
-                        + (level.bossStarted ? "" : "  ·  " + level.cleared + "/" + level.waveCount())
-                        + "  ·  " + text("cvs_kills") + ": " + battle.kills);
+                String preparing=seconds>=0?text("cvs_prepare")+" · "+seconds+"s  ·  ":"";
+                score.setText(preparing+text("cvs_kills")+": "+battle.kills);
             }
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());

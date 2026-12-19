@@ -60,6 +60,22 @@ final class CvsLevel {
         timer=delays[0];
     }
     int waveCount(){return types.length;}
+
+    enum WaveMark { UPCOMING, SPAWNING, DEPLOYED, CLEARED }
+    /** Each node follows its own wave, including out-of-order clear events. */
+    WaveMark waveMark(int number) {
+        if(number<1 || number>waveCount())return WaveMark.UPCOMING;
+        if(rewarded[number-1])return WaveMark.CLEARED;
+        if(number<=deployed)return WaveMark.DEPLOYED;
+        if(number==wave && !preparing)return WaveMark.SPAWNING;
+        return WaveMark.UPCOMING;
+    }
+    /** Deployment progress, not an estimate of remaining battle time or HP. */
+    float waveProgress() {
+        if(bossStarted)return waveCount()+1f;
+        if(wave==0 || waitingForClear)return deployed;
+        return deployed+next/(float)types[wave-1].length;
+    }
     private static CvsBattleModel.EnemyKind k(String name){return CvsBattleModel.EnemyKind.valueOf(name);}
     private static CvsBattleModel.EnemyKind[][] storyTypes(CvsStoryLevel story) {
         switch(story){

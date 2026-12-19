@@ -11,6 +11,31 @@ public class CvsLevelTest {
     private static void run(CvsBattleModel b, float seconds) {
         for (int i = 0; i < Math.round(seconds * 60); i++) b.step(1f / 60f);
     }
+    @Test public void markersFollowDeploymentAndIndividualClear() {
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableStory(CvsStoryLevel.DAY_1);
+        CvsLevel l=b.level;
+        assertEquals(CvsLevel.WaveMark.UPCOMING,l.waveMark(1));
+        assertEquals(0f,l.waveProgress(),.001f);
+        l.timer=0;l.advance(b,.02f);
+        assertEquals(CvsLevel.WaveMark.SPAWNING,l.waveMark(1));
+        assertEquals(.5f,l.waveProgress(),.001f);
+        l.timer=0;l.advance(b,.02f);
+        assertEquals(CvsLevel.WaveMark.DEPLOYED,l.waveMark(1));
+        assertEquals(1f,l.waveProgress(),.001f);
+        l.timer=0;l.advance(b,.02f);
+        assertEquals(2,l.wave);
+        assertEquals(CvsLevel.WaveMark.DEPLOYED,l.waveMark(1));
+        assertEquals(CvsLevel.WaveMark.SPAWNING,l.waveMark(2));
+        l.advance(b,.02f);
+        assertTrue(l.waveProgress()>1f);
+        for(CvsBattleModel.Enemy e:b.enemies[2])
+            if(e.originWave==1)e.active=false;
+        l.advance(b,.02f);
+        assertEquals(CvsLevel.WaveMark.CLEARED,l.waveMark(1));
+        assertEquals(CvsLevel.WaveMark.SPAWNING,l.waveMark(2));
+        assertEquals(1,l.cleared);
+    }
     @Test public void initialPreparationThenFirstWave() {
         CvsBattleModel b = model();
         run(b, 17);
