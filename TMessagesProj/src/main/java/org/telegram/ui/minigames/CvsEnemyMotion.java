@@ -10,7 +10,8 @@ enum CvsEnemyMotion {
     PREMIUM(62, .66f, 7, 1.1f, -39, -4, 17, 2, 100, 58, -20, 10, 80, 0, .27f, .43f),
     THIEF(56, .48f, 13, 2.8f, -37, -15, 23, 6, 112, 22, -13, 22, 100, 4, .18f, .30f),
     CHANNEL(60, .62f, 8, 1.8f, -38, -7, 15, 12, 34, 24, -32, 18, 74, 0, .25f, .45f),
-    GHOST(72, .55f, 7, 1.4f, -38, -3, 8, 5, 45, 50, -9, 12, 18, 7, .23f, .38f);
+    GHOST(72, .55f, 7, 1.4f, -38, -3, 8, 5, 45, 50, -9, 12, 18, 7, .23f, .38f),
+    GIANT(96, .72f, 5, 1.2f, -39, -9, 10, 3, 125, 62, -30, 12, 72, 0, .68f, .66f);
 
     static final float STRIKE = .35f;
     final float cycle, stance, lift, bob, root, lean, armSwing, headSwing;
@@ -35,17 +36,19 @@ enum CvsEnemyMotion {
             case THIEF: return THIEF;
             case CHANNEL: return CHANNEL;
             case GHOST: return GHOST;
+            case GIANT: return GIANT;
             default: return SPAM;
         }
     }
 
     float attack(float age, float interval) {
+        float strike = this == GIANT ? CvsBattleModel.EnemyKind.GIANT.strikeTime() : STRIKE;
         if (age <= 0 || age >= interval) return 0;
         if (age < windup) return -.38f * CvsSkeleton.ease(age / windup);
-        if (age < STRIKE) return CvsSkeleton.lerp(-.38f, 1f,
-                CvsSkeleton.ease((age - windup) / (STRIKE - windup)));
-        float duration = Math.min(recovery, interval - STRIKE);
-        return 1f - CvsSkeleton.ease((age - STRIKE) / Math.max(.001f, duration));
+        if (age < strike) return CvsSkeleton.lerp(-.38f, 1f,
+                CvsSkeleton.ease((age - windup) / (strike - windup)));
+        float duration = Math.min(recovery, interval - strike);
+        return 1f - CvsSkeleton.ease((age - strike) / Math.max(.001f, duration));
     }
 
     float bodyLift(float time, float fall) {

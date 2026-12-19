@@ -6,9 +6,9 @@ enum CvsStoryLevel {
     DAY_1(1,0b00100,150,25,"BLOGGER",true),
     DAY_2(2,0b01110,200,40,"ADMIN",true),
     DAY_3(3,0b11111,250,60,"FLOODER",true),
-    DAY_4(4,0b11111,250,80,"STICKER",false),
-    DAY_5(5,0b11111,250,100,"MODERATOR",false),
-    DAY_6(6,0b11111,250,125,"VOICE",false);
+    DAY_4(4,0b11111,300,80,"STICKER",true),
+    DAY_5(5,0b11111,300,100,"MODERATOR",true),
+    DAY_6(6,0b11111,350,125,"VOICE",true);
 
     final int number,mask,initialStars,coins;
     final String rewardClass;

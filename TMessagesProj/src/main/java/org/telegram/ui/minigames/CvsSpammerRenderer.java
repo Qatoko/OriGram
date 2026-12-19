@@ -96,6 +96,13 @@ final class CvsSpammerRenderer {
     private void torso(Canvas c, CvsBattleModel.EnemyKind kind, boolean armor, boolean revealed) {
         float w = 17 * art.torsoWidth;
         switch (kind) {
+            case GIANT:
+                rect(c,art.dark,-30,-34,30,9,7);
+                for(int i=0;i<2;i++) for(int j=0;j<2;j++)
+                    rect(c,art.body,-27+i*27,-31+j*19,-3+i*27,-15+j*19,4);
+                bubble(c,-13,-23,18,11,art.light);
+                bubble(c,13,-4,18,11,art.accent);
+                break;
             case AD:
                 // Heavy sandwich-board creature, with a folded banner silhouette.
                 rect(c, art.dark, -w, -32, w, 10, 7);
@@ -163,6 +170,15 @@ final class CvsSpammerRenderer {
 
     private void head(Canvas c, CvsBattleModel.EnemyKind kind, boolean armor, boolean revealed) {
         switch (kind) {
+            case GIANT:
+                rect(c,art.dark,-26,-40,24,5,7);
+                rect(c,art.body,-23,-37,21,2,5);
+                rect(c,INK,-24,-27,13,-11,4);
+                dot(c,art.accent,-15,-19,4); dot(c,art.accent,1,-19,4);
+                rect(c,art.light,-19,-6,9,-2,2);
+                color(art.light); paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(8);
+                c.drawText("ВИ",0,-29,paint);
+                break;
             case SCAM:
                 oval(c,art.dark,-23,-39,18,4);
                 oval(c,revealed ? 0xffc17b78 : art.light,-21,-36,15,1);

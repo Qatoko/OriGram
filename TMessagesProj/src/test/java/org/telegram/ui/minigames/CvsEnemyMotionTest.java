@@ -12,11 +12,11 @@ public class CvsEnemyMotionTest {
             CvsEnemyMotion m = CvsEnemyMotion.forKind(k);
             assertTrue(seen.add(m));
             assertEquals(0f, m.attack(0,k.interval), .001f);
-            assertEquals(1f, m.attack(.35f,k.interval), .001f);
+            assertEquals(1f, m.attack(k.strikeTime(),k.interval), .001f);
             assertEquals(0f, m.attack(k.interval,k.interval), .001f);
-            assertTrue(m.windup < .35f && m.cycle > 0);
+            assertTrue(m.windup < k.strikeTime() && m.cycle > 0);
         }
-        assertEquals(8, seen.size());
+        assertEquals(9, seen.size());
     }
 
     @Test public void allRigTransformsRemainFinite() {

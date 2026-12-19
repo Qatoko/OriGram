@@ -33,10 +33,12 @@ final class CvsBattleModel {
         THIEF(150, 0, .44f, 18, 1.2f, .91f),
         CHANNEL(340, 0, .22f, 25, 1.5f, 1.12f),
         GHOST(180, 0, .33f, 22, 1.3f, 1f),
+        GIANT(1050, 0, .15f, 115, 2.5f, 1.48f),
         MAX(CvsBossState.MAX_HP, 0, 0f, 0, 1f, 1f);
 
         final int hp, armor, damage;
         final float speed, interval, scale;
+        float strikeTime() { return this == GIANT ? .85f : .35f; }
         EnemyKind(int hp, int armor, float speed, int damage, float interval, float scale) {
             this.hp = hp; this.armor = armor; this.speed = speed;
             this.damage = damage; this.interval = interval; this.scale = scale;
@@ -447,6 +449,22 @@ final class CvsBattleModel {
                 } else e.abilityTimer = .5f;
             }
         }
+        // A surviving giant deploys one small bot ahead of itself below half HP.
+        // Retry only when a valid pool slot and unoccupied landing cell exist.
+        for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.GIANT
+                && e.hp <= e.kind.hp * .5f && e.summoned == 0) {
+            e.abilityTimer -= dt;
+            if (e.abilityTimer <= 0) {
+                for (float x = e.x - 1.6f; x >= Math.max(.5f, e.x - 3.2f); x -= .8f) {
+                    if (spawnAt(row, EnemyKind.SPAM, x)) {
+                        e.summoned = 1; e.abilityAge = 0;
+                        sounds.emit(CvsSoundCue.CHANNEL_SUMMON);
+                        break;
+                    }
+                }
+                e.abilityTimer = .5f;
+            }
+        }
         if (level != null) { advanceSweep(row, dt); return; }
         if (boss.active) return;
         spawnTimers[row] -= dt;
@@ -499,7 +517,7 @@ final class CvsBattleModel {
             e.attackAge += dt;
             if (e.kind == EnemyKind.SCAM) reveal(e);
             Defender d = defenders[row][target];
-            if (!e.struck && e.attackAge >= .35f) {
+            if (!e.struck && e.attackAge >= e.kind.strikeTime()) {
                 e.struck = true;
                 sounds.emit(CvsCharacterAudio.strike(e.kind));
                 damageDefender(d,e.kind.damage);

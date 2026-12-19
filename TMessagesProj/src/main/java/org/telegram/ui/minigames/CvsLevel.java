@@ -35,9 +35,11 @@ final class CvsLevel {
         this(0b11111,START_BALANCE,true,DELAYS,REWARDS,new float[]{4.2f,3.5f,3.5f,1.7f},TYPES,LANES);
     }
     CvsLevel(CvsStoryLevel story) {
-        this(story.mask,story.initialStars,false,story==CvsStoryLevel.DAY_1?new float[]{18,8}:story==CvsStoryLevel.DAY_2?new float[]{18,8}:new float[]{18,8,7},
-                story==CvsStoryLevel.DAY_1?new int[]{50,75}:story==CvsStoryLevel.DAY_2?new int[]{50,75}:new int[]{50,75,100},
-                story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:new float[]{5,4,3},
+        this(story.mask,story.initialStars,story==CvsStoryLevel.DAY_6,
+                story.number<=2?new float[]{18,8}:story.number<=4?new float[]{18,8,7}:new float[]{18,8,7,6},
+                story.number<=2?new int[]{50,75}:story.number<=4?new int[]{50,75,100}:new int[]{50,75,100,125},
+                story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:
+                        story.number<=4?new float[]{5,4,3}:new float[]{5,4,3,2.4f},
                 storyTypes(story),storyLanes(story));
     }
     private CvsLevel(int mask,int initialStars,boolean boss,float[] delays,int[] rewards,float[] spacing,
@@ -66,6 +68,20 @@ final class CvsLevel {
                 {k("SPAM"),k("SPAM"),k("SPAM"),k("SPAM"),k("SPAM")},
                 {k("SCAM"),k("SPAM"),k("FLOOD"),k("SPAM"),k("SCAM"),k("SPAM")},
                 {k("AD"),k("SPAM"),k("FLOOD"),k("SPAM"),k("SCAM"),k("SPAM")}};
+            case DAY_4:return new CvsBattleModel.EnemyKind[][]{
+                {k("SPAM"),k("SPAM"),k("SCAM"),k("SPAM"),k("FLOOD")},
+                {k("AD"),k("SPAM"),k("PREMIUM"),k("SPAM"),k("FLOOD"),k("SCAM")},
+                {k("SPAM"),k("FLOOD"),k("GIANT"),k("SPAM"),k("SCAM")}};
+            case DAY_5:return new CvsBattleModel.EnemyKind[][]{
+                {k("SPAM"),k("FLOOD"),k("SCAM"),k("SPAM"),k("AD")},
+                {k("THIEF"),k("PREMIUM"),k("FLOOD"),k("SCAM"),k("SPAM"),k("GHOST")},
+                {k("CHANNEL"),k("AD"),k("FLOOD"),k("THIEF"),k("PREMIUM"),k("SPAM")},
+                {k("GIANT"),k("SPAM"),k("GHOST"),k("FLOOD"),k("SCAM"),k("PREMIUM"),k("THIEF")}};
+            case DAY_6:return new CvsBattleModel.EnemyKind[][]{
+                {k("SPAM"),k("SCAM"),k("FLOOD"),k("AD"),k("SPAM")},
+                {k("PREMIUM"),k("FLOOD"),k("THIEF"),k("GHOST"),k("SCAM"),k("SPAM")},
+                {k("CHANNEL"),k("AD"),k("PREMIUM"),k("FLOOD"),k("THIEF"),k("GIANT")},
+                {k("FLOOD"),k("GHOST"),k("PREMIUM"),k("SCAM"),k("CHANNEL"),k("SPAM")}};
             default:throw new IllegalArgumentException("Story level not implemented");
         }
     }
@@ -74,6 +90,9 @@ final class CvsLevel {
             case DAY_1:return new int[][]{{2,2},{2,2,2}};
             case DAY_2:return new int[][]{{2,1,3,2},{1,3,2,1,3}};
             case DAY_3:return new int[][]{{2,0,4,1,3},{1,3,0,4,2,1},{4,2,0,3,1,2}};
+            case DAY_4:return new int[][]{{2,0,4,1,3},{1,3,2,0,4,1},{0,4,2,1,3}};
+            case DAY_5:return new int[][]{{2,0,4,1,3},{1,3,0,4,2,1},{4,2,0,3,1,2},{2,0,4,1,3,2,0}};
+            case DAY_6:return new int[][]{{2,0,4,1,3},{1,3,0,4,2,1},{4,2,0,3,1,2},{2,0,4,1,3,2}};
             default:throw new IllegalArgumentException("Story level not implemented");
         }
     }

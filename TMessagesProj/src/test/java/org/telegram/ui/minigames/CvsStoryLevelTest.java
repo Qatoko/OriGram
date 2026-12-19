@@ -27,8 +27,41 @@ public class CvsStoryLevelTest {
         for(CvsBattleModel.Star star:b.stars)if(star.active){found=true;assertEquals(2,(int)star.row);}
         assertTrue(found);
     }
+    @Test public void daySixRequiresMinAndAllDayLevelsArePlayable() {
+        for(CvsStoryLevel story:CvsStoryLevel.values()) {
+            assertTrue(story.playable);
+            assertEquals(story==CvsStoryLevel.DAY_6,new CvsLevel(story).requiresBoss);
+        }
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableStory(CvsStoryLevel.DAY_6);
+        for(int i=0;i<36000 && b.running();i++) {
+            b.step(1f/60);
+            for(CvsBattleModel.Enemy[] row:b.enemies)for(CvsBattleModel.Enemy e:row)
+                if(CvsBattleModel.alive(e))b.hurt(e,2000,false);
+        }
+        assertTrue(b.level.bossStarted);
+        assertTrue(b.boss.defeated);
+        assertEquals(CvsLevel.Result.WON,b.level.result);
+    }
+    @Test public void giantDeploysOnlyOnceAndOnlyWhileAlive() {
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableStory(CvsStoryLevel.DAY_4);
+        assertTrue(b.spawnEnemy(2,CvsBattleModel.EnemyKind.GIANT));
+        CvsBattleModel.Enemy e=b.enemies[2][0];
+        b.hurt(e,400,false);
+        b.step(1f/60);
+        assertEquals(0,e.summoned);
+        b.hurt(e,200,false);
+        for(int i=0;i<120;i++)b.step(1f/60);
+        assertEquals(1,e.summoned);
+        int bots=0;
+        for(CvsBattleModel.Enemy other:b.enemies[2])
+            if(CvsBattleModel.alive(other) && other.kind==CvsBattleModel.EnemyKind.SPAM)bots++;
+        assertEquals(1,bots);
+        assertTrue(e.kind.strikeTime()>.35f);
+    }
     @Test public void finiteLevelsClearWithoutBoss() {
-        for(CvsStoryLevel story:new CvsStoryLevel[]{CvsStoryLevel.DAY_1,CvsStoryLevel.DAY_2,CvsStoryLevel.DAY_3}) {
+        for(CvsStoryLevel story:new CvsStoryLevel[]{CvsStoryLevel.DAY_1,CvsStoryLevel.DAY_2,CvsStoryLevel.DAY_3,CvsStoryLevel.DAY_4,CvsStoryLevel.DAY_5}) {
             CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
             b.enableStory(story);
             for(int i=0;i<18000 && b.running();i++) {

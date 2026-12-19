@@ -307,8 +307,9 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             effects.sparks(canvas, (e.deathAge - .7f) / .7f, ghost ? 0 : 44, ghost ? -55 : -13,
                     ghost ? 8 : e.kind == CvsBattleModel.EnemyKind.AD ? 16 : 12, ghost ? 42 : 72, art.light);
         }
-        if (e.hp > 0 && e.attackAge >= CvsEnemyMotion.STRIKE && e.attackAge < CvsEnemyMotion.STRIKE + .28f) {
-            float t = (e.attackAge - CvsEnemyMotion.STRIKE) / .28f;
+        float strike = e.kind.strikeTime();
+        if (e.hp > 0 && e.attackAge >= strike && e.attackAge < strike + .28f) {
+            float t = (e.attackAge - strike) / .28f;
             drawEnemyStrike(canvas, e.kind, art.accent, t);
         }
         if (e.hp > 0) {
@@ -352,6 +353,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                 for (int i = 0; i < 3; i++)
                     canvas.drawRoundRect(x - i * 9 - 7, -65 - i * 9, x - i * 9 + 7, -57 - i * 9, 3, 3, paint);
                 break;
+            case GIANT:
             case AD:
             case PREMIUM:
                 paint.setStyle(Paint.Style.STROKE);

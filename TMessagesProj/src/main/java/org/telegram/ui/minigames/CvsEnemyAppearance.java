@@ -9,7 +9,8 @@ enum CvsEnemyAppearance {
     PREMIUM(0xff51476e, 0xff8e80ba, 0xffc0afe9, 0xffeadbff, 1.15f, 1.1f),
     THIEF(0xff3f655e, 0xff6fa79a, 0xffa5d4c3, 0xffffd477, .94f, .83f),
     CHANNEL(0xff3e5775, 0xff7694b7, 0xffabc8e2, 0xffd5efff, 1.12f, 1.13f),
-    GHOST(0xff536578, 0xff92a6b8, 0xffc8d7e1, 0xffedf5f8, .83f, .75f);
+    GHOST(0xff536578, 0xff92a6b8, 0xffc8d7e1, 0xffedf5f8, .83f, .75f),
+    GIANT(0xff34475d, 0xff597897, 0xff9ec2db, 0xfff0a76c, 1.78f, 1.45f);
 
     final int dark, body, light, accent;
     final float torsoWidth, limbWidth;
@@ -27,6 +28,7 @@ enum CvsEnemyAppearance {
             case THIEF: return THIEF;
             case CHANNEL: return CHANNEL;
             case GHOST: return GHOST;
+            case GIANT: return GIANT;
             default: return SPAM;
         }
     }

@@ -43,7 +43,8 @@ enum CvsSoundCue {
     CHANNEL_STRIKE(185,220,170,.20f,180,2),
     CHANNEL_SUMMON(260,240,470,.20f,350,3),
     GHOST_STRIKE(185,440,185,.17f,180,1),
-    GHOST_PHASE(220,780,360,.15f,420,2);
+    GHOST_PHASE(220,780,360,.15f,420,2),
+    GIANT_STRIKE(290,115,42,.29f,320,4);
 
     final int durationMs, startHz, endHz, minGapMs, priority;
     final float amplitude;
