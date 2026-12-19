@@ -36,6 +36,40 @@ public class CvsLevelTest {
         assertEquals(CvsLevel.WaveMark.SPAWNING,l.waveMark(2));
         assertEquals(1,l.cleared);
     }
+    @Test public void hudRailMovesDuringPreparationAndEarlyClearCatchesUp(){
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableStory(CvsStoryLevel.DAY_1);
+        CvsLevel l=b.level;
+        run(b,5);
+        assertTrue(l.hudProgress()>0 && l.hudProgress()<.20f);
+        run(b,23);
+        assertTrue(l.waitingForClear);
+        float before=l.hudProgress();
+        run(b,.25f);
+        float normal=l.hudProgress()-before;
+        for(CvsBattleModel.Enemy e:b.enemies[2])e.active=false;
+        before=l.hudProgress();
+        run(b,.25f);
+        assertEquals(2,l.wave);
+        assertTrue(l.hudProgress()-before>normal*3);
+        assertTrue(l.hudProgress()<l.hudSegments());
+    }
+    @Test public void hudRailNeverFinishesBeforeVictory(){
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableStory(CvsStoryLevel.DAY_1);
+        CvsLevel l=b.level;
+        float last=0;
+        for(int i=0;i<12000 && b.running();i++){
+            b.step(1f/60f);
+            assertTrue(l.hudProgress()>=last);
+            if(b.running())assertTrue(l.hudProgress()<l.hudSegments());
+            last=l.hudProgress();
+            for(CvsBattleModel.Enemy[] row:b.enemies)for(CvsBattleModel.Enemy e:row)
+                if(CvsBattleModel.alive(e))b.hurt(e,2000,false);
+        }
+        assertEquals(CvsLevel.Result.WON,l.result);
+        assertEquals((float)l.hudSegments(),l.hudProgress(),0f);
+    }
     @Test public void initialPreparationThenFirstWave() {
         CvsBattleModel b = model();
         run(b, 17);

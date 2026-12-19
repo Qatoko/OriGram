@@ -381,7 +381,10 @@ final class CvsBattleModel {
         }
         for (Shot s : shots) if (s.active) advanceShot(s, dt);
         advanceBoss(dt);
-        if (level != null) level.advance(this, dt);
+        if (level != null) {
+            level.advance(this, dt);
+            level.advanceHud(this, dt);
+        }
     }
 
     private void advanceShot(Shot s, float dt) {

@@ -29,6 +29,8 @@ final class CvsLevel {
     private final int[][] lanes;
     private final boolean[] rewarded;
     private int deployed;
+    private float hudProgress,hudWaitAge;
+    private int hudWaitWave=-1;
     static final float OVERLAP_WAIT=20f;
     final boolean requiresBoss;
     final int mask,initialStars;
@@ -76,6 +78,36 @@ final class CvsLevel {
         if(bossStarted)return waveCount()+1f;
         if(wave==0 || waitingForClear)return deployed;
         return deployed+next/(float)types[wave-1].length;
+    }
+    // Continuous cosmetic rail, independent of the spawn scheduler and rewards.
+    float hudProgress(){return hudProgress;}
+    int hudSegments(){return waveCount()+(requiresBoss?1:0);}
+    void advanceHud(CvsBattleModel battle,float dt){
+        if(result==Result.LOST)return;
+        if(result==Result.WON){hudProgress=hudSegments();return;}
+        if(waitingForClear && !bossStarted){
+            if(hudWaitWave!=wave){hudWaitWave=wave;hudWaitAge=0;}
+            hudWaitAge+=dt;
+        }else{hudWaitWave=-1;hudWaitAge=0;}
+        float target;
+        if(bossStarted){
+            target=waveCount()+Math.min(.97f,CvsSkeleton.clamp01(1-battle.boss.hp/CvsBossState.MAX_HP));
+        }else if(wave==0){
+            target=.20f*CvsSkeleton.clamp01(1-timer/delays[0]);
+        }else if(waitingForClear){
+            // Even the final wave has a visual wait clock, without changing its scheduler.
+            float wait=wave==waveCount()?hudWaitAge:OVERLAP_WAIT-timer;
+            target=wave-1+.68f+.29f*CvsSkeleton.clamp01(wait/OVERLAP_WAIT);
+        }else{
+            float start=wave==1?.20f:0f;
+            float fraction=next==0?0:CvsSkeleton.clamp01(
+                    (next-1+CvsSkeleton.clamp01(1-timer/(spacing[wave-1]*1.15f)))/Math.max(1,types[wave-1].length-1));
+            target=wave-1+start+(.68f-start)*fraction;
+        }
+        // Time-based movement during combat; a large early-clear jump is
+        // traversed quickly, without teleporting the visible leading edge.
+        float remaining=Math.max(0,target-hudProgress);
+        hudProgress+=remaining*Math.min(1,dt*11f);
     }
     private static CvsBattleModel.EnemyKind k(String name){return CvsBattleModel.EnemyKind.valueOf(name);}
     private static CvsBattleModel.EnemyKind[][] storyTypes(CvsStoryLevel story) {

@@ -287,15 +287,12 @@ public final class OriGramGameActivity extends Activity {
         stars.setGravity(Gravity.CENTER);
         stars.setTextSize(15);
         status.addView(stars, new LinearLayout.LayoutParams(dp(85), -1));
-        TextView score = new TextView(this);
-        score.setGravity(Gravity.CENTER);
-        score.setTextColor(0xffaeb9c4);
-        score.setTextSize(12);
-        if(!portraitBattle)status.addView(score, new LinearLayout.LayoutParams(0, -1, 1));
+        CvsWaveArt waveRail=new CvsWaveArt(this,scene.battle.level);
+        if(!portraitBattle)status.addView(waveRail, new LinearLayout.LayoutParams(0, -1, 1));
         else {
             // Reserve matching width on both sides so the score stays on the screen centre.
             header.addView(new View(this),1,new LinearLayout.LayoutParams(dp(40),1));
-            header.addView(score,2,new LinearLayout.LayoutParams(0,dp(42),1));
+            header.addView(waveRail,2,new LinearLayout.LayoutParams(0,dp(42),1));
         }
         CvsHudButton soundSettings=new CvsHudButton(this,CvsHudButton.Icon.MUSIC);
         soundSettings.setContentDescription(text("cvs_audio_settings"));
@@ -326,7 +323,7 @@ public final class OriGramGameActivity extends Activity {
                 if(gameView!=null)gameView.invalidate();
             });
         } else layout.addView(status, new LinearLayout.LayoutParams(-1, dp(30)));
-        final int[] shown = {-1, -1, -1, -1, -1, -1, -1};
+        final int[] shown = {-1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
             if (shown[0] != battle.balance) {
@@ -334,16 +331,10 @@ public final class OriGramGameActivity extends Activity {
                 stars.setText("★ " + battle.balance);
             }
             CvsLevel level = battle.level;
-            int seconds = level.wave==0 && level.preparing && !level.bossStarted ? (int) Math.ceil(Math.max(0, level.timer)) : -1;
             int phase = level.bossStarted ? 1 : 0;
-            if(phase==1 && shown[5]!=1 && audio!=null) audio.selectMusic(CvsMusic.Track.BOSS);
-            if (shown[1] != battle.kills || shown[2] != battle.breaches
-                    || shown[3] != level.wave || shown[4] != seconds || shown[5] != phase || shown[6] != level.cleared) {
-                shown[1] = battle.kills; shown[2] = battle.breaches;
-                shown[3] = level.wave; shown[4] = seconds; shown[5] = phase; shown[6] = level.cleared;
-                String preparing=seconds>=0?text("cvs_prepare")+" · "+seconds+"s  ·  ":"";
-                score.setText(preparing+text("cvs_kills")+": "+battle.kills);
-            }
+            if(phase==1 && shown[1]!=1 && audio!=null) audio.selectMusic(CvsMusic.Track.BOSS);
+            shown[1]=phase;
+            waveRail.update();
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());
             remove.setSelected(scene.isRemoving());
