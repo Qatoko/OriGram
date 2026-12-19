@@ -188,7 +188,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 games.setContentDescription(text("minigames_title") + ": " + text("cvs_title") + ". " + text("cvs_prototype_info"));
                 games.setOnClickListener(v -> {
                     if (getParentActivity() != null) {
-                        org.telegram.ui.minigames.OriGramGameActivity.open(getParentActivity());
+                        org.telegram.ui.minigames.OriGramGameActivity.open(getParentActivity(), currentAccount);
                     }
                 });
                 LinearLayout.LayoutParams gamesParams = new LinearLayout.LayoutParams(-1, -2);

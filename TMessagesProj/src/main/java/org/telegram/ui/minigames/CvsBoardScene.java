@@ -11,15 +11,21 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final Path path = new Path();
     private final CvsSpammerRenderer spammer = new CvsSpammerRenderer();
     private final CvsEffectRenderer effects = new CvsEffectRenderer();
-    private final boolean[][] placed = new boolean[CvsBoardGeometry.ROWS][CvsBoardGeometry.COLS];
+    private final int[][] placed = new int[CvsBoardGeometry.ROWS][CvsBoardGeometry.COLS];
+    private final CvsRoster.Fighter[] team;
+    private final CvsFighterAvatar avatar = new CvsFighterAvatar();
+    private int activeFighter;
     private float previousTime;
     private float time;
     private int selected = -1;
 
-    CvsBoardScene() {
-        placed[0][1] = true;
-        placed[2][2] = true;
-        placed[4][1] = true;
+    CvsBoardScene(CvsRoster.Fighter[] team) {
+        this.team = team.clone();
+        for (int[] row : placed) java.util.Arrays.fill(row, -1);
+    }
+
+    void setActiveFighter(int index) {
+        if (index >= 0 && index < team.length) activeFighter = index;
     }
 
     @Override public void step(float seconds) {
@@ -90,7 +96,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                     drawEnemy(canvas, enemyX, depth, phase, travel);
                     enemyDrawn = true;
                 }
-                if (placed[row][col]) drawDefender(canvas, col + .5f, depth, renderTime);
+                if (placed[row][col] >= 0) drawDefender(canvas, col + .5f, depth, renderTime, team[placed[row][col]]);
             }
             if (!enemyDrawn) drawEnemy(canvas, enemyX, depth, phase, travel);
         }
@@ -109,7 +115,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         canvas.restoreToCount(save);
     }
 
-    private void drawDefender(Canvas canvas, float column, float row, float time) {
+    private void drawDefender(Canvas canvas, float column, float row, float time, CvsRoster.Fighter fighter) {
         int save = canvas.save();
         canvas.translate(board.x(column, row), board.y(row));
         float s = board.actorScale(row);
@@ -120,11 +126,9 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         canvas.translate(0, breathe * 1.2f);
         color(0xff476e64);
         canvas.drawRoundRect(-19, -36, 19, 0, 8, 8, paint);
-        color(0xff85c4ae);
-        canvas.drawCircle(0, -49, 25, paint);
-        color(0xff38554e);
-        canvas.drawCircle(8, -52, 3, paint);
-        canvas.drawCircle(17, -52, 3, paint);
+        color(fighter.role.color);
+        canvas.drawCircle(0, -49, 27, paint);
+        avatar.draw(canvas, fighter, 0, -49, 24);
         canvas.restoreToCount(save);
     }
 
@@ -138,6 +142,6 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         selected = hit;
         int row = hit / CvsBoardGeometry.COLS;
         int col = hit % CvsBoardGeometry.COLS;
-        placed[row][col] = !placed[row][col];
+        placed[row][col] = placed[row][col] < 0 ? activeFighter : -1;
     }
 }
