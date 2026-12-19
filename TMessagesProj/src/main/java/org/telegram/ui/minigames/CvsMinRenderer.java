@@ -123,22 +123,7 @@ final class CvsMinRenderer {
             c.drawRoundRect(spineX-27,center-40,spineX+23,center+24,12,12,paint);
         }
         alpha=255;
-        if(b.active) drawHealth(c,b,light,phase);
+        // Boss phase and physical cracks are already visible on the chassis.
     }
 
-    private void drawHealth(Canvas c,CvsBossState b,int light,int phase) {
-        rect(c,0xff222b36,310,15,690,36,8);
-        float fraction=CvsSkeleton.clamp01(b.hp/CvsBossState.MAX_HP);
-        if(fraction>0) rect(c,light,313,18,313+374*fraction,33,6);
-        for(float boundary : HEALTH_MARKS) {
-            float x=313+374*boundary;
-            line(c,0xff343748,x,18,x,33,2);
-        }
-        color(0xff151c27); paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(12);
-        // CharSequence overload avoids repeated concatenation/substring allocations.
-        c.drawText(CvsBossState.DISPLAY_NAME,500,29,paint);
-        color(light); paint.setTextSize(11);
-        c.drawText(PHASES[phase-1],500,49,paint);
-    }
-    private static final float[] HEALTH_MARKS={.30f,.65f};
 }

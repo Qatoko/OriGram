@@ -182,6 +182,7 @@ final class CvsAudio {
             focusHeld=manager.requestAudioFocus(focusListener,AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             focused=focusHeld;
+            if(!focused)android.util.Log.w("OriGramPvSMusic","Game audio focus not granted");
             music.setAllowed(focused);
         } catch(RuntimeException ignored) { focused=false;focusHeld=false; }
     }

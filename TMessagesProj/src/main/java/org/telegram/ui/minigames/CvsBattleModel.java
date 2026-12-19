@@ -59,7 +59,7 @@ final class CvsBattleModel {
         boolean active;
         EnemyKind kind = EnemyKind.SPAM;
         float x, previousX, distance, previousDistance, hp, slow, armor;
-        float armorBreakAge = 99, abilityAge = 99, abilityTimer;
+        float armorBreakAge = 99, abilityAge = 99, abilityTimer, armLossAge=99;
         boolean revealed;
         int summoned, originWave;
         int visualSlot;
@@ -224,7 +224,10 @@ final class CvsBattleModel {
                 sounds.emit(CvsSoundCue.ARMOR_BREAK);
             } else sounds.emit(CvsSoundCue.ARMOR_HIT);
         } else sounds.emit(CvsSoundCue.IMPACT);
+        float oldHp=enemy.hp;
         enemy.hp = Math.max(0, enemy.hp - remaining);
+        if(oldHp>enemy.kind.hp*.5f && enemy.hp<=enemy.kind.hp*.5f)
+            enemy.armLossAge=0;
         enemy.hitAge = 0;
         reveal(enemy);
         if (slow) enemy.slow = 2.5f;
@@ -428,7 +431,7 @@ final class CvsBattleModel {
         free.hp = kind.hp; free.armor = kind.armor;
         free.walk = free.previousWalk = 0;
         free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
-        free.armorBreakAge = free.abilityAge = 99;
+        free.armorBreakAge = free.abilityAge = free.armLossAge = 99;
         free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : 0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
         free.phaseClock = 0; free.phased = false;
@@ -495,6 +498,7 @@ final class CvsBattleModel {
         e.previousWalk = e.walk;
         e.hitAge = Math.min(99, e.hitAge + dt);
         e.armorBreakAge = Math.min(99, e.armorBreakAge + dt);
+        e.armLossAge=Math.min(99,e.armLossAge+dt);
         e.abilityAge = Math.min(99, e.abilityAge + dt);
         if (e.hp <= 0) {
             e.deathAge += dt;

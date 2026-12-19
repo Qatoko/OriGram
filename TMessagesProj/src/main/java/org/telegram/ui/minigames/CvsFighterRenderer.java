@@ -58,7 +58,20 @@ final class CvsFighterRenderer {
         rect(c,INK,-width-2,-38,width+2,-12,7);
         rect(c,tone,-width,-36,width,-15,6);
         rect(c,DARK,-width,-20,width,-14,3);
-        // Back arm; the front arm and equipment are drawn over the body.
+        // A preview is an unplaced defender, not a damaged one.
+        int damage=d.slot<0 && !defeated?0:CvsDamageArt.stage(d.hp,kind.hp);
+        if(damage>=1)line(c,INK,-9,-28,-2,-23,2);
+        if(damage>=2) {
+            line(c,INK,4,-31,10,-23,2);
+            line(c,INK,10,-23,5,-18,2);
+            rect(c,DARK,-width,-19,-width+6,-14,2);
+        }
+        if(damage>=3) {
+            line(c,PALE,-4,-34,-10,-25,2);
+            line(c,INK,-10,-25,-6,-19,2);
+            rect(c,INK,5,-16,13,-13,1);
+        }
+        // Keep the class-defining weapon and front arm intact.
         line(c,DARK,-12,-30,-22,-19,8);
         float lift=kind==CvsBattleModel.Kind.BLOGGER?12*act:3*act;
         int head=c.save();
@@ -67,6 +80,11 @@ final class CvsFighterRenderer {
         avatar.draw(c,f,0,-55,25,alpha);
         c.restoreToCount(head);
         equipment(c,kind,tone,act,hit,defeated?0:CvsFighterMotion.fuse(d.timer));
+        if(kind==CvsBattleModel.Kind.ADMIN && damage>=1) {
+            line(c,INK,31,-34,27,-25,2);
+            if(damage>=2)line(c,INK,27,-25,34,-18,2);
+            if(damage>=3)line(c,INK,27,-25,20,-16,2);
+        }
         c.restoreToCount(save);
         alpha=255;
     }

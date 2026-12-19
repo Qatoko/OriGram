@@ -63,6 +63,12 @@ final class CvsSpammerRenderer {
     void drawPose(Canvas canvas, float distance, float speed, float time, float opacity,
                   float attack, float hit, float fall, float hitFlash,
                   CvsBattleModel.EnemyKind kind, boolean armor, boolean revealed) {
+        drawPose(canvas,distance,speed,time,opacity,attack,hit,fall,hitFlash,kind,armor,revealed,0,99,false);
+    }
+
+    void drawPose(Canvas canvas,float distance,float speed,float time,float opacity,
+                  float attack,float hit,float fall,float hitFlash,CvsBattleModel.EnemyKind kind,
+                  boolean armor,boolean revealed,int damage,float armLossAge,boolean slowed) {
         alpha = (int) (255f * CvsSkeleton.clamp01(opacity));
         if (alpha == 0) return;
         flash = hitFlash;
@@ -81,13 +87,48 @@ final class CvsSpammerRenderer {
             canvas.scale(1f + squash, 1f - squash);
         }
         leg(canvas, CvsSpammerRig.FAR_THIGH, CvsSpammerRig.FAR_SHIN, CvsSpammerRig.FAR_FOOT, true);
-        arm(canvas, CvsSpammerRig.FAR_ARM, CvsSpammerRig.FAR_FOREARM, true);
+        if(damage<2)arm(canvas, CvsSpammerRig.FAR_ARM, CvsSpammerRig.FAR_FOREARM, true);
+        else if(armLossAge<.65f) {
+            // Detached mechanical arm tumbles and fades, without blood or gore.
+            int savedAlpha=alpha;
+            float t=CvsSkeleton.clamp01(armLossAge/.65f);
+            int detached=canvas.save();
+            canvas.translate(8+24*t,-28+46*t*t);
+            canvas.rotate(18+190*t);
+            alpha=(int)(savedAlpha*(1-t*t));
+            float w=5*art.limbWidth;
+            rect(canvas,art.dark,-w,-12,w,9,3);
+            rect(canvas,art.body,-w*.8f,9,w*.8f,24,3);
+            oval(canvas,art.light,-w,20,w,29);
+            alpha=savedAlpha;
+            canvas.restoreToCount(detached);
+        }
         leg(canvas, CvsSpammerRig.NEAR_THIGH, CvsSpammerRig.NEAR_SHIN, CvsSpammerRig.NEAR_FOOT, false);
         int save = bone(canvas, CvsSpammerRig.BODY);
         torso(canvas, kind, armor, revealed);
+        if(damage>=1) {
+            float x=8*art.torsoWidth;
+            line(canvas,art.dark,x,-27,x-5,-19,2);
+            line(canvas,art.dark,x-5,-19,x+1,-14,2);
+        }
+        if(damage>=2) {
+            float x=13*art.torsoWidth;
+            line(canvas,INK,-x,-11,-x+6,-5,2);
+            line(canvas,INK,-x+6,-5,-x+2,1,2);
+        }
+        if(slowed) {
+            line(canvas,0xff91d8ef,-12,-6,-5,-1,2);
+            line(canvas,0xff91d8ef,6,-3,14,1,2);
+        }
         canvas.restoreToCount(save);
         save = bone(canvas, CvsSpammerRig.HEAD);
         head(canvas, kind, armor, revealed);
+        if(damage>=3) {
+            line(canvas,INK,7,-29,1,-22,2);
+            line(canvas,INK,1,-22,8,-17,2);
+            line(canvas,INK,8,-17,3,-9,2);
+            rect(canvas,art.dark,-10,-5,4,-2,1);
+        }
         canvas.restoreToCount(save);
         arm(canvas, CvsSpammerRig.NEAR_ARM, CvsSpammerRig.NEAR_FOREARM, false);
         canvas.restoreToCount(bodySave);
