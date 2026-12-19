@@ -17,11 +17,13 @@ import android.widget.SeekBar;
 
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.OriGramResourceManager;
 
 /** Private local game host. Real roster is ephemeral and disabled with app passcode. */
 public final class OriGramGameActivity extends Activity {
     private OriGramGameView gameView;
     private CvsAudio audio;
+    private OriGramResourceManager resourceManager;
     private Button pauseButton;
     private SharedPreferences soundPrefs;
     private int effectsVolume,musicVolume;
@@ -412,6 +414,24 @@ public final class OriGramGameActivity extends Activity {
         retry.setAllCaps(false);retry.setText(text("pvs_music_retry"));
         retry.setOnClickListener(v->{if(audio!=null){audio.retryMusic();diagnostic.setText(audio.musicDiagnostics());}});
         content.addView(retry,new LinearLayout.LayoutParams(-1,dp(44)));
+        if(screen!=Screen.BATTLE){
+            if(resourceManager==null)resourceManager=new OriGramResourceManager(this,account);
+            TextView resources=new TextView(this);
+            resources.setTextSize(12);resources.setGravity(Gravity.CENTER);
+            resources.setText("@"+OriGramResourceManager.CHANNEL);
+            Button download=new Button(this);
+            download.setAllCaps(false);download.setText(text("pvs_music_download"));
+            download.setOnClickListener(v->{
+                if(resourceManager.running()){resourceManager.cancel();return;}
+                resourceManager.start((status,working)->{
+                    resources.setText(status);
+                    download.setText(text(working?"pvs_music_cancel":"pvs_music_download"));
+                    if(!working&&status.startsWith("UPDATED ")&&audio!=null)audio.retryMusic();
+                });
+            });
+            content.addView(resources,new LinearLayout.LayoutParams(-1,-2));
+            content.addView(download,new LinearLayout.LayoutParams(-1,dp(44)));
+        }
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle(text("cvs_audio_settings"))
                 .setView(content)
@@ -425,7 +445,10 @@ public final class OriGramGameActivity extends Activity {
                 handler.postDelayed(this,700);
             }
         };
-        dialog.setOnDismissListener(d->handler.removeCallbacks(refresh));
+        dialog.setOnDismissListener(d->{
+            handler.removeCallbacks(refresh);
+            if(resourceManager!=null)resourceManager.cancel();
+        });
         dialog.show();refresh.run();
     }
 
@@ -466,6 +489,7 @@ public final class OriGramGameActivity extends Activity {
             String line;int count=0;
             while((line=reader.readLine())!=null && count++<200)credits.append('\n').append(line);
         } catch(java.io.IOException ignored) {}
+        credits.append(OriGramResourceManager.credits(this));
         String value=credits.toString();
         new android.app.AlertDialog.Builder(this).setTitle(text("cvs_audio_credits"))
                 .setMessage(value)
@@ -540,6 +564,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        if(resourceManager!=null)resourceManager.cancel();
         refreshRunning();
         super.onPause();
     }
@@ -552,6 +577,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (gameView != null) gameView.setRunning(false);
+        if(resourceManager!=null){resourceManager.cancel();resourceManager=null;}
         if(audio!=null) { audio.close(); audio=null; }
         super.onDestroy();
     }

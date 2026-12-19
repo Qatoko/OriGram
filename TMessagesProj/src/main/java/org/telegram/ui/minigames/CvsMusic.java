@@ -2,6 +2,7 @@ package org.telegram.ui.minigames;
 
 import android.content.Context;
 import org.telegram.messenger.R;
+import org.telegram.messenger.OriGramResourceManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -67,6 +68,8 @@ final class CvsMusic {
                 :new Track[]{desired,Track.BATTLE,Track.MENU};
         ArrayList<Source> available=new ArrayList<>();
         for(Track t:tracks){
+            java.io.File cached=OriGramResourceManager.localMusic(app,t.file);
+            if(cached!=null)available.add(new Source(t.file+" (Telegram)",android.net.Uri.fromFile(cached).toString()));
             int id=resource(t);
             if(id!=0){
                 // Compiled IDs ensure the build fails if any required track is absent.

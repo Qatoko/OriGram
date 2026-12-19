@@ -31,7 +31,9 @@
     "pvs_reroll_error": "Couldn't replace the character. The previous assignment was retained.",
     "pvs_portrait_test": "Portrait test · experiment",
     "pvs_portrait_desc": "Five lanes, enemies approach from the top. Separate from campaign.",
-    "pvs_music_retry": "Restart music"
+    "pvs_music_retry": "Restart music",
+    "pvs_music_download": "Update music from Telegram",
+    "pvs_music_cancel": "Cancel download"
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -65,6 +67,8 @@
     "pvs_reroll_error": "Не удалось заменить персонажа. Прежнее назначение сохранено.",
     "pvs_portrait_test": "Вертикальный тест · эксперимент",
     "pvs_portrait_desc": "Пять линий, враги идут сверху вниз. Отдельно от кампании.",
-    "pvs_music_retry": "Перезапустить музыку"
+    "pvs_music_retry": "Перезапустить музыку",
+    "pvs_music_download": "Обновить музыку из Telegram",
+    "pvs_music_cancel": "Отменить загрузку"
   }
 }
