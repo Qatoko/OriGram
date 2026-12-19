@@ -180,7 +180,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         super.onFragmentCreate();
         MediaDataController.getInstance(currentAccount).checkStickers(currentType);
         if (currentType == TYPE_IMAGE) {
-            MediaDataController.getInstance(currentAccount).checkFeaturedStickers();
+            if (!SharedConfig.MessageOption.HIDE_TRENDING.enabled()) {
+                MediaDataController.getInstance(currentAccount).checkFeaturedStickers();
+            }
             MediaDataController.getInstance(currentAccount).checkStickers(TYPE_MASK);
             MediaDataController.getInstance(currentAccount).checkStickers(TYPE_EMOJIPACKS);
         } else if (currentType == MediaDataController.TYPE_FEATURED_EMOJIPACKS) {
@@ -343,7 +345,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
 
         boolean truncatedFeaturedStickers = false;
-        featured = new ArrayList<>(getFeaturedSets());
+        final boolean hideTrending = SharedConfig.MessageOption.HIDE_TRENDING.enabled();
+        featured = hideTrending ? new ArrayList<>() : new ArrayList<>(getFeaturedSets());
         for (int i = 0; i < featured.size(); ++i) {
             if (loadingFeaturedStickerSets.contains(featured.get(i).set.id)) {
                 featured.remove(i);
@@ -356,8 +359,12 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         final int emojiCount    = mediaDataController.getStickerSets(TYPE_EMOJIPACKS).size();
 
         if (currentType == TYPE_IMAGE) {
-            featuredRow = items.size();
-            items.add(UItem.asButton(ID_FEATURED, R.drawable.msg2_trending, getString(R.string.FeaturedStickers), featuredCount > 0 ? formatNumber(featuredCount, ',') : ""));
+            if (!hideTrending) {
+                featuredRow = items.size();
+                items.add(UItem.asButton(ID_FEATURED, R.drawable.msg2_trending, getString(R.string.FeaturedStickers), featuredCount > 0 ? formatNumber(featuredCount, ',') : ""));
+            } else {
+                featuredRow = -1;
+            }
             if (archivedCount > 0) {
                 archivedRow = items.size();
                 if (currentType == TYPE_IMAGE) {

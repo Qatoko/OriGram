@@ -1,5 +1,8 @@
 {
   "en": {
+    "hide_trending": "Hide trending",
+    "hide_trending_info": "Recommended sticker and emoji packs",
+    "hiding_category": "Hiding",
     "login_phone_prompt": "Choose your country and enter your phone number",
     "garland_density": "Light density",
     "decor_avatars": "Avatars",
@@ -266,6 +269,9 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "hide_trending": "Скрыть тренды",
+    "hide_trending_info": "Рекомендованные наборы стикеров и эмодзи",
+    "hiding_category": "Скрытие",
     "login_phone_prompt": "Выберите страну и введите номер телефона",
     "garland_density": "Плотность огней",
     "decor_avatars": "Аватарки",

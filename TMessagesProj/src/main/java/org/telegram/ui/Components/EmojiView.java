@@ -1659,7 +1659,9 @@ public class EmojiView extends FrameLayout implements
 
         if (needAnimatedEmoji) {
             MediaDataController.getInstance(currentAccount).checkStickers(MediaDataController.TYPE_EMOJIPACKS);
-            MediaDataController.getInstance(currentAccount).checkFeaturedEmoji();
+            if (!SharedConfig.MessageOption.HIDE_TRENDING.enabled()) {
+                MediaDataController.getInstance(currentAccount).checkFeaturedEmoji();
+            }
             animatedEmojiTextColorFilter = new PorterDuffColorFilter(getThemedColor(Theme.key_featuredStickers_addButton), PorterDuff.Mode.SRC_IN);
         }
         emojiGridView = new EmojiGridView(context);
@@ -2209,7 +2211,9 @@ public class EmojiView extends FrameLayout implements
             };
 
             MediaDataController.getInstance(currentAccount).checkStickers(MediaDataController.TYPE_IMAGE);
-            MediaDataController.getInstance(currentAccount).checkFeaturedStickers();
+            if (!SharedConfig.MessageOption.HIDE_TRENDING.enabled()) {
+                MediaDataController.getInstance(currentAccount).checkFeaturedStickers();
+            }
             stickersGridView = new RecyclerListViewWithOverlayDraw(context) {
 
                 boolean ignoreLayout;
@@ -4503,6 +4507,7 @@ public class EmojiView extends FrameLayout implements
     }
 
     private void openTrendingStickers(TLRPC.StickerSetCovered set) {
+        if (SharedConfig.MessageOption.HIDE_TRENDING.enabled()) return;
         final TrendingStickersLayout.Delegate trendingDelegate = new TrendingStickersLayout.Delegate() {
             @Override
             public void onStickerSetAdd(TLRPC.StickerSetCovered stickerSet, boolean primary) {
@@ -5656,7 +5661,8 @@ public class EmojiView extends FrameLayout implements
 
         SharedPreferences preferences = MessagesController.getEmojiSettings(currentAccount);
         featuredStickerSets.clear();
-        ArrayList<TLRPC.StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
+        ArrayList<TLRPC.StickerSetCovered> featured = SharedConfig.MessageOption.HIDE_TRENDING.enabled()
+                ? new ArrayList<>() : mediaDataController.getFeaturedStickerSets();
         for (int a = 0, N = featured.size(); a < N; a++) {
             TLRPC.StickerSetCovered set = featured.get(a);
             if (mediaDataController.isStickerPackInstalled(set.set.id)) {
@@ -6186,7 +6192,23 @@ public class EmojiView extends FrameLayout implements
         forseMultiwindowLayout = value;
     }
 
+    private boolean lastHideTrending = SharedConfig.MessageOption.HIDE_TRENDING.enabled();
+
+    private void refreshTrendingPreference() {
+        boolean hide = SharedConfig.MessageOption.HIDE_TRENDING.enabled();
+        if (lastHideTrending == hide) return;
+        lastHideTrending = hide;
+        if (!hide) {
+            if (allowAnimatedEmoji) MediaDataController.getInstance(currentAccount).checkFeaturedEmoji();
+            if (stickersGridAdapter != null) MediaDataController.getInstance(currentAccount).checkFeaturedStickers();
+        }
+        if (emojiAdapter != null) emojiAdapter.notifyDataSetChanged();
+        updateStickerTabs(false);
+        reloadStickersAdapter();
+    }
+
     public void onOpen(boolean forceEmoji, boolean groupEmojiHintWasVisible) {
+        refreshTrendingPreference();
         if (currentPage != 0 && stickersBanned) {
             currentPage = 0;
         }
@@ -7210,7 +7232,7 @@ public class EmojiView extends FrameLayout implements
                     MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
                     SharedPreferences preferences = MessagesController.getEmojiSettings(currentAccount);
                     ArrayList<TLRPC.StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
-                    if (!featuredStickerSets.isEmpty() && preferences.getLong("featured_hidden", 0) != featured.get(0).set.id) {
+                    if (!SharedConfig.MessageOption.HIDE_TRENDING.enabled() && !featured.isEmpty() && !featuredStickerSets.isEmpty() && preferences.getLong("featured_hidden", 0) != featured.get(0).set.id) {
                         cache.put(totalItems++, "trend1");
                         cache.put(totalItems++, "trend2");
                         startRow += 2;
@@ -7960,7 +7982,8 @@ public class EmojiView extends FrameLayout implements
             ArrayList<Integer> prevRowHashCodes = new ArrayList<>(rowHashCodes);
 
             final MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
-            ArrayList<TLRPC.StickerSetCovered> featured = mediaDataController.getFeaturedEmojiSets();
+            ArrayList<TLRPC.StickerSetCovered> featured = SharedConfig.MessageOption.HIDE_TRENDING.enabled()
+                    ? new ArrayList<>() : mediaDataController.getFeaturedEmojiSets();
             featuredEmojiSets.clear();
             for (int a = 0, N = featured.size(); a < N; a++) {
                 TLRPC.StickerSetCovered set = featured.get(a);

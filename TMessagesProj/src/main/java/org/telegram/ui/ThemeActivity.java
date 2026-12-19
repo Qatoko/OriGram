@@ -414,6 +414,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int nextMediaTapRow;
     private final android.util.SparseArray<MessageOption> messageOptions = new android.util.SparseArray<>();
     private int textToolsHeaderRow, textToolsSectionRow;
+    private int hidingRow, hidingSectionRow;
 
     private int displayHeaderRow, displaySectionRow, pollsHeaderRow, pollsSectionRow;
     private int messagesHeaderRow, messagesSectionRow, commentAfterForwardRow;
@@ -2584,6 +2585,40 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    /** Centered hiding category; more independent controls can join it. */
+    private final class HidingSettingsCell extends LinearLayout {
+        final org.telegram.ui.Components.OriGramToggleButton trending;
+
+        HidingSettingsCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            trending = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText("hide_trending"));
+            trending.setMaxLines(5);
+            addView(trending, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("hiding_category")), trending);
+            trending.setOnClickListener(v -> {
+                MessageOption.HIDE_TRENDING.set(!MessageOption.HIDE_TRENDING.enabled());
+                trending.setChecked(MessageOption.HIDE_TRENDING.enabled());
+            });
+            refresh();
+        }
+
+        void refresh() {
+            String title = ogText("hide_trending");
+            String info = ogText("hide_trending_info");
+            android.text.SpannableString label = new android.text.SpannableString(title + "\n" + info);
+            int start = title.length() + 1;
+            label.setSpan(new android.text.style.RelativeSizeSpan(.80f), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            label.setSpan(new android.text.style.TypefaceSpan("sans-serif"), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            label.setSpan(new android.text.style.ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, getResourceProvider())), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            trending.setText(label);
+            trending.setChecked(MessageOption.HIDE_TRENDING.enabled());
+            trending.updateColors();
+            OriGramSettingsCapsules.refreshGroups(this);
+        }
+    }
+
     private View previewContent(RecyclerView.ViewHolder holder) {
         if (holder == null) return null;
         View row = holder.itemView;
@@ -2600,6 +2635,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         rowCount = 0;
         messageOptions.clear();
         textToolsHeaderRow = textToolsSectionRow = -1;
+        hidingRow = hidingSectionRow = -1;
         displayHeaderRow = displaySectionRow = pollsHeaderRow = pollsSectionRow = -1;
         contactsReimportRow = -1;
         contactsSortRow = -1;
@@ -2760,6 +2796,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             messageOptions.put(rowCount++, MessageOption.EXACT_COUNTS);
             messageOptions.put(rowCount++, MessageOption.RELATIVE_SEEN);
             displaySectionRow = rowCount++;
+            hidingRow = rowCount++;
+            hidingSectionRow = rowCount++;
         } else if (currentType == THEME_TYPE_LOGIC) {
             messagesHeaderRow = rowCount++;
             sendByEnterRow = rowCount++;
@@ -5101,6 +5139,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_THEME_EDITOR_BUTTON = 25;
         private final static int TYPE_ORIGRAM_CHAT_LIST_PREVIEW = 27;
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
+        private final static int TYPE_ORIGRAM_HIDING = 29;
 
         private Context mContext;
         private boolean first = true;
@@ -5215,6 +5254,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_TEXT_CHECK:
                     view = new TextCheckCell(mContext);
+                    break;
+                case TYPE_ORIGRAM_HIDING:
+                    view = new HidingSettingsCell(mContext);
                     break;
                 case TYPE_ORIGRAM_MENU_PREVIEW: {
                     org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview preview =
@@ -5463,6 +5505,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case TYPE_ORIGRAM_HIDING:
+                    ((HidingSettingsCell) holder.itemView).refresh();
+                    break;
                 case TYPE_TEXT_SIZE:
                     ((TextSizeCell) holder.itemView).reload();
                     break;
@@ -5822,6 +5867,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public int getItemViewType(int position) {
+            if (position == hidingRow) return TYPE_ORIGRAM_HIDING;
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
                     position == contactsReimportRow || position == contactsSortRow ||
@@ -5833,7 +5879,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == settings2Row || position == newThemeInfoRow || position == messageMenuInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
                     position == saveToGallerySectionRow || position == appIconShadowRow || position == lastShadowRow || position == stickersSectionRow ||
                     position == textToolsSectionRow ||
-                    position == displaySectionRow || position == pollsSectionRow ||
+                    position == displaySectionRow || position == pollsSectionRow || position == hidingSectionRow ||
                     position == messagesSectionRow || position == mediaSoundSectionRow || position == otherSectionRow) {
                 return TYPE_SHADOW;
             } else if (position == nightDisabledRow || position == nightScheduledRow || position == nightAutomaticRow || position == nightSystemDefaultRow) {
