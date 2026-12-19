@@ -18,6 +18,13 @@ final class CvsRecordedAudio {
     static List<Sample> variants(File root,CvsSoundCue cue){
         ArrayList<Sample> list=new ArrayList<>(3);
         switch(cue){
+            case WIFI_COLLECT:
+                // Short real mechanical transients; the separate synthesized
+                // voice supplies the flow and wallet chime.
+                add(list,root,"01_ui_interface","switch_004_48kHz_16bit_0.22s_01_s13.ogg",.906f);
+                add(list,root,"01_ui_interface","switch_005_48kHz_16bit_0.22s_01_s13.ogg",.676f);
+                add(list,root,"01_ui_interface","toggle_48kHz_16bit_0.14s_02_s13.ogg",.62f);
+                break;
             case SELECT:
                 add(list,root,"01_ui_interface","select_48kHz_16bit_0.04s_01_s13.ogg",.916f);
                 add(list,root,"01_ui_interface","select_48kHz_16bit_0.04s_02_s13.ogg",.833f);

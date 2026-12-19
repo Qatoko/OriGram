@@ -60,16 +60,24 @@ final class CvsSoundSynth {
                     env=Math.min(1,t/.12)*Math.pow(1-t,2.4);
                     break;
                 case WIFI_COLLECT:
-                    // Three tiny ascending packets, different from the two-note star chime.
-                    sample=0;
+                    // A mechanical release, a short flowing electrical texture,
+                    // then three soft packets confirming the wallet credit.
+                    // All parts share a single PCM voice, including offline.
+                    double seconds=i/(double)RATE;
+                    double latch=seconds<.10?Math.min(1,seconds/.006)*Math.exp(-seconds*53)*(1-seconds/.10):0;
+                    double flow=window(seconds,.035,.43,.045,.12);
+                    double flowTone=2*Math.PI*(170*seconds-75*seconds*seconds);
+                    sample=latch*(.55*high+.42*Math.sin(2*Math.PI*180*seconds))
+                            +flow*(.36*noiseLow+.14*high+.24*Math.sin(flowTone)+.08*Math.sin(flowTone*2.02));
                     for(int note=0;note<3;note++){
-                        double offset=note*.18,local=(t-offset)/(.64-offset*.12);
+                        double start=.27+note*.105;
+                        double local=(seconds-start)/.24;
                         if(local<0||local>1)continue;
                         double freq=cue.startHz*pitch*Math.pow(2,note/2.0);
                         double envelope=Math.min(1,local/.13)*Math.pow(1-local,2.6);
-                        sample+=(.48-note*.055)*Math.sin(2*Math.PI*freq*(i-offset*n)/RATE)*envelope;
+                        sample+=(.47-note*.055)*Math.sin(2*Math.PI*freq*(seconds-start))*envelope;
                     }
-                    env=1;
+                    env=window(seconds,0,(n-1)/(double)RATE,.005,.03);
                     break;
                 case SHOT:
                     sample=.6*sample+.20*high+.15*Math.sin(phase*1.5);
@@ -89,7 +97,16 @@ final class CvsSoundSynth {
                     break;
                 case BLAST:
                 case BOSS_DOWN:
-                    sample=.4*Math.sin(phase)+.24*Math.sin(phase*.51)+.26*noiseLow+.10*high;
+                case MINE_POP:
+                case GIANT_STRIKE:
+                    // Body below the recorded transient, with a speaker-audible
+                    // upper harmonic and a decaying rumble rather than a beep.
+                    double bodyTime=i/(double)RATE;
+                    double bodyPhase=2*Math.PI*(115*bodyTime-40*bodyTime*bodyTime);
+                    double bodyAttack=Math.min(1,t/.045);
+                    sample=(.48*Math.sin(bodyPhase)+.19*Math.sin(bodyPhase*2.03)
+                            +.24*noiseLow+.09*high);
+                    env=bodyAttack*Math.pow(1-t,1.5);
                     break;
                 case SWEEP:
                     sample=.48*Math.sin(phase)+.21*Math.sin(phase*2.0)+.17*noiseLow;
@@ -211,6 +228,10 @@ final class CvsSoundSynth {
         // Match RMS while protecting the strongest transients and preserving the envelope.
         normalize(wav,n,cue);
         out.write(wav);
+    }
+    private static double window(double time,double start,double end,double attack,double release){
+        if(time<=start||time>=end)return 0;
+        return Math.min(1,Math.min((time-start)/attack,(end-time)/release));
     }
     private static void normalize(byte[] wav,int n,CvsSoundCue cue){
         if(n<=0)return;

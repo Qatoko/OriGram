@@ -41,6 +41,17 @@ public class CvsSoundTest {
         }
         assertTrue(CvsSoundCue.MODERATOR_SHOT.playbackGain()<CvsSoundCue.AD_STRIKE.playbackGain());
     }
+    @Test public void secondaryVoicesAreBoundedAndOptional(){
+        assertFalse(CvsSoundLayers.allow(CvsSoundCue.SHOT,1000,0,true,true));
+        assertFalse(CvsSoundLayers.allow(CvsSoundCue.BLAST,1000,1100,true,true));
+        assertFalse(CvsSoundLayers.allow(CvsSoundCue.BLAST,1000,0,false,true));
+        assertFalse(CvsSoundLayers.allow(CvsSoundCue.BLAST,1000,0,true,false));
+        assertTrue(CvsSoundLayers.allow(CvsSoundCue.BLAST,1000,0,true,true));
+        assertTrue(CvsSoundLayers.allow(CvsSoundCue.WIFI_COLLECT,1000,0,true,true));
+        assertTrue(CvsSoundLayers.mainGain(CvsSoundCue.BLAST,true)<1);
+        assertEquals(1f,CvsSoundLayers.mainGain(CvsSoundCue.WIFI_COLLECT,true),.001f);
+        assertTrue(CvsSoundCue.values().length<=64);
+    }
     @Test public void allSamplesAreDeterministicValidPcm() throws Exception {
         for(CvsSoundCue cue:CvsSoundCue.values()) {
             ByteArrayOutputStream a=new ByteArrayOutputStream(),b=new ByteArrayOutputStream();

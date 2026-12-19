@@ -46,6 +46,7 @@ final class CvsAudio {
     // independently caps actual concurrent playback at six.
     private final int[] streams=new int[128];
     private int streamCursor, cueCursor;
+    private long nextLayer;
     private SoundPool pool;
     private final Context app;
     private volatile int bankGeneration;
@@ -140,7 +141,7 @@ final class CvsAudio {
                 }
                 sources[index]=fallback;
                 // The resource chimes are intentionally original synthesized notes.
-                if(cue.resourceChime()){
+                if(cue.resourceChime()&&cue!=CvsSoundCue.WIFI_COLLECT){
                     for(int v=0;v<VARIANTS;v++){
                         if(stale(generation))return;
                         File variant=resourceVariant(dir,cue,v);
@@ -442,40 +443,56 @@ final class CvsAudio {
         int i=cue.ordinal();
         if(closed || !requested || (!preview&&!effectsAllowed) || !focused || pool==null || volume<=0)return false;
         int sample=chooseSample(i);
-        if(sample<0 || !(cue.resourceEvent()?resourceGate:gate).allow(cue,SystemClock.elapsedRealtime()))return false;
+        long now=SystemClock.elapsedRealtime();
+        if(sample<0 || !(cue.resourceEvent()?resourceGate:gate).allow(cue,now))return false;
         try {
-            // Keep variations subtle, without changing simulation timing.
-            boolean recorded=sample%STRIDE!=0 && !cue.resourceChime();
+            int base=i*STRIDE;
+            boolean recorded=externalSample[sample];
+            boolean layered=CvsSoundLayers.allow(cue,now,nextLayer,recorded,loaded[base]);
+            // Wi-Fi's recorded sample is a mechanism, not the credit cue.
+            // Keep the entire synthesized credit as the main voice.
+            int mainSample=cue==CvsSoundCue.WIFI_COLLECT&&loaded[base]?base:sample;
+            int extra=mainSample==base?sample:base;
+            layered=layered&&extra!=mainSample;
             float rate=cue.resourceChime()?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
             if(cue.spawn())gain*=.62f;
-            if(cue==CvsSoundCue.WIFI_COLLECT)gain*=.50f;
+            if(cue==CvsSoundCue.WIFI_COLLECT)gain*=.64f;
             else if(cue==CvsSoundCue.BATTERY||cue==CvsSoundCue.EYE)gain*=.78f;
-            float calibrated=Math.min(1,gain*sampleGain[sample]);
+            float calibrated=Math.min(1,gain*sampleGain[mainSample]*CvsSoundLayers.mainGain(cue,layered));
             float left=CvsSoundEvents.left(pan),right=CvsSoundEvents.right(pan);
-            int id=pool.play(samples[sample],calibrated*left,calibrated*right,cue.priority,0,rate);
-            int base=i*STRIDE;
-            if(id==0&&sample!=base&&loaded[base])
+            int id=pool.play(samples[mainSample],calibrated*left,calibrated*right,cue.priority,0,rate);
+            if(id==0&&mainSample!=base&&loaded[base]){
                 id=pool.play(samples[base],gain*left,gain*right,cue.priority,0,1f);
-            if(id!=0) {
-                played++;
-                int slot=streamCursor;
-                streamCursor=(streamCursor+1)%streams.length;
-                // Keep every tracked live stream stoppable on pause. Older
-                // handles may already be finished; stopping them is harmless.
-                if(streams[slot]!=0)pool.stop(streams[slot]);
-                streams[slot]=id;
+                layered=false;
+            }
+            if(id!=0){
+                rememberStream(id);played++;
+                if(layered&&!preview){
+                    // One extra voice per interval, never at the expense of
+                    // a higher-priority primary sound. Same spatial position.
+                    nextLayer=now+CvsSoundLayers.MIN_GAP_MS;
+                    float secondary=Math.min(1,gain*sampleGain[extra]*CvsSoundLayers.bodyGain(cue));
+                    int layer=pool.play(samples[extra],secondary*left,secondary*right,0,0,1f);
+                    if(layer!=0)rememberStream(layer);
+                }
                 return true;
             }
             playErrors++;effectsError="play returned 0: "+cue.name();
         } catch(RuntimeException error) {playErrors++;effectsError=error.getClass().getSimpleName();}
         return false;
     }
+    private void rememberStream(int id){
+        int slot=streamCursor;
+        streamCursor=(streamCursor+1)%streams.length;
+        if(streams[slot]!=0&&streams[slot]!=id)pool.stop(streams[slot]);
+        streams[slot]=id;
+    }
     private void stopStreams() {
         if(pool!=null) for(int id:streams) if(id!=0) {
             try { pool.stop(id); } catch(RuntimeException ignored) {}
         }
-        java.util.Arrays.fill(streams,0);streamCursor=0;
+        java.util.Arrays.fill(streams,0);streamCursor=0;nextLayer=0;
     }
     void close() {
         if(closed)return;
