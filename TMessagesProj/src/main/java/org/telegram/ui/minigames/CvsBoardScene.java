@@ -9,6 +9,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsBoardGeometry board = new CvsBoardGeometry();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private final CvsSpammerRenderer spammer = new CvsSpammerRenderer();
     private final boolean[][] placed = new boolean[CvsBoardGeometry.ROWS][CvsBoardGeometry.COLS];
     private float previousTime;
     private float time;
@@ -79,51 +80,49 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         // Painter order: far lanes first. Same-depth actors are ordered by X.
         for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
             float depth = row + .72f;
-            float phase = (renderTime + row * 1.7f + 10f) % 10f / 10f;
-            float enemyX = 9.65f - phase * 7.8f;
+            float phase = CvsWalkTrack.phase(renderTime + row * 1.7f);
+            float travel = CvsWalkTrack.distance(phase);
+            float enemyX = 9.7f - travel;
             boolean enemyDrawn = false;
             for (int col = 0; col < CvsBoardGeometry.COLS; col++) {
                 if (!enemyDrawn && enemyX < col + .5f) {
-                    drawActor(canvas, enemyX, depth, true);
+                    drawEnemy(canvas, enemyX, depth, phase, travel);
                     enemyDrawn = true;
                 }
-                if (placed[row][col]) drawActor(canvas, col + .5f, depth, false);
+                if (placed[row][col]) drawDefender(canvas, col + .5f, depth, renderTime);
             }
-            if (!enemyDrawn) drawActor(canvas, enemyX, depth, true);
+            if (!enemyDrawn) drawEnemy(canvas, enemyX, depth, phase, travel);
         }
         canvas.restoreToCount(save);
     }
 
-    private void drawActor(Canvas canvas, float column, float row, boolean enemy) {
-        float x = board.x(column, row);
-        float y = board.y(row);
+    private void drawEnemy(Canvas canvas, float column, float row, float time, float travel) {
         int save = canvas.save();
-        canvas.translate(x, y);
+        canvas.translate(board.x(column, row), board.y(row));
+        float scale = board.actorScale(row);
+        canvas.scale(scale, scale);
+        // Stride tracks actual projected distance, including the lane scale.
+        float pixels = travel * (board.x(1, row) - board.x(0, row)) / scale;
+        spammer.draw(canvas, pixels, CvsWalkTrack.speed(time), time, CvsWalkTrack.opacity(time));
+        canvas.restoreToCount(save);
+    }
+
+    private void drawDefender(Canvas canvas, float column, float row, float time) {
+        int save = canvas.save();
+        canvas.translate(board.x(column, row), board.y(row));
         float s = board.actorScale(row);
         canvas.scale(s, s);
         color(0x66000000);
         canvas.drawOval(-27, -6, 27, 8, paint);
-        if (enemy) {
-            // Upright side-facing placeholder: feet, body, head and nose.
-            color(0xff6b454a);
-            canvas.drawRoundRect(-14, -25, -2, 1, 4, 4, paint);
-            canvas.drawRoundRect(3, -25, 15, 1, 4, 4, paint);
-            color(0xffac646a);
-            canvas.drawRoundRect(-20, -54, 18, -21, 8, 8, paint);
-            color(0xffcb9691);
-            canvas.drawRoundRect(-22, -86, 15, -52, 9, 9, paint);
-            canvas.drawRoundRect(-27, -74, -12, -65, 3, 3, paint);
-            color(0xff263137);
-            canvas.drawCircle(-13, -74, 3, paint);
-        } else {
-            color(0xff476e64);
-            canvas.drawRoundRect(-19, -36, 19, 0, 8, 8, paint);
-            color(0xff85c4ae);
-            canvas.drawCircle(0, -49, 25, paint);
-            color(0xff38554e);
-            canvas.drawCircle(8, -52, 3, paint);
-            canvas.drawCircle(17, -52, 3, paint);
-        }
+        float breathe = (float) Math.sin(time * Math.PI * .8 + column * .8 + row);
+        canvas.translate(0, breathe * 1.2f);
+        color(0xff476e64);
+        canvas.drawRoundRect(-19, -36, 19, 0, 8, 8, paint);
+        color(0xff85c4ae);
+        canvas.drawCircle(0, -49, 25, paint);
+        color(0xff38554e);
+        canvas.drawCircle(8, -52, 3, paint);
+        canvas.drawCircle(17, -52, 3, paint);
         canvas.restoreToCount(save);
     }
 
