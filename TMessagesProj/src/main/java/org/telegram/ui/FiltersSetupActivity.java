@@ -873,7 +873,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             // HeaderCell.setText restores start gravity; center it afterwards.
             header.getTextView().setGravity(Gravity.CENTER);
             addView(header, new LinearLayout.LayoutParams(-1, dp(34)));
-            strip = OriGramChatListEditor.createFolderStripPreview(context, getResourceProvider(), russian, null, () -> false);
+            strip = OriGramChatListEditor.createFolderStripPreview(context, getResourceProvider(), currentAccount, russian, null, () -> false);
             strip.setClickable(false);
             strip.setFocusable(false);
             addView(strip, new LinearLayout.LayoutParams(-1, -2));

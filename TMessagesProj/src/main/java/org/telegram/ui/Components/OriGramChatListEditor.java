@@ -71,6 +71,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private FilterTabsView folderPreview;
     private ArrayList<Integer> previewOrder;
     private final PreviewPeer[] previewPeers;
+    private final ArrayList<PreviewFolder> previewFolders;
     private DialogCell swipeRow;
     private float swipeDownX, swipeDownY, folderOffset, rawPreviewOffset;
     private final OriGramGestureFollow previewFollow = new OriGramGestureFollow(0f, .5f, this::drawPreviewOffset);
@@ -126,6 +127,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         this.provider = provider;
         this.account = account;
         previewPeers = selectPreviewPeers(account, russian, !foldersOnly);
+        previewFolders = selectPreviewFolders(account, russian, foldersOnly);
         titles = new String[]{tr("Компоновка", "Layout"), tr("Аватарки", "Avatars"),
                 tr("Отображение", "Display"), tr("Жесты", "Gestures"), tr("Папки", "Folders")};
         setOrientation(VERTICAL);
@@ -358,8 +360,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 list.stopScroll();
             }
             if (folderSwipe) {
-                int target = (previewFolder + (dx < 0 ? 1 : 3)) % 4;
-                if (target < 0 || target > 3 || dx == 0f) {
+                int count = previewFolders.size();
+                int target = count <= 1 ? -1 : (previewFolder + (dx < 0 ? 1 : count - 1)) % count;
+                if (target < 0 || dx == 0f) {
                     resetFolderDrag();
                 } else {
                     if (target != folderTarget) {
@@ -985,6 +988,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         TLRPC.Dialog[] best = new TLRPC.Dialog[5];
         TLObject[] bestPeers = new TLObject[5];
         int[] scores = {-1,-1,-1,-1,-1};
+        TLRPC.Dialog[] unmutedBest = new TLRPC.Dialog[SAMPLE_COUNT];
+        TLObject[] unmutedPeers = new TLObject[SAMPLE_COUNT];
+        int[] unmutedScores = {-1,-1,-1,-1};
         for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
             if (dialog == null || dialog.id == 0 || dialog instanceof TLRPC.TL_dialogFolder
                     || dialog instanceof TLRPC.TL_dialogCommunity || DialogObject.isEncryptedDialog(dialog.id)) continue;
@@ -1001,6 +1007,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             int role = previewRole(OriGramAvatarShape.typeForPeer(peer));
             if (role < 0) continue;
             int score = scorePreviewRole(role, peer, dialog, controller, now);
+            if (role < SAMPLE_COUNT && score > unmutedScores[role]) {
+                int unread = dialog.unread_count;
+                boolean muted = controller.isDialogMuted(dialog.id, 0);
+                if (peer instanceof TLRPC.Chat && ((TLRPC.Chat) peer).forum) {
+                    int[] counts = controller.getTopicsController().getForumUnreadCount(((TLRPC.Chat) peer).id);
+                    unread = counts == null ? 0 : counts[0];
+                    muted = muted && (counts == null || counts[3] == 0);
+                }
+                if (unread > 0 && !muted) {
+                    unmutedBest[role] = dialog;
+                    unmutedPeers[role] = peer;
+                    unmutedScores[role] = score;
+                }
+            }
             if (score > scores[role]) {
                 best[role] = dialog;
                 bestPeers[role] = peer;
@@ -1014,6 +1034,47 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 if (frozen.valid()) result[i] = new PreviewPeer(frozen, result[i].demo);
             } catch (Exception ex) {
                 org.telegram.messenger.FileLog.e(ex);
+            }
+        }
+        // The four visible roles must demonstrate at least one unread, unmuted
+        // counter. Prefer a real candidate; keep other roles unchanged.
+        boolean realUnreadUnmuted = false;
+        for (int i = 0; i < SAMPLE_COUNT; i++) {
+            DialogCell.OriGramPreviewSnapshot real = result[i].real;
+            if (real != null && real.unreadCount() > 0 && !real.muted()) {
+                realUnreadUnmuted = true;
+                break;
+            }
+        }
+        if (!realUnreadUnmuted) {
+            int bestRole = -1;
+            int bestLoss = Integer.MAX_VALUE;
+            for (int i = 0; i < SAMPLE_COUNT; i++) {
+                if (unmutedBest[i] == null) continue;
+                int loss = scores[i] - unmutedScores[i];
+                if (loss < bestLoss) { bestLoss = loss; bestRole = i; }
+            }
+            if (bestRole >= 0) {
+                try {
+                    DialogCell.OriGramPreviewSnapshot real = new DialogCell.OriGramPreviewSnapshot(account, unmutedBest[bestRole], unmutedPeers[bestRole]);
+                    if (real.valid() && real.unreadCount() > 0 && !real.muted()) {
+                        result[bestRole] = new PreviewPeer(real, result[bestRole].demo);
+                        realUnreadUnmuted = true;
+                    }
+                } catch (Exception ex) {
+                    org.telegram.messenger.FileLog.e(ex);
+                }
+            }
+            if (!realUnreadUnmuted) {
+                boolean demoUnreadUnmuted = false;
+                for (int i = 0; i < SAMPLE_COUNT; i++) {
+                    if (result[i].real == null && result[i].demo.unread_count > 0 && !result[i].demo.muted) {
+                        demoUnreadUnmuted = true;
+                        break;
+                    }
+                }
+                // Do not fabricate unread counts for a real conversation.
+                if (!demoUnreadUnmuted) result[0] = new PreviewPeer(null, result[0].demo);
             }
         }
         return result;
@@ -1418,37 +1479,98 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void createFolderPreview() {
-        // Use the real native strip with a synthetic delegate; it never touches account filters.
-        folderPreview = createFolderStripPreview(getContext(), provider, russian, id -> {
+        // Frozen account folders: no filter selection, edits or network requests.
+        folderPreview = createFolderStripPreview(getContext(), provider, previewFolders, id -> {
             if (!foldersOnly) {
                 clearPreviewSwipe();
                 setPreviewFolder(id);
+            } else {
+                previewFolder = id;
             }
-        }, () -> !previewSwiping && previewSwipeAnimator == null, foldersOnly);
+        }, () -> !previewSwiping && previewSwipeAnimator == null);
         previewCard.addView(folderPreview, 0, new LayoutParams(-1, -2));
     }
 
+    private static final class PreviewFolder {
+        final int stableId, iconRes, count, unmuted;
+        final String name, iconChoice;
+        final ArrayList<TLRPC.MessageEntity> entities;
+        final boolean isDefault, noanimate, locked;
+
+        PreviewFolder(int stableId, String name, ArrayList<TLRPC.MessageEntity> entities,
+                      boolean isDefault, boolean noanimate, boolean locked,
+                      int iconRes, String iconChoice, int count, int unmuted) {
+            this.stableId = stableId;
+            this.name = name;
+            this.entities = entities == null ? null : new ArrayList<>(entities);
+            this.isDefault = isDefault;
+            this.noanimate = noanimate;
+            this.locked = locked;
+            this.iconRes = iconRes;
+            this.iconChoice = iconChoice;
+            this.count = Math.max(0, count);
+            this.unmuted = Math.max(0, unmuted);
+        }
+    }
+
+    private static ArrayList<PreviewFolder> selectPreviewFolders(int account, boolean russian, boolean extended) {
+        ArrayList<PreviewFolder> folders = new ArrayList<>();
+        if (UserConfig.getInstance(account).isClientActivated()) {
+            MessagesController controller = MessagesController.getInstance(account);
+            boolean hasCustom = false;
+            for (MessagesController.DialogFilter filter : controller.getDialogFilters()) {
+                if (filter != null && !filter.isDefault()) { hasCustom = true; break; }
+            }
+            if (hasCustom) {
+                boolean hasDefault = false;
+                org.telegram.messenger.MessagesStorage storage = org.telegram.messenger.MessagesStorage.getInstance(account);
+                for (MessagesController.DialogFilter filter : controller.getDialogFilters()) {
+                    if (filter == null) continue;
+                    boolean all = filter.isDefault();
+                    hasDefault |= all;
+                    folders.add(new PreviewFolder(all ? 0 : filter.localId,
+                            all ? LocaleController.getString(R.string.FilterAllChats) : filter.name,
+                            all ? null : filter.entities, all, filter.title_noanimate, filter.locked,
+                            FilterTabsView.oriGramFolderIcon(filter.flags, all),
+                            all ? "" : FilterTabsView.getFolderIconChoice(account, filter.id),
+                            all ? storage.getMainUnreadCount() : filter.unreadCount,
+                            storage.getOriGramUnmutedFolderCount(all ? 0 : filter.id)));
+                }
+                if (!hasDefault) folders.add(0, new PreviewFolder(0, LocaleController.getString(R.string.FilterAllChats),
+                        null, true, false, false, R.drawable.origram_filter_all, "", storage.getMainUnreadCount(),
+                        storage.getOriGramUnmutedFolderCount(0)));
+                return folders;
+            }
+        }
+        String[] names = {LocaleController.getString(R.string.FilterAllChats), tr(russian, "Личные", "Personal"),
+                tr(russian, "Каналы", "Channels"), tr(russian, "Группы", "Groups"), tr(russian, "Мемы", "Memes"),
+                tr(russian, "Развлечения", "Fun"), tr(russian, "Работа", "Work"), tr(russian, "Боты", "Bots")};
+        int[] icons = {R.drawable.origram_filter_all, R.drawable.origram_filter_private, R.drawable.origram_filter_channels,
+                R.drawable.origram_filter_group, R.drawable.origram_filter_mask, R.drawable.origram_filter_party,
+                R.drawable.origram_filter_work, R.drawable.origram_filter_bots};
+        int[] counts = extended ? new int[]{123, 1, 60, 128, 28, 98, 15, 9999} : new int[]{10130, 1, 9999, 131};
+        int[] unmuted = extended ? new int[]{3, 1, 0, 2, 0, 0, 0, 0} : new int[]{3, 1, 0, 2};
+        for (int i = 0; i < counts.length; i++) {
+            folders.add(new PreviewFolder(i, names[i], null, i == 0, false, false, icons[i], "", counts[i], unmuted[i]));
+        }
+        return folders;
+    }
+
     /** Native folder strip, reusable in the main folder settings without any chat rows. */
-    public static FilterTabsView createFolderStripPreview(Context context, Theme.ResourcesProvider provider,
+    public static FilterTabsView createFolderStripPreview(Context context, Theme.ResourcesProvider provider, int account,
             boolean russian, java.util.function.IntConsumer onSelected, java.util.function.BooleanSupplier canSelect) {
-        return createFolderStripPreview(context, provider, russian, onSelected, canSelect, true);
+        return createFolderStripPreview(context, provider, selectPreviewFolders(account, russian, true), onSelected, canSelect);
     }
 
     private static FilterTabsView createFolderStripPreview(Context context, Theme.ResourcesProvider provider,
-            boolean russian, java.util.function.IntConsumer onSelected, java.util.function.BooleanSupplier canSelect,
-            boolean extended) {
+            ArrayList<PreviewFolder> folders, java.util.function.IntConsumer onSelected, java.util.function.BooleanSupplier canSelect) {
         FilterTabsView strip = new FilterTabsView(context, provider);
         strip.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
-        // Match DialogsActivity: the native rounded clip requires these insets.
         strip.setPadding(0, dp(7), 0, dp(7));
         strip.setOriGramFolderPresentationEnabled(true);
-        final int[] counts = extended ? new int[]{123, 1, 60, 128, 28, 98, 15, 9999}
-                : new int[]{10130, 1, 9999, 131};
-        final int[] unmuted = extended ? new int[]{3, 1, 0, 2, 0, 0, 0, 0}
-                : new int[]{3, 1, 0, 2};
         strip.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
-            @Override public int getTabCounter(int id) { return id >= 0 && id < counts.length ? counts[id] : 0; }
-            @Override public int getUnmutedTabCounter(int id) { return id >= 0 && id < unmuted.length ? unmuted[id] : 0; }
+            @Override public int getTabCounter(int id) { return id >= 0 && id < folders.size() ? folders.get(id).count : 0; }
+            @Override public int getUnmutedTabCounter(int id) { return id >= 0 && id < folders.size() ? folders.get(id).unmuted : 0; }
             @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
                 if (onSelected != null) onSelected.accept(tab.id);
             }
@@ -1460,22 +1582,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             @Override public void onPageReorder(int fromId, int toId) {}
             @Override public boolean canPerformActions() { return canSelect == null || canSelect.getAsBoolean(); }
         });
-        strip.addTab(0, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, false);
-        strip.addTab(1, 1, tr(russian, "Личные", "Personal"), null, false, false, false,
-                R.drawable.origram_filter_private);
-        strip.addTab(2, 2, tr(russian, "Каналы", "Channels"), null, false, false, false,
-                R.drawable.origram_filter_channels);
-        strip.addTab(3, 3, tr(russian, "Группы", "Groups"), null, false, false, false,
-                R.drawable.origram_filter_group);
-        if (extended) {
-            strip.addTab(4, 4, tr(russian, "Мемы", "Memes"), null, false, false, false,
-                    R.drawable.origram_filter_mask);
-            strip.addTab(5, 5, tr(russian, "Развлечения", "Fun"), null, false, false, false,
-                    R.drawable.origram_filter_party);
-            strip.addTab(6, 6, tr(russian, "Работа", "Work"), null, false, false, false,
-                    R.drawable.origram_filter_work);
-            strip.addTab(7, 7, tr(russian, "Боты", "Bots"), null, false, false, false,
-                    R.drawable.origram_filter_bots);
+        for (int i = 0; i < folders.size(); i++) {
+            PreviewFolder folder = folders.get(i);
+            strip.addTab(i, folder.stableId, folder.name, folder.entities, folder.noanimate,
+                    folder.isDefault, folder.locked, folder.iconRes, folder.iconChoice);
         }
         strip.finishAddingTabs(false);
         return strip;
@@ -1598,8 +1708,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final class FolderArrangementPreview extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.drawable.Drawable icon;
-        private final String label = tr("Каналы", "Channels");
-        private final String number = "12";
+        private final String label;
+        private final String number;
         private float scale = 2.2f;
         private OriGramFolderLayout.Geometry layout;
         private float originX, originY, downX, downY, fingerX, fingerY;
@@ -1644,7 +1754,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
         FolderArrangementPreview() {
             super(OriGramChatListEditor.this.getContext());
-            icon = getContext().getDrawable(R.drawable.origram_filter_channels).mutate();
+            PreviewFolder example = previewFolders.get(0);
+            for (PreviewFolder folder : previewFolders) {
+                if (!folder.isDefault) { example = folder; break; }
+            }
+            label = example.name;
+            // Keep the drag handle available even if the user's folder is read.
+            number = example.count > 0 ? String.valueOf(example.count) : "12";
+            icon = getContext().getDrawable(FilterTabsView.folderIconResource(example.iconChoice, example.iconRes)).mutate();
             setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
             setMinimumHeight(dp(154));
             setContentDescription(tr("Компоновка папки. Удерживайте иконку, название или счётчик для перемещения",
