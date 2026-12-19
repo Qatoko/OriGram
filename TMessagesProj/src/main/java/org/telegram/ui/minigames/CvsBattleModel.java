@@ -55,6 +55,7 @@ final class CvsBattleModel {
         float armorBreakAge = 99, abilityAge = 99, abilityTimer;
         boolean revealed;
         int summoned;
+        int visualSlot;
         float walk, previousWalk, attackAge = -1, hitAge = 99, deathAge = -1;
         int target = -1;
         boolean struck;
@@ -72,7 +73,6 @@ final class CvsBattleModel {
     final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE];
     final float[] spawnTimers = new float[ROWS];
     final int[] spawnCounts = new int[ROWS];
-    final Enemy[] movementOrder = new Enemy[ENEMIES_PER_LANE];
     final Shot[] shots = new Shot[128];
     final Star[] stars = new Star[24];
     final Kind[] team;
@@ -86,7 +86,10 @@ final class CvsBattleModel {
         cooldowns = new float[team.length];
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) defenders[r][c] = new Defender();
-            for (int i = 0; i < ENEMIES_PER_LANE; i++) enemies[r][i] = new Enemy();
+            for (int i = 0; i < ENEMIES_PER_LANE; i++) {
+                enemies[r][i] = new Enemy();
+                enemies[r][i].visualSlot = i;
+            }
             spawnTimers[r] = 8f + r * 2.4f;
         }
         for (int i = 0; i < shots.length; i++) shots[i] = new Shot();
@@ -293,7 +296,9 @@ final class CvsBattleModel {
             float before = s.previousX - e.previousX, after = s.x - e.x;
             if (before > .28f || after < -.28f) continue;
             float crossing = before >= -.28f ? 0f : (-.28f - before) / (after - before);
-            if (crossing < first) { first = crossing; target = e; }
+            if (crossing < first || (crossing == first && target != null && e.x < target.x)) {
+                first = crossing; target = e;
+            }
         }
         if (target != null) {
             hurt(target, s.damage, kind == Kind.MODERATOR);
@@ -321,7 +326,6 @@ final class CvsBattleModel {
         if (row < 0 || row >= ROWS || kind == null || x > 9.7f || x < 0f) return false;
         Enemy free = null;
         for (Enemy e : enemies[row]) {
-            if (alive(e) && Math.abs(e.x - x) < .75f) return false;
             if (!e.active && free == null) free = e;
         }
         if (free == null) return false;
@@ -343,23 +347,10 @@ final class CvsBattleModel {
     }
 
     private void advanceLane(int row, float dt) {
-        int count = 0;
-        // Fixed-size insertion sort, front to back; no allocations.
-        for (Enemy e : enemies[row]) if (e.active) {
-            int i = count++;
-            while (i > 0 && movementOrder[i - 1].x > e.x) {
-                movementOrder[i] = movementOrder[i - 1]; i--;
-            }
-            movementOrder[i] = e;
-        }
-        Enemy front = null;
-        for (int i = 0; i < count; i++) {
-            Enemy e = movementOrder[i];
-            advanceEnemy(row, e, front, dt);
-            if (alive(e)) front = e;
-        }
-        // Summoning happens after movement: no new objects enter the sorted
-        // traversal halfway through. A channel can create at most two bots.
+        // Enemies are non-solid to each other. Each walks and attacks independently.
+        // Defenders still block every enemy that reaches their cell.
+        for (Enemy e : enemies[row]) if (e.active) advanceEnemy(row, e, dt);
+        // Summoning happens after movement. A channel can create at most two bots.
         for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.CHANNEL && e.summoned < 2) {
             e.abilityTimer -= dt;
             if (e.abilityTimer <= 0 && e.x < 8.8f) {
@@ -386,7 +377,7 @@ final class CvsBattleModel {
         }
     }
 
-    private void advanceEnemy(int row, Enemy e, Enemy front, float dt) {
+    private void advanceEnemy(int row, Enemy e, float dt) {
         e.previousX = e.x;
         e.previousDistance = e.distance;
         e.previousWalk = e.walk;
@@ -403,7 +394,6 @@ final class CvsBattleModel {
         float speed = e.kind.speed * (e.slow > 0 ? .52f : 1f);
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         float next = e.x - speed * dt;
-        if (front != null) next = Math.min(e.x, Math.max(next, front.x + .55f));
         int target = -1;
         for (int c = COLS - 1; c >= 0; c--) {
             if (defenders[row][c].slot >= 0 && e.x >= c + .5f && next <= c + 1.10f) {

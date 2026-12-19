@@ -99,7 +99,9 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             for (CvsBattleModel.Enemy enemy : battle.enemies[row]) if (enemy.active) {
                 int i = count++;
                 float x = enemyX(enemy, a);
-                while (i > 0 && enemyX(renderEnemies[i - 1], a) > x) {
+                while (i > 0 && (enemyX(renderEnemies[i - 1], a) > x
+                        || (enemyX(renderEnemies[i - 1], a) == x
+                        && renderEnemies[i - 1].visualSlot > enemy.visualSlot))) {
                     renderEnemies[i] = renderEnemies[i - 1]; i--;
                 }
                 renderEnemies[i] = enemy;
@@ -234,7 +236,11 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private void drawEnemy(Canvas canvas, CvsBattleModel.Enemy e, float column, float row,
                            float time, float a) {
         int save = canvas.save();
-        canvas.translate(board.x(column, row), board.y(row));
+        // Stable cosmetic offsets keep overlapping enemies readable. They do
+        // not affect the lane, position, targeting, collision or attack reach.
+        float offsetX = (e.visualSlot % 3 - 1) * 7f;
+        float offsetY = (e.visualSlot / 3 - .5f) * 10f;
+        canvas.translate(board.x(column, row) + offsetX, board.y(row) + offsetY);
         float scale = board.actorScale(row) * e.kind.scale;
         canvas.scale(scale, scale);
         float pixels = CvsSkeleton.lerp(e.previousDistance, e.distance, a)
