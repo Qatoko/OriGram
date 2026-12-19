@@ -40,7 +40,10 @@ final class CvsAudio {
     private SoundPool pool;
     private File bank;
     private volatile boolean closed;
-    private boolean requested, focused, focusHeld;
+    private boolean requested, focused, focusHeld,effectsAllowed;
+    private android.media.AudioFocusRequest focusRequest;
+    private int focusRetries;
+    private final Runnable retryFocus=()->{if(requested&&!focusHeld&&!closed)requestFocus();};
     private float volume=.65f;
     private final AudioManager.OnAudioFocusChangeListener focusListener=change -> {
         if(Looper.myLooper()==Looper.getMainLooper()) onFocus(change);
@@ -170,21 +173,60 @@ final class CvsAudio {
         return loaded[base]?base:-1;
     }
 
+    void setEffectsAllowed(boolean allowed){
+        if(effectsAllowed&&!allowed)stopStreams();
+        effectsAllowed=allowed;
+    }
     void setRunning(boolean running) {
         if(closed || requested==running)return;
         requested=running;
-        if(!running) {
+        main.removeCallbacks(retryFocus);
+        if(!running){
             focused=false;music.setAllowed(false);stopStreams();abandonFocus();return;
         }
-        gate.reset();
-        if(manager==null || (volume<=0 && musicVolume<=0))return;
-        try {
-            focusHeld=manager.requestAudioFocus(focusListener,AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        gate.reset();focusRetries=0;requestFocus();
+    }
+    private void requestFocus(){
+        if(closed||!requested||focusHeld||manager==null||(volume<=0&&musicVolume<=0))return;
+        try{
+            int result;
+            if(android.os.Build.VERSION.SDK_INT>=26){
+                if(focusRequest==null)focusRequest=new android.media.AudioFocusRequest.Builder(
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                        .setOnAudioFocusChangeListener(focusListener,main).build();
+                result=manager.requestAudioFocus(focusRequest);
+            }else result=manager.requestAudioFocus(focusListener,AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+            focusHeld=result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             focused=focusHeld;
-            if(!focused)android.util.Log.w("OriGramPvSMusic","Game audio focus not granted");
             music.setAllowed(focused);
-        } catch(RuntimeException ignored) { focused=false;focusHeld=false; }
+            if(!focused)android.util.Log.w("OriGramPvSMusic","Game audio focus not granted: "+result);
+        }catch(RuntimeException error){
+            focused=false;focusHeld=false;music.setAllowed(false);
+            android.util.Log.w("OriGramPvSMusic","Audio focus request failed",error);
+        }
+        main.removeCallbacks(retryFocus);
+        if(!focusHeld&&++focusRetries<=4)main.postDelayed(retryFocus,750);
+    }
+    void retryMusic(){
+        if(closed)return;
+        music.retry();
+        if(requested&&!focusHeld){focusRetries=0;requestFocus();}
+    }
+    void retryFocusIfNeeded(){
+        if(requested&&!focusHeld&&!closed){focusRetries=0;requestFocus();}
+    }
+    String musicDiagnostics(){
+        int system=-1,max=-1;
+        if(manager!=null)try{
+            system=manager.getStreamVolume(AudioManager.STREAM_MUSIC);
+            max=manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        }catch(RuntimeException ignored){}
+        return music.diagnostics()+"\nFocus="+focused+" · requested="+requested
+                +"\nSystem media "+system+"/"+max;
     }
 
     private void onFocus(int change) {
@@ -199,7 +241,11 @@ final class CvsAudio {
     private void abandonFocus() {
         if(focusHeld && manager!=null) {
             focusHeld=false;
-            try { manager.abandonAudioFocus(focusListener); } catch(RuntimeException ignored) {}
+            try {
+                if(android.os.Build.VERSION.SDK_INT>=26 && focusRequest!=null)
+                    manager.abandonAudioFocusRequest(focusRequest);
+                else manager.abandonAudioFocus(focusListener);
+            } catch(RuntimeException ignored) {}
         }
     }
 
@@ -220,7 +266,7 @@ final class CvsAudio {
         if(volume==0 && musicVolume==0) {
             focused=false;music.setAllowed(false);abandonFocus();
         } else if(requested && !focusHeld) {
-            requested=false;setRunning(true);
+            focusRetries=0;requestFocus();
         }
     }
 
@@ -240,7 +286,7 @@ final class CvsAudio {
 
     private boolean tryPlay(CvsSoundCue cue) {
         int i=cue.ordinal();
-        if(closed || !requested || !focused || pool==null || volume<=0)return false;
+        if(closed || !requested || !effectsAllowed || !focused || pool==null || volume<=0)return false;
         int sample=chooseSample(i);
         if(sample<0 || !gate.allow(cue,SystemClock.elapsedRealtime()))return false;
         try {
@@ -270,6 +316,7 @@ final class CvsAudio {
     void close() {
         if(closed)return;
         closed=true;requested=false;focused=false;
+        main.removeCallbacks(retryFocus);
         music.close();stopStreams();abandonFocus();
         if(pool!=null) {
             pool.setOnLoadCompleteListener(null);

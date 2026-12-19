@@ -1,192 +1,147 @@
 package org.telegram.ui.minigames;
 
 import android.content.Context;
-import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
-import android.media.AudioAttributes;
-import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
 import java.io.IOException;
+import java.util.ArrayList;
 
-/** Local streaming music, with a fallback for compressed APK assets. */
+/** AssetDataSource handles compressed and uncompressed APK assets directly.
+ * A single focus owner (CvsAudio) controls both the music and SoundPool. */
 final class CvsMusic {
     enum Track {
         MENU("menu"), BATTLE("battle"), BATTLE_ALT("battle_alt"),
         BOSS("boss"), NIGHT("night"), FOG("fog"), WATER("water"),
         SHOP("shop"), FINALE("finale");
         final String file;
-        Track(String file) { this.file=file; }
+        Track(String file){this.file=file;}
     }
-
-    private static final String DIR="origram/cvs/music/", TAG="OriGramPvSMusic";
-    private static final int FADE_MS=900, TICK_MS=45;
-    private static final String[] EXT={".ogg",".mp3"};
-    private final AssetManager assets;
-    private final File cache;
+    private static final String DIR="origram/cvs/music",TAG="OriGramPvSMusic";
+    private static final int TIMEOUT_MS=10000;
+    private final Context app;
     private final Handler main=new Handler(Looper.getMainLooper());
+    private ExoPlayer player;
     private Track desired;
-    private MediaPlayer current,outgoing,pending;
-    private volatile int generation;
-    private volatile boolean closed;
-    private boolean allowed,playing;
-    private float volume=.42f,fade=1f;
-    private final Runnable tick=new Runnable() {
-        @Override public void run() {
-            if(closed || !playing || current==null)return;
-            fade=Math.min(1f,fade+(float)TICK_MS/FADE_MS);
-            applyGains();
-            if(fade>=1f){release(outgoing);outgoing=null;}
-            else main.postDelayed(this,TICK_MS);
+    private boolean closed,allowed;
+    private float volume=.42f;
+    private String currentAsset="",lastError="";
+    private String[] choices=new String[0];
+    private int index;
+    private final Runnable timeout=()->{
+        if(!closed&&player!=null&&player.getPlaybackState()==Player.STATE_BUFFERING){
+            fail("Prepare timeout");
         }
     };
-
-    CvsMusic(Context context) {
-        Context app=context.getApplicationContext();
-        assets=app.getAssets();cache=app.getCacheDir();
-    }
-
-    void select(Track track) {
-        if(closed || desired==track)return;
+    CvsMusic(Context context){app=context.getApplicationContext();}
+    void select(Track track){
+        if(closed||track==null||track==desired)return;
         desired=track;
-        int ticket=++generation;
-        release(pending);pending=null;
-        // The supplied finale recording is the boss fallback until a dedicated theme exists.
-        Track[] choices=track==Track.BOSS?new Track[]{Track.BOSS,Track.FINALE,Track.BATTLE}
-                :track==Track.MENU?new Track[]{Track.MENU,Track.BATTLE}
-                :track==Track.BATTLE?new Track[]{Track.BATTLE,Track.MENU}
-                :new Track[]{track,Track.BATTLE,Track.MENU};
-        attempt(choices,0,ticket);
+        load();
     }
-
-    private void attempt(Track[] choices,int index,int ticket) {
-        if(closed || ticket!=generation)return;
-        if(index>=choices.length*EXT.length) {
-            Log.w(TAG,"No playable music for "+desired);
-            return; // Keep existing music if a new scene track is missing.
+    void retry(){if(!closed&&desired!=null)load();}
+    private void load(){
+        dispose();lastError="";currentAsset="";index=0;
+        Track[] tracks=desired==Track.BOSS?new Track[]{Track.BOSS,Track.FINALE,Track.BATTLE}
+                :desired==Track.MENU?new Track[]{Track.MENU,Track.BATTLE}
+                :desired==Track.BATTLE?new Track[]{Track.BATTLE,Track.MENU}
+                :new Track[]{desired,Track.BATTLE,Track.MENU};
+        ArrayList<String> available=new ArrayList<>();
+        try{
+            AssetManager assets=app.getAssets();
+            String[] files=assets.list(DIR);
+            if(files!=null)for(Track t:tracks)for(String ext:new String[]{".ogg",".mp3"}){
+                String name=t.file+ext;
+                for(String file:files)if(name.equals(file)){available.add(DIR+"/"+name);break;}
+            }
+        }catch(IOException|RuntimeException e){lastError=e.getClass().getSimpleName();}
+        choices=available.toArray(new String[0]);
+        if(choices.length==0){lastError="No packaged music assets ("+desired+")";Log.w(TAG,lastError);return;}
+        attempt();
+    }
+    private void attempt(){
+        if(closed)return;
+        dispose();
+        if(index>=choices.length){
+            Log.w(TAG,"All music candidates failed: "+lastError);return;
         }
-        String asset=DIR+choices[index/EXT.length].file+EXT[index%EXT.length];
-        MediaPlayer candidate=null;
-        try(AssetFileDescriptor fd=assets.openFd(asset)) {
-            candidate=newPlayer();
-            candidate.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
-            prepare(candidate,choices,index,ticket,asset);
-            return;
-        } catch(IOException | RuntimeException error) {
-            release(candidate);
-        }
-        // openFd fails for compressed assets. Copy off the UI thread, then
-        // open a seekable descriptor. The temporary file is always deleted.
-        new Thread(() -> {
-            File tmp=null;
-            try(InputStream in=assets.open(asset)) {
-                if(closed || ticket!=generation)return;
-                tmp=File.createTempFile("pvs-music-",".audio",cache);
-                try(FileOutputStream out=new FileOutputStream(tmp)) {
-                    byte[] bytes=new byte[32768];int n;
-                    while((n=in.read(bytes))!=-1) {
-                        if(closed || ticket!=generation)return;
-                        out.write(bytes,0,n);
+        currentAsset=choices[index++];
+        try{
+            final ExoPlayer candidate=new ExoPlayer.Builder(app).build();
+            player=candidate;
+            candidate.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(C.USAGE_GAME).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),false);
+            candidate.setRepeatMode(Player.REPEAT_MODE_ONE);
+            candidate.setVolume(volume);
+            candidate.addListener(new Player.Listener(){
+                @Override public void onPlaybackStateChanged(int state){
+                    if(player!=candidate||closed)return;
+                    main.removeCallbacks(timeout);
+                    if(state==Player.STATE_BUFFERING)main.postDelayed(timeout,TIMEOUT_MS);
+                    if(state==Player.STATE_READY){
+                        lastError="";
+                        Log.i(TAG,"Ready "+currentAsset+" duration="+candidate.getDuration());
                     }
                 }
-                final File ready=tmp;
-                if(main.post(() -> {
-                    MediaPlayer mp=null;
-                    try(FileInputStream source=new FileInputStream(ready)) {
-                        if(closed || ticket!=generation)return;
-                        mp=newPlayer();
-                        mp.setDataSource(source.getFD());
-                        prepare(mp,choices,index,ticket,asset);
-                    } catch(IOException | RuntimeException error) {
-                        release(mp);
-                        Log.w(TAG,"Cannot open "+asset,error);
-                        attempt(choices,index+1,ticket);
-                    } finally { ready.delete(); }
-                }))tmp=null;
-            } catch(IOException | RuntimeException error) {
-                main.post(() -> attempt(choices,index+1,ticket));
-            } finally {if(tmp!=null)tmp.delete();}
-        },"PvS-music-asset").start();
+                @Override public void onIsPlayingChanged(boolean playing){
+                    if(player==candidate&&!closed)Log.i(TAG,"Playing="+playing+" "+currentAsset);
+                }
+                @Override public void onPlayerError(PlaybackException error){
+                    if(player==candidate&&!closed)fail(error.getErrorCodeName());
+                }
+            });
+            candidate.setMediaItem(MediaItem.fromUri("asset:///"+currentAsset));
+            candidate.setPlayWhenReady(allowed&&volume>0);
+            candidate.prepare();
+            main.removeCallbacks(timeout);
+            main.postDelayed(timeout,TIMEOUT_MS);
+        }catch(RuntimeException e){fail(e.getClass().getSimpleName());}
     }
-
-    private static MediaPlayer newPlayer() {
-        MediaPlayer mp=new MediaPlayer();
-        try {
-            mp.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            return mp;
-        } catch(RuntimeException e) {release(mp);throw e;}
+    private void fail(String error){
+        lastError=error+" ("+currentAsset+")";
+        Log.w(TAG,lastError);
+        dispose();
+        // Queue fallback to avoid releasing/recreating the player recursively in a listener.
+        main.removeCallbacks(next);
+        main.post(next);
     }
-
-    private void prepare(MediaPlayer mp,Track[] choices,int index,int ticket,String asset) {
-        pending=mp;
-        mp.setOnPreparedListener(player -> {
-            if(closed || ticket!=generation || pending!=player)return;
-            pending=null;
-            try { player.setLooping(true);player.setVolume(0,0); }
-            catch(RuntimeException error) {
-                release(player);attempt(choices,index+1,ticket);return;
-            }
-            release(outgoing);outgoing=current;current=player;fade=outgoing==null?1:0;
-            applyGains();sync();
-            Log.d(TAG,"Prepared "+asset);
-        });
-        mp.setOnErrorListener((player,what,extra) -> {
-            Log.w(TAG,"Playback error "+asset+" "+what+"/"+extra);
-            if(player==pending) {
-                pending=null;release(player);attempt(choices,index+1,ticket);
-            } else if(player==outgoing) {outgoing=null;release(player);}
-            else if(player==current) {
-                current=outgoing;outgoing=null;fade=1;release(player);
-                applyGains();sync();
-                if(ticket==generation && pending==null)attempt(choices,index+1,ticket);
-            }
-            return true;
-        });
-        try {mp.prepareAsync();}
-        catch(RuntimeException error) {
-            pending=null;release(mp);Log.w(TAG,"Prepare failed "+asset,error);
-            attempt(choices,index+1,ticket);
+    private final Runnable next=()->{if(!closed)attempt();};
+    private void sync(){
+        if(player==null||closed)return;
+        try{
+            player.setVolume(volume);
+            player.setPlayWhenReady(allowed&&volume>0);
+        }catch(RuntimeException e){fail(e.getClass().getSimpleName());}
+    }
+    void setAllowed(boolean value){allowed=value;sync();}
+    void setVolume(float value){volume=CvsSkeleton.clamp01(value);sync();}
+    String diagnostics(){
+        String state="NO_PLAYER";long pos=0,duration=0;
+        if(player!=null){
+            try{
+                state=player.isPlaying()?"PLAYING":player.getPlaybackState()==Player.STATE_READY?"READY"
+                        :player.getPlaybackState()==Player.STATE_BUFFERING?"BUFFERING"
+                        :player.getPlaybackState()==Player.STATE_ENDED?"ENDED":"IDLE";
+                pos=player.getCurrentPosition();duration=player.getDuration();
+            }catch(RuntimeException e){state=e.getClass().getSimpleName();}
         }
+        String asset=currentAsset.isEmpty()?"—":currentAsset.substring(currentAsset.lastIndexOf('/')+1);
+        return "Media3 · "+(desired==null?"—":desired.name())+" / "+asset
+                +"\n"+state+" · "+pos+" / "+Math.max(0,duration)+" ms"
+                +"\nMusic "+Math.round(volume*100)+"% · allowed="+allowed
+                +(lastError.isEmpty()?"":"\n"+lastError);
     }
-
-    void setAllowed(boolean value){if(!closed){allowed=value;sync();}}
-    void setVolume(float value){if(!closed){volume=CvsSkeleton.clamp01(value);applyGains();sync();}}
-
-    private void sync() {
-        main.removeCallbacks(tick);
-        playing=allowed && volume>0 && !closed && current!=null;
-        if(!playing){pause(current);pause(outgoing);return;}
-        if(!start(current)) {
-            release(current);current=outgoing;outgoing=null;fade=1;
-            if(current==null || !start(current)){clearPlaying();return;}
-            applyGains();
-        }
-        if(outgoing!=null && !start(outgoing)){release(outgoing);outgoing=null;}
-        if(fade<1)main.postDelayed(tick,TICK_MS);
+    private void dispose(){
+        main.removeCallbacks(timeout);main.removeCallbacks(next);
+        ExoPlayer old=player;player=null;
+        if(old!=null)try{old.release();}catch(RuntimeException ignored){}
     }
-    private void applyGains(){gain(current,volume*fade);gain(outgoing,volume*(1-fade));}
-    private static void gain(MediaPlayer mp,float value){if(mp!=null)try{mp.setVolume(value,value);}catch(RuntimeException ignored){}}
-    private static boolean start(MediaPlayer mp){
-        if(mp==null)return false;
-        try{if(!mp.isPlaying())mp.start();return true;}
-        catch(RuntimeException error){Log.w(TAG,"Start failed",error);return false;}
-    }
-    private static void pause(MediaPlayer mp){if(mp!=null)try{if(mp.isPlaying())mp.pause();}catch(RuntimeException ignored){}}
-    private static void release(MediaPlayer mp){if(mp!=null)try{mp.release();}catch(RuntimeException ignored){}}
-    private void clearPlaying(){
-        main.removeCallbacks(tick);playing=false;
-        release(current);release(outgoing);current=outgoing=null;fade=1;
-    }
-    void close(){
-        if(closed)return;
-        closed=true;generation++;allowed=false;
-        release(pending);pending=null;clearPlaying();
-    }
+    void close(){if(!closed){closed=true;allowed=false;dispose();}}
 }

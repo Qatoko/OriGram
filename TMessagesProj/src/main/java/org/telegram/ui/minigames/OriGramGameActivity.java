@@ -388,12 +388,29 @@ public final class OriGramGameActivity extends Activity {
         content.setPadding(dp(24),dp(12),dp(24),dp(4));
         addAudioSlider(content,"cvs_music_volume",true);
         addAudioSlider(content,"cvs_effect_volume",false);
-        new android.app.AlertDialog.Builder(this)
+        TextView diagnostic=new TextView(this);
+        diagnostic.setTextSize(12);diagnostic.setTextIsSelectable(true);
+        diagnostic.setPadding(0,dp(8),0,dp(6));
+        content.addView(diagnostic,new LinearLayout.LayoutParams(-1,-2));
+        Button retry=new Button(this);
+        retry.setAllCaps(false);retry.setText(text("pvs_music_retry"));
+        retry.setOnClickListener(v->{if(audio!=null){audio.retryMusic();diagnostic.setText(audio.musicDiagnostics());}});
+        content.addView(retry,new LinearLayout.LayoutParams(-1,dp(44)));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                 .setTitle(text("cvs_audio_settings"))
                 .setView(content)
                 .setNeutralButton(text("cvs_audio_credits"),(d,w)->showAudioCredits())
-                .setPositiveButton(android.R.string.ok,null)
-                .show();
+                .setPositiveButton(android.R.string.ok,null).create();
+        android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable refresh=new Runnable(){
+            @Override public void run(){
+                if(!dialog.isShowing()||audio==null)return;
+                diagnostic.setText(audio.musicDiagnostics());
+                handler.postDelayed(this,700);
+            }
+        };
+        dialog.setOnDismissListener(d->handler.removeCallbacks(refresh));
+        dialog.show();refresh.run();
     }
 
     private void addAudioSlider(LinearLayout content,String key,boolean music) {
@@ -473,7 +490,11 @@ public final class OriGramGameActivity extends Activity {
     private void refreshRunning() {
         boolean running=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
         if(gameView!=null)gameView.setRunning(running);
-        if(audio!=null)audio.setRunning(running);
+        if(audio!=null){
+            audio.setEffectsAllowed(running);
+            // A settings/briefing dialog steals window focus but not the foreground Activity.
+            audio.setRunning(resumed && !isFinishing() && !manuallyPaused && !finishedBattle);
+        }
         if(pauseButton!=null) {
             pauseButton.setText(manuallyPaused ? "▶" : "Ⅱ");
             pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
@@ -498,6 +519,7 @@ public final class OriGramGameActivity extends Activity {
             return;
         }
         refreshRunning();
+        if(hasFocus && audio!=null)audio.retryFocusIfNeeded();
     }
 
     @Override protected void onPause() {
