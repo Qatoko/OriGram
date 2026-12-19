@@ -60,7 +60,7 @@ final class CvsHudButton extends Button {
                 p.setStyle(Paint.Style.FILL);c.drawOval(3,15,10,20,p);c.drawOval(14,13,21,18,p);break;
             case SETTINGS:
                 c.drawCircle(12,12,3.2f,p);path.rewind();
-                for(int i=0;i<32;i++){double angle=i*Math.PI/16;float radius=i%4==0||i%4==3?8.2f:10.4f;float x=12+radius*(float)Math.cos(angle),y=12+radius*(float)Math.sin(angle);if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}
+                for(int i=0;i<32;i++){double angle=i*Math.PI/16;float toothRadius=i%4==0||i%4==3?8.2f:10.4f;float x=12+toothRadius*(float)Math.cos(angle),y=12+toothRadius*(float)Math.sin(angle);if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}
                 path.close();c.drawPath(path,p);break;
             case PAUSE:
                 p.setStyle(Paint.Style.FILL);c.drawRoundRect(6,4,10,20,1,1,p);c.drawRoundRect(14,4,18,20,1,1,p);break;
