@@ -23,8 +23,6 @@ final class CvsAudio {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AudioManager manager;
     private final CvsMusic music;
-    private final CvsAmbience ambience,chapterAmbience;
-    private float ambienceVolume=CvsAudioBalance.DEFAULT_AMBIENCE/100f;
     private float musicVolume=CvsAudioBalance.DEFAULT_MUSIC/100f;
     private final CvsSoundGate gate=new CvsSoundGate();
     private final CvsSoundGate resourceGate=new CvsSoundGate();
@@ -96,8 +94,6 @@ final class CvsAudio {
         app=context.getApplicationContext();
         manager=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
         music=new CvsMusic(app);
-        ambience=new CvsAmbience(app);
-        chapterAmbience=new CvsAmbience(app,null,0);
         startBank();
     }
 
@@ -285,35 +281,25 @@ final class CvsAudio {
         if(resultMode==value)return;
         resultMode=value;
         music.setAllowed(focused&&requested&&!resultMode);
-        syncAmbience();
     }
     void setEffectsAllowed(boolean allowed){
         if(effectsAllowed&&!allowed)stopStreams();
         effectsAllowed=allowed;
-        syncAmbience();
     }
-    void setAmbienceScene(boolean value){
+    void setBattleScene(boolean value){
         if(!value)mix.reset();
-        ambience.setScene(value);chapterAmbience.setScene(value);
-    }
-    void setAmbienceProfile(CvsAmbienceProfile profile){
-        chapterAmbience.setSource(profile.path,profile.bus);
-    }
-    private void syncAmbience(){
-        boolean allowed=!closed&&requested&&focused&&effectsAllowed&&!resultMode;
-        ambience.setAllowed(allowed);chapterAmbience.setAllowed(allowed);
     }
     void setRunning(boolean running) {
         if(closed || requested==running)return;
         requested=running;
         main.removeCallbacks(retryFocus);
         if(!running){
-            focused=false;music.setAllowed(false);syncAmbience();stopStreams();abandonFocus();return;
+            focused=false;music.setAllowed(false);stopStreams();abandonFocus();return;
         }
-        resetGates();focusRetries=0;requestFocus();syncAmbience();
+        resetGates();focusRetries=0;requestFocus();
     }
     private void requestFocus(){
-        if(closed||!requested||focusHeld||manager==null||(volume<=0&&musicVolume<=0&&ambienceVolume<=0))return;
+        if(closed||!requested||focusHeld||manager==null||(volume<=0&&musicVolume<=0))return;
         try{
             int result;
             if(android.os.Build.VERSION.SDK_INT>=26){
@@ -334,7 +320,6 @@ final class CvsAudio {
             focused=false;focusHeld=false;music.setAllowed(false);
             android.util.Log.w("OriGramPvSMusic","Audio focus request failed",error);
         }
-        syncAmbience();
         main.removeCallbacks(retryFocus);
         if(!focusHeld&&++focusRetries<=4)main.postDelayed(retryFocus,750);
     }
@@ -354,7 +339,7 @@ final class CvsAudio {
         }catch(RuntimeException ignored){}
         return music.diagnostics()+"\nFocus="+focused+" · requested="+requested
                 +"\nSystem media "+system+"/"+max
-                +"\n"+effectsDiagnostics()+"\n"+ambience.diagnostics()+"\nChapter "+chapterAmbience.diagnostics();
+                +"\n"+effectsDiagnostics();
     }
 
     private String effectsDiagnostics(){
@@ -370,7 +355,6 @@ final class CvsAudio {
     }
     void retryEffects(){
         if(closed)return;
-        ambience.retry();chapterAmbience.retry();
         // A newly installed pack must replace even a bank currently preparing.
         // Old worker callbacks and partial files are isolated by generation.
         bankGeneration++;
@@ -400,7 +384,6 @@ final class CvsAudio {
             focused=false;music.setAllowed(false);stopStreams();
             if(change==AudioManager.AUDIOFOCUS_LOSS) abandonFocus();
         }
-        syncAmbience();
     }
     private void abandonFocus() {
         if(focusHeld && manager!=null) {
@@ -430,16 +413,10 @@ final class CvsAudio {
         music.setVolume(musicVolume);
         refreshVolumeFocus();
     }
-    void setAmbienceVolume(float value){
-        ambienceVolume=CvsSkeleton.clamp01(value);
-        ambience.setVolume(ambienceVolume);
-        chapterAmbience.setVolume(ambienceVolume);
-        refreshVolumeFocus();
-    }
     private void refreshVolumeFocus() {
         if(closed)return;
-        if(volume==0 && musicVolume==0 && ambienceVolume==0) {
-            focused=false;music.setAllowed(false);syncAmbience();abandonFocus();
+        if(volume==0 && musicVolume==0) {
+            focused=false;music.setAllowed(false);abandonFocus();
         } else if(requested && !focusHeld) {
             focusRetries=0;requestFocus();
         }
@@ -566,7 +543,7 @@ final class CvsAudio {
         if(closed)return;
         closed=true;requested=false;focused=false;
         main.removeCallbacks(retryFocus);
-        music.close();ambience.close();chapterAmbience.close();stopStreams();abandonFocus();
+        music.close();stopStreams();abandonFocus();
         if(pool!=null) {
             pool.setOnLoadCompleteListener(null);
             pool.release();pool=null;

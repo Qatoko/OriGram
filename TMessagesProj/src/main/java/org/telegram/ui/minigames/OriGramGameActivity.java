@@ -33,7 +33,7 @@ public final class OriGramGameActivity extends Activity {
     private android.app.Dialog battleSettings;
     private final CvsAbilityButton[] powers=new CvsAbilityButton[4];
     private SharedPreferences soundPrefs;
-    private int effectsVolume,musicVolume,ambienceVolume;
+    private int effectsVolume,musicVolume;
     private boolean resumed;
     private CvsLoading loading;
     private int preparation;
@@ -153,11 +153,9 @@ public final class OriGramGameActivity extends Activity {
                     :CvsAudioBalance.DEFAULT_MUSIC;
             soundPrefs.edit().putInt("music",musicVolume).putBoolean("mix_v2",true).apply();
         }else musicVolume=Math.max(0,Math.min(100,soundPrefs.getInt("music",CvsAudioBalance.DEFAULT_MUSIC)));
-        ambienceVolume=Math.max(0,Math.min(100,soundPrefs.getInt("ambience",CvsAudioBalance.DEFAULT_AMBIENCE)));
         audio=new CvsAudio(this);
         audio.setVolume(effectsVolume/100f);
         audio.setMusicVolume(musicVolume/100f);
-        audio.setAmbienceVolume(ambienceVolume/100f);
         audio.setMusicLeveling(soundPrefs.getBoolean("music_leveling",true));
         audio.selectMusic(CvsMusic.Track.MENU);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
@@ -183,7 +181,7 @@ public final class OriGramGameActivity extends Activity {
         storyProgress.settle(activeLoot);activeLoot=null;
         cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
-        if(audio!=null)audio.setAmbienceScene(false);
+        if(audio!=null)audio.setBattleScene(false);
         gameView=null;pauseButton=null;resultView=null;countdown=null;java.util.Arrays.fill(powers,null);
         dialogue=null;
         root.removeAllViews();
@@ -325,7 +323,6 @@ public final class OriGramGameActivity extends Activity {
         for(CvsRoster.Fighter ally:allies)realRoster|=ally.real;
         CvsRaid raid=new CvsRaid(mission,progress);raid.setDeck(deck);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
-        audio.setAmbienceProfile(CvsAmbienceProfile.RAID);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER);
         CvsHudButton back=new CvsHudButton(this,CvsHudButton.Icon.BACK);
@@ -550,8 +547,7 @@ public final class OriGramGameActivity extends Activity {
         }
         if (gameView != null) gameView.setRunning(false);
         if(audio!=null){
-            audio.setAmbienceScene(false);
-            audio.setAmbienceProfile(CvsAmbienceProfile.forStory(story));
+            audio.setBattleScene(false);
             audio.selectMusic(theme);
         }
         manuallyPaused = false;
@@ -703,7 +699,6 @@ public final class OriGramGameActivity extends Activity {
         LinearLayout mixing=audioSection(content,text("pvs_audio_mixing"));
         addAudioSlider(mixing,"cvs_music_volume","music");
         addAudioSlider(mixing,"cvs_effect_volume","effects");
-        addAudioSlider(mixing,"pvs_ambience_volume","ambience");
         android.widget.Switch leveling=new android.widget.Switch(this);
         leveling.setText(text("pvs_music_leveling"));
         leveling.setTextColor(0xffdce9e9);
@@ -827,7 +822,7 @@ public final class OriGramGameActivity extends Activity {
     private void addAudioSlider(LinearLayout content,String key,String bus) {
         TextView title=new TextView(this);
         title.setGravity(Gravity.CENTER);title.setTextColor(0xffdce9e9);title.setTextSize(14);
-        int value="music".equals(bus)?musicVolume:"ambience".equals(bus)?ambienceVolume:effectsVolume;
+        int value="music".equals(bus)?musicVolume:effectsVolume;
         title.setText(text(key)+" · "+value+"%");
         content.addView(title,new LinearLayout.LayoutParams(-1,-2));
         SeekBar slider=new SeekBar(this);
@@ -844,9 +839,6 @@ public final class OriGramGameActivity extends Activity {
                 if("music".equals(bus)) {
                     musicVolume=progress;
                     if(audio!=null)audio.setMusicVolume(progress/100f);
-                } else if("ambience".equals(bus)){
-                    ambienceVolume=progress;
-                    if(audio!=null)audio.setAmbienceVolume(progress/100f);
                 } else {
                     effectsVolume=progress;
                     if(audio!=null)audio.setVolume(progress/100f);
@@ -924,7 +916,7 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null){
             boolean result=resultView!=null&&finishedBattle&&loading==null;
             audio.setResultMode(result);
-            audio.setAmbienceScene(screen==Screen.BATTLE&&!finishedBattle);
+            audio.setBattleScene(screen==Screen.BATTLE&&!finishedBattle);
             audio.setEffectsAllowed(foreground||(result&&resumed&&hasWindowFocus()&&!isFinishing()));
             // A settings/briefing dialog steals window focus but not the foreground Activity.
             audio.setRunning(resumed && !isFinishing() && !manuallyPaused && (!finishedBattle||result));
