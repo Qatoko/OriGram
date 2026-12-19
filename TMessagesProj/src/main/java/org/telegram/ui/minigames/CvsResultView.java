@@ -15,6 +15,7 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** Fullscreen outcome scene. The clock stops while the window has no focus. */
 final class CvsResultView extends FrameLayout {
     private final boolean won;
+    private final CvsGuideView guide;
     private final CvsBattleModel.EnemyKind breach;
     private final Runnable sound;
     private final LinearLayout panel;
@@ -24,10 +25,11 @@ final class CvsResultView extends FrameLayout {
     private long previous;
     private boolean sounded,revealed;
     private int dp(float n){return CvsGameUi.dp(getContext(),n);}
-    CvsResultView(Context c,boolean won,CvsBattleModel.EnemyKind breach,String message,
+    CvsResultView(Context c,boolean won,CvsCampaign side,CvsBattleModel.EnemyKind breach,String message,
                   String primary,Runnable first,String secondary,Runnable second,Runnable sound){
         super(c);this.won=won;this.breach=won?null:breach;this.sound=sound;
         setWillNotDraw(false);setClickable(true);
+        guide=won&&side!=null?new CvsGuideView(c,side):null;
         panel=new LinearLayout(c);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
         panel.setPadding(dp(18),dp(14),dp(18),dp(16));
         panel.setBackground(CvsGameUi.shape(c,won?0xff263d35:0xff3d2930,won?0xff80cbb2:0xffbc7776,20));
@@ -65,14 +67,31 @@ final class CvsResultView extends FrameLayout {
         if(breach!=null){
             float approach=CvsSkeleton.ease(age/.82f);
             float settle=CvsSkeleton.ease((age-.84f)/.58f);
-            float zoom=CvsSkeleton.lerp(u*1.5f,Math.min(w/73f,h/90f),approach)*(1-.14f*settle);
+            float zoom=CvsSkeleton.lerp(u*1.7f,Math.min(w/67f,h/58f),approach)*(1-.08f*settle);
             float bump=(float)Math.sin(CvsSkeleton.clamp01((age-.58f)/.27f)*Math.PI);
-            float y=CvsSkeleton.lerp(h+100*u,h*.78f,approach)-h*.20f*settle;
+            float y=CvsSkeleton.lerp(h+120*u,h*.45f,approach)-h*.10f*settle;
             int save=c.save();c.translate(w*.5f+bump*7*u,y);c.scale(zoom,zoom);
-            rig.bot(c,breach,CvsCharacterRig.View.FRONT,age,age*2,1-approach,bump,0,0,0,99,
-                    breach==CvsBattleModel.EnemyKind.PREMIUM,true,255);
+            c.rotate(bump*3);
+            rig.defeatHead(c,breach,age,bump);
             c.restoreToCount(save);
             if(age>.57f&&age<.8f){p.setColor(((int)(65*bump)<<24)|0x00f9b09b);c.drawRect(0,0,w,h,p);}
+        }else if(guide!=null){
+            float available=Math.max(h*.34f,h-panel.getMeasuredHeight()-dp(20));
+            float entrance=CvsSkeleton.ease(age/.65f);
+            float jump=age<.85f?(float)Math.sin(Math.PI*CvsSkeleton.clamp01((age-.12f)/.73f)):0;
+            float size=Math.min(w/126f,available/125f);
+            int save=c.save();c.translate(w*.5f,available*.50f+(1-entrance)*h*.65f-jump*size*9);
+            c.scale(size*entrance,size*entrance);
+            guide.drawModel(c,age,true);c.restoreToCount(save);
+            // Short celebration accents, outside the silhouette.
+            for(int i=0;i<8;i++){
+                float a=i*(float)Math.PI/4+age*.12f;
+                float t=CvsSkeleton.ease(age/.8f),fade=1-CvsSkeleton.ease((age-1.0f)/1.1f);
+                float x=w*.5f+(float)Math.cos(a)*w*.36f*t;
+                float yy=available*.45f+(float)Math.sin(a)*available*.36f*t;
+                p.setColor(((int)(180*fade)<<24)|((i%2==0?0xffe6a3:0x9fe5ca)&0xffffff));
+                c.drawCircle(x,yy,dp(2+i%3),p);
+            }
         }else{
             float scale=CvsSkeleton.ease(age/.55f)*u;
             int save=c.save();c.translate(w*.5f,h*.34f);c.scale(scale,scale);
@@ -83,11 +102,14 @@ final class CvsResultView extends FrameLayout {
             p.setStyle(Paint.Style.FILL);c.restoreToCount(save);
         }
         if(!won&&!sounded&&age>=(breach==null?.23f:.58f)){sounded=true;sound.run();}
-        float revealAt=breach==null?.55f:1.35f;
+        float revealAt=breach!=null?1.35f:guide!=null?.85f:.55f;
         if(!revealed&&age>=revealAt){
             revealed=true;panel.setVisibility(VISIBLE);panel.setAlpha(0);panel.setTranslationY(dp(24));
             panel.animate().translationY(0).alpha(1).setDuration(260).start();
         }
-        if(age<revealAt+.3f&&hasWindowFocus()&&isShown())postInvalidateOnAnimation();
+        if(hasWindowFocus()&&isShown()){
+            if(age<revealAt+.3f)postInvalidateOnAnimation();
+            else if(guide!=null)postInvalidateDelayed(33);
+        }
     }
 }

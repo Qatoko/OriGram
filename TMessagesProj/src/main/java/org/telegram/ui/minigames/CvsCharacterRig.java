@@ -186,6 +186,53 @@ final class CvsCharacterRig {
         }
         c.restoreToCount(save);
     }
+    /** Close-up face only. Preserve the identifying hardware of each enemy class. */
+    void defeatHead(Canvas c,EnemyKind k,float time,float impact){
+        alpha=255;
+        CvsEnemyAppearance art=CvsEnemyAppearance.forKind(k);
+        float blink=(float)Math.sin(time*5)>.96f?0:4.5f+impact*1.5f;
+        switch(k){
+            case FLOOD:
+                oval(c,art.dark,-30,-24,30,24);oval(c,art.body,-26,-20,26,19);
+                for(int i=-1;i<=1;i+=2){
+                    line(c,art.dark,i*20,-8,i*29,-24,5);
+                    line(c,art.light,i*29-7,-24,i*29+7,-24,4);
+                }break;
+            case AD:
+                rect(c,art.dark,-34,-25,34,25,7);rect(c,art.body,-30,-21,30,21,5);
+                for(int i=-1;i<=1;i+=2)line(c,art.light,i*24,-16,i*24,16,4);
+                line(c,art.accent,-15,17,15,17,3);break;
+            case THIEF:
+                oval(c,art.dark,-25,-22,25,22);oval(c,art.body,-21,-18,21,18);
+                line(c,art.dark,9,-18,15,-32,4);circle(c,GOLD,15,-32,5);break;
+            case CHANNEL:
+                line(c,art.dark,0,-12,0,-33,6);circle(c,art.accent,0,-33,5);
+                rect(c,art.dark,-27,-20,27,24,10);rect(c,art.body,-23,-16,23,20,7);
+                line(c,art.light,-18,15,18,15,3);break;
+            case GHOST:
+                oval(c,art.light,-28,-28,28,28);oval(c,art.body,-25,-24,25,25);break;
+            default:
+                float hw=k==EnemyKind.GIANT?30:k==EnemyKind.SCAM?22:26;
+                rect(c,art.dark,-hw,-24,hw,24,10);rect(c,art.body,-hw+3,-21,hw-3,21,8);
+                if(k==EnemyKind.SCAM){
+                    rect(c,art.dark,-15,-35,15,-23,5);line(c,art.accent,-28,-23,28,-23,6);
+                }else if(k==EnemyKind.PREMIUM){
+                    for(int i=-1;i<=1;i+=2)line(c,art.light,i*16,-19,i*28,-34,7);
+                    rect(c,art.accent,-20,-22,20,-18,3);
+                }else if(k==EnemyKind.GIANT){
+                    for(int i=-1;i<=1;i+=2){rect(c,art.dark,i*26-6,-16,i*26+6,15,4);rect(c,art.light,i*15-5,-30,i*15+5,-22,2);}
+                }else{
+                    line(c,art.dark,0,-22,3,-33,4);circle(c,art.accent,3,-34,4);
+                }
+        }
+        rect(c,INK,-19,-10,19,10,7);
+        for(int i=-1;i<=1;i+=2){
+            line(c,art.accent,i*8,-blink,i*8,blink,5.5f);
+            if(impact>.1f)circle(c,0x33ffffff,i*8,0,8+impact*2);
+        }
+        if(k==EnemyKind.GIANT)for(int i=-1;i<=1;i++)line(c,art.accent,i*7,15,i*7,18,2);
+        else line(c,art.dark,-7,15,7,15,2);
+    }
     private void leg(Canvas c,CvsEnemyAppearance art,float hip,float phase,CvsEnemyMotion motion,float weight,float dir){
         float travel=CvsPortraitMotion.travel(phase,motion.stance)*weight;
         float lift=CvsPortraitMotion.lift(phase,motion.stance)*motion.lift*weight;

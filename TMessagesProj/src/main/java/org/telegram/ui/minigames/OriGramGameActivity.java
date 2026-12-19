@@ -293,7 +293,7 @@ public final class OriGramGameActivity extends Activity {
             if(before!=null&&after!=null&&after.balance>before.balance)
                 result+="\n"+text("pvs_eyes")+"  +"+(after.balance-before.balance);
         }
-        showResultScreen(won,null,saved?result:text("cvs_story_save_error"),
+        showResultScreen(won,mission>0?CvsCampaign.BOTS:null,null,saved?result:text("cvs_story_save_error"),
                 text("cvs_retry"),()->startArcade(mission,choice),
                 text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade);
     }
@@ -858,16 +858,16 @@ public final class OriGramGameActivity extends Activity {
                 }
             }
         }
-        showResultScreen(won,battle.breachKind,message,
+        showResultScreen(won,CvsCampaign.CHATS,battle.breachKind,message,
                 won&&story!=null?text("cvs_story_levels"):text("cvs_retry"),
                 won&&story!=null?this::returnFromBattle:()->startBattle(team,story),
                 won&&story!=null?text("cvs_retry"):text(story==null?"cvs_menu_back":"cvs_story_levels"),
                 won&&story!=null?()->startBattle(team,story):this::returnFromBattle);
     }
 
-    private void showResultScreen(boolean won,CvsBattleModel.EnemyKind breach,String message,
+    private void showResultScreen(boolean won,CvsCampaign side,CvsBattleModel.EnemyKind breach,String message,
                                   String primary,Runnable first,String secondary,Runnable second){
-        resultView=new CvsResultView(this,won,breach,message,primary,first,secondary,second,
+        resultView=new CvsResultView(this,won,side,breach,message,primary,first,secondary,second,
                 ()->{if(audio!=null)audio.play(CvsSoundCue.DEFEAT);});
         root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));
         refreshRunning();
