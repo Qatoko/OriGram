@@ -1,10 +1,11 @@
-# CvS music bank (optional local assets)
+# CvS music bank
 
-No audio files are bundled yet. Use the exact recordings listed in credits.txt, with these names:
-- battle.ogg — Bizet Habanera, Kevin MacLeod, Commons original (4,904,858 bytes, SHA-1 85fd7701fcc5a2577730a8f9d5420941236776b2).
-- menu.mp3 — Tchaikovsky Dance of the Sugar Plum Fairy, Kevin MacLeod, ISRC USUAN1100625, author's original download.
-- finale.mp3 — Grieg Hall of the Mountain King, Kevin MacLeod, Commons original, reserved for later campaign.
+The author uploaded three recordings (commit 75eb093e2438fad48ed7fcaeeccaa87d0dc6a1a9). Renamed without modifying audio bytes in 0.2.428:
 
-Download from the sources in credits.txt; rename only, preserve attribution. Verify bytes and update credits/manifest for any processing. The March from the Nutcracker still needs a specifically verified recording; do not copy the candidate from a stock service into Git. No other music is implicitly authorized by this README.
+| Asset | Bytes | Recording | License |
+|---|---:|---|---|
+| battle.ogg | 4904858 | Bizet Habanera, Kevin MacLeod | CC BY 3.0 |
+| menu.mp3 | 4800178 | Tchaikovsky Dance of the Sugar Plum Fairy, Kevin MacLeod (USUAN1100625) | CC BY 4.0 |
+| finale.mp3 | 6123136 | Grieg Hall of the Mountain King, Kevin MacLeod (USUAN1200072) | CC BY 3.0 |
 
-CvsMusic supports menu, battle, battle_alt, boss, night, fog, water, shop, finale (.ogg or .mp3, Android uncompressed asset FD). Missing ordinary track = silence; missing boss or alternate retains current battle track. Only menu, battle and optional boss currently selected by the prototype. Final track remains reserved for campaign. No network or dependency on audio availability. Credits accessible from game audio settings. Device decoding and transition tests pending.
+See credits.txt for source URLs and attribution. File sizes match the intended downloads; Git blob identifiers preserve the uploaded bytes. The external raw-file checksums have not been independently compared. No re-encoding has been performed. The finale track is reserved for the future final level, not MIN. The prototype uses menu and battle; missing boss track keeps battle music. The March from the Nutcracker and other recordings remain pending. Device decoding and playback are not yet verified.
