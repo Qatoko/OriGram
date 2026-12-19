@@ -46,7 +46,7 @@ final class CvsCollectionView extends LinearLayout {
         addView(scroll,new LayoutParams(-1,0,1));
         LinearLayout body=new LinearLayout(context);body.setOrientation(VERTICAL);
         body.setPadding(dp(12),0,dp(12),dp(14));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-        for(CvsRoster.Role role:CvsRoster.Role.values()) {
+        for(CvsRoster.Role role:CvsRoster.orderedRoles()) {
             CvsRoster.Fighter found=null;
             for(CvsRoster.Fighter fighter:fighters)if(fighter.role==role){found=fighter;break;}
             final CvsRoster.Fighter fighter=found;

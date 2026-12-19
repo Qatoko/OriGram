@@ -24,7 +24,7 @@ final class CvsStoryProgress {
         CvsCampaignProgress progress=store.load(CvsCampaign.CHATS);
         if(!level.available(progress))return null;
         ArrayList<CvsRoster.Fighter> team=new ArrayList<>();
-        for(CvsRoster.Role role:CvsRoster.Role.values()) {
+        for(CvsRoster.Role role:CvsRoster.orderedRoles()) {
             if(!level.includesClass(role.name()))continue;
             String id=progress.classes.get(role.name());
             if(id==null)return null;
@@ -46,7 +46,7 @@ final class CvsStoryProgress {
         CvsCampaignProgress progress=store.load(CvsCampaign.CHATS);
         if(progress==null)return null;
         ArrayList<CvsRoster.Fighter> result=new ArrayList<>();
-        for(CvsRoster.Role role:CvsRoster.Role.values()) {
+        for(CvsRoster.Role role:CvsRoster.orderedRoles()) {
             String id=progress.classes.get(role.name());
             if(id==null)continue;
             CvsRoster.Fighter fighter=CvsRoster.resolveCampaignFighter(context,account,role,id);

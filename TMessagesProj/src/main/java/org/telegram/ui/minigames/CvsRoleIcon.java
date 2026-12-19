@@ -13,11 +13,14 @@ final class CvsRoleIcon {
     private void circle(Canvas c,float x,float y,float r){c.drawCircle(x,y,r,p);}
     private void poly(Canvas c,float... xy){path.rewind();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);c.drawPath(path,p);}
     void draw(Canvas c,CvsBattleModel.Kind kind,int width,int height) {
+        draw(c,kind,width,height,0xffe6edf0);
+    }
+    void draw(Canvas c,CvsBattleModel.Kind kind,int width,int height,int tint) {
         if(width<=0 || height<=0)return;
         int save=c.save();
         float s=Math.min(width,height)/24f;
         c.translate((width-24*s)*.5f,(height-24*s)*.5f);c.scale(s,s);
-        p.setColor(0xffe6edf0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);
+        p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);
         p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
         switch(kind) {
             case WRITER:rect(c,3,4,21,17,3);poly(c,7,17,7,21,12,17);line(c,7,9,17,9);line(c,7,13,14,13);break;

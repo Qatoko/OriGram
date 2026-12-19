@@ -38,6 +38,25 @@ final class CvsRoster {
         String description() { return text("cvs_role_" + name().toLowerCase(java.util.Locale.ROOT)); }
     }
 
+    /** Campaign unlock order is independent of enum ordinals and random identities.
+     * Classes without a planned reward yet follow the existing catalogue order. */
+    static ArrayList<Role> orderedRoles() {
+        ArrayList<Role> result=new ArrayList<>(Role.values().length);
+        result.add(Role.WRITER);
+        for(CvsStoryLevel level:CvsStoryLevel.values()){
+            if(level.rewardClass==null || level.rewardClass.isEmpty())continue;
+            Role role=Role.valueOf(level.rewardClass);
+            if(!result.contains(role))result.add(role);
+        }
+        for(Role role:Role.values())if(!result.contains(role))result.add(role);
+        return result;
+    }
+
+    static void sortByUnlockOrder(ArrayList<Fighter> fighters){
+        ArrayList<Role> order=orderedRoles();
+        fighters.sort((a,b)->Integer.compare(order.indexOf(a.role),order.indexOf(b.role)));
+    }
+
     static final class Fighter {
         final String name;
         final Role role;
@@ -119,7 +138,7 @@ final class CvsRoster {
                     name, role.color, OriGramAvatarShape.get(type), DialogCell.getOriGramTypedAvatarRadius(type));
             fighters.add(new Fighter(name, role, avatar, false));
         }
-        Collections.shuffle(fighters, random);
+        sortByUnlockOrder(fighters);
         return fighters;
     }
 

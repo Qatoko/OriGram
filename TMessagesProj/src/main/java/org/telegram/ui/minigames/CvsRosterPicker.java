@@ -22,7 +22,7 @@ final class CvsRosterPicker extends LinearLayout {
     private final CvsTeamSelection selection;
     private final boolean story;
     private final int limit;
-    private final TextView[] checks;
+    private final View[] roleIcons;
     private final LinearLayout[] rows;
     private final TextView counter;
     private final TextView advice;
@@ -40,12 +40,13 @@ final class CvsRosterPicker extends LinearLayout {
 
     CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Runnable audioSettings, Listener listener,boolean story) {
         super(context);
-        candidates = fighters;
+        candidates = new ArrayList<>(fighters);
+        CvsRoster.sortByUnlockOrder(candidates);
         this.story=story;
         limit=story?Math.min(fighters.size(),CvsRoster.TEAM_SIZE):CvsRoster.TEAM_SIZE;
         selection = new CvsTeamSelection(fighters.size(), limit);
         slotLabels = new TextView[limit];
-        checks = new TextView[fighters.size()];
+        roleIcons = new View[candidates.size()];
         rows = new LinearLayout[fighters.size()];
         setOrientation(VERTICAL);
         setBackgroundColor(0xff14191e);
@@ -120,7 +121,7 @@ final class CvsRosterPicker extends LinearLayout {
         addView(scroll, new LayoutParams(-1, 0, 1));
         for (int i = 0; i < fighters.size(); i++) {
             final int index = i;
-            CvsRoster.Fighter fighter = fighters.get(i);
+            CvsRoster.Fighter fighter = candidates.get(i);
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -150,10 +151,37 @@ final class CvsRosterPicker extends LinearLayout {
             TextView price = label("★ " + fighter.role.price, 15, 0xffffd477);
             price.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             row.addView(price, new LayoutParams(dp(64), -2));
-            TextView check = label("○", 23, 0xff88979f);
-            check.setGravity(Gravity.CENTER);
-            checks[i] = check;
-            row.addView(check, new LayoutParams(dp(34), dp(48)));
+            View emblem=new View(context) {
+                private final CvsRoleIcon icon=new CvsRoleIcon();
+                private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                private final CvsBattleModel.Kind kind=CvsBattleModel.Kind.valueOf(fighter.role.name());
+                @Override protected void onDraw(Canvas c){
+                    super.onDraw(c);
+                    int position=selection.position(index);
+                    float cx=getWidth()*.5f,cy=getHeight()*.5f;
+                    if(position>=0){
+                        p.setColor(fighter.role.color);p.setStyle(android.graphics.Paint.Style.STROKE);
+                        p.setStrokeWidth(dp(1.5f));
+                        c.drawCircle(cx,cy,dp(16),p);
+                    }
+                    int size=dp(22),save=c.save();
+                    c.translate(cx-size*.5f,cy-size*.5f);
+                    icon.draw(c,kind,size,size,fighter.role.color);
+                    c.restoreToCount(save);
+                    if(position>=0){
+                        float x=cx+dp(12),y=cy-dp(12);
+                        p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(0xff14191e);
+                        c.drawCircle(x,y,dp(8),p);
+                        p.setColor(fighter.role.color);c.drawCircle(x,y,dp(7),p);
+                        p.setColor(0xff14191e);p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);p.setTextSize(dp(10));
+                        c.drawText(Integer.toString(position+1),x,y-(p.ascent()+p.descent())*.5f,p);
+                    }
+                }
+            };
+            emblem.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            roleIcons[i]=emblem;
+            row.addView(emblem,new LayoutParams(dp(42),dp(48)));
             row.setFocusable(true);
             row.setClickable(true);
             row.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);
@@ -205,8 +233,7 @@ final class CvsRosterPicker extends LinearLayout {
         for (int i = 0; i < candidates.size(); i++) {
             int position = selection.position(i);
             boolean checked = position >= 0;
-            checks[i].setText(checked ? Integer.toString(position + 1) : "○");
-            checks[i].setTextColor(checked ? 0xff70bea9 : 0xff88979f);
+            roleIcons[i].invalidate();
             rows[i].setBackgroundColor(checked ? 0xff243b36 : Color.TRANSPARENT);
             rows[i].setSelected(checked);
         }
