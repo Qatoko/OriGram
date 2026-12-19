@@ -8,9 +8,19 @@ final class CvsSpammerRenderer {
     private final CvsSpammerRig rig = new CvsSpammerRig();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int alpha = 255;
+    private float flash;
 
     private void color(int argb) {
-        paint.setColor(argb);
+        // A brief warm tint on hit, applied to all opaque body parts.
+        if (flash > 0f && (argb >>> 24) == 255) {
+            float f = flash * .70f;
+            int r = (int) CvsSkeleton.lerp((argb >> 16) & 255, 255, f);
+            int g = (int) CvsSkeleton.lerp((argb >> 8) & 255, 208, f);
+            int b = (int) CvsSkeleton.lerp(argb & 255, 176, f);
+            paint.setColor(0xff000000 | (r << 16) | (g << 8) | b);
+        } else {
+            paint.setColor(argb);
+        }
         paint.setAlpha((argb >>> 24) * alpha / 255);
     }
 
@@ -22,11 +32,17 @@ final class CvsSpammerRenderer {
     }
 
     void draw(Canvas canvas, float distance, float speed, float time, float opacity) {
-        alpha = (int) (255f * CvsSkeleton.clamp01(opacity));
+        float fall = CvsActionTimeline.fall(time);
+        alpha = (int) (255f * CvsSkeleton.clamp01(opacity) * CvsActionTimeline.deathOpacity(time));
         if (alpha == 0) return;
+        flash = CvsActionTimeline.flash(time);
         rig.sample(distance, speed, time);
         color(0x66000000);
-        canvas.drawOval(-27, -5, 27, 8, paint);
+        canvas.drawOval(-27, -5, 27 + 66 * fall, 8, paint);
+        int bodySave = canvas.save();
+        // Fall backwards onto the lane, pivoting at the feet.
+        canvas.translate(0, -3f * fall);
+        canvas.rotate(84f * fall);
 
         leg(canvas, CvsSpammerRig.FAR_THIGH, CvsSpammerRig.FAR_SHIN, CvsSpammerRig.FAR_FOOT, true);
         arm(canvas, CvsSpammerRig.FAR_ARM, CvsSpammerRig.FAR_FOREARM, true);
@@ -61,6 +77,7 @@ final class CvsSpammerRenderer {
         canvas.drawCircle(7, -43, 3.5f, paint);
         canvas.restoreToCount(save);
         arm(canvas, CvsSpammerRig.NEAR_ARM, CvsSpammerRig.NEAR_FOREARM, false);
+        canvas.restoreToCount(bodySave);
     }
 
     private void leg(Canvas canvas, int thigh, int shin, int foot, boolean far) {

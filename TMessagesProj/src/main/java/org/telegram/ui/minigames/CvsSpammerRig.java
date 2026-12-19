@@ -30,7 +30,21 @@ final class CvsSpammerRig {
         CvsSkeleton.blend(idle, walk, weight, mixed);
         solveLeg(FAR_THIGH, FAR_SHIN, FAR_FOOT, 5f, wrap(phase + .5f), weight, -4f);
         solveLeg(NEAR_THIGH, NEAR_SHIN, NEAR_FOOT, -3f, phase, weight, 3f);
+        applyAction(time);
         skeleton.resolve(mixed);
+    }
+
+    private void applyAction(float time) {
+        float attack = CvsActionTimeline.attack(time);
+        float hit = CvsActionTimeline.hit(time);
+        float fall = CvsActionTimeline.fall(time);
+        // Additive upper-body layers; leg IK remains independent of attacks.
+        mixed.angle[BODY] += -16f * attack + 18f * hit + 14f * fall;
+        mixed.angle[HEAD] += 9f * attack + 17f * hit - 12f * fall;
+        mixed.angle[NEAR_ARM] += 84f * attack - 30f * hit + 38f * fall;
+        mixed.angle[NEAR_FOREARM] += 38f * attack + 12f * hit - 18f * fall;
+        mixed.angle[FAR_ARM] += 32f * attack - 16f * hit - 26f * fall;
+        mixed.angle[FAR_FOREARM] += 12f * attack - 15f * fall;
     }
 
     private static void upperBody(CvsSkeleton.Pose pose, float rootY, float lean,

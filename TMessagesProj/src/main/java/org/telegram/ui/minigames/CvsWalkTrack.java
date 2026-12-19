@@ -1,11 +1,11 @@
 package org.telegram.ui.minigames;
 
-/** Repeatable demonstration: accelerate, walk, stop, idle, walk and leave.
+/** Repeatable demonstration: accelerate, walk, stop, attack, walk and collapse.
  * Position is the integral of the speed ramps, so pose and motion agree. */
 final class CvsWalkTrack {
     static final float DURATION = 10f;
-    static final float TRAVEL = 10.1f;
-    private static final float MOVING_SECONDS = 8.7f;
+    static final float TRAVEL = 8.0f;
+    private static final float MOVING_SECONDS = 7.2f;
 
     private CvsWalkTrack() {}
 
@@ -21,8 +21,9 @@ final class CvsWalkTrack {
         if (t < 4.5f) return (4.5f - t) / .3f;
         if (t < 5.2f) return 0f;
         if (t < 5.5f) return (t - 5.2f) / .3f;
-        if (t < 9.7f) return 1f;
-        return (10f - t) / .3f;
+        if (t < 8.2f) return 1f;
+        if (t < 8.5f) return (8.5f - t) / .3f;
+        return 0f;
     }
 
     private static float ramp(float t, float start, boolean rising) {
@@ -37,7 +38,7 @@ final class CvsWalkTrack {
     static float distance(float t) {
         float area = ramp(t, 0f, true) + flat(t, .3f, 4.2f)
                 + ramp(t, 4.2f, false) + ramp(t, 5.2f, true)
-                + flat(t, 5.5f, 9.7f) + ramp(t, 9.7f, false);
+                + flat(t, 5.5f, 8.2f) + ramp(t, 8.2f, false);
         return TRAVEL * CvsSkeleton.clamp01(area / MOVING_SECONDS);
     }
 

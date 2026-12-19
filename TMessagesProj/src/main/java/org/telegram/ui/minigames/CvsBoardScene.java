@@ -10,6 +10,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final CvsSpammerRenderer spammer = new CvsSpammerRenderer();
+    private final CvsEffectRenderer effects = new CvsEffectRenderer();
     private final boolean[][] placed = new boolean[CvsBoardGeometry.ROWS][CvsBoardGeometry.COLS];
     private float previousTime;
     private float time;
@@ -104,6 +105,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         // Stride tracks actual projected distance, including the lane scale.
         float pixels = travel * (board.x(1, row) - board.x(0, row)) / scale;
         spammer.draw(canvas, pixels, CvsWalkTrack.speed(time), time, CvsWalkTrack.opacity(time));
+        effects.draw(canvas, time);
         canvas.restoreToCount(save);
     }
 
