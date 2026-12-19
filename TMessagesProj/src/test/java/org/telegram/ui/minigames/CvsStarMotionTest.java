@@ -4,6 +4,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsStarMotionTest {
+    @Test public void skyStarTurnsOnceAndLandsUpright() {
+        CvsBattleModel.Star s=new CvsBattleModel.Star();
+        s.sky=true;s.row=2;
+        float duration=CvsStarMotion.duration(s.row);
+        s.age=0;assertEquals(0f,CvsStarMotion.rotation(s),0f);
+        s.age=duration*.5f;assertEquals(270f,CvsStarMotion.rotation(s),.001f);
+        s.age=duration-.001f;assertTrue(CvsStarMotion.rotation(s)>359f);
+        s.age=duration;assertEquals(0f,CvsStarMotion.rotation(s),0f);
+        s.sky=false;s.age=.1f;assertEquals(0f,CvsStarMotion.rotation(s),0f);
+    }
     @Test public void fallingStarHitboxFollowsDrawing() {
         CvsBoardGeometry g=new CvsBoardGeometry();g.resize(1000,420);
         CvsBattleModel.Star s=new CvsBattleModel.Star();

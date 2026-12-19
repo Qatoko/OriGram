@@ -26,19 +26,18 @@ final class CvsCollectionView extends LinearLayout {
     private GradientDrawable shape(int tint,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(tint);d.setCornerRadius(dp(radius));return d;
     }
-    private TextView action(String title,String description,Runnable run){
-        TextView t=label(title,20,PRIMARY);t.setContentDescription(description);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24ffffff),shape(0xff263238,12),null));
-        t.setFocusable(true);t.setOnClickListener(v->run.run());return t;
+    private CvsHudButton iconAction(CvsHudButton.Icon icon,String description,Runnable run){
+        CvsHudButton v=new CvsHudButton(getContext(),icon);
+        v.setContentDescription(description);v.setOnClickListener(w->run.run());return v;
     }
     CvsCollectionView(Context context,CvsRoster.Fighter[] fighters,Runnable back,Runnable audio,Listener listener) {
         super(context);setOrientation(VERTICAL);setBackgroundColor(0xff14191e);
         LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        header.addView(action("‹",text("cvs_menu_back"),back),new LayoutParams(dp(54),dp(44)));
+        header.addView(iconAction(CvsHudButton.Icon.BACK,text("cvs_menu_back"),back),new LayoutParams(dp(54),dp(44)));
         TextView heading=label(text("pvs_collection")+" · "+fighters.length+"/"+CvsRoster.Role.values().length,18,PRIMARY);
         header.addView(heading,new LayoutParams(0,-2,1));
-        header.addView(action("♫",text("cvs_audio_settings"),audio),new LayoutParams(dp(54),dp(44)));
+        header.addView(iconAction(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LayoutParams(dp(54),dp(44)));
         header.setPadding(dp(8),dp(6),dp(8),dp(6));addView(header,new LayoutParams(-1,dp(58)));
         TextView hint=label(text("pvs_collection_hint"),13,SECONDARY);hint.setPadding(dp(16),dp(4),dp(16),dp(12));
         addView(hint,new LayoutParams(-1,-2));
@@ -72,8 +71,7 @@ final class CvsCollectionView extends LinearLayout {
             identity.addView(name,new LayoutParams(-1,-2));
             row.addView(identity,new LayoutParams(0,-2,1));
             if(fighter!=null) {
-                TextView redraw=action("↻",text("pvs_reroll")+" · "+title.getText(),()->listener.reroll(role));
-                redraw.setTextColor(ACCENT);
+                CvsHudButton redraw=iconAction(CvsHudButton.Icon.REROLL,text("pvs_reroll")+" · "+title.getText(),()->listener.reroll(role));
                 row.addView(redraw,new LayoutParams(dp(44),dp(44)));
             } else {
                 TextView lock=label("—",18,SECONDARY);row.addView(lock,new LayoutParams(dp(44),dp(44)));

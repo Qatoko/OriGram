@@ -53,11 +53,11 @@ final class CvsRosterPicker extends LinearLayout {
 
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = new Button(context);
-        back.setText("‹");
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        CvsHudButton back = new CvsHudButton(context,CvsHudButton.Icon.BACK);
         back.setContentDescription(text("cvs_menu_back"));
         back.setOnClickListener(v -> exit.run());
-        header.addView(back, new LayoutParams(dp(88), -2));
+        header.addView(back, new LayoutParams(dp(52), dp(44)));
         LinearLayout heading = new LinearLayout(context);
         heading.setOrientation(VERTICAL);
         TextView title = label(text(story?"pvs_story_choose":"cvs_choose_fighters"), 18, 0xfff0f3f5);
@@ -67,12 +67,10 @@ final class CvsRosterPicker extends LinearLayout {
         counter.setGravity(Gravity.CENTER);
         heading.addView(counter);
         header.addView(heading, new LayoutParams(0, -2, 1));
-        Button sound=new Button(context);
-        sound.setText("♫");
-        sound.setTextSize(20);
+        CvsHudButton sound=new CvsHudButton(context,CvsHudButton.Icon.MUSIC);
         sound.setContentDescription(text("cvs_audio_settings"));
         sound.setOnClickListener(v -> audioSettings.run());
-        header.addView(sound,new LayoutParams(dp(88),-2));
+        header.addView(sound,new LayoutParams(dp(52),dp(44)));
         addView(header, new LayoutParams(-1, dp(58)));
         emptySlotPaint.setColor(0xff334047);
         emptySlotPaint.setStyle(android.graphics.Paint.Style.STROKE);
@@ -202,6 +200,7 @@ final class CvsRosterPicker extends LinearLayout {
         advice.setPadding(dp(12), dp(4), dp(12), 0);
         addView(advice, new LayoutParams(-1, -2));
         start = new Button(context);
+        CvsHudButton.styleText(start);
         start.setText(text(story?"pvs_story_start":"cvs_start_test"));
         start.setOnClickListener(v -> {
             if (!canStart()) return;

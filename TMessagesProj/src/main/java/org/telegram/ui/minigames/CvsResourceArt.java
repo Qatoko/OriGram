@@ -58,6 +58,7 @@ final class CvsResourceArt {
         // A gentle pulse replaces the circular expiration indicator.
         float pulse=.5f+.5f*(float)Math.cos(resource.age*9);
         float opacity=1-urgency*(.18f+.36f*pulse);
+        if(!landed)c.rotate(CvsStarMotion.rotation(resource),x,y);
         glowStar(c,paint,path,x,y+bob,16.5f*entry,opacity);
         c.restoreToCount(save);
     }

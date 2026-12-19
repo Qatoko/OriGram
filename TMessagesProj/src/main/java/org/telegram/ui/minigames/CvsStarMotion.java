@@ -9,6 +9,12 @@ final class CvsStarMotion {
         return 1.25f + 1.10f*CvsSkeleton.clamp01(row/CvsBoardGeometry.ROWS);
     }
     static boolean landed(CvsBattleModel.Star s) { return !s.sky || s.age>=duration(s.row); }
+    // One whole turn during the descent; decelerate into an upright landing.
+    static float rotation(CvsBattleModel.Star s) {
+        if(landed(s))return 0;
+        float t=CvsSkeleton.clamp01(s.age/duration(s.row));
+        return 360f*(1-(1-t)*(1-t));
+    }
     static float x(CvsBoardGeometry board,CvsBattleModel.Star s) { return board.x(s.x,s.row); }
     static float y(CvsBoardGeometry board,CvsBattleModel.Star s) {
         float ground=board.y(s.x,s.row)-10*board.starScale();

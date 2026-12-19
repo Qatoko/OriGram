@@ -32,11 +32,11 @@ final class CvsMenuView extends FrameLayout {
         LinearLayout header=new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        header.addView(headerButton("‹",text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(56),dp(52)));
+        header.addView(headerButton(CvsHudButton.Icon.BACK,text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(56),dp(52)));
         TextView heading=label(text(selected==null?"cvs_menu_title":selected.title),19,PRIMARY);
         heading.setPadding(dp(4),0,dp(4),0);
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        header.addView(headerButton("♫",text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(56),dp(52)));
+        header.addView(headerButton(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(56),dp(52)));
         shell.addView(header,new LinearLayout.LayoutParams(-1,dp(60)));
 
         ScrollView scroll=new ScrollView(context);
@@ -120,10 +120,10 @@ final class CvsMenuView extends FrameLayout {
         addLabel(card,text(campaign==CvsCampaign.CHATS?"cvs_story_levels":"cvs_campaign_pending_short"),11,SECONDARY,10);
         return card;
     }
-    private TextView headerButton(String symbol,String description,Runnable click) {
-        TextView v=label(symbol,26,PRIMARY);
-        v.setContentDescription(description);v.setBackground(surface(BACKGROUND,16));
-        v.setFocusable(true);v.setOnClickListener(w->click.run());return v;
+    private CvsHudButton headerButton(CvsHudButton.Icon symbol,String description,Runnable click) {
+        CvsHudButton v=new CvsHudButton(getContext(),symbol);
+        v.setContentDescription(description);
+        v.setOnClickListener(w->click.run());return v;
     }
     private TextView action(String title,Runnable click) {
         TextView v=label(title,16,PRIMARY);

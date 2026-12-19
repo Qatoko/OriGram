@@ -202,7 +202,7 @@ final class CvsDeckView extends LinearLayout {
                 shownSeconds[i] = seconds;
                 shownDeficit[i] = deficit;
                 costs[i].setTextColor(deficit>0?0xffffa69a:0xffffd477);
-                states[i].setText(seconds>0?"⏱ "+seconds+"s":deficit>0?"−"+deficit+" ★":" ");
+                states[i].setText(seconds>0?seconds+"s":deficit>0?"−"+deficit+" ★":" ");
                 states[i].setTextColor(seconds>0?0xffb5c3d5:0xffffa69a);
                 portraits[i].setAlpha(deficit>0?.42f:seconds>0?.65f:1f);
                 cards[i].setContentDescription(team[i].name+", "+team[i].role.description()+", "+team[i].role.price

@@ -24,7 +24,7 @@ public final class OriGramGameActivity extends Activity {
     private OriGramGameView gameView;
     private CvsAudio audio;
     private OriGramResourceManager resourceManager;
-    private Button pauseButton;
+    private CvsHudButton pauseButton;
     private SharedPreferences soundPrefs;
     private int effectsVolume,musicVolume;
     private boolean resumed;
@@ -48,18 +48,6 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-
-    private void battleButton(Button button){
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xff26353a);bg.setCornerRadius(dp(11));
-        bg.setStroke(dp(1),0xff3e5055);
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33ffffff),bg,null));
-        button.setTextColor(0xffe6edf0);button.setMinWidth(0);button.setMinHeight(0);
-        button.setMinimumWidth(0);button.setMinimumHeight(0);button.setPadding(0,0,0,0);
-        button.setGravity(Gravity.CENTER);button.setIncludeFontPadding(false);
-        button.setAllCaps(false);button.setStateListAnimator(null);
-    }
 
     private static String text(String key) {
         return OriGramSettingsStrings.ogText(key);
@@ -276,18 +264,13 @@ public final class OriGramGameActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button exit = new Button(this);
-        exit.setText("‹");
-        exit.setTextSize(26);
-        if(portraitBattle)battleButton(exit);
+        CvsHudButton exit = new CvsHudButton(this,CvsHudButton.Icon.BACK);
         exit.setContentDescription(text("minigames_exit"));
         exit.setOnClickListener(v -> leaveBattle());
         header.addView(exit, new LinearLayout.LayoutParams(dp(40), dp(42)));
         CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter,portraitBattle);
         if(!portraitBattle)header.addView(deck, new LinearLayout.LayoutParams(0, dp(54), 1));
-        pauseButton = new Button(this);
-        pauseButton.setTextSize(20);
-        if(portraitBattle)battleButton(pauseButton);
+        pauseButton = new CvsHudButton(this,CvsHudButton.Icon.PAUSE);
         pauseButton.setOnClickListener(v -> {
             manuallyPaused = !manuallyPaused;
             refreshRunning();
@@ -309,23 +292,22 @@ public final class OriGramGameActivity extends Activity {
         score.setTextColor(0xffaeb9c4);
         score.setTextSize(12);
         if(!portraitBattle)status.addView(score, new LinearLayout.LayoutParams(0, -1, 1));
-        else header.addView(score,1,new LinearLayout.LayoutParams(0,dp(42),1));
-        Button soundSettings=new Button(this);
-        soundSettings.setText("♫");
-        soundSettings.setTextSize(17);
-        if(portraitBattle)battleButton(soundSettings);
+        else {
+            // Reserve matching width on both sides so the score stays on the screen centre.
+            header.addView(new View(this),1,new LinearLayout.LayoutParams(dp(40),1));
+            header.addView(score,2,new LinearLayout.LayoutParams(0,dp(42),1));
+        }
+        CvsHudButton soundSettings=new CvsHudButton(this,CvsHudButton.Icon.MUSIC);
         soundSettings.setContentDescription(text("cvs_audio_settings"));
         soundSettings.setOnClickListener(v -> showAudioSettings());
-        status.addView(soundSettings,new LinearLayout.LayoutParams(dp(44),-1));
-        Button remove = new Button(this);
-        remove.setAllCaps(false);
-        remove.setText("⌫");
-        if(portraitBattle)battleButton(remove);
+        header.addView(soundSettings,header.getChildCount()-1,new LinearLayout.LayoutParams(dp(40),dp(42)));
+        CvsHudButton remove = new CvsHudButton(this,CvsHudButton.Icon.ERASE);
         remove.setContentDescription(text("cvs_remove"));
         remove.setOnClickListener(v -> {
             scene.setRemoving(!scene.isRemoving());
+            remove.setSelected(scene.isRemoving());
         });
-        remove.setAlpha(.65f);
+        remove.setSelected(false);
         status.addView(remove, new LinearLayout.LayoutParams(dp(44), -1));
         if(portraitBattle) {
             layout.addView(header,new LinearLayout.LayoutParams(-1,dp(42)));
@@ -343,7 +325,7 @@ public final class OriGramGameActivity extends Activity {
                 scene.setBottomHudHeight(b-t);
                 if(gameView!=null)gameView.invalidate();
             });
-        } else layout.addView(status, new LinearLayout.LayoutParams(-1, dp(24)));
+        } else layout.addView(status, new LinearLayout.LayoutParams(-1, dp(30)));
         final int[] shown = {-1, -1, -1, -1, -1, -1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
@@ -364,7 +346,7 @@ public final class OriGramGameActivity extends Activity {
             }
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());
-            remove.setAlpha(scene.isRemoving() ? 1f : .65f);
+            remove.setSelected(scene.isRemoving());
             if (!battle.running() && !finishedBattle) {
                 finishedBattle = true;
                 refreshRunning();
@@ -420,7 +402,7 @@ public final class OriGramGameActivity extends Activity {
         diagnostic.setPadding(0,dp(8),0,dp(6));
         content.addView(diagnostic,new LinearLayout.LayoutParams(-1,-2));
         Button retry=new Button(this);
-        retry.setAllCaps(false);retry.setText(text("pvs_music_retry"));
+        CvsHudButton.styleText(retry);retry.setText(text("pvs_music_retry"));
         retry.setOnClickListener(v->{if(audio!=null){audio.retryMusic();diagnostic.setText(audio.musicDiagnostics());}});
         content.addView(retry,new LinearLayout.LayoutParams(-1,dp(44)));
         if(screen!=Screen.BATTLE){
@@ -429,7 +411,7 @@ public final class OriGramGameActivity extends Activity {
             resources.setTextSize(12);resources.setGravity(Gravity.CENTER);
             resources.setText("@"+OriGramResourceManager.CHANNEL);
             Button download=new Button(this);
-            download.setAllCaps(false);download.setText(text("pvs_music_download"));
+            CvsHudButton.styleText(download);download.setText(text("pvs_music_download"));
             download.setOnClickListener(v->{
                 if(resourceManager.running()){resourceManager.cancel();return;}
                 resourceManager.start((status,working)->{
@@ -545,7 +527,8 @@ public final class OriGramGameActivity extends Activity {
             audio.setRunning(resumed && !isFinishing() && !manuallyPaused && !finishedBattle);
         }
         if(pauseButton!=null) {
-            pauseButton.setText(manuallyPaused ? "▶" : "Ⅱ");
+            pauseButton.setIcon(manuallyPaused ? CvsHudButton.Icon.PLAY : CvsHudButton.Icon.PAUSE);
+            pauseButton.setSelected(manuallyPaused);
             pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
         }
     }

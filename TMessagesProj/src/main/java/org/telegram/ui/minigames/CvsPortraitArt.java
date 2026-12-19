@@ -123,7 +123,7 @@ final class CvsPortraitArt {
         c.rotate(45*death);
         float action=preview||defeated?0:CvsFighterMotion.action(kind,d.shotAge);
         float hit=preview||defeated?0:CvsFighterMotion.recoil(d.hitAge);
-        float breath=preview||defeated?0:(float)Math.sin(time*2.7+col*.61+lane*.83);
+        float breath=preview||defeated?0:.45f*(float)Math.sin(time*2.7+col*.61+lane*.83);
         c.translate(0,-2*(1-entrance)+2*action);
         oval(c,0x66000000,-27,-4,27,6);
         float width=kind==CvsBattleModel.Kind.ADMIN?23:kind==CvsBattleModel.Kind.BLOGGER?16:19;
@@ -139,15 +139,22 @@ final class CvsPortraitArt {
         rect(c,0x55202d31,-width,-22,width,-13,3);
         line(c,0x66ffffff,-width+4,-34,width-4,-34,1.5f);
         rect(c,0xff26343a,-width+3,-15,width-3,-10,2);
-        // The avatar remains readable, with the class symbol and muzzle facing upfield.
-        // Two articulated arms and class-specific silhouette, with avatar kept legible.
-        line(c,0xff26343a,-17,-30,-24,-18-4*action,8);
-        line(c,0xff26343a,17,-30,24,-18-4*action,8);
-        avatar.draw(c,f,0,-52+3*hit+breath,23,alpha);
+        // Both shoulders track body width; grips stay attached to the equipment.
+        for(int side=-1;side<=1;side+=2){
+            float shoulder=side*(width-1), elbow=side*(width+4);
+            float grip=side*24;
+            float gripY=side==1||kind==CvsBattleModel.Kind.FLOODER?-27-3*action:-20;
+            line(c,0xff26343a,shoulder,-30,elbow,-24,8);
+            line(c,0xff26343a,elbow,-24,grip,gripY,7);
+            circle(c,f.role.color,grip,gripY,3.8f);
+        }
+        // Equipment is behind the face and the head sits on a visible neck mount.
+        rect(c,0xff26343a,-8,-43,8,-33,3);
         equipment(c,kind,f.role.color,action,preview||defeated?0:d.timer);
-        int gear=c.save();c.translate(-10,-32);
-        icon.draw(c,kind,20,20,(alpha<<24)|0x00e6edf0);
+        int gear=c.save();c.translate(-8,-30);
+        icon.draw(c,kind,16,16,(alpha<<24)|0x00e6edf0);
         c.restoreToCount(gear);
+        avatar.draw(c,f,0,-53+1.3f*hit+breath,23,alpha);
         if(!preview && !defeated){
             int damage=CvsDamageArt.stage(d.hp,CvsBattleModel.Kind.valueOf(f.role.name()).hp);
             if(damage>=1)line(c,0xff243137,-13,-23,-5,-17,2);
@@ -161,9 +168,9 @@ final class CvsPortraitArt {
     private void equipment(Canvas c,CvsBattleModel.Kind kind,int tone,float action,float timer){
         switch(kind){
             case ADMIN:
-                rect(c,0xff26383d,-30,-43,30,-21,6);
-                rect(c,tone,-27,-41,27,-24,5);
-                line(c,0xffd5e0dc,-22,-37,22,-37,2);
+                rect(c,0xff26383d,-30,-32,30,-13,6);
+                rect(c,tone,-27,-30,27,-16,5);
+                line(c,0xffd5e0dc,-22,-27,22,-27,2);
                 break;
             case BLOGGER:
                 rect(c,0xff26343a,16,-45,29,-24,3);
