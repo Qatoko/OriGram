@@ -275,7 +275,12 @@
     "pvs_surge_desc": "Speed up movement and attacks in the selected lane.",
     "pvs_silence": "Disruption",
     "pvs_silence_desc": "Temporarily disable fire and slowing in one lane.",
-    "pvs_raid_shop": "RKZ-tan’s shop"
+    "pvs_raid_shop": "RKZ-tan’s shop",
+    "pvs_raid_pick": "Prepare the offensive",
+    "pvs_raid_pick_hint": "Select your units in launch order. Ping stays available; tap another card to remove it, then add it again to change its position.",
+    "pvs_raid_scout": "Enemy starting positions",
+    "pvs_raid_deck": "Launch order",
+    "pvs_raid_ping_required": "Ping is always available."
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -553,6 +558,11 @@
     "pvs_surge_desc": "Ускоряет движение и атаки ботов выбранной линии.",
     "pvs_silence": "Помехи",
     "pvs_silence_desc": "На время отключает огонь и замедление на линии.",
-    "pvs_raid_shop": "Магазин РКЗ-тян"
+    "pvs_raid_shop": "Магазин РКЗ-тян",
+    "pvs_raid_pick": "Подготовка наступления",
+    "pvs_raid_pick_hint": "Выбери ботов в порядке карточек. Пинг остаётся доступен; остальных можно убрать и добавить заново, чтобы изменить порядок.",
+    "pvs_raid_scout": "Начальная оборона",
+    "pvs_raid_deck": "Порядок выпуска",
+    "pvs_raid_ping_required": "Пинг всегда доступен."
   }
 }

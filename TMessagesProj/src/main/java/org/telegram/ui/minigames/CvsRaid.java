@@ -55,6 +55,7 @@ final class CvsRaid {
     final float[] launch=new float[LANES],rush=new float[LANES];
     final CvsAbilityState surge=new CvsAbilityState(),silence=new CvsAbilityState();
     final int mission,unlocked,goal,waves;
+    private int deckMask;
     int wave=1,wifi,points,budget,building=-1,slot;
     float nextWave=18,income=2,buildDelay=7,construction,clock;
     boolean won,lost;
@@ -63,6 +64,7 @@ final class CvsRaid {
         loot=new CvsLoot(progress,mission);
         this.mission=mission;waves=3+mission/3;goal=3+(mission-1)/2;
         unlocked=Math.min(UNITS.length,mission+1);
+        deckMask=(1<<unlocked)-1;
         wifi=90+15*progress.rank(CvsUpgrade.BANDWIDTH);
         surge.configure(progress.rank(CvsUpgrade.SURGE));
         silence.configure(progress.rank(CvsUpgrade.SILENCE));
@@ -115,8 +117,19 @@ final class CvsRaid {
         for(boolean v:delivered)if(v)n++;
         return n;
     }
+    /** Ping is always available, including after the last income wave. */
+    void setDeck(int[] deck){
+        if(deck==null||deck.length==0||deck.length>unlocked)throw new IllegalArgumentException("Invalid deck");
+        int mask=0;
+        for(int i:deck){
+            if(i<0||i>=unlocked||(mask&(1<<i))!=0)throw new IllegalArgumentException("Invalid unit");
+            mask|=1<<i;
+        }
+        if((mask&1)==0)throw new IllegalArgumentException("Ping required");
+        deckMask=mask;
+    }
     boolean deploy(int lane,int index){
-        if(ended()||lane<0||lane>=LANES||index<0||index>=unlocked||launch[lane]>0)return false;
+        if(ended()||lane<0||lane>=LANES||index<0||index>=unlocked||(deckMask&(1<<index))==0||launch[lane]>0)return false;
         Unit u=UNITS[index];
         if(u==Unit.FARM){
             if(!producing())return false;

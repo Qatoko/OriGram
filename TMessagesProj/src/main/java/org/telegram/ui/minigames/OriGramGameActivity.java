@@ -242,9 +242,25 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void briefRaid(int mission){
-        CvsGameDialog.showGuide(this,CvsCampaign.BOTS,text("cvs_guide_rkz"),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
-                0,0,0xffd4b28b,true,text("pvs_guide_start"),()->startArcade(mission,0),
-                getString(android.R.string.cancel),null,null,null);
+        if(!validAccount()){finish();return;}
+        CvsCampaignProgress progress=storyProgress.load(CvsCampaign.BOTS);
+        if(progress==null||mission<1||mission>progress.completed+1||mission>CvsRaid.MISSIONS){showSaveError();return;}
+        clearScreen(Screen.ROSTER);raidMission=mission;
+        CvsRoster.Fighter[] defenders=raidDefenders();
+        if(defenders==null){finish();return;}
+        CvsRaidPicker picker=new CvsRaidPicker(this,new CvsRaid(mission,progress),defenders,
+                ()->showCampaign(CvsCampaign.BOTS),this::showAudioSettings,deck->{
+            if(screen!=Screen.ROSTER||raidMission!=mission||loading!=null)return;
+            prepareBattle(CvsCampaign.BOTS,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,
+                    ()->startRaid(mission,defenders,deck));
+        });
+        root.addView(picker,new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+        if(mission>progress.completed)picker.post(()->{
+            if(!picker.isAttachedToWindow()||screen!=Screen.ROSTER||raidMission!=mission||!validAccount())return;
+            CvsGameDialog.showGuide(this,CvsCampaign.BOTS,text("cvs_guide_rkz"),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
+                    0,0,0xffd4b28b,true,getString(android.R.string.ok),null,text("pvs_guide_skip"),null,null,null);
+        });
     }
 
     private void exitArcade(){
@@ -254,11 +270,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void startArcade(int mission,int choice){
         if(!validAccount()){finish();return;}
-        if(mission>0){
-            CvsCampaignProgress p=storyProgress.load(CvsCampaign.BOTS);
-            if(p==null||mission>p.completed+1||mission>CvsRaid.MISSIONS){showSaveError();return;}
-            prepareBattle(CvsCampaign.BOTS,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,()->startRaid(mission,p));return;
-        }
+        if(mission>0){briefRaid(mission);return;}
         clearScreen(Screen.ARCADE);
         String title=text("pvs_mode_"+choice);
         if(audio!=null)audio.selectMusic(CvsMusic.Track.MINIGAME);
@@ -285,8 +297,7 @@ public final class OriGramGameActivity extends Activity {
                 won?0xff80cbb2:0xffe39b91,false,text("cvs_retry"),()->startArcade(mission,choice),
                 text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade,null,null);
     }
-    private void startRaid(int mission,CvsCampaignProgress progress){
-        clearScreen(Screen.BATTLE);raidMission=mission;
+    private CvsRoster.Fighter[] raidDefenders(){
         CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.ADMIN,CvsRoster.Role.MODERATOR};
         CvsRoster.Fighter[] defenders=new CvsRoster.Fighter[roles.length];
         java.util.HashSet<String> taken=new java.util.HashSet<>();
@@ -294,13 +305,21 @@ public final class OriGramGameActivity extends Activity {
         realRoster=false;
         for(int i=0;i<roles.length;i++){
             String identity=CvsRoster.pickCampaignIdentity(account,taken,random);
-            if(identity==null){finish();return;}
+            if(identity==null)return null;
             taken.add(identity);
             defenders[i]=CvsRoster.resolveCampaignFighter(this,account,roles[i],identity);
-            if(defenders[i]==null){finish();return;}
+            if(defenders[i]==null)return null;
             realRoster|=defenders[i].real;
         }
-        CvsRaid raid=new CvsRaid(mission,progress);activeLoot=raid.loot;
+        return defenders;
+    }
+    private void startRaid(int mission,CvsRoster.Fighter[] defenders,int[] deck){
+        if(!validAccount()){finish();return;}
+        CvsCampaignProgress progress=storyProgress.load(CvsCampaign.BOTS);
+        if(progress==null||mission>progress.completed+1){showCampaign(CvsCampaign.BOTS);return;}
+        clearScreen(Screen.BATTLE);raidMission=mission;
+        for(CvsRoster.Fighter defender:defenders)realRoster|=defender.real;
+        CvsRaid raid=new CvsRaid(mission,progress);raid.setDeck(deck);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER);
@@ -318,9 +337,12 @@ public final class OriGramGameActivity extends Activity {
         gameView=new OriGramGameView(this,scene);
         shell.addView(gameView,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout line=null,firstLine=null;
-        for(int i=0;i<8;i++){
-            if(i<6&&i>=raid.unlocked||i==6&&!raid.surge.owned()||i==7&&!raid.silence.owned())continue;
-            if(i%3==0||i==7&&!raid.surge.owned()){
+        int visible=0;
+        int[] controls=java.util.Arrays.copyOf(deck,deck.length+2);
+        controls[deck.length]=6;controls[deck.length+1]=7;
+        for(int i:controls){
+            if(i==6&&!raid.surge.owned()||i==7&&!raid.silence.owned())continue;
+            if(visible++%3==0){
                 line=new LinearLayout(this);shell.addView(line,new LinearLayout.LayoutParams(-1,-2));
                 if(firstLine==null)firstLine=line;
             }
@@ -470,6 +492,7 @@ public final class OriGramGameActivity extends Activity {
         }
         else if(screen==Screen.ARCADE)exitArcade();
         else if(screen==Screen.SHOP)showCampaign(shopSide);
+        else if(screen==Screen.ROSTER&&raidMission>0)showCampaign(CvsCampaign.BOTS);
         else if(screen==Screen.COLLECTION || (screen==Screen.ROSTER && storyRoster))showCampaign(CvsCampaign.CHATS);
         else if(screen!=Screen.MENU)showMenu();
         else finish();

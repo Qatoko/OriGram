@@ -4,6 +4,17 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsArcadeTest {
+    @Test public void raidDeckRestrictsPurchasesWithoutChangingReinforcements(){
+        CvsRaid b=new CvsRaid(3,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        b.setDeck(new int[]{2,0});
+        int balance=b.wifi;
+        assertFalse(b.deploy(0,1));assertEquals(balance,b.wifi);
+        assertTrue(b.deploy(0,2));assertTrue(b.deploy(1,0));
+        for(int[] invalid:new int[][]{{},{1},{0,0},{0,4},{0,-1}}){
+            try{b.setDeck(invalid);fail("Invalid deck accepted");}
+            catch(IllegalArgumentException expected){}
+        }
+    }
     @Test public void removeTargetsOneBotAndNeverRefundsWifi(){
         CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));
         assertTrue(b.deploy(0,0));
