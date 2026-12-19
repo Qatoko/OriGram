@@ -136,8 +136,7 @@ final class CvsBattleModel {
         if (row < 0 || row >= ROWS || col < 0 || col >= COLS || !canPlace(slot)) return false;
         Defender d = defenders[row][col];
         if (d.slot >= 0) return false;
-        for (Enemy e : enemies[row])
-            if (alive(e) && Math.abs(e.x - (col + .5f)) < .85f) return false;
+        // A free cell can be defended even with an enemy standing on it.
         Kind kind = team[slot];
         balance -= kind.price;
         cooldowns[slot] = kind.cooldown;
@@ -474,7 +473,7 @@ final class CvsBattleModel {
         float next = e.x - speed * dt;
         int target = -1;
         for (int c = COLS - 1; c >= 0; c--) {
-            if (defenders[row][c].slot >= 0 && e.x >= c + .5f && next <= c + 1.10f) {
+            if (defenders[row][c].slot >= 0 && e.x >= c && next <= c + 1.10f) {
                 target = c; break;
             }
         }

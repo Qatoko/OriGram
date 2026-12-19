@@ -34,9 +34,13 @@ final class CvsSpammerRig {
         float swing = (float) Math.sin(phase * 2 * Math.PI);
         float bob = (float) Math.cos(phase * 4 * Math.PI);
         float breath = (float) Math.sin(time * 2 * Math.PI / 2.4);
-        upperBody(idle, motion.root + .7f * breath, -2f, breath * 2f, 0f);
+        upperBody(idle, motion.root + .7f * breath, -2f, breath * 2f, 0f,0f);
+        // Positive arm angle moves its hand left. The arm must go left
+        // when the same-side foot moves right, and vice versa.
+        float nearSwing=motion.armSwing*footTravel(phase,motion);
+        float farSwing=motion.armSwing*footTravel(wrap(phase+.5f),motion);
         upperBody(walk, motion.root + motion.bob * bob, motion.lean,
-                -motion.headSwing * swing, motion.armSwing * swing);
+                -motion.headSwing * swing, nearSwing,farSwing);
         CvsSkeleton.blend(idle, walk, weight, mixed);
         solveLeg(FAR_THIGH, FAR_SHIN, FAR_FOOT, 5f, wrap(phase + .5f), weight, -4f, motion);
         solveLeg(NEAR_THIGH, NEAR_SHIN, NEAR_FOOT, -3f, phase, weight, 3f, motion);
@@ -56,29 +60,27 @@ final class CvsSpammerRig {
     }
 
     private static void upperBody(CvsSkeleton.Pose pose, float rootY, float lean,
-                                  float headAngle, float armSwing) {
+                                  float headAngle, float nearSwing,float farSwing) {
         pose.set(ROOT, 0, rootY, 0);
         pose.set(BODY, 0, 0, lean);
         pose.set(HEAD, 0, -31, headAngle);
-        pose.set(FAR_ARM, 13, -23, -12 + armSwing);
-        pose.set(FAR_FOREARM, 0, 19, -20 - Math.max(0, armSwing * .35f));
-        pose.set(NEAR_ARM, -10, -23, 10 - armSwing);
-        pose.set(NEAR_FOREARM, 0, 19, -25 - Math.max(0, -armSwing * .35f));
+        pose.set(FAR_ARM, 13, -23, -12 + farSwing);
+        pose.set(FAR_FOREARM, 0, 19, -20 + Math.max(0,farSwing*.22f));
+        pose.set(NEAR_ARM, -10, -23, 10 + nearSwing);
+        pose.set(NEAR_FOREARM, 0, 19, -25 + Math.max(0,nearSwing*.22f));
+    }
+
+    static float footTravel(float phase,CvsEnemyMotion motion) {
+        if(phase<motion.stance) return -1+2*phase/motion.stance;
+        return CvsSkeleton.lerp(1,-1,CvsSkeleton.ease((phase-motion.stance)/(1-motion.stance)));
     }
 
     private void solveLeg(int thigh, int shin, int foot, float hipX,
                           float phase, float weight, float idleX, CvsEnemyMotion motion) {
         // During stance the foot moves opposite to world travel; swing returns it.
         float stride = motion.cycle * motion.stance;
-        float x, lift;
-        if (phase < motion.stance) {
-            x = -stride * .5f + motion.cycle * phase;
-            lift = 0;
-        } else {
-            float t = (phase - motion.stance) / (1f - motion.stance);
-            x = CvsSkeleton.lerp(stride * .5f, -stride * .5f, CvsSkeleton.ease(t));
-            lift = motion.lift * (float) Math.sin(Math.PI * t);
-        }
+        float x=footTravel(phase,motion)*stride*.5f;
+        float lift=phase<motion.stance?0:motion.lift*(float)Math.sin(Math.PI*(phase-motion.stance)/(1-motion.stance));
         float dx = CvsSkeleton.lerp(idleX, x, weight);
         float dy = -4f - mixed.y[ROOT] - lift * weight;
         float d = (float) Math.hypot(dx, dy);

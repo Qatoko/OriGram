@@ -19,6 +19,8 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsBattleModel.Enemy[] renderEnemies = new CvsBattleModel.Enemy[CvsBattleModel.ENEMIES_PER_LANE];
     private Runnable onChanged;
     private CvsAudio audio;
+    private CvsStarFlightView starFlights;
+    void setStarFlights(CvsStarFlightView value) { starFlights=value; }
     void setAudio(CvsAudio value) { audio=value; }
     private void sound(CvsSoundCue cue) { if(audio!=null) audio.play(cue); }
     private final CvsRoster.Fighter[] team;
@@ -57,6 +59,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         if (!battle.running()) return;
         previousTime = time;
         time += seconds;
+        if(starFlights!=null) starFlights.step(seconds);
         feedbackAge = Math.min(99, feedbackAge + seconds);
         // Only breathing time wraps; battle state uses fixed-step timers.
         if (time >= 120f) { time -= 120f; previousTime -= 120f; }
@@ -410,7 +413,12 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         for (int i = battle.stars.length - 1; i >= 0; i--) {
             CvsBattleModel.Star star = battle.stars[i];
             if (star.active && CvsResourceArt.contains(board,star,px,py)) {
-                if(battle.collect(i)) sound(CvsSoundCue.COLLECT);
+                float sx=board.offsetX()+CvsStarMotion.x(board,star)*board.scale();
+                float sy=board.offsetY()+CvsStarMotion.y(board,star)*board.scale();
+                if(battle.collect(i)) {
+                    if(starFlights!=null) starFlights.launch(sx,sy,board.scale());
+                    sound(CvsSoundCue.COLLECT);
+                }
                 changed();
                 return;
             }

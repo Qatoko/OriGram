@@ -165,6 +165,9 @@ public final class OriGramGameActivity extends Activity {
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_battle_hint"));
         layout.addView(gameView, new LinearLayout.LayoutParams(-1, 0, 1));
+        CvsStarFlightView flights=new CvsStarFlightView(this,gameView,stars);
+        root.addView(flights,new FrameLayout.LayoutParams(-1,-1));
+        scene.setStarFlights(flights);
         root.requestApplyInsets();
         refreshRunning();
     }
