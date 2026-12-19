@@ -1,0 +1,89 @@
+package org.telegram.ui.minigames;
+
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import org.json.JSONException;
+import org.telegram.messenger.UserConfig;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Account-local snapshots. UserConfig.clearConfig clears these preferences on logout.
+ * No cloud sync, peer names, photos or messages. A corrupt/unknown schema is not overwritten.
+ * Call on the UI thread, not in the frame loop; updates are small synchronous commits. */
+final class CvsCampaignStore {
+    private static final String PREFIX="origram_pvs_progress_";
+    private static final int SCHEMA=1;
+    private static final Object LOCK=new Object();
+    private final int account;
+    private final long owner;
+    interface Change { CvsCampaignProgress apply(CvsCampaignProgress current); }
+
+    CvsCampaignStore(int account) {
+        this.account=account;
+        owner=CvsRoster.accountValid(account)?UserConfig.getInstance(account).getClientUserId():0;
+    }
+    private boolean valid() {
+        return owner>0 && CvsRoster.accountValid(account)
+                && UserConfig.getInstance(account).getClientUserId()==owner;
+    }
+    private SharedPreferences prefs() { return UserConfig.getInstance(account).getPreferences(); }
+    private String key(CvsCampaign campaign) { return PREFIX+campaign.id; }
+
+    /** Null denotes unavailable, invalid or newer data, never an empty save. */
+    CvsCampaignProgress load(CvsCampaign campaign) {
+        synchronized(LOCK) {
+            if(campaign==null || !valid())return null;
+            return read(campaign);
+        }
+    }
+    private CvsCampaignProgress read(CvsCampaign campaign) {
+        try {
+            String encoded=prefs().getString(key(campaign),null);
+            if(encoded==null)return CvsCampaignProgress.empty(campaign);
+            if(encoded.length()>16384)return null;
+            JSONObject json=new JSONObject(encoded);
+            if(json.getInt("schema")!=SCHEMA || json.getLong("owner")!=owner
+                    || !campaign.id.equals(json.getString("campaign")))return null;
+            JSONObject values=json.getJSONObject("classes");
+            if(values.length()>CvsCampaignProgress.MAX_CLASSES)return null;
+            Map<String,String> classes=new LinkedHashMap<>();
+            Iterator<String> keys=values.keys();
+            while(keys.hasNext()) {
+                String role=keys.next();
+                Object value=values.get(role);
+                if(!(value instanceof String))return null;
+                classes.put(role,(String)value);
+            }
+            return new CvsCampaignProgress(campaign,json.getInt("completed"),json.getInt("coins"),classes);
+        } catch(JSONException | RuntimeException ignored) { return null; }
+    }
+
+    /** Update from the latest snapshot, not an old screen copy. */
+    boolean update(CvsCampaign campaign,Change change) {
+        synchronized(LOCK) {
+            if(campaign==null || change==null || !valid())return false;
+            CvsCampaignProgress current=read(campaign);
+            if(current==null)return false;
+            try {
+                CvsCampaignProgress next=change.apply(current);
+                if(next==null || next.campaign!=campaign || !valid())return false;
+                if(next==current)return true;
+                JSONObject json=new JSONObject();
+                json.put("schema",SCHEMA);json.put("owner",owner);json.put("campaign",campaign.id);
+                json.put("completed",next.completed);json.put("coins",next.coins);
+                JSONObject classes=new JSONObject();
+                for(Map.Entry<String,String> e:next.classes.entrySet())classes.put(e.getKey(),e.getValue());
+                json.put("classes",classes);
+                return prefs().edit().putString(key(campaign),json.toString()).commit();
+            } catch(JSONException | RuntimeException ignored) { return false; }
+        }
+    }
+
+    /** Explicit reset of only the chosen campaign. UI must confirm before calling. */
+    boolean reset(CvsCampaign campaign) {
+        synchronized(LOCK) {
+            return campaign!=null && valid() && prefs().edit().remove(key(campaign)).commit();
+        }
+    }
+}

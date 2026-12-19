@@ -123,6 +123,86 @@ final class CvsRoster {
         return fighters;
     }
 
+    /** Draw a new identity for a fixed class, excluding all already assigned identities.
+     * No image decode, network request or chat content access during the draw. */
+    static String pickCampaignIdentity(int account,java.util.Set<String> used,Random random) {
+        if(!accountValid(account) || used==null || random==null)return null;
+        if(realAllowed(account)) {
+            MessagesController controller=MessagesController.getInstance(account);
+            CvsRosterSampler<Long> sampler=new CvsRosterSampler<>(1,random);
+            for(TLRPC.Dialog dialog:controller.getDialogs(0)) {
+                if(dialog==null || used.contains("peer:"+dialog.id) || !eligible(controller,account,dialog.id))continue;
+                if(!TextUtils.isEmpty(peerName(controller,dialog.id)))sampler.offer(dialog.id);
+            }
+            if(!sampler.items().isEmpty())return "peer:"+sampler.items().get(0);
+        }
+        int count=0;String chosen=null;
+        for(int i=1;i<=1000;i++) {
+            String id="cat:"+i;
+            if(!used.contains(id) && random.nextInt(++count)==0)chosen=id;
+            // Keep normal allocations in a small set of familiar cats.
+            if(i>=CANDIDATES && chosen!=null)break;
+        }
+        return chosen;
+    }
+
+    /** Resolve at display time; unavailable/locked peers are shown as a temporary cat.
+     * Never replace the saved identity merely because the cache is not ready. */
+    static Fighter resolveCampaignFighter(Context context,int account,Role role,String identity) {
+        if(role==null || !accountValid(account) || !CvsCampaignProgress.validAssignment(CvsCampaign.CHATS,identity))return null;
+        if(identity.startsWith("peer:") && realAllowed(account)) {
+            long id=Long.parseLong(identity.substring(5));
+            MessagesController controller=MessagesController.getInstance(account);
+            boolean inMain=false;
+            for(TLRPC.Dialog dialog:controller.getDialogs(0)) {
+                if(dialog!=null && dialog.id==id){inMain=true;break;}
+            }
+            if(inMain && eligible(controller,account,id)) {
+                String name=peerName(controller,id);
+                if(!TextUtils.isEmpty(name)) {
+                    TLObject peer;
+                    TLRPC.FileLocation photo;
+                    if(DialogObject.isUserDialog(id)) {
+                        TLRPC.User user=controller.getUser(id);
+                        peer=user;photo=user.photo==null?null:user.photo.photo_small;
+                    } else {
+                        TLRPC.Chat chat=controller.getChat(-id);
+                        peer=chat;photo=chat.photo==null?null:chat.photo.photo_small;
+                    }
+                    Bitmap original=cachedAvatar(account,photo);
+                    try {
+                        int type=OriGramAvatarShape.typeForPeer(peer);
+                        int nativeRadius=type==DialogCell.ORIGRAM_AVATAR_FORUM?10:28;
+                        Bitmap avatar=CvsFighterAvatar.prepare(original,name,role.color,
+                                OriGramAvatarShape.forPeer(peer),
+                                OriGramAvatarShape.radiusForPeer(peer,nativeRadius,28));
+                        return new Fighter(name,role,avatar,true);
+                    } finally { if(original!=null)original.recycle(); }
+                }
+            }
+        }
+        int number=identity.startsWith("cat:")?Integer.parseInt(identity.substring(4)):role.ordinal()+1;
+        String name=text("cvs_cat_"+((number-1)%5+1))+(number>5?" "+number:"");
+        int type=number%5==3?DialogCell.ORIGRAM_AVATAR_BOT:DialogCell.ORIGRAM_AVATAR_PERSON;
+        Bitmap avatar=CvsFighterAvatar.prepare(
+                OriGramPreviewAvatars.bitmap(context,OriGramPreviewAvatars.forSample(number-1)),
+                name,role.color,OriGramAvatarShape.get(type),DialogCell.getOriGramTypedAvatarRadius(type));
+        return new Fighter(name,role,avatar,false);
+    }
+
+    private static String peerName(MessagesController controller,long id) {
+        if(DialogObject.isUserDialog(id)) {
+            TLRPC.User user=controller.getUser(id);
+            if(user==null)return null;
+            return ((user.first_name==null?"":user.first_name)+" "+(user.last_name==null?"":user.last_name)).trim();
+        }
+        if(DialogObject.isChatDialog(id)) {
+            TLRPC.Chat chat=controller.getChat(-id);
+            return chat==null?null:chat.title;
+        }
+        return null;
+    }
+
     private static boolean eligible(MessagesController controller, int account, long id) {
         if (DialogObject.isUserDialog(id)) {
             if (id == UserConfig.getInstance(account).getClientUserId()) return false;

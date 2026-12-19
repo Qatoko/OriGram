@@ -48,7 +48,7 @@ final class CvsMenuView extends FrameLayout {
         body.setPadding(dp(16),dp(16),dp(16),dp(24));
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         if(selected==null) {
-            addLabel(body,"CvS",48,PRIMARY,0);
+            addLabel(body,"PvS",48,PRIMARY,0);
             addLabel(body,text("cvs_menu_subtitle"),14,SECONDARY,4);
             LinearLayout cards=new LinearLayout(context);
             cards.setOrientation(LinearLayout.HORIZONTAL);

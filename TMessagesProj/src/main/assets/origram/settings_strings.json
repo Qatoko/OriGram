@@ -1,7 +1,7 @@
 {
   "en": {
-    "cvs_menu_title": "Chats vs. Spam",
-    "cvs_menu_subtitle": "Two sides. Two stories.",
+    "cvs_menu_title": "Network Mayhem",
+    "cvs_menu_subtitle": "Two sides. One network.",
     "cvs_menu_back": "Main menu",
     "cvs_campaign_chats": "Chats vs. Spam",
     "cvs_campaign_bots": "Spam vs. Chats",
@@ -53,8 +53,8 @@
     "cvs_role_reactor": "Chains a reaction to a nearby enemy",
     "cvs_board_hint": "Field test · Tap a tile to place or remove a placeholder",
     "minigames_title": "Mini-games",
-    "cvs_title": "Chats vs. Spam",
-    "cvs_prototype_info": "Technical prototype · no combat yet",
+    "cvs_title": "Network Mayhem",
+    "cvs_prototype_info": "Two campaigns · local game",
     "minigames_exit": "Exit",
     "minigames_pause": "Pause",
     "minigames_resume": "Resume",
@@ -356,8 +356,8 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
-    "cvs_menu_title": "Чаты против спама",
-    "cvs_menu_subtitle": "Две стороны. Две истории.",
+    "cvs_menu_title": "Переполох в сети",
+    "cvs_menu_subtitle": "Две стороны. Одна сеть.",
     "cvs_menu_back": "Главное меню",
     "cvs_campaign_chats": "Чаты против спама",
     "cvs_campaign_bots": "Спам против чатов",
@@ -409,8 +409,8 @@
     "cvs_role_reactor": "Цепная реакция по соседнему врагу",
     "cvs_board_hint": "Тест поля · Нажмите на клетку, чтобы поставить или убрать бойца",
     "minigames_title": "Мини-игры",
-    "cvs_title": "Чаты против спама",
-    "cvs_prototype_info": "Технический прототип · боя пока нет",
+    "cvs_title": "Переполох в сети",
+    "cvs_prototype_info": "Две кампании · локальная игра",
     "minigames_exit": "Выход",
     "minigames_pause": "Пауза",
     "minigames_resume": "Продолжить",
