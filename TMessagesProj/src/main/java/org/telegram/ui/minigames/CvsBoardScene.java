@@ -71,6 +71,12 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         if(story==null)battle.enableLevel();else battle.enableStory(story,upgrades);
     }
 
+    void activateThrottle(){
+        if(!battle.activateThrottle())return;
+        if(audio!=null)audio.playBatch(battle.sounds.drain());
+        changed();
+    }
+
     void setActiveFighter(int index) {
         if(index<0 || index>=team.length) return;
         sound(input.select(battle,index)?CvsSoundCue.SELECT:CvsSoundCue.REJECT);

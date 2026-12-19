@@ -125,6 +125,10 @@ final class CvsPortraitEffects {
         if(e.deathAge>=.55f && e.deathAge<1.4f)
             particles.sparks(c,(e.deathAge-.55f)/.85f,0,-28,10,55,art.light);
         if(e.hp<=0)return;
+        if(e.slow>0){
+            // A restrained cyan ring marks movement debuffs, including the active ability.
+            arc(c,0x997ec9dd,0,1,25,9,0,360,2.4f);
+        }
         if(e.abilityAge<.48f){
             float t=e.abilityAge/.48f;
             particles.sparks(c,t,0,-38,6,34,e.kind==CvsBattleModel.EnemyKind.THIEF?0xffffd477:0xffa8c8ed);

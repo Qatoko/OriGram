@@ -57,7 +57,15 @@
     "pvs_upgrade_reserve": "Starting reserve",
     "pvs_upgrade_reserve_desc": "+25 starting stars per rank.",
     "pvs_upgrade_reload": "Quick placement",
-    "pvs_upgrade_reload_desc": "−5% card cooldown per rank."
+    "pvs_upgrade_reload_desc": "−5% card cooldown per rank.",
+    "pvs_shop_passive": "Passive upgrades",
+    "pvs_shop_active": "Active abilities",
+    "pvs_ability_throttle": "Traffic throttle",
+    "pvs_ability_throttle_desc": "Slows the movement of ordinary bots already on the field. Does not affect MIN or attack speed. Recharges in battle; no consumables.",
+    "pvs_ability_duration": "Duration",
+    "pvs_ability_cooldown": "Cooldown",
+    "pvs_ability_ready": "Ready",
+    "pvs_seconds": "s"
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -117,6 +125,14 @@
     "pvs_upgrade_reserve": "Стартовый запас",
     "pvs_upgrade_reserve_desc": "+25 стартовых звёзд за уровень.",
     "pvs_upgrade_reload": "Быстрая установка",
-    "pvs_upgrade_reload_desc": "−5% перезарядки карточек за уровень."
+    "pvs_upgrade_reload_desc": "−5% перезарядки карточек за уровень.",
+    "pvs_shop_passive": "Пассивные улучшения",
+    "pvs_shop_active": "Активные способности",
+    "pvs_ability_throttle": "Ограничение трафика",
+    "pvs_ability_throttle_desc": "Замедляет движение обычных ботов, уже находящихся на поле. Не влияет на MIN и скорость атак. Перезаряжается в бою, без расходников.",
+    "pvs_ability_duration": "Действие",
+    "pvs_ability_cooldown": "Перезарядка",
+    "pvs_ability_ready": "Готово",
+    "pvs_seconds": "с"
   }
 }

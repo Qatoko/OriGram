@@ -31,8 +31,15 @@ final class CvsShopView extends LinearLayout {
         LinearLayout body=new LinearLayout(c);body.setOrientation(VERTICAL);
         body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         body.addView(label(text("pvs_shop_hint"),14,0xffaeb9c4),new LayoutParams(-1,-2));
+        boolean activeSection=false;
+        body.addView(label(text("pvs_shop_passive"),16,0xff80cbb2),new LayoutParams(-1,-2));
         for(CvsUpgrade upgrade:CvsUpgrade.values()){
             if(upgrade.campaign!=progress.campaign)continue;
+            if(upgrade.active()&&!activeSection){
+                activeSection=true;
+                TextView heading=label(text("pvs_shop_active"),16,0xff80cbb2);
+                LayoutParams hp=new LayoutParams(-1,-2);hp.topMargin=dp(18);body.addView(heading,hp);
+            }
             int rank=progress.rank(upgrade);boolean max=rank==upgrade.maxRank();
             LinearLayout card=new LinearLayout(c);card.setOrientation(VERTICAL);
             card.setPadding(dp(12),dp(12),dp(12),dp(12));
@@ -40,6 +47,12 @@ final class CvsShopView extends LinearLayout {
             LayoutParams cp=new LayoutParams(-1,-2);cp.topMargin=dp(12);body.addView(card,cp);
             card.addView(label(text(upgrade.title),18,0xffe6edf0),new LayoutParams(-1,-2));
             card.addView(label(text(upgrade.description),14,0xffaeb9c4),new LayoutParams(-1,-2));
+            if(upgrade.active()){
+                int preview=Math.min(upgrade.maxRank(),rank+1);
+                card.addView(label(text("pvs_ability_duration")+" "+(int)CvsAbilityState.durationAt(preview)+" "+text("pvs_seconds")
+                        +" · "+text("pvs_ability_cooldown")+" "+(int)CvsAbilityState.cooldownAt(preview)+" "+text("pvs_seconds"),
+                        12,0xff80cbb2),new LayoutParams(-1,-2));
+            }
             LinearLayout ranks=new LinearLayout(c);ranks.setGravity(Gravity.CENTER);
             for(int i=0;i<upgrade.maxRank();i++){
                 View v=new View(c);int color=i<rank?0xff80cbb2:0xff405358;

@@ -25,6 +25,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsAudio audio;
     private OriGramResourceManager resourceManager;
     private CvsHudButton pauseButton;
+    private CvsAbilityButton abilityButton;
     private SharedPreferences soundPrefs;
     private int effectsVolume,musicVolume;
     private boolean resumed;
@@ -95,7 +96,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void clearScreen(Screen next) {
         if(gameView!=null)gameView.setRunning(false);
-        gameView=null;pauseButton=null;
+        gameView=null;pauseButton=null;abilityButton=null;
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;
@@ -319,6 +320,16 @@ public final class OriGramGameActivity extends Activity {
             remove.setSelected(scene.isRemoving());
         });
         remove.setSelected(false);
+        abilityButton=null;
+        if(scene.battle.throttle.owned()){
+            abilityButton=new CvsAbilityButton(this,scene.battle);
+            abilityButton.setOnClickListener(v->{
+                if(gameView!=null&&gameView.isRunning()){
+                    scene.activateThrottle();gameView.invalidate();
+                }
+            });
+            status.addView(abilityButton,new LinearLayout.LayoutParams(dp(64),-1));
+        }
         status.addView(remove, new LinearLayout.LayoutParams(dp(44), -1));
         {
             layout.addView(header,new LinearLayout.LayoutParams(-1,dp(42)));
@@ -350,6 +361,7 @@ public final class OriGramGameActivity extends Activity {
             if(phase==1 && shown[1]!=1 && audio!=null) audio.selectMusic(CvsMusic.Track.BOSS);
             shown[1]=phase;
             waveRail.update();
+            if(abilityButton!=null)abilityButton.update(gameView!=null&&gameView.isRunning());
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());
             remove.setSelected(scene.isRemoving());
@@ -553,6 +565,7 @@ public final class OriGramGameActivity extends Activity {
     private void refreshRunning() {
         boolean running=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
         if(gameView!=null)gameView.setRunning(running);
+        if(abilityButton!=null)abilityButton.update(running);
         if(audio!=null){
             audio.setEffectsAllowed(running);
             // A settings/briefing dialog steals window focus but not the foreground Activity.

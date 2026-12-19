@@ -104,6 +104,7 @@ final class CvsBattleModel {
     final float[] cooldowns;
     int balance = START_STARS, kills, breaches;
     private CvsBattleUpgrades upgrades=CvsBattleUpgrades.NONE;
+    final CvsAbilityState throttle=new CvsAbilityState();
     private float skyTimer = 2f;
     private int skyIndex;
 
@@ -148,9 +149,25 @@ final class CvsBattleModel {
         if(level!=null || story==null || !story.playable || upgrades==null)throw new IllegalArgumentException("Invalid story");
         level=new CvsLevel(story);
         this.upgrades=upgrades;
+        throttle.configure(upgrades.throttleRank);
         balance=Math.min(MAX_STARS,level.initialStars+upgrades.startStars);
     }
     float placementCooldown(int slot){return team[slot].cooldown*upgrades.cooldownFactor;}
+    boolean canThrottle(){
+        if(!running()||!throttle.ready())return false;
+        for(int r=0;r<ROWS;r++)if(activeLane(r))for(Enemy e:enemies[r])
+            if(alive(e)&&e.kind!=EnemyKind.MAX)return true;
+        return false;
+    }
+    boolean activateThrottle(){
+        if(!canThrottle())return false;
+        float duration=throttle.duration();
+        for(int r=0;r<ROWS;r++)if(activeLane(r))for(Enemy e:enemies[r])
+            if(alive(e)&&e.kind!=EnemyKind.MAX)e.slow=Math.max(e.slow,duration);
+        throttle.activate();
+        sounds.emit(CvsSoundCue.VOICE_WAVE);
+        return true;
+    }
     int activeMask(){return level==null?0b11111:level.mask;}
     boolean activeLane(int row){return row>=0 && row<ROWS && (activeMask()&(1<<row))!=0;}
     private int skyLane(int index){
@@ -256,7 +273,7 @@ final class CvsBattleModel {
             enemy.armLossAge=0;
         enemy.hitAge = 0;
         reveal(enemy);
-        if (slow) enemy.slow = 2.5f;
+        if (slow) enemy.slow = Math.max(enemy.slow,2.5f);
         if (enemy.hp == 0) {
             enemy.deathAge = 0;
             enemy.attackAge = -1;
@@ -316,6 +333,7 @@ final class CvsBattleModel {
     void step(float dt) {
         if (!running() || !(dt > 0) || dt > .1f) return;
         visuals.step(dt);
+        throttle.step(dt);
         for (int i = 0; i < cooldowns.length; i++) cooldowns[i] = Math.max(0, cooldowns[i] - dt);
         for (Star star : stars) if (star.active) {
             star.age += dt;
