@@ -34,6 +34,8 @@ final class CvsLevel {
     static final float OVERLAP_WAIT=20f;
     final boolean requiresBoss;
     final int mask,initialStars;
+    boolean endless;
+    int rounds;
     int wave, next;
     float timer;
     CvsLevel() {this(true);}
@@ -101,7 +103,7 @@ final class CvsLevel {
         }else{
             float start=wave==1?.20f:0f;
             float fraction=next==0?0:CvsSkeleton.clamp01(
-                    (next-1+CvsSkeleton.clamp01(1-timer/(spacing[wave-1]*1.15f)))/Math.max(1,types[wave-1].length-1));
+                    (next-1+CvsSkeleton.clamp01(1-timer/interval()))/Math.max(1,types[wave-1].length-1));
             target=wave-1+start+(.68f-start)*fraction;
         }
         // Time-based movement during combat; a large early-clear jump is
@@ -185,6 +187,7 @@ final class CvsLevel {
     int cleared;
     Result result = Result.RUNNING;
 
+    private float interval(){return spacing[wave-1]*1.15f/(1+Math.min(3,rounds*.12f));}
     void advance(CvsBattleModel battle, float dt) {
         if (result != Result.RUNNING) return;
         if (bossStarted) {
@@ -202,6 +205,16 @@ final class CvsLevel {
             if (wave == waveCount()) {
                 // A timer never awards victory with enemies still on the field.
                 if(battle.hasOrdinaryEnemies())return;
+                if(endless){
+                    rounds++;
+                    battle.enemyScale=Math.min(8,1+rounds*.28f);
+                    wave=next=deployed=cleared=0;
+                    waitingForClear=false;preparing=true;
+                    hudProgress=hudWaitAge=0;hudWaitWave=-1;
+                    java.util.Arrays.fill(rewarded,false);
+                    timer=6;
+                    return;
+                }
                 if(requiresBoss)bossStarted=battle.startBoss();
                 else result=Result.WON;
                 return;
@@ -225,7 +238,7 @@ final class CvsLevel {
                 deployed=wave;
                 timer=OVERLAP_WAIT;
                 next = 0;
-            } else timer = spacing[wave - 1]*1.15f;
+            } else timer = interval();
         } else timer = .35f;
     }
 

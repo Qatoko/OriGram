@@ -644,7 +644,7 @@ final class CvsBattleModel {
         e.slow = Math.max(0, e.slow - dt);
         if (e.kind == EnemyKind.GHOST) {
             e.phaseClock = (e.phaseClock + dt) % 4f;
-            boolean phased=water(row)?e.x>COLS*.5f:e.phaseClock>=2.8f;
+            boolean phased=water(row)?e.target<0&&e.x>COLS*.5f:e.phaseClock>=2.8f;
             if(phased!=e.phased) sounds.emit(CvsSoundCue.GHOST_PHASE);
             e.phased=phased;
         }

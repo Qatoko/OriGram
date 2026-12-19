@@ -112,8 +112,10 @@ final class CvsPortraitArt {
                 int slot=d.slot>=0?d.slot:d.defeatedSlot;
                 if(slot>=0 && slot<team.length)
                     defender(c,g,team[slot],d,col+.5f,lane+.5f,time,d.slot<0,false,255);
-                if(d.slot>=0&&(d.shield>0||d.boost>0))
-                    tile(c,g,col+.04f,lane+.12f,col+.13f,lane+.88f,d.shield>0?0xff90cafe:0xffffcf76);
+                if(d.slot>=0&&d.shield>0)
+                    tile(c,g,col+.04f,lane+.12f,col+.13f,lane+.12f+.76f*d.shield/8f,0xff90cafe);
+                if(d.slot>=0&&d.boost>0)
+                    tile(c,g,col+.14f,lane+.12f,col+.22f,lane+.12f+.76f*d.boost/8f,0xffffcf76);
                 if(d.slot>=0&&d.asleep){
                     float x=g.x(col+.5f,lane+.5f),y=g.y(col+.5f,lane+.5f);
                     rect(c,0xee192328,x-21,y-14,x+21,y+3,6);

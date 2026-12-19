@@ -34,6 +34,22 @@ final class CvsMusic {
     }
     private static final String TAG="OriGramPvSMusic";
     private Song current,preview;
+    private ArrayList<Song> installed;
+    private int scan;
+    // Keep directory scans out of rendering and adaptive transitions.
+    private void refreshLibrary(){
+        int ticket=++scan;
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(()->{
+            ArrayList<Song> files=new ArrayList<>();
+            for(Song s:OriGramMusicCatalog.ALL)
+                if(OriGramResourceManager.localMusic(app,s)!=null)files.add(s);
+            main.post(()->{
+                if(closed||ticket!=scan)return;
+                installed=files;
+                if(preview==null&&desired!=null)load();
+            });
+        });
+    }
     private int energy,playingEnergy,cut=-1;
     private Track playingTrack;
     private float envelope;
@@ -48,7 +64,8 @@ final class CvsMusic {
             if(cut>=0&&pos>=cut){load();return;}
             envelope=Math.min(1,pos/900f);
             if(cut>=0)envelope=Math.min(envelope,(cut-pos)/900f);
-            player.setVolume(volume*MUSIC_BUS*envelope);
+            try{player.setVolume(volume*MUSIC_BUS*envelope);}
+            catch(RuntimeException e){fail(e.getClass().getSimpleName());return;}
             main.postDelayed(this,envelope<1||cut>=0&&cut-pos<1200?32:200);
         }
     };
@@ -70,27 +87,27 @@ final class CvsMusic {
             fail("Prepare timeout");
         }
     };
-    CvsMusic(Context context){app=context.getApplicationContext();}
+    CvsMusic(Context context){app=context.getApplicationContext();refreshLibrary();}
     void select(Track track){
         adapt(track,0);
     }
     void adapt(Track track,int intensity){
         if(closed||track==null||track==desired&&intensity==energy)return;
         desired=track;energy=intensity;
-        if(player==null&&current==null&&lastError.isEmpty())load();
+        if(installed!=null&&player==null&&current==null&&lastError.isEmpty())load();
         else if(playingTrack==desired&&playingEnergy==energy&&envelope==1)cut=-1;
     }
     void preview(Song song){
         if(!closed&&song!=preview){preview=song;load();}
     }
-    void retry(){if(!closed&&desired!=null){preview=null;load();}}
+    void retry(){if(!closed&&desired!=null){preview=null;refreshLibrary();}}
     private void load(){
         dispose();lastError="";currentAsset="";index=0;cut=-1;envelope=0;
         playingTrack=desired;playingEnergy=energy;
         choices.clear();
         if(preview!=null)choices.add(preview);
         else {
-            for(Song s:OriGramMusicCatalog.ALL)if(OriGramResourceManager.localMusic(app,s)!=null)choices.add(s);
+            if(installed!=null)choices.addAll(installed);
             Collections.shuffle(choices);
             choices.sort((a,b)->Integer.compare(CvsScore.rank(a,desired.file,energy,current),
                     CvsScore.rank(b,desired.file,energy,current)));

@@ -23,7 +23,7 @@ final class CvsMenuView extends FrameLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop) {
+    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable modes,java.util.function.IntConsumer raid) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -64,11 +64,28 @@ final class CvsMenuView extends FrameLayout {
                 cp.setMargins(dp(4),0,dp(4),0);
                 cards.addView(card,cp);
             }
+            LinearLayout.LayoutParams more=new LinearLayout.LayoutParams(-1,dp(52));
+            more.setMargins(dp(4),dp(14),dp(4),0);
+            body.addView(action(text("pvs_modes"),modes),more);
             TextView testButton=action(text("pvs_portrait_test"),test);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(54));
             tp.setMargins(dp(4),dp(18),dp(4),0);
             body.addView(testButton,tp);
             addLabel(body,text("pvs_portrait_desc"),12,SECONDARY,6);
+        } else if(selected==CvsCampaign.BOTS&&progress!=null){
+            body.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+            addLabel(body,text(selected.guide),22,selected.accent,8);
+            addLabel(body,text("pvs_raid_intro"),15,SECONDARY,10);
+            addLabel(body,progress.completed+" / "+CvsRaid.MISSIONS,16,PRIMARY,12);
+            body.addView(action(text("pvs_raid_shop")+" · "+progress.coins,shop),new LinearLayout.LayoutParams(-1,dp(52)));
+            for(int i=1;i<=CvsRaid.MISSIONS;i++){
+                int level=i;
+                TextView button=action((i<=progress.completed?"✓  ":"")+i+" · "+text("pvs_raid_"+i),()->raid.accept(level));
+                button.setEnabled(i<=progress.completed+1);
+                button.setAlpha(button.isEnabled()?1f:.5f);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(54));lp.topMargin=dp(8);
+                body.addView(button,lp);
+            }
         } else if(selected==CvsCampaign.CHATS && progress!=null){
             body.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             LinearLayout dashboard=new LinearLayout(context);
@@ -102,7 +119,7 @@ final class CvsMenuView extends FrameLayout {
             addLabel(body,text(selected.title),25,PRIMARY,12);
             addLabel(body,text(selected.guide),17,selected.accent,12);
             addLabel(body,text(selected.description),15,SECONDARY,8);
-            addLabel(body,text(selected==CvsCampaign.CHATS?"cvs_story_save_error":"cvs_campaign_pending"),14,SECONDARY,26);
+            addLabel(body,text("cvs_story_save_error"),14,SECONDARY,26);
             TextView returnButton=action(text("cvs_menu_back"),back);
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(52));
             bp.setMargins(dp(4),dp(20),dp(4),0);body.addView(returnButton,bp);
@@ -117,14 +134,14 @@ final class CvsMenuView extends FrameLayout {
         card.setPadding(dp(10),dp(12),dp(10),dp(12));
         card.setBackground(surface(CARD,20));
         card.setClickable(true);card.setFocusable(true);
-        card.setContentDescription(text(campaign.title)+", "+text(campaign.guide)+", "+text(campaign==CvsCampaign.CHATS?"cvs_story_levels":"cvs_campaign_pending_short"));
+        card.setContentDescription(text(campaign.title)+", "+text(campaign.guide)+", "+text("cvs_story_levels"));
         card.setOnClickListener(v->click.run());
         card.addView(new Emblem(getContext(),campaign),new LinearLayout.LayoutParams(dp(66),dp(66)));
         TextView title=label(text(campaign.title),17,PRIMARY);
         title.setMaxLines(3);
         card.addView(title,new LinearLayout.LayoutParams(-1,0,1));
         addLabel(card,text(campaign.guide),13,campaign.accent,3);
-        addLabel(card,text(campaign==CvsCampaign.CHATS?"cvs_story_levels":"cvs_campaign_pending_short"),11,SECONDARY,10);
+        addLabel(card,text("cvs_story_levels"),11,SECONDARY,10);
         return card;
     }
     private CvsHudButton headerButton(CvsHudButton.Icon symbol,String description,Runnable click) {

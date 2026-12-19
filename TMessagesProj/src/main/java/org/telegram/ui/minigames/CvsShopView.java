@@ -21,7 +21,7 @@ final class CvsShopView extends LinearLayout {
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);
         exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());
         header.addView(exit,new LayoutParams(dp(52),dp(44)));
-        header.addView(label(text("pvs_shop_title"),19,0xffe6edf0),new LayoutParams(0,-2,1));
+        header.addView(label(text(progress.campaign==CvsCampaign.BOTS?"pvs_raid_shop":"pvs_shop_title"),19,0xffe6edf0),new LayoutParams(0,-2,1));
         CvsHudButton music=new CvsHudButton(c,CvsHudButton.Icon.MUSIC);
         music.setContentDescription(text("cvs_audio_settings"));music.setOnClickListener(v->audio.run());
         header.addView(music,new LayoutParams(dp(52),dp(44)));addView(header,new LayoutParams(-1,dp(60)));
@@ -30,7 +30,7 @@ final class CvsShopView extends LinearLayout {
         ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         LinearLayout body=new LinearLayout(c);body.setOrientation(VERTICAL);
         body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-        body.addView(label(text("pvs_shop_hint"),14,0xffaeb9c4),new LayoutParams(-1,-2));
+        body.addView(label(text(progress.campaign==CvsCampaign.BOTS?"pvs_raid_intro":"pvs_shop_hint"),14,0xffaeb9c4),new LayoutParams(-1,-2));
         boolean activeSection=false;
         body.addView(label(text("pvs_shop_passive"),16,0xff80cbb2),new LayoutParams(-1,-2));
         for(CvsUpgrade upgrade:CvsUpgrade.values()){

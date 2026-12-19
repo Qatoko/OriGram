@@ -17,6 +17,7 @@ import android.widget.SeekBar;
 
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramMusicCatalog;
 import org.telegram.messenger.OriGramMusicCatalog.Song;
 import org.telegram.messenger.OriGramResourceManager;
@@ -34,13 +35,24 @@ public final class OriGramGameActivity extends Activity {
     private boolean manuallyPaused;
     private boolean finishedBattle;
 
-    private int account;
+    private int account=-1;
+    private boolean observing;
+    private final NotificationCenter.NotificationCenterDelegate accountListener=(id,source,args)->{
+        if(id==NotificationCenter.appDidLogout||!validAccount()){
+            resumed=false;
+            if(resourceManager!=null)resourceManager.cancel();
+            refreshRunning();
+            finish();
+        }
+    };
     private boolean realRoster;
     private FrameLayout root;
     private CvsStoryProgress storyProgress;
     private CvsStoryLevel activeStory;
     private boolean storyRoster;
-    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, BATTLE }
+    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE }
+    private int mode,raidMission;
+    private CvsCampaign shopSide=CvsCampaign.CHATS;
     private Screen screen=Screen.MENU;
 
     public static void open(Activity activity, int account) {
@@ -63,6 +75,9 @@ public final class OriGramGameActivity extends Activity {
             finish();
             return;
         }
+        NotificationCenter.getInstance(account).addObserver(accountListener,NotificationCenter.appDidLogout);
+        NotificationCenter.getGlobalInstance().addObserver(accountListener,NotificationCenter.activeAccountChanged);
+        observing=true;
         storyProgress=new CvsStoryProgress(account);
         // Never restore peer identities or a roster from Bundle/Intent.
         manuallyPaused = false;
@@ -101,7 +116,7 @@ public final class OriGramGameActivity extends Activity {
         gameView=null;pauseButton=null;java.util.Arrays.fill(powers,null);
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
-        screen=next;
+        screen=next;mode=raidMission=0;
         activeStory=null;storyRoster=false;
         if(next==Screen.MENU || next==Screen.CAMPAIGN)realRoster=false;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -112,30 +127,131 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection,this::showShop),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection,this::showShop,this::showModes,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
     private void showCampaign(CvsCampaign campaign) {
         if(!validAccount()){finish();return;}
-        clearScreen(Screen.CAMPAIGN);
+        clearScreen(Screen.CAMPAIGN);shopSide=campaign;
         root.addView(new CvsMenuView(this,campaign,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::showModes,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
+    private void showModes(){
+        if(!validAccount()){finish();return;}
+        LinearLayout items=new LinearLayout(this);items.setOrientation(LinearLayout.VERTICAL);
+        android.app.Dialog dialog=CvsGameDialog.content(this,text("pvs_modes"),items);
+        if(dialog==null)return;
+        for(int i=1;i<=5;i++){
+            int choice=i;
+            audioAction(items,text("pvs_mode_"+i),()->{
+                dialog.dismiss();
+                if(choice>=4)startArcade(0,choice);
+                else startChallenge(choice);
+            });
+        }
+    }
+
+    private void startChallenge(int choice){
+        if(!validAccount()){finish();return;}
+        CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.BLOGGER,CvsRoster.Role.ADMIN,
+                CvsRoster.Role.FLOODER,CvsRoster.Role.STICKER,CvsRoster.Role.REPOSTER};
+        int count=choice==3?4:roles.length;
+        CvsRoster.Fighter[] cats=new CvsRoster.Fighter[count];
+        for(int i=0;i<count;i++){
+            cats[i]=CvsRoster.resolveCampaignFighter(this,account,roles[i],"cat:"+(i+1));
+            if(cats[i]==null){finish();return;}
+        }
+        mode=choice;
+        startBattle(cats,null);
+    }
+
+    private void briefRaid(int mission){
+        CvsGameDialog.show(this,text("cvs_guide_rkz"),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
+                0,0,0xffd4b28b,true,text("pvs_guide_start"),()->startArcade(mission,0),
+                getString(android.R.string.cancel),null,null,null);
+    }
+
+    private void exitArcade(){
+        if(raidMission>0)showCampaign(CvsCampaign.BOTS);
+        else {showMenu();showModes();}
+    }
+
+    private void startArcade(int mission,int choice){
+        if(!validAccount()){finish();return;}
+        if(mission>0){
+            CvsCampaignProgress p=storyProgress.load(CvsCampaign.BOTS);
+            if(p==null||mission>p.completed+1||mission>CvsRaid.MISSIONS){showSaveError();return;}
+            startRaid(mission,p);return;
+        }
+        clearScreen(Screen.ARCADE);
+        String title=text("pvs_mode_"+choice);
+        if(audio!=null)audio.selectMusic(CvsMusic.Track.MINIGAME);
+        root.addView(new CvsArcadeView(this,title,new CvsPackets(choice==5,System.nanoTime()),this::exitArcade,
+                ()->{if(audio!=null)audio.play(CvsSoundCue.SELECT);},won->finishArcade(0,choice,won)),
+                new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+    private void finishArcade(int mission,int choice,boolean won){
+        if(!validAccount()){finish();return;}
+        finishedBattle=true;refreshRunning();
+        boolean saved=!won||mission==0||storyProgress.winRaid(mission);
+        CvsGameDialog.show(this,text(won?"cvs_win":"cvs_loss"),
+                !saved?text("cvs_story_save_error"):mission>0?text(won?"pvs_raid_win":"pvs_raid_hint"):text("pvs_mode_"+choice),0,0,
+                won?0xff80cbb2:0xffe39b91,false,text("cvs_retry"),()->startArcade(mission,choice),
+                text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade,null,null);
+    }
+    private void startRaid(int mission,CvsCampaignProgress progress){
+        clearScreen(Screen.BATTLE);raidMission=mission;
+        CvsRaid raid=new CvsRaid(mission,progress);
+        audio.selectMusic(CvsMusic.Track.BATTLE);
+        LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER);
+        CvsHudButton back=new CvsHudButton(this,CvsHudButton.Icon.BACK);
+        back.setContentDescription(text("cvs_menu_back"));back.setOnClickListener(v->leaveBattle());
+        header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(52)));
+        TextView status=new TextView(this);status.setGravity(Gravity.CENTER);status.setTextSize(13);status.setTextColor(0xffe6edf0);
+        header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+        pauseButton=new CvsHudButton(this,CvsHudButton.Icon.PAUSE);
+        pauseButton.setOnClickListener(v->{manuallyPaused=!manuallyPaused;refreshRunning();});
+        pauseButton.setOnLongClickListener(v->{showAudioSettings();return true;});
+        header.addView(pauseButton,new LinearLayout.LayoutParams(dp(48),dp(52)));
+        shell.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        CvsRaidScene scene=new CvsRaidScene(raid,status,audio,()->finishArcade(mission,0,raid.won));
+        gameView=new OriGramGameView(this,scene);
+        shell.addView(gameView,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout line=null;
+        for(int i=0;i<8;i++){
+            if(i<6&&i>=raid.unlocked||i==6&&!raid.surge.owned()||i==7&&!raid.silence.owned())continue;
+            if(i%3==0||i==7&&!raid.surge.owned()){
+                line=new LinearLayout(this);shell.addView(line,new LinearLayout.LayoutParams(-1,-2));
+            }
+            int id=i;
+            Button b=new Button(this);CvsHudButton.styleText(b);b.setTextSize(12);b.setPadding(dp(2),dp(4),dp(2),dp(4));
+            if(i<6)b.setText(text("pvs_unit_"+i)+" · "+CvsRaid.UNITS[i].cost);
+            b.setOnClickListener(v->{if(gameView.isRunning())scene.select(id);});
+            scene.buttons[i]=b;
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));
+            line.addView(b,lp);
+        }
+        scene.update();root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
     private void showShop(){
         if(isFinishing()||!validAccount()){finish();return;}
-        CvsCampaignProgress progress=storyProgress.load(CvsCampaign.CHATS);
+        CvsCampaignProgress progress=storyProgress.load(shopSide);
         if(progress==null){showSaveError();return;}
         clearScreen(Screen.SHOP);realRoster=false;
-        root.addView(new CvsShopView(this,progress,()->showCampaign(CvsCampaign.CHATS),this::showAudioSettings,
+        root.addView(new CvsShopView(this,progress,()->showCampaign(shopSide),this::showAudioSettings,
                 this::confirmPurchase),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
     private void confirmPurchase(CvsUpgrade upgrade,int expectedRank){
         if(isFinishing()||screen!=Screen.SHOP||!validAccount())return;
-        CvsCampaignProgress current=storyProgress.load(CvsCampaign.CHATS);
+        CvsCampaignProgress current=storyProgress.load(shopSide);
         if(current==null||!current.canBuy(upgrade)||current.rank(upgrade)!=expectedRank){showShop();return;}
         String name=text(upgrade.title);
         CvsGameDialog.show(this,name,text(upgrade.description)+"\n\n"+text("pvs_shop_price")+": "+upgrade.price(expectedRank),
@@ -231,6 +347,8 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void returnFromBattle() {
+        if(raidMission>0){exitArcade();return;}
+        if(mode!=0){showMenu();if(!isFinishing())showModes();return;}
         if(activeStory!=null)showCampaign(CvsCampaign.CHATS);
         else showMenu();
     }
@@ -247,7 +365,9 @@ public final class OriGramGameActivity extends Activity {
             if(gameView!=null && gameView.cancelDrag()){gameView.invalidate();return;}
             leaveBattle();
         }
-        else if(screen==Screen.SHOP || screen==Screen.COLLECTION || (screen==Screen.ROSTER && storyRoster))showCampaign(CvsCampaign.CHATS);
+        else if(screen==Screen.ARCADE)exitArcade();
+        else if(screen==Screen.SHOP)showCampaign(shopSide);
+        else if(screen==Screen.COLLECTION || (screen==Screen.ROSTER && storyRoster))showCampaign(CvsCampaign.CHATS);
         else if(screen!=Screen.MENU)showMenu();
         else super.onBackPressed();
     }
@@ -274,7 +394,7 @@ public final class OriGramGameActivity extends Activity {
         activeStory=story;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         root.removeAllViews();
-        CvsBoardScene scene = new CvsBoardScene(team,story,upgrades);
+        CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode);
         scene.setAudio(audio);
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_battle_hint"));
@@ -586,7 +706,7 @@ public final class OriGramGameActivity extends Activity {
     private void showResult(CvsRoster.Fighter[] team, CvsBattleModel battle,CvsStoryLevel story) {
         if (isFinishing()) return;
         boolean won = battle.level.result == CvsLevel.Result.WON;
-        String message="";
+        String message=mode==1?text("pvs_rounds")+" "+battle.level.rounds+" · "+text("pvs_kills")+" "+battle.kills:"";
         if(won && story!=null) {
             CvsCampaignProgress before=storyProgress.load(CvsCampaign.CHATS);
             boolean saved=storyProgress.win(story);
@@ -660,6 +780,11 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if(observing){
+            NotificationCenter.getInstance(account).removeObserver(accountListener,NotificationCenter.appDidLogout);
+            NotificationCenter.getGlobalInstance().removeObserver(accountListener,NotificationCenter.activeAccountChanged);
+            observing=false;
+        }
         if (gameView != null) gameView.setRunning(false);
         if(resourceManager!=null){resourceManager.cancel();resourceManager=null;}
         if(audio!=null) { audio.close(); audio=null; }

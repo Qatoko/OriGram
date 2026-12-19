@@ -69,8 +69,17 @@ final class CvsStoryProgress {
     }
 
     boolean buy(CvsUpgrade upgrade,int expectedRank){
-        if(upgrade==null||upgrade.campaign!=CvsCampaign.CHATS)return false;
-        return store.update(CvsCampaign.CHATS,current->current.buy(upgrade,expectedRank));
+        if(upgrade==null)return false;
+        return store.update(upgrade.campaign,current->current.buy(upgrade,expectedRank));
+    }
+
+    boolean winRaid(int mission){
+        if(mission<1||mission>CvsRaid.MISSIONS)return false;
+        return store.update(CvsCampaign.BOTS,p->{
+            if(mission>p.completed+1)return null;
+            int index=Math.min(mission+1,CvsRaid.UNITS.length-1);
+            return p.complete(mission,60+mission*15,Collections.singletonMap(CvsRaid.UNITS[index].name(),""));
+        });
     }
 
     boolean win(CvsStoryLevel level) {

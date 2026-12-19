@@ -30,4 +30,20 @@ public class CvsScoreTest {
         b.boss.start();assertEquals(0,CvsScore.pressure(b));
         b.boss.phase=2;assertEquals(1,CvsScore.pressure(b));
     }
+    @Test public void variationsArePreferredWithoutRepeatingTheCurrentRecording(){
+        int members=0;
+        for(Song old:OriGramMusicCatalog.ALL)if(!old.family.isEmpty()){
+            members++;
+            Song partner=null;
+            for(Song s:OriGramMusicCatalog.ALL)
+                if(old!=s&&old.family.equals(s.family))partner=s;
+            assertNotNull(partner);
+            for(String list:OriGramMusicCatalog.LISTS)if(old.in(list)&&partner.in(list)){
+                int rank=CvsScore.rank(partner,list,partner.energy,old);
+                assertTrue(rank<CvsScore.rank(old,list,partner.energy,old));
+                assertTrue(rank<0);
+            }
+        }
+        assertEquals(14,members);
+    }
 }

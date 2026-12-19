@@ -65,4 +65,13 @@ public class CvsChapterTest {
         b.step(.05f);assertEquals(4.5f,b.enemies[1][0].x,0);
         assertTrue(b.throttle.ready());
     }
+    @Test public void diverSurfacesOnContactEvenBeforeMidfield(){
+        CvsBattleModel b=model(CvsStoryLevel.WATER_1);
+        assertTrue(b.interact(2,7));assertTrue(b.place(2,7,0));
+        assertTrue(b.spawnEnemy(2,CvsBattleModel.EnemyKind.GHOST));
+        CvsBattleModel.Enemy ghost=b.enemies[2][0];
+        ghost.x=8.05f;
+        b.step(1f/60);assertEquals(7,ghost.target);
+        b.step(1f/60);assertFalse(ghost.phased);
+    }
 }

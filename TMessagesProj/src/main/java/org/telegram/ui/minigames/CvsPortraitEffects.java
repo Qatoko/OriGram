@@ -125,6 +125,9 @@ final class CvsPortraitEffects {
         if(e.deathAge>=.55f && e.deathAge<1.4f)
             particles.sparks(c,(e.deathAge-.55f)/.85f,0,-28,10,55,art.light);
         if(e.hp<=0)return;
+        if(e.freeze>0){
+            arc(c,0xffa6e2fc,0,-12,24,10,-90,360*Math.min(1,e.freeze/8f),2.6f);
+        }
         if(e.slow>0){
             // A restrained cyan ring marks movement debuffs, including the active ability.
             arc(c,0x997ec9dd,0,1,25,9,0,360,2.4f);

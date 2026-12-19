@@ -81,7 +81,8 @@ final class CvsPortraitMinRenderer {
             float x=cx+side*(45+i*13);
             line(c,0xff242737,x,top+10,x,bottom-6,4);
         }
-        float faceL=cx-31,faceR=cx+31;
+        float half=b.finalBoss?48:31;
+        float faceL=cx-half,faceR=cx+half;
         rect(c,light,faceL,top-2,faceR,bottom+2,8);
         rect(c,0xff202738,faceL+3,top+1,faceR-3,bottom-1,6);
         float eyeY=top+8,eyeH=b.defeated?1:Math.sin(time*5)>.985?2:6;
