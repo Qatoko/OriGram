@@ -13,6 +13,7 @@ final class CvsPortraitArt {
     private final CvsRoleIcon icon=new CvsRoleIcon();
     private final CvsFieldArt sweeper=new CvsFieldArt();
     private final CvsPortraitEffects fx=new CvsPortraitEffects();
+    private final CvsPortraitMinRenderer min=new CvsPortraitMinRenderer();
     private final CvsBattleModel.Enemy[] enemies=new CvsBattleModel.Enemy[CvsBattleModel.ROWS*CvsBattleModel.ENEMIES_PER_LANE];
     private final int[] lanes=new int[enemies.length];
     private int alpha=255;
@@ -41,10 +42,12 @@ final class CvsPortraitArt {
             if(dragSlot>=0 && cell==dragCell)tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,
                     battle.canPlaceAt(lane,col,dragSlot)?0x8879d7b0:0x88e18379);
         }
+        min.warning(c,g,battle.boss);
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             float r=lane+.5f;
-            rect(c,0xff293a3e,g.x(CvsBoardGeometry.COLS+.36f,r)-12,g.y(CvsBoardGeometry.COLS+.36f,r)-5,
-                    g.x(CvsBoardGeometry.COLS+.36f,r)+12,g.y(CvsBoardGeometry.COLS+.36f,r)+5,3);
+            if(!battle.boss.active && !battle.boss.defeated)
+                rect(c,0xff293a3e,g.x(CvsBoardGeometry.COLS+.36f,r)-12,g.y(CvsBoardGeometry.COLS+.36f,r)-5,
+                        g.x(CvsBoardGeometry.COLS+.36f,r)+12,g.y(CvsBoardGeometry.COLS+.36f,r)+5,3);
             CvsBattleModel.Sweep s=battle.sweeps[lane];
             if(!s.used || s.active){
                 float col=s.active?CvsSkeleton.lerp(s.previousX,s.x,a):CvsBattleModel.SWEEP_HOME;
@@ -59,6 +62,7 @@ final class CvsPortraitArt {
                 while(i>0 && pos(enemies[i-1],a)<pos(e,a)){enemies[i]=enemies[i-1];lanes[i]=lanes[i-1];i--;}
                 enemies[i]=e;lanes[i]=lane;
             }
+        min.draw(c,g,battle.boss,time);
         int next=0;
         // Painter order across all five lanes, not five separate overlapping stacks.
         for(int col=CvsBoardGeometry.COLS-1;col>=0;col--){
@@ -82,6 +86,7 @@ final class CvsPortraitArt {
                 fx.voice(c,g,col+.5f,lane+.5f,d.shotAge);
         }
         fx.events(c,g,battle.visuals);
+        min.pulse(c,g,battle.boss);
         if(dragSlot>=0 && dragCell>=0){
             int lane=dragCell/CvsBoardGeometry.COLS,col=dragCell%CvsBoardGeometry.COLS;
             defender(c,g,team[dragSlot],null,col+.5f,lane+.5f,time,false,true,

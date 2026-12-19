@@ -48,7 +48,7 @@ final class CvsBoardGeometry {
             offsetX=(width-designWidth*scale)*.5f;offsetY=(height-portraitHeight*scale)*.5f;
             float upper=Math.max(0,(hudHeight-offsetY)/scale);
             float lower=Math.max(0,(bottomHudHeight-offsetY)/scale);
-            farY=Math.max(105f,upper+77f);
+            farY=Math.max(136f,upper+112f);
             nearY=Math.max(farY+180f,portraitHeight-lower-49f);
             // Keep the entire board within the reserved area even during orientation changes.
             nearY=Math.min(nearY,portraitHeight-lower-32f);

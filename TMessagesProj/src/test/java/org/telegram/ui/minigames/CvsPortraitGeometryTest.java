@@ -28,9 +28,21 @@ public class CvsPortraitGeometryTest {
                     g.offsetY()+g.scale()*g.y(p,2.5f)));
         }
     }
-    @Test public void portraitTestUsesNormalWavesWithoutBoss(){
+    @Test public void portraitBossPortsAlignWithAllFiveLanes(){
+        CvsBoardGeometry g=new CvsBoardGeometry();g.setPortrait(true);
+        g.setHudHeight(44);g.setBottomHudHeight(104);g.resize(408,907);
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
-        b.enableLevel(false);assertFalse(b.level.requiresBoss);
+        b.enableLevel();assertTrue(b.level.requiresBoss);
         assertEquals(4,b.level.waveCount());assertEquals(31,b.activeMask());
+        assertTrue(b.startBoss());
+        float last=-1;
+        for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
+            CvsBattleModel.Enemy e=b.enemies[lane][CvsBattleModel.BOSS_SLOT];
+            assertEquals(CvsBossState.X,e.x,0f);
+            float x=g.x(e.x,lane+.5f),y=g.y(e.x,lane+.5f)-25*g.depthScale(e.x,lane+.5f);
+            assertTrue(x>last);last=x;
+            assertTrue(y>g.waveY()+14);
+            assertEquals(-1,g.hit(g.offsetX()+g.scale()*x,g.offsetY()+g.scale()*y));
+        }
     }
 }
