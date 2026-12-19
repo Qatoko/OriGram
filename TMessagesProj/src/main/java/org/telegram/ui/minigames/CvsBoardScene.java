@@ -11,6 +11,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final Path path = new Path();
     private final CvsSpammerRenderer spammer = new CvsSpammerRenderer();
     private final CvsEffectRenderer effects = new CvsEffectRenderer();
+    private final CvsMinRenderer minRenderer = new CvsMinRenderer();
     final CvsBattleModel battle;
     private boolean removing;
     private final Path starPath = new Path();
@@ -87,6 +88,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             }
             if (!battle.sweeps[row].used) drawSweep(canvas, -.55f, row + .70f, false);
         }
+        drawBossWarning(canvas);
         float a = CvsSkeleton.clamp01(interpolation);
         float renderTime = previousTime + (time - previousTime) * a;
         for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
@@ -128,7 +130,8 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             CvsBattleModel.Sweep sweep = battle.sweeps[r];
             if (sweep.active) drawSweep(canvas, CvsSkeleton.lerp(sweep.previousX, sweep.x, a), r + .70f, true);
         }
-        drawBoss(canvas);
+        drawBossPulse(canvas);
+        minRenderer.draw(canvas, board, battle.boss, renderTime);
         for (CvsBattleModel.Star star : battle.stars) if (star.active) drawStar(canvas, star);
         canvas.restoreToCount(save);
     }
@@ -147,56 +150,29 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         paint.setStyle(Paint.Style.FILL);
     }
 
-    private void drawBoss(Canvas canvas) {
+    private void drawBossWarning(Canvas canvas) {
         CvsBossState b = battle.boss;
-        if (!b.active && (!b.defeated || b.deathAge >= 1.6f)) return;
-        if (b.warningLane >= 0) {
-            color(0x55d88f87);
-            tile(canvas, 0, b.warningLane, 9, b.warningLane + 1, 0x55d88f87);
-            color(0xfff4bca7);
-            paint.setTextSize(15);
-            paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText("!", board.x(4.5f, b.warningLane + .45f),
-                    board.y(b.warningLane + .45f), paint);
-        }
-        if (b.pulseAge < .55f && b.pulseLane >= 0) {
-            float t = b.pulseAge / .55f;
-            tile(canvas, 9 - 9 * t, b.pulseLane, Math.min(9, 10 - 9 * t),
-                    b.pulseLane + 1, ((int) (130 * (1 - t)) << 24) | 0xaaa1df);
-        }
-        int save = canvas.save();
-        float death = b.defeated ? CvsSkeleton.ease(b.deathAge / 1.6f) : 0;
-        canvas.translate(930 + 100 * death, 237);
-        canvas.scale(1 - .3f * death, 1 - .3f * death);
-        color(0xff292a48);
-        canvas.drawRoundRect(-49, -140, 49, 140, 26, 26, paint);
-        color(b.hitAge < .12f ? 0xffe6dfff : 0xff7770be);
-        canvas.drawRoundRect(-43, -133, 43, 133, 22, 22, paint);
-        color(0xff282b48);
-        canvas.drawRoundRect(-34, -104, 34, 96, 15, 15, paint);
-        for (int i = 0; i < 5; i++) {
-            float y = -102 + i * 49;
-            color(0xffa69bdf);
-            canvas.drawRoundRect(-45, y - 9, -23, y + 9, 5, 5, paint);
-        }
-        color(0xfff3efff);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(24);
-        canvas.drawText(CvsBossState.DISPLAY_NAME, 0, 5, paint);
-        color(0xffaca3dd);
-        paint.setTextSize(14);
-        canvas.drawText("III".substring(0, Math.max(1, b.phase)), 0, 29, paint);
-        canvas.restoreToCount(save);
-        if (b.active) {
-            color(0xff252b35);
-            canvas.drawRoundRect(310, 18, 690, 34, 8, 8, paint);
-            color(0xffaa9cde);
-            canvas.drawRoundRect(310, 18, 310 + 380 * b.hp / CvsBossState.MAX_HP, 34, 8, 8, paint);
-            color(0xfff0edf8);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(12);
-            canvas.drawText(CvsBossState.DISPLAY_NAME + "  " + (int) b.hp + " / " + CvsBossState.MAX_HP, 500, 30, paint);
-        }
+        if (!b.active || b.warningLane < 0) return;
+        float charge = CvsBossMotion.charge(b.warningTime);
+        int tint = ((int)(40 + 55 * charge) << 24) | 0x00e39b87;
+        tile(canvas, 0, b.warningLane, 9, b.warningLane+1, tint);
+        color(0xffe6aa93);
+        paint.setStrokeWidth(2);
+        canvas.drawLine(board.x(0,b.warningLane+.04f),board.y(b.warningLane+.04f),
+                board.x(9,b.warningLane+.04f),board.y(b.warningLane+.04f),paint);
+        canvas.drawLine(board.x(0,b.warningLane+.96f),board.y(b.warningLane+.96f),
+                board.x(9,b.warningLane+.96f),board.y(b.warningLane+.96f),paint);
+        paint.setTextSize(15); paint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText("!", board.x(.25f,b.warningLane+.45f),board.y(b.warningLane+.45f),paint);
+    }
+
+    private void drawBossPulse(Canvas canvas) {
+        CvsBossState b = battle.boss;
+        if (!b.active || b.pulseLane < 0 || b.pulseAge >= .55f) return;
+        float t = CvsSkeleton.clamp01(b.pulseAge/.55f);
+        float front = CvsSkeleton.lerp(9.5f,-.2f,t);
+        int tint = ((int)(150*CvsBossMotion.pulse(b.pulseAge))<<24)|0x00b8a6e9;
+        tile(canvas,Math.max(-.2f,front-.65f),b.pulseLane,Math.min(9.5f,front+.8f),b.pulseLane+1,tint);
     }
 
     private static float enemyX(CvsBattleModel.Enemy e, float a) {

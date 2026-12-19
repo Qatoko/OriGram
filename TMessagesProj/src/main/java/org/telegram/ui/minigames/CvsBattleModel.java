@@ -556,8 +556,8 @@ final class CvsBattleModel {
         }
         boss.hitAge = Math.min(99, boss.hitAge + dt);
         boss.pulseAge = Math.min(99, boss.pulseAge + dt);
-        boss.phase = boss.hp <= CvsBossState.MAX_HP * .30f ? 3
-                : boss.hp <= CvsBossState.MAX_HP * .65f ? 2 : 1;
+        boss.advanceVisuals(dt);
+        boss.updatePhase();
         if (boss.warningLane >= 0) {
             boss.warningTime -= dt;
             if (boss.warningTime <= 0) {
@@ -570,7 +570,7 @@ final class CvsBattleModel {
         } else if ((boss.attackTimer -= dt) <= 0) {
             boss.warningLane = boss.nextLane;
             boss.nextLane = (boss.nextLane + 2) % ROWS;
-            boss.warningTime = 1.6f;
+            boss.warningTime = CvsBossState.WARNING_DURATION;
         }
         boss.spawnTimer -= dt;
         if (boss.spawnTimer <= 0) {
@@ -578,6 +578,8 @@ final class CvsBattleModel {
             EnemyKind kind = boss.phase == 1 ? EnemyKind.SPAM
                     : boss.phase == 2 ? EnemyKind.PREMIUM : EnemyKind.FLOOD;
             if (spawnEnemy(lane, kind)) {
+                boss.summonLane = lane;
+                boss.summonAge = 0;
                 boss.reinforcementLane = (lane + 1) % ROWS;
                 boss.spawnTimer = level != null ? (boss.phase == 3 ? 4f : 6f)
                         : (boss.phase == 3 ? 2.5f : 4.5f);
