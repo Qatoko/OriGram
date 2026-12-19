@@ -13,6 +13,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         void step(float seconds);
         void draw(Canvas canvas, int width, int height, float interpolation);
         void tap(float x, float y, int width, int height);
+        default boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) { return false; }
     }
 
     private static final double STEP = 1.0 / 60.0;
@@ -24,7 +25,23 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     private double accumulator;
     private final int touchSlop;
     private float downX, downY;
-    private boolean tapCandidate;
+    private boolean tapCandidate, collecting;
+    private float fingerX,fingerY;
+    private long downTime;
+
+    private void collectTo(float x,float y) {
+        if(!collecting || !requested || getWidth()<=0 || getHeight()<=0)return;
+        if(scene.collectAlong(fingerX,fingerY,x,y,getWidth(),getHeight())) {
+            tapCandidate=false;
+            invalidate();
+        }
+        fingerX=x;fingerY=y;
+    }
+
+    private void cancelTouch() {
+        tapCandidate=false;
+        collecting=false;
+    }
 
     OriGramGameView(Context context, Scene scene) {
         super(context);
@@ -51,7 +68,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         if (scheduled) Choreographer.getInstance().removeFrameCallback(this);
         scheduled = false;
         previousFrame = 0;
-        tapCandidate = false;
+        cancelTouch();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -78,6 +95,8 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
             }
         }
         previousFrame = frameTimeNanos;
+        // A falling star can reach a stationary held finger between touch events.
+        if(collecting)collectTo(fingerX,fingerY);
         invalidate();
         scheduleFrame();
     }
@@ -90,27 +109,38 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     @Override public boolean onTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = event.getX();
-                downY = event.getY();
-                tapCandidate = requested;
+                downX = fingerX = event.getX();
+                downY = fingerY = event.getY();
+                downTime=event.getEventTime();
+                tapCandidate = collecting = requested;
+                collectTo(fingerX,fingerY);
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if(!collecting || event.getPointerCount()!=1)return true;
+                for(int i=0;i<event.getHistorySize();i++) {
+                    float x=event.getHistoricalX(i),y=event.getHistoricalY(i);
+                    if(Math.abs(x-downX)>touchSlop || Math.abs(y-downY)>touchSlop)tapCandidate=false;
+                    collectTo(x,y);
+                }
                 if (Math.abs(event.getX() - downX) > touchSlop
                         || Math.abs(event.getY() - downY) > touchSlop) tapCandidate = false;
+                collectTo(event.getX(),event.getY());
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
-                tapCandidate = false;
+                cancelTouch();
                 return true;
             case MotionEvent.ACTION_UP:
+                collectTo(event.getX(),event.getY());
                 if (tapCandidate && requested && getWidth() > 0 && getHeight() > 0
+                        && event.getEventTime()-downTime<ViewConfiguration.getLongPressTimeout()
                         && Math.abs(event.getX() - downX) <= touchSlop
                         && Math.abs(event.getY() - downY) <= touchSlop) {
                     scene.tap(event.getX(), event.getY(), getWidth(), getHeight());
                     invalidate();
                     performClick();
                 }
-                tapCandidate = false;
+                cancelTouch();
                 return true;
             default:
                 return true;

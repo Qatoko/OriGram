@@ -19,6 +19,19 @@ public class CvsStarMotionTest {
         s.sky=false;s.age=0;
         assertTrue(CvsStarMotion.landed(s));
     }
+    @Test public void fastSwipeCrossesStarEvenWithBothEndpointsOutside() {
+        CvsBoardGeometry g=new CvsBoardGeometry();g.resize(1000,420);
+        CvsBattleModel.Star s=new CvsBattleModel.Star();
+        s.active=true;s.x=4;s.row=2;
+        float x=CvsStarMotion.x(g,s),y=CvsStarMotion.y(g,s);
+        assertFalse(CvsStarMotion.contains(g,s,x-80,y));
+        assertFalse(CvsStarMotion.contains(g,s,x+80,y));
+        assertTrue(CvsStarMotion.intersects(g,s,x-80,y,x+80,y));
+        assertTrue(CvsStarMotion.intersects(g,s,x,y,x,y));
+        assertFalse(CvsStarMotion.intersects(g,s,x-80,y+40,x+80,y+40));
+        s.active=false;
+        assertFalse(CvsStarMotion.intersects(g,s,x-80,y,x+80,y));
+    }
     @Test public void skyStarsCanBeCollectedInFlight() {
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         for(int i=0;i<130;i++) b.step(1f/60);

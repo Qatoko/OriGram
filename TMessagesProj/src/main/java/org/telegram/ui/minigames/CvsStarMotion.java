@@ -19,8 +19,15 @@ final class CvsStarMotion {
         return CvsSkeleton.lerp(SKY_START_Y,ground,progress);
     }
     static boolean contains(CvsBoardGeometry board,CvsBattleModel.Star s,float x,float y) {
-        if(!s.active) return false;
-        float dx=x-x(board,s),dy=y-y(board,s);
+        return intersects(board,s,x,y,x,y);
+    }
+    /** Swept circular hitbox: a fast finger cannot skip a star between samples. */
+    static boolean intersects(CvsBoardGeometry board,CvsBattleModel.Star s,float ax,float ay,float bx,float by) {
+        if(!s.active)return false;
+        float cx=x(board,s),cy=y(board,s),vx=bx-ax,vy=by-ay;
+        float len=vx*vx+vy*vy;
+        float t=len>0?CvsSkeleton.clamp01(((cx-ax)*vx+(cy-ay)*vy)/len):0;
+        float dx=ax+t*vx-cx,dy=ay+t*vy-cy;
         return dx*dx+dy*dy<=32*32;
     }
 }

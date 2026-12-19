@@ -59,10 +59,22 @@ final class CvsSoundSynth {
                 case BOSS_PULSE:
                     sample=.56*sample+.20*Math.sin(phase*.5)+.14*high;
                     break;
+                case COLLECT:
+                case STAR_READY:
+                    // Two soft, stable bell tones rather than a rising electronic sweep.
+                    double a=t;
+                    double b=Math.max(0,t-.16)/.84;
+                    double first=Math.sin(2*Math.PI*cue.startHz*i/RATE);
+                    double second=Math.sin(2*Math.PI*cue.endHz*(i-.16*n)/RATE);
+                    double e1=Math.min(1,a/.085)*Math.pow(1-a,2.1);
+                    double e2=t<.16?0:Math.min(1,b/.10)*Math.pow(1-b,2.3);
+                    sample=.69*first*e1+.40*second*e2
+                            +.045*Math.sin(4*Math.PI*cue.startHz*i/RATE)*e1;
+                    env=1;
+                    break;
                 case WAVE:
                 case BOSS:
                 case WAVE_CLEAR:
-                case STAR_READY:
                     sample=.68*sample+.22*Math.sin(phase*1.5)+.08*Math.sin(phase*2.5);
                     break;
                 case FLOODER_SHOT:

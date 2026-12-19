@@ -87,6 +87,9 @@ final class CvsAudio {
                 try(FileOutputStream out=new FileOutputStream(file(dir,cue))) {
                     CvsSoundSynth.write(cue,out);
                 }
+                // The resource chimes are intentionally synthesized; old
+                // packaged variants have a sharper envelope and must not override them.
+                if(cue==CvsSoundCue.COLLECT || cue==CvsSoundCue.STAR_READY)continue;
                 for(int v=0;v<VARIANTS;v++) {
                     if(closed)return;
                     String name=variantName(cue,v);

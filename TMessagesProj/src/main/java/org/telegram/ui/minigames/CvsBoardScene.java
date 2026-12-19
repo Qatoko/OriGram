@@ -409,23 +409,33 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         canvas.restoreToCount(save);
     }
 
-    @Override public void tap(float x, float y, int width, int height) {
-        if (!battle.running()) return;
-        board.resize(width, height);
-        float px = (x - board.offsetX()) / board.scale(), py = (y - board.offsetY()) / board.scale();
-        for (int i = battle.stars.length - 1; i >= 0; i--) {
-            CvsBattleModel.Star star = battle.stars[i];
-            if (star.active && CvsResourceArt.contains(board,star,px,py)) {
-                float sx=board.offsetX()+CvsStarMotion.x(board,star)*board.scale();
-                float sy=board.offsetY()+CvsStarMotion.y(board,star)*board.scale();
-                if(battle.collect(i)) {
-                    if(starFlights!=null) starFlights.launch(sx,sy,board.scale());
-                    sound(CvsSoundCue.COLLECT);
-                }
-                changed();
-                return;
+    @Override public boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) {
+        if (!battle.running() || width<=0 || height<=0) return false;
+        board.resize(width,height);
+        float scale=board.scale(),ox=board.offsetX(),oy=board.offsetY();
+        float ax=(x0-ox)/scale,ay=(y0-oy)/scale,bx=(x1-ox)/scale,by=(y1-oy)/scale;
+        boolean collected=false;
+        for(int i=battle.stars.length-1;i>=0;i--) {
+            CvsBattleModel.Star star=battle.stars[i];
+            if(!CvsStarMotion.intersects(board,star,ax,ay,bx,by))continue;
+            float sx=ox+CvsStarMotion.x(board,star)*scale;
+            float sy=oy+CvsStarMotion.y(board,star)*scale;
+            if(battle.collect(i)) {
+                if(starFlights!=null)starFlights.launch(sx,sy,scale);
+                collected=true;
             }
         }
+        if(collected) {
+            sound(CvsSoundCue.COLLECT);
+            changed();
+        }
+        return collected;
+    }
+
+    @Override public void tap(float x, float y, int width, int height) {
+        if (!battle.running()) return;
+        if(collectAlong(x,y,x,y,width,height))return;
+        board.resize(width, height);
         int hit = board.hit(x, y);
         if (hit < 0 || !battle.activeLane(hit / CvsBoardGeometry.COLS)) {
             selected = -1;
