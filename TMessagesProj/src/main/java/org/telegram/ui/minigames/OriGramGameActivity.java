@@ -151,7 +151,10 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if(screen==Screen.BATTLE)leaveBattle();
+        if(screen==Screen.BATTLE) {
+            if(gameView!=null && gameView.cancelDrag())return;
+            leaveBattle();
+        }
         else if(screen!=Screen.MENU)showMenu();
         else super.onBackPressed();
     }
@@ -260,6 +263,26 @@ public final class OriGramGameActivity extends Activity {
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_battle_hint"));
         layout.addView(gameView, new LinearLayout.LayoutParams(-1, 0, 1));
+        final OriGramGameView boardView=gameView;
+        deck.setDragListener(new CvsDeckView.DragListener() {
+            private final int[] location=new int[2];
+            @Override public boolean begin(int index) {
+                return boardView.isRunning() && scene.beginDrag(index);
+            }
+            @Override public void move(float rawX,float rawY) {
+                if(!boardView.isRunning()){scene.cancelDrag();return;}
+                boardView.getLocationOnScreen(location);
+                scene.moveDrag(rawX-location[0],rawY-location[1],boardView.getWidth(),boardView.getHeight());
+                boardView.invalidate();
+            }
+            @Override public void finish(float rawX,float rawY) {
+                if(!boardView.isRunning()){scene.cancelDrag();return;}
+                boardView.getLocationOnScreen(location);
+                scene.finishDrag(rawX-location[0],rawY-location[1],boardView.getWidth(),boardView.getHeight());
+                boardView.invalidate();
+            }
+            @Override public void cancel() { scene.cancelDrag();boardView.invalidate(); }
+        });
         CvsStarFlightView flights=new CvsStarFlightView(this,gameView,stars);
         root.addView(flights,new FrameLayout.LayoutParams(-1,-1));
         scene.setStarFlights(flights);

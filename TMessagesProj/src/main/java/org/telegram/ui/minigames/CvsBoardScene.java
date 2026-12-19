@@ -30,6 +30,44 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private int selected = -1;
     private float feedbackAge = 99;
     private boolean placementAccepted;
+    private int dragSlot=-1, dragCell=-1;
+    private final CvsBattleModel.Defender preview=new CvsBattleModel.Defender();
+
+    boolean beginDrag(int slot) {
+        if(!battle.canPlace(slot))return false;
+        input.cancel();
+        dragSlot=slot;dragCell=-1;
+        sound(CvsSoundCue.SELECT);
+        changed();
+        return true;
+    }
+
+    void moveDrag(float x,float y,int width,int height) {
+        if(dragSlot<0)return;
+        board.resize(width,height);
+        dragCell=board.hit(x,y);
+    }
+
+    boolean cancelDrag() {
+        if(dragSlot<0)return false;
+        dragSlot=dragCell=-1;
+        changed();
+        return true;
+    }
+
+    void finishDrag(float x,float y,int width,int height) {
+        if(dragSlot<0)return;
+        moveDrag(x,y,width,height);
+        int slot=dragSlot,cell=dragCell;
+        dragSlot=dragCell=-1;
+        if(cell>=0 && battle.canPlaceAt(cell/CvsBoardGeometry.COLS,cell%CvsBoardGeometry.COLS,slot)) {
+            selected=cell;
+            placementAccepted=battle.place(cell/CvsBoardGeometry.COLS,cell%CvsBoardGeometry.COLS,slot);
+            feedbackAge=0;
+            if(placementAccepted)sound(CvsSoundCue.PLACE);
+        }
+        changed();
+    }
 
     CvsBoardScene(CvsRoster.Fighter[] team) { this(team,null); }
     CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story) {
@@ -52,7 +90,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         changed();
     }
     boolean isRemoving() { return input.removing(); }
-    int activeFighter() { return input.fighter(); }
+    int activeFighter() { return dragSlot>=0?dragSlot:input.fighter(); }
     void setOnChanged(Runnable listener) { onChanged = listener; }
     private void changed() { if (onChanged != null) onChanged.run(); }
 
@@ -105,9 +143,14 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         float renderTime = previousTime + (time - previousTime) * a;
         fieldArt.draw(canvas,board,selected,placementAccepted,feedbackAge,battle.activeMask());
         for(int row=0;row<CvsBoardGeometry.ROWS;row++) {
-            if(battle.activeLane(row) && !battle.sweeps[row].used) drawSweep(canvas,-.55f,row+.70f,false,renderTime);
+            if(battle.activeLane(row) && !battle.sweeps[row].used) drawSweep(canvas,CvsBattleModel.SWEEP_HOME,row+.70f,false,renderTime);
         }
         drawBossWarning(canvas);
+        if(dragSlot>=0 && dragCell>=0) {
+            int row=dragCell/CvsBoardGeometry.COLS,col=dragCell%CvsBoardGeometry.COLS;
+            boolean valid=battle.canPlaceAt(row,col,dragSlot);
+            tile(canvas,col,row,col+1,row+1,valid?0x8879d7b0:0x88e18379);
+        }
         for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
             float depth = row + .72f;
             int count = 0;
@@ -150,6 +193,16 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         drawBossPulse(canvas);
         minRenderer.draw(canvas, board, battle.boss, renderTime);
         for (CvsBattleModel.Star star : battle.stars) if (star.active) resourceArt.drawStar(canvas, board, star);
+        if(dragSlot>=0 && dragCell>=0) {
+            int row=dragCell/CvsBoardGeometry.COLS,col=dragCell%CvsBoardGeometry.COLS;
+            int ghost=canvas.save();
+            canvas.translate(board.x(col+.5f,row+.72f),board.y(row+.72f));
+            float scale=board.actorScale(row+.72f);
+            canvas.scale(scale,scale);
+            fighterRenderer.draw(canvas,team[dragSlot],battle.team[dragSlot],preview,renderTime,false,
+                    battle.canPlaceAt(row,col,dragSlot)?175:95);
+            canvas.restoreToCount(ghost);
+        }
         canvas.restoreToCount(save);
     }
 

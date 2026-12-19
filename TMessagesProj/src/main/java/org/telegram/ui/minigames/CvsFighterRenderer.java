@@ -30,11 +30,16 @@ final class CvsFighterRenderer {
 
     void draw(Canvas c,CvsRoster.Fighter f,CvsBattleModel.Kind kind,CvsBattleModel.Defender d,
               float time,boolean defeated) {
+        draw(c,f,kind,d,time,defeated,255);
+    }
+
+    void draw(Canvas c,CvsRoster.Fighter f,CvsBattleModel.Kind kind,CvsBattleModel.Defender d,
+              float time,boolean defeated,int opacity) {
         float death=defeated?CvsFighterMotion.death(d.defeatAge):0;
         float entry=defeated?1:CvsFighterMotion.entrance(d.placeAge);
         float act=defeated?0:CvsFighterMotion.action(kind,d.shotAge);
         float hit=defeated?0:CvsFighterMotion.recoil(d.hitAge);
-        alpha=defeated?(int)(255*CvsFighterMotion.opacity(d.defeatAge)):255;
+        alpha=defeated?(int)(opacity*CvsFighterMotion.opacity(d.defeatAge)):opacity;
         float bob=(float)Math.sin(time*2.5)*1.15f*(1-death);
         oval(c,0x66000000,-27,-5,27,6);
         int save=c.save();

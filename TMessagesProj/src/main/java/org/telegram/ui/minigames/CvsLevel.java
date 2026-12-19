@@ -118,7 +118,7 @@ final class CvsLevel {
                 else result=Result.WON;
                 return;
             }
-            timer = delays[wave];
+            timer = delays[wave]*1.10f;
             wave++;
             preparing = true;
             return;
@@ -132,7 +132,7 @@ final class CvsLevel {
             if (next >= types[wave - 1].length) {
                 waitingForClear = true;
                 next = 0;
-            } else timer = spacing[wave - 1];
+            } else timer = spacing[wave - 1]*1.15f;
         } else timer = .35f;
     }
 

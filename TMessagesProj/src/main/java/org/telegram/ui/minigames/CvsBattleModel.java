@@ -3,10 +3,11 @@ package org.telegram.ui.minigames;
 /** Local, deterministic, bounded sandbox simulation. No Android or Telegram dependencies. */
 final class CvsBattleModel {
     static final int ROWS = CvsBoardGeometry.ROWS, COLS = CvsBoardGeometry.COLS;
-    static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 180;
+    static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 200;
     static final float DEATH_DURATION = 1.45f;
     static final int ENEMIES_PER_LANE = 6;
     static final int BOSS_SLOT = ENEMIES_PER_LANE;
+    static final float SWEEP_HOME = -.55f, SWEEP_CONTACT = 0f, BREACH_X = -.45f;
     static final float VOICE_RANGE = 2.6f, STICKER_RADIUS = .95f, REACTOR_RANGE = 1.35f;
     enum Kind {
         WRITER(100, 55, 20, 1.5f, 4), BLOGGER(50, 45, 0, 8.5f, 4),
@@ -26,14 +27,14 @@ final class CvsBattleModel {
     /** Values are provisional; each enemy owns its state, not the shared type. */
     enum EnemyKind {
         SPAM(ENEMY_HP, 0, .30f, 24, 1.3f, 1f),
-        SCAM(220, 0, .29f, 28, 1.3f, 1f),
-        FLOOD(125, 0, .55f, 12, .95f, .82f),
-        AD(460, 0, .19f, 32, 1.65f, 1.16f),
-        PREMIUM(220, 200, .26f, 30, 1.45f, 1.06f),
-        THIEF(150, 0, .44f, 18, 1.2f, .91f),
-        CHANNEL(340, 0, .22f, 25, 1.5f, 1.12f),
-        GHOST(180, 0, .33f, 22, 1.3f, 1f),
-        GIANT(1050, 0, .15f, 115, 2.5f, 1.48f),
+        SCAM(245, 0, .29f, 28, 1.3f, 1f),
+        FLOOD(140, 0, .55f, 12, .95f, .82f),
+        AD(510, 0, .19f, 32, 1.65f, 1.16f),
+        PREMIUM(245, 220, .26f, 30, 1.45f, 1.06f),
+        THIEF(165, 0, .44f, 18, 1.2f, .91f),
+        CHANNEL(375, 0, .22f, 25, 1.5f, 1.12f),
+        GHOST(200, 0, .33f, 22, 1.3f, 1f),
+        GIANT(1150, 0, .15f, 115, 2.5f, 1.48f),
         MAX(CvsBossState.MAX_HP, 0, 0f, 0, 1f, 1f);
 
         final int hp, armor, damage;
@@ -147,10 +148,13 @@ final class CvsBattleModel {
         return slot >= 0 && slot < team.length && balance >= team[slot].price && cooldowns[slot] <= 0f;
     }
 
+    boolean canPlaceAt(int row,int col,int slot) {
+        return activeLane(row) && col>=0 && col<COLS && canPlace(slot) && defenders[row][col].slot<0;
+    }
+
     boolean place(int row, int col, int slot) {
-        if (!activeLane(row) || col < 0 || col >= COLS || !canPlace(slot)) return false;
+        if (!canPlaceAt(row,col,slot)) return false;
         Defender d = defenders[row][col];
-        if (d.slot >= 0) return false;
         // A free cell can be defended even with an enemy standing on it.
         Kind kind = team[slot];
         balance -= kind.price;
@@ -499,7 +503,7 @@ final class CvsBattleModel {
             if(phased!=e.phased) sounds.emit(CvsSoundCue.GHOST_PHASE);
             e.phased=phased;
         }
-        float speed = e.kind.speed * (e.slow > 0 ? .52f : 1f);
+        float speed = e.kind.speed * (e.slow > 0 ? .52f : 1f) * (level!=null?.90f:1f);
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         float next = e.x - speed * dt;
         int target = -1;
@@ -529,24 +533,24 @@ final class CvsBattleModel {
             boolean moving = next < e.x - .00001f;
             e.x = next;
             e.walk = moving ? Math.min(1, e.walk + dt * 5) : Math.max(0, e.walk - dt * 5);
-            if (e.x < -.45f) {
-                if (level == null) {
+            if (level != null) {
+                Sweep sweep = sweeps[row];
+                // Front of the enemy meets the visible device before the breach line.
+                if (!sweep.used && e.x <= SWEEP_CONTACT) {
+                    sweep.used = sweep.active = true;
+                    sweep.x = sweep.previousX = SWEEP_HOME;
+                    sounds.emit(CvsSoundCue.SWEEP);
+                    eliminateBySweep(e);
+                } else if (e.x <= SWEEP_CONTACT && sweep.active) {
+                    eliminateBySweep(e);
+                } else if (e.x < BREACH_X) {
                     breaches++;
-                    e.active = false;
-                } else {
-                    Sweep sweep = sweeps[row];
-                    if (!sweep.used) {
-                        sweep.used = sweep.active = true;
-                        sweep.x = sweep.previousX = -.65f;
-                        sounds.emit(CvsSoundCue.SWEEP);
-                    }
-                    if (sweep.active) eliminateBySweep(e);
-                    else {
-                        breaches++;
-                        level.lose();
-                        return;
-                    }
+                    level.lose();
+                    return;
                 }
+            } else if (e.x < BREACH_X) {
+                breaches++;
+                e.active = false;
             }
         }
         e.distance += Math.max(0, e.previousX - e.x);

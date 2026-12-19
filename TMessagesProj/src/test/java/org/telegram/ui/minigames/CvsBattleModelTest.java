@@ -20,6 +20,21 @@ public class CvsBattleModelTest {
         assertFalse(b.place(0, 0, 0));
     }
 
+    @Test public void previewEligibilityNeverSpendsAndDropRechecks() {
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableStory(CvsStoryLevel.DAY_1);
+        assertFalse(b.canPlaceAt(0,0,0));
+        assertFalse(b.canPlaceAt(2,-1,0));
+        assertTrue(b.canPlaceAt(2,1,0));
+        assertEquals(150,b.balance);
+        b.balance=99;
+        assertFalse(b.place(2,1,0));
+        assertEquals(99,b.balance);
+        b.balance=150;
+        assertTrue(b.place(2,1,0));
+        assertEquals(50,b.balance);
+        assertFalse(b.canPlaceAt(2,1,0));
+    }
     @Test public void starsAreCollectedOnceAndCooldownExpires() {
         CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.BLOGGER});
         assertTrue(b.place(0, 0, 0));
@@ -48,7 +63,7 @@ public class CvsBattleModelTest {
     @Test public void writerCanDefeatEnemy() {
         CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         assertTrue(b.place(0, 0, 0));
-        run(b, 24f);
+        run(b, 28f);
         assertTrue(b.kills >= 1);
     }
     private static CvsBattleModel.Enemy enemy(CvsBattleModel b, int lane, int slot, float x) {

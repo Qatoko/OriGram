@@ -24,8 +24,11 @@ public class CvsLevelTest {
         for (int i = 0; i < 3; i++) {
             assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.PREMIUM));
             CvsBattleModel.Enemy e = b.enemies[0][i];
-            e.x = e.previousX = i == 0 ? -.46f : i + .5f;
+            e.x = e.previousX = i == 0 ? CvsBattleModel.SWEEP_CONTACT+.001f : i + .5f;
         }
+        run(b, .05f);
+        assertTrue(b.sweeps[0].active);
+        assertTrue(b.enemies[0][0].x > CvsBattleModel.BREACH_X);
         run(b, 2);
         assertTrue(b.sweeps[0].used);
         assertFalse(b.sweeps[0].active);

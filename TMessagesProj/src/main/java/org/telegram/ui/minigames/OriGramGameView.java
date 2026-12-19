@@ -14,6 +14,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         void draw(Canvas canvas, int width, int height, float interpolation);
         void tap(float x, float y, int width, int height);
         default boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) { return false; }
+        default boolean cancelDrag() { return false; }
     }
 
     private static final double STEP = 1.0 / 60.0;
@@ -51,6 +52,9 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         setFocusable(true);
     }
 
+    boolean isRunning() { return requested; }
+    boolean cancelDrag() { return scene.cancelDrag(); }
+
     void setRunning(boolean running) {
         requested = running;
         if (!running) stopFrames();
@@ -69,6 +73,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         scheduled = false;
         previousFrame = 0;
         cancelTouch();
+        scene.cancelDrag();
     }
 
     @Override protected void onAttachedToWindow() {

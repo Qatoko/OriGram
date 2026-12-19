@@ -6,6 +6,8 @@ import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -13,6 +15,14 @@ import android.widget.TextView;
 /** Six compact cards. Same prepared avatar as the board, no additional image loads. */
 final class CvsDeckView extends LinearLayout {
     interface Listener { void select(int index); }
+    interface DragListener {
+        boolean begin(int index);
+        void move(float rawX,float rawY);
+        void finish(float rawX,float rawY);
+        void cancel();
+    }
+    private DragListener dragListener;
+    void setDragListener(DragListener value) { dragListener=value; }
     private final LinearLayout[] cards;
     private final CvsRoster.Fighter[] team;
     private final TextView[] costs;
@@ -99,6 +109,44 @@ final class CvsDeckView extends LinearLayout {
             card.setFocusable(true);
             card.setClickable(true);
             card.setOnClickListener(v -> listener.select(index));
+            card.setOnTouchListener(new View.OnTouchListener() {
+                private final int slop=ViewConfiguration.get(context).getScaledTouchSlop();
+                private float x,y;
+                private boolean moved,dragging,cancelled;
+                @Override public boolean onTouch(View v,MotionEvent event) {
+                    switch(event.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN:
+                            x=event.getRawX();y=event.getRawY();
+                            moved=dragging=cancelled=false;
+                            v.setPressed(true);
+                            return true;
+                        case MotionEvent.ACTION_MOVE:
+                            if(cancelled)return true;
+                            float dx=event.getRawX()-x,dy=event.getRawY()-y;
+                            if(!moved && dx*dx+dy*dy>slop*slop) {
+                                moved=true;v.setPressed(false);
+                                dragging=dragListener!=null && dragListener.begin(index);
+                                if(dragging)v.getParent().requestDisallowInterceptTouchEvent(true);
+                            }
+                            if(dragging)dragListener.move(event.getRawX(),event.getRawY());
+                            return true;
+                        case MotionEvent.ACTION_UP:
+                            if(dragging)dragListener.finish(event.getRawX(),event.getRawY());
+                            else if(!moved && !cancelled)v.performClick();
+                            v.setPressed(false);
+                            dragging=false;
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
+                            return true;
+                        case MotionEvent.ACTION_POINTER_DOWN:
+                        case MotionEvent.ACTION_CANCEL:
+                            if(dragging)dragListener.cancel();
+                            cancelled=true;dragging=false;v.setPressed(false);
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
+                            return true;
+                        default:return true;
+                    }
+                }
+            });
             LayoutParams params = new LayoutParams(0, -1, 1);
             params.leftMargin = dp(2);
             params.rightMargin = dp(2);
