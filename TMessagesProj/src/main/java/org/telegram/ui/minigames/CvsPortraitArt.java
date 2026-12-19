@@ -12,6 +12,7 @@ final class CvsPortraitArt {
     private final CvsFighterAvatar avatar=new CvsFighterAvatar();
     private final CvsRoleIcon icon=new CvsRoleIcon();
     private final CvsFieldArt sweeper=new CvsFieldArt();
+    private final CvsPortraitEffects fx=new CvsPortraitEffects();
     private final CvsBattleModel.Enemy[] enemies=new CvsBattleModel.Enemy[CvsBattleModel.ROWS*CvsBattleModel.ENEMIES_PER_LANE];
     private final int[] lanes=new int[enemies.length];
     private int alpha=255;
@@ -47,7 +48,8 @@ final class CvsPortraitArt {
             CvsBattleModel.Sweep s=battle.sweeps[lane];
             if(!s.used || s.active){
                 float col=s.active?CvsSkeleton.lerp(s.previousX,s.x,a):CvsBattleModel.SWEEP_HOME;
-                sweeper.drawSweep(c,g.x(col,r),g.y(col,r),g.depthScale(col,r)*.8f,s.active,time);
+                if(s.active)fx.sweepTrail(c,g,col,r);
+                sweeper.drawSweep(c,g.x(col,r),g.y(col,r),g.depthScale(col,r)*.8f,false,time);
             }
         }
         int count=0;
@@ -68,28 +70,18 @@ final class CvsPortraitArt {
                 int slot=d.slot>=0?d.slot:d.defeatedSlot;
                 if(slot>=0 && slot<team.length)
                     defender(c,g,team[slot],d,col+.5f,lane+.5f,time,d.slot<0,false,255);
-                if(d.blastAge<.48f){
-                    float t=d.blastAge/.48f;
-                    color(((int)(150*(1-t))<<24)|0x00ffd477);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);
-                    c.drawCircle(g.x(col+.5f,lane+.5f),g.y(col+.5f,lane+.5f),15+60*t,p);
-                }
+                if(d.blastAge<.48f)fx.blast(c,g,col+.5f,lane+.5f,d.blastAge);
             }
         }
         while(next<count){enemy(c,g,enemies[next],lanes[next]+.5f,a,time);next++;}
-        for(CvsBattleModel.Shot shot:battle.shots)if(shot.active){
-            float col=CvsSkeleton.lerp(shot.previousX,shot.x,a),lane=shot.lane+.5f;
-            float x=g.x(col,lane),y=g.y(col,lane)-22*g.depthScale(col,lane);
-            int tone=team[shot.slot].role.color;
-            float radius=6*g.depthScale(col,lane);
-            if(battle.team[shot.slot]==CvsBattleModel.Kind.STICKER){
-                float phase=CvsSkeleton.clamp01(shot.age/Math.max(.001f,shot.duration));
-                y-=26*4*phase*(1-phase);
-                rect(c,tone,x-radius*1.5f,y-radius*1.5f,x+radius*1.5f,y+radius*1.5f,3);
-            }else{
-                line(c,0x5577aac9,x,y+radius*3,x,y,radius);
-                rect(c,tone,x-radius,y-radius*1.3f,x+radius,y+radius*1.3f,2);
-            }
+        for(CvsBattleModel.Shot shot:battle.shots)if(shot.active)
+            fx.shot(c,g,shot,battle.team[shot.slot],team[shot.slot].role.color,a);
+        for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++)for(int col=0;col<CvsBoardGeometry.COLS;col++){
+            CvsBattleModel.Defender d=battle.defenders[lane][col];
+            if(d.slot>=0 && battle.team[d.slot]==CvsBattleModel.Kind.VOICE)
+                fx.voice(c,g,col+.5f,lane+.5f,d.shotAge);
         }
+        fx.events(c,g,battle.visuals);
         if(dragSlot>=0 && dragCell>=0){
             int lane=dragCell/CvsBoardGeometry.COLS,col=dragCell%CvsBoardGeometry.COLS;
             defender(c,g,team[dragSlot],null,col+.5f,lane+.5f,time,false,true,
@@ -131,11 +123,8 @@ final class CvsPortraitArt {
             if(damage>=2)line(c,0xff243137,12,-31,5,-20,2);
             if(damage>=3)rect(c,0xff27383d,7,-15,15,-11,2);
             if(d.jam>0 && Math.sin(time*8)>0)circle(c,0xffe6b278,19,-40,3);
-            if(f.role.name().equals("VOICE") && action>0){
-                color(0x7791d8ef);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);
-                c.drawArc(-25,-85-25*(1-action),25,-35,-150,120,false,p);
-            }
         }
+        if(!preview)fx.defender(c,d,f.role.color,defeated);
         c.restoreToCount(save);alpha=255;
     }
     private void equipment(Canvas c,CvsBattleModel.Kind kind,int tone,float action,float timer){
@@ -248,6 +237,7 @@ final class CvsPortraitArt {
         if(damage>=3){line(c,art.dark,11,-74,4,-65,2);line(c,art.dark,4,-65,12,-57,2);}
         c.restoreToCount(head);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);
+        fx.enemy(c,e,art);
         c.restoreToCount(save);alpha=255;
     }
 }

@@ -89,6 +89,7 @@ final class CvsBattleModel {
     final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE + 1];
     final CvsBossState boss = new CvsBossState();
     final CvsSoundEvents sounds = new CvsSoundEvents();
+    final CvsBattleVisualEvents visuals = new CvsBattleVisualEvents();
     CvsLevel level;
     final Sweep[] sweeps = new Sweep[ROWS];
     private boolean bossDemo;
@@ -308,6 +309,7 @@ final class CvsBattleModel {
 
     void step(float dt) {
         if (!running() || !(dt > 0) || dt > .1f) return;
+        visuals.step(dt);
         for (int i = 0; i < cooldowns.length; i++) cooldowns[i] = Math.max(0, cooldowns[i] - dt);
         for (Star star : stars) if (star.active) {
             star.age += dt;
@@ -389,6 +391,7 @@ final class CvsBattleModel {
             s.x = s.startX + (s.endX - s.startX) * t;
             if (t >= 1) {
                 hitArea(s.lane, s.endX, STICKER_RADIUS, s.damage);
+                visuals.add(CvsBattleVisualEvents.Type.STICKER_LAND,s.lane,s.endX,s.endX);
                 sounds.emit(CvsSoundCue.STICKER_LAND);
                 s.active = false;
             }
@@ -419,6 +422,7 @@ final class CvsBattleModel {
                 }
                 if (next != null) {
                     hurt(next, s.damage / 2, false);
+                    visuals.add(CvsBattleVisualEvents.Type.REACTOR_CHAIN,s.lane,target.x,next.x);
                     sounds.emit(CvsSoundCue.REACTOR_CHAIN);
                 }
             }
