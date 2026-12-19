@@ -48,7 +48,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         dragCell=board.hit(x,y);
     }
 
-    boolean cancelDrag() {
+    @Override public boolean cancelDrag() {
         if(dragSlot<0)return false;
         dragSlot=dragCell=-1;
         changed();
