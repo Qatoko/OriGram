@@ -53,6 +53,8 @@ final class CvsBattleModel {
     };
 
     static final class Defender {
+        boolean asleep,platform;
+        float boost,shield;
         int slot = -1, defeatedSlot = -1;
         float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
         float placeAge = 99, defeatAge = 99;
@@ -61,6 +63,8 @@ final class CvsBattleModel {
     static final class Enemy {
         boolean active;
         EnemyKind kind = EnemyKind.SPAM;
+        int maxHp=ENEMY_HP;
+        float freeze;
         float x, previousX, distance, previousDistance, hp, slow, armor;
         float armorBreakAge = 99, abilityAge = 99, abilityTimer, armLossAge=99;
         float spawnAge=99, spawnX;
@@ -93,6 +97,29 @@ final class CvsBattleModel {
     final CvsSoundEvents sounds = new CvsSoundEvents();
     final CvsBattleVisualEvents visuals = new CvsBattleVisualEvents();
     CvsLevel level;
+    boolean night,fog;
+    int fogEdge=5;
+    float vpnPulse;
+    boolean blackout;
+    int waterMask;
+    float scanCooldown;
+    final float[] scans=new float[ROWS];
+    float enemyScale=1f;
+
+    boolean water(int row){return (waterMask&(1<<row))!=0;}
+    boolean obscured(int row,float col){
+        if(!fog||col<fogEdge||scans[row]>0)return false;
+        for(Defender d:defenders[row])if(d.slot>=0&&!d.asleep&&team[d.slot]==Kind.MODERATOR)return false;
+        return true;
+    }
+    boolean interact(int row,int col){
+        if(!running()||!activeLane(row)||col<0||col>=COLS)return false;
+        Defender d=defenders[row][col];
+        if(d.asleep&&d.slot>=0&&balance>=25){balance-=25;d.asleep=false;d.placeAge=0;return true;}
+        if(obscured(row,col)&&scanCooldown<=0){scans[row]=8;scanCooldown=12;return true;}
+        if(water(row)&&!d.platform&&balance>=25){balance-=25;d.platform=true;return true;}
+        return false;
+    }
     final Sweep[] sweeps = new Sweep[ROWS];
     private boolean bossDemo;
     private float bossIntroTimer = 75f;
@@ -104,7 +131,10 @@ final class CvsBattleModel {
     final float[] cooldowns;
     int balance = START_STARS, kills, breaches;
     private CvsBattleUpgrades upgrades=CvsBattleUpgrades.NONE;
-    final CvsAbilityState throttle=new CvsAbilityState();
+    static final CvsUpgrade[] POWERS={CvsUpgrade.THROTTLE,CvsUpgrade.BOOST,CvsUpgrade.SHIELD,CvsUpgrade.FREEZE};
+    final CvsAbilityState[] powers={new CvsAbilityState(),new CvsAbilityState(),new CvsAbilityState(),new CvsAbilityState()};
+    int power,castPower;
+    final CvsAbilityState throttle=powers[0];
     private float skyTimer = 2f;
     private int skyIndex;
 
@@ -148,33 +178,59 @@ final class CvsBattleModel {
     void enableStory(CvsStoryLevel story,CvsBattleUpgrades upgrades) {
         if(level!=null || story==null || !story.playable || upgrades==null)throw new IllegalArgumentException("Invalid story");
         level=new CvsLevel(story);
+        night=story.night();fog=story.fog();waterMask=story.waterMask();
+        enemyScale=1f+Math.max(0,story.number-6)*.011f;
+        fogEdge=story.number>=22?4:6;
+        blackout=story==CvsStoryLevel.NIGHT_6||story==CvsStoryLevel.NIGHT_10||story==CvsStoryLevel.FINAL_7;
+        vpnPulse=42;
+        boss.finalBoss=story==CvsStoryLevel.FINAL_10;
         this.upgrades=upgrades;
-        throttle.configure(upgrades.throttleRank);
+        for(int i=0;i<powers.length;i++)powers[i].configure(upgrades.rank(POWERS[i]));
         balance=Math.min(MAX_STARS,level.initialStars+upgrades.startStars);
     }
     float placementCooldown(int slot){return team[slot].cooldown*upgrades.cooldownFactor;}
-    boolean canThrottle(){return running()&&throttle.ready();}
+    boolean canThrottle(){return running()&&powers[power].ready();}
     boolean throttleCell(int centerRow,int centerCol,int row,int col){
-        return activeLane(centerRow)&&centerCol>=0&&centerCol<COLS
-                &&activeLane(row)&&col>=0&&col<COLS
-                &&Math.abs(row-centerRow)<=1&&Math.abs(col-centerCol)<=1;
+        return inArea(power,centerRow,centerCol,row,col);
     }
-    private boolean throttleTarget(int row,Enemy e,int centerRow,int centerCol){
-        return alive(e)&&e.kind!=EnemyKind.MAX&&e.x>=0&&e.x<COLS
-                &&throttleCell(centerRow,centerCol,row,(int)e.x);
+    boolean inArea(int index,int r,int c,int row,int col){
+        if(!activeLane(r)||!activeLane(row)||c<0||c>=COLS||col<0||col>=COLS)return false;
+        int dr=Math.abs(r-row),dc=Math.abs(c-col);
+        switch(POWERS[index]){
+            case BOOST:return dr==0;
+            case SHIELD:return (dr==0||dc==0)&&dr+dc<=2;
+            case FREEZE:return dr*dr+dc*dc<=4;
+            default:return dr<=1&&dc<=1;
+        }
     }
-    boolean canThrottleAt(int row,int col){
-        if(!canThrottle()||!activeLane(row)||col<0||col>=COLS)return false;
-        for(int r=Math.max(0,row-1);r<=Math.min(ROWS-1,row+1);r++)
-            for(Enemy e:enemies[r])if(throttleTarget(r,e,row,col))return true;
-        return false;
+    private boolean affect(int row,int col,boolean apply){
+        if(!canThrottle())return false;
+        float duration=powers[power].duration();
+        boolean found=false;
+        CvsUpgrade skill=POWERS[power];
+        for(int r=0;r<ROWS;r++){
+            if(skill==CvsUpgrade.BOOST||skill==CvsUpgrade.SHIELD){
+                for(int c=0;c<COLS;c++){
+                    Defender d=defenders[r][c];
+                    if(d.slot<0||!throttleCell(row,col,r,c))continue;
+                    if(!apply)return true;
+                    if(skill==CvsUpgrade.BOOST)d.boost=duration;else d.shield=duration;
+                    found=true;
+                }
+            }else for(Enemy e:enemies[r]){
+                if(!alive(e)||e.kind==EnemyKind.MAX||e.x<0||!throttleCell(row,col,r,(int)e.x))continue;
+                if(!apply)return true;
+                if(skill==CvsUpgrade.FREEZE)e.freeze=duration;else e.slow=Math.max(e.slow,duration);
+                found=true;
+            }
+        }
+        return found;
     }
+    boolean canThrottleAt(int row,int col){return affect(row,col,false);}
     boolean activateThrottle(int row,int col){
-        if(!canThrottleAt(row,col))return false;
-        float duration=throttle.duration();
-        for(int r=Math.max(0,row-1);r<=Math.min(ROWS-1,row+1);r++)
-            for(Enemy e:enemies[r])if(throttleTarget(r,e,row,col))e.slow=Math.max(e.slow,duration);
-        throttle.activate();
+        if(!affect(row,col,true))return false;
+        castPower=power;
+        powers[power].activate();
         sounds.emit(CvsSoundCue.VOICE_WAVE);
         return true;
     }
@@ -206,7 +262,7 @@ final class CvsBattleModel {
     }
 
     boolean canPlaceAt(int row,int col,int slot) {
-        return activeLane(row) && col>=0 && col<COLS && canPlace(slot) && defenders[row][col].slot<0;
+        return activeLane(row) && col>=0 && col<COLS && (!water(row)||defenders[row][col].platform) && canPlace(slot) && defenders[row][col].slot<0;
     }
 
     boolean place(int row, int col, int slot) {
@@ -217,7 +273,9 @@ final class CvsBattleModel {
         balance -= kind.price;
         cooldowns[slot] = placementCooldown(slot);
         d.slot = slot;
-        d.hp = kind.hp;
+        d.asleep=night&&kind!=Kind.VOICE&&kind!=Kind.SILENT&&kind!=Kind.EDITOR;
+        d.boost=d.shield=0;
+        d.hp = Math.round(kind.hp*(1+.08f*upgrades.armor));
         d.rhythm=vary(.075f);
         d.timer = kind == Kind.BLOGGER ? 3f*vary(.12f) : kind == Kind.ARGUMENT ? .75f
                 : .06f+rhythmRandom.nextFloat()*.94f;
@@ -279,7 +337,7 @@ final class CvsBattleModel {
         } else sounds.emit(CvsSoundCue.IMPACT);
         float oldHp=enemy.hp;
         enemy.hp = Math.max(0, enemy.hp - remaining);
-        if(oldHp>enemy.kind.hp*.5f && enemy.hp<=enemy.kind.hp*.5f)
+        if(oldHp>enemy.maxHp*.5f && enemy.hp<=enemy.maxHp*.5f)
             enemy.armLossAge=0;
         enemy.hitAge = 0;
         reveal(enemy);
@@ -342,8 +400,18 @@ final class CvsBattleModel {
 
     void step(float dt) {
         if (!running() || !(dt > 0) || dt > .1f) return;
+        if(blackout&&(vpnPulse-=dt)<=0){
+            vpnPulse=42;
+            for(Defender[] lane:defenders)for(Defender d:lane)if(d.slot>=0&&!d.asleep&&team[d.slot]==Kind.BLOGGER){
+                d.asleep=true;break;
+            }
+        }
+        if(fog){
+            scanCooldown=Math.max(0,scanCooldown-dt);
+            for(int r=0;r<ROWS;r++)scans[r]=Math.max(0,scans[r]-dt);
+        }
         visuals.step(dt);
-        throttle.step(dt);
+        for(CvsAbilityState state:powers)state.step(dt);
         for (int i = 0; i < cooldowns.length; i++) cooldowns[i] = Math.max(0, cooldowns[i] - dt);
         for (Star star : stars) if (star.active) {
             star.age += dt;
@@ -369,7 +437,10 @@ final class CvsBattleModel {
                 d.shotAge = Math.min(99, d.shotAge + dt);
                 Kind k = team[d.slot];
                 d.jam = Math.max(0, d.jam - dt);
-                d.timer -= dt * support(r, c) * (d.jam > 0 ? .50f : 1f);
+                d.boost=Math.max(0,d.boost-dt);
+                d.shield=Math.max(0,d.shield-dt);
+                if(d.asleep)continue;
+                d.timer -= dt * (d.boost>0?1.8f:1f) * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
                 if (k == Kind.BLOGGER) {
                     if (spawnStar(c + .5f, r + .22f, false)) {
@@ -490,9 +561,9 @@ final class CvsBattleModel {
         free.x = free.previousX = x;
         free.spawnX=x;free.spawnAge=0;
         free.distance = free.previousDistance = 0;
-        free.hp = kind.hp; free.armor = kind.armor;
+        free.hp = free.maxHp = Math.round(kind.hp*enemyScale); free.armor = kind.armor;
         free.walk = free.previousWalk = 0;
-        free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
+        free.freeze=0;free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
         free.armorBreakAge = free.abilityAge = free.armLossAge = 99;
         free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : 0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
@@ -509,7 +580,7 @@ final class CvsBattleModel {
             if (!running()) return;
         }
         // Summoning happens after movement. A channel can create at most two bots.
-        for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.CHANNEL && e.summoned < 2) {
+        for (Enemy e : enemies[row]) if (alive(e) && e.freeze<=0 && e.kind == EnemyKind.CHANNEL && e.summoned < 2) {
             e.abilityTimer -= dt;
             if (e.abilityTimer <= 0 && e.x < COLS-.2f) {
                 boolean spawned = false;
@@ -527,7 +598,7 @@ final class CvsBattleModel {
         // A surviving giant deploys one small bot ahead of itself below half HP.
         // Retry only when a valid pool slot and unoccupied landing cell exist.
         for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.GIANT
-                && e.hp <= e.kind.hp * .5f && e.summoned == 0) {
+                && e.hp <= e.maxHp * .5f && e.summoned == 0) {
             e.abilityTimer -= dt;
             if (e.abilityTimer <= 0) {
                 for (float x = e.x - 1.6f; x >= Math.max(.5f, e.x - 3.2f); x -= .8f) {
@@ -569,14 +640,16 @@ final class CvsBattleModel {
             if (e.deathAge >= DEATH_DURATION) e.active = false;
             return;
         }
+        if(e.freeze>0){e.freeze=Math.max(0,e.freeze-dt);return;}
         e.slow = Math.max(0, e.slow - dt);
         if (e.kind == EnemyKind.GHOST) {
             e.phaseClock = (e.phaseClock + dt) % 4f;
-            boolean phased=e.phaseClock>=2.8f;
+            boolean phased=water(row)?e.x>COLS*.5f:e.phaseClock>=2.8f;
             if(phased!=e.phased) sounds.emit(CvsSoundCue.GHOST_PHASE);
             e.phased=phased;
         }
         float speed = e.kind.speed * e.speedFactor * (e.slow > 0 ? .52f : 1f) * (level!=null?.90f:1f);
+        if(water(row)&&e.kind==EnemyKind.FLOOD)speed*=1.35f;
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         float next = e.x - speed * dt;
         int target = -1;
@@ -635,7 +708,7 @@ final class CvsBattleModel {
     }
 
     private void damageDefender(Defender d,int damage) {
-        if(d.slot<0 || damage<=0) return;
+        if(d.slot<0 || d.shield>0 || damage<=0) return;
         d.hp=Math.max(0,d.hp-damage);
         d.hitAge=0;
         if(team[d.slot]==Kind.ADMIN) sounds.emit(CvsSoundCue.SHIELD_HIT);
@@ -651,7 +724,7 @@ final class CvsBattleModel {
         if (!alive(e) || e.kind == EnemyKind.MAX) return;
         // The emergency block bypasses ordinary armor and temporary phasing.
         e.phased = false;
-        hurt(e, e.kind.hp + e.kind.armor, false);
+        hurt(e, e.maxHp + e.kind.armor, false);
     }
 
     private void advanceSweep(int row, float dt) {
@@ -674,7 +747,7 @@ final class CvsBattleModel {
         boss.start();
         for (int r = 0; r < ROWS; r++) {
             Enemy e = enemies[r][BOSS_SLOT];
-            e.kind = EnemyKind.MAX; e.active = true; e.hp = CvsBossState.MAX_HP;
+            e.kind = EnemyKind.MAX; e.active = true; e.hp = boss.maxHp();
             e.x = e.previousX = CvsBossState.X;
             e.armor = 0; e.phased = false; e.hitAge = 99;
             e.deathAge = -1; e.target = -1;
@@ -723,6 +796,10 @@ final class CvsBattleModel {
                     damageDefender(d,boss.pulseDamage());
                     if(d.slot>=0) d.jam=Math.max(d.jam,boss.pulseJam());
                 }
+                if(boss.finalBoss){
+                    scans[lane]=0;
+                    for(Defender d:defenders[lane])if(d.slot>=0&&team[d.slot]!=Kind.EDITOR){d.asleep=true;break;}
+                }
                 boss.pulseLane = lane; boss.pulseAge = 0;
                 sounds.emit(CvsSoundCue.BOSS_PULSE);
                 boss.warningLane = -1;
@@ -737,7 +814,7 @@ final class CvsBattleModel {
         boss.spawnTimer -= dt;
         if (boss.spawnTimer <= 0) {
             int lane = boss.reinforcementLane;
-            EnemyKind kind = boss.phase == 1 ? EnemyKind.SPAM
+            EnemyKind kind = boss.finalBoss&&boss.phase==3&&lane==2?EnemyKind.GIANT:boss.phase == 1 ? EnemyKind.SPAM
                     : boss.phase == 2 ? EnemyKind.PREMIUM : EnemyKind.FLOOD;
             if (spawnEnemy(lane, kind)) {
                 boss.summonLane = lane;

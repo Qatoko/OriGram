@@ -11,14 +11,15 @@ final class CvsGuideScript {
             {"pvs_guide_6a","pvs_guide_6b"}
     };
     static int pageCount(CvsStoryLevel level) {
-        return level==null || level.number<1 || level.number>INTRO.length?0:INTRO[level.number-1].length;
+        return level!=null&&level.plan!=null?2:level==null || level.number<1 || level.number>INTRO.length?0:INTRO[level.number-1].length;
     }
     static String page(CvsStoryLevel level,int index) {
         if(index<0 || index>=pageCount(level))return null;
+        if(level.plan!=null)return index==0?"pvs_plan_"+level.number:"pvs_rules_"+level.chapter();
         return INTRO[level.number-1][index];
     }
     static String victory(CvsStoryLevel level) {
-        return pageCount(level)==0?null:"pvs_guide_win_"+level.number;
+        return pageCount(level)==0?null:level.plan!=null?"pvs_win_"+level.number:"pvs_guide_win_"+level.number;
     }
     static boolean shouldBrief(CvsStoryLevel level,CvsCampaignProgress progress) {
         return pageCount(level)>0 && level.available(progress) && level.number>progress.completed;

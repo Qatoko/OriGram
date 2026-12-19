@@ -41,11 +41,11 @@ final class CvsLevel {
         this(0b11111,START_BALANCE,boss,DELAYS,REWARDS,new float[]{4.2f,3.5f,3.5f,1.7f},TYPES,LANES);
     }
     CvsLevel(CvsStoryLevel story) {
-        this(story.mask,story.initialStars,story==CvsStoryLevel.DAY_6,
-                story.number<=2?new float[]{18,8}:story.number<=4?new float[]{18,8,7}:new float[]{18,8,7,6},
-                story.number<=2?new int[]{50,75}:story.number<=4?new int[]{50,75,100}:new int[]{50,75,100,125},
-                story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:
-                        story.number<=4?new float[]{5,4,3}:new float[]{5,4,3,2.4f},
+        this(story.mask,story.initialStars,story==CvsStoryLevel.DAY_6||story==CvsStoryLevel.FINAL_10,
+                story.plan!=null?timing(story,true):story.number<=2?new float[]{18,8}:story.number<=4?new float[]{18,8,7}:new float[]{18,8,7,6},
+                story.plan!=null?payout(story):story.number<=2?new int[]{50,75}:story.number<=4?new int[]{50,75,100}:new int[]{50,75,100,125},
+                story.plan!=null?timing(story,false):story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:
+                        story.number<=4?new float[]{5,4,3}:story.number==5?new float[]{4.8f,4,3.2f,2.8f}:new float[]{5,4,3,2.4f},
                 storyTypes(story),storyLanes(story));
     }
     private CvsLevel(int mask,int initialStars,boolean boss,float[] delays,int[] rewards,float[] spacing,
@@ -91,7 +91,7 @@ final class CvsLevel {
         }else{hudWaitWave=-1;hudWaitAge=0;}
         float target;
         if(bossStarted){
-            target=waveCount()+Math.min(.97f,CvsSkeleton.clamp01(1-battle.boss.hp/CvsBossState.MAX_HP));
+            target=waveCount()+Math.min(.97f,CvsSkeleton.clamp01(1-battle.boss.hp/battle.boss.maxHp()));
         }else if(wave==0){
             target=.20f*CvsSkeleton.clamp01(1-timer/delays[0]);
         }else if(waitingForClear){
@@ -110,7 +110,31 @@ final class CvsLevel {
         hudProgress+=remaining*Math.min(1,dt*11f);
     }
     private static CvsBattleModel.EnemyKind k(String name){return CvsBattleModel.EnemyKind.valueOf(name);}
+    // Wave archetypes. The route and spacing are authored per encounter.
+    private static final String[] FORMATIONS={"SSCSS","SFSCFS","APSFCT","SGSAPS","TPTCFAS","HPHFSHT","GCFPTGA"};
+    private static final String CODES="SCFAPTGH";
+    private static final String[] TYPES_BY_CODE={"SPAM","SCAM","FLOOD","AD","PREMIUM","THIEF","GIANT","GHOST"};
+    private static float[] timing(CvsStoryLevel level,boolean delay){
+        float[] result=new float[level.plan.length()];
+        for(int i=0;i<result.length;i++)result[i]=delay?(i==0?18:6):Math.max(1.7f,level.spacing-.44f*i);
+        return result;
+    }
+    private static int[] payout(CvsStoryLevel level){
+        int[] result=new int[level.plan.length()];
+        for(int i=0;i<result.length;i++)result[i]=75+25*i;
+        return result;
+    }
     private static CvsBattleModel.EnemyKind[][] storyTypes(CvsStoryLevel story) {
+        if(story.plan!=null){
+            CvsBattleModel.EnemyKind[][] waves=new CvsBattleModel.EnemyKind[story.plan.length()][];
+            for(int i=0;i<waves.length;i++){
+                String spec=FORMATIONS[story.plan.charAt(i)-'0'];
+                waves[i]=new CvsBattleModel.EnemyKind[spec.length()];
+                for(int j=0;j<spec.length();j++)waves[i][j]=k(TYPES_BY_CODE[CODES.indexOf(spec.charAt(j))]);
+                if(i>0&&story.number%2==0&&story.number!=8)waves[i][spec.length()-1]=k("CHANNEL");
+            }
+            return waves;
+        }
         switch(story){
             case DAY_1:return new CvsBattleModel.EnemyKind[][]{
                 {k("SPAM"),k("SPAM")},{k("SPAM"),k("SPAM"),k("SPAM")}};
@@ -139,6 +163,14 @@ final class CvsLevel {
         }
     }
     private static int[][] storyLanes(CvsStoryLevel story) {
+        if(story.plan!=null){
+            int[][] waves=new int[story.plan.length()][];
+            for(int i=0;i<waves.length;i++){
+                waves[i]=new int[FORMATIONS[story.plan.charAt(i)-'0'].length()];
+                for(int j=0;j<waves[i].length;j++)waves[i][j]=story.lanes.charAt((j+i*2)%5)-'0';
+            }
+            return waves;
+        }
         switch(story){
             case DAY_1:return new int[][]{{2,2},{2,2,2}};
             case DAY_2:return new int[][]{{2,1,3,2},{1,3,2,1,3}};

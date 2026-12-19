@@ -27,7 +27,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsAudio audio;
     private OriGramResourceManager resourceManager;
     private CvsHudButton pauseButton;
-    private CvsAbilityButton abilityButton;
+    private final CvsAbilityButton[] powers=new CvsAbilityButton[4];
     private SharedPreferences soundPrefs;
     private int effectsVolume,musicVolume;
     private boolean resumed;
@@ -98,7 +98,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void clearScreen(Screen next) {
         if(gameView!=null)gameView.setRunning(false);
-        gameView=null;pauseButton=null;abilityButton=null;
+        gameView=null;pauseButton=null;java.util.Arrays.fill(powers,null);
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;
@@ -265,7 +265,9 @@ public final class OriGramGameActivity extends Activity {
             upgrades=CvsBattleUpgrades.from(progress);
         }
         if (gameView != null) gameView.setRunning(false);
-        if(audio!=null) audio.selectMusic(CvsMusic.Track.BATTLE);
+        CvsMusic.Track theme=story==null||story.plan==null?CvsMusic.Track.BATTLE:
+                story.number>=37?CvsMusic.Track.FINALE:CvsMusic.Track.valueOf(story.chapter());
+        if(audio!=null)audio.selectMusic(theme);
         manuallyPaused = false;
         finishedBattle = false;
         screen=Screen.BATTLE;
@@ -322,15 +324,18 @@ public final class OriGramGameActivity extends Activity {
             remove.setSelected(scene.isRemoving());
         });
         remove.setSelected(false);
-        abilityButton=null;
-        if(scene.battle.throttle.owned()){
-            abilityButton=new CvsAbilityButton(this,scene.battle);
-            abilityButton.setOnClickListener(v->{
+        java.util.Arrays.fill(powers,null);
+        LinearLayout skills=new LinearLayout(this);
+        skills.setGravity(Gravity.CENTER);
+        for(int i=0;i<powers.length;i++)if(scene.battle.powers[i].owned()){
+            CvsAbilityButton button=new CvsAbilityButton(this,scene.battle,i);
+            powers[i]=button;
+            button.setOnClickListener(v->{
                 if(gameView!=null&&gameView.isRunning()){
-                    scene.toggleThrottle();gameView.invalidate();
+                    scene.togglePower(button.index);gameView.invalidate();
                 }
             });
-            status.addView(abilityButton,new LinearLayout.LayoutParams(dp(64),-1));
+            skills.addView(button,new LinearLayout.LayoutParams(0,-1,1));
         }
         status.addView(remove, new LinearLayout.LayoutParams(dp(44), -1));
         {
@@ -342,6 +347,7 @@ public final class OriGramGameActivity extends Activity {
             // Star counter and utility buttons stay directly above the cards.
             View spacer=new View(this);
             status.addView(spacer,1,new LinearLayout.LayoutParams(0,1,1));
+            if(skills.getChildCount()>0)bottom.addView(skills,new LinearLayout.LayoutParams(-1,dp(42)));
             bottom.addView(status,new LinearLayout.LayoutParams(-1,dp(36)));
             bottom.addView(deck,new LinearLayout.LayoutParams(-1,dp(64)));
             root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
@@ -358,9 +364,9 @@ public final class OriGramGameActivity extends Activity {
                 stars.setValue(Integer.toString(battle.balance),CvsHudValue.Icon.STAR,0xffffd477);
                 stars.setContentDescription(text("pvs_star_balance")+" "+battle.balance);
             }
-            if(++shown[1]%30==0&&audio!=null)audio.score(battle,CvsMusic.Track.BATTLE);
+            if(++shown[1]%30==0&&audio!=null)audio.score(battle,theme);
             waveRail.update();
-            if(abilityButton!=null){abilityButton.setSelected(scene.targeting());abilityButton.update(gameView!=null&&gameView.isRunning());}
+            for(CvsAbilityButton abilityButton:powers)if(abilityButton!=null){abilityButton.setSelected(scene.targeting()&&battle.power==abilityButton.index);abilityButton.update(gameView!=null&&gameView.isRunning());}
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());
             remove.setSelected(scene.isRemoving());
@@ -588,8 +594,8 @@ public final class OriGramGameActivity extends Activity {
             else if(before!=null && before.completed<story.number) {
                 CvsCampaignProgress after=storyProgress.load(CvsCampaign.CHATS);
                 if(after!=null) {
-                    message+="+"+(after.coins-before.coins)+" "+text("cvs_story_coins")
-                        +"\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
+                    message+="+"+(after.coins-before.coins)+" "+text("cvs_story_coins");
+                    if(!story.rewardClass.isEmpty())message+="\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
                     String line=CvsGuideScript.victory(story);
                     if(line!=null)message+="\n\n"+text("cvs_guide_pasha")+": "+text(line);
                 }
@@ -606,7 +612,7 @@ public final class OriGramGameActivity extends Activity {
     private void refreshRunning() {
         boolean running=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
         if(gameView!=null)gameView.setRunning(running);
-        if(abilityButton!=null)abilityButton.update(running);
+        for(CvsAbilityButton abilityButton:powers)if(abilityButton!=null)abilityButton.update(running);
         if(audio!=null){
             audio.setEffectsAllowed(running);
             // A settings/briefing dialog steals window focus but not the foreground Activity.

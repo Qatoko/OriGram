@@ -30,7 +30,7 @@ public class CvsStoryLevelTest {
     @Test public void daySixRequiresMinAndAllDayLevelsArePlayable() {
         for(CvsStoryLevel story:CvsStoryLevel.values()) {
             assertTrue(story.playable);
-            assertEquals(story==CvsStoryLevel.DAY_6,new CvsLevel(story).requiresBoss);
+            assertEquals(story==CvsStoryLevel.DAY_6||story==CvsStoryLevel.FINAL_10,new CvsLevel(story).requiresBoss);
         }
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         b.enableStory(CvsStoryLevel.DAY_6);

@@ -51,7 +51,13 @@ final class CvsPortraitArt {
                 tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,0xff1a292e);
                 continue;
             }
-            tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,((col+lane)&1)==0?0xff304b48:0xff2a423f);
+            tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,battle.water(lane)?0xff214657:
+                    battle.night?((col+lane)%2==0?0xff28344b:0xff222e42):((col+lane)&1)==0?0xff304b48:0xff2a423f);
+            if(battle.defenders[lane][col].platform)tile(c,g,col+.09f,lane+.09f,col+.91f,lane+.91f,0xff867458);
+            if(battle.obscured(lane,col)){
+                tile(c,g,col+.03f,lane+.03f,col+.97f,lane+.97f,0xb35b6977);
+                if(col==battle.fogEdge)tile(c,g,col,lane+.05f,col+.08f,lane+.05f+.9f*(1-battle.scanCooldown/12f),0xff8ad9df);
+            }
             // Small inset lane-edge marks make depth and cell boundaries legible.
             tile(c,g,col+.08f,lane+.055f,col+.13f,lane+.945f,0xff3d5650);
             if(cell==selected && feedbackAge<.42f)tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,
@@ -65,9 +71,9 @@ final class CvsPortraitArt {
                 tile(c,g,0,lane,CvsBoardGeometry.COLS,lane+1,0x167ec9dd);
         }
         if(aiming&&aimCell>=0)
-            abilityArea(c,g,battle,aimCell,battle.canThrottleAt(aimCell/CvsBoardGeometry.COLS,aimCell%CvsBoardGeometry.COLS)?0x887ec9dd:0x55e18379);
+            abilityArea(c,g,battle,battle.power,aimCell,battle.canThrottleAt(aimCell/CvsBoardGeometry.COLS,aimCell%CvsBoardGeometry.COLS)?0x887ec9dd:0x55e18379);
         if(castCell>=0&&castAge<.65f)
-            abilityArea(c,g,battle,castCell,((int)(155*(1-castAge/.65f))<<24)|0x007ec9dd);
+            abilityArea(c,g,battle,battle.castPower,castCell,((int)(155*(1-castAge/.65f))<<24)|0x007ec9dd);
         min.warning(c,g,battle.boss);
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             float r=lane+.5f;
@@ -88,7 +94,7 @@ final class CvsPortraitArt {
         }
         int count=0;
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++)for(CvsBattleModel.Enemy e:battle.enemies[lane])
-            if(e.active && e.kind!=CvsBattleModel.EnemyKind.MAX){
+            if(e.active && !battle.obscured(lane,e.x) && e.kind!=CvsBattleModel.EnemyKind.MAX){
                 int i=count++;
                 while(i>0 && pos(enemies[i-1],a)<pos(e,a)){enemies[i]=enemies[i-1];lanes[i]=lanes[i-1];i--;}
                 enemies[i]=e;lanes[i]=lane;
@@ -106,6 +112,14 @@ final class CvsPortraitArt {
                 int slot=d.slot>=0?d.slot:d.defeatedSlot;
                 if(slot>=0 && slot<team.length)
                     defender(c,g,team[slot],d,col+.5f,lane+.5f,time,d.slot<0,false,255);
+                if(d.slot>=0&&(d.shield>0||d.boost>0))
+                    tile(c,g,col+.04f,lane+.12f,col+.13f,lane+.88f,d.shield>0?0xff90cafe:0xffffcf76);
+                if(d.slot>=0&&d.asleep){
+                    float x=g.x(col+.5f,lane+.5f),y=g.y(col+.5f,lane+.5f);
+                    rect(c,0xee192328,x-21,y-14,x+21,y+3,6);
+                    color(0xff9edbff);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(10);
+                    c.drawText("VPN 25",x,y-2,p);
+                }
                 if(d.blastAge<.48f)fx.blast(c,g,col+.5f,lane+.5f,d.blastAge);
             }
         }
@@ -126,11 +140,11 @@ final class CvsPortraitArt {
                     battle.canPlaceAt(lane,col,dragSlot)?170:85);
         }
     }
-    private void abilityArea(Canvas c,CvsBoardGeometry g,CvsBattleModel battle,int cell,int tint){
+    private void abilityArea(Canvas c,CvsBoardGeometry g,CvsBattleModel battle,int power,int cell,int tint){
         int row=cell/CvsBoardGeometry.COLS,col=cell%CvsBoardGeometry.COLS;
-        for(int r=Math.max(0,row-1);r<=Math.min(CvsBoardGeometry.ROWS-1,row+1);r++)
-            for(int x=Math.max(0,col-1);x<=Math.min(CvsBoardGeometry.COLS-1,col+1);x++)
-                if(battle.throttleCell(row,col,r,x))tile(c,g,x+.025f,r+.025f,x+.975f,r+.975f,tint);
+        for(int r=0;r<CvsBoardGeometry.ROWS;r++)
+            for(int x=0;x<CvsBoardGeometry.COLS;x++)
+                if(battle.inArea(power,row,col,r,x))tile(c,g,x+.025f,r+.025f,x+.975f,r+.975f,tint);
     }
     private void defender(Canvas c,CvsBoardGeometry g,CvsRoster.Fighter f,CvsBattleModel.Defender d,
                           float col,float lane,float time,boolean defeated,boolean preview,int opacity){
@@ -253,6 +267,7 @@ final class CvsPortraitArt {
         float death=e.deathAge<0?0:CvsSkeleton.clamp01(e.deathAge/CvsBattleModel.DEATH_DURATION);
         float reveal=CvsSpawnMotion.reveal(e.spawnAge,e.hitAge<.42f||e.deathAge>=0);
         alpha=(int)(255*(1-death)*(e.phased?.35f:1));
+        if(e.freeze>0)oval(c,0xaa99deff,-21,-8,21,5);
         if(reveal<1){
             // The socket builds the sprite from feet to head. No offscreen
             // layer, no visual change to its simulated position or hitbox.
@@ -275,7 +290,7 @@ final class CvsPortraitArt {
             leg(c,art,10,phase+.5f,motion,weight);
         }
         c.translate(0,-2*hit+4*attack+motion.bob*weight*(float)Math.cos(phase*4*Math.PI));
-        int damage=CvsDamageArt.stage(e.hp,e.kind.hp);
+        int damage=CvsDamageArt.stage(e.hp,e.maxHp);
         float width=18*art.torsoWidth;
         if(damage<2)arm(c,art,-width+2,left,attack);
         else if(e.armLossAge<.65f){
@@ -349,6 +364,7 @@ final class CvsPortraitArt {
         if(damage>=2)line(c,art.dark,-3,-25,5,-17,2);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);
         fx.enemy(c,e,art);
+        if(e.freeze>0)oval(c,0xaa99deff,-21,-8,21,5);
         if(reveal<1){
             int scan=((int)(210*(1-reveal*.4f))<<24)|(art.accent&0xffffff);
             line(c,scan,-32,-108*reveal+1,32,-108*reveal+1,2.5f);

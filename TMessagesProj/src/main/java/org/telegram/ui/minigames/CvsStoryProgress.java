@@ -78,7 +78,7 @@ final class CvsStoryProgress {
         return store.update(CvsCampaign.CHATS,current->{
             if(level.number<=current.completed)return current;
             if(!level.available(current) || !current.classes.containsKey("WRITER"))return null;
-            if(current.classes.containsKey(level.rewardClass))
+            if(level.rewardClass.isEmpty()||current.classes.containsKey(level.rewardClass))
                 return current.complete(level.number,level.coins,Collections.emptyMap());
             String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
             return id==null?null:current.complete(level.number,level.coins,Collections.singletonMap(level.rewardClass,id));

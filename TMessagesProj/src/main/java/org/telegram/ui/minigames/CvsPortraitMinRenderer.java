@@ -62,8 +62,8 @@ final class CvsPortraitMinRenderer {
         alpha=b.defeated?(int)(255*CvsBossMotion.opacity(b.deathAge)):255;
         float recoil=CvsBossMotion.recoil(b.hitAge);
         int phase=Math.max(1,Math.min(3,b.phase));
-        int metal=phase==1?0xff7779ad:phase==2?0xff886fae:0xffb16d83;
-        int light=phase==1?0xffc7c9f0:phase==2?0xffdbc1f4:0xffffb1a3;
+        int metal=b.finalBoss?0xff963f4b:phase==1?0xff7779ad:phase==2?0xff886fae:0xffb16d83;
+        int light=b.finalBoss?0xffffc37f:phase==1?0xffc7c9f0:phase==2?0xffdbc1f4:0xffffb1a3;
         float left=g.x(CvsBossState.X,.5f),right=g.x(CvsBossState.X,4.5f);
         float cx=(left+right)*.5f;
         float portY=g.y(CvsBossState.X,2.5f)-25*g.depthScale(CvsBossState.X,2.5f);
@@ -88,7 +88,7 @@ final class CvsPortraitMinRenderer {
         rect(c,light,cx-17,eyeY,cx-7,eyeY+eyeH,2);
         rect(c,light,cx+7,eyeY,cx+17,eyeY+eyeH,2);
         color(0xfff5efff);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(11);
-        c.drawText(CvsBossState.DISPLAY_NAME,cx,bottom-4,p);
+        c.drawText(b.finalBoss?"Роскомзапрет":CvsBossState.DISPLAY_NAME,cx,bottom-4,p);
         for(int i=0;i<phase;i++)circle(c,light,cx+(i-(phase-1)*.5f)*8,top-6,2);
         if(phase>=2){
             line(c,0xff242737,left-12,top+5,left+7,center,2);

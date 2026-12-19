@@ -12,23 +12,25 @@ import org.telegram.messenger.OriGramSettingsStrings;
 final class CvsAbilityButton extends Button {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
+    final int index;
     private final CvsBattleModel battle;
+    private final CvsAbilityState state;
     private int shownSeconds=-1,shownProgress=-1;
     private boolean available;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
-    CvsAbilityButton(Context c,CvsBattleModel battle){
-        super(c);this.battle=battle;
+    CvsAbilityButton(Context c,CvsBattleModel battle,int index){
+        super(c);this.battle=battle;this.index=index;state=battle.powers[index];
         setBackground(null);setStateListAnimator(null);
         setMinWidth(0);setMinimumWidth(0);setMinHeight(0);setMinimumHeight(0);setPadding(0,0,0,0);
         setFocusable(true);setEnabled(false);update(false);
     }
     void update(boolean running){
-        int seconds=(int)Math.ceil(battle.throttle.remaining());
-        int progress=Math.round(24*CvsSkeleton.clamp01(1-battle.throttle.remaining()/battle.throttle.cooldown()));
-        boolean ready=running&&battle.canThrottle();
+        int seconds=(int)Math.ceil(state.remaining());
+        int progress=Math.round(24*CvsSkeleton.clamp01(1-state.remaining()/state.cooldown()));
+        boolean ready=running&&battle.running()&&state.ready();
         if(seconds==shownSeconds&&progress==shownProgress&&available==ready)return;
         if(seconds!=shownSeconds||available!=ready){
-            setContentDescription(text("pvs_ability_throttle")+" · "+(seconds>0?seconds+" "+text("pvs_seconds"):text("pvs_ability_ready")));
+            setContentDescription(text(CvsBattleModel.POWERS[index].title)+" · "+(seconds>0?seconds+" "+text("pvs_seconds"):text("pvs_ability_ready")));
         }
         shownSeconds=seconds;shownProgress=progress;available=ready;
         setEnabled(ready);invalidate();
@@ -43,10 +45,14 @@ final class CvsAbilityButton extends Button {
         c.drawRoundRect(2.5f*d,2.5f*d,w-2.5f*d,h-2.5f*d,9*d,9*d,p);
         float cx=w*.32f,cy=h*.46f,r=8*d;
         p.setColor(available?0xffa5e5ce:0xffaeb9c4);p.setStrokeWidth(1.7f*d);p.setStrokeCap(Paint.Cap.ROUND);
-        // Speedometer needle pointing toward the low end.
+        if(index==1)c.drawLine(cx,cy-r,cx,cy+r,p);
+        else if(index==2){c.drawLine(cx,cy-r,cx,cy+r,p);c.drawLine(cx-r,cy,cx+r,cy,p);}
+        else if(index==3)c.drawCircle(cx,cy,r,p);
+        else {
         c.drawArc(cx-r,cy-r,cx+r,cy+r,180,180,false,p);
         c.drawLine(cx,cy,cx-r*.62f,cy-r*.4f,p);
-        p.setStyle(Paint.Style.FILL);c.drawCircle(cx,cy,1.5f*d,p);
+        p.setStyle(Paint.Style.FILL);c.drawCircle(cx,cy,1.5f*d,p);}
+        p.setStyle(Paint.Style.FILL);
         p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(12*d);
         if(shownSeconds>0)c.drawText(Integer.toString(shownSeconds),w*.72f,cy-(p.ascent()+p.descent())*.5f,p);
         else if(isSelected()){p.setStrokeWidth(1.7f*d);p.setStyle(Paint.Style.STROKE);

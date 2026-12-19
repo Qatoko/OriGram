@@ -76,8 +76,10 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         if(story==null)battle.enableLevel();else battle.enableStory(story,upgrades);
     }
 
-    void toggleThrottle(){
-        if(aiming){cancelDrag();return;}
+    void togglePower(int index){
+        if(aiming&&battle.power==index){cancelDrag();return;}
+        if(!battle.powers[index].ready())return;
+        battle.power=index;
         if(!battle.canThrottle())return;
         dragSlot=dragCell=-1;input.cancel();
         aiming=true;aimCell=-1;selected=-1;
@@ -193,7 +195,12 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             changed();
             return;
         }
-        if(!input.hasAction()) return;
+        if(!input.hasAction()){
+            if(battle.interact(hit/CvsBoardGeometry.COLS,hit%CvsBoardGeometry.COLS)){
+                selected=hit;placementAccepted=true;feedbackAge=0;sound(CvsSoundCue.PLACE);changed();
+            }
+            return;
+        }
         selected = hit;
         int row = hit / CvsBoardGeometry.COLS;
         int col = hit % CvsBoardGeometry.COLS;

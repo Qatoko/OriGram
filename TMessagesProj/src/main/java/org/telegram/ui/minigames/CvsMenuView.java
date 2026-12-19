@@ -83,7 +83,7 @@ final class CvsMenuView extends FrameLayout {
             TextView shopButton=action(text("pvs_shop_title"),shop);
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48));
             sp.topMargin=dp(6);dashboard.addView(shopButton,sp);
-            addLabel(body,text("pvs_chapter_day"),23,PRIMARY,22);
+            addLabel(body,text("cvs_story_levels"),23,PRIMARY,22);
             int total=CvsStoryLevel.values().length;
             addLabel(body,Math.min(progress.completed,total)+" / "+total,13,SECONDARY,4);
             CvsCampaignMap route=new CvsCampaignMap(context,progress,levels);
