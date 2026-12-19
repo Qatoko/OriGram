@@ -21,6 +21,8 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramMusicCatalog;
 import org.telegram.messenger.OriGramMusicCatalog.Song;
 import org.telegram.messenger.OriGramResourceManager;
+import org.telegram.messenger.OriGramPvSPacks;
+import org.telegram.messenger.OriGramPvSPacks.Pack;
 
 /** Private local game host. Real roster is ephemeral and disabled with app passcode. */
 public final class OriGramGameActivity extends Activity {
@@ -55,41 +57,29 @@ public final class OriGramGameActivity extends Activity {
         long now=android.os.SystemClock.elapsedRealtime();
         class Pending implements Runnable {
             boolean musicReady;
-            void scan(boolean fetch){
+            void scan(){
                 org.telegram.messenger.Utilities.globalQueue.postRunnable(()->{
                     java.util.Set<Song> local=new java.util.LinkedHashSet<>();
                     for(Song song:OriGramMusicCatalog.ALL)
                         if(OriGramResourceManager.localMusic(getApplicationContext(),song)!=null)local.add(song);
-                    java.util.Set<Song> needed=CvsLoadout.songs(theme.file,level!=null&&level.requiresBoss,seed,local);
                     runOnUiThread(()->{
                         if(ticket!=preparation||isFinishing()||audio==null||musicReady)return;
-                        if(fetch&&!needed.isEmpty()&&online()&&!resourceManager.running()){
-                            resourceManager.prepare(needed,(status,running)->{
-                                if(!running&&ticket==preparation)scan(false);
-                            });
-                        }else{
-                            audio.installed(local);musicReady=true;
-                        }
+                        audio.installed(local);musicReady=true;
                     });
                 });
-            }
-            boolean online(){
-                return org.telegram.tgnet.ConnectionsManager.getInstance(account).getConnectionState()
-                        ==org.telegram.tgnet.ConnectionsManager.ConnectionStateConnected;
             }
             public void run(){
                 if(ticket!=preparation||loading==null||audio==null||isFinishing())return;
                 if(!validAccount()){cancelPreparation();finish();return;}
                 long elapsed=android.os.SystemClock.elapsedRealtime()-now;
-                if(!musicReady&&resourceManager.running()&&(!online()||elapsed>15000))resourceManager.cancel();
-                if(resumed&&(musicReady||elapsed>15500)&&(audio.ready(cues)||elapsed>4000)){
+                if(resumed&&(musicReady||elapsed>4000)&&(audio.ready(cues)||elapsed>4000)){
                     cancelPreparation();start.run();
                 }else loading.postOnAnimation(this);
             }
         }
         Pending pending=new Pending();
-        pending.musicReady=musicVolume==0||!pending.online();
-        if(!pending.musicReady)pending.scan(true);
+        pending.musicReady=musicVolume==0;
+        if(!pending.musicReady)pending.scan();
         pending.run();
     }
     private boolean manuallyPaused;
@@ -688,25 +678,10 @@ public final class OriGramGameActivity extends Activity {
             resources.setPadding(dp(4),dp(6),dp(4),dp(8));
             resources.setText("@"+OriGramResourceManager.CHANNEL+"\n"+text("pvs_music_download_hint"));
             library.addView(resources,new LinearLayout.LayoutParams(-1,-2));
-            Button download=audioAction(library,text("pvs_music_download"),null);
-            download.setOnClickListener(v->fetchSongs(null,resources,download));
-            audioAction(library,text("pvs_lists"),()->{
-                LinearLayout lists=new LinearLayout(this);
-                lists.setOrientation(LinearLayout.VERTICAL);
-                android.app.Dialog chooser=CvsGameDialog.content(this,text("pvs_lists"),lists);
-                if(chooser==null)return;
-                for(String list:OriGramMusicCatalog.LISTS){
-                    int bytes=0,count=0;
-                    for(Song song:OriGramMusicCatalog.ALL)if(song.in(list)){
-                        count++;
-                        if(OriGramResourceManager.localMusic(this,song)==null)bytes+=song.bytes;
-                    }
-                    audioAction(lists,text("pvs_list_"+list)+" · "+count+" · "+Math.round(bytes/100000f)/10f+" MB",()->{
-                        chooser.dismiss();
-                        if(!resourceManager.running())fetchSongs(list,resources,download);
-                    });
-                }
-            });
+            Button effects=audioAction(library,packLabel(Pack.EFFECTS),null);
+            Button music=audioAction(library,packLabel(Pack.MUSIC),null);
+            effects.setOnClickListener(v->fetchPack(Pack.EFFECTS,resources,effects,music));
+            music.setOnClickListener(v->fetchPack(Pack.MUSIC,resources,music,effects));
             audioAction(library,text("pvs_local"),this::localSongs);
         }
         LinearLayout tools=audioSection(content,text("pvs_audio_diagnostics"));
@@ -739,12 +714,21 @@ public final class OriGramGameActivity extends Activity {
         refresh.run();
     }
 
-    private void fetchSongs(String list,TextView statusView,Button download){
+    private String packLabel(Pack pack){
+        String name=text(pack==Pack.EFFECTS?"pvs_effects_pack":"pvs_music_pack");
+        return name+" · "+(OriGramPvSPacks.installed(this,pack)?text("pvs_pack_installed"):
+                Math.round(pack.bytes/1048576f)+" MiB");
+    }
+    private void fetchPack(Pack pack,TextView statusView,Button download,Button other){
         if(resourceManager.running()){resourceManager.cancel();return;}
-        resourceManager.start(list,(status,working)->{
+        resourceManager.startPack(pack,(status,working)->{
             statusView.setText(status);
-            download.setText(text(working?"pvs_music_cancel":"pvs_music_download"));
-            if(!working&&audio!=null)audio.retryMusic();
+            download.setText(working?text("pvs_music_cancel"):packLabel(pack));
+            other.setEnabled(!working);
+            if(!working&&audio!=null&&OriGramPvSPacks.installed(this,pack)){
+                if(pack==Pack.MUSIC)audio.retryMusic();
+                else audio.retryEffects();
+            }
         });
     }
 
@@ -756,14 +740,17 @@ public final class OriGramGameActivity extends Activity {
             if(OriGramResourceManager.localMusic(this,song)==null)continue;
             Button row=audioAction(songs,song.title,null);
             row.setSingleLine(false);
-            row.setOnClickListener(v->CvsGameDialog.show(this,song.title,"Ondrosik · CC0 1.0",0,0,0xff80cbb2,true,
-                    text("pvs_preview"),()->{if(audio!=null)audio.preview(song);},
-                    text("pvs_delete"),()->{
-                        if(resourceManager.remove(song)){
-                            songs.removeView(row);
-                            if(audio!=null)audio.retryMusic();
-                        }
-                    },getString(android.R.string.cancel),null));
+            row.setOnClickListener(v->{
+                boolean packed=OriGramResourceManager.packedMusic(this,song);
+                CvsGameDialog.show(this,song.title,song.credit+" · "+song.license,0,0,0xff80cbb2,true,
+                        text("pvs_preview"),()->{if(audio!=null)audio.preview(song);},
+                        packed?null:text("pvs_delete"),packed?null:()->{
+                            if(resourceManager.remove(song)){
+                                songs.removeView(row);
+                                if(audio!=null)audio.retryMusic();
+                            }
+                        },getString(android.R.string.cancel),null);
+            });
         }
         if(songs.getChildCount()==0)audioAction(songs,text("pvs_music_download_hint"),null).setEnabled(false);
         android.app.Dialog dialog=CvsGameDialog.content(this,text("pvs_local"),songs);

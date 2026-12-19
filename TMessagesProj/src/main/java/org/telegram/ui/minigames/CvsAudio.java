@@ -138,10 +138,13 @@ final class CvsAudio {
                     }
                     continue;
                 }
+                java.util.List<File> external=externalVariants(cue);
                 for(int v=0;v<VARIANTS;v++) {
                     if(closed)return;
                     String name=variantName(cue,v);
-                    if(available.contains(name))copyVariant(assets,name,new File(dir,name),buffer);
+                    File target=new File(dir,name);
+                    if(v<external.size())copyExternalVariant(external.get(v),target,buffer);
+                    if(!target.isFile()&&available.contains(name))copyVariant(assets,name,target,buffer);
                 }
             }
             if(closed) return;
@@ -166,6 +169,34 @@ final class CvsAudio {
     }
     private static File file(File dir,CvsSoundCue cue) { return new File(dir,cue.name()+".wav"); }
     private static String variantName(CvsSoundCue cue,int variant) { return cue.name()+"_"+variant+".ogg"; }
+    private java.util.List<File> externalVariants(CvsSoundCue cue){
+        String event;
+        switch(cue){
+            case IMPACT:event="bot_hit_light";break;
+            case ARMOR_HIT:event="bot_armor";break;
+            case ARMOR_BREAK:event="bot_hit_heavy";break;
+            default:return java.util.Collections.emptyList();
+        }
+        File root=org.telegram.messenger.OriGramPvSPacks.directory(app,org.telegram.messenger.OriGramPvSPacks.Pack.EFFECTS);
+        if(root==null)return java.util.Collections.emptyList();
+        File[] list=new File(root,"sfx/"+event).listFiles(f->f.isFile()&&f.getName().endsWith(".ogg")
+                &&f.length()>0&&f.length()<=MAX_ASSET_BYTES);
+        if(list==null)return java.util.Collections.emptyList();
+        java.util.List<File> result=java.util.Arrays.asList(list);
+        java.util.Collections.shuffle(result);
+        return result;
+    }
+    private void copyExternalVariant(File source,File destination,byte[] buffer){
+        boolean complete=false;
+        try(InputStream in=new FileInputStream(source);FileOutputStream out=new FileOutputStream(destination)){
+            int size=0,n;
+            while((n=in.read(buffer))!=-1){
+                size+=n;if(closed||size>MAX_ASSET_BYTES)return;out.write(buffer,0,n);
+            }
+            complete=size>0&&size==source.length();
+        }catch(IOException|RuntimeException ignored){}
+        finally{if(!complete)destination.delete();}
+    }
     private void copyVariant(AssetManager assets,String name,File destination,byte[] buffer) {
         boolean complete=false;
         try(InputStream in=assets.open(ASSET_DIR+"/"+name);
