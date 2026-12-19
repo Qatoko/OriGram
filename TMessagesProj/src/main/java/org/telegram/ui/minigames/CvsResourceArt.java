@@ -19,13 +19,26 @@ final class CvsResourceArt {
         return CvsStarMotion.contains(board,star,x,y);
     }
     private void color(int c){paint.setColor(c);paint.setStyle(Paint.Style.FILL);}
-    private void star(Canvas c,float x,float y,float radius,int tint){
+    // A soft halo follows the star contour, without a circular badge or a
+    // software blur layer. Also used by the collection flight overlay.
+    static void glowStar(Canvas c,Paint paint,Path path,float x,float y,float radius,float opacity){
         path.rewind();
         for(int i=0;i<10;i++){
             float px=x+SX[i]*radius,py=y+SY[i]*radius;
             if(i==0)path.moveTo(px,py);else path.lineTo(px,py);
         }
-        path.close();color(tint);c.drawPath(path,paint);
+        path.close();
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeWidth(radius*.48f);
+        paint.setColor(((int)(18*opacity)<<24)|0x00ffd477);
+        c.drawPath(path,paint);
+        paint.setStrokeWidth(radius*.25f);
+        paint.setColor(((int)(36*opacity)<<24)|0x00ffd477);
+        c.drawPath(path,paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(((int)(255*opacity)<<24)|0x00ffe09a);
+        c.drawPath(path,paint);
     }
     private void canvasTrail(Canvas c,float x,float y) {
         c.drawRoundRect(x-2,y-39,x+2,y-26,2,2,paint);
@@ -42,16 +55,10 @@ final class CvsResourceArt {
             canvasTrail(c,x,y);
         }
         float urgency=CvsSkeleton.clamp01((resource.age-10)/3);
-        color(0xbb172126);c.drawCircle(x,y,23,paint);
-        color(0xff756544);c.drawCircle(x,y,21,paint);
-        color(0xff302e28);c.drawCircle(x,y,18,paint);
-        star(c,x,y+bob,16.5f*entry,0xfff8d77f);
-        star(c,x-1,y+bob-1,9.5f*entry,0xffffe7ad);
-        if(urgency>0){
-            color(0xffec9c78);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
-            c.drawArc(x-23,y-23,x+23,y+23,-90,360*(1-urgency),false,paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
+        // A gentle pulse replaces the circular expiration indicator.
+        float pulse=.5f+.5f*(float)Math.cos(resource.age*9);
+        float opacity=1-urgency*(.18f+.36f*pulse);
+        glowStar(c,paint,path,x,y+bob,16.5f*entry,opacity);
         c.restoreToCount(save);
     }
 }

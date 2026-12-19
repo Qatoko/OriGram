@@ -50,15 +50,7 @@ final class CvsStarFlightView extends View {
             float x=CvsSkeleton.lerp(sx[i],tx,e);
             float y=CvsSkeleton.lerp(sy[i],ty,e)-radius[i]*1.4f*(float)Math.sin(Math.PI*t);
             float r=radius[i]*CvsSkeleton.lerp(1,.26f,e);
-            paint.setColor(0xff302e28);c.drawCircle(x,y,r,paint);
-            paint.setColor(0xfff8d77f);path.rewind();
-            for(int j=0;j<10;j++) {
-                double a=-Math.PI/2+j*Math.PI/5;
-                float rr=r*(j%2==0?.79f:.36f);
-                float px=x+(float)Math.cos(a)*rr,py=y+(float)Math.sin(a)*rr;
-                if(j==0)path.moveTo(px,py);else path.lineTo(px,py);
-            }
-            path.close();c.drawPath(path,paint);
+            CvsResourceArt.glowStar(c,paint,path,x,y,r*(16.5f/23f),1f);
         }
     }
 }
