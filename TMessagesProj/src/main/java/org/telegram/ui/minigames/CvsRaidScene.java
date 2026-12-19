@@ -61,10 +61,9 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         if(raid.loot.step(dt))audio.play(CvsSoundCue.EYE);
         int wave=raid.wave,points=raid.points;
         raid.stepRealTime(dt);wifiArt.step(dt,raid.wifi);
-        if(raid.loot.takeDropSound())audio.play(CvsSoundCue.EYE_DROP);
+        if(raid.loot.takeDropSound())audio.play(CvsSoundCue.EYE_DROP,raid.loot.dropPan());
         if(reservoir!=null)reservoir.refresh();
-        long cues=raid.sounds.drain();
-        if(cues!=0)audio.playBatch(cues);
+        audio.playEvents(raid.sounds);
         if(raid.ended()){if(!raid.loot.flying())done.run();return;}
         if(wave!=raid.wave)audio.play(CvsSoundCue.WAVE);
         if(points!=raid.points)audio.play(CvsSoundCue.WAVE_CLEAR);

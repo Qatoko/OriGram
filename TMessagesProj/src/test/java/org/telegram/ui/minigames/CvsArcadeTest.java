@@ -111,9 +111,11 @@ public class CvsArcadeTest {
         b.step(.02f);
         assertEquals(10,b.storedWifi);assertEquals(initial,b.wifi);
         assertFalse(b.drainWifi());
+        for(int i=0;i<8;i++){b.income=.01f;b.step(.02f);}
+        assertEquals(90,b.storedWifi);assertFalse(b.drainWifi());
         b.income=.01f;b.step(.02f);
         assertTrue(b.canDrainWifi());assertEquals(initial,b.wifi);
-        assertTrue(b.drainWifi());assertEquals(initial+20,b.wifi);
+        assertTrue(b.drainWifi());assertEquals(initial+100,b.wifi);
         assertEquals(0,b.storedWifi);assertFalse(b.drainWifi());
     }
     @Test public void reserveAndSurvivingFarmKeepFinalWavePlayable(){
@@ -129,8 +131,8 @@ public class CvsArcadeTest {
         farm.timer=0;b.step(.02f);
         assertEquals(15,b.storedWifi);assertEquals(0,b.wifi);assertFalse(b.ended());
         assertFalse(b.drainWifi());
-        farm.timer=0;b.step(.02f);
-        assertEquals(30,b.storedWifi);assertEquals(0,b.wifi);
+        for(int i=0;i<6;i++){farm.timer=0;b.step(.02f);}
+        assertEquals(105,b.storedWifi);assertEquals(0,b.wifi);
         assertFalse(b.deploy(1,1));
         farm.hp=0;b.step(.02f);
         assertFalse(b.ended()); // A full reserve must not be mistaken for defeat.

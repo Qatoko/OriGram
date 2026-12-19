@@ -13,10 +13,26 @@ public class CvsSoundEventsTest {
         assertEquals(CvsSoundCue.ARMOR_BREAK,CvsSoundEvents.highest(mask));
         assertEquals(0L,e.drain());
     }
+    @Test public void positionalBurstsAverageAndNewBatchesReset(){
+        CvsSoundEvents e=new CvsSoundEvents();
+        e.emit(CvsSoundCue.IMPACT,-.8f);e.emit(CvsSoundCue.IMPACT,.8f);
+        assertEquals(CvsSoundEvents.bit(CvsSoundCue.IMPACT),e.drain());
+        assertEquals(0,e.pan(CvsSoundCue.IMPACT),.001f);
+        e.emit(CvsSoundCue.IMPACT,-.6f);e.drain();
+        assertEquals(-.6f,e.pan(CvsSoundCue.IMPACT),.001f);
+        assertTrue(CvsSoundEvents.left(-.8f)>CvsSoundEvents.right(-.8f));
+        assertTrue(CvsSoundEvents.right(.8f)>CvsSoundEvents.left(.8f));
+        assertEquals(1,CvsSoundEvents.left(0),.001f);
+        assertEquals(1,CvsSoundEvents.right(0),.001f);
+        assertTrue(CvsSoundEvents.boardPan(0,.5f)<0);
+        assertTrue(CvsSoundEvents.boardPan(0,4.5f)>0);
+        assertTrue(Math.abs(CvsSoundEvents.boardPan(11,.5f))<Math.abs(CvsSoundEvents.boardPan(0,.5f)));
+    }
     @Test public void damageAndArmorAreRealEvents() {
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         assertTrue(b.spawnEnemy(0,CvsBattleModel.EnemyKind.PREMIUM));
         CvsBattleModel.Enemy e=b.enemies[0][0];
+        b.sounds.drain(); // Spawn is its own event, not an armor hit.
         b.hurt(e,20,false);
         assertEquals(CvsSoundEvents.bit(CvsSoundCue.ARMOR_HIT),b.sounds.drain());
         b.hurt(e,CvsBattleModel.EnemyKind.PREMIUM.armor-20,false);

@@ -455,18 +455,22 @@ final class CvsAudio {
     }
 
     void play(CvsSoundCue cue) { tryPlay(cue); }
+    void play(CvsSoundCue cue,float pan){tryPlay(cue,false,pan);}
 
-    void playBatch(long mask) {
-        // At most one resource and one combat event per batch; pickups are
-        // not drowned out just because a strike happened in the same frame.
-        playLane(mask&RESOURCE_MASK);
-        playLane(mask&~RESOURCE_MASK);
+    void playEvents(CvsSoundEvents events){
+        long mask=events.drain();
+        playLane(mask&RESOURCE_MASK,events);
+        playLane(mask&~RESOURCE_MASK,events);
     }
-    private void playLane(long mask){
+    void playBatch(long mask) {
+        playLane(mask&RESOURCE_MASK,null);
+        playLane(mask&~RESOURCE_MASK,null);
+    }
+    private void playLane(long mask,CvsSoundEvents events){
         while(mask!=0) {
             CvsSoundCue cue=CvsSoundEvents.highest(mask,cueCursor);
             if(cue==null) return;
-            if(tryPlay(cue)) {
+            if(tryPlay(cue,false,events==null?0:events.pan(cue))) {
                 cueCursor=(cue.ordinal()+1)%CUES.length;
                 return;
             }
@@ -475,7 +479,8 @@ final class CvsAudio {
     }
 
     private boolean tryPlay(CvsSoundCue cue) {return tryPlay(cue,false);}
-    private boolean tryPlay(CvsSoundCue cue,boolean preview) {
+    private boolean tryPlay(CvsSoundCue cue,boolean preview){return tryPlay(cue,preview,0);}
+    private boolean tryPlay(CvsSoundCue cue,boolean preview,float pan) {
         int i=cue.ordinal();
         if(closed || !requested || (!preview&&!effectsAllowed) || !focused || pool==null || volume<=0)return false;
         int sample=chooseSample(i);
@@ -489,10 +494,11 @@ final class CvsAudio {
             if(cue==CvsSoundCue.WIFI_COLLECT)gain*=.50f;
             else if(cue==CvsSoundCue.BATTERY||cue==CvsSoundCue.EYE)gain*=.78f;
             float calibrated=Math.min(1,gain*sampleGain[sample]);
-            int id=pool.play(samples[sample],calibrated,calibrated,cue.priority,0,rate);
+            float left=CvsSoundEvents.left(pan),right=CvsSoundEvents.right(pan);
+            int id=pool.play(samples[sample],calibrated*left,calibrated*right,cue.priority,0,rate);
             int base=i*STRIDE;
             if(id==0&&sample!=base&&loaded[base])
-                id=pool.play(samples[base],gain,gain,cue.priority,0,1f);
+                id=pool.play(samples[base],gain*left,gain*right,cue.priority,0,1f);
             if(id!=0) {
                 played++;
                 int slot=streamCursor;

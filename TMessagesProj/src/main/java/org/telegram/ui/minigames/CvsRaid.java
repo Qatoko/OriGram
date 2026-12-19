@@ -3,7 +3,7 @@ package org.telegram.ui.minigames;
 /** Real-time offense. Distance is measured from the bottom launch pad, 0..10. */
 final class CvsRaid {
     static final int LANES=5,MISSIONS=8;
-    static final int WIFI_DRAIN_MIN=20;
+    static final int WIFI_DRAIN_MIN=100;
     static final int BLOGGER=3;
     static final int BLOGGER_INCOME=25;
     static final float BLOGGER_PERIOD=13f;
@@ -202,7 +202,7 @@ final class CvsRaid {
             b.timer=unit==Unit.FARM?5:0;b.hit=b.attack=b.signal=0;b.paid=false;
             b.hitSide=lane%2==0?1:-1;b.armLossAge=99;b.spawnAge=0;
             b.limbs.reset(unit.model(),lane+wave*3+java.util.Arrays.asList(bots).indexOf(b));
-            sounds.emit(CvsSpawnMotion.cue(unit.model()));return true;
+            sounds.emit(CvsSpawnMotion.cue(unit.model()),CvsSoundEvents.lanePan(lane+.5f));return true;
         }
         return false;
     }
@@ -280,8 +280,8 @@ final class CvsRaid {
             front.hitSide=CvsDamageArt.nextSide(front.hitSide);
             if(oldHp>front.unit.hp*.5f&&front.hp<=front.unit.hp*.5f)front.armLossAge=0;
             g.attack=.24f;g.aim=front.x;
-            sounds.emit(CvsCharacterAudio.attack(g.role()));
-            if(front.hp<=0){front.death=.48f;front.previous=front.x;sounds.emit(CvsSoundCue.BOT_DOWN);}
+            sounds.emit(CvsCharacterAudio.attack(g.role()),CvsSoundEvents.lanePan(r+.5f));
+            if(front.hp<=0){front.death=.48f;front.previous=front.x;sounds.emit(CvsSoundCue.BOT_DOWN,CvsSoundEvents.lanePan(front.lane+.5f));}
             g.timer=g.type==1?2:1.28f;
         }
     }
@@ -324,10 +324,10 @@ final class CvsRaid {
                 if(b.timer<=0){
                     contact.hp-=b.limbs.attackDamage(b.unit.power);contact.hit=.22f;b.timer=rush[b.lane]>0?.45f:.8f;
                     contact.hitSide=CvsDamageArt.nextSide(contact.hitSide);
-                    b.attack=.24f;sounds.emit(CvsCharacterAudio.strike(b.unit.model()));
+                    b.attack=.24f;sounds.emit(CvsCharacterAudio.strike(b.unit.model()),CvsSoundEvents.lanePan(b.lane+.5f));
                     if(contact.hp<=0){
                         contact.death=.48f;
-                        sounds.emit(CvsSoundCue.FIGHTER_DOWN);
+                        sounds.emit(CvsSoundCue.FIGHTER_DOWN,CvsSoundEvents.lanePan(b.lane+.5f));
                         loot.defeat(contact.id,CvsLoot.tier(contact.role()),b.lane+.5f,position(target));
                         if(b.unit==Unit.THIEF){earnWifi(15);b.signal=.65f;}
                     }

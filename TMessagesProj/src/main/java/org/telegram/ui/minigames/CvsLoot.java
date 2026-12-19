@@ -42,6 +42,8 @@ final class CvsLoot {
     int balance;
     private int flying;
     private boolean dropSound;
+    private float dropPan;
+    private int dropCount;
     float pulse;
     CvsLoot(CvsCampaignProgress p,int level){
         campaign=p.campaign;this.level=level;balance=p.balance;
@@ -54,10 +56,14 @@ final class CvsLoot {
         Drop d=drops[id];
         d.amount=tier.roll(random);
         if(d.amount==0)return;
-        d.lane=lane;d.col=col;flying++;dropSound=true;
+        d.lane=lane;d.col=col;flying++;
+        if(!dropSound){dropPan=0;dropCount=0;}
+        dropPan+=campaign==CvsCampaign.BOTS?CvsSoundEvents.lanePan(lane):CvsSoundEvents.boardPan(col,lane);
+        dropCount++;dropSound=true;
     }
     // Coalesce several drops in the same frame; never announce a failed roll.
     boolean takeDropSound(){boolean value=dropSound;dropSound=false;return value;}
+    float dropPan(){return dropCount==0?0:dropPan/dropCount;}
     boolean flying(){return flying>0;}
     boolean step(float dt){
         pulse=Math.max(0,pulse-dt*3);

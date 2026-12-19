@@ -108,7 +108,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         aimCell=-1;
         if(cell>=0&&battle.activateThrottle(cell/CvsBoardGeometry.COLS,cell%CvsBoardGeometry.COLS)){
             aiming=false;castCell=cell;castAge=0;
-            if(audio!=null)audio.playBatch(battle.sounds.drain());
+            if(audio!=null)audio.playEvents(battle.sounds);else battle.sounds.drain();
         }else sound(CvsSoundCue.REJECT);
         changed();
     }
@@ -144,13 +144,12 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         int oldWave=battle.level.wave;
         boolean wasPreparing=battle.level.preparing, wasBoss=battle.level.bossStarted;
         battle.step(seconds);
-        if(battle.loot!=null&&battle.loot.takeDropSound())sound(CvsSoundCue.BATTERY_DROP);
+        if(battle.loot!=null&&battle.loot.takeDropSound()&&audio!=null)audio.play(CvsSoundCue.BATTERY_DROP,battle.loot.dropPan());
         input.validate(battle);
         if(!wasBoss && battle.level.bossStarted) battle.sounds.emit(CvsSoundCue.BOSS);
         else if((oldWave!=battle.level.wave || wasPreparing) && !battle.level.preparing)
             battle.sounds.emit(CvsSoundCue.WAVE);
-        long batch=battle.sounds.drain();
-        if(audio!=null && batch!=0) audio.playBatch(batch);
+        if(audio!=null)audio.playEvents(battle.sounds);else battle.sounds.drain();
         changed();
     }
 
@@ -178,6 +177,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         float scale=board.scale(),ox=board.offsetX(),oy=board.offsetY();
         float ax=(x0-ox)/scale,ay=(y0-oy)/scale,bx=(x1-ox)/scale,by=(y1-oy)/scale;
         boolean collected=false;
+        float collectPan=0;int collectCount=0;
         for(int i=battle.stars.length-1;i>=0;i--) {
             CvsBattleModel.Star star=battle.stars[i];
             if(!CvsStarMotion.intersects(board,star,ax,ay,bx,by))continue;
@@ -186,10 +186,11 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             if(battle.collect(i)) {
                 if(starFlights!=null)starFlights.launch(sx,sy,scale*board.starScale());
                 collected=true;
+                collectPan+=CvsSoundEvents.clampPan(2*sx/width-1);collectCount++;
             }
         }
         if(collected) {
-            sound(CvsSoundCue.COLLECT);
+            if(audio!=null)audio.play(CvsSoundCue.COLLECT,collectPan/Math.max(1,collectCount));
             changed();
         }
         return collected;
