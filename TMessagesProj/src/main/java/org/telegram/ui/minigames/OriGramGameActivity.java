@@ -299,7 +299,7 @@ public final class OriGramGameActivity extends Activity {
                 text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade);
     }
     private CvsRoster.Fighter[] raidDefenders(){
-        CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.ADMIN,CvsRoster.Role.MODERATOR};
+        CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.ADMIN,CvsRoster.Role.MODERATOR,CvsRoster.Role.BLOGGER};
         CvsRoster.Fighter[] defenders=new CvsRoster.Fighter[roles.length];
         java.util.HashSet<String> taken=new java.util.HashSet<>();
         Random random=new Random();

@@ -4,6 +4,25 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsArcadeTest {
+    @Test public void destroyingBloggersReducesFutureEnemyIncome(){
+        CvsRaid rich=new CvsRaid(5,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        CvsRaid cut=new CvsRaid(5,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        assertEquals(2,rich.livingBloggers());assertEquals(rich.defenderStars,cut.defenderStars);
+        rich.buildDelay=cut.buildDelay=1000;
+        for(CvsRaid.Bot b:rich.bots)b.hp=0;
+        for(CvsRaid.Bot b:cut.bots)b.hp=0;
+        for(CvsRaid.Guard[] lane:cut.guards)for(CvsRaid.Guard g:lane)if(g.type==CvsRaid.BLOGGER)g.hp=0;
+        int reserve=cut.defenderStars;
+        assertEquals(0,cut.livingBloggers());assertEquals(reserve,cut.defenderStars);
+        for(int i=0;i<12*60;i++){rich.step(1f/60);cut.step(1f/60);}
+        assertEquals(2*CvsRaid.BLOGGER_INCOME,rich.defenderStars-cut.defenderStars);
+        assertEquals(reserve+15,cut.defenderStars);
+    }
+    @Test public void enemyCannotOrderUnaffordableDefense(){
+        CvsRaid b=new CvsRaid(3,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        b.defenderStars=0;b.buildDelay=0;b.step(1f/60);
+        assertEquals(-1,b.building);assertEquals(0,b.defenderStars);
+    }
     @Test public void damageMotionAlternatesAndSettlesBeforeFading(){
         assertEquals(-1,CvsDamageArt.nextSide(1));assertEquals(1,CvsDamageArt.nextSide(-1));
         assertEquals(0f,CvsDamageArt.fall(0),.001f);assertEquals(1f,CvsDamageArt.fall(.75f),.001f);
@@ -97,11 +116,13 @@ public class CvsArcadeTest {
     @Test public void reinforcementIsTelegraphedAndCostsBudget(){
         CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));
         b.breaches[4]=2;
-        int budget=b.budget;
+        int budget=b.defenderStars;
         for(int i=0;i<450;i++)b.step(1f/60);
         assertEquals(4,b.building);assertEquals(0,b.guards[4][b.slot].hp);
+        assertEquals(budget-CvsRaid.guardPrice(b.buildType),b.defenderStars);
+        int slot=b.slot;
         for(int i=0;i<150;i++)b.step(1f/60);
-        assertEquals(budget-1,b.budget);assertTrue(b.guards[4][b.slot].hp>0);
+        assertTrue(b.guards[4][slot].hp>0);assertTrue(b.defenderStars>=0);
     }
     @Test public void packetsAreLocalAndCannotChargeTwice(){
         CvsPackets b=new CvsPackets(false,1);

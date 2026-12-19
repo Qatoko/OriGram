@@ -3,6 +3,12 @@ package org.telegram.ui.minigames;
 /** Real-time offense. Distance is measured from the bottom launch pad, 0..10. */
 final class CvsRaid {
     static final int LANES=5,MISSIONS=8;
+    static final int BLOGGER=3;
+    static final int BLOGGER_INCOME=25;
+    static final float BLOGGER_PERIOD=13f;
+    static final float BUILD_TIME=2.5f;
+    static int guardPrice(int type){return type==1?75:type==2?65:type==BLOGGER?40:50;}
+    static int guardHealth(int type){return type==1?175:type==2?88:type==BLOGGER?65:100;}
     // Real-time presentation pace. The deterministic model retains its original
     // simulation seconds, so the relative economy, damage and wave balance stay intact.
     static final float PACE=.65f;
@@ -38,13 +44,13 @@ final class CvsRaid {
     static final class Guard {
         int hp,type,id;
         CvsBattleModel.Kind role(){
-            return type==1?CvsBattleModel.Kind.ADMIN:type==2?CvsBattleModel.Kind.MODERATOR:CvsBattleModel.Kind.WRITER;
+            return type==1?CvsBattleModel.Kind.ADMIN:type==2?CvsBattleModel.Kind.MODERATOR:type==BLOGGER?CvsBattleModel.Kind.BLOGGER:CvsBattleModel.Kind.WRITER;
         }
-        float timer,hit,jam,death,attack,aim;
+        float timer,hit,jam,death,attack,aim,signal;
         int hitSide=1;
         void build(int type){
-            this.type=type;hp=type==1?175:type==2?88:100;
-            timer=1.5f;hit=jam=death=attack=0;hitSide=1;
+            this.type=type;hp=guardHealth(type);
+            timer=type==BLOGGER?7f:1.5f;hit=jam=death=attack=signal=0;hitSide=1;
         }
     }
     // A wall absorbs rams, a moderator slows the leading bot, a writer fires rapidly.
@@ -59,7 +65,9 @@ final class CvsRaid {
     final CvsAbilityState surge=new CvsAbilityState(),silence=new CvsAbilityState();
     final int mission,unlocked,goal,waves;
     private int deckMask;
-    int wave=1,wifi,points,budget,building=-1,slot;
+    int wave=1,wifi,points,defenderStars,building=-1,slot,buildType;
+    private int buildOrders,nextGuardId=5;
+    private float defenderIncome=10;
     float nextWave=18,income=2,buildDelay=7,construction,clock;
     boolean won,lost;
     CvsRaid(int mission,CvsCampaignProgress progress){
@@ -71,7 +79,7 @@ final class CvsRaid {
         wifi=90+15*progress.rank(CvsUpgrade.BANDWIDTH);
         surge.configure(progress.rank(CvsUpgrade.SURGE));
         silence.configure(progress.rank(CvsUpgrade.SILENCE));
-        budget=3+mission;
+        defenderStars=90+10*mission;
         for(int i=0;i<bots.length;i++)bots[i]=new Bot();
         for(int r=0;r<LANES;r++){
             for(int j=0;j<3;j++)guards[r][j]=new Guard();
@@ -79,7 +87,17 @@ final class CvsRaid {
             guards[r][1].id=r;
             if(type>0)guards[r][1].build(type-1);
         }
+        // Income units are placed behind the initial defense and are real targets.
+        for(int i=0;i<desiredBloggers();i++){
+            int lane=(mission+2*i)%LANES;
+            Guard g=guards[lane][2];g.build(BLOGGER);g.id=32+lane;
+            g.timer=5+i*2f;
+        }
         reinforce();
+    }
+    private int desiredBloggers(){return mission==1?0:mission<=4?1:mission<=6?2:3;}
+    int livingBloggers(){
+        int n=0;for(Guard[] row:guards)for(Guard g:row)if(g.hp>0&&g.type==BLOGGER)n++;return n;
     }
     static int hudHeight(int width){return Math.round(width*32f/420);}
     /** Both resource bands are excluded from field input. */
@@ -167,31 +185,61 @@ final class CvsRaid {
                 wave>1&&i==0&&mission>=2?Unit.RAM:Unit.PING,false);
     }
     static float position(int slot){return 6.1f+1.35f*slot;}
+    private void orderDefense(){
+        int bestLane=-1,bestSlot=-1,bestScore=Integer.MIN_VALUE;
+        boolean danger=false;
+        for(Bot bot:bots)if(bot.hp>0&&bot.unit!=Unit.FARM&&bot.x>4.5f){danger=true;break;}
+        boolean economy=mission>=2&&producing()&&livingBloggers()<desiredBloggers()&&!danger;
+        int type=economy?BLOGGER:(mission+buildOrders)%Math.min(3,mission);
+        if(defenderStars<guardPrice(type))type=0;
+        if(defenderStars<guardPrice(type)){buildDelay=1;return;}
+        // Most orders respond to pressure. A bounded, reproducible bad decision
+        // occasionally places an affordable unit in the forward cell.
+        boolean mistake=mission>=3&&producing()&&(buildOrders+1)%5==0;
+        if(mistake&&defenderStars>=guardPrice(BLOGGER))type=BLOGGER;
+        for(int r=0;r<LANES;r++){
+            int pressure=breaches[r]*4,occupied=0;
+            for(Bot bot:bots)if(bot.hp>0&&bot.lane==r&&bot.unit!=Unit.FARM)
+                pressure+=1+(bot.x>4?2:0);
+            for(Guard g:guards[r])if(g.hp>0&&g.type!=BLOGGER)occupied++;
+            for(int j=0;j<3;j++){
+                Guard g=guards[r][j];if(g.hp>0||g.death>0)continue;
+                int score;
+                if(mistake)score=(j==0?100:0)-pressure;
+                else if(type==BLOGGER)score=j*12+occupied*5-pressure*3;
+                else score=pressure*10-occupied*3-j;
+                if(score>bestScore){bestScore=score;bestLane=r;bestSlot=j;}
+            }
+        }
+        if(bestLane<0){buildDelay=1;return;}
+        building=bestLane;slot=bestSlot;buildType=type;
+        defenderStars-=guardPrice(type);buildOrders++;
+        construction=BUILD_TIME;
+    }
     private void defend(float dt){
+        // Income stops with the raid's production phase. Existing stars may
+        // still be spent; removing a Blogger never deletes already earned stars.
+        if(producing()&&(defenderIncome-=dt)<=0){defenderStars+=15;defenderIncome+=10;}
         if(building>=0){
             construction-=dt;
             if(construction<=0){
-                guards[building][slot].build((mission+budget)%Math.min(3,mission));
-                guards[building][slot].id=LANES+3+mission-budget;
-                budget--;building=-1;buildDelay=6;
+                Guard g=guards[building][slot];g.build(buildType);
+                // Preserve legacy construction claim IDs 5..31; initial
+                // Bloggers use 32..36. Later reinforcements have no loot slot.
+                g.id=nextGuardId<32?nextGuardId++:-1;
+                building=-1;buildDelay=6;
             }
-        }else if(budget>0&&(buildDelay-=dt)<=0){
-            int best=-1;
-            for(int r=0;r<LANES;r++){
-                int score=breaches[r]*4;
-                for(Bot b:bots)if(b.hp>0&&b.lane==r&&b.unit!=Unit.FARM)score++;
-                for(int j=0;j<3;j++)if(guards[r][j].hp<=0&&score>best){
-                    best=score;building=r;slot=j;break;
-                }
-            }
-            if(building>=0)construction=2.5f;else buildDelay=1;
-        }
+        }else if((buildDelay-=dt)<=0)orderDefense();
         for(int r=0;r<LANES;r++)for(int j=0;j<3;j++){
             Guard g=guards[r][j];
             if(g.hp<=0){g.death=Math.max(0,g.death-dt);continue;}
             g.attack=Math.max(0,g.attack-dt);
-            g.hit=Math.max(0,g.hit-dt);
+            g.hit=Math.max(0,g.hit-dt);g.signal=Math.max(0,g.signal-dt);
             if(g.jam>0){g.jam-=dt;continue;}
+            if(g.type==BLOGGER){
+                if(producing()&&(g.timer-=dt)<=0){defenderStars+=BLOGGER_INCOME;g.timer+=BLOGGER_PERIOD;g.signal=.9f;}
+                continue;
+            }
             if((g.timer-=dt)>0)continue;
             Bot front=null;
             for(Bot b:bots)if(b.hp>0&&b.lane==r&&b.x<=position(j)+.1f&&(front==null||b.x>front.x))front=b;

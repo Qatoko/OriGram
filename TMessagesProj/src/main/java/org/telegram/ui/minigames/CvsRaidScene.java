@@ -91,17 +91,25 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 float y=h-step*(.5f+CvsRaid.position(j));
                 if(raid.building==r&&raid.slot==j){
                     box(c,x,y,s,s,0xff385354);
-                    box(c,x,y,s*(1-raid.construction/2.5f),s*.1f,0xffffce8c);
+                    box(c,x,y,s*CvsSkeleton.clamp01(1-raid.construction/CvsRaid.BUILD_TIME),s*.1f,0xffffce8c);
                 }
                 CvsRaid.Guard g=raid.guards[r][j];
                 if(g.hp<=0&&g.death<=0)continue;
-                int tint=g.jam>0?0xff747690:g.type==2?0xff90b8e4:0xff80cbb2;
+                int tint=g.jam>0?0xff747690:g.type==2?0xff90b8e4:g.type==CvsRaid.BLOGGER?0xffe6c46c:0xff80cbb2;
                 float fall=g.hp>0?0:1-g.death/.48f;
                 int local=c.save();c.translate(x,y+s*.84f);c.scale(s/36,s/36);
                 rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,defenders[g.type],tint,raid.clock+r+j,
                         g.attack/.24f,g.hp>0?g.hit/.22f:0,fall,0,(int)(255*CvsDamageArt.bodyOpacity(fall)),g.hitSide);
                 c.restoreToCount(local);
-                if(g.hp>0)box(c,x,y-s*1.18f,s*g.hp/(g.type==1?175f:g.type==2?88f:100f),s*.07f,0xffa3e6ce);
+                if(g.hp>0)box(c,x,y-s*1.18f,s*g.hp/CvsRaid.guardHealth(g.type),s*.07f,tint);
+                if(g.hp>0&&g.signal>0){
+                    // Brief star pulse above the Blogger; no enemy balance display.
+                    float t=1-g.signal/.9f,cy=y-s*(1.55f+t*.7f);
+                    p.setColor(((int)(220*(1-t))<<24)|0x00ffdb82);
+                    float rad=s*.24f*(1+.2f*t);
+                    c.drawLine(x-rad,cy,x+rad,cy,p);c.drawLine(x,cy-rad,x,cy+rad,p);
+                    c.drawCircle(x,cy,rad*.55f,p);
+                }
                 if(g.attack>0){
                     float target=h-step*(.5f+g.aim);
                     float v=CvsSkeleton.lerp(target,y,g.attack/.24f);

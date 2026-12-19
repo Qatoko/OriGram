@@ -151,7 +151,7 @@
     "pvs_unit_2": "Ram",
     "pvs_unit_3": "Proxy",
     "pvs_raid_intro": "Spam delivery desk. RKZ-tan rewards each first victory. A yellow bar warns of construction.",
-    "pvs_raid_hint": "Select a class and tap a lane. Bots advance upward. Meet the breach target and reach distinct exits with purchased bots. Farms produce 15 Wi‑Fi every 5 seconds. Income ends on the last wave.",
+    "pvs_raid_hint": "Break through different lanes. Destroy Bloggers to reduce defensive income. The opponent spends stars on new defenders; its reserve is hidden.",
     "pvs_raid_win": "RKZ-tan signed the delivery receipt. The recipient is already filing a complaint.",
     "pvs_raid_1": "Test letter",
     "pvs_orders_1": "RKZ-tan here. Your job is to deliver spam. The recipients have yet to hear the news.",
@@ -306,7 +306,8 @@
     "pvs_raid_unit_desc_5": "Ad · earns 15 Wi-Fi once on crossing midfield while income is active.",
     "pvs_two_bloggers": "Two rows of Bloggers behind your fighters help fund long battles.",
     "pvs_start_defend": "DEFEND!",
-    "pvs_start_attack": "ATTACK!"
+    "pvs_start_attack": "ATTACK!",
+    "pvs_raid_guard_3": "Blogger · generates stars for the defense. Does not attack. Destroying it cuts future enemy income."
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -460,7 +461,7 @@
     "pvs_unit_2": "Таран",
     "pvs_unit_3": "Прокси",
     "pvs_raid_intro": "Отдел доставки спама. РКЗ-тян оплачивает первый успех в каждой миссии. Жёлтая полоса на поле предупреждает о стройке.",
-    "pvs_raid_hint": "Выбери класс и коснись линии. Боты идут вверх. Для победы нужны прорывы и разные выходы для купленных ботов. Ферма даёт 15 ед. Wi‑Fi каждые 5 секунд. На последней волне приток Wi‑Fi прекращается.",
+    "pvs_raid_hint": "Прорывайся по разным линиям. Уничтожай блогеров, чтобы сократить доход обороны. Соперник тратит звёзды на новых защитников; его запас скрыт.",
     "pvs_raid_win": "РКЗ-тян подписала акт о доставке. Получатель уже пишет жалобу.",
     "pvs_raid_1": "Пробное письмо",
     "pvs_orders_1": "Я РКЗ-тян. Вам поручено доставить спам. Получатели об этом пока не знают.",
@@ -615,6 +616,7 @@
     "pvs_raid_unit_desc_5": "Реклама · однократно получает 15 Wi-Fi при пересечении середины поля, пока действует производство.",
     "pvs_two_bloggers": "Для долгой обороны выгодно иметь два ряда блогеров за бойцами.",
     "pvs_start_defend": "ЗАЩИЩАЙ!",
-    "pvs_start_attack": "В АТАКУ!"
+    "pvs_start_attack": "В АТАКУ!",
+    "pvs_raid_guard_3": "Блогер · производит звёзды для обороны. Не атакует. Уничтожение лишает соперника будущего дохода."
   }
 }
