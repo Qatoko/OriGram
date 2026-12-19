@@ -49,7 +49,7 @@ enum CvsSoundCue {
     boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
     /** Approximate phone-speaker compensation; not a measured loudness calibration. */
     float playbackGain() {
-        if(resourceChime())return .90f;
+        if(resourceChime())return 1f;
         float center=(startHz+endHz)*.5f;
         if(center<180)return 1f;
         if(center<350)return .88f;

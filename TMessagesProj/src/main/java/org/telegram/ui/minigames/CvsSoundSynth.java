@@ -151,7 +151,8 @@ final class CvsSoundSynth {
                     && (cue.startHz+cue.endHz)*.5<220)
                 sample=.78*sample+.22*Math.sin(phase*3);
             sample=Math.max(-1,Math.min(1,sample));
-            int pcm=(int)(32767*cue.amplitude*env*sample);
+            double signal=cue.amplitude*env*sample*(cue.resourceChime()?2.8:2.1);
+            int pcm=(int)(32767*Math.max(-.92,Math.min(.92,signal)));
             le(wav,44+i*2,pcm,2);
         }
         out.write(wav);

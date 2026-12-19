@@ -11,6 +11,7 @@ import android.os.SystemClock;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Random;
@@ -38,6 +39,10 @@ final class CvsAudio {
     private final int[] streams=new int[32];
     private int streamCursor, cueCursor;
     private SoundPool pool;
+    private final Context app;
+    private int bankGeneration, loadErrors, playErrors, played;
+    private boolean preparingBank;
+    private String effectsError="";
     private File bank;
     private volatile boolean closed;
     private boolean requested, focused, focusHeld,effectsAllowed;
@@ -51,9 +56,15 @@ final class CvsAudio {
     };
 
     CvsAudio(Context context) {
-        Context app=context.getApplicationContext();
+        app=context.getApplicationContext();
         manager=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
         music=new CvsMusic(app);
+        startBank();
+    }
+
+    private void startBank(){
+        final int generation=++bankGeneration;
+        preparingBank=true;
         try {
             pool=new SoundPool.Builder().setMaxStreams(MAX_STREAMS)
                     .setAudioAttributes(new AudioAttributes.Builder()
@@ -61,18 +72,22 @@ final class CvsAudio {
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     .build();
             pool.setOnLoadCompleteListener((sp,id,status) -> {
-                if(closed || sp!=pool || status!=0) return;
-                for(int i=0;i<samples.length;i++) if(samples[i]==id) loaded[i]=true;
+                if(closed || sp!=pool)return;
+                for(int i=0;i<samples.length;i++) if(samples[i]==id){
+                    loaded[i]=status==0;
+                    if(status!=0){loadErrors++;effectsError="decode "+CUES[i/STRIDE].name()+": "+status;}
+                    break;
+                }
             });
             File cache=app.getCacheDir();
-            new Thread(() -> prepare(cache,app.getAssets()),"CvS-audio-bank").start();
-        } catch(RuntimeException ignored) {
+            new Thread(() -> prepare(cache,app.getAssets(),generation),"CvS-audio-bank").start();
+        } catch(RuntimeException error) {
             if(pool!=null) pool.release();
-            pool=null;
+            pool=null;preparingBank=false;effectsError=error.getClass().getSimpleName();
         }
     }
 
-    private void prepare(File cache,AssetManager assets) {
+    private void prepare(File cache,AssetManager assets,int generation) {
         File dir=null;
         boolean handedOff=false;
         try {
@@ -109,11 +124,18 @@ final class CvsAudio {
             }
             if(closed) return;
             final File ready=dir;
-            handedOff=main.post(() -> load(ready));
-        } catch(IOException | RuntimeException ignored) {
-            // Audio is optional; a cache error cannot prevent gameplay.
+            handedOff=main.post(() -> {
+                if(closed||generation!=bankGeneration){deleteBank(ready);return;}
+                load(ready);preparingBank=false;
+            });
+        } catch(IOException | RuntimeException error) {
+            final String message=error.getClass().getSimpleName();
+            main.post(()->{if(!closed&&generation==bankGeneration)effectsError=message;});
         } finally {
-            if(!handedOff) deleteBank(dir);
+            if(!handedOff){
+                deleteBank(dir);
+                main.post(()->{if(!closed&&generation==bankGeneration){preparingBank=false;if(effectsError.isEmpty())effectsError="bank preparation failed";}});
+            }
         }
     }
     private static File resourceVariant(File dir,CvsSoundCue cue,int variant) {
@@ -149,17 +171,22 @@ final class CvsAudio {
     private void load(File dir) {
         if(closed || pool==null) { deleteBank(dir);return; }
         bank=dir;
+        // All base cues first, optional variants must not delay basic audio.
+        for(CvsSoundCue cue:CUES)loadSample(file(dir,cue),cue.ordinal()*STRIDE,cue.priority);
         for(CvsSoundCue cue:CUES) {
             int i=cue.ordinal()*STRIDE;
-            loadSample(file(dir,cue),i,cue.priority);
             for(int v=0;v<VARIANTS;v++)
                 loadSample(cue.resourceChime()?resourceVariant(dir,cue,v):new File(dir,variantName(cue,v)),i+1+v,cue.priority);
         }
     }
     private void loadSample(File sample,int index,int priority) {
         if(!sample.isFile())return;
-        try { samples[index]=pool.load(sample.getAbsolutePath(),priority); }
-        catch(RuntimeException ignored) { samples[index]=0; }
+        try(FileInputStream in=new FileInputStream(sample)) {
+            samples[index]=pool.load(in.getFD(),0,sample.length(),1);
+            if(samples[index]==0){loadErrors++;effectsError="load returned 0: "+sample.getName();}
+        } catch(IOException | RuntimeException error) {
+            samples[index]=0;loadErrors++;effectsError=error.getClass().getSimpleName()+": "+sample.getName();
+        }
     }
     private int chooseSample(int cueIndex) {
         int base=cueIndex*STRIDE;
@@ -226,7 +253,34 @@ final class CvsAudio {
             max=manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         }catch(RuntimeException ignored){}
         return music.diagnostics()+"\nFocus="+focused+" · requested="+requested
-                +"\nSystem media "+system+"/"+max;
+                +"\nSystem media "+system+"/"+max
+                +"\n"+effectsDiagnostics();
+    }
+
+    private String effectsDiagnostics(){
+        int ready=0,total=0;
+        for(int i=0;i<samples.length;i++){if(loaded[i])ready++;if(samples[i]!=0)total++;}
+        return "SFX "+Math.round(volume*100)+"% · "+(preparingBank?"PREPARING":pool==null?"NO_POOL":"READY "+ready+"/"+total)
+                +" · battle="+effectsAllowed+" · played="+played+" · errors="+loadErrors+"/"+playErrors
+                +(effectsError.isEmpty()?"":"\nSFX: "+effectsError);
+    }
+    void retryEffects(){
+        if(closed||preparingBank)return;
+        stopStreams();
+        if(pool!=null){pool.setOnLoadCompleteListener(null);pool.release();pool=null;}
+        deleteBank(bank);bank=null;
+        java.util.Arrays.fill(samples,0);java.util.Arrays.fill(loaded,false);
+        java.util.Arrays.fill(nextVariant,0);
+        loadErrors=playErrors=played=0;effectsError="";gate.reset();
+        startBank();
+    }
+    // Explicit preview is allowed in the settings dialog (battle itself is paused).
+    void previewEffects(){
+        if(closed)return;
+        if(!tryPlay(CvsSoundCue.COLLECT,true)){
+            if(volume<=0||!focused||preparingBank)return;
+            if(chooseSample(CvsSoundCue.COLLECT.ordinal())<0)retryEffects();
+        }
     }
 
     private void onFocus(int change) {
@@ -285,9 +339,10 @@ final class CvsAudio {
         }
     }
 
-    private boolean tryPlay(CvsSoundCue cue) {
+    private boolean tryPlay(CvsSoundCue cue) {return tryPlay(cue,false);}
+    private boolean tryPlay(CvsSoundCue cue,boolean preview) {
         int i=cue.ordinal();
-        if(closed || !requested || !effectsAllowed || !focused || pool==null || volume<=0)return false;
+        if(closed || !requested || (!preview&&!effectsAllowed) || !focused || pool==null || volume<=0)return false;
         int sample=chooseSample(i);
         if(sample<0 || !gate.allow(cue,SystemClock.elapsedRealtime()))return false;
         try {
@@ -295,8 +350,13 @@ final class CvsAudio {
             boolean recorded=sample%STRIDE!=0 && !cue.resourceChime();
             float rate=cue.resourceChime()?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
+            gain=Math.min(1,gain);
             int id=pool.play(samples[sample],gain,gain,cue.priority,0,rate);
+            int base=i*STRIDE;
+            if(id==0&&sample!=base&&loaded[base])
+                id=pool.play(samples[base],gain,gain,cue.priority,0,1f);
             if(id!=0) {
+                played++;
                 int slot=streamCursor;
                 streamCursor=(streamCursor+1)%streams.length;
                 // Keep every tracked live stream stoppable on pause. Older
@@ -305,7 +365,8 @@ final class CvsAudio {
                 streams[slot]=id;
                 return true;
             }
-        } catch(RuntimeException ignored) {}
+            playErrors++;effectsError="play returned 0: "+cue.name();
+        } catch(RuntimeException error) {playErrors++;effectsError=error.getClass().getSimpleName();}
         return false;
     }
     private void stopStreams() {

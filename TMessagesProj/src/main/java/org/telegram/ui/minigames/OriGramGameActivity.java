@@ -396,6 +396,14 @@ public final class OriGramGameActivity extends Activity {
         CvsHudButton.styleText(retry);retry.setText(text("pvs_music_retry"));
         retry.setOnClickListener(v->{if(audio!=null){audio.retryMusic();diagnostic.setText(audio.musicDiagnostics());}});
         content.addView(retry,new LinearLayout.LayoutParams(-1,dp(44)));
+        Button testEffects=new Button(this);
+        CvsHudButton.styleText(testEffects);testEffects.setText(text("pvs_sfx_test"));
+        testEffects.setOnClickListener(v->{if(audio!=null){audio.previewEffects();diagnostic.setText(audio.musicDiagnostics());}});
+        content.addView(testEffects,new LinearLayout.LayoutParams(-1,dp(44)));
+        Button retryEffects=new Button(this);
+        CvsHudButton.styleText(retryEffects);retryEffects.setText(text("pvs_sfx_retry"));
+        retryEffects.setOnClickListener(v->{if(audio!=null){audio.retryEffects();diagnostic.setText(audio.musicDiagnostics());}});
+        content.addView(retryEffects,new LinearLayout.LayoutParams(-1,dp(44)));
         if(screen!=Screen.BATTLE){
             if(resourceManager==null)resourceManager=new OriGramResourceManager(this,account);
             TextView resources=new TextView(this);

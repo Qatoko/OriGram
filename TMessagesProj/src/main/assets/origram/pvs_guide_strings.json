@@ -34,7 +34,9 @@
     "pvs_music_retry": "Restart music",
     "pvs_music_download": "Update music from Telegram",
     "pvs_music_cancel": "Cancel download",
-    "pvs_music_leveling": "Level music loudness"
+    "pvs_music_leveling": "Level music loudness",
+    "pvs_sfx_test": "Test sound effects",
+    "pvs_sfx_retry": "Reload sound effects"
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -71,6 +73,8 @@
     "pvs_music_retry": "Перезапустить музыку",
     "pvs_music_download": "Обновить музыку из Telegram",
     "pvs_music_cancel": "Отменить загрузку",
-    "pvs_music_leveling": "Выравнивать громкость музыки"
+    "pvs_music_leveling": "Выравнивать громкость музыки",
+    "pvs_sfx_test": "Проверить звуковые эффекты",
+    "pvs_sfx_retry": "Перезагрузить звуковые эффекты"
   }
 }
