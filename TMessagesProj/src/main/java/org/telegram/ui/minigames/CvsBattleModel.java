@@ -137,6 +137,7 @@ final class CvsBattleModel {
     final Kind[] team;
     final float[] cooldowns;
     int balance = START_STARS, kills, breaches;
+    EnemyKind breachKind;
     private CvsBattleUpgrades upgrades=CvsBattleUpgrades.NONE;
     static final CvsUpgrade[] POWERS={CvsUpgrade.THROTTLE,CvsUpgrade.BOOST,CvsUpgrade.SHIELD,CvsUpgrade.FREEZE};
     final CvsAbilityState[] powers={new CvsAbilityState(),new CvsAbilityState(),new CvsAbilityState(),new CvsAbilityState()};
@@ -757,6 +758,7 @@ final class CvsBattleModel {
                     eliminateBySweep(e);
                 } else if (e.x < BREACH_X) {
                     breaches++;
+                    breachKind=e.kind;
                     level.lose();
                     return;
                 }

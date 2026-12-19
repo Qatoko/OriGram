@@ -93,6 +93,7 @@ public final class OriGramGameActivity extends Activity {
     }
     private boolean manuallyPaused;
     private boolean finishedBattle;
+    private CvsResultView resultView;
 
     private int account=-1;
     private boolean observing;
@@ -186,7 +187,7 @@ public final class OriGramGameActivity extends Activity {
         storyProgress.settle(activeLoot);activeLoot=null;
         cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
-        gameView=null;pauseButton=null;java.util.Arrays.fill(powers,null);
+        gameView=null;pauseButton=null;resultView=null;java.util.Arrays.fill(powers,null);
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;mode=raidMission=0;
@@ -292,10 +293,9 @@ public final class OriGramGameActivity extends Activity {
             if(before!=null&&after!=null&&after.balance>before.balance)
                 result+="\n"+text("pvs_eyes")+"  +"+(after.balance-before.balance);
         }
-        CvsGameDialog.show(this,text(won?"cvs_win":"cvs_loss"),
-                saved?result:text("cvs_story_save_error"),0,0,
-                won?0xff80cbb2:0xffe39b91,false,text("cvs_retry"),()->startArcade(mission,choice),
-                text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade,null,null);
+        showResultScreen(won,null,saved?result:text("cvs_story_save_error"),
+                text("cvs_retry"),()->startArcade(mission,choice),
+                text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade);
     }
     private CvsRoster.Fighter[] raidDefenders(){
         CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.ADMIN,CvsRoster.Role.MODERATOR};
@@ -483,7 +483,7 @@ public final class OriGramGameActivity extends Activity {
         if(isFinishing())return;
         if(loading!=null){
             cancelPreparation();
-            if(screen==Screen.BATTLE&&finishedBattle)returnFromBattle();
+            if(screen==Screen.BATTLE&&finishedBattle&&resultView==null)returnFromBattle();
             return;
         }
         if(screen==Screen.BATTLE) {
@@ -522,6 +522,7 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null)audio.selectMusic(theme);
         manuallyPaused = false;
         finishedBattle = false;
+        resultView=null;
         screen=Screen.BATTLE;
         activeStory=story;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -857,12 +858,19 @@ public final class OriGramGameActivity extends Activity {
                 }
             }
         }
-        CvsGameDialog.show(this,text(won?"cvs_win":"cvs_loss"),message,0,0,
-                won?0xff80cbb2:0xffe39b91,false,
+        showResultScreen(won,battle.breachKind,message,
                 won&&story!=null?text("cvs_story_levels"):text("cvs_retry"),
                 won&&story!=null?this::returnFromBattle:()->startBattle(team,story),
                 won&&story!=null?text("cvs_retry"):text(story==null?"cvs_menu_back":"cvs_story_levels"),
-                won&&story!=null?()->startBattle(team,story):this::returnFromBattle,null,null);
+                won&&story!=null?()->startBattle(team,story):this::returnFromBattle);
+    }
+
+    private void showResultScreen(boolean won,CvsBattleModel.EnemyKind breach,String message,
+                                  String primary,Runnable first,String secondary,Runnable second){
+        resultView=new CvsResultView(this,won,breach,message,primary,first,secondary,second,
+                ()->{if(audio!=null)audio.play(CvsSoundCue.DEFEAT);});
+        root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));
+        refreshRunning();
     }
 
     private void refreshRunning() {
@@ -870,9 +878,11 @@ public final class OriGramGameActivity extends Activity {
         if(gameView!=null)gameView.setRunning(running);
         for(CvsAbilityButton abilityButton:powers)if(abilityButton!=null)abilityButton.update(running);
         if(audio!=null){
-            audio.setEffectsAllowed(running);
+            boolean result=resultView!=null&&finishedBattle&&loading==null;
+            audio.setResultMode(result);
+            audio.setEffectsAllowed(running||(result&&resumed&&hasWindowFocus()&&!isFinishing()));
             // A settings/briefing dialog steals window focus but not the foreground Activity.
-            audio.setRunning(resumed && !isFinishing() && !manuallyPaused && !finishedBattle);
+            audio.setRunning(resumed && !isFinishing() && !manuallyPaused && (!finishedBattle||result));
         }
         if(pauseButton!=null) {
             pauseButton.setIcon(manuallyPaused ? CvsHudButton.Icon.PLAY : CvsHudButton.Icon.PAUSE);

@@ -52,6 +52,10 @@ final class CvsSoundSynth {
                 case ARMOR_BREAK:
                     sample=.26*Math.sin(phase)+.24*Math.sin(phase*2.63)+.25*noise+.15*Math.sin(phase*5.1);
                     break;
+                case DEFEAT:
+                    sample=.48*Math.sin(phase)+.23*Math.sin(phase*1.49)+.17*noiseLow+.12*high;
+                    sample*=.74+.26*Math.cos(t*8*Math.PI);
+                    break;
                 case BLAST:
                 case BOSS_DOWN:
                     sample=.4*Math.sin(phase)+.24*Math.sin(phase*.51)+.26*noiseLow+.10*high;

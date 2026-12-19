@@ -1,0 +1,93 @@
+package org.telegram.ui.minigames;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import org.telegram.messenger.OriGramSettingsStrings;
+
+/** Fullscreen outcome scene. The clock stops while the window has no focus. */
+final class CvsResultView extends FrameLayout {
+    private final boolean won;
+    private final CvsBattleModel.EnemyKind breach;
+    private final Runnable sound;
+    private final LinearLayout panel;
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final CvsCharacterRig rig=new CvsCharacterRig();
+    private float age;
+    private long previous;
+    private boolean sounded,revealed;
+    private int dp(float n){return CvsGameUi.dp(getContext(),n);}
+    CvsResultView(Context c,boolean won,CvsBattleModel.EnemyKind breach,String message,
+                  String primary,Runnable first,String secondary,Runnable second,Runnable sound){
+        super(c);this.won=won;this.breach=won?null:breach;this.sound=sound;
+        setWillNotDraw(false);setClickable(true);
+        panel=new LinearLayout(c);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
+        panel.setPadding(dp(18),dp(14),dp(18),dp(16));
+        panel.setBackground(CvsGameUi.shape(c,won?0xff263d35:0xff3d2930,won?0xff80cbb2:0xffbc7776,20));
+        TextView title=label(OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss"),28,won?0xffa5e5ce:0xffffb1a3);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);panel.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        if(message!=null&&!message.isEmpty()){
+            ScrollView scroll=new ScrollView(c);
+            TextView detail=label(message,15,0xffeee6e3);detail.setPadding(0,dp(8),0,dp(8));
+            scroll.addView(detail,new ScrollView.LayoutParams(-1,-2));panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(96)));
+        }
+        action(c,primary,first);action(c,secondary,second);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        lp.setMargins(dp(10),0,dp(10),dp(10));addView(panel,lp);
+        panel.setVisibility(INVISIBLE);
+        setContentDescription(OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss"));
+    }
+    private TextView label(String value,int sp,int tint){
+        TextView t=new TextView(getContext());t.setGravity(Gravity.CENTER);t.setTextColor(tint);t.setTextSize(sp);t.setText(value);return t;
+    }
+    private void action(Context c,String title,Runnable run){
+        Button b=new Button(c);CvsHudButton.styleText(b);b.setText(title);b.setOnClickListener(v->{if(revealed&&isAttachedToWindow())run.run();});
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(6);panel.addView(b,lp);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);
+        long now=android.os.SystemClock.uptimeMillis();
+        if(hasWindowFocus()&&isShown()){
+            if(previous!=0)age+=Math.min(.05f,(now-previous)/1000f);
+            previous=now;
+        }else previous=0;
+        float w=getWidth(),h=getHeight(),u=Math.min(w/420f,h/720f);
+        float dim=CvsSkeleton.ease(age/.36f);
+        p.setColor(((int)(255*dim)<<24)|(won?0x183029:0x301b24));c.drawRect(0,0,w,h,p);
+        if(breach!=null){
+            float approach=CvsSkeleton.ease(age/.82f);
+            float settle=CvsSkeleton.ease((age-.84f)/.58f);
+            float zoom=CvsSkeleton.lerp(u*1.5f,Math.min(w/73f,h/90f),approach)*(1-.14f*settle);
+            float bump=(float)Math.sin(CvsSkeleton.clamp01((age-.58f)/.27f)*Math.PI);
+            float y=CvsSkeleton.lerp(h+100*u,h*.78f,approach)-h*.20f*settle;
+            int save=c.save();c.translate(w*.5f+bump*7*u,y);c.scale(zoom,zoom);
+            rig.bot(c,breach,CvsCharacterRig.View.FRONT,age,age*2,1-approach,bump,0,0,0,99,
+                    breach==CvsBattleModel.EnemyKind.PREMIUM,true,255);
+            c.restoreToCount(save);
+            if(age>.57f&&age<.8f){p.setColor(((int)(65*bump)<<24)|0x00f9b09b);c.drawRect(0,0,w,h,p);}
+        }else{
+            float scale=CvsSkeleton.ease(age/.55f)*u;
+            int save=c.save();c.translate(w*.5f,h*.34f);c.scale(scale,scale);
+            p.setColor(won?0xff80cbb2:0xffd88f87);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);
+            c.drawCircle(0,0,48,p);p.setStrokeCap(Paint.Cap.ROUND);
+            if(won){c.drawLine(-23,0,-6,16,p);c.drawLine(-6,16,24,-19,p);}
+            else{c.drawLine(-16,-16,16,16,p);c.drawLine(16,-16,-16,16,p);}
+            p.setStyle(Paint.Style.FILL);c.restoreToCount(save);
+        }
+        if(!won&&!sounded&&age>=(breach==null?.23f:.58f)){sounded=true;sound.run();}
+        float revealAt=breach==null?.55f:1.35f;
+        if(!revealed&&age>=revealAt){
+            revealed=true;panel.setVisibility(VISIBLE);panel.setAlpha(0);panel.setTranslationY(dp(24));
+            panel.animate().translationY(0).alpha(1).setDuration(260).start();
+        }
+        if(age<revealAt+.3f&&hasWindowFocus()&&isShown())postInvalidateOnAnimation();
+    }
+}

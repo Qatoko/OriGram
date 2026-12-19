@@ -226,6 +226,12 @@ final class CvsAudio {
         return loaded[base]?base:-1;
     }
 
+    private boolean resultMode;
+    void setResultMode(boolean value){
+        if(resultMode==value)return;
+        resultMode=value;
+        music.setAllowed(focused&&requested&&!resultMode);
+    }
     void setEffectsAllowed(boolean allowed){
         if(effectsAllowed&&!allowed)stopStreams();
         effectsAllowed=allowed;
@@ -255,7 +261,7 @@ final class CvsAudio {
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
             focusHeld=result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             focused=focusHeld;
-            music.setAllowed(focused);
+            music.setAllowed(focused&&!resultMode);
             if(!focused)android.util.Log.w("OriGramPvSMusic","Game audio focus not granted: "+result);
         }catch(RuntimeException error){
             focused=false;focusHeld=false;music.setAllowed(false);
@@ -312,7 +318,7 @@ final class CvsAudio {
     private void onFocus(int change) {
         if(closed || !requested || !focusHeld)return;
         if(change==AudioManager.AUDIOFOCUS_GAIN) {
-            focused=true;gate.reset();music.setAllowed(true);
+            focused=true;gate.reset();music.setAllowed(!resultMode);
         } else {
             focused=false;music.setAllowed(false);stopStreams();
             if(change==AudioManager.AUDIOFOCUS_LOSS) abandonFocus();
