@@ -32,6 +32,8 @@ public final class OriGramGameActivity extends Activity {
     private int account;
     private boolean realRoster;
     private FrameLayout root;
+    private enum Screen { MENU, CAMPAIGN, ROSTER, BATTLE }
+    private Screen screen=Screen.MENU;
 
     public static void open(Activity activity, int account) {
         if (!CvsRoster.accountValid(account)) return;
@@ -62,10 +64,7 @@ public final class OriGramGameActivity extends Activity {
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
-        ArrayList<CvsRoster.Fighter> roster = CvsRoster.create(this, account, new Random());
-        for (CvsRoster.Fighter fighter : roster) realRoster |= fighter.real;
-        // Author permits screenshots and screen recording of this local game.
-        // Account/passcode eligibility and onStop cleanup remain independent.
+        // No real-chat roster is loaded until the test battle is selected.
         soundPrefs=getSharedPreferences("origram_cvs_audio",MODE_PRIVATE);
         effectsVolume=Math.max(0,Math.min(100,soundPrefs.getInt("effects",65)));
         musicVolume=Math.max(0,Math.min(100,soundPrefs.getInt("music",42)));
@@ -74,10 +73,66 @@ public final class OriGramGameActivity extends Activity {
         audio.setMusicVolume(musicVolume/100f);
         audio.selectMusic(CvsMusic.Track.MENU);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
-        root.addView(new CvsRosterPicker(this, roster, this::finish, this::showAudioSettings, this::startBattle),
-                new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
-        root.requestApplyInsets();
+        showMenu();
+    }
+
+    private boolean validAccount() {
+        return CvsRoster.accountValid(account) && (!realRoster || CvsRoster.realAllowed(account));
+    }
+
+    private void clearScreen(Screen next) {
+        if(gameView!=null)gameView.setRunning(false);
+        gameView=null;pauseButton=null;
+        root.removeAllViews();
+        manuallyPaused=false;finishedBattle=false;
+        screen=next;
+        if(next==Screen.MENU || next==Screen.CAMPAIGN)realRoster=false;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if(audio!=null)audio.selectMusic(CvsMusic.Track.MENU);
+    }
+
+    private void showMenu() {
+        if(!validAccount()){finish();return;}
+        clearScreen(Screen.MENU);
+        root.addView(new CvsMenuView(this,null,this::finish,this::showAudioSettings,
+                this::showTestRoster,this::showCampaign),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
+    private void showCampaign(CvsCampaign campaign) {
+        if(!validAccount()){finish();return;}
+        clearScreen(Screen.CAMPAIGN);
+        root.addView(new CvsMenuView(this,campaign,this::showMenu,this::showAudioSettings,
+                this::showTestRoster,this::showCampaign),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
+    private void showTestRoster() {
+        if(!validAccount()){finish();return;}
+        clearScreen(Screen.ROSTER);
+        realRoster=false;
+        ArrayList<CvsRoster.Fighter> roster=CvsRoster.create(this,account,new Random());
+        for(CvsRoster.Fighter fighter:roster)realRoster|=fighter.real;
+        root.addView(new CvsRosterPicker(this,roster,this::showMenu,this::showAudioSettings,this::startBattle),
+                new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
+    private void leaveBattle() {
+        if(finishedBattle){showMenu();return;}
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(text("cvs_leave_battle"))
+                .setMessage(text("cvs_leave_battle_desc"))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(text("cvs_menu_back"),(d,w)->showMenu())
+                .show();
+    }
+
+    @Override public void onBackPressed() {
+        if(screen==Screen.BATTLE)leaveBattle();
+        else if(screen!=Screen.MENU)showMenu();
+        else super.onBackPressed();
     }
 
     private void startBattle(CvsRoster.Fighter[] team) {
@@ -89,6 +144,7 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null) audio.selectMusic(CvsMusic.Track.BATTLE);
         manuallyPaused = false;
         finishedBattle = false;
+        screen=Screen.BATTLE;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.removeAllViews();
         LinearLayout layout = new LinearLayout(this);
@@ -104,7 +160,7 @@ public final class OriGramGameActivity extends Activity {
         exit.setText("‹");
         exit.setTextSize(26);
         exit.setContentDescription(text("minigames_exit"));
-        exit.setOnClickListener(v -> finish());
+        exit.setOnClickListener(v -> leaveBattle());
         header.addView(exit, new LinearLayout.LayoutParams(dp(48), dp(48)));
         CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
         header.addView(deck, new LinearLayout.LayoutParams(0, dp(80), 1));
@@ -257,7 +313,7 @@ public final class OriGramGameActivity extends Activity {
                 .setTitle(text(won ? "cvs_win" : "cvs_loss"))
                 .setMessage(text("cvs_kills") + ": " + battle.kills)
                 .setPositiveButton(text("cvs_retry"), (dialog, which) -> startBattle(team))
-                .setNegativeButton(text("minigames_exit"), (dialog, which) -> finish())
+                .setNegativeButton(text("cvs_menu_back"), (dialog, which) -> showMenu())
                 .setCancelable(false)
                 .show();
     }

@@ -1,0 +1,154 @@
+package org.telegram.ui.minigames;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import org.telegram.messenger.OriGramSettingsStrings;
+
+/** Symmetric, scrollable local menu. Campaign cards share exactly the same geometry. */
+final class CvsMenuView extends FrameLayout {
+    interface Listener { void campaign(CvsCampaign campaign); }
+    private static final int BACKGROUND=0xff14191e, CARD=0xff222b31, PRIMARY=0xfff0f3f5, SECONDARY=0xffaeb9c4;
+    private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
+    private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
+
+    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener) {
+        super(context);
+        setBackgroundColor(BACKGROUND);
+        LinearLayout shell=new LinearLayout(context);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        addView(shell,new LayoutParams(-1,-1));
+        LinearLayout header=new LinearLayout(context);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        header.addView(headerButton("‹",text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(56),dp(52)));
+        TextView heading=label(text(selected==null?"cvs_menu_title":selected.title),19,PRIMARY);
+        heading.setPadding(dp(4),0,dp(4),0);
+        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        header.addView(headerButton("♫",text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(56),dp(52)));
+        shell.addView(header,new LinearLayout.LayoutParams(-1,dp(60)));
+
+        ScrollView scroll=new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout body=new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.CENTER);
+        body.setPadding(dp(16),dp(16),dp(16),dp(24));
+        scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        if(selected==null) {
+            addLabel(body,"CvS",48,PRIMARY,0);
+            addLabel(body,text("cvs_menu_subtitle"),14,SECONDARY,4);
+            LinearLayout cards=new LinearLayout(context);
+            cards.setOrientation(LinearLayout.HORIZONTAL);
+            cards.setGravity(Gravity.CENTER);
+            cards.setBaselineAligned(false);
+            LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);
+            row.topMargin=dp(24);body.addView(cards,row);
+            for(CvsCampaign campaign:CvsCampaign.values()) {
+                LinearLayout card=campaignCard(campaign,()->listener.campaign(campaign));
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(232),1);
+                cp.setMargins(dp(4),0,dp(4),0);
+                cards.addView(card,cp);
+            }
+            TextView testButton=action(text("cvs_menu_test"),test);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(54));
+            tp.setMargins(dp(4),dp(18),dp(4),0);
+            body.addView(testButton,tp);
+            addLabel(body,text("cvs_menu_test_desc"),12,SECONDARY,6);
+        } else {
+            Emblem emblem=new Emblem(context,selected);
+            body.addView(emblem,new LinearLayout.LayoutParams(dp(112),dp(112)));
+            addLabel(body,text(selected.title),25,PRIMARY,12);
+            addLabel(body,text(selected.guide),17,selected.accent,12);
+            addLabel(body,text(selected.description),15,SECONDARY,8);
+            addLabel(body,text("cvs_campaign_pending"),14,SECONDARY,26);
+            TextView returnButton=action(text("cvs_menu_back"),back);
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(52));
+            bp.setMargins(dp(4),dp(20),dp(4),0);body.addView(returnButton,bp);
+        }
+        addLabel(body,text("cvs_fiction_notice"),11,SECONDARY,20);
+    }
+
+    private LinearLayout campaignCard(CvsCampaign campaign,Runnable click) {
+        LinearLayout card=new LinearLayout(getContext());
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(10),dp(12),dp(10),dp(12));
+        card.setBackground(surface(CARD,20));
+        card.setClickable(true);card.setFocusable(true);
+        card.setContentDescription(text(campaign.title)+", "+text(campaign.guide)+", "+text("cvs_campaign_pending_short"));
+        card.setOnClickListener(v->click.run());
+        card.addView(new Emblem(getContext(),campaign),new LinearLayout.LayoutParams(dp(66),dp(66)));
+        TextView title=label(text(campaign.title),17,PRIMARY);
+        title.setMaxLines(3);
+        card.addView(title,new LinearLayout.LayoutParams(-1,0,1));
+        addLabel(card,text(campaign.guide),13,campaign.accent,3);
+        addLabel(card,text("cvs_campaign_pending_short"),11,SECONDARY,10);
+        return card;
+    }
+    private TextView headerButton(String symbol,String description,Runnable click) {
+        TextView v=label(symbol,26,PRIMARY);
+        v.setContentDescription(description);v.setBackground(surface(BACKGROUND,16));
+        v.setFocusable(true);v.setOnClickListener(w->click.run());return v;
+    }
+    private TextView action(String title,Runnable click) {
+        TextView v=label(title,16,PRIMARY);
+        v.setBackground(surface(CARD,18));v.setFocusable(true);
+        v.setOnClickListener(w->click.run());return v;
+    }
+    private RippleDrawable surface(int color,int radius) {
+        GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));
+        return new RippleDrawable(ColorStateList.valueOf(0x24ffffff),shape,null);
+    }
+    private TextView label(String value,int size,int color) {
+        TextView v=new TextView(getContext());
+        v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER);
+        return v;
+    }
+    private void addLabel(LinearLayout parent,String value,int size,int color,int margin) {
+        TextView v=label(value,size,color);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(margin);parent.addView(v,lp);
+    }
+
+    /** Original neutral symbols, not final character portraits or real logos. */
+    private static final class Emblem extends View {
+        private final CvsCampaign campaign;
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path=new Path();
+        Emblem(Context context,CvsCampaign campaign){super(context);this.campaign=campaign;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float scale=Math.min(getWidth(),getHeight())/100f;
+            int save=canvas.save();canvas.translate(getWidth()*.5f,getHeight()*.5f);canvas.scale(scale,scale);
+            paint.setColor(0xff303c42);canvas.drawCircle(0,0,47,paint);
+            paint.setColor(campaign.accent);
+            if(campaign==CvsCampaign.CHATS) {
+                canvas.drawRoundRect(-30,-23,30,17,12,12,paint);
+                path.rewind();path.moveTo(-20,12);path.lineTo(-20,27);path.lineTo(-4,15);path.close();canvas.drawPath(path,paint);
+                paint.setColor(0xff303c42);
+                for(int i=-1;i<=1;i++)canvas.drawCircle(i*13,-3,3.8f,paint);
+            } else {
+                canvas.drawRoundRect(-29,-22,29,25,11,11,paint);
+                canvas.drawRoundRect(-37,-6,-25,10,4,4,paint);
+                canvas.drawRoundRect(25,-6,37,10,4,4,paint);
+                canvas.drawRoundRect(-2,-34,2,-20,2,2,paint);canvas.drawCircle(0,-34,5,paint);
+                paint.setColor(0xff303c42);canvas.drawRoundRect(-20,-12,20,11,6,6,paint);
+                paint.setColor(campaign.accent);canvas.drawCircle(-9,-1,3.5f,paint);canvas.drawCircle(9,-1,3.5f,paint);
+            }
+            canvas.restoreToCount(save);
+        }
+    }
+}

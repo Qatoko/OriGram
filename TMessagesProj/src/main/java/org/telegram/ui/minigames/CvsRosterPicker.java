@@ -45,7 +45,8 @@ final class CvsRosterPicker extends LinearLayout {
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         Button back = new Button(context);
-        back.setText(text("minigames_exit"));
+        back.setText("‹");
+        back.setContentDescription(text("cvs_menu_back"));
         back.setOnClickListener(v -> exit.run());
         header.addView(back, new LayoutParams(dp(88), -2));
         LinearLayout heading = new LinearLayout(context);
