@@ -29,6 +29,8 @@ final class CvsShopView extends LinearLayout {
         ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         LinearLayout body=new LinearLayout(c);body.setOrientation(VERTICAL);
         body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        body.addView(new CvsGuideView(c,progress.campaign),new LayoutParams(-1,dp(140)));
+        body.addView(label(text(progress.campaign.guide),19,progress.campaign.accent),new LayoutParams(-1,-2));
         body.addView(label(text(progress.campaign==CvsCampaign.BOTS?"pvs_raid_intro":"pvs_shop_hint"),14,0xffaeb9c4),new LayoutParams(-1,-2));
         boolean activeSection=false;
         body.addView(label(text("pvs_shop_passive"),16,0xff80cbb2),new LayoutParams(-1,-2));

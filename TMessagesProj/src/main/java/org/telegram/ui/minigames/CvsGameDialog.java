@@ -23,6 +23,11 @@ final class CvsGameDialog {
     static void show(Activity a,String title,String message,int page,int total,int accent,boolean cancelable,
                      String primary,Runnable onPrimary,String secondary,Runnable onSecondary,
                      String tertiary,Runnable onTertiary){
+        showGuide(a,null,title,message,page,total,accent,cancelable,primary,onPrimary,secondary,onSecondary,tertiary,onTertiary);
+    }
+    static void showGuide(Activity a,CvsCampaign side,String title,String message,int page,int total,int accent,boolean cancelable,
+                     String primary,Runnable onPrimary,String secondary,Runnable onSecondary,
+                     String tertiary,Runnable onTertiary){
         if(a.isFinishing()||a.isDestroyed())return;
         Dialog d=new Dialog(a);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         d.setCancelable(cancelable);d.setCanceledOnTouchOutside(cancelable);
@@ -39,6 +44,7 @@ final class CvsGameDialog {
         TextView heading=label(a,title,20,accent);
         heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+        if(side!=null)shell.addView(new CvsGuideView(a,side),new LinearLayout.LayoutParams(-1,dp(a,112)));
         if(total>1){
             LinearLayout dots=new LinearLayout(a);dots.setGravity(Gravity.CENTER);
             for(int i=1;i<=total;i++){

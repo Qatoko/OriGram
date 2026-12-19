@@ -242,7 +242,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void briefRaid(int mission){
-        CvsGameDialog.show(this,text("cvs_guide_rkz"),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
+        CvsGameDialog.showGuide(this,CvsCampaign.BOTS,text("cvs_guide_rkz"),text("pvs_orders_"+mission)+"\n\n"+text("pvs_raid_hint"),
                 0,0,0xffd4b28b,true,text("pvs_guide_start"),()->startArcade(mission,0),
                 getString(android.R.string.cancel),null,null,null);
     }
@@ -395,21 +395,25 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         CvsCampaignProgress progress=storyProgress.load(CvsCampaign.CHATS);
         if(!story.available(progress))return;
-        if(CvsGuideScript.shouldBrief(story,progress))showBriefing(story,0);
-        else prepareStoryTeam(story);
+        boolean brief=CvsGuideScript.shouldBrief(story,progress);
+        prepareStoryTeam(story);
+        if(brief&&screen==Screen.ROSTER){
+            // Wait for the preview and cards to be laid out before showing the guide.
+            View picker=root.getChildAt(0);
+            picker.post(()->{if(picker.isAttachedToWindow()&&screen==Screen.ROSTER)showBriefing(story,0);});
+        }
     }
 
     private void showBriefing(CvsStoryLevel story,int page) {
-        if(isFinishing() || !validAccount() || screen!=Screen.CAMPAIGN)return;
+        if(isFinishing() || !validAccount() || screen!=Screen.ROSTER || !storyRoster)return;
         String key=CvsGuideScript.page(story,page);
-        if(key==null){prepareStoryTeam(story);return;}
+        if(key==null)return;
         int count=CvsGuideScript.pageCount(story);
         boolean last=page+1==count;
-        CvsGameDialog.show(this,text("cvs_guide_pasha"),text(key),page+1,count,0xff80cbb2,true,
-                text(last?"pvs_guide_start":"pvs_guide_next"),()->{
-                    if(last)prepareStoryTeam(story);
-                    else showBriefing(story,page+1);
-                },text("pvs_guide_skip"),()->prepareStoryTeam(story),getString(android.R.string.cancel),null);
+        CvsGameDialog.showGuide(this,CvsCampaign.CHATS,text("cvs_guide_pasha"),text(key),page+1,count,0xff80cbb2,true,
+                last?getString(android.R.string.ok):text("pvs_guide_next"),()->{
+                    if(!last)showBriefing(story,page+1);
+                },last?null:text("pvs_guide_skip"),null,null,null);
     }
 
     private void prepareStoryTeam(CvsStoryLevel story) {
