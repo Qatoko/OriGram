@@ -23,6 +23,8 @@ final class CvsRosterPicker extends LinearLayout {
     private final Button start;
     private final Card[] cards,slots;
     private final boolean story;
+    private final Preview enemyPreview;
+    private String inspectedEnemy;
     private int focused=-1;
     private boolean leaving;
     private int dp(int n){return CvsGameUi.dp(getContext(),n);}
@@ -43,20 +45,23 @@ final class CvsRosterPicker extends LinearLayout {
         top.addView(title,new LayoutParams(0,-2,1));
         top.addView(action(CvsHudButton.Icon.MUSIC,"cvs_audio_settings",settings),new LayoutParams(dp(46),dp(46)));
         addView(top,new LayoutParams(-1,-2));
-        View preview=new Preview(c,story?new CvsLevel(level):new CvsLevel(),level==CvsStoryLevel.FINAL_10);
+        Preview preview=new Preview(c,story?new CvsLevel(level):new CvsLevel(),level,detail->{
+            inspectedEnemy=detail;focused=-1;refresh();
+        });
+        enemyPreview=preview;
         addView(preview,new LayoutParams(-1,0,1));
         LinearLayout panel=new LinearLayout(c);panel.setOrientation(VERTICAL);
         panel.setBackground(CvsGameUi.shape(c,0xff192328,0xff192328,18));
         panel.setPadding(dp(8),dp(6),dp(8),dp(6));
         addView(panel,new LayoutParams(-1,0,2));
-        description=label(text("pvs_pick_hint"),13);
+        description=label(text("pvs_inspect_hint"),13);
         ScrollView detail=new ScrollView(c);detail.addView(description,new ScrollView.LayoutParams(-1,-2));
         panel.addView(detail,new LayoutParams(-1,dp(54)));
         LinearLayout deck=row(c);panel.addView(deck,new LayoutParams(-1,dp(56)));
         for(int i=0;i<slots.length;i++){
             int pos=i;
             Card card=new Card(c,-1);
-            card.setOnClickListener(v->{if(pos<selection.count()){selection.toggle(selection.at(pos));refresh();}});
+            card.setOnClickListener(v->{if(pos<selection.count()){clearInspection();selection.toggle(selection.at(pos));refresh();}});
             card.setOnDragListener((v,event)->{
                 if(!(event.getLocalState() instanceof Card))return false;
                 Card source=(Card)event.getLocalState();
@@ -65,7 +70,7 @@ final class CvsRosterPicker extends LinearLayout {
                     case DragEvent.ACTION_DRAG_ENTERED:v.setAlpha(.5f);break;
                     case DragEvent.ACTION_DRAG_EXITED:case DragEvent.ACTION_DRAG_ENDED:v.setAlpha(1);break;
                     case DragEvent.ACTION_DROP:
-                        selection.put(source.index,pos);focused=-1;refresh();break;
+                        clearInspection();selection.put(source.index,pos);focused=-1;refresh();break;
                 }
                 return true;
             });
@@ -80,6 +85,7 @@ final class CvsRosterPicker extends LinearLayout {
                 int index=j;
                 Card card=new Card(c,j);
                 card.setOnClickListener(v->{
+                    clearInspection();
                     if(focused==index){
                         if(selection.position(index)<0)selection.toggle(index);
                         focused=-1;
@@ -118,13 +124,15 @@ final class CvsRosterPicker extends LinearLayout {
         TextView t=new TextView(getContext());t.setTextColor(0xffdce9e9);t.setGravity(Gravity.CENTER);
         t.setTextSize(sp);t.setText(value);return t;
     }
+    private void clearInspection(){inspectedEnemy=null;enemyPreview.clearSelection();}
     private void refresh(){
         for(int i=0;i<cards.length;i++)cards[i].bind(i,i==focused,selection.position(i)>=0);
         for(int i=0;i<slots.length;i++)slots[i].bind(i<selection.count()?selection.at(i):-1,false,false);
-        if(focused>=0){
+        if(inspectedEnemy!=null)description.setText(inspectedEnemy);
+        else if(focused>=0){
             CvsRoster.Role role=candidates.get(focused).role;
             description.setText(text("cvs_class_"+role.name().toLowerCase(java.util.Locale.ROOT))+" · "+role.description());
-        }else description.setText(text("pvs_pick_hint")+"  "+selection.count()+" / "+slots.length);
+        }else description.setText(text("pvs_inspect_hint")+"  "+selection.count()+" / "+slots.length);
         ((ScrollView)description.getParent()).scrollTo(0,0);
         start.setEnabled(story?selection.count()>0:selection.full());start.setAlpha(start.isEnabled()?1:.5f);
     }
@@ -167,8 +175,14 @@ final class CvsRosterPicker extends LinearLayout {
         final CvsBoardGeometry geometry=new CvsBoardGeometry();
         final CvsBattleModel.Enemy[] enemies;
         final CvsBossState boss=new CvsBossState();
-        Preview(Context c,CvsLevel level,boolean finale){
-            super(c);geometry.resize(420,760);
+        final CvsPreviewDecor decor;
+        final Paint selectionPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final java.util.function.Consumer<String> inspect;
+        int selected=-1;
+        Preview(Context c,CvsLevel level,CvsStoryLevel story,java.util.function.Consumer<String> inspect){
+            super(c);geometry.resize(420,760);this.inspect=inspect;
+            decor=new CvsPreviewDecor(story==null?"DAY":story.chapter());
+            setFocusable(true);setClickable(true);setContentDescription(text("pvs_inspect_enemies"));
             java.util.EnumSet<CvsBattleModel.EnemyKind> types=level.opponents();
             types.remove(CvsBattleModel.EnemyKind.MAX);
             enemies=new CvsBattleModel.Enemy[types.size()];
@@ -177,21 +191,47 @@ final class CvsRosterPicker extends LinearLayout {
                 CvsBattleModel.Enemy e=enemies[i++]=new CvsBattleModel.Enemy();
                 e.kind=type;e.hp=e.maxHp=type.hp;e.armor=type.armor;e.revealed=true;e.x=e.previousX=4;
             }
-            if(level.requiresBoss){boss.start();boss.entranceAge=5;boss.finalBoss=finale;}
+            if(level.requiresBoss){boss.start();boss.entranceAge=5;boss.finalBoss=story==CvsStoryLevel.FINAL_10;}
+        }
+        private float total(){return Math.max(120,((enemies.length+4)/5)*120+(boss.active?100:0));}
+        private float scale(){return Math.min(getWidth()/460f,getHeight()/total());}
+        private float x(int i){int count=Math.min(5,enemies.length-i/5*5);return (i%5-(count-1)*.5f)*87;}
+        private float y(int i){return 105+i/5*120+(boss.active?100:0);}
+        void clearSelection(){selected=-1;setContentDescription(text("pvs_inspect_enemies"));invalidate();}
+        private void choose(int i){
+            selected=i;
+            String info=i==enemies.length?(text(boss.finalBoss?"pvs_inspect_final":"pvs_inspect_max")):
+                    text("pvs_inspect_"+enemies[i].kind.name().toLowerCase(java.util.Locale.ROOT));
+            setContentDescription(info);inspect.accept(info);invalidate();
+        }
+        @Override public boolean performClick(){
+            super.performClick();
+            int count=enemies.length+(boss.active?1:0);
+            if(count>0)choose((selected+1)%count);
+            return true;
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e){
+            if(e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN)return true;
+            if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP){
+                float scale=scale();if(scale<=0)return true;
+                float px=(e.getX()-getWidth()*.5f)/scale,py=(e.getY()-(getHeight()-total()*scale)*.5f)/scale;
+                if(boss.active&&py>=0&&py<100){choose(enemies.length);return true;}
+                for(int i=0;i<enemies.length;i++)if(Math.abs(px-x(i))<=43.5f&&py>=y(i)-112&&py<y(i)+8){choose(i);return true;}
+            }
+            return true;
         }
         @Override protected void onDraw(Canvas c){
             float t=android.os.SystemClock.uptimeMillis()%120000/1000f;
-            int rows=(enemies.length+4)/5;
-            float total=rows*120+(boss.active?100:0);
-            float scale=Math.min(getWidth()/460f,getHeight()/total);
-            int save=c.save();c.translate(getWidth()*.5f,(getHeight()-total*scale)*.5f);c.scale(scale,scale);
-            if(boss.active){art.previewBoss(c,geometry,boss,t);c.translate(0,100);}
-            for(int i=0;i<enemies.length;i++){
-                int count=Math.min(5,enemies.length-i/5*5);
-                art.previewEnemy(c,geometry,enemies[i],(i%5-(count-1)*.5f)*87,105+i/5*120,t+i*.48f);
-            }
+            float scale=scale();if(scale<=0)return;
+            decor.draw(c,getWidth(),getHeight(),t);
+            int save=c.save();c.translate(getWidth()*.5f,(getHeight()-total()*scale)*.5f);c.scale(scale,scale);
+            selectionPaint.setStyle(Paint.Style.FILL);selectionPaint.setColor(0x4486d7bd);
+            if(selected==enemies.length&&boss.active)c.drawRoundRect(-205,2,205,98,18,18,selectionPaint);
+            else if(selected>=0&&selected<enemies.length)c.drawRoundRect(x(selected)-41,y(selected)-111,x(selected)+41,y(selected)+6,16,16,selectionPaint);
+            if(boss.active)art.previewBoss(c,geometry,boss,t);
+            for(int i=0;i<enemies.length;i++)art.previewEnemy(c,geometry,enemies[i],x(i),y(i),t+i*.48f);
             c.restoreToCount(save);
-            if(getAlpha()>0&&hasWindowFocus()&&isShown())postInvalidateOnAnimation();
+            if(getAlpha()>0&&hasWindowFocus()&&isShown())postInvalidateDelayed(33);
         }
         @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)invalidate();}
     }

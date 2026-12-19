@@ -15,7 +15,8 @@ final class CvsRaidPicker extends LinearLayout {
     interface Listener {void start(int[] deck);}
     private final CvsTeamSelection selection;
     private final Button[] cards;
-    private final TextView order;
+    private final TextView order,description;
+    private final Preview preview;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(int n){return CvsGameUi.dp(getContext(),n);}
     CvsRaidPicker(Context c,CvsRaid raid,CvsRoster.Fighter[] defenders,Runnable back,Runnable audio,Listener start){
@@ -32,24 +33,28 @@ final class CvsRaidPicker extends LinearLayout {
         music.setContentDescription(text("cvs_audio_settings"));music.setOnClickListener(v->audio.run());
         header.addView(music,new LayoutParams(dp(46),dp(46)));addView(header,new LayoutParams(-1,-2));
         addView(label(text("pvs_raid_scout")+" · "+text("pvs_raid_"+raid.mission),14),new LayoutParams(-1,-2));
-        addView(new Preview(c,raid,defenders),new LayoutParams(-1,0,1));
+        preview=new Preview(c,raid,defenders,this::inspect);
+        addView(preview,new LayoutParams(-1,0,1));
         LinearLayout panel=new LinearLayout(c);panel.setOrientation(VERTICAL);
         panel.setPadding(dp(8),dp(6),dp(8),dp(8));panel.setBackground(CvsGameUi.shape(c,0xff192328,0xff192328,18));
         addView(panel,new LayoutParams(-1,-2));
         order=label("",15);panel.addView(order,new LayoutParams(-1,-2));
-        panel.addView(label(text("pvs_raid_pick_hint"),12),new LayoutParams(-1,-2));
+        description=label(text("pvs_raid_inspect_hint"),13);
+        android.widget.ScrollView detail=new android.widget.ScrollView(c);detail.addView(description,new android.widget.ScrollView.LayoutParams(-1,-2));
+        panel.addView(detail,new LayoutParams(-1,dp(54)));
         LinearLayout line=null;
         for(int i=0;i<cards.length;i++){
             if(i%3==0){line=row(c);panel.addView(line,new LayoutParams(-1,-2));}
             final int id=i;
             Button b=new Button(c);CvsHudButton.styleText(b);b.setTextSize(13);b.setPadding(dp(3),dp(4),dp(3),dp(4));
-            b.setOnClickListener(v->{if(id!=0){selection.toggle(id);refresh();}});
+            b.setOnClickListener(v->{preview.clearSelection();description.setText(text("pvs_raid_unit_desc_"+id));if(id!=0){selection.toggle(id);refresh();}});
             cards[i]=b;LayoutParams lp=new LayoutParams(0,dp(54),1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));line.addView(b,lp);
         }
         Button go=new Button(c);CvsHudButton.styleText(go);go.setText(text("pvs_story_start"));
         go.setOnClickListener(v->{int[] deck=new int[selection.count()];for(int i=0;i<deck.length;i++)deck[i]=selection.at(i);start.start(deck);});
         panel.addView(go,new LayoutParams(-1,dp(48)));refresh();
     }
+    private void inspect(int type){description.setText(text("pvs_raid_guard_"+type));((android.widget.ScrollView)description.getParent()).scrollTo(0,0);}
     private LinearLayout row(Context c){LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER);r.setLayoutDirection(LAYOUT_DIRECTION_LTR);return r;}
     private TextView label(String value,int sp){
         TextView t=new TextView(getContext());t.setGravity(Gravity.CENTER);t.setTextColor(0xffdce9e9);t.setTextSize(sp);t.setText(value);return t;
@@ -71,19 +76,40 @@ final class CvsRaidPicker extends LinearLayout {
         final CvsRaid raid;final CvsRoster.Fighter[] defenders;
         final CvsCharacterRig rig=new CvsCharacterRig();
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        Preview(Context c,CvsRaid raid,CvsRoster.Fighter[] defenders){super(c);this.raid=raid;this.defenders=defenders;}
+        final java.util.function.IntConsumer inspect;
+        final CvsPreviewDecor decor=new CvsPreviewDecor("RAID");
+        int selected=-1;
+        Preview(Context c,CvsRaid raid,CvsRoster.Fighter[] defenders,java.util.function.IntConsumer inspect){super(c);this.raid=raid;this.defenders=defenders;this.inspect=inspect;setFocusable(true);setClickable(true);setContentDescription(text("pvs_inspect_enemies"));}
+        void clearSelection(){selected=-1;setContentDescription(text("pvs_inspect_enemies"));invalidate();}
+        private void choose(int index){selected=index;int type=raid.guards[index/3][index%3].type;setContentDescription(text("pvs_raid_guard_"+type));inspect.accept(type);invalidate();}
+        @Override public boolean performClick(){super.performClick();for(int i=1;i<=15;i++){int index=(selected+i)%15;if(raid.guards[index/3][index%3].hp>0){choose(index);break;}}return true;}
+        @Override public boolean onTouchEvent(android.view.MotionEvent e){
+            if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP){
+                float w=getWidth(),h=getHeight();if(w<=0||h<=0)return true;
+                float lane=w/5f,size=Math.min(lane*.34f,h/11f*.56f),best=1;int index=-1;
+                for(int r=0;r<5;r++)for(int j=0;j<3;j++)if(raid.guards[r][j].hp>0){
+                    float dx=(e.getX()-(r+.5f)*lane)/Math.max(size,lane*.35f);
+                    float dy=(e.getY()-CvsRaid.botY(CvsRaid.position(j),h)+size*.20f)/Math.max(size*1.35f,h/11f*.5f);
+                    float d=dx*dx+dy*dy;if(d<=best){best=d;index=r*3+j;}
+                }
+                if(index>=0)choose(index);
+            }
+            return true;
+        }
         @Override protected void onDraw(Canvas c){
             float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
             float lane=w/5f,step=h/11f,size=Math.min(lane*.34f,step*.56f);
             float t=android.os.SystemClock.uptimeMillis()%120000/1000f;
+            decor.draw(c,w,h,t);
             for(int r=0;r<5;r++){
                 float x=(r+.5f)*lane;
-                p.setColor(0xff213339);c.drawRoundRect(x-lane*.47f,3,x+lane*.47f,h-3,6,6,p);
+                p.setColor(0xb322393b);c.drawRoundRect(x-lane*.47f,3,x+lane*.47f,h-3,6,6,p);
                 p.setColor(0xff47645c);c.drawRoundRect(x-lane*.4f,step*.12f,x+lane*.4f,step*.42f,4,4,p);
                 p.setColor(0xffb49a70);c.drawRoundRect(x-lane*.4f,h-step*.42f,x+lane*.4f,h-step*.12f,4,4,p);
                 for(int j=0;j<3;j++){
                     CvsRaid.Guard g=raid.guards[r][j];if(g.hp<=0)continue;
                     float y=CvsRaid.botY(CvsRaid.position(j),h);
+                    if(selected==r*3+j){p.setColor(0x6686d7bd);c.drawRoundRect(x-lane*.42f,y-size*1.3f,x+lane*.42f,y+size,8,8,p);}
                     int save=c.save();c.translate(x,y+size*.84f);c.scale(size/36,size/36);
                     rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,defenders[g.type],defenders[g.type].role.color,t+r,0,0,0,0,255);
                     c.restoreToCount(save);
