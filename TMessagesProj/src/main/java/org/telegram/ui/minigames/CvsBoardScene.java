@@ -325,14 +325,16 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         if (e.deathAge >= .7f && e.deathAge < 1.4f)
             effects.sparks(canvas, (e.deathAge - .7f) / .7f, 44, -13, 12, 72, 0xffc48f8e);
         if (e.hp > 0) {
-            drawHealth(canvas, e.hp / e.kind.hp, -118);
+            float healthY = e.kind == CvsBattleModel.EnemyKind.AD || e.kind == CvsBattleModel.EnemyKind.FLOOD
+                    ? -134 : -124;
+            drawHealth(canvas, e.hp / e.kind.hp, healthY);
             if (e.phased) {
                 color(0xffa8b7c8);
-                canvas.drawRoundRect(-23, -126, 23, -122, 2, 2, paint);
+                canvas.drawRoundRect(-23, healthY - 8, 23, healthY - 4, 2, 2, paint);
             }
             if (e.kind.armor > 0 && e.armor > 0) {
                 color(0xffb9a7ee);
-                canvas.drawRoundRect(-23, -126, -23 + 46 * e.armor / e.kind.armor, -122, 2, 2, paint);
+                canvas.drawRoundRect(-23, healthY - 8, -23 + 46 * e.armor / e.kind.armor, healthY - 4, 2, 2, paint);
             }
             if (e.armorBreakAge < .55f)
                 effects.sparks(canvas, e.armorBreakAge / .55f, -3, -57, 9, 47, 0xffddd0ff);
@@ -341,7 +343,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                         e.kind == CvsBattleModel.EnemyKind.THIEF ? 0xffffd477 : 0xffa8c8ed);
             if (e.slow > 0) {
                 color(0xff91d8ef);
-                canvas.drawRoundRect(-23, -109, -23 + 46 * Math.min(1, e.slow / 2.5f), -106, 1, 1, paint);
+                canvas.drawRoundRect(-23, healthY + 9, -23 + 46 * Math.min(1, e.slow / 2.5f), healthY + 12, 1, 1, paint);
             }
         }
         canvas.restoreToCount(save);
