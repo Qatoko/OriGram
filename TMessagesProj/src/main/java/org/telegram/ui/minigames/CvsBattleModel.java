@@ -153,17 +153,27 @@ final class CvsBattleModel {
         balance=Math.min(MAX_STARS,level.initialStars+upgrades.startStars);
     }
     float placementCooldown(int slot){return team[slot].cooldown*upgrades.cooldownFactor;}
-    boolean canThrottle(){
-        if(!running()||!throttle.ready())return false;
-        for(int r=0;r<ROWS;r++)if(activeLane(r))for(Enemy e:enemies[r])
-            if(alive(e)&&e.kind!=EnemyKind.MAX)return true;
+    boolean canThrottle(){return running()&&throttle.ready();}
+    boolean throttleCell(int centerRow,int centerCol,int row,int col){
+        return activeLane(centerRow)&&centerCol>=0&&centerCol<COLS
+                &&activeLane(row)&&col>=0&&col<COLS
+                &&Math.abs(row-centerRow)<=1&&Math.abs(col-centerCol)<=1;
+    }
+    private boolean throttleTarget(int row,Enemy e,int centerRow,int centerCol){
+        return alive(e)&&e.kind!=EnemyKind.MAX&&e.x>=0&&e.x<COLS
+                &&throttleCell(centerRow,centerCol,row,(int)e.x);
+    }
+    boolean canThrottleAt(int row,int col){
+        if(!canThrottle()||!activeLane(row)||col<0||col>=COLS)return false;
+        for(int r=Math.max(0,row-1);r<=Math.min(ROWS-1,row+1);r++)
+            for(Enemy e:enemies[r])if(throttleTarget(r,e,row,col))return true;
         return false;
     }
-    boolean activateThrottle(){
-        if(!canThrottle())return false;
+    boolean activateThrottle(int row,int col){
+        if(!canThrottleAt(row,col))return false;
         float duration=throttle.duration();
-        for(int r=0;r<ROWS;r++)if(activeLane(r))for(Enemy e:enemies[r])
-            if(alive(e)&&e.kind!=EnemyKind.MAX)e.slow=Math.max(e.slow,duration);
+        for(int r=Math.max(0,row-1);r<=Math.min(ROWS-1,row+1);r++)
+            for(Enemy e:enemies[r])if(throttleTarget(r,e,row,col))e.slow=Math.max(e.slow,duration);
         throttle.activate();
         sounds.emit(CvsSoundCue.VOICE_WAVE);
         return true;

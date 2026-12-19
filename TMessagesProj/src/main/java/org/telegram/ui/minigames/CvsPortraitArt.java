@@ -41,7 +41,8 @@ final class CvsPortraitArt {
         return Math.max(-.34f,Math.min(.34f,offset));
     }
     void draw(Canvas c,CvsBoardGeometry g,CvsBattleModel battle,CvsRoster.Fighter[] team,float a,float time,
-              int selected,boolean accepted,float feedbackAge,int dragSlot,int dragCell){
+              int selected,boolean accepted,float feedbackAge,int dragSlot,int dragCell,
+              boolean aiming,int aimCell,int castCell,float castAge){
         alpha=255;color(0xff192328);c.drawRect(0,0,g.designWidth(),g.designHeight(),p);
         tile(c,g,-.84f,-.08f,CvsBoardGeometry.COLS+.83f,CvsBoardGeometry.ROWS+.08f,0xff101b20);
         for(int col=CvsBoardGeometry.COLS-1;col>=0;col--)for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
@@ -58,6 +59,15 @@ final class CvsPortraitArt {
             if(dragSlot>=0 && cell==dragCell)tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,
                     battle.canPlaceAt(lane,col,dragSlot)?0x8879d7b0:0x88e18379);
         }
+        // Area preview uses exactly the same cells as the simulation.
+        if(aiming&&aimCell<0){
+            for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++)if(battle.activeLane(lane))
+                tile(c,g,0,lane,CvsBoardGeometry.COLS,lane+1,0x167ec9dd);
+        }
+        if(aiming&&aimCell>=0)
+            abilityArea(c,g,battle,aimCell,battle.canThrottleAt(aimCell/CvsBoardGeometry.COLS,aimCell%CvsBoardGeometry.COLS)?0x887ec9dd:0x55e18379);
+        if(castCell>=0&&castAge<.65f)
+            abilityArea(c,g,battle,castCell,((int)(155*(1-castAge/.65f))<<24)|0x007ec9dd);
         min.warning(c,g,battle.boss);
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             float r=lane+.5f;
@@ -115,6 +125,12 @@ final class CvsPortraitArt {
             defender(c,g,team[dragSlot],null,col+.5f,lane+.5f,time,false,true,
                     battle.canPlaceAt(lane,col,dragSlot)?170:85);
         }
+    }
+    private void abilityArea(Canvas c,CvsBoardGeometry g,CvsBattleModel battle,int cell,int tint){
+        int row=cell/CvsBoardGeometry.COLS,col=cell%CvsBoardGeometry.COLS;
+        for(int r=Math.max(0,row-1);r<=Math.min(CvsBoardGeometry.ROWS-1,row+1);r++)
+            for(int x=Math.max(0,col-1);x<=Math.min(CvsBoardGeometry.COLS-1,col+1);x++)
+                if(battle.throttleCell(row,col,r,x))tile(c,g,x+.025f,r+.025f,x+.975f,r+.975f,tint);
     }
     private void defender(Canvas c,CvsBoardGeometry g,CvsRoster.Fighter f,CvsBattleModel.Defender d,
                           float col,float lane,float time,boolean defeated,boolean preview,int opacity){

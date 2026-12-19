@@ -242,7 +242,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override public void onBackPressed() {
         if(screen==Screen.BATTLE) {
-            if(gameView!=null && gameView.cancelDrag())return;
+            if(gameView!=null && gameView.cancelDrag()){gameView.invalidate();return;}
             leaveBattle();
         }
         else if(screen==Screen.SHOP || screen==Screen.COLLECTION || (screen==Screen.ROSTER && storyRoster))showCampaign(CvsCampaign.CHATS);
@@ -325,7 +325,7 @@ public final class OriGramGameActivity extends Activity {
             abilityButton=new CvsAbilityButton(this,scene.battle);
             abilityButton.setOnClickListener(v->{
                 if(gameView!=null&&gameView.isRunning()){
-                    scene.activateThrottle();gameView.invalidate();
+                    scene.toggleThrottle();gameView.invalidate();
                 }
             });
             status.addView(abilityButton,new LinearLayout.LayoutParams(dp(64),-1));
@@ -361,7 +361,7 @@ public final class OriGramGameActivity extends Activity {
             if(phase==1 && shown[1]!=1 && audio!=null) audio.selectMusic(CvsMusic.Track.BOSS);
             shown[1]=phase;
             waveRail.update();
-            if(abilityButton!=null)abilityButton.update(gameView!=null&&gameView.isRunning());
+            if(abilityButton!=null){abilityButton.setSelected(scene.targeting());abilityButton.update(gameView!=null&&gameView.isRunning());}
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());
             remove.setSelected(scene.isRemoving());

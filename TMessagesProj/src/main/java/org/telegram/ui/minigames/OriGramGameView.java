@@ -15,6 +15,10 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         void tap(float x, float y, int width, int height);
         default boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) { return false; }
         default boolean cancelDrag() { return false; }
+        default boolean targeting(){return false;}
+        default void aim(float x,float y,int width,int height){}
+        default void releaseAim(float x,float y,int width,int height){}
+        default void clearAim(){}
     }
 
     private static final double STEP = 1.0 / 60.0;
@@ -26,7 +30,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     private double accumulator;
     private final int touchSlop;
     private float downX, downY;
-    private boolean tapCandidate, collecting;
+    private boolean tapCandidate, collecting, targetingTouch;
     private float fingerX,fingerY;
     private long downTime;
 
@@ -42,6 +46,8 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     private void cancelTouch() {
         tapCandidate=false;
         collecting=false;
+        if(targetingTouch)scene.clearAim();
+        targetingTouch=false;
     }
 
     OriGramGameView(Context context, Scene scene) {
@@ -117,10 +123,18 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
                 downX = fingerX = event.getX();
                 downY = fingerY = event.getY();
                 downTime=event.getEventTime();
-                tapCandidate = collecting = requested;
-                collectTo(fingerX,fingerY);
+                targetingTouch=requested&&scene.targeting();
+                tapCandidate = collecting = requested&&!targetingTouch;
+                if(targetingTouch){scene.aim(fingerX,fingerY,getWidth(),getHeight());invalidate();}
+                else collectTo(fingerX,fingerY);
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if(targetingTouch){
+                    if(requested&&scene.targeting()&&event.getPointerCount()==1){
+                        scene.aim(event.getX(),event.getY(),getWidth(),getHeight());invalidate();
+                    }
+                    return true;
+                }
                 if(!collecting || event.getPointerCount()!=1)return true;
                 for(int i=0;i<event.getHistorySize();i++) {
                     float x=event.getHistoricalX(i),y=event.getHistoricalY(i);
@@ -136,6 +150,10 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
                 cancelTouch();
                 return true;
             case MotionEvent.ACTION_UP:
+                if(targetingTouch){
+                    if(requested&&scene.targeting())scene.releaseAim(event.getX(),event.getY(),getWidth(),getHeight());
+                    cancelTouch();invalidate();performClick();return true;
+                }
                 collectTo(event.getX(),event.getY());
                 if (tapCandidate && requested && getWidth() > 0 && getHeight() > 0
                         && event.getEventTime()-downTime<ViewConfiguration.getLongPressTimeout()

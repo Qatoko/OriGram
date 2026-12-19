@@ -22,11 +22,15 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private float feedbackAge = 99;
     private boolean placementAccepted;
     private int dragSlot=-1, dragCell=-1;
+    private boolean aiming;
+    private int aimCell=-1,castCell=-1;
+    private float castAge=99;
     void setHudHeight(int height){board.setHudHeight(height);}
     void setBottomHudHeight(int height){board.setBottomHudHeight(height);}
 
     boolean beginDrag(int slot) {
         if(!battle.canPlace(slot))return false;
+        aiming=false;aimCell=-1;
         input.cancel();
         dragSlot=slot;dragCell=-1;
         sound(CvsSoundCue.SELECT);
@@ -41,7 +45,8 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
 
     @Override public boolean cancelDrag() {
-        if(dragSlot<0)return false;
+        if(dragSlot<0&&!aiming)return false;
+        aiming=false;aimCell=-1;
         dragSlot=dragCell=-1;
         changed();
         return true;
@@ -71,19 +76,42 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         if(story==null)battle.enableLevel();else battle.enableStory(story,upgrades);
     }
 
-    void activateThrottle(){
-        if(!battle.activateThrottle())return;
-        if(audio!=null)audio.playBatch(battle.sounds.drain());
+    void toggleThrottle(){
+        if(aiming){cancelDrag();return;}
+        if(!battle.canThrottle())return;
+        dragSlot=dragCell=-1;input.cancel();
+        aiming=true;aimCell=-1;selected=-1;
+        sound(CvsSoundCue.SELECT);changed();
+    }
+    @Override public boolean targeting(){return aiming;}
+    @Override public void aim(float x,float y,int width,int height){
+        if(!aiming)return;
+        board.resize(width,height);
+        int hit=board.hit(x,y);
+        aimCell=hit>=0&&battle.activeLane(hit/CvsBoardGeometry.COLS)?hit:-1;
+    }
+    @Override public void clearAim(){aimCell=-1;}
+    @Override public void releaseAim(float x,float y,int width,int height){
+        if(!aiming)return;
+        aim(x,y,width,height);
+        int cell=aimCell;
+        aimCell=-1;
+        if(cell>=0&&battle.activateThrottle(cell/CvsBoardGeometry.COLS,cell%CvsBoardGeometry.COLS)){
+            aiming=false;castCell=cell;castAge=0;
+            if(audio!=null)audio.playBatch(battle.sounds.drain());
+        }else sound(CvsSoundCue.REJECT);
         changed();
     }
 
     void setActiveFighter(int index) {
         if(index<0 || index>=team.length) return;
+        aiming=false;aimCell=-1;
         sound(input.select(battle,index)?CvsSoundCue.SELECT:CvsSoundCue.REJECT);
         changed();
     }
 
     void setRemoving(boolean value) {
+        aiming=false;aimCell=-1;
         if(input.removing()!=value) sound(CvsSoundCue.SELECT);
         input.setRemoving(value);
         changed();
@@ -99,6 +127,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         time += seconds;
         if(starFlights!=null) starFlights.step(seconds);
         feedbackAge = Math.min(99, feedbackAge + seconds);
+        castAge=Math.min(99,castAge+seconds);
         // Only breathing time wraps; battle state uses fixed-step timers.
         if (time >= 120f) { time -= 120f; previousTime -= 120f; }
         int oldWave=battle.level.wave;
@@ -124,13 +153,13 @@ final class CvsBoardScene implements OriGramGameView.Scene {
 
         float a = CvsSkeleton.clamp01(interpolation);
         float renderTime = previousTime + (time - previousTime) * a;
-        portraitArt.draw(canvas,board,battle,team,a,renderTime,selected,placementAccepted,feedbackAge,dragSlot,dragCell);
+        portraitArt.draw(canvas,board,battle,team,a,renderTime,selected,placementAccepted,feedbackAge,dragSlot,dragCell,aiming,aimCell,castCell,castAge);
         for(CvsBattleModel.Star star:battle.stars)if(star.active)resourceArt.drawStar(canvas,board,star);
         canvas.restoreToCount(save);
     }
 
     @Override public boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) {
-        if (!battle.running() || width<=0 || height<=0) return false;
+        if (aiming || !battle.running() || width<=0 || height<=0) return false;
         board.resize(width,height);
         float scale=board.scale(),ox=board.offsetX(),oy=board.offsetY();
         float ax=(x0-ox)/scale,ay=(y0-oy)/scale,bx=(x1-ox)/scale,by=(y1-oy)/scale;
@@ -154,6 +183,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
 
     @Override public void tap(float x, float y, int width, int height) {
         if (!battle.running()) return;
+        if(aiming){releaseAim(x,y,width,height);return;}
         if(collectAlong(x,y,x,y,width,height))return;
         board.resize(width, height);
         int hit = board.hit(x, y);
