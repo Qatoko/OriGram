@@ -39,8 +39,8 @@ public class CvsBattleModelTest {
         CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.ADMIN});
         assertTrue(b.place(0, 8, 0));
         run(b, 12f);
-        assertTrue(b.enemies[0].active);
-        assertEquals(9.1f, b.enemies[0].x, .04f);
+        assertTrue(b.enemies[0][0].active);
+        assertEquals(9.1f, b.enemies[0][0].x, .04f);
         assertTrue(b.defenders[0][8].hp < CvsBattleModel.Kind.ADMIN.hp);
         assertTrue(b.defenders[0][8].hp > 0);
     }
@@ -50,5 +50,67 @@ public class CvsBattleModelTest {
         assertTrue(b.place(0, 0, 0));
         run(b, 18f);
         assertTrue(b.kills >= 1);
+    }
+    private static CvsBattleModel.Enemy enemy(CvsBattleModel b, int lane, int slot, float x) {
+        CvsBattleModel.Enemy e = b.enemies[lane][slot];
+        e.active = true; e.hp = CvsBattleModel.ENEMY_HP;
+        e.x = e.previousX = x;
+        return e;
+    }
+
+    @Test public void multipleEnemiesCanShareLaneButSpawnIsBounded() {
+        CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.ADMIN});
+        for (int i = 0; i < CvsBattleModel.ENEMIES_PER_LANE; i++) {
+            assertTrue(b.spawnEnemy(0));
+            b.enemies[0][i].x = i + .5f;
+        }
+        assertFalse(b.spawnEnemy(0));
+        assertEquals(.5f, b.nearestAhead(0, 0).x, .001f);
+    }
+
+    @Test public void shotHitsNearestNotFirstAllocatedEnemy() {
+        CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        CvsBattleModel.Enemy far = enemy(b, 0, 0, 4);
+        CvsBattleModel.Enemy near = enemy(b, 0, 1, 2);
+        assertTrue(b.place(0, 0, 0));
+        run(b, .9f);
+        assertEquals(100f, far.hp, .001f);
+        assertEquals(80f, near.hp, .001f);
+    }
+
+    @Test public void voiceDamagesEveryEnemyInRange() {
+        CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.VOICE});
+        b.balance = 200;
+        CvsBattleModel.Enemy a = enemy(b, 0, 0, 1.7f);
+        CvsBattleModel.Enemy c = enemy(b, 0, 1, 2.4f);
+        CvsBattleModel.Enemy far = enemy(b, 0, 2, 5f);
+        assertTrue(b.place(0, 0, 0));
+        run(b, .6f);
+        assertEquals(64f, a.hp, .001f);
+        assertEquals(64f, c.hp, .001f);
+        assertEquals(100f, far.hp, .001f);
+    }
+
+    @Test public void reactorChainsAndStickerSplashes() {
+        for (CvsBattleModel.Kind k : new CvsBattleModel.Kind[]{CvsBattleModel.Kind.REACTOR, CvsBattleModel.Kind.STICKER}) {
+            CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{k});
+            CvsBattleModel.Enemy a = enemy(b, 0, 0, 2.0f);
+            CvsBattleModel.Enemy c = enemy(b, 0, 1, 2.65f);
+            CvsBattleModel.Enemy far = enemy(b, 0, 2, 5f);
+            assertTrue(b.place(0, 0, 0));
+            run(b, 1.1f);
+            assertTrue(a.hp < 100);
+            assertTrue(c.hp < 100);
+            assertEquals(100f, far.hp, .001f);
+        }
+    }
+
+    @Test public void editorBuffIsOrthogonalAndDoesNotStack() {
+        CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.EDITOR});
+        b.balance = 1000;
+        assertTrue(b.place(1, 1, 0));
+        assertEquals(1.25f, b.support(1, 2), .001f);
+        assertEquals(1f, b.support(2, 2), .001f);
+        assertEquals(1f, b.support(1, 1), .001f);
     }
 }

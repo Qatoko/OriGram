@@ -14,6 +14,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     final CvsBattleModel battle;
     private boolean removing;
     private final Path starPath = new Path();
+    private final CvsBattleModel.Enemy[] renderEnemies = new CvsBattleModel.Enemy[CvsBattleModel.ENEMIES_PER_LANE];
     private Runnable onChanged;
     private final CvsRoster.Fighter[] team;
     private final CvsFighterAvatar avatar = new CvsFighterAvatar();
@@ -94,29 +95,124 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         float renderTime = previousTime + (time - previousTime) * a;
         for (int row = 0; row < CvsBoardGeometry.ROWS; row++) {
             float depth = row + .72f;
-            CvsBattleModel.Enemy enemy = battle.enemies[row];
-            float enemyX = CvsSkeleton.lerp(enemy.previousX, enemy.x, a);
-            boolean enemyDrawn = !enemy.active;
+            int count = 0;
+            for (CvsBattleModel.Enemy enemy : battle.enemies[row]) if (enemy.active) {
+                int i = count++;
+                float x = enemyX(enemy, a);
+                while (i > 0 && enemyX(renderEnemies[i - 1], a) > x) {
+                    renderEnemies[i] = renderEnemies[i - 1]; i--;
+                }
+                renderEnemies[i] = enemy;
+            }
+            int next = 0;
             for (int col = 0; col < CvsBoardGeometry.COLS; col++) {
-                if (!enemyDrawn && enemyX < col + .5f) {
-                    drawEnemy(canvas, enemy, enemyX, depth, renderTime, a);
-                    enemyDrawn = true;
+                while (next < count && enemyX(renderEnemies[next], a) < col + .5f) {
+                    CvsBattleModel.Enemy e = renderEnemies[next++];
+                    drawEnemy(canvas, e, enemyX(e, a), depth, renderTime, a);
                 }
                 CvsBattleModel.Defender d = battle.defenders[row][col];
                 if (d.slot >= 0) drawDefender(canvas, col + .5f, depth, renderTime, d);
             }
-            if (!enemyDrawn) drawEnemy(canvas, enemy, enemyX, depth, renderTime, a);
-            for (CvsBattleModel.Shot shot : battle.shots) if (shot.active && shot.lane == row) {
-                float x = board.x(CvsSkeleton.lerp(shot.previousX, shot.x, a), depth);
-                float y = board.y(depth) - 48 * board.actorScale(depth);
-                color(team[shot.slot].role.color);
-                canvas.drawRoundRect(x - 9, y - 5, x + 9, y + 5, 3, 3, paint);
-                color(0xff22302f);
-                canvas.drawRect(x - 5, y - 1, x + 5, y + 1, paint);
+            while (next < count) {
+                CvsBattleModel.Enemy e = renderEnemies[next++];
+                drawEnemy(canvas, e, enemyX(e, a), depth, renderTime, a);
+            }
+            for (CvsBattleModel.Shot shot : battle.shots)
+                if (shot.active && shot.lane == row) drawShot(canvas, shot, depth, a);
+            for (int col = 0; col < CvsBoardGeometry.COLS; col++) {
+                CvsBattleModel.Defender d = battle.defenders[row][col];
+                if (d.blastAge < .48f) drawBlast(canvas, col + .5f, depth, d.blastAge);
+                if (d.slot >= 0 && battle.team[d.slot] == CvsBattleModel.Kind.VOICE && d.shotAge < .35f)
+                    drawVoice(canvas, col + .5f, depth, d.shotAge);
             }
         }
         for (CvsBattleModel.Star star : battle.stars) if (star.active) drawStar(canvas, star);
         canvas.restoreToCount(save);
+    }
+
+    private static float enemyX(CvsBattleModel.Enemy e, float a) {
+        return CvsSkeleton.lerp(e.previousX, e.x, a);
+    }
+
+    private void drawShot(Canvas canvas, CvsBattleModel.Shot shot, float depth, float a) {
+        float x = board.x(CvsSkeleton.lerp(shot.previousX, shot.x, a), depth);
+        float y = board.y(depth) - 48 * board.actorScale(depth);
+        CvsBattleModel.Kind kind = battle.team[shot.slot];
+        color(team[shot.slot].role.color);
+        switch (kind) {
+            case STICKER:
+                float phase = CvsSkeleton.clamp01(shot.age / shot.duration);
+                y -= 70 * 4 * phase * (1 - phase);
+                int save = canvas.save();
+                canvas.rotate(phase * 220, x, y);
+                canvas.drawRoundRect(x - 13, y - 13, x + 13, y + 13, 5, 5, paint);
+                color(0xff3d303c);
+                canvas.drawCircle(x - 4, y - 3, 2, paint);
+                canvas.drawCircle(x + 4, y - 3, 2, paint);
+                canvas.drawRoundRect(x - 5, y + 3, x + 5, y + 5, 1, 1, paint);
+                canvas.restoreToCount(save);
+                break;
+            case FLOODER:
+                canvas.drawRoundRect(x - 12, y - 3, x + 7, y + 3, 2, 2, paint);
+                break;
+            case SILENT:
+                canvas.drawCircle(x, y, 10, paint);
+                color(0xffe6dfff);
+                canvas.drawCircle(x - 2, y - 2, 4, paint);
+                break;
+            case MODERATOR:
+                canvas.drawCircle(x, y, 8, paint);
+                color(0xffe6faff);
+                canvas.drawRect(x - 1, y - 5, x + 1, y + 5, paint);
+                canvas.drawRect(x - 5, y - 1, x + 5, y + 1, paint);
+                break;
+            case REACTOR:
+                path.rewind();
+                path.moveTo(x, y + 8);
+                path.cubicTo(x - 19, y - 3, x - 6, y - 15, x, y - 6);
+                path.cubicTo(x + 6, y - 15, x + 19, y - 3, x, y + 8);
+                path.close();
+                canvas.drawPath(path, paint);
+                break;
+            case REPOSTER:
+                path.rewind();
+                path.moveTo(x + 13, y); path.lineTo(x + 1, y - 9);
+                path.lineTo(x + 1, y - 4); path.lineTo(x - 11, y - 4);
+                path.lineTo(x - 11, y + 4); path.lineTo(x + 1, y + 4);
+                path.lineTo(x + 1, y + 9); path.close();
+                canvas.drawPath(path, paint);
+                break;
+            default:
+                canvas.drawRoundRect(x - 9, y - 5, x + 9, y + 5, 3, 3, paint);
+                color(0xff22302f);
+                canvas.drawRect(x - 5, y - 1, x + 5, y + 1, paint);
+        }
+    }
+
+    private void drawVoice(Canvas canvas, float col, float depth, float age) {
+        float t = age / .35f;
+        float x = board.x(col + CvsBattleModel.VOICE_RANGE * t, depth);
+        float y = board.y(depth) - 47 * board.actorScale(depth);
+        color(0xffb6a5ea);
+        paint.setAlpha((int) (200 * (1 - t)));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(3);
+        canvas.drawArc(x - 19, y - 23, x + 19, y + 23, -68, 136, false, paint);
+        canvas.drawArc(x - 29, y - 31, x + 29, y + 31, -68, 136, false, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawBlast(Canvas canvas, float col, float depth, float age) {
+        float t = age / .48f;
+        float x = board.x(col, depth), y = board.y(depth);
+        float radius = 15 + 150 * CvsSkeleton.ease(t);
+        color(0xffe49c87);
+        paint.setAlpha((int) (140 * (1 - t)));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(5);
+        canvas.drawOval(x - radius, y - radius * .44f, x + radius, y + radius * .44f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        effects.sparks(canvas, t, x, y - 15, 14, 108, 0xffffb293);
     }
 
     private void drawStar(Canvas canvas, CvsBattleModel.Star star) {
@@ -154,7 +250,13 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         if (e.hitAge < .38f) effects.sparks(canvas, e.hitAge / .38f, -14, -70, 7, 36, 0xffffe0a1);
         if (e.deathAge >= .7f && e.deathAge < 1.4f)
             effects.sparks(canvas, (e.deathAge - .7f) / .7f, 44, -13, 12, 72, 0xffc48f8e);
-        if (e.hp > 0) drawHealth(canvas, e.hp / CvsBattleModel.ENEMY_HP, -118);
+        if (e.hp > 0) {
+            drawHealth(canvas, e.hp / CvsBattleModel.ENEMY_HP, -118);
+            if (e.slow > 0) {
+                color(0xff91d8ef);
+                canvas.drawRoundRect(-23, -109, 23 * Math.min(1, e.slow / 2.5f), -106, 1, 1, paint);
+            }
+        }
         canvas.restoreToCount(save);
     }
 
@@ -175,6 +277,13 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         canvas.scale(s, s);
         color(0x66000000);
         canvas.drawOval(-27, -6, 27, 8, paint);
+        if (battle.support((int) row, (int) column) > 1f) {
+            color(0xff9bb8a4);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2);
+            canvas.drawOval(-30, -9, 30, 11, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
         float breathe = (float) Math.sin(time * Math.PI * .8 + column * .8 + row);
         canvas.translate(d.shotAge < .16f ? 4 * (1 - d.shotAge / .16f) : 0, breathe * 1.2f);
         if (d.hitAge < .15f) canvas.translate(-4 * (1 - d.hitAge / .15f), 0);

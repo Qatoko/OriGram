@@ -5,6 +5,8 @@ final class CvsBattleModel {
     static final int ROWS = CvsBoardGeometry.ROWS, COLS = CvsBoardGeometry.COLS;
     static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 100;
     static final float DEATH_DURATION = 1.45f;
+    static final int ENEMIES_PER_LANE = 6;
+    static final float VOICE_RANGE = 2.6f, STICKER_RADIUS = .95f, REACTOR_RANGE = 1.35f;
     enum Kind {
         WRITER(100, 100, 20, 1.25f, 4), BLOGGER(50, 80, 0, 7f, 4),
         FLOODER(125, 90, 8, .36f, 5), ADMIN(75, 360, 0, 1, 8),
@@ -22,11 +24,11 @@ final class CvsBattleModel {
 
     static final class Defender {
         int slot = -1;
-        float hp, timer, shotAge = 99, hitAge = 99;
+        float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99;
     }
     static final class Enemy {
         boolean active;
-        float x, previousX, distance, previousDistance, hp, spawnIn, slow;
+        float x, previousX, distance, previousDistance, hp, slow;
         float walk, previousWalk, attackAge = -1, hitAge = 99, deathAge = -1;
         int target = -1;
         boolean struck;
@@ -34,14 +36,16 @@ final class CvsBattleModel {
     static final class Shot {
         boolean active;
         int lane, damage, slot;
-        float x, previousX;
+        float x, previousX, startX, endX, age, duration;
     }
     static final class Star {
         boolean active;
         float x, row, age;
     }
     final Defender[][] defenders = new Defender[ROWS][COLS];
-    final Enemy[] enemies = new Enemy[ROWS];
+    final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE];
+    final float[] spawnTimers = new float[ROWS];
+    final Enemy[] movementOrder = new Enemy[ENEMIES_PER_LANE];
     final Shot[] shots = new Shot[128];
     final Star[] stars = new Star[24];
     final Kind[] team;
@@ -55,8 +59,8 @@ final class CvsBattleModel {
         cooldowns = new float[team.length];
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) defenders[r][c] = new Defender();
-            enemies[r] = new Enemy();
-            enemies[r].spawnIn = 8f + r * 2.4f;
+            for (int i = 0; i < ENEMIES_PER_LANE; i++) enemies[r][i] = new Enemy();
+            spawnTimers[r] = 8f + r * 2.4f;
         }
         for (int i = 0; i < shots.length; i++) shots[i] = new Shot();
         for (int i = 0; i < stars.length; i++) stars[i] = new Star();
@@ -69,15 +73,16 @@ final class CvsBattleModel {
     boolean place(int row, int col, int slot) {
         if (row < 0 || row >= ROWS || col < 0 || col >= COLS || !canPlace(slot)) return false;
         Defender d = defenders[row][col];
-        Enemy e = enemies[row];
-        if (d.slot >= 0 || (e.active && e.hp > 0 && Math.abs(e.x - (col + .5f)) < .85f)) return false;
+        if (d.slot >= 0) return false;
+        for (Enemy e : enemies[row])
+            if (alive(e) && Math.abs(e.x - (col + .5f)) < .85f) return false;
         Kind kind = team[slot];
         balance -= kind.price;
         cooldowns[slot] = kind.cooldown;
         d.slot = slot;
         d.hp = kind.hp;
         d.timer = kind == Kind.BLOGGER ? 3f : kind == Kind.ARGUMENT ? .75f : .45f;
-        d.shotAge = d.hitAge = 99f;
+        d.shotAge = d.hitAge = d.blastAge = 99f;
         return true;
     }
 
@@ -104,10 +109,14 @@ final class CvsBattleModel {
         return false;
     }
 
-    private boolean spawnShot(int lane, int slot, float x, int damage) {
+    private boolean spawnShot(int lane, int slot, float x, int damage, float targetX) {
         for (Shot shot : shots) if (!shot.active) {
             shot.active = true; shot.lane = lane; shot.slot = slot; shot.damage = damage;
-            shot.x = shot.previousX = x;
+            shot.x = shot.previousX = shot.startX = x;
+            shot.endX = Math.max(x + .1f, targetX);
+            shot.age = 0;
+            shot.duration = team[slot] == Kind.STICKER
+                    ? Math.max(.40f, Math.min(1.25f, (shot.endX - x) / 5f)) : 0f;
             return true;
         }
         return false;
@@ -126,12 +135,38 @@ final class CvsBattleModel {
         }
     }
 
-    private boolean ahead(int lane, float x) {
-        Enemy e = enemies[lane];
-        return e.active && e.hp > 0 && e.x >= x;
+    static boolean alive(Enemy e) { return e.active && e.hp > 0; }
+
+    Enemy nearestAhead(int lane, float x) {
+        Enemy nearest = null;
+        for (Enemy e : enemies[lane])
+            if (alive(e) && e.x >= x && (nearest == null || e.x < nearest.x)) nearest = e;
+        return nearest;
     }
 
-    private float support(int r, int c) {
+    private boolean hitArea(int lane, float x, float radius, int damage) {
+        boolean hit = false;
+        for (Enemy e : enemies[lane]) {
+            if (alive(e) && Math.abs(e.x - x) <= radius) {
+                hurt(e, damage, false);
+                hit = true;
+            }
+        }
+        return hit;
+    }
+
+    private boolean voice(int lane, float origin, int damage) {
+        boolean hit = false;
+        for (Enemy e : enemies[lane]) {
+            if (alive(e) && e.x >= origin && e.x - origin <= VOICE_RANGE) {
+                hurt(e, damage, false);
+                hit = true;
+            }
+        }
+        return hit;
+    }
+
+    float support(int r, int c) {
         for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++) {
             if (Math.abs(dr) + Math.abs(dc) != 1) continue;
             int y = r + dr, x = c + dc;
@@ -158,6 +193,7 @@ final class CvsBattleModel {
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) {
                 Defender d = defenders[r][c];
+                d.blastAge = Math.min(99, d.blastAge + dt);
                 if (d.slot < 0) continue;
                 d.hitAge = Math.min(99, d.hitAge + dt);
                 d.shotAge = Math.min(99, d.shotAge + dt);
@@ -168,49 +204,118 @@ final class CvsBattleModel {
                     if (spawnStar(c + .5f, r + .22f)) { d.timer = k.interval; d.shotAge = 0; }
                 } else if (k == Kind.ARGUMENT) {
                     for (int y = Math.max(0, r - 1); y <= Math.min(ROWS - 1, r + 1); y++)
-                        if (Math.abs(enemies[y].x - (c + .5f)) <= 1.8f) hurt(enemies[y], k.damage, false);
+                        hitArea(y, c + .5f, 1.8f, k.damage);
+                    d.blastAge = 0;
                     d.slot = -1;
                 } else if (k.damage > 0) {
                     boolean fired = false;
                     if (k == Kind.REPOSTER) {
-                        for (int y = Math.max(0, r - 1); y <= Math.min(ROWS - 1, r + 1); y++)
-                            if (ahead(y, c + .5f)) fired |= spawnShot(y, d.slot, c + .72f, k.damage);
-                    } else if (ahead(r, c + .5f)) {
-                        if (k != Kind.VOICE || enemies[r].x - (c + .5f) <= 2.6f)
-                            fired = spawnShot(r, d.slot, c + .72f, k.damage);
+                        for (int y = Math.max(0, r - 1); y <= Math.min(ROWS - 1, r + 1); y++) {
+                            Enemy target = nearestAhead(y, c + .5f);
+                            if (target != null) fired |= spawnShot(y, d.slot, c + .72f, k.damage, target.x);
+                        }
+                    } else if (k == Kind.VOICE) {
+                        fired = voice(r, c + .5f, k.damage);
+                    } else {
+                        Enemy target = nearestAhead(r, c + .5f);
+                        if (target != null) {
+                            float aim = target.x;
+                            if (k == Kind.STICKER && target.target < 0)
+                                aim -= Math.min(.60f, Math.max(0, aim - c - .72f) * .096f);
+                            fired = spawnShot(r, d.slot, c + .72f, k.damage, aim);
+                        }
                     }
                     if (fired) { d.timer = k.interval; d.shotAge = 0; }
                 }
             }
         }
-        for (int r = 0; r < ROWS; r++) advanceEnemy(r, dt);
-        for (Shot s : shots) if (s.active) {
-            s.previousX = s.x;
-            s.x += (team[s.slot] == Kind.STICKER ? 2.4f : 5.5f) * dt;
-            Enemy e = enemies[s.lane];
-            // Swept relative interval, so a fast shot cannot cross an enemy undetected.
-            if (e.active && e.hp > 0 && s.previousX <= e.previousX + .28f && s.x >= e.x - .28f) {
-                hurt(e, s.damage, team[s.slot] == Kind.MODERATOR);
-                s.active = false;
-            } else if (s.x > 10.4f) s.active = false;
-        }
+        for (int r = 0; r < ROWS; r++) advanceLane(r, dt);
+        for (Shot s : shots) if (s.active) advanceShot(s, dt);
     }
 
-    private void advanceEnemy(int row, float dt) {
-        Enemy e = enemies[row];
-        if (!e.active) {
-            e.spawnIn -= dt;
-            if (e.spawnIn <= 0) {
-                e.active = true;
-                e.x = e.previousX = 9.7f;
-                e.distance = e.previousDistance = 0;
-                e.hp = ENEMY_HP;
-                e.walk = e.previousWalk = 0;
-                e.slow = 0; e.attackAge = e.deathAge = -1; e.hitAge = 99;
-                e.target = -1; e.struck = false;
+    private void advanceShot(Shot s, float dt) {
+        Kind kind = team[s.slot];
+        s.previousX = s.x;
+        s.age += dt;
+        if (kind == Kind.STICKER) {
+            float t = Math.min(1, s.age / s.duration);
+            s.x = s.startX + (s.endX - s.startX) * t;
+            if (t >= 1) {
+                hitArea(s.lane, s.endX, STICKER_RADIUS, s.damage);
+                s.active = false;
             }
             return;
         }
+        float speed = kind == Kind.FLOODER ? 7.5f : kind == Kind.SILENT ? 4.2f : 5.5f;
+        s.x += speed * dt;
+        // Find the earliest swept collision, not the first allocated enemy.
+        Enemy target = null;
+        float first = Float.POSITIVE_INFINITY;
+        for (Enemy e : enemies[s.lane]) {
+            if (!alive(e)) continue;
+            float before = s.previousX - e.previousX, after = s.x - e.x;
+            if (before > .28f || after < -.28f) continue;
+            float crossing = before >= -.28f ? 0f : (-.28f - before) / (after - before);
+            if (crossing < first) { first = crossing; target = e; }
+        }
+        if (target != null) {
+            hurt(target, s.damage, kind == Kind.MODERATOR);
+            if (kind == Kind.REACTOR) {
+                Enemy next = null;
+                float distance = REACTOR_RANGE;
+                for (Enemy e : enemies[s.lane]) {
+                    float d = Math.abs(e.x - target.x);
+                    if (e != target && alive(e) && d <= distance) { next = e; distance = d; }
+                }
+                if (next != null) hurt(next, s.damage / 2, false);
+            }
+            s.active = false;
+        } else if (s.x > 10.4f) s.active = false;
+    }
+
+    /** Wave scheduler can use this bounded entry point in the next stage. */
+    boolean spawnEnemy(int row) {
+        if (row < 0 || row >= ROWS) return false;
+        Enemy free = null;
+        for (Enemy e : enemies[row]) {
+            if (alive(e) && e.x > 9.0f) return false;
+            if (!e.active && free == null) free = e;
+        }
+        if (free == null) return false;
+        free.active = true;
+        free.x = free.previousX = 9.7f;
+        free.distance = free.previousDistance = 0;
+        free.hp = ENEMY_HP;
+        free.walk = free.previousWalk = 0;
+        free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
+        free.target = -1; free.struck = false;
+        return true;
+    }
+
+    private void advanceLane(int row, float dt) {
+        int count = 0;
+        // Fixed-size insertion sort, front to back; no allocations.
+        for (Enemy e : enemies[row]) if (e.active) {
+            int i = count++;
+            while (i > 0 && movementOrder[i - 1].x > e.x) {
+                movementOrder[i] = movementOrder[i - 1]; i--;
+            }
+            movementOrder[i] = e;
+        }
+        Enemy front = null;
+        for (int i = 0; i < count; i++) {
+            Enemy e = movementOrder[i];
+            advanceEnemy(row, e, front, dt);
+            if (alive(e)) front = e;
+        }
+        spawnTimers[row] -= dt;
+        if (spawnTimers[row] <= 0f) {
+            if (spawnEnemy(row)) spawnTimers[row] = 8.5f;
+            else spawnTimers[row] = .5f;
+        }
+    }
+
+    private void advanceEnemy(int row, Enemy e, Enemy front, float dt) {
         e.previousX = e.x;
         e.previousDistance = e.distance;
         e.previousWalk = e.walk;
@@ -218,12 +323,13 @@ final class CvsBattleModel {
         if (e.hp <= 0) {
             e.deathAge += dt;
             e.walk = 0;
-            if (e.deathAge >= DEATH_DURATION) { e.active = false; e.spawnIn = 4f; }
+            if (e.deathAge >= DEATH_DURATION) e.active = false;
             return;
         }
         e.slow = Math.max(0, e.slow - dt);
         float speed = e.slow > 0 ? .25f : .48f;
         float next = e.x - speed * dt;
+        if (front != null) next = Math.min(e.x, Math.max(next, front.x + .55f));
         int target = -1;
         for (int c = COLS - 1; c >= 0; c--) {
             if (defenders[row][c].slot >= 0 && e.x >= c + .5f && next <= c + 1.10f) {
@@ -247,12 +353,12 @@ final class CvsBattleModel {
             if (e.attackAge >= 1.1f) { e.attackAge = 0; e.struck = false; }
         } else {
             e.target = -1; e.attackAge = -1; e.struck = false;
+            boolean moving = next < e.x - .00001f;
             e.x = next;
-            e.walk = Math.min(1, e.walk + dt * 5);
+            e.walk = moving ? Math.min(1, e.walk + dt * 5) : Math.max(0, e.walk - dt * 5);
             if (e.x < -.45f) {
                 breaches++;
                 e.active = false;
-                e.spawnIn = 5f;
             }
         }
         e.distance += Math.max(0, e.previousX - e.x);
