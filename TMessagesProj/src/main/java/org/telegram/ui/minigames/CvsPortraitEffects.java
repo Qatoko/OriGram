@@ -25,12 +25,13 @@ final class CvsPortraitEffects {
         float scale=g.depthScale(col,lane);
         float x=g.x(col,lane),y=g.y(col,lane)-25*scale;
         int save=c.save();c.translate(x,y);c.scale(scale,scale);
+        if(shot.direction<0&&kind!=CvsBattleModel.Kind.STICKER)c.rotate(180);
         switch(kind){
             case STICKER: {
                 float t=CvsSkeleton.clamp01(shot.age/Math.max(.001f,shot.duration));
                 // Shadow stays on the trajectory; the card itself follows a short lob.
                 rect(c,0x5520272b,-9,16,9,21,3);
-                c.translate(0,-36*4*t*(1-t));c.rotate(t*220);
+                c.translate(0,-(58+Math.min(45,Math.abs(shot.endX-shot.startX)*5))*4*t*(1-t));c.rotate(t*300*shot.direction);
                 rect(c,0xff243137,-13,-13,13,13,5);
                 rect(c,tone,-11,-11,11,11,4);
                 circle(c,0xff243137,-4,-3,2);circle(c,0xff243137,4,-3,2);

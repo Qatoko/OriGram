@@ -96,6 +96,12 @@ final class CvsLevel {
                     if(index<0)index=1;
                     types[w][index]=k("BAIT");
                 }
+                if(story.number>=19&&(story.number==19||story.number%4==0||phase==1)){
+                    int index=-1;
+                    for(int j=length-1;j>=0;j--)if(types[w][j]==k("SPAM")){index=j;break;}
+                    if(index<0)for(int j=length-1;j>=0;j--)if(types[w][j]!=k("BAIT")){index=j;break;}
+                    if(index>=0)types[w][index]=k("DIGGER");
+                }
                 delays[w]=6;
                 // No global speed/HP increase. Keep a sustained attack with
                 // less downtime between spawns than the first waves.

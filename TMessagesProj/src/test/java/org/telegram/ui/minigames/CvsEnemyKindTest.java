@@ -4,6 +4,33 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsEnemyKindTest {
+    @Test public void diggerEmergesBehindDefenseAndAttacksFromRear(){
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.ADMIN});
+        java.util.Arrays.fill(b.spawnTimers,999f);
+        b.balance=1000;assertTrue(b.place(0,5,0));b.cooldowns[0]=0;assertTrue(b.place(0,0,0));
+        assertTrue(b.spawnEnemy(0,CvsBattleModel.EnemyKind.DIGGER));
+        CvsBattleModel.Enemy e=b.enemies[0][0];e.x=e.previousX=6.05f;
+        run(b,.1f);assertEquals(1,e.digStage);
+        run(b,.8f);assertEquals(2,e.digStage);assertTrue(e.phased);
+        float hp=e.hp;b.hurt(e,100,false);assertEquals(hp,e.hp,0f);
+        run(b,1.5f);assertEquals(3,e.digStage);assertFalse(e.phased);assertEquals(.08f,e.x,.01f);
+        float rearHp=b.defenders[0][0].hp;
+        run(b,1f);assertEquals(rearHp,b.defenders[0][0].hp,0f);
+        run(b,2f);assertEquals(4,e.digStage);assertTrue(b.defenders[0][0].hp<rearHp);
+        assertEquals(0,b.breaches);
+    }
+    @Test public void flooderCanFireBackwards(){
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.FLOODER});
+        java.util.Arrays.fill(b.spawnTimers,999f);b.balance=1000;
+        assertTrue(b.place(0,3,0));assertTrue(b.spawnEnemy(0,CvsBattleModel.EnemyKind.DIGGER));
+        CvsBattleModel.Enemy e=b.enemies[0][0];e.x=e.previousX=1;e.digStage=3;e.digTimer=5;
+        float hp=e.hp;b.defenders[0][3].timer=0;run(b,1);
+        assertTrue(e.hp<hp);
+    }
+    @Test public void diggerIntroducedAfterRearDefenseClasses(){
+        assertFalse(new CvsLevel(CvsStoryLevel.FOG_2).opponents().contains(CvsBattleModel.EnemyKind.DIGGER));
+        assertTrue(new CvsLevel(CvsStoryLevel.FOG_3).opponents().contains(CvsBattleModel.EnemyKind.DIGGER));
+    }
     @Test public void baitDistractsOneShooterButNotEconomyOrAreaAttack(){
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER,CvsBattleModel.Kind.BLOGGER,CvsBattleModel.Kind.VOICE});
         java.util.Arrays.fill(b.spawnTimers,999f);

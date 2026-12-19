@@ -52,7 +52,8 @@ enum CvsSoundCue {
     COUNTDOWN(150,520,380,.24f,250,4),
     BATTLE_START(420,320,850,.33f,650,6),
     BAIT_STRIKE(145,740,490,.19f,150,2),
-    BAIT_MESSAGE(235,660,990,.19f,300,3);
+    BAIT_MESSAGE(235,660,990,.19f,300,3),
+    DIG_STRIKE(170,145,85,.22f,150,2), DIG_START(460,220,85,.25f,350,4), DIG_EMERGE(300,100,310,.27f,350,4);
 
     boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
     /** Approximate phone-speaker compensation; not a measured loudness calibration. */

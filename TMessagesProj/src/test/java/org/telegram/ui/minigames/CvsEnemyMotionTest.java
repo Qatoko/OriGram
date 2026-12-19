@@ -16,7 +16,7 @@ public class CvsEnemyMotionTest {
             assertEquals(0f, m.attack(k.interval,k.interval), .001f);
             assertTrue(m.windup < k.strikeTime() && m.cycle > 0);
         }
-        assertEquals(10,seen.size());
+        assertEquals(11,seen.size());
     }
 
     @Test public void allRigTransformsRemainFinite() {

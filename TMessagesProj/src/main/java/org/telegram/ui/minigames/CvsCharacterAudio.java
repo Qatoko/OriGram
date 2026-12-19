@@ -36,6 +36,7 @@ final class CvsCharacterAudio {
             case GHOST:return CvsSoundCue.GHOST_STRIKE;
             case GIANT:return CvsSoundCue.GIANT_STRIKE;
             case BAIT:return CvsSoundCue.BAIT_STRIKE;
+            case DIGGER:return CvsSoundCue.DIG_STRIKE;
             default:return CvsSoundCue.BOSS_PULSE;
         }
     }

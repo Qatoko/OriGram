@@ -201,6 +201,16 @@ final class CvsPortraitArt {
         float s=g.depthScale(col,lane)*e.kind.scale;
         c.translate(g.x(col,lane+crowd+e.laneOffset),g.y(col,lane));
         c.scale(s,s);
+        if(e.kind==CvsBattleModel.EnemyKind.DIGGER&&e.digStage==2&&e.hp>0){
+            alpha=255;oval(c,0xaa594738,-28,-8,28,8);
+            for(int i=0;i<5;i++){float x=(i-2)*11,y=-4-5*(float)Math.sin(time*11+i);circle(c,0xffb39a75,x,y,3+i%2);}
+            c.restoreToCount(save);alpha=255;return;
+        }
+        if(e.kind==CvsBattleModel.EnemyKind.DIGGER&&e.hp>0&&(e.digStage==1||e.digStage==3)){
+            alpha=255;oval(c,0xaa594738,-31,-9,31,9);
+            float sink=e.digStage==1?1-CvsSkeleton.clamp01(e.digTimer/.65f):CvsSkeleton.clamp01((e.digTimer-1.85f)/.65f);
+            c.clipRect(-80,-110,80,2);c.translate(0,70*CvsSkeleton.ease(sink));
+        }
         float death=e.deathAge<0?0:CvsSkeleton.clamp01(e.deathAge/CvsBattleModel.DEATH_DURATION);
         float reveal=CvsSpawnMotion.reveal(e.spawnAge,e.hitAge<.42f||e.deathAge>=0);
         alpha=(int)(255*CvsDamageArt.bodyOpacity(death)*(e.phased?.35f:1));
@@ -216,7 +226,7 @@ final class CvsPortraitArt {
         float phase=CvsPortraitMotion.phase(CvsSkeleton.lerp(e.previousDistance,e.distance,a)*86,motion);
         float weight=CvsSkeleton.ease(CvsSkeleton.lerp(e.previousWalk,e.walk,a));
         float attack=motion.attack(e.attackAge,e.attackPeriod>0?e.attackPeriod:e.kind.interval);
-        rig.bot(c,e.kind,CvsCharacterRig.View.FRONT,time+e.visualSlot*.19f,phase,weight,attack,
+        rig.bot(c,e.kind,e.digStage==4?CvsCharacterRig.View.BACK:CvsCharacterRig.View.FRONT,time+e.visualSlot*.19f,phase,weight,attack,
                 CvsFighterMotion.recoil(e.hitAge),death,CvsDamageArt.stage(e.hp,e.maxHp),
                 e.armLossAge,e.armor>0,e.revealed,alpha,e.hitSide,e.hitSide);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);

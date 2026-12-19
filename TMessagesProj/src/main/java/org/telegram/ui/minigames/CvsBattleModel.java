@@ -40,7 +40,8 @@ final class CvsBattleModel {
         GHOST(200, 0, .33f, 22, 1.3f, 1f),
         GIANT(1150, 0, .15f, 115, 2.5f, 1.48f),
         MAX(CvsBossState.MAX_HP, 0, 0f, 0, 1f, 1f),
-        BAIT(150,0,.36f,12,1.45f,.94f);
+        BAIT(150,0,.36f,12,1.45f,.94f),
+        DIGGER(230,0,.25f,22,1.65f,1.02f);
 
         final int hp, armor, damage;
         final float speed, interval, scale;
@@ -59,6 +60,7 @@ final class CvsBattleModel {
         boolean asleep,platform;
         float boost,shield;
         float distraction,distractionLock;
+        boolean rearNext;
         int slot = -1, defeatedSlot = -1;
         float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
         float placeAge = 99, defeatAge = 99;
@@ -78,6 +80,9 @@ final class CvsBattleModel {
         int visualSlot;
         float phaseClock;
         boolean phased;
+        // 0 approaching, 1 digging, 2 underground, 3 recovering, 4 rear attack, 5 normal again.
+        int digStage;
+        float digTimer,digStart;
         float walk, previousWalk, attackAge = -1, hitAge = 99, deathAge = -1;
         int hitSide=1;
         int target = -1;
@@ -86,7 +91,7 @@ final class CvsBattleModel {
     }
     static final class Shot {
         boolean active;
-        int lane, damage, slot;
+        int lane, damage, slot,direction;
         float x, previousX, startX, endX, age, duration;
     }
     static final class Sweep {
@@ -308,7 +313,7 @@ final class CvsBattleModel {
         d.hitSide=1;
         d.placeAge = 0;
         d.defeatedSlot = -1; d.defeatAge = 99;
-        d.jam = d.distraction = d.distractionLock = 0;
+        d.jam = d.distraction = d.distractionLock = 0;d.rearNext=false;
         return true;
     }
 
@@ -339,10 +344,11 @@ final class CvsBattleModel {
         for (Shot shot : shots) if (!shot.active) {
             shot.active = true; shot.lane = lane; shot.slot = slot; shot.damage = damage;
             shot.x = shot.previousX = shot.startX = x;
-            shot.endX = Math.max(x + .1f, targetX);
+            shot.direction=targetX<x?-1:1;
+            shot.endX=x+shot.direction*Math.max(.1f,Math.abs(targetX-x));
             shot.age = 0;
             shot.duration = team[slot] == Kind.STICKER
-                    ? Math.max(.40f, Math.min(1.25f, (shot.endX - x) / 5f)) : 0f;
+                    ? Math.max(.40f, Math.min(1.25f, Math.abs(shot.endX - x) / 4f)) : 0f;
             return true;
         }
         return false;
@@ -392,10 +398,15 @@ final class CvsBattleModel {
         return nearest;
     }
 
+    Enemy nearestBehind(int lane,float x){
+        Enemy nearest=null;
+        for(Enemy e:enemies[lane])if(alive(e)&&!e.phased&&e.x<x&&(nearest==null||e.x>nearest.x))nearest=e;
+        return nearest;
+    }
     private boolean hitArea(int lane, float x, float radius, int damage) {
         boolean hit = false;
         for (Enemy e : enemies[lane]) {
-            if (alive(e) && Math.abs(e.x - x) <= radius) {
+            if (alive(e) && !e.phased && Math.abs(e.x - x) <= radius) {
                 hurt(e, damage, false);
                 hit = true;
             }
@@ -471,7 +482,7 @@ final class CvsBattleModel {
                 if(d.asleep)continue;
                 d.timer -= dt * (d.boost>0?1.8f:1f) * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
-                if(d.distraction>0&&canDistract(k)&&nearestAhead(r,c+.5f)!=null){
+                if(d.distraction>0&&canDistract(k)&&(nearestAhead(r,c+.5f)!=null||k==Kind.FLOODER&&nearestBehind(r,c+.5f)!=null)){
                     // A fake incoming message consumes one opportunity, not a
                     // permanent stun or an attack-speed multiplier.
                     d.distraction=0;d.timer=Math.min(1.3f,nextInterval(d,k));
@@ -518,6 +529,20 @@ final class CvsBattleModel {
                         }
                     } else if (k == Kind.VOICE) {
                         fired = voice(r, c + .5f, k.damage);
+                    } else if(k==Kind.FLOODER||k==Kind.STICKER){
+                        Enemy front=nearestAhead(r,c+.5f),rear=nearestBehind(r,c+.5f);
+                        boolean back=rear!=null&&(front==null||(k==Kind.FLOODER?d.rearNext:c+.5f-rear.x<front.x-c-.5f));
+                        Enemy target=back?rear:front;
+                        if(target!=null){
+                            float origin=c+(back?.28f:.72f);
+                            float aim=target.x;
+                            if(k==Kind.STICKER&&target.target<0&&target.digStage!=3){
+                                float lead=Math.min(.60f,Math.abs(aim-origin)*.096f);
+                                aim+=target.digStage==4?lead:-lead;
+                            }
+                            fired=spawnShot(r,d.slot,origin,k.damage,aim);
+                            if(fired&&k==Kind.FLOODER)d.rearNext=!back;
+                        }
                     } else {
                         Enemy target = nearestAhead(r, c + .5f);
                         if (target != null) {
@@ -555,6 +580,10 @@ final class CvsBattleModel {
             s.x = s.startX + (s.endX - s.startX) * t;
             if (t >= 1) {
                 hitArea(s.lane, s.endX, STICKER_RADIUS, s.damage);
+                for(int lane=Math.max(0,s.lane-1);lane<=Math.min(ROWS-1,s.lane+1);lane++)if(lane!=s.lane&&activeLane(lane)){
+                    hitArea(lane,s.endX,STICKER_RADIUS*.72f,s.damage/2);
+                    visuals.add(CvsBattleVisualEvents.Type.STICKER_LAND,lane,s.endX,s.endX);
+                }
                 visuals.add(CvsBattleVisualEvents.Type.STICKER_LAND,s.lane,s.endX,s.endX);
                 sounds.emit(CvsSoundCue.STICKER_LAND);
                 s.active = false;
@@ -562,16 +591,16 @@ final class CvsBattleModel {
             return;
         }
         float speed = kind == Kind.FLOODER ? 7.5f : kind == Kind.SILENT ? 4.2f : 5.5f;
-        s.x += speed * dt;
+        s.x += speed * dt*s.direction;
         // Find the earliest swept collision, not the first allocated enemy.
         Enemy target = null;
         float first = Float.POSITIVE_INFINITY;
         for (Enemy e : enemies[s.lane]) {
             if (!alive(e) || e.phased) continue;
-            float before = s.previousX - e.previousX, after = s.x - e.x;
+            float before = (s.previousX - e.previousX)*s.direction, after = (s.x - e.x)*s.direction;
             if (before > .28f || after < -.28f) continue;
             float crossing = before >= -.28f ? 0f : (-.28f - before) / (after - before);
-            if (crossing < first || (crossing == first && target != null && e.x < target.x)) {
+            if (crossing < first || (crossing == first && target != null && (e.x-target.x)*s.direction<0)) {
                 first = crossing; target = e;
             }
         }
@@ -591,7 +620,7 @@ final class CvsBattleModel {
                 }
             }
             s.active = false;
-        } else if (s.x > EXIT_X) s.active = false;
+        } else if (s.x > EXIT_X||s.x<SWEEP_HOME-.5f) s.active = false;
     }
 
     /** Wave scheduler can use this bounded entry point in the next stage. */
@@ -631,7 +660,7 @@ final class CvsBattleModel {
         free.hitSide=(free.visualSlot%2==0?1:-1);
         free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : kind==EnemyKind.BAIT?2f:0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
-        free.phaseClock = 0; free.phased = false;
+        free.phaseClock = 0; free.phased = false;free.digStage=0;free.digTimer=free.digStart=0;
         free.target = -1; free.struck = false;
         return true;
     }
@@ -743,6 +772,18 @@ final class CvsBattleModel {
         e.routeLock=Math.max(0,e.routeLock-dt);
         if(e.laneOffset!=0)e.laneOffset=Math.copySign(Math.max(0,Math.abs(e.laneOffset)-dt*2.7f),e.laneOffset);
         if(e.freeze>0){e.freeze=Math.max(0,e.freeze-dt);return;}
+        if(e.kind==EnemyKind.DIGGER&&e.digStage>=1&&e.digStage<=3){
+            e.digTimer=Math.max(0,e.digTimer-dt);e.walk=0;
+            if(e.digStage==2){
+                e.x=CvsSkeleton.lerp(e.digStart,.08f,1-e.digTimer/1.45f);
+            }
+            if(e.digTimer<=0){
+                if(e.digStage==1){e.digStage=2;e.phased=true;e.digTimer=1.45f;e.digStart=e.x;}
+                else if(e.digStage==2){e.digStage=3;e.phased=false;e.x=e.previousX=.08f;e.digTimer=2.5f;e.abilityAge=0;sounds.emit(CvsSoundCue.DIG_EMERGE);}
+                else e.digStage=4;
+            }
+            return;
+        }
         e.slow = Math.max(0, e.slow - dt);
         if(e.kind==EnemyKind.BAIT&&(e.abilityTimer-=dt)<=0)e.abilityTimer=distract(row,e)?6f:.5f;
         if (e.kind == EnemyKind.GHOST) {
@@ -754,15 +795,22 @@ final class CvsBattleModel {
         float speed = e.kind.speed * e.speedFactor * (e.slow > 0 ? .52f : 1f) * (level!=null?.84f:1f);
         if(water(row)&&e.kind==EnemyKind.FLOOD)speed*=1.35f;
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
-        float next = e.x - speed * dt;
+        boolean rear=e.kind==EnemyKind.DIGGER&&e.digStage==4;
+        float next = e.x + (rear?speed*.65f:-speed) * dt;
         int target = -1;
-        for (int c = COLS - 1; c >= 0; c--) {
+        if(rear){
+            for(int c=0;c<COLS;c++)if(defenders[row][c].slot>=0&&e.x<=c+.5f&&next>=c-.12f){target=c;break;}
+        }else for (int c = COLS - 1; c >= 0; c--) {
             if (defenders[row][c].slot >= 0 && e.x >= c && next <= c + 1.10f) {
                 target = c; break;
             }
         }
         if (target >= 0) {
-            e.x = Math.min(e.x, target + 1.10f);
+            if(e.kind==EnemyKind.DIGGER&&e.digStage==0){
+                e.digStage=1;e.digTimer=.65f;e.abilityAge=0;e.walk=0;e.attackAge=-1;e.target=-1;
+                sounds.emit(CvsSoundCue.DIG_START);return;
+            }
+            if(!rear)e.x = Math.min(e.x, target + 1.10f);
             e.walk = Math.max(0, e.walk - dt * 5);
             if (e.target != target || e.attackAge < 0) {
                 e.target = target; e.attackAge = 0; e.struck = false;
@@ -780,10 +828,13 @@ final class CvsBattleModel {
             if (e.attackAge >= e.attackPeriod) { e.attackAge = 0; e.struck = false; e.attackPeriod=nextAttack(e); }
         } else {
             e.target = -1; e.attackAge = -1; e.struck = false;
-            boolean moving = next < e.x - .00001f;
+            boolean moving = Math.abs(next-e.x)>.00001f;
             e.x = next;
             e.walk = moving ? Math.min(1, e.walk + dt * 5) : Math.max(0, e.walk - dt * 5);
-            if (level != null) {
+            if(rear){
+                // After clearing the rear line he returns normally, never digs twice.
+                if(e.x>=COLS+.35f){e.digStage=5;e.x=COLS+.35f;}
+            }else if (level != null) {
                 Sweep sweep = sweeps[row];
                 // Front of the enemy meets the visible device before the breach line.
                 if (!sweep.used && e.x <= SWEEP_CONTACT) {
@@ -804,7 +855,7 @@ final class CvsBattleModel {
                 e.active = false;
             }
         }
-        e.distance += Math.max(0, e.previousX - e.x);
+        e.distance += Math.abs(e.previousX - e.x);
         if (alive(e) && e.kind == EnemyKind.THIEF) {
             e.abilityTimer = Math.max(0, e.abilityTimer - dt);
             stealStar(row, e);
@@ -825,7 +876,7 @@ final class CvsBattleModel {
     }
 
     private void eliminateBySweep(Enemy e) {
-        if (!alive(e) || e.kind == EnemyKind.MAX) return;
+        if (!alive(e) || e.kind == EnemyKind.MAX||e.kind==EnemyKind.DIGGER&&e.digStage==2) return;
         // The emergency block bypasses ordinary armor and temporary phasing.
         e.phased = false;
         hurt(e,e.maxHp+(int)e.armor,false);

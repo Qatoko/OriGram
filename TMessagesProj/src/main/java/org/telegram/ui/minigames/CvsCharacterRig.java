@@ -197,6 +197,10 @@ final class CvsCharacterRig {
         CvsEnemyAppearance art=CvsEnemyAppearance.forKind(k);
         float blink=(float)Math.sin(time*5)>.96f?0:4.5f+impact*1.5f;
         switch(k){
+            case DIGGER:
+                rect(c,art.dark,-30,-24,30,24,8);rect(c,art.body,-27,-21,27,21,6);
+                for(int i=-1;i<=1;i+=2){line(c,art.light,i*22,-18,i*31,-29,6);circle(c,art.accent,i*24,16,5);}
+                line(c,art.dark,-14,17,14,17,4);break;
             case BAIT:
                 rect(c,art.dark,-30,-26,30,26,12);rect(c,art.body,-27,-23,27,23,9);
                 circle(c,art.light,-24,-23,7);circle(c,art.light,24,-23,7);
@@ -294,6 +298,16 @@ final class CvsCharacterRig {
         c.translate(0,-2*hit+dir*5*attack+motion.bob*weight*(float)Math.cos(phase*4*Math.PI));
         float face=-56;
         switch(k){
+            case DIGGER:
+                face=-37+idle;
+                for(int i=-1;i<=1;i+=2){
+                    rect(c,art.dark,i*21-9,-27,i*21+9,1,6);
+                    for(int j=0;j<3;j++)line(c,art.light,i*21-5,-23+j*8+left*2,i*21+5,-23+j*8+left*2,2);
+                    line(c,art.dark,i*18,-39,i*33,-16+attack*7,8);
+                    for(int j=0;j<3;j++)line(c,art.light,i*(26+j*4),-18+attack*7,i*(29+j*4),-6+attack*7,4);
+                }
+                rect(c,art.dark,-29,-64,29,-14,9);rect(c,art.body,-25,-60,25,-17,7);
+                rect(c,art.light,-22,-57,22,-50,3);line(c,art.accent,-16,-23,16,-23,3);break;
             case BAIT:
                 face=-49+idle*3;
                 // Floating chat-shaped head and a narrow wheeled base.

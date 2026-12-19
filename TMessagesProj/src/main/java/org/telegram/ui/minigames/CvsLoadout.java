@@ -59,6 +59,7 @@ final class CvsLoadout {
                 case CHANNEL:case GIANT:cues.add(CHANNEL_SUMMON);break;
                 case GHOST:cues.add(GHOST_PHASE);break;
                 case BAIT:cues.add(BAIT_MESSAGE);break;
+                case DIGGER:cues.add(DIG_START);cues.add(DIG_EMERGE);break;
             }
         }
         return cues;

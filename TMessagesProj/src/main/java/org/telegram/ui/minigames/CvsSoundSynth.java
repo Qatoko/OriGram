@@ -150,6 +150,12 @@ final class CvsSoundSynth {
                 case CHANNEL_SUMMON:
                     sample=(.48*sample+.25*Math.sin(phase*1.5))*(.55+.45*Math.cos(t*6*Math.PI));
                     break;
+                case DIG_START:
+                    sample=(.43*Math.sin(phase)+.27*noiseLow+.22*high)*(.65+.35*Math.cos(t*22*Math.PI));break;
+                case DIG_EMERGE:
+                    sample=.48*Math.sin(phase)+.25*noiseLow+.14*high;break;
+                case DIG_STRIKE:
+                    sample=.54*Math.sin(phase)+.28*noiseLow;break;
                 case BAIT_MESSAGE:
                     sample=(.62*Math.sin(phase)+.22*Math.sin(phase*1.5))*(.65+.35*Math.cos(t*6*Math.PI));
                     break;
