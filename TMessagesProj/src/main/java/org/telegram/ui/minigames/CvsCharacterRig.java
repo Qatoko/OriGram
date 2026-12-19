@@ -42,13 +42,19 @@ final class CvsCharacterRig {
     }
     void fighter(Canvas c,Kind k,View view,CvsRoster.Fighter fighter,int tone,float t,float fire,
                  float hit,float death,float timer,int opacity){
+        fighter(c,k,view,fighter,tone,t,fire,hit,death,timer,opacity,1);
+    }
+    void fighter(Canvas c,Kind k,View view,CvsRoster.Fighter fighter,int tone,float t,float fire,
+                 float hit,float death,float timer,int opacity,int hitSide){
         alpha=opacity;
         int save=c.save();
         float sway=(float)Math.sin(t*(1.9f+k.interval*.24f));
         float dir=view==View.FRONT?1:-1;
         float core=-30;
-        c.rotate((k.price%3==0?-1:1)*(hit*(3+200f/k.hp)+death*(28+750f/k.hp)));
-        c.scale(1+.1f*hit,1-.08f*hit-.45f*death);
+        float fall=CvsDamageArt.fall(death);
+        c.translate(hitSide*(hit*4+fall*14),dir*hit*3+fall*5);
+        c.rotate(hitSide*(hit*(3+200f/k.hp)+fall*(34+750f/k.hp)));
+        c.scale(1+.06f*hit,1-.06f*hit-.27f*fall);
         c.translate(0,-dir*fire*3);
         switch(k){
             case WRITER: // Split pen nib, two short boots and a pivoting stylus.
@@ -201,6 +207,10 @@ final class CvsCharacterRig {
     }
     void bot(Canvas c,EnemyKind k,View view,float time,float phase,float weight,float attack,float hit,
              float death,int damage,float lossAge,boolean armored,boolean revealed,int opacity){
+        bot(c,k,view,time,phase,weight,attack,hit,death,damage,lossAge,armored,revealed,opacity,1,1);
+    }
+    void bot(Canvas c,EnemyKind k,View view,float time,float phase,float weight,float attack,float hit,
+             float death,int damage,float lossAge,boolean armored,boolean revealed,int opacity,int hitSide,int fallSide){
         alpha=opacity;
         CvsEnemyAppearance art=CvsEnemyAppearance.forKind(k);
         CvsEnemyMotion motion=CvsEnemyMotion.forKind(k);
@@ -210,8 +220,12 @@ final class CvsCharacterRig {
         float idle=(float)Math.sin(time*(2+motion.bob*.4));
         int save=c.save();
         oval(c,0x66000000,-27,-5,27,6);
-        c.rotate(motion.fallAngle*death+hit*motion.recoil*.36f);
-        c.translate(0,-motion.bodyLift(time,death));
+        float fall=CvsDamageArt.fall(death);
+        c.translate(hitSide*hit*motion.recoil*.20f+fallSide*fall*17,dir*hit*motion.recoil*.13f+fall*6);
+        c.rotate(fallSide*motion.fallAngle*fall+hitSide*hit*motion.recoil*.36f);
+        c.scale(1,1-.18f*fall);
+        c.translate(0,-motion.bodyLift(time,fall));
+        weight*=1-fall;attack*=1-fall;left*=1-fall;right*=1-fall;
         boolean walker=k==EnemyKind.SPAM||k==EnemyKind.SCAM||k==EnemyKind.PREMIUM||k==EnemyKind.GIANT;
         if(walker){
             leg(c,art,-10,phase,motion,weight,dir);
@@ -276,10 +290,6 @@ final class CvsCharacterRig {
             default:
                 float width=18*art.torsoWidth;
                 if(damage<2)arm(c,art,-width+2,left,dir*attack);
-                else if(lossAge<.65f){
-                    float t=lossAge/.65f;
-                    line(c,art.body,-width-7-15*t,-28+24*t,-width-10-19*t,-14+40*t,7);
-                }
                 arm(c,art,width-2,right,dir*attack);
                 rect(c,art.dark,-width-2,-39,width+2,-12,7);
                 rect(c,armored?art.light:art.body,-width,-36,width,-15,5);
@@ -324,5 +334,15 @@ final class CvsCharacterRig {
         if(damage>=2)line(c,art.dark,-4,face+14,0,face+10,2);
         if(damage>=3)line(c,art.dark,12,face-12,7,face-6,2);
         c.restoreToCount(save);
+        if(walker&&damage>=2&&lossAge>=0&&lossAge<CvsDamageArt.ARM_FLIGHT){
+            float t=lossAge/CvsDamageArt.ARM_FLIGHT;
+            int part=c.save();alpha=(int)(opacity*CvsDamageArt.partOpacity(t));
+            c.translate(-18*art.torsoWidth-6-25*t,-28+CvsDamageArt.partY(t));
+            c.rotate(-170*CvsSkeleton.ease(t));
+            line(c,art.dark,0,-8,-5,2,9*art.limbWidth);
+            line(c,art.body,-5,2,1,13,7*art.limbWidth);
+            circle(c,art.light,1,13,4.5f*art.limbWidth);
+            c.restoreToCount(part);alpha=opacity;
+        }
     }
 }

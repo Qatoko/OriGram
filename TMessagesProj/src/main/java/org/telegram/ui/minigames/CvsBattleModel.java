@@ -61,6 +61,7 @@ final class CvsBattleModel {
         float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
         float placeAge = 99, defeatAge = 99;
         float rhythm=1f;
+        int hitSide=1;
     }
     static final class Enemy {
         boolean active;
@@ -76,6 +77,7 @@ final class CvsBattleModel {
         float phaseClock;
         boolean phased;
         float walk, previousWalk, attackAge = -1, hitAge = 99, deathAge = -1;
+        int hitSide=1;
         int target = -1;
         boolean struck;
         float speedFactor=1f,attackFactor=1f,attackPeriod;
@@ -290,6 +292,7 @@ final class CvsBattleModel {
         d.timer = kind==Kind.MINE?5f:kind == Kind.BLOGGER ? 3f*vary(.12f) : kind == Kind.ARGUMENT ? .75f
                 : .06f+rhythmRandom.nextFloat()*.94f;
         d.shotAge = d.hitAge = d.blastAge = 99f;
+        d.hitSide=1;
         d.placeAge = 0;
         d.defeatedSlot = -1; d.defeatAge = 99;
         d.jam = 0;
@@ -349,7 +352,7 @@ final class CvsBattleModel {
         enemy.hp = Math.max(0, enemy.hp - remaining);
         if(oldHp>enemy.maxHp*.5f && enemy.hp<=enemy.maxHp*.5f)
             enemy.armLossAge=0;
-        enemy.hitAge = 0;
+        enemy.hitAge = 0;enemy.hitSide=CvsDamageArt.nextSide(enemy.hitSide);
         reveal(enemy);
         if (slow) enemy.slow = Math.max(enemy.slow,2.5f);
         if (enemy.hp == 0) {
@@ -604,6 +607,7 @@ final class CvsBattleModel {
         free.walk = free.previousWalk = 0;
         free.routeLock=free.laneOffset=free.freeze=0;free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
         free.armorBreakAge = free.abilityAge = free.armLossAge = 99;
+        free.hitSide=(free.visualSlot%2==0?1:-1);
         free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : 0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
         free.phaseClock = 0; free.phased = false;
@@ -771,7 +775,7 @@ final class CvsBattleModel {
     private void damageDefender(Defender d,int damage) {
         if(d.slot<0 || d.shield>0 || damage<=0) return;
         d.hp=Math.max(0,d.hp-damage);
-        d.hitAge=0;
+        d.hitAge=0;d.hitSide=CvsDamageArt.nextSide(d.hitSide);
         if(team[d.slot]==Kind.ADMIN) sounds.emit(CvsSoundCue.SHIELD_HIT);
         if(d.hp<=0) {
             d.defeatedSlot=d.slot;

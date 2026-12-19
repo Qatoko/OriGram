@@ -4,6 +4,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsArcadeTest {
+    @Test public void damageMotionAlternatesAndSettlesBeforeFading(){
+        assertEquals(-1,CvsDamageArt.nextSide(1));assertEquals(1,CvsDamageArt.nextSide(-1));
+        assertEquals(0f,CvsDamageArt.fall(0),.001f);assertEquals(1f,CvsDamageArt.fall(.75f),.001f);
+        assertEquals(1f,CvsDamageArt.bodyOpacity(.45f),.001f);assertEquals(0f,CvsDamageArt.bodyOpacity(1),.001f);
+        assertTrue(CvsDamageArt.partY(.25f)<0);assertTrue(CvsDamageArt.partY(1)>0);
+        assertEquals(0f,CvsDamageArt.partOpacity(1),.001f);
+    }
     @Test public void raidDeckRestrictsPurchasesWithoutChangingReinforcements(){
         CvsRaid b=new CvsRaid(3,CvsCampaignProgress.empty(CvsCampaign.BOTS));
         b.setDeck(new int[]{2,0});

@@ -32,6 +32,8 @@ final class CvsRaid {
         boolean purchased;
         float x,previous,timer,hit,death,attack,signal;
         boolean paid;
+        int hitSide=1;
+        float armLossAge=99;
     }
     static final class Guard {
         int hp,type,id;
@@ -39,9 +41,10 @@ final class CvsRaid {
             return type==1?CvsBattleModel.Kind.ADMIN:type==2?CvsBattleModel.Kind.MODERATOR:CvsBattleModel.Kind.WRITER;
         }
         float timer,hit,jam,death,attack,aim;
+        int hitSide=1;
         void build(int type){
             this.type=type;hp=type==1?175:type==2?88:100;
-            timer=1.5f;hit=jam=death=attack=0;
+            timer=1.5f;hit=jam=death=attack=0;hitSide=1;
         }
     }
     // A wall absorbs rams, a moderator slows the leading bot, a writer fires rapidly.
@@ -154,7 +157,8 @@ final class CvsRaid {
     private boolean spawn(int lane,Unit unit,boolean paid){
         for(Bot b:bots)if(b.hp<=0&&b.death<=0){
             b.purchased=paid;b.unit=unit;b.hp=unit.hp;b.lane=lane;b.x=b.previous=unit==Unit.FARM?.28f:.55f;
-            b.timer=unit==Unit.FARM?5:0;b.hit=b.attack=b.signal=0;b.paid=false;return true;
+            b.timer=unit==Unit.FARM?5:0;b.hit=b.attack=b.signal=0;b.paid=false;
+            b.hitSide=lane%2==0?1:-1;b.armLossAge=99;return true;
         }
         return false;
     }
@@ -192,7 +196,10 @@ final class CvsRaid {
             Bot front=null;
             for(Bot b:bots)if(b.hp>0&&b.lane==r&&b.x<=position(j)+.1f&&(front==null||b.x>front.x))front=b;
             if(front==null){g.timer=.15f;continue;}
+            int oldHp=front.hp;
             front.hp-=g.type==1?6:g.type==2?12:15;front.hit=.24f;
+            front.hitSide=CvsDamageArt.nextSide(front.hitSide);
+            if(oldHp>front.unit.hp*.5f&&front.hp<=front.unit.hp*.5f)front.armLossAge=0;
             g.attack=.24f;g.aim=front.x;
             sounds.emit(CvsCharacterAudio.attack(g.role()));
             if(front.hp<=0){front.death=.48f;front.previous=front.x;sounds.emit(CvsSoundCue.BOT_DOWN);}
@@ -207,7 +214,10 @@ final class CvsRaid {
             if(producing()&&(income-=dt)<=0){wifi+=10;income+=2;}
         }
         for(int i=0;i<LANES;i++){launch[i]=Math.max(0,launch[i]-dt);rush[i]=Math.max(0,rush[i]-dt);}
-        for(Bot b:bots)if(b.death>0)b.death=Math.max(0,b.death-dt);
+        for(Bot b:bots){
+            if(b.death>0)b.death=Math.max(0,b.death-dt);
+            if(b.hp>0||b.death>0)b.armLossAge=Math.min(99,b.armLossAge+dt);
+        }
         defend(dt);
         int moving=0;
         for(Bot b:bots)if(b.hp>0){
@@ -230,6 +240,7 @@ final class CvsRaid {
             if(contact!=null){
                 if(b.timer<=0){
                     contact.hp-=b.unit.power;contact.hit=.22f;b.timer=rush[b.lane]>0?.45f:.8f;
+                    contact.hitSide=CvsDamageArt.nextSide(contact.hitSide);
                     b.attack=.24f;sounds.emit(CvsCharacterAudio.strike(b.unit.model()));
                     if(contact.hp<=0){
                         contact.death=.48f;

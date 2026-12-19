@@ -99,7 +99,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 float fall=g.hp>0?0:1-g.death/.48f;
                 int local=c.save();c.translate(x,y+s*.84f);c.scale(s/36,s/36);
                 rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,defenders[g.type],tint,raid.clock+r+j,
-                        g.attack/.24f,g.hit/.22f,fall,0,(int)(255*(1-fall)));
+                        g.attack/.24f,g.hp>0?g.hit/.22f:0,fall,0,(int)(255*CvsDamageArt.bodyOpacity(fall)),g.hitSide);
                 c.restoreToCount(local);
                 if(g.hp>0)box(c,x,y-s*1.18f,s*g.hp/(g.type==1?175f:g.type==2?88f:100f),s*.07f,0xffa3e6ce);
                 if(g.attack>0){
@@ -122,7 +122,8 @@ final class CvsRaidScene implements OriGramGameView.Scene {
             float phase=CvsPortraitMotion.phase(pos*86,CvsEnemyMotion.forKind(kind));
             int local=c.save();c.translate(x,y+size*.84f);c.scale(size/41,size/41);
             rig.bot(c,kind,CvsCharacterRig.View.BACK,raid.clock+i,phase,b.x>b.previous?1:0,
-                    b.attack/.24f,b.hit/.24f,fall,CvsDamageArt.stage(b.hp,b.unit.hp),99,false,true,(int)(255*(1-fall)));
+                    b.attack/.24f,b.hp>0?b.hit/.24f:0,fall,CvsDamageArt.stage(b.hp,b.unit.hp),b.armLossAge,false,true,
+                     (int)(255*CvsDamageArt.bodyOpacity(fall)),b.hitSide,b.hitSide);
             c.restoreToCount(local);
             if(selected==REMOVE&&b.hp>0){
                 p.setStyle(Paint.Style.STROKE);p.setColor(0xffe99490);p.setStrokeWidth(Math.max(1,w/420f*1.3f));

@@ -162,7 +162,7 @@ final class CvsPortraitArt {
         c.translate(0,-2*(1-entrance));
         oval(c,0x66000000,-27,-4,27,6);
         rig.fighter(c,kind,CvsCharacterRig.View.BACK,f,f.role.color,time+col*.25f+lane*.31f,
-                action,hit,death,preview?kind.interval:d.timer,alpha);
+                action,hit,death,preview?kind.interval:d.timer,alpha,preview?1:d.hitSide);
         if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MEDIC&&d.shotAge<.6f){
             float y=-70-d.shotAge*24;
             rect(c,0xff8ad7b8,-6,y-2,6,y+2,1);rect(c,0xff8ad7b8,-2,y-6,2,y+6,1);
@@ -197,7 +197,7 @@ final class CvsPortraitArt {
         c.scale(s,s);
         float death=e.deathAge<0?0:CvsSkeleton.clamp01(e.deathAge/CvsBattleModel.DEATH_DURATION);
         float reveal=CvsSpawnMotion.reveal(e.spawnAge,e.hitAge<.42f||e.deathAge>=0);
-        alpha=(int)(255*(1-death)*(e.phased?.35f:1));
+        alpha=(int)(255*CvsDamageArt.bodyOpacity(death)*(e.phased?.35f:1));
         if(e.freeze>0)oval(c,0xaa99deff,-21,-8,21,5);
         if(reveal<1){
             // The socket builds the sprite from feet to head. No offscreen
@@ -212,7 +212,7 @@ final class CvsPortraitArt {
         float attack=motion.attack(e.attackAge,e.attackPeriod>0?e.attackPeriod:e.kind.interval);
         rig.bot(c,e.kind,CvsCharacterRig.View.FRONT,time+e.visualSlot*.19f,phase,weight,attack,
                 CvsFighterMotion.recoil(e.hitAge),death,CvsDamageArt.stage(e.hp,e.maxHp),
-                e.armLossAge,e.armor>0,e.revealed,alpha);
+                e.armLossAge,e.armor>0,e.revealed,alpha,e.hitSide,e.hitSide);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);
         fx.enemy(c,e,art);
         if(e.freeze>0)oval(c,0xaa99deff,-21,-8,21,5);
