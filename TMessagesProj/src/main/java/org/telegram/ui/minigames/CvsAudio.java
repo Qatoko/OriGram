@@ -23,7 +23,9 @@ final class CvsAudio {
     private final CvsSoundGate gate=new CvsSoundGate();
     private final int[] samples=new int[CUES.length];
     private final boolean[] loaded=new boolean[CUES.length];
-    private final int[] streams=new int[MAX_STREAMS];
+    // At 24 ms minimum spacing, 32 handles cover all <=620 ms samples.
+    // SoundPool independently caps actual concurrent playback at six.
+    private final int[] streams=new int[32];
     private int streamCursor;
     private SoundPool pool;
     private File bank;
@@ -135,21 +137,34 @@ final class CvsAudio {
         }
     }
 
-    void play(CvsSoundCue cue) {
+    void play(CvsSoundCue cue) { tryPlay(cue); }
+
+    void playBatch(long mask) {
+        while(mask!=0) {
+            CvsSoundCue cue=CvsSoundEvents.highest(mask);
+            if(cue==null || tryPlay(cue)) return;
+            mask &= ~CvsSoundEvents.bit(cue);
+        }
+    }
+
+    private boolean tryPlay(CvsSoundCue cue) {
         int i=cue.ordinal();
-        if(closed || !requested || !focused || pool==null || volume<=0 || !loaded[i])return;
-        if(!gate.allow(cue,SystemClock.elapsedRealtime()))return;
+        if(closed || !requested || !focused || pool==null || volume<=0 || !loaded[i])return false;
+        if(!gate.allow(cue,SystemClock.elapsedRealtime()))return false;
         try {
             // SoundPool itself bounds and prioritizes simultaneous streams.
             int id=pool.play(samples[i],volume,volume,cue.priority,0,1f);
             if(id!=0) {
-                int slot=streamCursor++%streams.length;
+                int slot=streamCursor;
+                streamCursor=(streamCursor+1)%streams.length;
                 // Keep every tracked live stream stoppable on pause. Older
                 // handles may already be finished; stopping them is harmless.
                 if(streams[slot]!=0)pool.stop(streams[slot]);
                 streams[slot]=id;
+                return true;
             }
         } catch(RuntimeException ignored) {}
+        return false;
     }
     private void stopStreams() {
         if(pool!=null) for(int id:streams) if(id!=0) {

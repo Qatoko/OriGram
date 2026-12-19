@@ -82,6 +82,7 @@ final class CvsBattleModel {
     final Defender[][] defenders = new Defender[ROWS][COLS];
     final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE + 1];
     final CvsBossState boss = new CvsBossState();
+    final CvsSoundEvents sounds = new CvsSoundEvents();
     CvsLevel level;
     final Sweep[] sweeps = new Sweep[ROWS];
     private boolean bossDemo;
@@ -194,8 +195,11 @@ final class CvsBattleModel {
             float absorbed = Math.min(enemy.armor, remaining);
             enemy.armor -= absorbed;
             remaining -= absorbed;
-            if (enemy.armor <= 0) enemy.armorBreakAge = 0;
-        }
+            if (enemy.armor <= 0) {
+                enemy.armorBreakAge = 0;
+                sounds.emit(CvsSoundCue.ARMOR_BREAK);
+            } else sounds.emit(CvsSoundCue.ARMOR_HIT);
+        } else sounds.emit(CvsSoundCue.IMPACT);
         enemy.hp = Math.max(0, enemy.hp - remaining);
         enemy.hitAge = 0;
         enemy.revealed = true;
@@ -205,6 +209,7 @@ final class CvsBattleModel {
             enemy.attackAge = -1;
             enemy.target = -1;
             kills++;
+            sounds.emit(CvsSoundCue.BOT_DOWN);
         }
     }
 
@@ -280,12 +285,16 @@ final class CvsBattleModel {
                 d.timer -= dt * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
                 if (k == Kind.BLOGGER) {
-                    if (spawnStar(c + .5f, r + .22f)) { d.timer = k.interval; d.shotAge = 0; }
+                    if (spawnStar(c + .5f, r + .22f)) {
+                        d.timer = k.interval; d.shotAge = 0;
+                        sounds.emit(CvsSoundCue.STAR_READY);
+                    }
                 } else if (k == Kind.ARGUMENT) {
                     for (int y = Math.max(0, r - 1); y <= Math.min(ROWS - 1, r + 1); y++)
                         hitArea(y, c + .5f, 1.8f, k.damage);
                     d.blastAge = 0;
                     d.slot = -1;
+                    sounds.emit(CvsSoundCue.BLAST);
                 } else if (k.damage > 0) {
                     boolean fired = false;
                     if (k == Kind.REPOSTER) {
@@ -304,7 +313,10 @@ final class CvsBattleModel {
                             fired = spawnShot(r, d.slot, c + .72f, k.damage, aim);
                         }
                     }
-                    if (fired) { d.timer = k.interval; d.shotAge = 0; }
+                    if (fired) {
+                        d.timer = k.interval; d.shotAge = 0;
+                        sounds.emit(CvsSoundCue.SHOT);
+                    }
                 }
             }
         }
@@ -467,11 +479,13 @@ final class CvsBattleModel {
                 e.struck = true;
                 d.hp = Math.max(0, d.hp - e.kind.damage);
                 d.hitAge = 0;
+                sounds.emit(CvsSoundCue.IMPACT);
                 if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
                 if (d.hp <= 0) {
                     d.defeatedSlot = d.slot;
                     d.defeatAge = 0;
                     d.slot = -1;
+                    sounds.emit(CvsSoundCue.FIGHTER_DOWN);
                 }
             }
             if (e.attackAge >= e.kind.interval) { e.attackAge = 0; e.struck = false; }
@@ -489,6 +503,7 @@ final class CvsBattleModel {
                     if (!sweep.used) {
                         sweep.used = sweep.active = true;
                         sweep.x = sweep.previousX = -.65f;
+                        sounds.emit(CvsSoundCue.SWEEP);
                     }
                     if (sweep.active) eliminateBySweep(e);
                     else {
@@ -545,6 +560,7 @@ final class CvsBattleModel {
         if (!boss.active) return;
         boss.hp = Math.max(0, boss.hp - damage);
         boss.hitAge = 0;
+        sounds.emit(CvsSoundCue.ARMOR_HIT);
         for (int r = 0; r < ROWS; r++) enemies[r][BOSS_SLOT].hp = boss.hp;
         if (boss.hp == 0) {
             boss.active = false;
@@ -554,6 +570,7 @@ final class CvsBattleModel {
             boss.warningTime = 0;
             for (int r = 0; r < ROWS; r++) enemies[r][BOSS_SLOT].active = false;
             kills++;
+            sounds.emit(CvsSoundCue.BOSS_DOWN);
         }
     }
 
@@ -576,6 +593,7 @@ final class CvsBattleModel {
                 int lane = boss.warningLane;
                 for (Defender d : defenders[lane]) if (d.slot >= 0) d.jam = Math.max(d.jam, 3f);
                 boss.pulseLane = lane; boss.pulseAge = 0;
+                sounds.emit(CvsSoundCue.BOSS_PULSE);
                 boss.warningLane = -1;
                 boss.attackTimer = boss.phase == 3 ? 5f : 8f;
             }
@@ -583,6 +601,7 @@ final class CvsBattleModel {
             boss.warningLane = boss.nextLane;
             boss.nextLane = (boss.nextLane + 2) % ROWS;
             boss.warningTime = CvsBossState.WARNING_DURATION;
+            sounds.emit(CvsSoundCue.BOSS_CHARGE);
         }
         boss.spawnTimer -= dt;
         if (boss.spawnTimer <= 0) {

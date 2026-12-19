@@ -40,6 +40,7 @@ final class CvsLevel {
             if (battle.hasOrdinaryEnemies()) return;
             waitingForClear = false;
             cleared = wave;
+            battle.sounds.emit(CvsSoundCue.WAVE_CLEAR);
             battle.balance = Math.min(CvsBattleModel.MAX_STARS, battle.balance + REWARDS[wave - 1]);
             if (wave == WAVES) {
                 bossStarted = battle.startBoss();
