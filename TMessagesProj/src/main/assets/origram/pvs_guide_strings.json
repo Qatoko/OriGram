@@ -41,7 +41,10 @@
     "pvs_audio_mixing": "Volume and mixing",
     "pvs_audio_library": "Music library",
     "pvs_audio_diagnostics": "Sound diagnostics",
-    "pvs_star_balance": "Stars"
+    "pvs_star_balance": "Stars",
+    "pvs_chapter_day": "Day",
+    "pvs_map_reward": "Unlocks",
+    "pvs_map_boss": "Boss · MIN"
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -85,6 +88,9 @@
     "pvs_audio_mixing": "Громкость и баланс",
     "pvs_audio_library": "Музыкальные ресурсы",
     "pvs_audio_diagnostics": "Диагностика звука",
-    "pvs_star_balance": "Звёзды"
+    "pvs_star_balance": "Звёзды",
+    "pvs_chapter_day": "День",
+    "pvs_map_reward": "Открывает",
+    "pvs_map_boss": "Босс · MIN"
   }
 }

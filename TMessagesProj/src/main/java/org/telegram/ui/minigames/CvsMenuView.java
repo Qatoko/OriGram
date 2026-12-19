@@ -69,38 +69,37 @@ final class CvsMenuView extends FrameLayout {
             tp.setMargins(dp(4),dp(18),dp(4),0);
             body.addView(testButton,tp);
             addLabel(body,text("pvs_portrait_desc"),12,SECONDARY,6);
+        } else if(selected==CvsCampaign.CHATS && progress!=null){
+            body.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+            LinearLayout dashboard=new LinearLayout(context);
+            dashboard.setOrientation(LinearLayout.VERTICAL);dashboard.setGravity(Gravity.CENTER);
+            dashboard.setPadding(dp(12),dp(12),dp(12),dp(12));
+            dashboard.setBackground(CvsGameUi.shape(context,0xff222d32,0xff3c5156,18));
+            body.addView(dashboard,new LinearLayout.LayoutParams(-1,-2));
+            addLabel(dashboard,text("cvs_story_coins")+": "+progress.coins,18,0xffffd477,0);
+            TextView collectionButton=action(text("pvs_collection"),collection);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));
+            cp.topMargin=dp(10);dashboard.addView(collectionButton,cp);
+            addLabel(body,text("pvs_chapter_day"),23,PRIMARY,22);
+            int total=CvsStoryLevel.values().length;
+            addLabel(body,Math.min(progress.completed,total)+" / "+total,13,SECONDARY,4);
+            CvsCampaignMap route=new CvsCampaignMap(context,progress,levels);
+            LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);
+            mp.topMargin=dp(12);body.addView(route,mp);
+            // Keep the next node in sight when returning from a late level.
+            if(progress.completed>1)scroll.post(()->{
+                if(!scroll.isAttachedToWindow())return;
+                View current=route.frontier();
+                if(current!=null)scroll.scrollTo(0,Math.max(0,route.getTop()+current.getTop()
+                        +current.getHeight()/2-scroll.getHeight()/2));
+            });
         } else {
             Emblem emblem=new Emblem(context,selected);
             body.addView(emblem,new LinearLayout.LayoutParams(dp(112),dp(112)));
             addLabel(body,text(selected.title),25,PRIMARY,12);
             addLabel(body,text(selected.guide),17,selected.accent,12);
             addLabel(body,text(selected.description),15,SECONDARY,8);
-            if(selected==CvsCampaign.CHATS && progress!=null) {
-                addLabel(body,text("cvs_story_coins")+": "+progress.coins,14,selected.accent,18);
-                TextView collectionButton=action(text("pvs_collection"),collection);
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(52));
-                cp.setMargins(dp(4),dp(10),dp(4),0);
-                body.addView(collectionButton,cp);
-                for(CvsStoryLevel level:CvsStoryLevel.values()) {
-                    boolean ready=level.available(progress);
-                    String state=!level.playable?text("cvs_campaign_pending_short")
-                            :level.number<=progress.completed?text("cvs_story_completed")
-                            :ready?text("cvs_story_play"):text("cvs_story_locked");
-                    LinearLayout entry=new LinearLayout(context);
-                    entry.setOrientation(LinearLayout.VERTICAL);entry.setGravity(Gravity.CENTER);
-                    entry.setPadding(dp(8),dp(10),dp(8),dp(10));
-                    boolean completed=level.number<=progress.completed;
-                    entry.setBackground(CvsGameUi.surface(context,ready?0xff253439:0xff1a2328,
-                            completed?0xff527b6b:ready?0xff52686a:0xff2b383e,14,true));
-                    addLabel(entry,text("cvs_story_level")+" "+level.number+" · "+text("cvs_story_level_"+level.number),16,PRIMARY,0);
-                    addLabel(entry,state,12,completed?0xff80cbb2:SECONDARY,4);
-                    entry.setContentDescription(text("cvs_story_level")+" "+level.number+" · "+text("cvs_story_level_"+level.number)+" · "+state);
-                    entry.setOnClickListener(v->levels.level(level));
-                    entry.setEnabled(ready);entry.setFocusable(ready);entry.setAlpha(ready?1f:.65f);
-                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-                    lp.setMargins(dp(4),dp(8),dp(4),0);body.addView(entry,lp);
-                }
-            } else addLabel(body,text(selected==CvsCampaign.CHATS?"cvs_story_save_error":"cvs_campaign_pending"),14,SECONDARY,26);
+            addLabel(body,text(selected==CvsCampaign.CHATS?"cvs_story_save_error":"cvs_campaign_pending"),14,SECONDARY,26);
             TextView returnButton=action(text("cvs_menu_back"),back);
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(52));
             bp.setMargins(dp(4),dp(20),dp(4),0);body.addView(returnButton,bp);

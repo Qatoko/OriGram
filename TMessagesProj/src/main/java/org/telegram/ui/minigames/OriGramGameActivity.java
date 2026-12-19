@@ -509,8 +509,10 @@ public final class OriGramGameActivity extends Activity {
         }
         CvsGameDialog.show(this,text(won?"cvs_win":"cvs_loss"),message,0,0,
                 won?0xff80cbb2:0xffe39b91,false,
-                text("cvs_retry"),()->startBattle(team,story),
-                text(story==null?"cvs_menu_back":"cvs_story_levels"),this::returnFromBattle,null,null);
+                won&&story!=null?text("cvs_story_levels"):text("cvs_retry"),
+                won&&story!=null?this::returnFromBattle:()->startBattle(team,story),
+                won&&story!=null?text("cvs_retry"):text(story==null?"cvs_menu_back":"cvs_story_levels"),
+                won&&story!=null?()->startBattle(team,story):this::returnFromBattle,null,null);
     }
 
     private void refreshRunning() {
