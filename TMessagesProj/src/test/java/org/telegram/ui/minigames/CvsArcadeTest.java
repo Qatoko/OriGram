@@ -156,11 +156,44 @@ public class CvsArcadeTest {
         int living=0;
         for(CvsRaid.Bot bot:b.bots)if(bot.hp>0)living++;
         assertEquals(1,living);
-        b.wifi=45;b.launch[2]=0;
-        assertFalse(b.deploy(2,1)); // One living Farm per lane.
+        b.wifi=90;b.launch[2]=0;
+        assertTrue(b.deploy(2,1));
         assertEquals(45,b.wifi);
+        assertTrue(farm.farmTarget>CvsRaid.FARM_HOME);
         assertTrue(b.deploy(3,1));
         assertEquals(0,b.wifi);
+    }
+    @Test public void farmsPushForwardWithoutMovingOtherLanesOrChargingForBlockedPlacement(){
+        CvsRaid b=new CvsRaid(2,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        for(CvsRaid.Bot bot:b.bots)bot.hp=0;
+        for(CvsRaid.Guard[] lane:b.guards)for(CvsRaid.Guard g:lane)g.hp=0;
+        b.buildDelay=1000;b.wave=b.waves;b.wifi=1000;
+        assertTrue(b.deploy(0,1));CvsRaid.Bot first=b.bots[0];
+        assertTrue(b.deploy(1,1));CvsRaid.Bot other=b.bots[1];
+        b.launch[0]=0;assertTrue(b.deploy(0,1));CvsRaid.Bot second=b.bots[2];
+        b.launch[0]=0;assertTrue(b.deploy(0,1));CvsRaid.Bot third=b.bots[3];
+        assertEquals(CvsRaid.FARM_HOME+2*CvsRaid.FARM_GAP,first.farmTarget,.001f);
+        assertEquals(CvsRaid.FARM_HOME+CvsRaid.FARM_GAP,second.farmTarget,.001f);
+        assertEquals(CvsRaid.FARM_HOME,third.farmTarget,.001f);
+        assertEquals(CvsRaid.FARM_HOME,other.farmTarget,.001f);
+        assertEquals(CvsRaid.FARM_HOME,first.x,.001f);
+        b.step(.05f);assertTrue(first.x>CvsRaid.FARM_HOME);assertTrue(first.x<first.farmTarget);
+        for(int i=0;i<120;i++)b.step(1f/60);
+        assertEquals(first.farmTarget,first.x,.001f);
+        third.hp=0;float position=first.x;b.step(.05f);
+        assertEquals(position,first.x,.001f);
+        b.guards[0][0].build(0);
+        // Fill remaining space, then a blocked purchase must leave both balance
+        // and existing push targets untouched.
+        int attempts=0;
+        while(attempts++<64){
+            b.launch[0]=0;
+            if(!b.deploy(0,1))break;
+        }
+        assertTrue(attempts<64);
+        int reserve=b.wifi;float target=first.farmTarget;
+        b.launch[0]=0;assertFalse(b.deploy(0,1));
+        assertEquals(reserve,b.wifi);assertEquals(target,first.farmTarget,.001f);
     }
     @Test public void finalWaveWithoutFundsOrFarmLoses(){
         CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));

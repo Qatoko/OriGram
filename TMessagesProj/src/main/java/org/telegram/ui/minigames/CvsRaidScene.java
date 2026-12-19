@@ -95,7 +95,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         for(int r=0;r<5;r++){
             float x=(r+.5f)*lane;
             box(c,x,h*.5f,lane*.48f,h*.495f,raid.rush[r]>0?0xff3d4149:backdrop==null?0xff213339:0x9c213339);
-            boolean ready=selected>=0&&selected<6&&raid.launch[r]<=0&&raid.wifi>=CvsRaid.UNITS[selected].cost;
+            boolean ready=selected>=0&&selected<6&&raid.canDeploy(r,selected);
             box(c,x,h-step*.28f,lane*.44f,step*.15f,raid.launch[r]>0?0xff47565b:ready?0xffffda8b:0xff8a7760);
             box(c,x,step*.34f,lane*.44f,step*.17f,raid.delivered[r]?0xff82d7af:0xff47645c);
             for(int j=0;j<3;j++){

@@ -4,6 +4,7 @@ package org.telegram.ui.minigames;
 final class CvsRaid {
     static final int LANES=5,MISSIONS=8;
     static final int WIFI_DRAIN_MIN=100;
+    static final float FARM_HOME=.28f,FARM_GAP=1.05f,FARM_EDGE=9.35f,FARM_PUSH_SPEED=3.8f;
     static final int BLOGGER=3;
     static final int BLOGGER_INCOME=25;
     static final float BLOGGER_PERIOD=13f;
@@ -37,7 +38,7 @@ final class CvsRaid {
         Unit unit;
         int lane,hp;
         boolean purchased;
-        float x,previous,timer,hit,death,attack,signal;
+        float x,previous,timer,hit,death,attack,signal,farmTarget;
         boolean paid;
         int hitSide=1;
         float armLossAge=99,spawnAge=99;
@@ -62,6 +63,9 @@ final class CvsRaid {
     final CvsLoot loot;
     final CvsSoundEvents sounds=new CvsSoundEvents();
     final Bot[] bots=new Bot[64];
+    // Scratch buffers reused only during purchases, never allocated per frame.
+    private final Bot[] farmChain=new Bot[bots.length];
+    private final float[] farmPlan=new float[bots.length];
     final Guard[][] guards=new Guard[LANES][3];
     final boolean[] delivered=new boolean[LANES];
     final int[] breaches=new int[LANES];
@@ -109,7 +113,7 @@ final class CvsRaid {
         if(width<=0||!(x>=0&&x<width&&y>=hudHeight(width)&&y<height-hudHeight(width)))return -1;
         return Math.min(LANES-1,(int)(LANES*x/width));
     }
-    static float botX(int index,Bot b,float laneWidth){return (b.lane+.5f+(index%3-1)*.14f)*laneWidth;}
+    static float botX(int index,Bot b,float laneWidth){return (b.lane+.5f+(b.unit==Unit.FARM?0:(index%3-1)*.14f))*laneWidth;}
     static float botY(float position,float fieldHeight){return fieldHeight-(fieldHeight/11f)*(.5f+position);}
     static float botSize(Bot b,float position,float laneWidth,float fieldHeight){
         return Math.min(laneWidth*.31f,fieldHeight/11f*.43f)*(1.08f-position*.021f)*b.unit.model().scale;
@@ -173,13 +177,48 @@ final class CvsRaid {
         if((mask&1)==0)throw new IllegalArgumentException("Ping required");
         deckMask=mask;
     }
-    boolean deploy(int lane,int index){
+    /** A purchase plans the entire push first. No displacement or spending on failure. */
+    private int planFarms(int lane){
+        int n=0;
+        for(Bot b:bots)if(b.hp>0&&b.lane==lane&&b.unit==Unit.FARM){
+            int i=n++;
+            while(i>0&&farmChain[i-1].farmTarget>b.farmTarget){
+                farmChain[i]=farmChain[i-1];i--;
+            }
+            farmChain[i]=b;
+        }
+        float next=FARM_HOME+FARM_GAP;
+        for(int i=0;i<n;i++){
+            Bot b=farmChain[i];
+            float target=Math.max(b.farmTarget,next);
+            if(target>FARM_EDGE+.0001f)return -1;
+            // Do not push a Farm through an existing or incoming defender.
+            if(target>b.farmTarget+.0001f){
+                for(int j=0;j<3;j++){
+                    if(guards[lane][j].hp<=0&&!(building==lane&&slot==j))continue;
+                    float wall=position(j);
+                    if(wall>=b.x-.1f&&target>wall-.65f)return -1;
+                }
+            }
+            farmPlan[i]=target;next=target+FARM_GAP;
+        }
+        return n;
+    }
+    boolean canDeploy(int lane,int index){
         if(ended()||lane<0||lane>=LANES||index<0||index>=unlocked||(deckMask&(1<<index))==0||launch[lane]>0)return false;
         Unit u=UNITS[index];
-        if(u==Unit.FARM){
-            for(Bot b:bots)if(b.hp>0&&b.lane==lane&&b.unit==u)return false;
-        }
-        if(wifi<u.cost||!spawn(lane,u,true))return false;
+        if(wifi<u.cost)return false;
+        boolean free=false;
+        for(Bot b:bots)if(b.hp<=0&&b.death<=0){free=true;break;}
+        if(!free)return false;
+        return u!=Unit.FARM||planFarms(lane)>=0;
+    }
+    boolean deploy(int lane,int index){
+        if(!canDeploy(lane,index))return false;
+        Unit u=UNITS[index];
+        int count=u==Unit.FARM?planFarms(lane):0;
+        if(count<0||!spawn(lane,u,true))return false;
+        for(int i=0;i<count;i++)farmChain[i].farmTarget=farmPlan[i];
         launch[lane]=1.25f;wifi-=u.cost;return true;
     }
     boolean cast(int lane,boolean jam){
@@ -197,7 +236,8 @@ final class CvsRaid {
     }
     private boolean spawn(int lane,Unit unit,boolean paid){
         for(Bot b:bots)if(b.hp<=0&&b.death<=0){
-            b.purchased=paid;b.unit=unit;b.hp=unit.hp;b.lane=lane;b.x=b.previous=unit==Unit.FARM?.28f:.55f;
+            b.purchased=paid;b.unit=unit;b.hp=unit.hp;b.lane=lane;b.x=b.previous=unit==Unit.FARM?FARM_HOME:.55f;
+            b.farmTarget=b.x;
             b.timer=unit==Unit.FARM?5:0;b.hit=b.attack=b.signal=0;b.paid=false;
             b.hitSide=lane%2==0?1:-1;b.armLossAge=99;b.spawnAge=0;
             b.limbs.reset(unit.model(),lane+wave*3+java.util.Arrays.asList(bots).indexOf(b));
@@ -270,7 +310,7 @@ final class CvsRaid {
             }
             g.timer-=dt;
             Bot front=null;
-            for(Bot b:bots)if(b.hp>0&&b.lane==r&&b.x<=position(j)+.1f&&(front==null||b.x>front.x))front=b;
+            for(Bot b:bots)if(b.hp>0&&b.lane==r&&(b.unit==Unit.FARM||b.x<=position(j)+.1f)&&(front==null||b.x>front.x))front=b;
             boolean ready=g.readiness.step(front!=null,dt);
             if(!ready||front==null||g.timer>0)continue;
             int oldHp=front.hp;
@@ -306,6 +346,7 @@ final class CvsRaid {
             b.signal=Math.max(0,b.signal-dt);
             b.attack=Math.max(0,b.attack-dt);b.previous=b.x;b.hit=Math.max(0,b.hit-dt);b.timer-=dt;
             if(b.unit==Unit.FARM){
+                b.x=Math.min(b.farmTarget,b.x+FARM_PUSH_SPEED*dt);
                 if(b.timer<=0){earnWifi(15);b.signal=.65f;b.timer=5;b.attack=.24f;}
                 continue;
             }
