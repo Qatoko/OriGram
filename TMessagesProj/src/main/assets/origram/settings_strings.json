@@ -1,5 +1,10 @@
 {
   "en": {
+    "local_gif_collection": "Local GIFs",
+    "local_gif_collection_info": "On this device · Tap to send, hold to remove",
+    "local_gif_empty": "No local GIFs yet. Save a GIF from a message first.",
+    "local_gif_remove_confirm": "Remove this GIF from your device collection?",
+    "local_gif_send_failed": "Could not prepare local GIF for sending",
     "local_gif_save": "Save GIF locally",
     "local_gif_remove": "Remove local GIF",
     "local_gif_saved": "GIF saved on this device",
@@ -290,6 +295,11 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "local_gif_collection": "Локальные GIF",
+    "local_gif_collection_info": "На этом устройстве · Нажмите для отправки, удерживайте для удаления",
+    "local_gif_empty": "Здесь пока пусто. Сохраните GIF локально из сообщения.",
+    "local_gif_remove_confirm": "Удалить GIF из локальной коллекции?",
+    "local_gif_send_failed": "Не удалось подготовить GIF к отправке",
     "local_gif_save": "Сохранить GIF локально",
     "local_gif_remove": "Удалить локальную GIF",
     "local_gif_saved": "GIF сохранена на устройстве",

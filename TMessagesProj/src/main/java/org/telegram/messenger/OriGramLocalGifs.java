@@ -1,5 +1,7 @@
 package org.telegram.messenger;
 
+import android.graphics.Bitmap;
+
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
 
@@ -39,12 +41,37 @@ public final class OriGramLocalGifs {
         public final TLRPC.Document document;
         public final File file;
         public final long savedAt;
+        private final int account;
+        private final long owner;
 
-        Entry(TLRPC.Document document, File file, long savedAt) {
+        Entry(int account, long owner, TLRPC.Document document, File file, long savedAt) {
+            this.account = account;
+            this.owner = owner;
             this.document = document;
             this.file = file;
             this.savedAt = savedAt;
         }
+
+        public boolean belongsTo(int account) {
+            return this.account == account && sameUser(account, owner);
+        }
+    }
+
+    /** Separate cache file owned by the native send/retry pipeline, never the archive itself. */
+    public static final class Prepared {
+        public final TLRPC.TL_document document;
+        public final File file;
+
+        Prepared(TLRPC.TL_document document, File file) {
+            this.document = document;
+            this.file = file;
+        }
+
+        public void discard() { file.delete(); }
+    }
+
+    public interface PreparedCallback {
+        void done(Prepared prepared);
     }
 
     private static File accountDirectory(int account, long userId) {
@@ -210,7 +237,7 @@ public final class OriGramLocalGifs {
                             TLRPC.Document document = TLRPC.Document.TLdeserialize(data, data.readInt32(false), false);
                             if (document != null && Long.toString(document.id).equals(entry.getName())
                                     && MessageObject.isNewGifDocument(document) && complete(media, document)) {
-                                result.add(new Entry(document, media, entry.lastModified()));
+                                result.add(new Entry(account, owner, document, media, entry.lastModified()));
                             }
                         } catch (Exception e) {
                             FileLog.e(e);
@@ -226,11 +253,98 @@ public final class OriGramLocalGifs {
         });
     }
 
+    /** Copy and build an upload document without server access hashes or file references. */
+    public static void prepareForSend(int account, Entry entry, boolean encrypted, PreparedCallback callback) {
+        if (entry == null || !entry.belongsTo(account)) {
+            AndroidUtilities.runOnUIThread(() -> callback.done(null));
+            return;
+        }
+        final long owner = entry.owner;
+        Worker.queue.postRunnable(() -> {
+            File output = null;
+            Prepared prepared = null;
+            try {
+                File source = new File(entryDirectory(account, owner, entry.document), MEDIA);
+                if (!sameUser(account, owner) || !source.equals(entry.file)
+                        || !complete(source, entry.document)) throw new IOException("Local GIF unavailable");
+                File cache = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
+                if (cache.getUsableSpace() - FREE_SPACE_RESERVE < source.length()) throw new IOException("No space for GIF upload");
+                output = File.createTempFile("origram_gif_", ".mp4", cache);
+                try (FileInputStream input = new FileInputStream(source); FileOutputStream stream = new FileOutputStream(output)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    long total = 0;
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (count == 0) continue;
+                        total += count;
+                        if (total > entry.document.size || !sameUser(account, owner)) throw new IOException("GIF copy interrupted");
+                        stream.write(buffer, 0, count);
+                    }
+                    if (total != entry.document.size) throw new IOException("Incomplete GIF upload");
+                    stream.getFD().sync();
+                }
+                TLRPC.TL_document document = new TLRPC.TL_document();
+                document.id = 0;
+                document.access_hash = 0;
+                document.dc_id = 0;
+                document.file_reference = new byte[0];
+                document.date = (int) (System.currentTimeMillis() / 1000L);
+                document.mime_type = "video/mp4";
+                document.size = output.length();
+                document.attributes.add(new TLRPC.TL_documentAttributeAnimated());
+                TLRPC.TL_documentAttributeFilename name = new TLRPC.TL_documentAttributeFilename();
+                name.file_name = "animation.mp4";
+                document.attributes.add(name);
+                boolean videoFound = false;
+                for (TLRPC.DocumentAttribute attribute : entry.document.attributes) {
+                    if (attribute instanceof TLRPC.TL_documentAttributeVideo) {
+                        TLRPC.TL_documentAttributeVideo video = encrypted
+                                ? new TLRPC.TL_documentAttributeVideo_layer159() : new TLRPC.TL_documentAttributeVideo();
+                        video.w = attribute.w;
+                        video.h = attribute.h;
+                        video.duration = attribute.duration;
+                        video.supports_streaming = !encrypted;
+                        document.attributes.add(video);
+                        videoFound = true;
+                        break;
+                    }
+                }
+                if (!videoFound || !MessageObject.isNewGifDocument(document)) throw new IOException("Invalid GIF descriptor");
+                Bitmap thumb = SendMessagesHelper.createVideoThumbnailAtTime(output.getAbsolutePath(), 0);
+                if (thumb != null) {
+                    try {
+                        int side = encrypted ? 90 : 320;
+                        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(thumb, side, side, encrypted ? 55 : 80, encrypted);
+                        if (size != null) {
+                            document.thumbs.add(size);
+                            document.flags |= 1;
+                        }
+                    } finally {
+                        thumb.recycle();
+                    }
+                }
+                if (!sameUser(account, owner)) throw new IOException("Account changed");
+                prepared = new Prepared(document, output);
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                if (prepared == null && output != null) output.delete();
+            }
+            final Prepared result = prepared;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!sameUser(account, owner)) {
+                    if (result != null) result.discard();
+                    return;
+                }
+                callback.done(result);
+            });
+        });
+    }
+
     /** A different account must never inherit these local files. Logout removes this account's archive. */
     public static void clearAccount(int account, long owner) {
         if (owner == 0) return;
         File directory = accountDirectory(account, owner);
-        if (!directory.exists()) return;
         Worker.queue.postRunnable(() -> {
             File[] files = directory.listFiles();
             if (files != null) for (File entry : files) deleteEntry(entry);

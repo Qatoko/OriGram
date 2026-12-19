@@ -17014,6 +17014,17 @@ public class ChatActivityEnterView extends FrameLayout implements
         emojiView.setDelegate(new EmojiView.EmojiViewDelegate() {
 
             @Override
+            public boolean supportsLocalGifs() {
+                return parentFragment != null && !destroyed;
+            }
+
+            @Override
+            public void onLocalGifSelected(View view, org.telegram.messenger.OriGramLocalGifs.Entry local) {
+                if (!allowGifs || destroyed || parentFragment == null || !local.belongsTo(currentAccount)) return;
+                onGifSelected(null, local, null, null, true, 0, 0);
+            }
+
+            @Override
             public boolean isUserSelf() {
                 return dialog_id == UserConfig.getInstance(currentAccount).getClientUserId();
             }
@@ -17401,12 +17412,19 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             public void onGifSelected(View view, Object gif, String query, Object parent, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MediaController.PhotoEntry entry, boolean invertMedia) {
+                final int gifAccount = currentAccount;
+                final long gifPeer = dialog_id;
+                if (gif instanceof org.telegram.messenger.OriGramLocalGifs.Entry && (!allowGifs || destroyed || parentFragment == null || !((org.telegram.messenger.OriGramLocalGifs.Entry) gif).belongsTo(gifAccount))) return;
                 if (replyingQuote != null && parentFragment != null && replyingQuote.outdated) {
                     parentFragment.showQuoteMessageUpdate();
                     return;
                 }
                 if (isInScheduleMode() && scheduleDate == 0) {
-                    AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), (n, s, r) -> onGifSelected(view, gif, query, parent, n, s, r, entry, invertMedia), resourcesProvider);
+                    AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), (n, s, r) -> {
+                        if (!(gif instanceof org.telegram.messenger.OriGramLocalGifs.Entry) || currentAccount == gifAccount && dialog_id == gifPeer && !destroyed) {
+                            onGifSelected(view, gif, query, parent, n, s, r, entry, invertMedia);
+                        }
+                    }, resourcesProvider);
                 } else {
                     if (slowModeTimer > 0 && !isInScheduleMode()) {
                         if (delegate != null) {
@@ -17423,7 +17441,42 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 setStickersExpanded(false, true, false);
                             }
                             TL_stories.StoryItem storyItem = delegate != null ? delegate.getReplyToStory() : null;
-                            if (gif instanceof TLRPC.Document) {
+                            if (gif instanceof org.telegram.messenger.OriGramLocalGifs.Entry) {
+                                if (destroyed || currentAccount != gifAccount || dialog_id != gifPeer || !allowGifs || parentFragment == null) return;
+                                org.telegram.messenger.OriGramLocalGifs.Entry local = (org.telegram.messenger.OriGramLocalGifs.Entry) gif;
+                                if (!local.belongsTo(gifAccount)) return;
+                                final SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(
+                                        (TLRPC.TL_document) null, null, null, gifPeer, replyingMessageObject, getThreadMessage(),
+                                        "", null, null, new HashMap<>(), notify, scheduleDate, scheduleRepeatPeriod, 0, null, null, false);
+                                params.replyToStoryItem = storyItem;
+                                params.replyQuote = replyingQuote;
+                                params.sendMessageChatArguments = parentFragment.getMessageChatSendParams();
+                                params.payStars = stars;
+                                params.monoForumPeer = getSendMonoForumPeerId();
+                                params.suggestionParams = getSendMessageSuggestionParams();
+                                org.telegram.messenger.OriGramLocalGifs.prepareForSend(gifAccount, local, DialogObject.isEncryptedDialog(gifPeer), prepared -> {
+                                    if (destroyed || currentAccount != gifAccount || dialog_id != gifPeer || !allowGifs || parentFragment == null || !local.belongsTo(gifAccount)) {
+                                        if (prepared != null) prepared.discard();
+                                        return;
+                                    }
+                                    if (params.replyQuote != null && params.replyQuote.outdated) {
+                                        if (prepared != null) prepared.discard();
+                                        parentFragment.showQuoteMessageUpdate();
+                                        return;
+                                    }
+                                    if (prepared == null) {
+                                        BulletinFactory.of(parentFragment).createSimpleBulletin(R.raw.error,
+                                                org.telegram.messenger.OriGramSettingsStrings.ogText("local_gif_send_failed")).show();
+                                        return;
+                                    }
+                                    params.document = prepared.document;
+                                    params.path = prepared.file.getAbsolutePath();
+                                    params.params.put("originalPath", params.path);
+                                    SendMessagesHelper.getInstance(gifAccount).sendMessage(params);
+                                    if (delegate != null) delegate.onMessageSend(null, notify, scheduleDate, 0, 0);
+                                });
+                                return;
+                            } else if (gif instanceof TLRPC.Document) {
                                 TLRPC.Document document = (TLRPC.Document) gif;
                                 boolean applyEdit = false;
 
