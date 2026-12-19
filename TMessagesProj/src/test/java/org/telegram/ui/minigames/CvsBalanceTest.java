@@ -4,6 +4,23 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CvsBalanceTest {
+    @Test public void chapterPricesAndEconomyAreConsistent(){
+        CvsBattleModel.Kind writer=CvsBattleModel.Kind.WRITER,blogger=CvsBattleModel.Kind.BLOGGER;
+        assertEquals(100,CvsBattleModel.storyPrice(1,writer));
+        assertEquals(100,CvsBattleModel.storyPrice(6,writer));
+        assertEquals(125,CvsBattleModel.storyPrice(17,writer));
+        assertEquals(50,CvsBattleModel.storyPrice(46,blogger));
+        assertEquals(17f,CvsBattleModel.bloggerPeriod(1),0f);
+        assertEquals(23f,CvsBattleModel.bloggerPeriod(46),0f);
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{writer,blogger});
+        b.enableStory(CvsStoryLevel.FOG_1);
+        assertEquals(18f,b.skyInterval,0f);
+        b.balance=b.placementPrice(0)-1;
+        assertFalse(b.canPlace(0));
+        b.balance=b.placementPrice(0);
+        assertTrue(b.place(0,2,0));assertEquals(0,b.balance);
+        b.balance=50;assertTrue(b.place(1,0,1));assertEquals(0,b.balance);
+    }
     private static void run(CvsBattleModel b, float seconds) {
         for (int i = 0; i < Math.round(seconds * 60); i++) b.step(1f / 60f);
     }

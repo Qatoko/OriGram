@@ -23,6 +23,7 @@ final class CvsRosterPicker extends LinearLayout {
     private final Button start;
     private final Card[] cards,slots;
     private final boolean story;
+    private final int storyNumber;
     private final Preview enemyPreview;
     private String inspectedEnemy;
     private int focused=-1;
@@ -34,7 +35,7 @@ final class CvsRosterPicker extends LinearLayout {
         this(c,team,back,settings,listener,null);
     }
     CvsRosterPicker(Context c,ArrayList<CvsRoster.Fighter> team,Runnable back,Runnable settings,Listener listener,CvsStoryLevel level){
-        super(c);story=level!=null;
+        super(c);story=level!=null;storyNumber=story?level.number:0;
         candidates=new ArrayList<>(team);CvsRoster.sortByUnlockOrder(candidates);
         cards=new Card[team.size()];slots=new Card[Math.min(team.size(),CvsRoster.TEAM_SIZE)];
         selection=new CvsTeamSelection(cards.length,slots.length);
@@ -131,7 +132,9 @@ final class CvsRosterPicker extends LinearLayout {
         if(inspectedEnemy!=null)description.setText(inspectedEnemy);
         else if(focused>=0){
             CvsRoster.Role role=candidates.get(focused).role;
-            description.setText(text("cvs_class_"+role.name().toLowerCase(java.util.Locale.ROOT))+" · "+role.description());
+            String detail=role.description();
+            if(role==CvsRoster.Role.BLOGGER&&storyNumber>=3)detail+=" · "+text("pvs_two_bloggers");
+            description.setText(text("cvs_class_"+role.name().toLowerCase(java.util.Locale.ROOT))+" · "+detail);
         }else description.setText(text("pvs_inspect_hint")+"  "+selection.count()+" / "+slots.length);
         ((ScrollView)description.getParent()).scrollTo(0,0);
         start.setEnabled(story?selection.count()>0:selection.full());start.setAlpha(start.isEnabled()?1:.5f);
@@ -157,7 +160,7 @@ final class CvsRosterPicker extends LinearLayout {
             setBackground(CvsGameUi.shape(getContext(),tint,tint,10));setAlpha(selected?.42f:1);
             if(i>=0){
                 CvsRoster.Role r=candidates.get(i).role;
-                kind=CvsBattleModel.Kind.valueOf(r.name());price=Integer.toString(r.price);
+                kind=CvsBattleModel.Kind.valueOf(r.name());price=Integer.toString(CvsBattleModel.storyPrice(storyNumber,kind));
                 setContentDescription(text("cvs_class_"+r.name().toLowerCase(java.util.Locale.ROOT))+" · "+price);
             }else setContentDescription(null);
             invalidate();

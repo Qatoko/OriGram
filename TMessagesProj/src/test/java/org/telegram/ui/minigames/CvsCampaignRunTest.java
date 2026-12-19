@@ -51,7 +51,7 @@ public class CvsCampaignRunTest {
         for(int c=0;c<6;c++)for(int r:story==CvsStoryLevel.FINAL_5?DIVERSION:story==CvsStoryLevel.FINAL_6?CROSSING:PRIORITY){
             if(!b.activeLane(r)||b.defenders[r][c].slot>=0)continue;
             CvsBattleModel.Kind kind=WRITER;
-            if(c==0&&story.number>1)kind=BLOGGER;
+            if((c==0&&story.number>1)||(c==1&&story.number>=7))kind=BLOGGER;
             else if(c==5&&story.number>2)kind=ADMIN;
             else if(c>=3&&story.number>3)kind=FLOODER;
             if((story==CvsStoryLevel.FINAL_9||story==CvsStoryLevel.FINAL_5)&&c==2&&r%2==1)kind=REPOSTER;

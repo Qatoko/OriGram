@@ -111,6 +111,7 @@ final class CvsBattleModel {
     final float[] scans=new float[ROWS];
     float enemyScale=1f;
     float skyInterval=CvsLevel.SKY_INTERVAL;
+    private int storyNumber;
     boolean scarce,hardened,quota;
 
     boolean water(int row){return (waterMask&(1<<row))!=0;}
@@ -192,7 +193,8 @@ final class CvsBattleModel {
         scarce=story==CvsStoryLevel.NIGHT_8||story==CvsStoryLevel.FOG_6||story==CvsStoryLevel.FINAL_3;
         hardened=story==CvsStoryLevel.NIGHT_9||story==CvsStoryLevel.FOG_8||story==CvsStoryLevel.WATER_7||story==CvsStoryLevel.FINAL_6;
         quota=story==CvsStoryLevel.FOG_4||story==CvsStoryLevel.WATER_5||story==CvsStoryLevel.FINAL_5;
-        skyInterval=scarce?16f:CvsLevel.SKY_INTERVAL;
+        storyNumber=story.number;
+        skyInterval=storyNumber<=2?CvsLevel.SKY_INTERVAL:storyNumber<=6?12f:scarce?22f:storyNumber<=16?15f:18f;
         fogEdge=story.number>=22?4:6;
         blackout=story==CvsStoryLevel.NIGHT_6||story==CvsStoryLevel.NIGHT_10||story==CvsStoryLevel.FINAL_7;
         vpnPulse=42;
@@ -201,6 +203,14 @@ final class CvsBattleModel {
         for(int i=0;i<powers.length;i++)powers[i].configure(upgrades.rank(POWERS[i]));
         balance=Math.min(MAX_STARS,level.initialStars+upgrades.startStars);
     }
+    /** Keep economy cards affordable; chapter costs are shared with preparation and HUD. */
+    static int storyPrice(int number,Kind kind){
+        if(kind==Kind.BLOGGER||number<=6)return kind.price;
+        int percent=number<=16?115:number<=36?125:135;
+        return Math.max(kind.price,Math.round(kind.price*percent/2500f)*25);
+    }
+    int placementPrice(int slot){return storyPrice(storyNumber,team[slot]);}
+    static float bloggerPeriod(int number){return number<=2?17f:number<=6?19f:number<=16?21f:23f;}
     float placementCooldown(int slot){return team[slot].cooldown*upgrades.cooldownFactor;}
     boolean canThrottle(){return running()&&powers[power].ready();}
     boolean throttleCell(int centerRow,int centerCol,int row,int col){
@@ -271,7 +281,7 @@ final class CvsBattleModel {
 
     boolean canPlace(int slot) {
         if (!running()) return false;
-        return slot >= 0 && slot < team.length && balance >= team[slot].price && cooldowns[slot] <= 0f;
+        return slot >= 0 && slot < team.length && balance >= placementPrice(slot) && cooldowns[slot] <= 0f;
     }
 
     boolean canPlaceAt(int row,int col,int slot) {
@@ -283,7 +293,7 @@ final class CvsBattleModel {
         Defender d = defenders[row][col];
         // A free cell can be defended even with an enemy standing on it.
         Kind kind = team[slot];
-        balance -= kind.price;
+        balance -= placementPrice(slot);
         cooldowns[slot] = placementCooldown(slot);
         d.slot = slot;
         d.asleep=night&&kind!=Kind.VOICE&&kind!=Kind.SILENT&&kind!=Kind.EDITOR&&kind!=Kind.MINE;
@@ -480,7 +490,7 @@ final class CvsBattleModel {
                     }else d.timer=.25f;
                 }else if (k == Kind.BLOGGER) {
                     if (spawnStar(c + .5f, r + .22f, false)) {
-                        d.timer = nextInterval(d,k)*(quota?1.65f:1f); d.shotAge = 0;
+                        d.timer = nextInterval(d,k)*(bloggerPeriod(storyNumber)/k.interval)*(quota?1.65f:1f); d.shotAge = 0;
                         sounds.emit(CvsSoundCue.STAR_READY);
                     }
                 } else if (k == Kind.ARGUMENT) {

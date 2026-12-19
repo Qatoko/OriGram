@@ -173,7 +173,8 @@ final class CvsDeckView extends LinearLayout {
     void updateBattle(CvsBattleModel battle) {
         for (int i = 0; i < cards.length; i++) {
             int seconds = (int) Math.ceil(battle.cooldowns[i]);
-            int deficit=Math.max(0,battle.team[i].price-battle.balance);
+            int price=battle.placementPrice(i);
+            int deficit=Math.max(0,price-battle.balance);
             int fraction = Math.round(20*CvsSkeleton.clamp01(1-battle.cooldowns[i]/battle.placementCooldown(i)));
             if(shownProgress[i]!=fraction) {
                 shownProgress[i]=fraction;
@@ -182,12 +183,12 @@ final class CvsDeckView extends LinearLayout {
             if (shownSeconds[i] != seconds || shownDeficit[i] != deficit) {
                 shownSeconds[i] = seconds;
                 shownDeficit[i] = deficit;
-                costs[i].setValue(Integer.toString(battle.team[i].price),CvsHudValue.Icon.STAR,deficit>0?0xffffa69a:0xffffd477);
+                costs[i].setValue(Integer.toString(price),CvsHudValue.Icon.STAR,deficit>0?0xffffa69a:0xffffd477);
                 states[i].setValue(seconds>0?Integer.toString(seconds):deficit>0?"−"+deficit:"",
                         seconds>0?CvsHudValue.Icon.CLOCK:deficit>0?CvsHudValue.Icon.STAR:CvsHudValue.Icon.NONE,
                         seconds>0?0xffb5c3d5:0xffffa69a);
                 portraits[i].setAlpha(deficit>0?.42f:seconds>0?.65f:1f);
-                cards[i].setContentDescription(team[i].name+", "+team[i].role.description()+", "+team[i].role.price
+                cards[i].setContentDescription(team[i].name+", "+team[i].role.description()+", "+price
                         +(deficit>0?", −"+deficit:"")
                         +(seconds>0?", "+seconds+" s":""));
                 updateBackground(i);
