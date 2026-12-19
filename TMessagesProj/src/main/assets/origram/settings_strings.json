@@ -1,6 +1,5 @@
 {
   "en": {
-    "cvs_story_coins": "Coins",
     "cvs_story_level": "Level",
     "cvs_story_levels": "Levels",
     "cvs_story_completed": "Completed · replay",
@@ -377,7 +376,6 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
-    "cvs_story_coins": "Монеты",
     "cvs_story_level": "Уровень",
     "cvs_story_levels": "Уровни",
     "cvs_story_completed": "Пройден · повторить",

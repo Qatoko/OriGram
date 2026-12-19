@@ -46,15 +46,20 @@ final class CvsAudio {
     private File bank;
     private final java.util.EnumSet<CvsSoundCue> prepared=java.util.EnumSet.noneOf(CvsSoundCue.class);
     private int decoding;
+    private java.util.EnumSet<CvsSoundCue> battleCues;
     void installed(java.util.Collection<org.telegram.messenger.OriGramMusicCatalog.Song> songs){music.installed(songs);}
     boolean ready(java.util.EnumSet<CvsSoundCue> required){
+        battleCues=required;
         if(volume<=0||pool==null||closed)return true;
         if(preparingBank||decoding>0)return false;
         if(prepared.containsAll(required))return true;
-        java.util.EnumSet<CvsSoundCue> missing=required.clone();
+        prepareMissing();
+        return false;
+    }
+    private void prepareMissing(){
+        java.util.EnumSet<CvsSoundCue> missing=battleCues.clone();
         missing.removeAll(prepared);
         prepareAsync(missing,bankGeneration);
-        return false;
     }
     private void prepareAsync(java.util.EnumSet<CvsSoundCue> cues,int generation){
         preparingBank=true;
@@ -144,6 +149,7 @@ final class CvsAudio {
             handedOff=main.post(() -> {
                 if(closed||generation!=bankGeneration){deleteBank(ready);return;}
                 load(ready,cues);preparingBank=false;
+                if(battleCues!=null&&volume>0&&!prepared.containsAll(battleCues))prepareMissing();
             });
         } catch(IOException | RuntimeException error) {
             final String message=error.getClass().getSimpleName();
@@ -331,6 +337,7 @@ final class CvsAudio {
     void setVolume(float value) {
         volume=CvsSkeleton.clamp01(value);
         if(volume==0)stopStreams();
+        else if(battleCues!=null&&!preparingBank&&pool!=null&&!closed&&!prepared.containsAll(battleCues))prepareMissing();
         refreshVolumeFocus();
     }
     void setMusicLeveling(boolean value){if(!closed)music.setLeveling(value);}

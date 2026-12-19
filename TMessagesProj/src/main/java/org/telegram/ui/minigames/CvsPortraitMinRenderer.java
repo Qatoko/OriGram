@@ -4,7 +4,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 
-/** Front-facing MIN command chassis. Its five visible ports use the exact
+/** MIN command chassis. Its five visible ports use the exact
  * lane coordinates of the shared-health combat targets. No HP overlay. */
 final class CvsPortraitMinRenderer {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -55,7 +55,7 @@ final class CvsPortraitMinRenderer {
         float y=g.y(front,lane+.5f),x1=g.x(front,lane+.06f),x2=g.x(front,lane+.94f);
         line(c,((int)(220*(1-t))<<24)|0x00e4d7ff,x1,y,x2,y,3);
     }
-    void draw(Canvas c,CvsBoardGeometry g,CvsBossState b,float time){
+    void draw(Canvas c,CvsBoardGeometry g,CvsBossState b,float time,CvsCharacterRig.View view){
         if(!b.active&&(!b.defeated||b.deathAge>=CvsBossState.DEATH_DURATION))return;
         float death=b.defeated?CvsBossMotion.death(b.deathAge):0;
         float entry=b.defeated?1:CvsBossMotion.entrance(b.entranceAge);
@@ -85,11 +85,24 @@ final class CvsPortraitMinRenderer {
         float faceL=cx-half,faceR=cx+half;
         rect(c,light,faceL,top-2,faceR,bottom+2,8);
         rect(c,0xff202738,faceL+3,top+1,faceR-3,bottom-1,6);
-        float eyeY=top+8,eyeH=b.defeated?1:Math.sin(time*5)>.985?2:6;
-        rect(c,light,cx-17,eyeY,cx-7,eyeY+eyeH,2);
-        rect(c,light,cx+7,eyeY,cx+17,eyeY+eyeH,2);
-        color(0xfff5efff);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(11);
-        c.drawText(b.finalBoss?"Роскомзапрет":CvsBossState.DISPLAY_NAME,cx,bottom-4,p);
+        if(b.finalBoss){
+            for(int side=-1;side<=1;side+=2){
+                float x=cx+side*69;
+                rect(c,metal,x-12,top-10,x+12,bottom+1,5);
+                circle(c,0xff2b3140,x,center,9);
+                line(c,light,x,center,x+6*(float)Math.cos(time*phase),center+6*(float)Math.sin(time*phase),3);
+            }
+        }
+        if(view==CvsCharacterRig.View.BACK){
+            for(int i=-2;i<=2;i++)line(c,metal,cx+9*i,top+7,cx+9*i,bottom-7,4);
+            for(int side=-1;side<=1;side+=2)circle(c,light,cx+side*(half-6),center,2);
+        }else{
+            float eyeY=top+8,eyeH=b.defeated?1:Math.sin(time*5)>.985?2:6;
+            rect(c,light,cx-17,eyeY,cx-7,eyeY+eyeH,2);
+            rect(c,light,cx+7,eyeY,cx+17,eyeY+eyeH,2);
+            color(0xfff5efff);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(11);
+            c.drawText(b.finalBoss?"Роскомзапрет":CvsBossState.DISPLAY_NAME,cx,bottom-4,p);
+        }
         for(int i=0;i<phase;i++)circle(c,light,cx+(i-(phase-1)*.5f)*8,top-6,2);
         if(phase>=2){
             line(c,0xff242737,left-12,top+5,left+7,center,2);

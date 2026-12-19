@@ -16,7 +16,7 @@ public class CvsArcadeTest {
                 else if(m==2&&i<270)b.deploy(lane,1);
                 else if(m==4||m==7)b.deploy(lane,2);
                 else b.deploy(lane,0);
-                assertTrue(b.traffic>=0);
+                assertTrue(b.wifi>=0);
             }
             assertEquals("mission "+m,tactic==0,b.won);
             assertTrue(b.ended());
@@ -28,10 +28,10 @@ public class CvsArcadeTest {
         assertTrue(b.deploy(2,1));
         for(int i=0;i<3600;i++)b.step(1f/60);
         assertFalse(b.producing());assertFalse(b.ended());
-        int reserve=b.traffic;
+        int reserve=b.wifi;
         assertFalse(b.deploy(1,1));assertTrue(b.deploy(1,0));
         for(int i=0;i<1200;i++)b.step(1f/60);
-        assertEquals(reserve-20,b.traffic);
+        assertEquals(reserve-20,b.wifi);
     }
     @Test public void reinforcementIsTelegraphedAndCostsBudget(){
         CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));

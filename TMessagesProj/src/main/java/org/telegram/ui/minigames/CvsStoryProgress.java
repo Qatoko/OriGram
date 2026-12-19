@@ -13,7 +13,7 @@ final class CvsStoryProgress {
     private final Random random=new Random();
     CvsStoryProgress(int account){this.account=account;store=new CvsCampaignStore(account);}
     CvsCampaignProgress load(CvsCampaign campaign){return store.load(campaign);}
-    // A previous release may have paid coins before a new class was added to that level.
+    // A previous release may have paid batteries before a new class was added to that level.
     private CvsCampaignProgress reconcile(CvsCampaignProgress p){
         HashSet<String> taken=new HashSet<>(p.classes.values());
         for(CvsRoster.Role role:CvsRoster.orderedRoles()){
@@ -85,6 +85,9 @@ final class CvsStoryProgress {
         return store.update(upgrade.campaign,current->current.buy(upgrade,expectedRank));
     }
 
+    boolean settle(CvsLoot loot){
+        return loot==null||store.update(loot.campaign,loot::settle);
+    }
     boolean winRaid(int mission){
         if(mission<1||mission>CvsRaid.MISSIONS)return false;
         return store.update(CvsCampaign.BOTS,p->{
@@ -100,9 +103,9 @@ final class CvsStoryProgress {
             if(level.number<=current.completed)return current;
             if(!level.available(current) || !current.classes.containsKey("WRITER"))return null;
             if(level.rewardClass.isEmpty()||current.classes.containsKey(level.rewardClass))
-                return current.complete(level.number,level.coins,Collections.emptyMap());
+                return current.complete(level.number,level.batteries,Collections.emptyMap());
             String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
-            return id==null?null:current.complete(level.number,level.coins,Collections.singletonMap(level.rewardClass,id));
+            return id==null?null:current.complete(level.number,level.batteries,Collections.singletonMap(level.rewardClass,id));
         });
     }
 }

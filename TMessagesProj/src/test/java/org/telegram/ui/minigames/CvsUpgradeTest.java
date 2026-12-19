@@ -11,13 +11,13 @@ public class CvsUpgradeTest {
         p=p.complete(1,1000,Collections.singletonMap("WRITER","cat:1"));
         assertNull(p.buy(CvsUpgrade.RELOAD,0));
         p=p.buy(CvsUpgrade.RESERVE,0);
-        assertEquals(975,p.coins);assertEquals(1,p.rank(CvsUpgrade.RESERVE));
+        assertEquals(975,p.balance);assertEquals(1,p.rank(CvsUpgrade.RESERVE));
         assertNull(p.buy(CvsUpgrade.RESERVE,0));
         p=p.buy(CvsUpgrade.RESERVE,1).buy(CvsUpgrade.RESERVE,2);
-        assertEquals(815,p.coins);assertNull(p.buy(CvsUpgrade.RESERVE,3));
+        assertEquals(815,p.balance);assertNull(p.buy(CvsUpgrade.RESERVE,3));
         p=p.complete(2,40,Collections.emptyMap()).reroll("WRITER","cat:2");
         assertEquals(3,p.rank(CvsUpgrade.RESERVE));
-        assertEquals(855,p.coins);
+        assertEquals(855,p.balance);
         assertEquals(0,p.rank(CvsUpgrade.RELOAD));
         assertNotNull(p.buy(CvsUpgrade.RELOAD,0));
     }

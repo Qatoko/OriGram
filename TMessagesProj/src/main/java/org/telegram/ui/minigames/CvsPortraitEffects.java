@@ -36,6 +36,10 @@ final class CvsPortraitEffects {
                 circle(c,0xff243137,-4,-3,2);circle(c,0xff243137,4,-3,2);
                 arc(c,0xff243137,0,1,6,5,0,180,1.8f);break;
             }
+            case PIERCER:
+                line(c,0x77d6e5ec,0,0,0,30,4);
+                line(c,tone,-4,4,0,-15,4);line(c,tone,4,4,0,-15,4);
+                line(c,0xfffcfbef,0,-12,0,8,2);break;
             case FLOODER:
                 rect(c,0x6677aac9,-3,-5,3,24,2);
                 rect(c,tone,-5,-10,5,9,3);

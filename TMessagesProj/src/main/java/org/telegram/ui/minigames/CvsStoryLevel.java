@@ -52,8 +52,8 @@ enum CvsStoryLevel {
 
     final String lanes,plan;
     final float spacing;
-    CvsStoryLevel(int number,int stars,int coins,String reward,String lanes,String plan,float spacing){
-        this.number=number;mask=31;initialStars=stars;this.coins=coins;rewardClass=reward;
+    CvsStoryLevel(int number,int stars,int batteries,String reward,String lanes,String plan,float spacing){
+        this.number=number;mask=31;initialStars=stars;this.batteries=batteries;rewardClass=reward;
         playable=true;this.lanes=lanes;this.plan=plan;this.spacing=spacing;
     }
     boolean night(){return number>=7&&number<=16||number>=37&&number!=38&&number!=40;}
@@ -64,11 +64,11 @@ enum CvsStoryLevel {
         return 0;
     }
     String chapter(){return name().substring(0,name().indexOf('_'));}
-    final int number,mask,initialStars,coins;
+    final int number,mask,initialStars,batteries;
     final String rewardClass;
     final boolean playable;
-    CvsStoryLevel(int number,int mask,int initialStars,int coins,String rewardClass,boolean playable) {
-        lanes=plan=null;spacing=0;this.number=number;this.mask=mask;this.initialStars=initialStars;this.coins=coins;
+    CvsStoryLevel(int number,int mask,int initialStars,int batteries,String rewardClass,boolean playable) {
+        lanes=plan=null;spacing=0;this.number=number;this.mask=mask;this.initialStars=initialStars;this.batteries=batteries;
         this.rewardClass=rewardClass;this.playable=playable;
     }
     boolean available(CvsCampaignProgress progress) {

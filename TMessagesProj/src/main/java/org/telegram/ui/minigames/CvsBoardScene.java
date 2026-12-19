@@ -10,6 +10,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsResourceArt resourceArt = new CvsResourceArt();
     private final CvsPortraitArt portraitArt=new CvsPortraitArt();
     private Runnable onChanged;
+    private final CvsLootArt lootArt=new CvsLootArt();
     private CvsAudio audio;
     private CvsStarFlightView starFlights;
     void setStarFlights(CvsStarFlightView value) { starFlights=value; }
@@ -131,7 +132,8 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private void changed() { if (onChanged != null) onChanged.run(); }
 
     @Override public void step(float seconds) {
-        if (!battle.running()) return;
+        if(battle.loot!=null&&battle.loot.step(seconds))sound(CvsSoundCue.BATTERY);
+        if (!battle.running()){changed();return;}
         previousTime = time;
         time += seconds;
         if(starFlights!=null) starFlights.step(seconds);
@@ -164,6 +166,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         float renderTime = previousTime + (time - previousTime) * a;
         portraitArt.draw(canvas,board,battle,team,a,renderTime,selected,placementAccepted,feedbackAge,dragSlot,dragCell,aiming,aimCell,castCell,castAge);
         for(CvsBattleModel.Star star:battle.stars)if(star.active)resourceArt.drawStar(canvas,board,star);
+        if(battle.loot!=null)lootArt.draw(canvas,battle.loot,board,board.designWidth(),0,0);
         canvas.restoreToCount(save);
     }
 

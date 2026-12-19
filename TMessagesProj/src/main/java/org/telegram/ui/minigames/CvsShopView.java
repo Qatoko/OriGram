@@ -25,8 +25,7 @@ final class CvsShopView extends LinearLayout {
         CvsHudButton music=new CvsHudButton(c,CvsHudButton.Icon.MUSIC);
         music.setContentDescription(text("cvs_audio_settings"));music.setOnClickListener(v->audio.run());
         header.addView(music,new LayoutParams(dp(52),dp(44)));addView(header,new LayoutParams(-1,dp(60)));
-        TextView coins=label(text("cvs_story_coins")+": "+progress.coins,20,0xffffd477);
-        addView(coins,new LayoutParams(-1,dp(46)));
+        addView(CvsLootArt.wallet(c,progress),new LayoutParams(-1,dp(46)));
         ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         LinearLayout body=new LinearLayout(c);body.setOrientation(VERTICAL);
         body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
@@ -69,7 +68,7 @@ final class CvsShopView extends LinearLayout {
             buy.setEnabled(progress.canBuy(upgrade));buy.setAlpha(buy.isEnabled()?1f:.6f);
             buy.setOnClickListener(v->listener.buy(upgrade,rank));
             LayoutParams bp=new LayoutParams(-1,dp(48));bp.topMargin=dp(10);card.addView(buy,bp);
-            if(unlocked&&!max&&progress.coins<upgrade.price(rank))
+            if(unlocked&&!max&&progress.balance<upgrade.price(rank))
                 card.addView(label(text("pvs_shop_need"),12,0xffd5b875),new LayoutParams(-1,-2));
         }
     }

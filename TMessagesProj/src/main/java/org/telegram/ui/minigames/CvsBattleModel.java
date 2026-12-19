@@ -71,7 +71,7 @@ final class CvsBattleModel {
         float armorBreakAge = 99, abilityAge = 99, abilityTimer, armLossAge=99;
         float spawnAge=99, spawnX;
         boolean revealed;
-        int summoned, originWave;
+        int summoned, originWave,rewardId=-1,lane;
         int visualSlot;
         float phaseClock;
         boolean phased;
@@ -95,6 +95,7 @@ final class CvsBattleModel {
     }
     final Defender[][] defenders = new Defender[ROWS][COLS];
     final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE + 1];
+    CvsLoot loot;
     final CvsBossState boss = new CvsBossState();
     final CvsSoundEvents sounds = new CvsSoundEvents();
     final CvsBattleVisualEvents visuals = new CvsBattleVisualEvents();
@@ -182,6 +183,7 @@ final class CvsBattleModel {
     void enableStory(CvsStoryLevel story,CvsBattleUpgrades upgrades) {
         if(level!=null || story==null || !story.playable || upgrades==null)throw new IllegalArgumentException("Invalid story");
         level=new CvsLevel(story);
+        if(upgrades.progress!=null)loot=new CvsLoot(upgrades.progress,story.number);
         night=story.night();fog=story.fog();waterMask=story.waterMask();
         enemyScale=1.08f+Math.max(0,story.number-6)*.011f;
         scarce=story==CvsStoryLevel.NIGHT_8||story==CvsStoryLevel.FOG_6||story==CvsStoryLevel.FINAL_3;
@@ -352,6 +354,7 @@ final class CvsBattleModel {
         if (slow) enemy.slow = Math.max(enemy.slow,2.5f);
         if (enemy.hp == 0) {
             enemy.deathAge = 0;
+            if(loot!=null)loot.defeat(enemy.rewardId,CvsLoot.tier(enemy.kind),enemy.lane+.5f+enemy.laneOffset,enemy.x);
             enemy.attackAge = -1;
             enemy.target = -1;
             kills++;
@@ -575,6 +578,12 @@ final class CvsBattleModel {
     }
 
     private boolean spawnAt(int row, EnemyKind kind, float x,int originWave) {
+        return spawnAt(row,kind,x,originWave,-1);
+    }
+    boolean spawnScheduled(int row,EnemyKind kind,int id){
+        return spawnAt(row,kind,SPAWN_X,level.wave,id);
+    }
+    private boolean spawnAt(int row,EnemyKind kind,float x,int originWave,int rewardId){
         if (!activeLane(row) || kind == null || kind == EnemyKind.MAX || x > SPAWN_X || x < 0f) return false;
         Enemy free = null;
         for (Enemy e : enemies[row]) {
@@ -584,7 +593,7 @@ final class CvsBattleModel {
         // A summoned enemy must not appear inside an existing defender.
         for (int c = 0; c < COLS; c++)
             if (defenders[row][c].slot >= 0 && Math.abs(c + .5f - x) < .85f) return false;
-        free.active = true;
+        free.active = true;free.lane=row;free.rewardId=rewardId;
         free.kind = kind; free.originWave=originWave;
         free.speedFactor=vary(.09f);free.attackFactor=vary(.08f);free.attackPeriod=nextAttack(free);
         free.x = free.previousX = x;
@@ -614,7 +623,7 @@ final class CvsBattleModel {
                 if(spare.active)continue;
                 enemies[to][j]=e;enemies[row][i]=spare;
                 e.visualSlot=j;spare.visualSlot=i;
-                e.laneOffset=row-to;e.routeLock=6;e.freeze=Math.max(e.freeze,.75f);
+                e.lane=to;e.laneOffset=row-to;e.routeLock=6;e.freeze=Math.max(e.freeze,.75f);
                 e.target=-1;e.attackAge=-1;
                 return true;
             }
@@ -816,6 +825,7 @@ final class CvsBattleModel {
         if (boss.hp == 0) {
             boss.active = false;
             boss.defeated = true;
+            if(loot!=null)loot.defeat(CvsLoot.BOSS,CvsLoot.Tier.BOSS,2.5f,CvsBossState.X);
             boss.deathAge = 0;
             boss.warningLane = -1;
             boss.warningTime = 0;

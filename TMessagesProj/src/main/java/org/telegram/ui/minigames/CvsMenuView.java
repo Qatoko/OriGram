@@ -77,7 +77,8 @@ final class CvsMenuView extends FrameLayout {
             addLabel(body,text(selected.guide),22,selected.accent,8);
             addLabel(body,text("pvs_raid_intro"),15,SECONDARY,10);
             addLabel(body,progress.completed+" / "+CvsRaid.MISSIONS,16,PRIMARY,12);
-            body.addView(action(text("pvs_raid_shop")+" · "+progress.coins,shop),new LinearLayout.LayoutParams(-1,dp(52)));
+            body.addView(CvsLootArt.wallet(context,progress),new LinearLayout.LayoutParams(-1,dp(40)));
+            body.addView(action(text("pvs_raid_shop"),shop),new LinearLayout.LayoutParams(-1,dp(52)));
             for(int i=1;i<=CvsRaid.MISSIONS;i++){
                 int level=i;
                 TextView button=action((i<=progress.completed?"✓  ":"")+i+" · "+text("pvs_raid_"+i),()->raid.accept(level));
@@ -93,7 +94,7 @@ final class CvsMenuView extends FrameLayout {
             dashboard.setPadding(dp(12),dp(12),dp(12),dp(12));
             dashboard.setBackground(CvsGameUi.shape(context,0xff222d32,0xff3c5156,18));
             body.addView(dashboard,new LinearLayout.LayoutParams(-1,-2));
-            addLabel(dashboard,text("cvs_story_coins")+": "+progress.coins,18,0xffffd477,0);
+            dashboard.addView(CvsLootArt.wallet(context,progress),new LinearLayout.LayoutParams(-1,dp(40)));
             TextView collectionButton=action(text("pvs_collection"),collection);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));
             cp.topMargin=dp(10);dashboard.addView(collectionButton,cp);

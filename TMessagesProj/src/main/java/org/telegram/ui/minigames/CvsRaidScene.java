@@ -8,9 +8,10 @@ import org.telegram.messenger.OriGramSettingsStrings;
 
 /** The origin is at the player's launch pads. Both free and paid units use these lanes. */
 final class CvsRaidScene implements OriGramGameView.Scene {
-    private static final String[] GLYPHS={"•","+","◆","»","×","★"};
-    private static final int[] TONES={0xff95bed3,0xff8ad9b7,0xffda897d,0xffc7b1ee,0xffffcc83,0xffdd9dba};
+    private final CvsCharacterRig rig=new CvsCharacterRig();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final CvsWifiArt wifiArt=new CvsWifiArt();
+    private final CvsLootArt lootArt=new CvsLootArt();
     final CvsRaid raid;
     private final TextView status;
     final Button[] buttons=new Button[8];
@@ -20,11 +21,11 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     CvsRaidScene(CvsRaid raid,TextView status,CvsAudio audio,Runnable done){
         this.raid=raid;this.audio=audio;this.done=done;this.status=status;
-        p.setTextAlign(Paint.Align.CENTER);
+        wifiArt.step(0,raid.wifi);
     }
     void select(int i){selected=i;audio.play(CvsSoundCue.SELECT);update();}
     void update(){
-        status.setText(text("pvs_traffic")+" "+raid.traffic+"   ·   "+raid.wave+"/"+raid.waves+
+        status.setText(raid.wave+"/"+raid.waves+
             (raid.producing()?"  "+(int)Math.ceil(raid.nextWave)+" "+text("pvs_seconds"):"  ■")+
             "\n"+text("pvs_breach")+" "+raid.points+"/"+raid.goal+"   ·   "+text("pvs_lanes")+" "+raid.distinct()+"/"+(raid.mission<=2?2:3));
         for(int i=0;i<buttons.length;i++){
@@ -34,15 +35,17 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                 CvsAbilityState skill=i==6?raid.surge:raid.silence;
                 button.setText(text(i==6?"pvs_surge":"pvs_silence")+(skill.ready()?"":" · "+(int)Math.ceil(skill.remaining())));
                 button.setEnabled(skill.ready());
-            }else button.setEnabled(raid.traffic>=CvsRaid.UNITS[i].cost&&(i!=1||raid.producing()));
+            }else button.setEnabled(raid.wifi>=CvsRaid.UNITS[i].cost&&(i!=1||raid.producing()));
             button.setAlpha(button.isEnabled()?1:.5f);
         }
     }
     public void step(float dt){
-        if(raid.ended())return;
+        if(raid.loot.step(dt))audio.play(CvsSoundCue.EYE);
         int wave=raid.wave,points=raid.points;
-        raid.step(dt);
-        if(raid.ended()){done.run();return;}
+        raid.step(dt);wifiArt.step(dt,raid.wifi);
+        long cues=raid.sounds.drain();
+        if(cues!=0)audio.playBatch(cues);
+        if(raid.ended()){if(!raid.loot.flying())done.run();return;}
         if(wave!=raid.wave)audio.play(CvsSoundCue.WAVE);
         if(points!=raid.points)audio.play(CvsSoundCue.COLLECT);
         if(++tick%30==0){
@@ -55,12 +58,16 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         int lane=(int)(5*x/width);
         boolean ok=selected>=6?raid.cast(lane,selected==7):raid.deploy(lane,selected);
         if(ok&&selected>=6)selected=0;
+        wifiArt.step(0,raid.wifi);
         audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);update();
     }
     private void box(Canvas c,float x,float y,float w,float h,int color){
-        p.setColor(color);c.drawRoundRect(x-w,y-h,x+w,y+h,h*.4f,h*.4f,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(x-w,y-h,x+w,y+h,h*.4f,h*.4f,p);
     }
     public void draw(Canvas c,int w,int h,float alpha){
+        int band=Math.round(w*32f/420);
+        h-=band;
+        int save=c.save();c.translate(0,band);
         float lane=w/5f,step=h/11f,s=Math.min(lane*.31f,step*.43f);
         for(int r=0;r<5;r++){
             float x=(r+.5f)*lane;
@@ -74,25 +81,41 @@ final class CvsRaidScene implements OriGramGameView.Scene {
                     box(c,x,y,s*(1-raid.construction/2.5f),s*.1f,0xffffce8c);
                 }
                 CvsRaid.Guard g=raid.guards[r][j];
-                if(g.hp<=0)continue;
-                box(c,x,y,s,s,g.hit>0?0xffffdfbf:g.jam>0?0xff747690:g.type==2?0xff90b8e4:0xff80cbb2);
-                p.setTextSize(s*1.35f);p.setColor(0xff192328);
-                c.drawText(g.type==0?"✎":g.type==1?"▥":"≈",x,y+s*.42f,p);
-                box(c,x,y-s*1.18f,s*g.hp/(g.type==1?175f:g.type==2?88f:100f),s*.07f,0xffa3e6ce);
+                if(g.hp<=0&&g.death<=0)continue;
+                int tint=g.jam>0?0xff747690:g.type==2?0xff90b8e4:0xff80cbb2;
+                float fall=g.hp>0?0:1-g.death/.48f;
+                int local=c.save();c.translate(x,y+s*.84f);c.scale(s/36,s/36);
+                rig.fighter(c,g.role(),CvsCharacterRig.View.FRONT,null,tint,raid.clock+r+j,
+                        g.attack/.24f,g.hit/.22f,fall,0,(int)(255*(1-fall)));
+                c.restoreToCount(local);
+                if(g.hp>0)box(c,x,y-s*1.18f,s*g.hp/(g.type==1?175f:g.type==2?88f:100f),s*.07f,0xffa3e6ce);
+                if(g.attack>0){
+                    float target=h-step*(.5f+g.aim);
+                    float v=CvsSkeleton.lerp(target,y,g.attack/.24f);
+                    if(g.type==0)box(c,x,v,s*.29f,s*.18f,tint);
+                    else if(g.type==1)box(c,x,v,s*.47f,s*.08f,0xfffbdb96);
+                    else {p.setColor(tint);c.drawCircle(x,v,s*.22f,p);box(c,x,v,s*.09f,s*.3f,0xffd9efff);}
+                }
             }
         }
         for(int i=0;i<raid.bots.length;i++){
-            CvsRaid.Bot b=raid.bots[i];if(b.hp<=0)continue;
-            float x=(b.lane+.5f+(i%3-1)*.16f)*lane;
-            float y=h-step*(.5f+b.previous+(b.x-b.previous)*alpha);
-            float walk=(float)Math.sin(raid.clock*10+i)*s*.13f;
-            int color=b.hit>0?0xffffeee1:TONES[b.unit.ordinal()];
-            box(c,x-s*.4f,y+s*.8f+walk,s*.19f,s*.24f,color);
-            box(c,x+s*.4f,y+s*.8f-walk,s*.19f,s*.24f,color);
-            box(c,x,y,s*.81f,s*.72f,color);
-            box(c,x,y-s*.45f,s*.5f,s*.1f,0xff192328);
-            p.setTextSize(s);p.setColor(0xff192328);c.drawText(GLYPHS[b.unit.ordinal()],x,y+s*.48f,p);
-            box(c,x,y-s*.93f,s*.78f*b.hp/b.unit.hp,s*.065f,0xfff0cc99);
+            CvsRaid.Bot b=raid.bots[i];if(b.hp<=0&&b.death<=0)continue;
+            float x=(b.lane+.5f+(i%3-1)*.14f)*lane;
+            float pos=CvsSkeleton.lerp(b.previous,b.x,alpha);
+            float y=h-step*(.5f+pos);
+            CvsBattleModel.EnemyKind kind=b.unit.model();
+            float size=s*(1.08f-pos*.021f)*kind.scale;
+            float fall=b.hp>0?0:1-b.death/.48f;
+            float phase=CvsPortraitMotion.phase(pos*86,CvsEnemyMotion.forKind(kind));
+            int local=c.save();c.translate(x,y+size*.84f);c.scale(size/41,size/41);
+            rig.bot(c,kind,CvsCharacterRig.View.BACK,raid.clock+i,phase,b.x>b.previous?1:0,
+                    b.attack/.24f,b.hit/.24f,fall,CvsDamageArt.stage(b.hp,b.unit.hp),99,false,true,(int)(255*(1-fall)));
+            c.restoreToCount(local);
+            if(b.signal>0)CvsWifiArt.signal(c,p,x,y-size*(3-b.signal*2),size*1.25f,1-b.signal/.65f,Math.min(1,b.signal*4));
+            if(b.hp>0)box(c,x,y-size*1.36f,size*.78f*b.hp/b.unit.hp,size*.065f,0xfff0cc99);
         }
+        c.restoreToCount(save);
+        wifiArt.draw(c,w*.35f,band*.5f,w/420f);
+        lootArt.draw(c,raid.loot,null,w,band,h);
     }
 }

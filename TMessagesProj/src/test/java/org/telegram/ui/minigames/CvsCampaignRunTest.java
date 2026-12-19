@@ -30,7 +30,7 @@ public class CvsCampaignRunTest {
                 if(i%30==0)play(b,story);
             }
             assertEquals(story.name(),CvsLevel.Result.WON,b.level.result);
-            progress=progress.complete(story.number,story.coins,Collections.emptyMap());
+            progress=progress.complete(story.number,story.batteries,Collections.emptyMap());
             for(CvsUpgrade u:new CvsUpgrade[]{CvsUpgrade.RESERVE,CvsUpgrade.RELOAD,CvsUpgrade.ARMOR,
                     CvsUpgrade.BOOST,CvsUpgrade.FREEZE})
                 if(progress.canBuy(u))progress=progress.buy(u,progress.rank(u));

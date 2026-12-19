@@ -34,7 +34,7 @@ final class CvsLevel {
     static final float OVERLAP_WAIT=20f;
     final boolean requiresBoss;
     final int mask,initialStars;
-    boolean endless;
+    boolean endless,storyMode;
     int rounds;
     int wave, next;
     float timer;
@@ -49,6 +49,7 @@ final class CvsLevel {
                 story.plan!=null?timing(story,false):story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:
                         story.number<=4?new float[]{5,4,3}:story.number==5?new float[]{4.8f,4,3.2f,2.8f}:new float[]{5,4,3,2.4f},
                 storyTypes(story),storyLanes(story));
+        storyMode=true;
     }
     private CvsLevel(int mask,int initialStars,boolean boss,float[] delays,int[] rewards,float[] spacing,
                      CvsBattleModel.EnemyKind[][] types,int[][] lanes) {
@@ -241,7 +242,7 @@ final class CvsLevel {
         timer -= dt;
         if (timer > 0) return;
         if (wave == 0) wave = 1;
-        if (battle.spawnEnemy(lanes[wave - 1][next], types[wave - 1][next])) {
+        if (battle.spawnScheduled(lanes[wave - 1][next], types[wave - 1][next],(wave-1)*10+next)) {
             preparing = false;
             next++;
             if (next >= types[wave - 1].length) {

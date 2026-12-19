@@ -6,6 +6,16 @@ final class CvsRaid {
     enum Unit {
         PING(20,72,.72f,14), FARM(45,90,0,0), RAM(55,235,.41f,33),
         PROXY(35,82,1.08f,12), THIEF(40,115,.69f,22), AD(45,125,.53f,19);
+        CvsBattleModel.EnemyKind model(){
+            switch(this){
+                case FARM:return CvsBattleModel.EnemyKind.CHANNEL;
+                case RAM:return CvsBattleModel.EnemyKind.GIANT;
+                case PROXY:return CvsBattleModel.EnemyKind.GHOST;
+                case THIEF:return CvsBattleModel.EnemyKind.THIEF;
+                case AD:return CvsBattleModel.EnemyKind.AD;
+                default:return CvsBattleModel.EnemyKind.SPAM;
+            }
+        }
         final int cost,hp,power;
         final float speed;
         Unit(int cost,int hp,float speed,int power){this.cost=cost;this.hp=hp;this.speed=speed;this.power=power;}
@@ -15,19 +25,24 @@ final class CvsRaid {
         Unit unit;
         int lane,hp;
         boolean purchased;
-        float x,previous,timer,hit;
+        float x,previous,timer,hit,death,attack,signal;
         boolean paid;
     }
     static final class Guard {
-        int hp,type;
-        float timer,hit,jam;
+        int hp,type,id;
+        CvsBattleModel.Kind role(){
+            return type==1?CvsBattleModel.Kind.ADMIN:type==2?CvsBattleModel.Kind.MODERATOR:CvsBattleModel.Kind.WRITER;
+        }
+        float timer,hit,jam,death,attack,aim;
         void build(int type){
             this.type=type;hp=type==1?175:type==2?88:100;
-            timer=1.5f;hit=jam=0;
+            timer=1.5f;hit=jam=death=attack=0;
         }
     }
     // A wall absorbs rams, a moderator slows the leading bot, a writer fires rapidly.
     private static final String[] OPEN={"10101","11011","12021","13121","21212","31213","23132","32323"};
+    final CvsLoot loot;
+    final CvsSoundEvents sounds=new CvsSoundEvents();
     final Bot[] bots=new Bot[64];
     final Guard[][] guards=new Guard[LANES][3];
     final boolean[] delivered=new boolean[LANES];
@@ -35,14 +50,15 @@ final class CvsRaid {
     final float[] launch=new float[LANES],rush=new float[LANES];
     final CvsAbilityState surge=new CvsAbilityState(),silence=new CvsAbilityState();
     final int mission,unlocked,goal,waves;
-    int wave=1,traffic,points,budget,building=-1,slot;
+    int wave=1,wifi,points,budget,building=-1,slot;
     float nextWave=18,income=2,buildDelay=7,construction,clock;
     boolean won,lost;
     CvsRaid(int mission,CvsCampaignProgress progress){
         if(mission<1||mission>MISSIONS||progress.campaign!=CvsCampaign.BOTS)throw new IllegalArgumentException();
+        loot=new CvsLoot(progress,mission);
         this.mission=mission;waves=3+mission/3;goal=3+(mission-1)/2;
         unlocked=Math.min(UNITS.length,mission+1);
-        traffic=90+15*progress.rank(CvsUpgrade.BANDWIDTH);
+        wifi=90+15*progress.rank(CvsUpgrade.BANDWIDTH);
         surge.configure(progress.rank(CvsUpgrade.SURGE));
         silence.configure(progress.rank(CvsUpgrade.SILENCE));
         budget=3+mission;
@@ -50,6 +66,7 @@ final class CvsRaid {
         for(int r=0;r<LANES;r++){
             for(int j=0;j<3;j++)guards[r][j]=new Guard();
             int type=OPEN[mission-1].charAt(r)-'0';
+            guards[r][1].id=r;
             if(type>0)guards[r][1].build(type-1);
         }
         reinforce();
@@ -68,8 +85,8 @@ final class CvsRaid {
             if(!producing())return false;
             for(Bot b:bots)if(b.hp>0&&b.lane==lane&&b.unit==u)return false;
         }
-        if(traffic<u.cost||!spawn(lane,u,true))return false;
-        launch[lane]=1.25f;traffic-=u.cost;return true;
+        if(wifi<u.cost||!spawn(lane,u,true))return false;
+        launch[lane]=1.25f;wifi-=u.cost;return true;
     }
     boolean cast(int lane,boolean jam){
         if(ended()||lane<0||lane>=LANES)return false;
@@ -85,9 +102,9 @@ final class CvsRaid {
         return applied;
     }
     private boolean spawn(int lane,Unit unit,boolean paid){
-        for(Bot b:bots)if(b.hp<=0){
+        for(Bot b:bots)if(b.hp<=0&&b.death<=0){
             b.purchased=paid;b.unit=unit;b.hp=unit.hp;b.lane=lane;b.x=b.previous=unit==Unit.FARM?.28f:.55f;
-            b.timer=unit==Unit.FARM?5:0;b.hit=0;b.paid=false;return true;
+            b.timer=unit==Unit.FARM?5:0;b.hit=b.attack=b.signal=0;b.paid=false;return true;
         }
         return false;
     }
@@ -101,6 +118,7 @@ final class CvsRaid {
             construction-=dt;
             if(construction<=0){
                 guards[building][slot].build((mission+budget)%Math.min(3,mission));
+                guards[building][slot].id=LANES+3+mission-budget;
                 budget--;building=-1;buildDelay=6;
             }
         }else if(budget>0&&(buildDelay-=dt)<=0){
@@ -116,7 +134,8 @@ final class CvsRaid {
         }
         for(int r=0;r<LANES;r++)for(int j=0;j<3;j++){
             Guard g=guards[r][j];
-            if(g.hp<=0)continue;
+            if(g.hp<=0){g.death=Math.max(0,g.death-dt);continue;}
+            g.attack=Math.max(0,g.attack-dt);
             g.hit=Math.max(0,g.hit-dt);
             if(g.jam>0){g.jam-=dt;continue;}
             if((g.timer-=dt)>0)continue;
@@ -124,6 +143,9 @@ final class CvsRaid {
             for(Bot b:bots)if(b.hp>0&&b.lane==r&&b.x<=position(j)+.1f&&(front==null||b.x>front.x))front=b;
             if(front==null){g.timer=.15f;continue;}
             front.hp-=g.type==1?6:g.type==2?12:15;front.hit=.24f;
+            g.attack=.24f;g.aim=front.x;
+            sounds.emit(CvsCharacterAudio.attack(g.role()));
+            if(front.hp<=0){front.death=.48f;front.previous=front.x;sounds.emit(CvsSoundCue.BOT_DOWN);}
             g.timer=g.type==1?2:1.28f;
         }
     }
@@ -132,39 +154,47 @@ final class CvsRaid {
         clock+=dt;surge.step(dt);silence.step(dt);
         if(producing()){
             if((nextWave-=dt)<=0){wave++;nextWave=18;reinforce();}
-            if(producing()&&(income-=dt)<=0){traffic+=10;income+=2;}
+            if(producing()&&(income-=dt)<=0){wifi+=10;income+=2;}
         }
         for(int i=0;i<LANES;i++){launch[i]=Math.max(0,launch[i]-dt);rush[i]=Math.max(0,rush[i]-dt);}
+        for(Bot b:bots)if(b.death>0)b.death=Math.max(0,b.death-dt);
         defend(dt);
         int moving=0;
         for(Bot b:bots)if(b.hp>0){
-            b.previous=b.x;b.hit=Math.max(0,b.hit-dt);b.timer-=dt;
+            b.signal=Math.max(0,b.signal-dt);
+            b.attack=Math.max(0,b.attack-dt);b.previous=b.x;b.hit=Math.max(0,b.hit-dt);b.timer-=dt;
             if(b.unit==Unit.FARM){
-                if(producing()&&b.timer<=0){traffic+=15;b.timer=5;}
+                if(producing()&&b.timer<=0){wifi+=15;b.signal=.65f;b.timer=5;b.attack=.24f;sounds.emit(CvsSoundCue.CHANNEL_SUMMON);}
                 continue;
             }
             moving++;
-            Guard contact=null;
+            Guard contact=null;int target=0;
             float speed=b.unit.speed*(rush[b.lane]>0?1.65f:1);
             for(int j=0;j<3;j++){
                 Guard g=guards[b.lane][j];
                 if(g.hp<=0||position(j)<b.x)continue;
                 if(g.type==2&&g.jam<=0&&b.unit!=Unit.PROXY)speed*=.68f;
-                if(position(j)-b.x<.56f)contact=g;
+                if(position(j)-b.x<.56f){contact=g;target=j;}
                 break;
             }
             if(contact!=null){
                 if(b.timer<=0){
                     contact.hp-=b.unit.power;contact.hit=.22f;b.timer=rush[b.lane]>0?.45f:.8f;
-                    if(contact.hp<=0&&producing()&&b.unit==Unit.THIEF)traffic+=15;
+                    b.attack=.24f;sounds.emit(CvsCharacterAudio.strike(b.unit.model()));
+                    if(contact.hp<=0){
+                        contact.death=.48f;
+                        sounds.emit(CvsSoundCue.FIGHTER_DOWN);
+                        loot.defeat(contact.id,CvsLoot.tier(contact.role()),b.lane+.5f,position(target));
+                        if(producing()&&b.unit==Unit.THIEF){wifi+=15;b.signal=.65f;}
+                    }
                 }
             }else b.x+=speed*dt;
-            if(producing()&&b.unit==Unit.AD&&!b.paid&&b.x>=5){b.paid=true;traffic+=15;}
+            if(producing()&&b.unit==Unit.AD&&!b.paid&&b.x>=5){b.paid=true;wifi+=15;b.signal=.65f;}
             if(b.x>=10){
                 breaches[b.lane]++;if(b.purchased)delivered[b.lane]=true;points++;b.hp=0;moving--;
             }
         }
         won=points>=goal&&distinct()>=(mission<=2?2:3);
-        lost=!won&&!producing()&&moving==0&&traffic<Unit.PING.cost;
+        lost=!won&&!producing()&&moving==0&&wifi<Unit.PING.cost;
     }
 }

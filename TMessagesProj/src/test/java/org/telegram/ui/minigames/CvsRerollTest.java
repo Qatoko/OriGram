@@ -8,7 +8,7 @@ public class CvsRerollTest {
                 .unlock(Collections.singletonMap("WRITER","cat:1"))
                 .complete(1,25,Collections.singletonMap("BLOGGER","cat:2"));
         CvsCampaignProgress next=original.reroll("WRITER","cat:3");
-        assertEquals(1,next.completed);assertEquals(25,next.coins);
+        assertEquals(1,next.completed);assertEquals(25,next.balance);
         assertEquals(original.classes.keySet(),next.classes.keySet());
         assertEquals("cat:2",next.classes.get("BLOGGER"));
         assertEquals("cat:3",next.classes.get("WRITER"));

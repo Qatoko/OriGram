@@ -9,8 +9,7 @@ import android.graphics.Path;
 final class CvsPortraitArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
-    private final CvsFighterAvatar avatar=new CvsFighterAvatar();
-    private final CvsRoleIcon icon=new CvsRoleIcon();
+    private final CvsCharacterRig rig=new CvsCharacterRig();
     private final CvsFieldArt sweeper=new CvsFieldArt();
     private final CvsPortraitEffects fx=new CvsPortraitEffects();
     private final CvsPortraitMinRenderer min=new CvsPortraitMinRenderer();
@@ -99,7 +98,7 @@ final class CvsPortraitArt {
                 while(i>0 && pos(enemies[i-1],a)<pos(e,a)){enemies[i]=enemies[i-1];lanes[i]=lanes[i-1];i--;}
                 enemies[i]=e;lanes[i]=lane;
             }
-        min.draw(c,g,battle.boss,time);
+        min.draw(c,g,battle.boss,time,CvsCharacterRig.View.FRONT);
         ports.draw(c,g,battle);
         int next=0;
         // Painter order across all five lanes, not five separate overlapping stacks.
@@ -158,43 +157,12 @@ final class CvsPortraitArt {
         c.scale(s*(.85f+.15f*entrance),s*(.85f+.15f*entrance));
         float death=defeated?CvsFighterMotion.death(d.defeatAge):0;
         alpha=(int)(opacity*(defeated?CvsFighterMotion.opacity(d.defeatAge):.45f+.55f*entrance));
-        c.rotate(45*death);
         float action=preview||defeated?0:CvsFighterMotion.action(kind,d.shotAge);
         float hit=preview||defeated?0:CvsFighterMotion.recoil(d.hitAge);
-        float breath=preview||defeated?0:.45f*(float)Math.sin(time*2.7+col*.61+lane*.83);
-        c.translate(0,-2*(1-entrance)+2*action);
+        c.translate(0,-2*(1-entrance));
         oval(c,0x66000000,-27,-4,27,6);
-        float width=kind==CvsBattleModel.Kind.ADMIN?23:kind==CvsBattleModel.Kind.BLOGGER?16:19;
-        // Layered feet, separate legs, shaped body and top-lit shoulder plates.
-        for(int side=-1;side<=1;side+=2){
-            float lx=side*width*.55f;
-            line(c,0xff202c31,lx,-18,lx+side*2,-3,9);
-            rect(c,0xff202c31,lx-7+side*2,-5,lx+7+side*2,2,3);
-            line(c,0xff53636a,lx-4,-3,lx+4,-3,1.5f);
-        }
-        rect(c,0xff1a252a,-width-2,-38,width+2,-9,7);
-        rect(c,f.role.color,-width,-36,width,-13,6);
-        rect(c,0x55202d31,-width,-22,width,-13,3);
-        line(c,0x66ffffff,-width+4,-34,width-4,-34,1.5f);
-        rect(c,0xff26343a,-width+3,-15,width-3,-10,2);
-        // Both shoulders track body width; grips stay attached to the equipment.
-        for(int side=-1;side<=1;side+=2){
-            float shoulder=side*(width-1), elbow=side*(width+4);
-            float grip=side*24;
-            float gripY=side==1||kind==CvsBattleModel.Kind.FLOODER?-27-3*action:-20;
-            line(c,0xff26343a,shoulder,-30,elbow,-24,8);
-            line(c,0xff26343a,elbow,-24,grip,gripY,7);
-            circle(c,f.role.color,grip,gripY,3.8f);
-        }
-        // Equipment is behind the face and the head sits on a visible neck mount.
-        rect(c,0xff26343a,-8,-43,8,-33,3);
-        equipment(c,kind,f.role.color,action,preview||defeated?0:d.timer);
-        int gear=c.save();c.translate(-8,-30);
-        icon.draw(c,kind,16,16,(alpha<<24)|0x00e6edf0);
-        c.restoreToCount(gear);
-        avatar.draw(c,f,0,-53+1.3f*hit+breath,23,alpha);
-        if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MINE)
-            circle(c,d.timer<=0?0xffff8b77:0xff9faeae,0,-6,3.8f);
+        rig.fighter(c,kind,CvsCharacterRig.View.BACK,f,f.role.color,time+col*.25f+lane*.31f,
+                action,hit,death,preview?kind.interval:d.timer,alpha);
         if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MEDIC&&d.shotAge<.6f){
             float y=-70-d.shotAge*24;
             rect(c,0xff8ad7b8,-6,y-2,6,y+2,1);rect(c,0xff8ad7b8,-2,y-6,2,y+6,1);
@@ -209,65 +177,9 @@ final class CvsPortraitArt {
         if(!preview)fx.defender(c,d,f.role.color,defeated);
         c.restoreToCount(save);alpha=255;
     }
-    private void equipment(Canvas c,CvsBattleModel.Kind kind,int tone,float action,float timer){
-        switch(kind){
-            case ADMIN:
-                rect(c,0xff26383d,-30,-32,30,-13,6);
-                rect(c,tone,-27,-30,27,-16,5);
-                line(c,0xffd5e0dc,-22,-27,22,-27,2);
-                break;
-            case BLOGGER:
-                rect(c,0xff26343a,16,-45,29,-24,3);
-                circle(c,tone,22,-39,5+3*action);
-                break;
-            case EDITOR:
-                line(c,tone,21,-24,31,-43,5);
-                rect(c,0xffd8e4de,28,-46,34,-39,2);
-                break;
-            case ARGUMENT:
-                circle(c,0xff39444a,23,-25,9);
-                circle(c,0xffe6ad75,23,-25,3+3*CvsFighterMotion.fuse(timer));
-                break;
-            case STICKER:
-                rect(c,tone,19,-37-6*action,32,-24-6*action,3);
-                circle(c,0xff26343a,23,-33-6*action,1.5f);
-                circle(c,0xff26343a,28,-33-6*action,1.5f);
-                break;
-            case VOICE:
-                rect(c,tone,18,-40-4*action,29,-23-4*action,5);
-                break;
-            default:
-                // Barrel is oriented towards the distant edge, not sideways.
-                rect(c,0xff28353b,17,-43+4*action,29,-20,4);
-                rect(c,tone,19,-46+4*action,27,-34+4*action,3);
-                if(kind==CvsBattleModel.Kind.FLOODER)
-                    rect(c,tone,-27,-44+4*action,-19,-25,3);
-                if(action>.65f)circle(c,0xffffe0a1,23,-48,3*action);
-                break;
-        }
-    }
-    private void leg(Canvas c,CvsEnemyAppearance art,float hip,float phase,CvsEnemyMotion motion,float weight){
-        float travel=CvsPortraitMotion.travel(phase,motion.stance)*weight;
-        float lift=CvsPortraitMotion.lift(phase,motion.stance)*motion.lift*weight;
-        float footX=hip*1.14f+travel*2,footY=5*travel-lift;
-        float kneeX=hip+travel*3,kneeY=-9-lift*.35f;
-        line(c,art.dark,hip,-20,kneeX,kneeY,8*art.limbWidth);
-        line(c,art.body,kneeX,kneeY,footX,footY,7*art.limbWidth);
-        rect(c,art.dark,footX-6*art.limbWidth,footY-3,footX+6*art.limbWidth,footY+4,3);
-    }
-    private void arm(Canvas c,CvsEnemyAppearance art,float shoulder,float swing,float attack){
-        float side=Math.signum(shoulder);
-        float elbowX=shoulder+side*(6+4*Math.max(0,attack));
-        float elbowY=-23+4*swing-6*attack;
-        float handX=elbowX+side*(2-4*attack);
-        float handY=elbowY+12+5*swing+9*attack;
-        line(c,art.dark,shoulder,-33,elbowX,elbowY,9*art.limbWidth);
-        line(c,art.body,elbowX,elbowY,handX,handY,7*art.limbWidth);
-        circle(c,art.light,handX,handY,4.5f*art.limbWidth);
-    }
     void previewBoss(Canvas c,CvsBoardGeometry g,CvsBossState boss,float time){
         int save=c.save();c.translate(-210,96-g.y(CvsBossState.X,2.5f));
-        min.draw(c,g,boss,time);c.restoreToCount(save);
+        min.draw(c,g,boss,time,CvsCharacterRig.View.FRONT);c.restoreToCount(save);
     }
     void previewEnemy(Canvas c,CvsBoardGeometry g,CvsBattleModel.Enemy e,float x,float y,float t){
         int save=c.save();c.translate(x,y);
@@ -297,90 +209,10 @@ final class CvsPortraitArt {
         CvsEnemyMotion motion=CvsEnemyMotion.forKind(e.kind);
         float phase=CvsPortraitMotion.phase(CvsSkeleton.lerp(e.previousDistance,e.distance,a)*86,motion);
         float weight=CvsSkeleton.ease(CvsSkeleton.lerp(e.previousWalk,e.walk,a));
-        float left=CvsPortraitMotion.shoulder(phase,motion.stance)*weight;
-        float right=CvsPortraitMotion.shoulder(phase+.5f,motion.stance)*weight;
-        float hit=CvsFighterMotion.recoil(e.hitAge);
         float attack=motion.attack(e.attackAge,e.attackPeriod>0?e.attackPeriod:e.kind.interval);
-        c.rotate(motion.fallAngle*death);
-        oval(c,0x66000000,-28,-5,28,8);
-        c.translate(0,-motion.bodyLift(time,death));
-        if(e.kind!=CvsBattleModel.EnemyKind.GHOST){
-            leg(c,art,-10,phase,motion,weight);
-            leg(c,art,10,phase+.5f,motion,weight);
-        }
-        c.translate(0,-2*hit+4*attack+motion.bob*weight*(float)Math.cos(phase*4*Math.PI));
-        int damage=CvsDamageArt.stage(e.hp,e.maxHp);
-        float width=18*art.torsoWidth;
-        if(damage<2)arm(c,art,-width+2,left,attack);
-        else if(e.armLossAge<.65f){
-            float t=e.armLossAge/.65f;
-            line(c,art.body,-width-7-15*t,-28+24*t,-width-10-19*t,-14+40*t,7);
-        }
-        arm(c,art,width-2,right,attack);
-        rect(c,art.dark,-width-2,-39,width+2,-12,7);
-        rect(c,e.armor>0?art.light:art.body,-width,-36,width,-15,5);
-        rect(c,0x55202933,-width,-22,width,-15,3);
-        line(c,0x66ffffff,-width+4,-34,width-4,-34,1.4f);
-        switch(e.kind){
-            case AD:case GIANT:
-                rect(c,art.dark,-width-8,-42,-width+5,-20,4);
-                rect(c,art.dark,width-5,-42,width+8,-20,4);
-                rect(c,art.body,-width-6,-40,-width+3,-25,3);
-                rect(c,art.body,width-3,-40,width+6,-25,3);
-                break;
-            case PREMIUM:
-                if(e.armor>0){rect(c,art.dark,-width-3,-38,width+3,-23,4);line(c,art.accent,-width,-34,width,-34,2);}
-                break;
-            case THIEF:
-                rect(c,art.dark,-width-12,-36,-width+1,-13,6);
-                circle(c,art.accent,-width-6,-25,3);
-                break;
-            case CHANNEL:
-                rect(c,art.dark,-width-5,-38,-width+5,-16,3);
-                rect(c,art.light,width-5,-38,width+5,-16,3);
-                break;
-            case FLOOD:
-                for(int i=0;i<3;i++)rect(c,art.dark,-12,-32+i*5,12,-29+i*5,1);
-                break;
-            case GHOST:
-                oval(c,art.body,-width-4,-31,width+4,-5);break;
-            default:
-                rect(c,art.dark,-7,-29,7,-24,2);
-        }
-        int head=c.save();
-        c.translate(left*motion.headSwing*.23f,0);
-        float hw=e.kind==CvsBattleModel.EnemyKind.GIANT?28:e.kind==CvsBattleModel.EnemyKind.AD?27:e.kind==CvsBattleModel.EnemyKind.FLOOD?19:24;
-        float ht=e.kind==CvsBattleModel.EnemyKind.FLOOD?-71:-79;
-        rect(c,art.dark,-hw,ht,hw,-36,9);
-        rect(c,art.light,-hw+3,ht+3,hw-3,-40,7);
-        rect(c,art.body,-hw+4,ht+8,hw-4,-40,6);
-        line(c,0x77ffffff,-hw+7,ht+4,hw-7,ht+4,1.5f);
-        if(e.kind==CvsBattleModel.EnemyKind.CHANNEL){
-            // Raised bezel behind the face, rather than a plate covering the eyes.
-            rect(c,art.dark,-hw-2,-69,hw+2,-48,6);
-        }
-        rect(c,0xff20262d,-hw+7,-67,hw-7,-50,5);
-        if(e.kind==CvsBattleModel.EnemyKind.GIANT || e.kind==CvsBattleModel.EnemyKind.AD){
-            rect(c,art.accent,-12,-61,-4,-57,1);
-            rect(c,art.accent,4,-61,12,-57,1);
-        }else{
-            circle(c,art.accent,-7,-58,3.3f);circle(c,art.accent,7,-58,3.3f);
-        }
-        if(e.kind==CvsBattleModel.EnemyKind.SCAM)rect(c,e.revealed?art.body:art.dark,-26,-79,26,-72,2);
-        else if(e.kind==CvsBattleModel.EnemyKind.AD)rect(c,art.accent,-17,-35,17,-25,2);
-        else if(e.kind==CvsBattleModel.EnemyKind.CHANNEL){ /* visor already drawn behind eyes */ }
-        else if(e.kind==CvsBattleModel.EnemyKind.THIEF)line(c,art.accent,-width,-26,width,-26,5);
-        else if(e.kind==CvsBattleModel.EnemyKind.PREMIUM && e.armor>0)rect(c,art.accent,-22,-76,22,-70,3);
-        else if(e.kind==CvsBattleModel.EnemyKind.FLOOD){
-            rect(c,art.dark,-14,-78,9,-69,3);
-            rect(c,art.body,-12,-77,7,-71,2);
-            rect(c,art.dark,4,-83,16,-75,2);
-        }else if(e.kind==CvsBattleModel.EnemyKind.GHOST)oval(c,art.light,-24,-47,24,-30);
-        else {line(c,art.dark,0,-78,0,-86,3);circle(c,art.accent,0,-87,3);}
-        if(damage>=3){line(c,art.dark,11,-74,4,-65,2);line(c,art.dark,4,-65,12,-57,2);}
-        c.restoreToCount(head);
-        if(damage>=1)line(c,art.dark,5,-33,-3,-25,2);
-        if(damage>=2)line(c,art.dark,-3,-25,5,-17,2);
+        rig.bot(c,e.kind,CvsCharacterRig.View.FRONT,time+e.visualSlot*.19f,phase,weight,attack,
+                CvsFighterMotion.recoil(e.hitAge),death,CvsDamageArt.stage(e.hp,e.maxHp),
+                e.armLossAge,e.armor>0,e.revealed,alpha);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);
         fx.enemy(c,e,art);
         if(e.freeze>0)oval(c,0xaa99deff,-21,-8,21,5);

@@ -13,7 +13,7 @@ import java.util.Map;
  * Call on the UI thread, not in the frame loop; updates are small synchronous commits. */
 final class CvsCampaignStore {
     private static final String PREFIX="origram_pvs_progress_";
-    private static final int SCHEMA=2;
+    private static final int SCHEMA=3;
     private static final Object LOCK=new Object();
     private final int account;
     private final long owner;
@@ -39,12 +39,16 @@ final class CvsCampaignStore {
     }
     private CvsCampaignProgress read(CvsCampaign campaign) {
         try {
-            String encoded=prefs().getString(key(campaign),null);
+            return decode(campaign,owner,prefs().getString(key(campaign),null));
+        } catch(RuntimeException ignored){return null;}
+    }
+    static CvsCampaignProgress decode(CvsCampaign campaign,long owner,String encoded){
+        try {
             if(encoded==null)return CvsCampaignProgress.empty(campaign);
             if(encoded.length()>16384)return null;
             JSONObject json=new JSONObject(encoded);
             int schema=json.getInt("schema");
-            if((schema!=1&&schema!=SCHEMA) || json.getLong("owner")!=owner
+            if((schema<1||schema>SCHEMA) || json.getLong("owner")!=owner
                     || !campaign.id.equals(json.getString("campaign")))return null;
             JSONObject values=json.getJSONObject("classes");
             if(values.length()>CvsCampaignProgress.MAX_CLASSES)return null;
@@ -67,7 +71,17 @@ final class CvsCampaignStore {
                     upgrades.put(id,(Integer)rank);
                 }
             }
-            return new CvsCampaignProgress(campaign,json.getInt("completed"),json.getInt("coins"),classes,upgrades);
+            Map<Integer,Long> claims=new LinkedHashMap<>();
+            if(schema>=3){
+                JSONObject seen=json.getJSONObject("claims");
+                Iterator<String> slots=seen.keys();
+                while(slots.hasNext()){
+                    String level=slots.next();
+                    claims.put(Integer.parseInt(level),Long.parseLong(seen.getString(level),16));
+                }
+            }
+            int balance=json.getInt(schema<3?"coins":campaign.wallet());
+            return new CvsCampaignProgress(campaign,json.getInt("completed"),balance,classes,upgrades,claims);
         } catch(JSONException | RuntimeException ignored) { return null; }
     }
 
@@ -81,18 +95,27 @@ final class CvsCampaignStore {
                 CvsCampaignProgress next=change.apply(current);
                 if(next==null || next.campaign!=campaign || !valid())return false;
                 if(next==current)return true;
-                JSONObject json=new JSONObject();
-                json.put("schema",SCHEMA);json.put("owner",owner);json.put("campaign",campaign.id);
-                json.put("completed",next.completed);json.put("coins",next.coins);
-                JSONObject classes=new JSONObject();
-                for(Map.Entry<String,String> e:next.classes.entrySet())classes.put(e.getKey(),e.getValue());
-                json.put("classes",classes);
-                JSONObject upgrades=new JSONObject();
-                for(Map.Entry<String,Integer> e:next.upgrades.entrySet())upgrades.put(e.getKey(),e.getValue());
-                json.put("upgrades",upgrades);
-                return prefs().edit().putString(key(campaign),json.toString()).commit();
+                return prefs().edit().putString(key(campaign),encode(next,owner)).commit();
             } catch(JSONException | RuntimeException ignored) { return false; }
         }
+    }
+
+    static String encode(CvsCampaignProgress next,long owner) throws JSONException {
+        CvsCampaign campaign=next.campaign;
+        JSONObject json=new JSONObject();
+        json.put("schema",SCHEMA);json.put("owner",owner);json.put("campaign",campaign.id);
+        json.put("completed",next.completed);json.put(campaign.wallet(),next.balance);
+        JSONObject claims=new JSONObject();
+        for(Map.Entry<Integer,Long> e:next.claims.entrySet())
+            claims.put(e.getKey().toString(),Long.toHexString(e.getValue()));
+        json.put("claims",claims);
+        JSONObject classes=new JSONObject();
+        for(Map.Entry<String,String> e:next.classes.entrySet())classes.put(e.getKey(),e.getValue());
+        json.put("classes",classes);
+        JSONObject upgrades=new JSONObject();
+        for(Map.Entry<String,Integer> e:next.upgrades.entrySet())upgrades.put(e.getKey(),e.getValue());
+        json.put("upgrades",upgrades);
+        return json.toString();
     }
 
     /** Explicit reset of only the chosen campaign. UI must confirm before calling. */

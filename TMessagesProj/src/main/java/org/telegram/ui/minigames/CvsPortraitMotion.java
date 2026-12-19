@@ -1,6 +1,6 @@
 package org.telegram.ui.minigames;
 
-/** Front-view gait. Each foot has a stance half-cycle and a lifted swing.
+/** Shared portrait gait. Each foot has a stance half-cycle and a lifted swing.
  * All output is cosmetic and based on simulated distance, not wall-clock time. */
 final class CvsPortraitMotion {
     private CvsPortraitMotion(){}

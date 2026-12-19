@@ -29,8 +29,19 @@ final class CvsLoadout {
             if(song.family.equals(pick.family)&&song.in(list))result.add(song);
     }
     static EnumSet<CvsSoundCue> effects(CvsLevel level,CvsBattleModel.Kind[] team){
+        return effects(level,team,1);
+    }
+    static EnumSet<CvsSoundCue> effects(CvsLevel level,CvsBattleModel.Kind[] team,int mission){
         EnumSet<CvsSoundCue> cues=EnumSet.of(SELECT,PLACE,REJECT,COLLECT,WAVE);
-        if(level==null)return cues;
+        if(level==null){
+            cues.addAll(EnumSet.of(EYE,BOT_DOWN,FIGHTER_DOWN,SHOT,CHANNEL_SUMMON));
+            if(mission>=2)cues.add(SHIELD_HIT);
+            if(mission>=3)cues.add(MODERATOR_SHOT);
+            for(int i=0;i<Math.min(mission+1,CvsRaid.UNITS.length);i++)
+                if(CvsRaid.UNITS[i]!=CvsRaid.Unit.FARM)cues.add(CvsCharacterAudio.strike(CvsRaid.UNITS[i].model()));
+            return cues;
+        }
+        if(level.storyMode)cues.add(BATTERY);
         cues.addAll(EnumSet.of(REMOVE,IMPACT,BOT_DOWN,FIGHTER_DOWN,SWEEP,WAVE_CLEAR,VOICE_WAVE));
         for(CvsBattleModel.Kind role:team){
             CvsSoundCue cue=CvsCharacterAudio.attack(role);

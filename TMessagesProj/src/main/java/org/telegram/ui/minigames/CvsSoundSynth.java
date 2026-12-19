@@ -34,6 +34,12 @@ final class CvsSoundSynth {
             noiseLow+=.12*(noise-noiseLow);
             double high=noise-noiseLow;
             switch(cue) {
+                case BATTERY:
+                    sample=.6*Math.sin(phase)+.25*Math.sin(phase*2.35)+.12*high*(1-t);
+                    break;
+                case EYE:
+                    sample=.82*Math.sin(phase+2*Math.sin(12*t))+.15*Math.sin(phase*2);
+                    break;
                 case SHOT:
                     sample=.6*sample+.20*high+.15*Math.sin(phase*1.5);
                     break;

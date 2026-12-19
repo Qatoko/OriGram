@@ -39,7 +39,7 @@ final class CvsCampaignMap extends LinearLayout {
             info.setBackground(CvsGameUi.shape(context,ready?0xff222d32:0xff1a2328,
                     state==CvsMapProgress.State.NEXT?0xff527b6b:0xff334047,14));
             String name=text("cvs_story_level_"+level.number);
-            String reward=level.rewardClass.isEmpty()?"+"+level.coins+" "+text("cvs_story_coins"):text("cvs_class_"+level.rewardClass.toLowerCase(java.util.Locale.ROOT));
+            String reward=level.rewardClass.isEmpty()?text("pvs_batteries")+" +"+level.batteries:text("cvs_class_"+level.rewardClass.toLowerCase(java.util.Locale.ROOT));
             String status=text(state==CvsMapProgress.State.COMPLETE?"cvs_story_completed":
                     state==CvsMapProgress.State.NEXT?"cvs_story_play":"cvs_story_locked");
             info.addView(label(name,15,ready?0xffe6edf0:0xffaeb9c4),new LayoutParams(-1,-2));

@@ -42,13 +42,13 @@ public final class OriGramGameActivity extends Activity {
         }
     }
 
-    private void prepareBattle(CvsMusic.Track theme,CvsLevel level,CvsBattleModel.Kind[] team,int seed,Runnable start){
+    private void prepareBattle(CvsCampaign side,CvsMusic.Track theme,CvsLevel level,CvsBattleModel.Kind[] team,int seed,Runnable start){
         if(loading!=null||isFinishing()||audio==null)return;
         if(!validAccount()){finish();return;}
         int ticket=++preparation;
-        loading=new CvsLoading(this);
+        loading=new CvsLoading(this,side);
         root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
-        java.util.EnumSet<CvsSoundCue> cues=CvsLoadout.effects(level,team);
+        java.util.EnumSet<CvsSoundCue> cues=CvsLoadout.effects(level,team,seed);
         audio.ready(cues);
         if(resourceManager==null)resourceManager=new OriGramResourceManager(this,account);
         long now=android.os.SystemClock.elapsedRealtime();
@@ -108,6 +108,7 @@ public final class OriGramGameActivity extends Activity {
     private FrameLayout root;
     private CvsStoryProgress storyProgress;
     private CvsStoryLevel activeStory;
+    private CvsLoot activeLoot;
     private boolean storyRoster;
     private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE }
     private int mode,raidMission;
@@ -171,6 +172,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void clearScreen(Screen next) {
+        storyProgress.settle(activeLoot);activeLoot=null;
         cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
         gameView=null;pauseButton=null;java.util.Arrays.fill(powers,null);
@@ -244,7 +246,7 @@ public final class OriGramGameActivity extends Activity {
         if(mission>0){
             CvsCampaignProgress p=storyProgress.load(CvsCampaign.BOTS);
             if(p==null||mission>p.completed+1||mission>CvsRaid.MISSIONS){showSaveError();return;}
-            prepareBattle(CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,()->startRaid(mission,p));return;
+            prepareBattle(CvsCampaign.BOTS,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,()->startRaid(mission,p));return;
         }
         clearScreen(Screen.ARCADE);
         String title=text("pvs_mode_"+choice);
@@ -257,15 +259,23 @@ public final class OriGramGameActivity extends Activity {
     private void finishArcade(int mission,int choice,boolean won){
         if(!validAccount()){finish();return;}
         finishedBattle=true;refreshRunning();
-        boolean saved=!won||mission==0||storyProgress.winRaid(mission);
+        boolean saved=storyProgress.settle(activeLoot);
+        String result=mission>0?text(won?"pvs_raid_win":"pvs_raid_hint"):text("pvs_mode_"+choice);
+        if(saved&&won&&mission>0){
+            CvsCampaignProgress before=storyProgress.load(CvsCampaign.BOTS);
+            saved=storyProgress.winRaid(mission);
+            CvsCampaignProgress after=storyProgress.load(CvsCampaign.BOTS);
+            if(before!=null&&after!=null&&after.balance>before.balance)
+                result+="\n"+text("pvs_eyes")+"  +"+(after.balance-before.balance);
+        }
         CvsGameDialog.show(this,text(won?"cvs_win":"cvs_loss"),
-                !saved?text("cvs_story_save_error"):mission>0?text(won?"pvs_raid_win":"pvs_raid_hint"):text("pvs_mode_"+choice),0,0,
+                saved?result:text("cvs_story_save_error"),0,0,
                 won?0xff80cbb2:0xffe39b91,false,text("cvs_retry"),()->startArcade(mission,choice),
                 text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade,null,null);
     }
     private void startRaid(int mission,CvsCampaignProgress progress){
         clearScreen(Screen.BATTLE);raidMission=mission;
-        CvsRaid raid=new CvsRaid(mission,progress);
+        CvsRaid raid=new CvsRaid(mission,progress);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER);
@@ -290,7 +300,7 @@ public final class OriGramGameActivity extends Activity {
             }
             int id=i;
             Button b=new Button(this);CvsHudButton.styleText(b);b.setTextSize(12);b.setPadding(dp(2),dp(4),dp(2),dp(4));
-            if(i<6)b.setText(text("pvs_unit_"+i)+" · "+CvsRaid.UNITS[i].cost);
+            if(i<6)CvsWifiArt.price(b,text("pvs_unit_"+i),CvsRaid.UNITS[i].cost);
             b.setOnClickListener(v->{if(gameView.isRunning())scene.select(id);});
             scene.buttons[i]=b;
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));
@@ -431,7 +441,7 @@ public final class OriGramGameActivity extends Activity {
                 story.number>=37?CvsMusic.Track.FINALE:CvsMusic.Track.valueOf(story.chapter());
         CvsBattleModel.Kind[] kinds=new CvsBattleModel.Kind[team.length];
         for(int i=0;i<team.length;i++)kinds[i]=CvsBattleModel.Kind.valueOf(team[i].role.name());
-        prepareBattle(theme,story==null?new CvsLevel(mode==0):new CvsLevel(story),kinds,
+        prepareBattle(CvsCampaign.CHATS,theme,story==null?new CvsLevel(mode==0):new CvsLevel(story),kinds,
                 story==null?mode:story.number,()->enterBattle(team,story,theme));
     }
     private void enterBattle(CvsRoster.Fighter[] team,CvsStoryLevel story,CvsMusic.Track theme) {
@@ -454,6 +464,7 @@ public final class OriGramGameActivity extends Activity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         root.removeAllViews();
         CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode);
+        activeLoot=scene.battle.loot;
         scene.setAudio(audio);
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_battle_hint"));
@@ -551,7 +562,7 @@ public final class OriGramGameActivity extends Activity {
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());
             remove.setSelected(scene.isRemoving());
-            if (!battle.running() && !finishedBattle) {
+            if (!battle.running() && !finishedBattle && (battle.loot==null||!battle.loot.flying())) {
                 finishedBattle = true;
                 refreshRunning();
                 showResult(team, battle,story);
@@ -768,14 +779,15 @@ public final class OriGramGameActivity extends Activity {
         if (isFinishing()) return;
         boolean won = battle.level.result == CvsLevel.Result.WON;
         String message=mode==1?text("pvs_rounds")+" "+battle.level.rounds+" · "+text("pvs_kills")+" "+battle.kills:"";
-        if(won && story!=null) {
+        if(!storyProgress.settle(activeLoot))message=text("cvs_story_save_error");
+        else if(won && story!=null) {
             CvsCampaignProgress before=storyProgress.load(CvsCampaign.CHATS);
             boolean saved=storyProgress.win(story);
             if(!saved)message=text("cvs_story_save_error");
             else if(before!=null && before.completed<story.number) {
                 CvsCampaignProgress after=storyProgress.load(CvsCampaign.CHATS);
                 if(after!=null) {
-                    message+="+"+(after.coins-before.coins)+" "+text("cvs_story_coins");
+                    message+=text("pvs_batteries")+"  +"+(after.balance-before.balance);
                     if(!story.rewardClass.isEmpty())message+="\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
                     String line=CvsGuideScript.victory(story);
                     if(line!=null)message+="\n\n"+text("cvs_guide_pasha")+": "+text(line);
@@ -828,6 +840,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if(activeLoot!=null)storyProgress.settle(activeLoot);
         resumed = false;
         if(resourceManager!=null)resourceManager.cancel();
         refreshRunning();
