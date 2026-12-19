@@ -20,6 +20,8 @@ final class CvsRosterPicker extends LinearLayout {
     interface Listener { void start(CvsRoster.Fighter[] team); }
     private final ArrayList<CvsRoster.Fighter> candidates;
     private final CvsTeamSelection selection;
+    private final boolean story;
+    private final int limit;
     private final TextView[] checks;
     private final LinearLayout[] rows;
     private final TextView counter;
@@ -33,10 +35,16 @@ final class CvsRosterPicker extends LinearLayout {
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Runnable audioSettings, Listener listener) {
+        this(context,fighters,exit,audioSettings,listener,false);
+    }
+
+    CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Runnable audioSettings, Listener listener,boolean story) {
         super(context);
         candidates = fighters;
-        selection = new CvsTeamSelection(fighters.size(), CvsRoster.TEAM_SIZE);
-        slotLabels = new TextView[CvsRoster.TEAM_SIZE];
+        this.story=story;
+        limit=story?Math.min(fighters.size(),CvsRoster.TEAM_SIZE):CvsRoster.TEAM_SIZE;
+        selection = new CvsTeamSelection(fighters.size(), limit);
+        slotLabels = new TextView[limit];
         checks = new TextView[fighters.size()];
         rows = new LinearLayout[fighters.size()];
         setOrientation(VERTICAL);
@@ -51,7 +59,7 @@ final class CvsRosterPicker extends LinearLayout {
         header.addView(back, new LayoutParams(dp(88), -2));
         LinearLayout heading = new LinearLayout(context);
         heading.setOrientation(VERTICAL);
-        TextView title = label(text("cvs_choose_fighters"), 18, 0xfff0f3f5);
+        TextView title = label(text(story?"pvs_story_choose":"cvs_choose_fighters"), 18, 0xfff0f3f5);
         title.setGravity(Gravity.CENTER);
         heading.addView(title);
         counter = label("", 13, 0xffaeb9c4);
@@ -166,9 +174,9 @@ final class CvsRosterPicker extends LinearLayout {
         advice.setPadding(dp(12), dp(4), dp(12), 0);
         addView(advice, new LayoutParams(-1, -2));
         start = new Button(context);
-        start.setText(text("cvs_start_test"));
+        start.setText(text(story?"pvs_story_start":"cvs_start_test"));
         start.setOnClickListener(v -> {
-            if (!selection.full()) return;
+            if (!canStart()) return;
             CvsRoster.Fighter[] team = new CvsRoster.Fighter[selection.count()];
             for (int i = 0; i < team.length; i++) team[i] = candidates.get(selection.at(i));
             listener.start(team);
@@ -191,6 +199,8 @@ final class CvsRosterPicker extends LinearLayout {
         if (selection.toggle(i)) refresh();
     }
 
+    private boolean canStart(){return story?selection.count()>0:selection.full();}
+
     private void refresh() {
         for (int i = 0; i < candidates.size(); i++) {
             int position = selection.position(i);
@@ -208,8 +218,8 @@ final class CvsRosterPicker extends LinearLayout {
             cell.setEnabled(filled);
             cell.getChildAt(0).invalidate();
         }
-        counter.setText(selection.count() + " / " + CvsRoster.TEAM_SIZE);
-        start.setEnabled(selection.full());
+        counter.setText(selection.count() + " / " + limit);
+        start.setEnabled(canStart());
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[selection.count()];
         for (int i = 0; i < kinds.length; i++)
             kinds[i] = CvsBattleModel.Kind.valueOf(candidates.get(selection.at(i)).role.name());

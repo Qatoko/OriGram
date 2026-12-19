@@ -33,7 +33,7 @@ final class CvsStoryProgress {
             team.add(fighter);
         }
         // First levels have 1–3 classes; no random sandbox roles or filler cards.
-        return team.isEmpty() || team.size()>CvsRoster.TEAM_SIZE?null:team.toArray(new CvsRoster.Fighter[0]);
+        return team.isEmpty()?null:team.toArray(new CvsRoster.Fighter[0]);
     }
 
     boolean win(CvsStoryLevel level) {

@@ -90,7 +90,7 @@ public final class OriGramSettingsStrings {
         synchronized (OriGramSettingsStrings.class) {
             if (dictionary == null) {
                 JSONObject merged = new JSONObject();
-                for (String file : new String[] {"settings_strings.json", "update_strings.json", "icon_strings.json", "map_strings.json", "gallery_strings.json", "icon_pack_strings.json", "emoji_pack_strings.json", "system_font_strings.json"}) {
+                for (String file : new String[] {"settings_strings.json", "update_strings.json", "icon_strings.json", "map_strings.json", "gallery_strings.json", "icon_pack_strings.json", "emoji_pack_strings.json", "system_font_strings.json", "pvs_guide_strings.json"}) {
                     try (InputStream input = ApplicationLoader.applicationContext.getAssets().open("origram/" + file);
                          ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                         byte[] buffer = new byte[8192];
