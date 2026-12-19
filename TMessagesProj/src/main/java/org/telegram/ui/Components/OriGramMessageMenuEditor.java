@@ -2397,9 +2397,34 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if ((mask & 1) != 0 && !isGestureSideAllowed(key, true)
                     || (mask & 2) != 0 && !isGestureSideAllowed(key, false)) continue;
             final boolean selected = currentMask == mask;
-            TextView choice = text((selected ? "✓  " : "") + labels[i], 14,
+            FrameLayout choice = new FrameLayout(getContext());
+            choice.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            choice.setContentDescription(labels[i]);
+            choice.setSelected(selected);
+            TextView label = text(labels[i], 14,
                     color(selected ? Theme.key_featuredStickers_addButton : Theme.key_actionBarDefaultSubmenuItem));
-            choice.setGravity(Gravity.CENTER);
+            label.setGravity(Gravity.CENTER);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            choice.addView(label, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+
+            // Preview the exact same ownership markers, colors and direction as the action row.
+            boolean left = gesture == GESTURE_LEFT;
+            InlineGesture markers = new InlineGesture(getContext(), gesture);
+            FrameLayout.LayoutParams markerParams = new FrameLayout.LayoutParams(
+                    dp(17 * Integer.bitCount(mask)), -1,
+                    Gravity.CENTER_VERTICAL | (left ? Gravity.LEFT : Gravity.RIGHT));
+            markerParams.leftMargin = markerParams.rightMargin = dp(12);
+            choice.addView(markers, markerParams);
+            markers.bind((mask & 2) != 0 ? bit : 0, (mask & 1) != 0 ? bit : 0, false);
+            if (selected) {
+                TextView check = text("✓", 14, color(Theme.key_featuredStickers_addButton));
+                check.setGravity(Gravity.CENTER);
+                check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                FrameLayout.LayoutParams checkParams = new FrameLayout.LayoutParams(dp(17), -1,
+                        Gravity.CENTER_VERTICAL | (left ? Gravity.RIGHT : Gravity.LEFT));
+                checkParams.leftMargin = checkParams.rightMargin = dp(12);
+                choice.addView(check, checkParams);
+            }
             choice.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10),
                     color(Theme.key_actionBarDefaultSubmenuBackground), color(Theme.key_listSelector), 0xff000000));
             choices.addView(choice, new LinearLayout.LayoutParams(-1, dp(42)));
