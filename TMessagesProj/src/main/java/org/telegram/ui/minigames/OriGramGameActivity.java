@@ -192,7 +192,11 @@ public final class OriGramGameActivity extends Activity {
         activeStory=null;storyRoster=false;
         if(next==Screen.MENU || next==Screen.CAMPAIGN)realRoster=false;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        if(audio!=null)audio.selectMusic(next==Screen.SHOP?CvsMusic.Track.SHOP:CvsMusic.Track.MENU);
+        if(audio!=null&&next!=Screen.BATTLE){
+            CvsMusic.Track track=next==Screen.SHOP?CvsMusic.Track.SHOP:
+                    next==Screen.ARCADE?CvsMusic.Track.MINIGAME:CvsMusic.Track.MENU;
+            audio.selectMusic(track);
+        }
     }
 
     private void showMenu() {

@@ -154,11 +154,5 @@ public final class OriGramMusicCatalog {
                 11200,24700,38610,53150,67440,80540,94620,109880,125490,139600,154170,168810,185090,202960),
         new Song("ondrosik_sweet_home",1,"sweet-home",4890537,"b871a998b9d80b60027733a0e6a92e909cacab977cd4569b4cbdacf382297829","menu battle water","sweet",0,
                 14450,28670,42050,56220,70630,84710,98940,112270,126230,140480,154720,168900,182410,196600,210830,225160,239340,253590,267720,281950,295830)
-        ,new Song("classical_menu",1,"Dance of the Sugar Plum Fairy",1276221,"28a17f55f0c7178811647cce2d3c929a9f92f2c75b9b3bc03e9e10b59956c326","menu","",0,
-                "Tchaikovsky — Kevin MacLeod","CC BY 4.0","https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100625"),
-        new Song("classical_battle",1,"Habanera",2476809,"63152fed3d19e891b6e30343256ee2f0b58d52b97926a9ff10f539942bd5af60","battle","",1,
-                "Bizet — Kevin MacLeod","CC BY 3.0","https://commons.wikimedia.org/wiki/File:Kevin_MacLeod_-_Georges_Bizet_Habanera.ogg"),
-        new Song("classical_finale",1,"Hall of the Mountain King",1740076,"22099903adc97f335b4fbf4f85fd673889d6ec7b40a51f691dcccab722d4c24c","boss finale","",2,
-                "Grieg — Kevin MacLeod","CC BY 3.0","https://commons.wikimedia.org/wiki/File:Hall_of_the_Mountain_King_(ISRC_USUAN1200072).mp3")
     ));
 }

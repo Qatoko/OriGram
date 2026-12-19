@@ -58,8 +58,7 @@ final class CvsMusic {
             if(closed||player==null||!player.isPlaying())return;
             long pos=player.getCurrentPosition();
             if(preview==null&&choices.size()>1&&cut<0&&(playingTrack!=desired||playingEnergy!=energy)){
-                boolean scene=desired==Track.MENU||desired==Track.SHOP||playingTrack==Track.MENU||playingTrack==Track.SHOP;
-                cut=scene?(int)pos+900:current.boundary(Math.max(playingTrack==desired?24000:12000,pos+1000));
+                cut=current.boundary(Math.max(24000,pos+1000));
             }
             if(cut>=0&&pos>=cut){load();return;}
             envelope=Math.min(1,pos/900f);
@@ -89,13 +88,22 @@ final class CvsMusic {
     };
     CvsMusic(Context context){app=context.getApplicationContext();refreshLibrary();}
     void select(Track track){
-        adapt(track,0);
+        if(closed||track==null)return;
+        if(track==desired&&preview==null)return;
+        preview=null;desired=track;energy=0;
+        // Explicit scene navigation never waits for a musical phrase or track end.
+        load();
     }
     void adapt(Track track,int intensity){
-        if(closed||track==null||track==desired&&intensity==energy)return;
-        desired=track;energy=intensity;
-        if(installed!=null&&player==null&&current==null&&lastError.isEmpty())load();
-        else if(playingTrack==desired&&playingEnergy==energy&&envelope==1)cut=-1;
+        if(closed||track==null)return;
+        if(track!=desired){
+            desired=track;energy=intensity;
+            if(preview==null)load();
+            return;
+        }
+        if(intensity==energy)return;
+        energy=intensity;
+        if(playingTrack==desired&&playingEnergy==energy)cut=-1;
     }
     void preview(Song song){
         if(!closed&&song!=preview){preview=song;load();}
@@ -104,7 +112,7 @@ final class CvsMusic {
         if(closed)return;
         scan++;
         installed=new ArrayList<>(songs);
-        if(player==null||choices.size()<2)load();
+        if(preview==null&&desired!=null&&(player==null||choices.size()<2))load();
     }
     void retry(){if(!closed&&desired!=null){preview=null;refreshLibrary();}}
     private void load(){
@@ -113,12 +121,13 @@ final class CvsMusic {
         choices.clear();
         if(preview!=null)choices.add(preview);
         else {
-            if(installed!=null)choices.addAll(installed);
+            if(installed!=null&&desired!=null)for(Song song:installed)
+                if(song.in(desired.file))choices.add(song);
             Collections.shuffle(choices);
             choices.sort((a,b)->Integer.compare(CvsScore.rank(a,desired.file,energy,current),
                     CvsScore.rank(b,desired.file,energy,current)));
         }
-        if(choices.isEmpty()){current=null;lastError="No downloaded music";return;}
+        if(choices.isEmpty()){current=null;lastError=desired==null?"No scene selected":"No downloaded music for "+desired.file;return;}
         attempt();
     }
     private void attempt(){
