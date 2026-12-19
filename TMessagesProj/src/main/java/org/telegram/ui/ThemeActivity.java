@@ -2827,6 +2827,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             otherHeaderRow = rowCount++;
             directShareRow = rowCount++;
             distanceRow = rowCount++;
+            messageOptions.put(rowCount++, MessageOption.MANUAL_WIDGET_LAUNCH);
             otherSectionRow = rowCount++;
 
             mediaSoundHeaderRow = rowCount++;
@@ -5733,7 +5734,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             textCheckCell.setTextAndValueAndCheck(ogText(option.key), ogText(option.key + "_info"),
                                     option.enabled(), true, true);
                         } else if (option == MessageOption.GOOGLE_FALLBACK || option == MessageOption.CLEAN_LINKS || option == MessageOption.POLL_RESULTS || option == MessageOption.KEEP_POSITION
-                                || option == MessageOption.RELATIVE_SEEN || option == MessageOption.DISMISS_KEYBOARD) {
+                                || option == MessageOption.RELATIVE_SEEN || option == MessageOption.DISMISS_KEYBOARD || option == MessageOption.MANUAL_WIDGET_LAUNCH) {
                             textCheckCell.setTextAndValueAndCheck(ogText(option.key), ogText(option.key + "_info"),
                                     option.enabled(), true, messageOptions.get(position + 1) != null);
                         } else {

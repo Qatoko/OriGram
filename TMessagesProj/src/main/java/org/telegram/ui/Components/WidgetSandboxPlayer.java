@@ -14,6 +14,8 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.utils.twidget.WidgetGestureArbiter;
+import org.telegram.utils.twidget.WidgetMedia;
+import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.utils.twidget.WidgetSandboxMessage;
 import org.telegram.utils.twidget.WidgetSandboxSession;
 
@@ -41,6 +43,8 @@ public final class WidgetSandboxPlayer {
 
         /** The CSS cursor over the widget for the mouse pointer: "pointer", "text", …; "auto" for the default. */
         default void setCursor(String cursor) {}
+
+        default float manualLaunchTop(float density) { return 4 * density; }
     }
 
     /** How long a press waits for the widget's claim before it counts as none (docs/sdk-v1.md §5.5). */
@@ -92,6 +96,10 @@ public final class WidgetSandboxPlayer {
     private float pressX, pressY, lastX, lastY;
     // The width the widget was last drawn at, px: the arbiter's x is from the leading edge.
     private int drawnWidth;
+    private boolean manualPress;
+    private float manualX, manualY;
+    private long manualDownTime;
+    private final RectF manualButton = new RectF();
 
     public WidgetSandboxPlayer(Host host, float density) {
         this.host = host;
@@ -120,6 +128,7 @@ public final class WidgetSandboxPlayer {
     }
 
     public void unbind() {
+        manualPress = false;
         if (message == null) return;
         if (previewing) {
             previewing = false;
@@ -172,6 +181,21 @@ public final class WidgetSandboxPlayer {
      */
     public boolean draw(Canvas canvas, int width) {
         drawnWidth = width;
+        if (message != null && message.isWaitingForManualLaunch()) {
+            boolean inline = WidgetMedia.isPreview(message.file);
+            updateManualButton();
+            int color = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteBlueText);
+            int oldColor = placeholderPaint.getColor();
+            placeholderPaint.setColor((color & 0x00ffffff) | 0x22000000);
+            canvas.drawRoundRect(manualButton, 16 * density, 16 * density, placeholderPaint);
+            placeholderPaint.setColor(color);
+            placeholderPaint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(OriGramSettingsStrings.ogText(inline ? "widget_preview_paused" : "widget_launch_button"),
+                    manualButton.centerX(), manualButton.centerY() - (placeholderPaint.ascent() + placeholderPaint.descent()) / 2, placeholderPaint);
+            placeholderPaint.setTextAlign(Paint.Align.LEFT);
+            placeholderPaint.setColor(oldColor);
+            return false;
+        }
         WidgetSandboxSession.Frame frame = message == null ? null : message.frame();
         if (frame != null && frame.width > 0 && frame.node.canDraw(canvas)) {
             if (!frame.recorded()) message.ensureDisplayList();
@@ -456,7 +480,48 @@ public final class WidgetSandboxPlayer {
      * the widget's claim is known, at most {@link #CLAIM_WAIT_MS}, then as the gesture policy decides; false when
      * its scripts do not run.
      */
+    private void updateManualButton() {
+        float width = Math.max(0, Math.min(drawnWidth - 8 * density, 220 * density));
+        float top = host.manualLaunchTop(density);
+        manualButton.set((drawnWidth - width) / 2, top, (drawnWidth + width) / 2, top + 40 * density);
+    }
+
+    private boolean onManualLaunchTouch(MotionEvent event) {
+        if (previewing || !visible || WidgetMedia.isPreview(message.file)) return false;
+        updateManualButton();
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            // RecyclerListView may deliver a synthetic DOWN before the actual event. Never authorize from it.
+            if (event.getDownTime() == 0) return manualButton.contains(event.getX(), event.getY());
+            manualPress = event.getPointerCount() == 1 && manualButton.contains(event.getX(), event.getY());
+            manualX = event.getX();
+            manualY = event.getY();
+            manualDownTime = event.getDownTime();
+            if (manualPress) lastDownTime = manualDownTime;
+            return manualPress;
+        }
+        if (!manualPress) return false;
+        float dx = event.getX() - manualX, dy = event.getY() - manualY;
+        float slop = 8 * density;
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1 || dx * dx + dy * dy > slop * slop
+                || event.getDownTime() != manualDownTime || !manualButton.contains(event.getX(), event.getY())) {
+            manualPress = false;
+            return false;
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            manualPress = false;
+            if (event.getEventTime() - manualDownTime < android.view.ViewConfiguration.getLongPressTimeout()) {
+                WidgetMedia.requestManualStart(message);
+                host.invalidateWidget();
+            }
+            return true;
+        }
+        return action == MotionEvent.ACTION_MOVE;
+    }
+
     public boolean onTouchEvent(MotionEvent event) {
+        if (message != null && message.isWaitingForManualLaunch()) return onManualLaunchTouch(event);
+        manualPress = false;
         int masked = event.getActionMasked();
         // The release of an open press goes through even while the widget restarts: it ends what the DOWN began.
         boolean ending = pressOpen && (masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL);

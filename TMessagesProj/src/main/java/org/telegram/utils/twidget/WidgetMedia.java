@@ -398,6 +398,7 @@ public final class WidgetMedia {
                 Context context = ApplicationLoader.applicationContext;
                 WidgetSandboxMessage message = new WidgetSandboxMessage(
                         context, entry.messageId, entry.url, "", entry.html, false, 1);
+                message.setManagedWidget();
                 message.setSdk(locale(), null);
                 message.setProcessKey(WidgetSandboxSession.processKey(entry.account, entry.botId));
                 message.setContext(contextOf(entry));
@@ -516,7 +517,9 @@ public final class WidgetMedia {
      * moving once the widget is up on screen.
      */
     public static void measure(String url, int widthPx, boolean out) {
+        if (manualLaunchEnabled()) return;
         AndroidUtilities.runOnUIThread(() -> {
+            if (manualLaunchEnabled()) return;
             Entry entry = entries.get(url);
             if (entry == null || entry.message == null) return;
             if (measuring.contains(entry)) {
@@ -534,6 +537,10 @@ public final class WidgetMedia {
     }
 
     private static void measureNext() {
+        if (manualLaunchEnabled()) {
+            toMeasure.clear();
+            return;
+        }
         Entry entry;
         while (measuring.size() < MEASURE_AT_ONCE && !appPaused && (entry = nextToMeasure()) != null) {
             toMeasure.remove(entry);
@@ -604,7 +611,7 @@ public final class WidgetMedia {
         for (Entry entry : entries.values()) {
             WidgetSandboxMessage message = entry.message;
             RichWidgetBlock block = entry.owner;
-            if (entry.shown == 0 || message == null || block == null || entry.dead || message.hasLoadedFrame()) continue;
+            if (entry.shown == 0 || message == null || block == null || entry.dead || message.isWaitingForManualLaunch() || message.hasLoadedFrame()) continue;
             String source = heightSource(entry.url, message, block.widthPx());
             if (source.equals("placeholder") || source.startsWith("cache of width")) return false;
         }
@@ -744,6 +751,7 @@ public final class WidgetMedia {
      */
     private static void start(Entry entry) {
         WidgetSandboxMessage message = entry.message;
+        if (message == null || message.isWaitingForManualLaunch() || (manualLaunchEnabled() && (appPaused || entry.shown == 0 || entry.preview))) return;
         if (entry.dead) {
             if (entry.crashes >= MAX_CRASHES) return;
             entry.dead = false;
@@ -752,12 +760,64 @@ public final class WidgetMedia {
         message.activate();
     }
 
+    private static boolean manualLaunchEnabled() {
+        return org.telegram.messenger.SharedConfig.MessageOption.MANUAL_WIDGET_LAUNCH.enabled();
+    }
+
+    /** UI: only a completed tap on the client-owned launch button may grant this visible widget a session. */
+    public static boolean requestManualStart(WidgetSandboxMessage message) {
+        Entry entry = entryOf(message);
+        if (!manualLaunchEnabled() || entry == null || entry.message != message || entry.preview || entry.shown == 0
+                || appPaused || !message.isWaitingForManualLaunch() || WidgetSandboxSession.disabledByConfig()) return false;
+        if (entry.dead) {
+            if (entry.crashes >= MAX_CRASHES) return false;
+            entry.dead = false;
+            message.unload();
+        }
+        message.grantManualLaunch();
+        if (entry.stateLoaded) start(entry);
+        else entry.activateOnLoad = true;
+        message.invalidateManualLaunch();
+        return true;
+    }
+
+    /** Revoke any previously running sessions when protection is enabled, including off-screen measurements. */
+    public static void onManualLaunchChanged() {
+        AndroidUtilities.runOnUIThread(() -> {
+            boolean manual = manualLaunchEnabled();
+            if (manual) {
+                toMeasure.clear();
+                for (Entry entry : measuring) AndroidUtilities.cancelRunOnUIThread(entry.measured);
+                measuring.clear();
+            }
+            for (Entry entry : entries.values()) {
+                WidgetSandboxMessage message = entry.message;
+                if (message == null) continue;
+                if (manual) {
+                    entry.activateOnLoad = false;
+                    message.unload();
+                } else if (entry.shown > 0 && !appPaused) {
+                    if (entry.stateLoaded) start(entry);
+                    else entry.activateOnLoad = true;
+                }
+                message.invalidateManualLaunch();
+            }
+            checkShownHeights();
+            updatePolls();
+        });
+    }
+
     /** UI: a block stopped showing the widget. */
     public static void onHidden(WidgetSandboxMessage message) {
         Entry entry = entryOf(message);
         if (entry == null) return;
         entry.shown = Math.max(0, entry.shown - 1);
         entry.lastShown = System.currentTimeMillis();
+        if (manualLaunchEnabled() && entry.shown == 0) {
+            entry.activateOnLoad = false;
+            message.unload();
+            message.invalidateManualLaunch();
+        }
         trim();
         flushStorage();
         updatePolls();
@@ -768,7 +828,14 @@ public final class WidgetMedia {
         if (appPaused == paused) return;
         appPaused = paused;
         for (Entry entry : entries.values()) {
-            if (entry.message != null) entry.message.setPaused(paused);
+            if (entry.message != null) {
+                entry.message.setPaused(paused);
+                if (paused && manualLaunchEnabled()) {
+                    entry.activateOnLoad = false;
+                    entry.message.unload();
+                    entry.message.invalidateManualLaunch();
+                }
+            }
         }
         if (paused) flushStorage();
         else measureNext();

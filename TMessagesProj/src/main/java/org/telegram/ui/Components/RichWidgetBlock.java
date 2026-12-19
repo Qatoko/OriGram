@@ -361,7 +361,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
         AndroidUtilities.rectTmp.set(0, top, width, bottom);
         clip.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
         canvas.clipPath(clip);
-        canvas.translate(0, shift);
+        if (message == null || !message.isWaitingForManualLaunch()) canvas.translate(0, shift);
         if (player.draw(canvas, width) && view != null) view.postInvalidateOnAnimation();
         canvas.restore();
     }

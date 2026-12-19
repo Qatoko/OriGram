@@ -81,6 +81,20 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
     // A widget off screen is hidden from its start (docs/sdk-v1.md §2.7): its load scripts run, its frames
     // and full-rate timers wait until it is shown. What it builds on load is still laid out and painted.
     private boolean dark, visible, active, paused;
+    private boolean managedWidget;
+    private volatile boolean manualLaunchGranted;
+
+    void setManagedWidget() { managedWidget = true; }
+
+    public boolean isWaitingForManualLaunch() {
+        return managedWidget && org.telegram.messenger.SharedConfig.MessageOption.MANUAL_WIDGET_LAUNCH.enabled() && !manualLaunchGranted;
+    }
+
+    void grantManualLaunch() { manualLaunchGranted = true; }
+
+    void invalidateManualLaunch() {
+        if (player != null) player.onMessageFrame(false);
+    }
     private int sessions;
     // The session whose loaded frame was told (Events#onLoadedFrame).
     private int loadedFrameSession;
@@ -204,7 +218,7 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
 
     /** UI: runs the widget's scripts, starting a new session when the old one was unloaded. */
     public void activate() {
-        if (active) return;
+        if (active || isWaitingForManualLaunch()) return;
         // Kill switch: nothing starts, the last frame (if any) stays as it is.
         if (WidgetSandboxSession.disabledByConfig()) return;
         active = true;
@@ -221,7 +235,7 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
         WidgetSandboxResources.IO.execute(
                 () -> {
                     try {
-                        created.start(width, false);
+                        if (!isWaitingForManualLaunch()) created.start(width, false);
                     } catch (Exception ignored) {
                         // Reported through onFailure on UI.
                     }
@@ -230,6 +244,7 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
 
     /** UI: closes the session; its last frame stays as the snapshot. */
     public void unload() {
+        manualLaunchGranted = false;
         active = false;
         if (session == null) return;
         WidgetSandboxSession.Frame frame = frame();
@@ -483,6 +498,10 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
         }
         boolean restart = active && engineDeaths++ < 2;
         unload();
+        if (isWaitingForManualLaunch()) {
+            invalidateManualLaunch();
+            return;
+        }
         if (events != null) events.onEngineDied(this, restart);
         else if (restart) activate();
         if (!restart) onFailure("Widget engine stopped");
@@ -497,6 +516,10 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
     public void onEngineEvicted() {
         boolean restart = active && visible && !paused;
         unload();
+        if (isWaitingForManualLaunch()) {
+            invalidateManualLaunch();
+            return;
+        }
         if (!restart) return;
         if (events != null) events.onEngineDied(this, true);
         else activate();

@@ -147,7 +147,7 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
 
     /** The widget has drawn what it builds on load (or there is none to wait for): the opening may reveal it. */
     public boolean hasLoadedFrame() {
-        return message == null || message.hasLoadedFrame() || message.failure() != null;
+        return message == null || message.isWaitingForManualLaunch() || message.hasLoadedFrame() || message.failure() != null;
     }
 
     private void startIfReady() {
@@ -283,6 +283,11 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
     @Override
     public void disallowParentIntercept(boolean disallow) {
         scroll.requestDisallowInterceptTouchEvent(disallow);
+    }
+
+    @Override
+    public float manualLaunchTop(float density) {
+        return device.top + chromeTop + Math.max(12 * density, (getHeight() - device.top - device.bottom - chromeTop - 100 * density) / 2);
     }
 
     @Override

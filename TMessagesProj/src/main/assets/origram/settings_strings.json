@@ -1,5 +1,9 @@
 {
   "en": {
+    "manual_widget_launch": "Launch widgets manually",
+    "manual_widget_launch_info": "Run interactive widgets only after tapping Launch",
+    "widget_launch_button": "Launch widget",
+    "widget_preview_paused": "Preview disabled",
     "hide_iv_summary": "Hide article summaries",
     "hide_iv_summary_info": "AI summaries in Instant View",
     "hide_message_summary": "Hide message summaries",
@@ -277,6 +281,10 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "manual_widget_launch": "Ручной запуск виджетов",
+    "manual_widget_launch_info": "Запуск интерактивных виджетов только по нажатию",
+    "widget_launch_button": "Запустить виджет",
+    "widget_preview_paused": "Предпросмотр отключён",
     "hide_iv_summary": "Скрыть саммари статей",
     "hide_iv_summary_info": "Краткий пересказ в Instant View",
     "hide_message_summary": "Скрыть саммари",

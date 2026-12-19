@@ -330,6 +330,7 @@ public class SharedConfig {
         HIDE_AI_EDITOR("hide_ai_editor"),
         HIDE_MESSAGE_SUMMARY("hide_message_summary"),
         HIDE_IV_SUMMARY("hide_iv_summary"),
+        MANUAL_WIDGET_LAUNCH("manual_widget_launch"),
         KEEP_POSITION("keep_chat_position"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),
@@ -362,6 +363,7 @@ public class SharedConfig {
             if (value == enabled) return;
             enabled = value;
             MessagesController.getGlobalMainSettings().edit().putBoolean("oriGram_" + key, value).apply();
+            if (this == MANUAL_WIDGET_LAUNCH) org.telegram.utils.twidget.WidgetMedia.onManualLaunchChanged();
         }
     }
 
