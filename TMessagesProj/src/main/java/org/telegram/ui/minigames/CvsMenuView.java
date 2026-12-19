@@ -18,11 +18,12 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** Symmetric, scrollable local menu. Campaign cards share exactly the same geometry. */
 final class CvsMenuView extends FrameLayout {
     interface Listener { void campaign(CvsCampaign campaign); }
+    interface LevelListener { void level(CvsStoryLevel level); }
     private static final int BACKGROUND=0xff14191e, CARD=0xff222b31, PRIMARY=0xfff0f3f5, SECONDARY=0xffaeb9c4;
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener) {
+    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -73,7 +74,20 @@ final class CvsMenuView extends FrameLayout {
             addLabel(body,text(selected.title),25,PRIMARY,12);
             addLabel(body,text(selected.guide),17,selected.accent,12);
             addLabel(body,text(selected.description),15,SECONDARY,8);
-            addLabel(body,text("cvs_campaign_pending"),14,SECONDARY,26);
+            if(selected==CvsCampaign.CHATS && progress!=null) {
+                addLabel(body,text("cvs_story_coins")+": "+progress.coins,14,selected.accent,18);
+                for(CvsStoryLevel level:CvsStoryLevel.values()) {
+                    boolean ready=level.available(progress);
+                    String state=!level.playable?text("cvs_campaign_pending_short")
+                            :level.number<=progress.completed?text("cvs_story_completed")
+                            :ready?text("cvs_story_play"):text("cvs_story_locked");
+                    TextView entry=action(text("cvs_story_level")+" "+level.number+" · "+text("cvs_story_level_"+level.number)+"\n"+state,()->levels.level(level));
+                    entry.setEnabled(ready);
+                    entry.setAlpha(ready?1f:.46f);
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(66));
+                    lp.setMargins(dp(4),dp(8),dp(4),0);body.addView(entry,lp);
+                }
+            } else addLabel(body,text(selected==CvsCampaign.CHATS?"cvs_story_save_error":"cvs_campaign_pending"),14,SECONDARY,26);
             TextView returnButton=action(text("cvs_menu_back"),back);
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(52));
             bp.setMargins(dp(4),dp(20),dp(4),0);body.addView(returnButton,bp);
@@ -88,14 +102,14 @@ final class CvsMenuView extends FrameLayout {
         card.setPadding(dp(10),dp(12),dp(10),dp(12));
         card.setBackground(surface(CARD,20));
         card.setClickable(true);card.setFocusable(true);
-        card.setContentDescription(text(campaign.title)+", "+text(campaign.guide)+", "+text("cvs_campaign_pending_short"));
+        card.setContentDescription(text(campaign.title)+", "+text(campaign.guide)+", "+text(campaign==CvsCampaign.CHATS?"cvs_story_levels":"cvs_campaign_pending_short"));
         card.setOnClickListener(v->click.run());
         card.addView(new Emblem(getContext(),campaign),new LinearLayout.LayoutParams(dp(66),dp(66)));
         TextView title=label(text(campaign.title),17,PRIMARY);
         title.setMaxLines(3);
         card.addView(title,new LinearLayout.LayoutParams(-1,0,1));
         addLabel(card,text(campaign.guide),13,campaign.accent,3);
-        addLabel(card,text("cvs_campaign_pending_short"),11,SECONDARY,10);
+        addLabel(card,text(campaign==CvsCampaign.CHATS?"cvs_story_levels":"cvs_campaign_pending_short"),11,SECONDARY,10);
         return card;
     }
     private TextView headerButton(String symbol,String description,Runnable click) {

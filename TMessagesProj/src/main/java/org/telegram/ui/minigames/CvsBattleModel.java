@@ -119,6 +119,19 @@ final class CvsBattleModel {
         balance = CvsLevel.START_BALANCE;
     }
 
+    void enableStory(CvsStoryLevel story) {
+        if(level!=null || story==null || !story.playable)throw new IllegalArgumentException("Invalid story");
+        level=new CvsLevel(story);
+        balance=level.initialStars;
+    }
+    int activeMask(){return level==null?0b11111:level.mask;}
+    boolean activeLane(int row){return row>=0 && row<ROWS && (activeMask()&(1<<row))!=0;}
+    private int skyLane(int index){
+        int n=Math.floorMod(index,Integer.bitCount(activeMask()));
+        for(int row=0;row<ROWS;row++)if(activeLane(row) && n--==0)return row;
+        return 2;
+    }
+
     boolean running() { return level == null || level.result == CvsLevel.Result.RUNNING; }
 
     boolean hasOrdinaryEnemies() {
@@ -133,7 +146,7 @@ final class CvsBattleModel {
     }
 
     boolean place(int row, int col, int slot) {
-        if (row < 0 || row >= ROWS || col < 0 || col >= COLS || !canPlace(slot)) return false;
+        if (!activeLane(row) || col < 0 || col >= COLS || !canPlace(slot)) return false;
         Defender d = defenders[row][col];
         if (d.slot >= 0) return false;
         // A free cell can be defended even with an enemy standing on it.
@@ -151,7 +164,7 @@ final class CvsBattleModel {
     }
 
     boolean remove(int row, int col) {
-        if (!running() || row < 0 || row >= ROWS || col < 0 || col >= COLS || defenders[row][col].slot < 0) return false;
+        if (!running() || !activeLane(row) || col < 0 || col >= COLS || defenders[row][col].slot < 0) return false;
         defenders[row][col].slot = -1;
         return true; // No refund or cooldown reset.
     }
@@ -269,7 +282,7 @@ final class CvsBattleModel {
         skyTimer -= dt;
         if (skyTimer <= 0) {
             int k = skyIndex++ % 15;
-            spawnStar(1.0f + (k * 7 % 8), .24f + (k % ROWS), true);
+            spawnStar(1.0f + (k * 7 % 8), .24f + skyLane(k), true);
             skyTimer += level == null ? 5.5f : CvsLevel.SKY_INTERVAL;
         }
         for (int r = 0; r < ROWS; r++) {
@@ -325,7 +338,7 @@ final class CvsBattleModel {
             }
         }
         for (int r = 0; r < ROWS; r++) {
-            advanceLane(r, dt);
+            if(activeLane(r))advanceLane(r, dt);
             if (!running()) return;
         }
         for (Shot s : shots) if (s.active) advanceShot(s, dt);
@@ -387,7 +400,7 @@ final class CvsBattleModel {
     }
 
     private boolean spawnAt(int row, EnemyKind kind, float x) {
-        if (row < 0 || row >= ROWS || kind == null || kind == EnemyKind.MAX || x > 9.7f || x < 0f) return false;
+        if (!activeLane(row) || kind == null || kind == EnemyKind.MAX || x > 9.7f || x < 0f) return false;
         Enemy free = null;
         for (Enemy e : enemies[row]) {
             if (e.visualSlot != BOSS_SLOT && !e.active && free == null) free = e;
@@ -561,7 +574,7 @@ final class CvsBattleModel {
 
     /** One boss, five lane targets, shared HP. Reserved targets cannot consume the normal pool. */
     boolean startBoss() {
-        if (boss.active || boss.defeated) return false;
+        if (boss.active || boss.defeated || activeMask()!=0b11111) return false;
         boss.start();
         for (int r = 0; r < ROWS; r++) {
             Enemy e = enemies[r][BOSS_SLOT];

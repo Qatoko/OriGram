@@ -23,8 +23,60 @@ final class CvsLevel {
         {2, 0, 4, 1, 3}, {1, 3, 0, 4, 2, 1},
         {4, 2, 0, 3, 1, 2}, {2, 2, 2, 0, 4, 1, 3, 3}
     };
+    private final float[] delays,spacing;
+    private final int[] rewards;
+    private final CvsBattleModel.EnemyKind[][] types;
+    private final int[][] lanes;
+    final boolean requiresBoss;
+    final int mask,initialStars;
     int wave, next;
-    float timer = DELAYS[0];
+    float timer;
+    CvsLevel() {
+        this(0b11111,START_BALANCE,true,DELAYS,REWARDS,new float[]{4.2f,3.5f,3.5f,1.7f},TYPES,LANES);
+    }
+    CvsLevel(CvsStoryLevel story) {
+        this(story.mask,story.initialStars,false,story==CvsStoryLevel.DAY_1?new float[]{18,8}:story==CvsStoryLevel.DAY_2?new float[]{18,8}:new float[]{18,8,7},
+                story==CvsStoryLevel.DAY_1?new int[]{50,75}:story==CvsStoryLevel.DAY_2?new int[]{50,75}:new int[]{50,75,100},
+                story==CvsStoryLevel.DAY_1?new float[]{8,6}:story==CvsStoryLevel.DAY_2?new float[]{5,4}:new float[]{5,4,3},
+                storyTypes(story),storyLanes(story));
+    }
+    private CvsLevel(int mask,int initialStars,boolean boss,float[] delays,int[] rewards,float[] spacing,
+                     CvsBattleModel.EnemyKind[][] types,int[][] lanes) {
+        this.mask=mask;this.initialStars=initialStars;this.requiresBoss=boss;
+        this.delays=delays;this.rewards=rewards;this.spacing=spacing;this.types=types;this.lanes=lanes;
+        if(types.length==0 || types.length!=lanes.length || types.length!=delays.length
+                || types.length!=rewards.length || types.length!=spacing.length)throw new IllegalArgumentException("Invalid wave plan");
+        for(int w=0;w<types.length;w++){
+            if(types[w].length==0 || types[w].length!=lanes[w].length)throw new IllegalArgumentException("Invalid wave");
+            for(int lane:lanes[w])if(lane<0 || lane>=CvsBoardGeometry.ROWS || (mask&(1<<lane))==0)
+                throw new IllegalArgumentException("Inactive wave lane");
+        }
+        timer=delays[0];
+    }
+    int waveCount(){return types.length;}
+    private static CvsBattleModel.EnemyKind k(String name){return CvsBattleModel.EnemyKind.valueOf(name);}
+    private static CvsBattleModel.EnemyKind[][] storyTypes(CvsStoryLevel story) {
+        switch(story){
+            case DAY_1:return new CvsBattleModel.EnemyKind[][]{
+                {k("SPAM"),k("SPAM")},{k("SPAM"),k("SPAM"),k("SPAM")}};
+            case DAY_2:return new CvsBattleModel.EnemyKind[][]{
+                {k("SPAM"),k("SPAM"),k("SPAM"),k("SCAM")},
+                {k("SPAM"),k("SCAM"),k("FLOOD"),k("SPAM"),k("SPAM")}};
+            case DAY_3:return new CvsBattleModel.EnemyKind[][]{
+                {k("SPAM"),k("SPAM"),k("SPAM"),k("SPAM"),k("SPAM")},
+                {k("SCAM"),k("SPAM"),k("FLOOD"),k("SPAM"),k("SCAM"),k("SPAM")},
+                {k("AD"),k("SPAM"),k("FLOOD"),k("SPAM"),k("SCAM"),k("SPAM")}};
+            default:throw new IllegalArgumentException("Story level not implemented");
+        }
+    }
+    private static int[][] storyLanes(CvsStoryLevel story) {
+        switch(story){
+            case DAY_1:return new int[][]{{2,2},{2,2,2}};
+            case DAY_2:return new int[][]{{2,1,3,2},{1,3,2,1,3}};
+            case DAY_3:return new int[][]{{2,0,4,1,3},{1,3,0,4,2,1},{4,2,0,3,1,2}};
+            default:throw new IllegalArgumentException("Story level not implemented");
+        }
+    }
     boolean waitingForClear, bossStarted, preparing = true;
     int cleared;
     Result result = Result.RUNNING;
@@ -41,12 +93,13 @@ final class CvsLevel {
             waitingForClear = false;
             cleared = wave;
             battle.sounds.emit(CvsSoundCue.WAVE_CLEAR);
-            battle.balance = Math.min(CvsBattleModel.MAX_STARS, battle.balance + REWARDS[wave - 1]);
-            if (wave == WAVES) {
-                bossStarted = battle.startBoss();
+            battle.balance = Math.min(CvsBattleModel.MAX_STARS, battle.balance + rewards[wave - 1]);
+            if (wave == waveCount()) {
+                if(requiresBoss)bossStarted=battle.startBoss();
+                else result=Result.WON;
                 return;
             }
-            timer = DELAYS[wave];
+            timer = delays[wave];
             wave++;
             preparing = true;
             return;
@@ -54,16 +107,16 @@ final class CvsLevel {
         timer -= dt;
         if (timer > 0) return;
         if (wave == 0) wave = 1;
-        if (battle.spawnEnemy(LANES[wave - 1][next], TYPES[wave - 1][next])) {
+        if (battle.spawnEnemy(lanes[wave - 1][next], types[wave - 1][next])) {
             preparing = false;
             next++;
-            if (next >= TYPES[wave - 1].length) {
+            if (next >= types[wave - 1].length) {
                 waitingForClear = true;
                 next = 0;
-            } else timer = wave == 4 ? 1.7f : wave == 1 ? 4.2f : 3.5f;
+            } else timer = spacing[wave - 1];
         } else timer = .35f;
     }
 
-    int nextReward() { return cleared < WAVES ? REWARDS[cleared] : 0; }
+    int nextReward() { return cleared < waveCount() ? rewards[cleared] : 0; }
     void lose() { result = Result.LOST; }
 }

@@ -32,6 +32,8 @@ public final class OriGramGameActivity extends Activity {
     private int account;
     private boolean realRoster;
     private FrameLayout root;
+    private CvsStoryProgress storyProgress;
+    private CvsStoryLevel activeStory;
     private enum Screen { MENU, CAMPAIGN, ROSTER, BATTLE }
     private Screen screen=Screen.MENU;
 
@@ -55,6 +57,7 @@ public final class OriGramGameActivity extends Activity {
             finish();
             return;
         }
+        storyProgress=new CvsStoryProgress(account);
         // Never restore peer identities or a roster from Bundle/Intent.
         manuallyPaused = false;
         root = new FrameLayout(this);
@@ -87,6 +90,7 @@ public final class OriGramGameActivity extends Activity {
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;
+        activeStory=null;
         if(next==Screen.MENU || next==Screen.CAMPAIGN)realRoster=false;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if(audio!=null)audio.selectMusic(CvsMusic.Track.MENU);
@@ -96,7 +100,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,null,this::startStoryLevel),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -104,8 +108,21 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);
         root.addView(new CvsMenuView(this,campaign,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
+    }
+
+    private void startStoryLevel(CvsStoryLevel story) {
+        if(!validAccount()){finish();return;}
+        CvsRoster.Fighter[] team=storyProgress.prepare(this,story);
+        if(team==null) {
+            new android.app.AlertDialog.Builder(this).setMessage(text("cvs_story_save_error"))
+                    .setPositiveButton(android.R.string.ok,null).show();
+            return;
+        }
+        realRoster=false;
+        for(CvsRoster.Fighter fighter:team)realRoster|=fighter.real;
+        startBattle(team,story);
     }
 
     private void showTestRoster() {
@@ -119,13 +136,17 @@ public final class OriGramGameActivity extends Activity {
         root.requestApplyInsets();refreshRunning();
     }
 
+    private void returnFromBattle() {
+        if(activeStory!=null)showCampaign(CvsCampaign.CHATS);
+        else showMenu();
+    }
     private void leaveBattle() {
-        if(finishedBattle){showMenu();return;}
+        if(finishedBattle){returnFromBattle();return;}
         new android.app.AlertDialog.Builder(this)
                 .setTitle(text("cvs_leave_battle"))
-                .setMessage(text("cvs_leave_battle_desc"))
+                .setMessage(text(activeStory==null?"cvs_leave_battle_desc":"cvs_story_leave_desc"))
                 .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(text("cvs_menu_back"),(d,w)->showMenu())
+                .setPositiveButton(text(activeStory==null?"cvs_menu_back":"cvs_story_levels"),(d,w)->returnFromBattle())
                 .show();
     }
 
@@ -135,7 +156,8 @@ public final class OriGramGameActivity extends Activity {
         else super.onBackPressed();
     }
 
-    private void startBattle(CvsRoster.Fighter[] team) {
+    private void startBattle(CvsRoster.Fighter[] team) { startBattle(team,null); }
+    private void startBattle(CvsRoster.Fighter[] team,CvsStoryLevel story) {
         if (!CvsRoster.accountValid(account) || (realRoster && !CvsRoster.realAllowed(account))) {
             finish();
             return;
@@ -145,12 +167,13 @@ public final class OriGramGameActivity extends Activity {
         manuallyPaused = false;
         finishedBattle = false;
         screen=Screen.BATTLE;
+        activeStory=story;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.removeAllViews();
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         root.addView(layout, new FrameLayout.LayoutParams(-1, -1));
-        CvsBoardScene scene = new CvsBoardScene(team);
+        CvsBoardScene scene = new CvsBoardScene(team,story);
         scene.setAudio(audio);
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -218,9 +241,9 @@ public final class OriGramGameActivity extends Activity {
                 shown[1] = battle.kills; shown[2] = battle.breaches;
                 shown[3] = level.wave; shown[4] = seconds; shown[5] = phase; shown[6] = level.cleared;
                 String wave = level.bossStarted ? CvsBossState.DISPLAY_NAME : level.wave == 0 ? text("cvs_prepare")
-                        : text("cvs_wave") + " " + level.wave + "/" + CvsLevel.WAVES;
+                        : text("cvs_wave") + " " + level.wave + "/" + level.waveCount();
                 score.setText(wave + (seconds >= 0 ? " · " + seconds + "s" : "")
-                        + (level.bossStarted ? "" : "  ·  " + level.cleared + "/" + CvsLevel.WAVES)
+                        + (level.bossStarted ? "" : "  ·  " + level.cleared + "/" + level.waveCount())
                         + "  ·  " + text("cvs_kills") + ": " + battle.kills);
             }
             deck.updateBattle(battle);
@@ -229,7 +252,7 @@ public final class OriGramGameActivity extends Activity {
             if (!battle.running() && !finishedBattle) {
                 finishedBattle = true;
                 refreshRunning();
-                showResult(team, battle);
+                showResult(team, battle,story);
             }
         });
         stars.setText("★ " + scene.battle.balance);
@@ -306,14 +329,25 @@ public final class OriGramGameActivity extends Activity {
                 .setPositiveButton(android.R.string.ok,null).show();
     }
 
-    private void showResult(CvsRoster.Fighter[] team, CvsBattleModel battle) {
+    private void showResult(CvsRoster.Fighter[] team, CvsBattleModel battle,CvsStoryLevel story) {
         if (isFinishing()) return;
         boolean won = battle.level.result == CvsLevel.Result.WON;
+        String message=text("cvs_kills")+": "+battle.kills;
+        if(won && story!=null) {
+            CvsCampaignProgress before=storyProgress.load(CvsCampaign.CHATS);
+            boolean saved=storyProgress.win(story);
+            if(!saved)message+="\n"+text("cvs_story_save_error");
+            else if(before!=null && before.completed<story.number) {
+                CvsCampaignProgress after=storyProgress.load(CvsCampaign.CHATS);
+                if(after!=null)message+="\n+"+(after.coins-before.coins)+" "+text("cvs_story_coins")
+                        +"\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
+            }
+        }
         new android.app.AlertDialog.Builder(this)
                 .setTitle(text(won ? "cvs_win" : "cvs_loss"))
-                .setMessage(text("cvs_kills") + ": " + battle.kills)
-                .setPositiveButton(text("cvs_retry"), (dialog, which) -> startBattle(team))
-                .setNegativeButton(text("cvs_menu_back"), (dialog, which) -> showMenu())
+                .setMessage(message)
+                .setPositiveButton(text("cvs_retry"), (dialog, which) -> startBattle(team,story))
+                .setNegativeButton(text(story==null?"cvs_menu_back":"cvs_story_levels"), (dialog, which) -> returnFromBattle())
                 .setCancelable(false)
                 .show();
     }

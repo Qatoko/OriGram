@@ -17,7 +17,7 @@ final class CvsFieldArt {
         path.lineTo(g.x(r,t),g.y(t)+dy);path.lineTo(g.x(r,b),g.y(b)+dy);
         path.lineTo(g.x(l,b),g.y(b)+dy);path.close();color(tint);c.drawPath(path,paint);
     }
-    void draw(Canvas c,CvsBoardGeometry g,int selected,boolean accepted,float age) {
+    void draw(Canvas c,CvsBoardGeometry g,int selected,boolean accepted,float age,int mask) {
         color(0xff192328);c.drawRect(0,0,CvsBoardGeometry.DESIGN_WIDTH,CvsBoardGeometry.DESIGN_HEIGHT,paint);
         rect(c,0xff141e24,24,52,976,88,10);
         rect(c,0xff27383d,42,64,200,68,2);rect(c,0xff27383d,800,64,958,68,2);
@@ -27,6 +27,10 @@ final class CvsFieldArt {
         tile(c,g,-.82f,-.12f,9.78f,5.12f,0xff1a292e,0);
         tile(c,g,-.04f,-.04f,9.04f,5.04f,0xff132327,0);
         for(int r=0;r<CvsBoardGeometry.ROWS;r++) {
+            if((mask&(1<<r))==0) {
+                tile(c,g,0,r,9,r+1,0xff1a292e,0);
+                continue;
+            }
             for(int col=0;col<CvsBoardGeometry.COLS;col++) {
                 int fill=((r+col)&1)==0?0xff304b48:0xff2a423f;
                 tile(c,g,col+.022f,r+.034f,col+.978f,r+.966f,fill,0);

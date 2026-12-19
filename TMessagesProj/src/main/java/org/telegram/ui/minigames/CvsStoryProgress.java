@@ -1,0 +1,50 @@
+package org.telegram.ui.minigames;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Random;
+import android.content.Context;
+
+/** Story-only transaction boundary. The sandbox never calls this controller. */
+final class CvsStoryProgress {
+    private final int account;
+    private final CvsCampaignStore store;
+    private final Random random=new Random();
+    CvsStoryProgress(int account){this.account=account;store=new CvsCampaignStore(account);}
+    CvsCampaignProgress load(CvsCampaign campaign){return store.load(campaign);}
+    CvsRoster.Fighter[] prepare(Context context,CvsStoryLevel level) {
+        if(level==null)return null;
+        if(!store.update(CvsCampaign.CHATS,current->{
+            if(!level.available(current))return null;
+            if(current.classes.containsKey("WRITER"))return current;
+            String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
+            return id==null?null:current.unlock(Collections.singletonMap("WRITER",id));
+        }))return null;
+        CvsCampaignProgress progress=store.load(CvsCampaign.CHATS);
+        if(!level.available(progress))return null;
+        ArrayList<CvsRoster.Fighter> team=new ArrayList<>();
+        for(CvsRoster.Role role:CvsRoster.Role.values()) {
+            if(!level.includesClass(role.name()))continue;
+            String id=progress.classes.get(role.name());
+            if(id==null)return null;
+            CvsRoster.Fighter fighter=CvsRoster.resolveCampaignFighter(context,account,role,id);
+            if(fighter==null)return null;
+            team.add(fighter);
+        }
+        // First levels have 1–3 classes; no random sandbox roles or filler cards.
+        return team.isEmpty() || team.size()>CvsRoster.TEAM_SIZE?null:team.toArray(new CvsRoster.Fighter[0]);
+    }
+
+    boolean win(CvsStoryLevel level) {
+        if(level==null || !level.playable)return false;
+        return store.update(CvsCampaign.CHATS,current->{
+            if(level.number<=current.completed)return current;
+            if(!level.available(current) || !current.classes.containsKey("WRITER"))return null;
+            if(current.classes.containsKey(level.rewardClass))
+                return current.complete(level.number,level.coins,Collections.emptyMap());
+            String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
+            return id==null?null:current.complete(level.number,level.coins,Collections.singletonMap(level.rewardClass,id));
+        });
+    }
+}
