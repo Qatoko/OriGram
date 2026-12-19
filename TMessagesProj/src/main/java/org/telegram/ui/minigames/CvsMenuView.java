@@ -23,7 +23,7 @@ final class CvsMenuView extends FrameLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable modes,java.util.function.IntConsumer raid) {
+    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -64,9 +64,6 @@ final class CvsMenuView extends FrameLayout {
                 cp.setMargins(dp(4),0,dp(4),0);
                 cards.addView(card,cp);
             }
-            LinearLayout.LayoutParams more=new LinearLayout.LayoutParams(-1,dp(52));
-            more.setMargins(dp(4),dp(14),dp(4),0);
-            body.addView(action(text("pvs_modes"),modes),more);
             TextView testButton=action(text("pvs_portrait_test"),test);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(54));
             tp.setMargins(dp(4),dp(18),dp(4),0);
@@ -104,7 +101,7 @@ final class CvsMenuView extends FrameLayout {
             addLabel(body,text("cvs_story_levels"),23,PRIMARY,22);
             int total=CvsStoryLevel.values().length;
             addLabel(body,Math.min(progress.completed,total)+" / "+total,13,SECONDARY,4);
-            CvsCampaignMap route=new CvsCampaignMap(context,progress,levels);
+            CvsCampaignMap route=new CvsCampaignMap(context,progress,levels,modes);
             LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);
             mp.topMargin=dp(12);body.addView(route,mp);
             // Keep the next node in sight when returning from a late level.

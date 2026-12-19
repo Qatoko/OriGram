@@ -17,7 +17,8 @@ final class CvsCampaignMap extends LinearLayout {
     private final Path path=new Path();
     private final CvsStoryLevel[] levels=CvsStoryLevel.values();
     private final CvsCampaignProgress progress;
-    private final View[] nodes=new View[levels.length];
+    private final View[] nodes=new View[levels.length],rows=new View[levels.length];
+    private final View[] extraNodes=new View[levels.length],extraRows=new View[levels.length];
     private View frontier;
     private static final float[] OFFSETS={.85f,1.30f,.65f,1.1f,1.45f,.8f,1.2f};
     private static final int[] HEIGHTS={112,148,100,132,165,104,122};
@@ -42,14 +43,14 @@ final class CvsCampaignMap extends LinearLayout {
     private static boolean left(int i){return i%7==0||i%7==1||i%7==4;}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
-    CvsCampaignMap(Context context,CvsCampaignProgress progress,CvsMenuView.LevelListener listener){
+    CvsCampaignMap(Context context,CvsCampaignProgress progress,CvsMenuView.LevelListener listener,java.util.function.IntConsumer modes){
         super(context);this.progress=progress;
         setOrientation(VERTICAL);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setWillNotDraw(false);
         for(int i=0;i<levels.length;i++){
             CvsStoryLevel level=levels[i];
             CvsMapProgress.State state=CvsMapProgress.state(level,progress);
             boolean ready=state!=CvsMapProgress.State.LOCKED,boss=level==CvsStoryLevel.DAY_6||level==CvsStoryLevel.FINAL_10;
-            LinearLayout row=new LinearLayout(context);row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout row=new LinearLayout(context);rows[i]=row;row.setGravity(Gravity.CENTER_VERTICAL);
             row.setBaselineAligned(false);row.setMinimumHeight(dp(HEIGHTS[i%HEIGHTS.length]+(i>0&&!levels[i-1].chapter().equals(level.chapter())?30:0)));
             row.setPadding(0,dp(8),0,dp(8));
             LinearLayout cell=new LinearLayout(context);cell.setGravity(Gravity.CENTER);
@@ -70,14 +71,39 @@ final class CvsCampaignMap extends LinearLayout {
             float weight=OFFSETS[i%OFFSETS.length];
             if(left(i)){row.addView(cell,new LayoutParams(0,-2,weight));row.addView(info,new LayoutParams(0,-2,1.4f));}
             else{row.addView(info,new LayoutParams(0,-2,1.4f));row.addView(cell,new LayoutParams(0,-2,weight));}
-            row.setContentDescription(text("cvs_story_level")+" "+level.number+" · "+name+" · "+status+" · "+reward);
+            row.setContentDescription(text("cvs_story_level")+" "+CvsCampaignStops.displayNumber(level.number)+" · "+name+" · "+status+" · "+reward);
             row.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             row.setFocusable(ready);row.setEnabled(ready);
             if(ready)row.setOnClickListener(v->listener.level(level));
             addView(row,new LayoutParams(-1,-2));
             if(state==CvsMapProgress.State.NEXT||frontier==null)frontier=row;
-            if(progress.completed>=levels.length&&i==levels.length-1)frontier=row;
+            int choice=CvsCampaignStops.after(level.number);
+            if(choice!=0){
+                addStop(context,i,choice,modes);
+                if(choice==1&&CvsCampaignStops.available(choice,progress))frontier=extraRows[i];
+            }
         }
+    }
+    private void addStop(Context c,int index,int choice,java.util.function.IntConsumer modes){
+        boolean ready=CvsCampaignStops.available(choice,progress);
+        boolean endless=choice==1;
+        LinearLayout row=new LinearLayout(c);extraRows[index]=row;
+        row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(6),dp(12),dp(6),dp(12));
+        row.setMinimumHeight(dp(endless?152:116));
+        LinearLayout cell=new LinearLayout(c);cell.setGravity(Gravity.CENTER);
+        TextView node=label(endless?"∞":Integer.toString(CvsCampaignStops.displayNumber(levels[index].number)+1),endless?40:23,ready?0xffffdca1:0xff9ca7ac);
+        node.setBackground(CvsGameUi.shape(c,ready?0xff443829:0xff242c32,ready?0xffc7a46d:0xff596268,18));
+        cell.addView(node,new LayoutParams(dp(endless?82:66),dp(endless?82:66)));extraNodes[index]=node;
+        LinearLayout info=new LinearLayout(c);info.setOrientation(VERTICAL);info.setGravity(Gravity.CENTER);
+        info.setPadding(dp(4),dp(8),dp(4),dp(8));
+        info.setBackground(CvsGameUi.shape(c,0xff302e3e,ready?0xffaa9ecf:0xff454550,14));
+        info.addView(label(text("pvs_mode_"+choice),15,ready?0xfff0e2c6:0xffaeb9c4),new LayoutParams(-1,-2));
+        info.addView(label(text(endless?"pvs_map_endless":"pvs_map_trial"),12,0xffbbacd7),new LayoutParams(-1,-2));
+        if(left(index)){row.addView(info,new LayoutParams(0,-2,1.4f));row.addView(cell,new LayoutParams(0,-2,1));}
+        else{row.addView(cell,new LayoutParams(0,-2,1));row.addView(info,new LayoutParams(0,-2,1.4f));}
+        row.setEnabled(ready);row.setFocusable(ready);row.setContentDescription(node.getText()+" · "+text("pvs_mode_"+choice)+" · "+text(ready?"cvs_story_play":"cvs_story_locked"));
+        if(ready)row.setOnClickListener(v->modes.accept(choice));
+        addView(row,new LayoutParams(-1,-2));
     }
     View frontier(){return frontier;}
     private TextView label(String value,int sp,int tint){
@@ -90,7 +116,7 @@ final class CvsCampaignMap extends LinearLayout {
         super.onDraw(c);
         p.setStyle(Paint.Style.FILL);
         for(int i=0;i<levels.length;i++){
-            View row=getChildAt(i);if(row==null)continue;
+            View row=rows[i];if(row==null)continue;
             p.setColor(terrain(levels[i]));
             float y=row.getTop(),h=row.getHeight(),w=getWidth();
             c.drawRoundRect(0,y+dp(2),w,y+h-dp(2),dp(18),dp(18),p);
@@ -108,22 +134,33 @@ final class CvsCampaignMap extends LinearLayout {
         }
         p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));
-        for(int i=0;i<levels.length-1;i++){
-            View a=getChildAt(i),b=getChildAt(i+1);
-            View ac=(View)nodes[i].getParent(),bc=(View)nodes[i+1].getParent();
-            float x=ac.getLeft()+nodes[i].getLeft()+nodes[i].getWidth()*.5f;
-            float nx=bc.getLeft()+nodes[i+1].getLeft()+nodes[i+1].getWidth()*.5f;
-            float y=a.getTop()+ac.getTop()+nodes[i].getTop()+nodes[i].getHeight()*.5f;
-            float ny=b.getTop()+bc.getTop()+nodes[i+1].getTop()+nodes[i+1].getHeight()*.5f;
+        for(int i=0;i<levels.length;i++){
+            View row=rows[i],node=nodes[i];
+            if(extraNodes[i]!=null){
+                View next=extraNodes[i],nextRow=extraRows[i];
+                p.setColor(CvsCampaignStops.available(CvsCampaignStops.after(levels[i].number),progress)?0xffc7a46d:0xff657276);
+                connect(c,row,node,nextRow,next,i);
+                row=nextRow;node=next;
+            }
+            if(i+1<levels.length){
+                p.setColor(CvsMapProgress.connected(levels[i],levels[i+1],progress)?tint(levels[i]):0xff657276);
+                connect(c,row,node,rows[i+1],nodes[i+1],i);
+            }
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+    private void connect(Canvas c,View a,View node,View b,View next,int i){
+            View ac=(View)node.getParent(),bc=(View)next.getParent();
+            float x=ac.getLeft()+node.getLeft()+node.getWidth()*.5f;
+            float nx=bc.getLeft()+next.getLeft()+next.getWidth()*.5f;
+            float y=a.getTop()+ac.getTop()+node.getTop()+node.getHeight()*.5f;
+            float ny=b.getTop()+bc.getTop()+next.getTop()+next.getHeight()*.5f;
             float mid=(y+ny)*.5f;
-            p.setColor(CvsMapProgress.connected(levels[i],levels[i+1],progress)?tint(levels[i]):0xff657276);
             path.rewind();path.moveTo(x,y);
             if(Math.abs(x-nx)<dp(20)){path.cubicTo(x+(left(i)?dp(20):-dp(20)),mid,nx,mid,nx,ny);}
             else if(i%3==0){path.lineTo(x,mid);path.lineTo(nx,mid);path.lineTo(nx,ny);}
             else path.cubicTo(x,mid,nx,mid,nx,ny);
             c.drawPath(path,p);
-        }
-        p.setStyle(Paint.Style.FILL);
     }
     private static final class Node extends View {
         private final CvsStoryLevel level;
@@ -150,7 +187,7 @@ final class CvsCampaignMap extends LinearLayout {
             }
             p.setColor(tint);p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(20);
-            c.drawText(Integer.toString(level.number),0,-2-(p.ascent()+p.descent())*.5f,p);
+            c.drawText(Integer.toString(CvsCampaignStops.displayNumber(level.number)),0,-2-(p.ascent()+p.descent())*.5f,p);
             p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
             p.setStyle(Paint.Style.STROKE);
             if(done){path.rewind();path.moveTo(-5,15);path.lineTo(-1,19);path.lineTo(6,12);c.drawPath(path,p);}

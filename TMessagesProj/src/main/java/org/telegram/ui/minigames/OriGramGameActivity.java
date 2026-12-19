@@ -202,7 +202,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection,this::showShop,this::showModes,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -210,23 +210,15 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);shopSide=campaign;
         root.addView(new CvsMenuView(this,campaign,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::showModes,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
-    private void showModes(){
+    private void startMapMode(int choice){
         if(!validAccount()){finish();return;}
-        LinearLayout items=new LinearLayout(this);items.setOrientation(LinearLayout.VERTICAL);
-        android.app.Dialog dialog=CvsGameDialog.content(this,text("pvs_modes"),items);
-        if(dialog==null)return;
-        for(int i=1;i<=5;i++){
-            int choice=i;
-            audioAction(items,text("pvs_mode_"+i),()->{
-                dialog.dismiss();
-                if(choice>=4)startArcade(0,choice);
-                else startChallenge(choice);
-            });
-        }
+        CvsCampaignProgress progress=storyProgress.load(CvsCampaign.CHATS);
+        if(!CvsCampaignStops.available(choice,progress))return;
+        if(choice>=4)startArcade(0,choice);else startChallenge(choice);
     }
 
     private void startChallenge(int choice){
@@ -267,13 +259,13 @@ public final class OriGramGameActivity extends Activity {
 
     private void exitArcade(){
         if(raidMission>0)showCampaign(CvsCampaign.BOTS);
-        else {showMenu();showModes();}
+        else showCampaign(CvsCampaign.CHATS);
     }
 
     private void startArcade(int mission,int choice){
         if(!validAccount()){finish();return;}
         if(mission>0){briefRaid(mission);return;}
-        clearScreen(Screen.ARCADE);
+        clearScreen(Screen.ARCADE);mode=choice;
         String title=text("pvs_mode_"+choice);
         if(audio!=null)audio.selectMusic(CvsMusic.Track.MINIGAME);
         root.addView(new CvsArcadeView(this,title,new CvsPackets(choice==5,System.nanoTime()),this::exitArcade,
@@ -294,9 +286,9 @@ public final class OriGramGameActivity extends Activity {
             if(before!=null&&after!=null&&after.balance>before.balance)
                 result+="\n"+text("pvs_eyes")+"  +"+(after.balance-before.balance);
         }
-        showResultScreen(won,mission>0?CvsCampaign.BOTS:null,null,saved?result:text("cvs_story_save_error"),
+        showResultScreen(won,mission>0?CvsCampaign.BOTS:CvsCampaign.CHATS,null,saved?result:text("cvs_story_save_error"),
                 text("cvs_retry"),()->startArcade(mission,choice),
-                text(mission>0?"cvs_story_levels":"pvs_modes"),this::exitArcade);
+                text("cvs_story_levels"),this::exitArcade);
     }
     private CvsRoster.Fighter[] raidDefenders(){
         CvsRoster.Role[] roles={CvsRoster.Role.WRITER,CvsRoster.Role.ADMIN,CvsRoster.Role.MODERATOR,CvsRoster.Role.BLOGGER};
@@ -469,7 +461,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void returnFromBattle() {
         if(raidMission>0){exitArcade();return;}
-        if(mode!=0){showMenu();if(!isFinishing())showModes();return;}
+        if(mode!=0){showCampaign(CvsCampaign.CHATS);return;}
         if(activeStory!=null)showCampaign(CvsCampaign.CHATS);
         else showMenu();
     }
@@ -477,7 +469,7 @@ public final class OriGramGameActivity extends Activity {
         if(finishedBattle){returnFromBattle();return;}
         CvsGameDialog.show(this,text("cvs_leave_battle"),
                 text(activeStory==null?"cvs_leave_battle_desc":"cvs_story_leave_desc"),0,0,0xffd5b875,true,
-                text(activeStory==null?"cvs_menu_back":"cvs_story_levels"),this::returnFromBattle,
+                text(activeStory==null&&mode==0&&raidMission==0?"cvs_menu_back":"cvs_story_levels"),this::returnFromBattle,
                 getString(android.R.string.cancel),null,null,null);
     }
 
@@ -864,7 +856,7 @@ public final class OriGramGameActivity extends Activity {
         showResultScreen(won,CvsCampaign.CHATS,battle.breachKind,message,
                 won&&story!=null?text("cvs_story_levels"):text("cvs_retry"),
                 won&&story!=null?this::returnFromBattle:()->startBattle(team,story),
-                won&&story!=null?text("cvs_retry"):text(story==null?"cvs_menu_back":"cvs_story_levels"),
+                won&&story!=null?text("cvs_retry"):text(story==null&&mode==0?"cvs_menu_back":"cvs_story_levels"),
                 won&&story!=null?()->startBattle(team,story):this::returnFromBattle);
     }
 

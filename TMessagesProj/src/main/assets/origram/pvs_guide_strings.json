@@ -307,7 +307,9 @@
     "pvs_two_bloggers": "Two rows of Bloggers behind your fighters help fund long battles.",
     "pvs_start_defend": "DEFEND!",
     "pvs_start_attack": "ATTACK!",
-    "pvs_raid_guard_3": "Blogger · generates stars for the defense. Does not attack. Destroying it cuts future enemy income."
+    "pvs_raid_guard_3": "Blogger · generates stars for the defense. Does not attack. Destroying it cuts future enemy income.",
+    "pvs_map_trial": "Interchapter challenge",
+    "pvs_map_endless": "After the finale · endless waves"
   },
   "ru": {
     "cvs_story_level_7": "Белые списки · Сонный режим",
@@ -617,6 +619,8 @@
     "pvs_two_bloggers": "Для долгой обороны выгодно иметь два ряда блогеров за бойцами.",
     "pvs_start_defend": "ЗАЩИЩАЙ!",
     "pvs_start_attack": "В АТАКУ!",
-    "pvs_raid_guard_3": "Блогер · производит звёзды для обороны. Не атакует. Уничтожение лишает соперника будущего дохода."
+    "pvs_raid_guard_3": "Блогер · производит звёзды для обороны. Не атакует. Уничтожение лишает соперника будущего дохода.",
+    "pvs_map_trial": "Испытание между главами",
+    "pvs_map_endless": "После финала · без ограничения волн"
   }
 }
