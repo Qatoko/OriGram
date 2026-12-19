@@ -1,7 +1,7 @@
 package org.telegram.ui.minigames;
 
 import android.content.Context;
-import android.content.res.AssetManager;
+import org.telegram.messenger.R;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -14,7 +14,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 import java.io.IOException;
 import java.util.ArrayList;
 
-/** AssetDataSource handles compressed and uncompressed APK assets directly.
+/** Required tracks are compiled Android raw resources, not discovered via AssetManager.list().
  * A single focus owner (CvsAudio) controls both the music and SoundPool. */
 final class CvsMusic {
     enum Track {
@@ -24,7 +24,19 @@ final class CvsMusic {
         final String file;
         Track(String file){this.file=file;}
     }
-    private static final String DIR="origram/cvs/music",TAG="OriGramPvSMusic";
+    private static final String TAG="OriGramPvSMusic";
+    private static int resource(Track track){
+        switch(track){
+            case MENU:return R.raw.pvs_music_menu;
+            case BATTLE:return R.raw.pvs_music_battle;
+            case FINALE:return R.raw.pvs_music_finale;
+            default:return 0;
+        }
+    }
+    private static final class Source {
+        final String name,uri;
+        Source(String name,String uri){this.name=name;this.uri=uri;}
+    }
     private static final int TIMEOUT_MS=10000;
     private final Context app;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -33,7 +45,7 @@ final class CvsMusic {
     private boolean closed,allowed;
     private float volume=.42f;
     private String currentAsset="",lastError="";
-    private String[] choices=new String[0];
+    private Source[] choices=new Source[0];
     private int index;
     private final Runnable timeout=()->{
         if(!closed&&player!=null&&player.getPlaybackState()==Player.STATE_BUFFERING){
@@ -53,17 +65,25 @@ final class CvsMusic {
                 :desired==Track.MENU?new Track[]{Track.MENU,Track.BATTLE}
                 :desired==Track.BATTLE?new Track[]{Track.BATTLE,Track.MENU}
                 :new Track[]{desired,Track.BATTLE,Track.MENU};
-        ArrayList<String> available=new ArrayList<>();
-        try{
-            AssetManager assets=app.getAssets();
-            String[] files=assets.list(DIR);
-            if(files!=null)for(Track t:tracks)for(String ext:new String[]{".ogg",".mp3"}){
-                String name=t.file+ext;
-                for(String file:files)if(name.equals(file)){available.add(DIR+"/"+name);break;}
+        ArrayList<Source> available=new ArrayList<>();
+        for(Track t:tracks){
+            int id=resource(t);
+            if(id!=0){
+                // Compiled IDs ensure the build fails if any required track is absent.
+                // Direct resource URI avoids listing APK assets entirely.
+                available.add(new Source(t.file+".ogg","android.resource://"+app.getPackageName()+"/"+id));
+            }else{
+                // Optional future tracks can still be supplied as local assets.
+                for(String ext:new String[]{".ogg",".mp3"}){
+                    String name="origram/cvs/music/"+t.file+ext;
+                    try(java.io.InputStream in=app.getAssets().open(name)){
+                        available.add(new Source(t.file+ext,"asset:///"+name));
+                    }catch(IOException|RuntimeException ignored){}
+                }
             }
-        }catch(IOException|RuntimeException e){lastError=e.getClass().getSimpleName();}
-        choices=available.toArray(new String[0]);
-        if(choices.length==0){lastError="No packaged music assets ("+desired+")";Log.w(TAG,lastError);return;}
+        }
+        choices=available.toArray(new Source[0]);
+        if(choices.length==0){lastError="No packaged music resources ("+desired+")";Log.w(TAG,lastError);return;}
         attempt();
     }
     private void attempt(){
@@ -72,7 +92,8 @@ final class CvsMusic {
         if(index>=choices.length){
             Log.w(TAG,"All music candidates failed: "+lastError);return;
         }
-        currentAsset=choices[index++];
+        Source source=choices[index++];
+        currentAsset=source.name;
         try{
             final ExoPlayer candidate=new ExoPlayer.Builder(app).build();
             player=candidate;
@@ -97,7 +118,7 @@ final class CvsMusic {
                     if(player==candidate&&!closed)fail(error.getErrorCodeName());
                 }
             });
-            candidate.setMediaItem(MediaItem.fromUri("asset:///"+currentAsset));
+            candidate.setMediaItem(MediaItem.fromUri(source.uri));
             candidate.setPlayWhenReady(allowed&&volume>0);
             candidate.prepare();
             main.removeCallbacks(timeout);
@@ -132,7 +153,7 @@ final class CvsMusic {
                 pos=player.getCurrentPosition();duration=player.getDuration();
             }catch(RuntimeException e){state=e.getClass().getSimpleName();}
         }
-        String asset=currentAsset.isEmpty()?"—":currentAsset.substring(currentAsset.lastIndexOf('/')+1);
+        String asset=currentAsset.isEmpty()?"—":currentAsset;
         return "Media3 · "+(desired==null?"—":desired.name())+" / "+asset
                 +"\n"+state+" · "+pos+" / "+Math.max(0,duration)+" ms"
                 +"\nMusic "+Math.round(volume*100)+"% · allowed="+allowed

@@ -15,7 +15,8 @@
       "sha256": "28a17f55f0c7178811647cce2d3c929a9f92f2c75b9b3bc03e9e10b59956c326",
       "git_blob_sha1": "9f6018db503f5ec5b15c61b8d360c0a888630142",
       "duration_seconds": 119.902041,
-      "average_bitrate_bps": 85150
+      "average_bitrate_bps": 85150,
+      "resource_path": "res/raw/pvs_music_menu.ogg"
     },
     {
       "file": "battle.ogg",
@@ -31,7 +32,8 @@
       "sha256": "63152fed3d19e891b6e30343256ee2f0b58d52b97926a9ff10f539942bd5af60",
       "git_blob_sha1": "fb0018d478603bd13cffaddde965408cc150952d",
       "duration_seconds": 247.719184,
-      "average_bitrate_bps": 79987
+      "average_bitrate_bps": 79987,
+      "resource_path": "res/raw/pvs_music_battle.ogg"
     },
     {
       "file": "finale.ogg",
@@ -47,7 +49,8 @@
       "sha256": "22099903adc97f335b4fbf4f85fd673889d6ec7b40a51f691dcccab722d4c24c",
       "git_blob_sha1": "0d606b7a915f260e8b56855e72f1a2712c87d1f1",
       "duration_seconds": 152.975986,
-      "average_bitrate_bps": 90998
+      "average_bitrate_bps": 90998,
+      "resource_path": "res/raw/pvs_music_finale.ogg"
     }
   ]
 }
