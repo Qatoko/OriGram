@@ -235,7 +235,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
                            float time, float a) {
         int save = canvas.save();
         canvas.translate(board.x(column, row), board.y(row));
-        float scale = board.actorScale(row);
+        float scale = board.actorScale(row) * e.kind.scale;
         canvas.scale(scale, scale);
         float pixels = CvsSkeleton.lerp(e.previousDistance, e.distance, a)
                 * (board.x(1, row) - board.x(0, row)) / scale;
@@ -246,15 +246,24 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         float fall = e.deathAge < 0 ? 0 : CvsActionTimeline.fall(deathTime);
         float opacity = e.deathAge < 0 ? 1 : CvsActionTimeline.deathOpacity(deathTime);
         spammer.drawPose(canvas, pixels, CvsSkeleton.lerp(e.previousWalk, e.walk, a), time,
-                opacity, attack, hit, fall, flash);
+                opacity, attack, hit, fall, flash, e.kind, e.armor > 0, e.revealed);
         if (e.hitAge < .38f) effects.sparks(canvas, e.hitAge / .38f, -14, -70, 7, 36, 0xffffe0a1);
         if (e.deathAge >= .7f && e.deathAge < 1.4f)
             effects.sparks(canvas, (e.deathAge - .7f) / .7f, 44, -13, 12, 72, 0xffc48f8e);
         if (e.hp > 0) {
-            drawHealth(canvas, e.hp / CvsBattleModel.ENEMY_HP, -118);
+            drawHealth(canvas, e.hp / e.kind.hp, -118);
+            if (e.kind.armor > 0 && e.armor > 0) {
+                color(0xffb9a7ee);
+                canvas.drawRoundRect(-23, -126, -23 + 46 * e.armor / e.kind.armor, -122, 2, 2, paint);
+            }
+            if (e.armorBreakAge < .55f)
+                effects.sparks(canvas, e.armorBreakAge / .55f, -3, -57, 9, 47, 0xffddd0ff);
+            if (e.abilityAge < .48f)
+                effects.sparks(canvas, e.abilityAge / .48f, 0, -42, 6, 40,
+                        e.kind == CvsBattleModel.EnemyKind.THIEF ? 0xffffd477 : 0xffa8c8ed);
             if (e.slow > 0) {
                 color(0xff91d8ef);
-                canvas.drawRoundRect(-23, -109, 23 * Math.min(1, e.slow / 2.5f), -106, 1, 1, paint);
+                canvas.drawRoundRect(-23, -109, -23 + 46 * Math.min(1, e.slow / 2.5f), -106, 1, 1, paint);
             }
         }
         canvas.restoreToCount(save);
@@ -293,6 +302,10 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         canvas.drawRoundRect(-13, -11, 13, -5, 3, 3, paint);
         avatar.draw(canvas, fighter, 0, -49, 26);
         drawHealth(canvas, d.hp / battle.team[d.slot].hp, -82);
+        if (d.jam > 0) {
+            color(0xffe6b278);
+            canvas.drawRoundRect(-23, -74, -23 + 46 * Math.min(1, d.jam / 2f), -71, 1, 1, paint);
+        }
         canvas.restoreToCount(save);
     }
 

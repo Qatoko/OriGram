@@ -22,13 +22,39 @@ final class CvsBattleModel {
         }
     }
 
+    /** Values are provisional; each enemy owns its state, not the shared type. */
+    enum EnemyKind {
+        SPAM(100, 0, .48f, 24, 1.1f, 1f),
+        SCAM(125, 0, .46f, 28, 1.1f, 1f),
+        FLOOD(75, 0, .88f, 12, .78f, .82f),
+        AD(270, 0, .29f, 32, 1.45f, 1.16f),
+        PREMIUM(135, 125, .40f, 30, 1.25f, 1.06f),
+        THIEF(90, 0, .70f, 18, 1f, .91f),
+        CHANNEL(200, 0, .33f, 25, 1.3f, 1.12f);
+
+        final int hp, armor, damage;
+        final float speed, interval, scale;
+        EnemyKind(int hp, int armor, float speed, int damage, float interval, float scale) {
+            this.hp = hp; this.armor = armor; this.speed = speed;
+            this.damage = damage; this.interval = interval; this.scale = scale;
+        }
+    }
+    private static final EnemyKind[] SANDBOX_TYPES = {
+        EnemyKind.SPAM, EnemyKind.SCAM, EnemyKind.FLOOD, EnemyKind.AD,
+        EnemyKind.PREMIUM, EnemyKind.THIEF, EnemyKind.CHANNEL
+    };
+
     static final class Defender {
         int slot = -1;
-        float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99;
+        float hp, timer, shotAge = 99, hitAge = 99, blastAge = 99, jam;
     }
     static final class Enemy {
         boolean active;
-        float x, previousX, distance, previousDistance, hp, slow;
+        EnemyKind kind = EnemyKind.SPAM;
+        float x, previousX, distance, previousDistance, hp, slow, armor;
+        float armorBreakAge = 99, abilityAge = 99, abilityTimer;
+        boolean revealed;
+        int summoned;
         float walk, previousWalk, attackAge = -1, hitAge = 99, deathAge = -1;
         int target = -1;
         boolean struck;
@@ -45,6 +71,7 @@ final class CvsBattleModel {
     final Defender[][] defenders = new Defender[ROWS][COLS];
     final Enemy[][] enemies = new Enemy[ROWS][ENEMIES_PER_LANE];
     final float[] spawnTimers = new float[ROWS];
+    final int[] spawnCounts = new int[ROWS];
     final Enemy[] movementOrder = new Enemy[ENEMIES_PER_LANE];
     final Shot[] shots = new Shot[128];
     final Star[] stars = new Star[24];
@@ -83,6 +110,7 @@ final class CvsBattleModel {
         d.hp = kind.hp;
         d.timer = kind == Kind.BLOGGER ? 3f : kind == Kind.ARGUMENT ? .75f : .45f;
         d.shotAge = d.hitAge = d.blastAge = 99f;
+        d.jam = 0;
         return true;
     }
 
@@ -122,10 +150,18 @@ final class CvsBattleModel {
         return false;
     }
 
-    private void hurt(Enemy enemy, int damage, boolean slow) {
-        if (!enemy.active || enemy.hp <= 0) return;
-        enemy.hp = Math.max(0, enemy.hp - damage);
+    void hurt(Enemy enemy, int damage, boolean slow) {
+        if (!alive(enemy) || damage <= 0) return;
+        float remaining = damage;
+        if (enemy.armor > 0) {
+            float absorbed = Math.min(enemy.armor, remaining);
+            enemy.armor -= absorbed;
+            remaining -= absorbed;
+            if (enemy.armor <= 0) enemy.armorBreakAge = 0;
+        }
+        enemy.hp = Math.max(0, enemy.hp - remaining);
         enemy.hitAge = 0;
+        enemy.revealed = true;
         if (slow) enemy.slow = 2.5f;
         if (enemy.hp == 0) {
             enemy.deathAge = 0;
@@ -198,7 +234,8 @@ final class CvsBattleModel {
                 d.hitAge = Math.min(99, d.hitAge + dt);
                 d.shotAge = Math.min(99, d.shotAge + dt);
                 Kind k = team[d.slot];
-                d.timer -= dt * support(r, c);
+                d.jam = Math.max(0, d.jam - dt);
+                d.timer -= dt * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
                 if (k == Kind.BLOGGER) {
                     if (spawnStar(c + .5f, r + .22f)) { d.timer = k.interval; d.shotAge = 0; }
@@ -274,20 +311,33 @@ final class CvsBattleModel {
     }
 
     /** Wave scheduler can use this bounded entry point in the next stage. */
-    boolean spawnEnemy(int row) {
-        if (row < 0 || row >= ROWS) return false;
+    boolean spawnEnemy(int row) { return spawnEnemy(row, EnemyKind.SPAM); }
+
+    boolean spawnEnemy(int row, EnemyKind kind) {
+        return spawnAt(row, kind, 9.7f);
+    }
+
+    private boolean spawnAt(int row, EnemyKind kind, float x) {
+        if (row < 0 || row >= ROWS || kind == null || x > 9.7f || x < 0f) return false;
         Enemy free = null;
         for (Enemy e : enemies[row]) {
-            if (alive(e) && e.x > 9.0f) return false;
+            if (alive(e) && Math.abs(e.x - x) < .75f) return false;
             if (!e.active && free == null) free = e;
         }
         if (free == null) return false;
+        // A summoned enemy must not appear inside an existing defender.
+        for (int c = 0; c < COLS; c++)
+            if (defenders[row][c].slot >= 0 && Math.abs(c + .5f - x) < .85f) return false;
         free.active = true;
-        free.x = free.previousX = 9.7f;
+        free.kind = kind;
+        free.x = free.previousX = x;
         free.distance = free.previousDistance = 0;
-        free.hp = ENEMY_HP;
+        free.hp = kind.hp; free.armor = kind.armor;
         free.walk = free.previousWalk = 0;
         free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
+        free.armorBreakAge = free.abilityAge = 99;
+        free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : 0f; free.summoned = 0;
+        free.revealed = kind != EnemyKind.SCAM;
         free.target = -1; free.struck = false;
         return true;
     }
@@ -308,10 +358,31 @@ final class CvsBattleModel {
             advanceEnemy(row, e, front, dt);
             if (alive(e)) front = e;
         }
+        // Summoning happens after movement: no new objects enter the sorted
+        // traversal halfway through. A channel can create at most two bots.
+        for (Enemy e : enemies[row]) if (alive(e) && e.kind == EnemyKind.CHANNEL && e.summoned < 2) {
+            e.abilityTimer -= dt;
+            if (e.abilityTimer <= 0 && e.x < 8.8f) {
+                boolean spawned = false;
+                for (float x = e.x + .9f; x <= 9.7f; x += .8f) {
+                    if (spawnAt(row, EnemyKind.SPAM, x)) { spawned = true; break; }
+                }
+                if (spawned) {
+                    e.summoned++;
+                    e.abilityTimer = 5f;
+                    e.abilityAge = 0;
+                } else e.abilityTimer = .5f;
+            }
+        }
         spawnTimers[row] -= dt;
         if (spawnTimers[row] <= 0f) {
-            if (spawnEnemy(row)) spawnTimers[row] = 8.5f;
-            else spawnTimers[row] = .5f;
+            int n = spawnCounts[row];
+            EnemyKind kind = n == 0 ? EnemyKind.SPAM
+                    : SANDBOX_TYPES[1 + ((n - 1) % (SANDBOX_TYPES.length - 1) + row) % (SANDBOX_TYPES.length - 1)];
+            if (spawnEnemy(row, kind)) {
+                spawnCounts[row] = n == Integer.MAX_VALUE ? 1 : n + 1;
+                spawnTimers[row] = 8.5f;
+            } else spawnTimers[row] = .5f;
         }
     }
 
@@ -320,6 +391,8 @@ final class CvsBattleModel {
         e.previousDistance = e.distance;
         e.previousWalk = e.walk;
         e.hitAge = Math.min(99, e.hitAge + dt);
+        e.armorBreakAge = Math.min(99, e.armorBreakAge + dt);
+        e.abilityAge = Math.min(99, e.abilityAge + dt);
         if (e.hp <= 0) {
             e.deathAge += dt;
             e.walk = 0;
@@ -327,7 +400,8 @@ final class CvsBattleModel {
             return;
         }
         e.slow = Math.max(0, e.slow - dt);
-        float speed = e.slow > 0 ? .25f : .48f;
+        float speed = e.kind.speed * (e.slow > 0 ? .52f : 1f);
+        if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         float next = e.x - speed * dt;
         if (front != null) next = Math.min(e.x, Math.max(next, front.x + .55f));
         int target = -1;
@@ -343,14 +417,16 @@ final class CvsBattleModel {
                 e.target = target; e.attackAge = 0; e.struck = false;
             }
             e.attackAge += dt;
+            if (e.kind == EnemyKind.SCAM) e.revealed = true;
             Defender d = defenders[row][target];
             if (!e.struck && e.attackAge >= .35f) {
                 e.struck = true;
-                d.hp = Math.max(0, d.hp - 24);
+                d.hp = Math.max(0, d.hp - e.kind.damage);
                 d.hitAge = 0;
+                if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
                 if (d.hp <= 0) d.slot = -1;
             }
-            if (e.attackAge >= 1.1f) { e.attackAge = 0; e.struck = false; }
+            if (e.attackAge >= e.kind.interval) { e.attackAge = 0; e.struck = false; }
         } else {
             e.target = -1; e.attackAge = -1; e.struck = false;
             boolean moving = next < e.x - .00001f;
@@ -362,5 +438,21 @@ final class CvsBattleModel {
             }
         }
         e.distance += Math.max(0, e.previousX - e.x);
+        if (alive(e) && e.kind == EnemyKind.THIEF) {
+            e.abilityTimer = Math.max(0, e.abilityTimer - dt);
+            stealStar(row, e);
+        }
+    }
+
+    private void stealStar(int row, Enemy e) {
+        if (e.abilityTimer > 0) return;
+        for (Star star : stars) {
+            if (star.active && (int) star.row == row && Math.abs(star.x - e.x) < .5f) {
+                star.active = false;
+                e.abilityAge = 0;
+                e.abilityTimer = 2f;
+                return;
+            }
+        }
     }
 }

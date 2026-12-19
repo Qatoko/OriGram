@@ -2,6 +2,7 @@ package org.telegram.ui.minigames;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 
 /** Temporary vector skin. The same bone transforms can later drive bitmap parts. */
 final class CvsSpammerRenderer {
@@ -9,6 +10,8 @@ final class CvsSpammerRenderer {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int alpha = 255;
     private float flash;
+    private final Path accessory = new Path();
+    private int bodyColor = 0xffba7476;
 
     private void color(int argb) {
         // A brief warm tint on hit, applied to all opaque body parts.
@@ -39,8 +42,24 @@ final class CvsSpammerRenderer {
 
     void drawPose(Canvas canvas, float distance, float speed, float time, float opacity,
                   float attack, float hit, float fall, float hitFlash) {
+        drawPose(canvas, distance, speed, time, opacity, attack, hit, fall, hitFlash,
+                CvsBattleModel.EnemyKind.SPAM, false, true);
+    }
+
+    void drawPose(Canvas canvas, float distance, float speed, float time, float opacity,
+                  float attack, float hit, float fall, float hitFlash,
+                  CvsBattleModel.EnemyKind kind, boolean armor, boolean revealed) {
         alpha = (int) (255f * CvsSkeleton.clamp01(opacity));
         if (alpha == 0) return;
+        switch (kind) {
+            case SCAM: bodyColor = revealed ? 0xffb16d68 : 0xff748b9a; break;
+            case FLOOD: bodyColor = 0xffc18c62; break;
+            case AD: bodyColor = 0xffb7a56c; break;
+            case PREMIUM: bodyColor = 0xff8e82bd; break;
+            case THIEF: bodyColor = 0xff70a89b; break;
+            case CHANNEL: bodyColor = 0xff7693b4; break;
+            default: bodyColor = 0xffba7476;
+        }
         flash = hitFlash;
         rig.sample(distance, speed, time, attack, hit, fall);
         color(0x66000000);
@@ -57,13 +76,14 @@ final class CvsSpammerRenderer {
         int save = bone(canvas, CvsSpammerRig.BODY);
         color(0xff754c53);
         canvas.drawRoundRect(-17, -31, 18, 5, 8, 8, paint);
-        color(0xffba7476);
+        color(bodyColor);
         canvas.drawRoundRect(-15, -29, 13, -4, 6, 6, paint);
         color(0xff573c44);
         canvas.drawRoundRect(-10, -24, 9, -11, 3, 3, paint);
         color(0xffdfb8a4);
         canvas.drawRoundRect(-7, -21, 6, -18, 1, 1, paint);
         canvas.drawRoundRect(-7, -16, 2, -13, 1, 1, paint);
+        drawBodyAccessory(canvas, kind, armor, revealed);
         canvas.restoreToCount(save);
 
         save = bone(canvas, CvsSpammerRig.HEAD);
@@ -81,9 +101,95 @@ final class CvsSpammerRenderer {
         canvas.drawRoundRect(5, -43, 9, -34, 2, 2, paint);
         color(0xffffd477);
         canvas.drawCircle(7, -43, 3.5f, paint);
+        drawHeadAccessory(canvas, kind, armor, revealed);
         canvas.restoreToCount(save);
         arm(canvas, CvsSpammerRig.NEAR_ARM, CvsSpammerRig.NEAR_FOREARM, false);
         canvas.restoreToCount(bodySave);
+    }
+
+    private void drawBodyAccessory(Canvas canvas, CvsBattleModel.EnemyKind kind, boolean armor, boolean revealed) {
+        switch (kind) {
+            case SCAM:
+                color(0xffe6e1d5);
+                accessory.rewind(); accessory.moveTo(-10, -29); accessory.lineTo(9, -29);
+                accessory.lineTo(0, -9); accessory.close(); canvas.drawPath(accessory, paint);
+                color(revealed ? 0xffbd5454 : 0xff526876);
+                canvas.drawRoundRect(-3, -27, 3, -12, 2, 2, paint);
+                break;
+            case AD:
+                color(0xffecce83);
+                canvas.drawRoundRect(-24, -26, 22, -2, 5, 5, paint);
+                color(0xff776039);
+                canvas.drawRect(-18, -21, 14, -17, paint);
+                canvas.drawRect(-18, -13, 4, -10, paint);
+                color(0xffb77d52);
+                canvas.drawRoundRect(7, -12, 17, -5, 2, 2, paint);
+                break;
+            case PREMIUM:
+                if (armor) {
+                    color(0xffddd0ff);
+                    canvas.drawRoundRect(-22, -31, 22, 6, 6, 6, paint);
+                    color(0xff6c6199);
+                    canvas.drawRoundRect(-17, -26, 17, 1, 4, 4, paint);
+                    color(0xffe6d6ff);
+                    canvas.drawRect(-3, -23, 3, -3, paint);
+                    canvas.drawRect(-10, -16, 10, -10, paint);
+                }
+                break;
+            case THIEF:
+                color(0xff8fcabc);
+                canvas.drawRoundRect(-23, -29, 21, 5, 5, 5, paint);
+                color(0xffffd477);
+                canvas.drawRect(-4, -29, 4, 5, paint);
+                canvas.drawRect(-23, -16, 21, -10, paint);
+                break;
+            default: break;
+        }
+    }
+
+    private void drawHeadAccessory(Canvas canvas, CvsBattleModel.EnemyKind kind, boolean armor, boolean revealed) {
+        switch (kind) {
+            case SCAM:
+                if (!revealed) {
+                    color(0xffb6c8cf);
+                    canvas.drawRoundRect(-25, -33, 17, -4, 9, 9, paint);
+                    color(0xff354b55);
+                    canvas.drawCircle(-14, -22, 3, paint);
+                    canvas.drawCircle(-4, -22, 3, paint);
+                    canvas.drawRoundRect(-13, -12, 3, -9, 2, 2, paint);
+                }
+                break;
+            case FLOOD:
+                color(0xffe6b278);
+                canvas.drawRoundRect(-28, -45, -1, -33, 4, 4, paint);
+                canvas.drawRoundRect(3, -52, 24, -39, 4, 4, paint);
+                break;
+            case PREMIUM:
+                if (armor) {
+                    color(0xffb9a7ee);
+                    canvas.drawRoundRect(-26, -39, 24, -8, 8, 8, paint);
+                    color(0xff3c3656);
+                    canvas.drawRoundRect(-27, -29, 9, -12, 5, 5, paint);
+                    color(0xffd5c6ff);
+                    canvas.drawCircle(-12, -20, 3, paint);
+                    canvas.drawCircle(-2, -20, 3, paint);
+                }
+                break;
+            case THIEF:
+                color(0xffffd477);
+                canvas.drawOval(-13, -46, 1, -34, paint);
+                canvas.drawOval(1, -46, 15, -34, paint);
+                break;
+            case CHANNEL:
+                color(0xffaec6e0);
+                accessory.rewind(); accessory.moveTo(-27, -36); accessory.lineTo(11, -25);
+                accessory.lineTo(11, -10); accessory.lineTo(-27, 0); accessory.close();
+                canvas.drawPath(accessory, paint);
+                color(0xff465f7b);
+                canvas.drawOval(-34, -36, -21, 0, paint);
+                break;
+            default: break;
+        }
     }
 
     private void leg(Canvas canvas, int thigh, int shin, int foot, boolean far) {
