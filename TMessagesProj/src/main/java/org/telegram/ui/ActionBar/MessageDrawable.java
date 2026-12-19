@@ -673,7 +673,8 @@ public class MessageDrawable extends Drawable {
         if (pathDrawCacheParams != null) {
             path = pathDrawCacheParams.path;
             invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop)
-                    | pathDrawCacheParams.invalidateShape(rad, nearRad, omitTail(), isTopNear, isBottomNear, botButtonsBottom);
+                    | pathDrawCacheParams.invalidateShape(rad, nearRad, omitTail(), isTopNear, isBottomNear, botButtonsBottom,
+                            currentType, isOut, drawFullBubble);
         } else {
             path = this.path;
             invalidatePath = true;
@@ -740,7 +741,8 @@ public class MessageDrawable extends Drawable {
         if (pathDrawCacheParams != null) {
             path = pathDrawCacheParams.path;
             invalidatePath = pathDrawCacheParams.invalidatePath(bounds, drawFullBottom, drawFullTop)
-                    | pathDrawCacheParams.invalidateShape(rad, nearRad, omitTail(), isTopNear, isBottomNear, botButtonsBottom);
+                    | pathDrawCacheParams.invalidateShape(rad, nearRad, omitTail(), isTopNear, isBottomNear, botButtonsBottom,
+                            currentType, isOut, drawFullBubble);
         } else {
             path = this.path;
             invalidatePath = true;
@@ -967,22 +969,28 @@ public class MessageDrawable extends Drawable {
         Path path = new Path();
         Rect lastRect = new Rect();
         boolean noTail;
-        private int lastRadius = -1, lastNearRadius = -1;
-        private boolean lastTopNear, lastBottomNear, lastButtonsBottom;
+        private int lastRadius = -1, lastNearRadius = -1, lastType = -1;
+        private boolean lastTopNear, lastBottomNear, lastButtonsBottom, lastOut, lastFullBubble;
         boolean lastDrawFullTop;
         boolean lastDrawFullBottom;
 
         private boolean invalidateShape(int radius, int nearRadius, boolean omitTail,
-                                        boolean topNear, boolean bottomNear, boolean buttonsBottom) {
+                                        boolean topNear, boolean bottomNear, boolean buttonsBottom,
+                                        int type, boolean out, boolean fullBubble) {
+            // A cell can reuse this path cache across different bubble drawables.
             boolean changed = lastRadius != radius || lastNearRadius != nearRadius
                     || noTail != omitTail || lastTopNear != topNear
-                    || lastBottomNear != bottomNear || lastButtonsBottom != buttonsBottom;
+                    || lastBottomNear != bottomNear || lastButtonsBottom != buttonsBottom
+                    || lastType != type || lastOut != out || lastFullBubble != fullBubble;
             lastRadius = radius;
             lastNearRadius = nearRadius;
             noTail = omitTail;
             lastTopNear = topNear;
             lastBottomNear = bottomNear;
             lastButtonsBottom = buttonsBottom;
+            lastType = type;
+            lastOut = out;
+            lastFullBubble = fullBubble;
             return changed;
         }
 

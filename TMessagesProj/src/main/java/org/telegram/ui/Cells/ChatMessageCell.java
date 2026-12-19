@@ -18379,7 +18379,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     currentBackgroundShadowDrawable.draw(canvas);
                 }
 
-                if (transitionParams.changePinnedBottomProgress != 1f && currentPosition == null) {
+                // A media bubble has no tail in either endpoint of an adjacency-only transition.
+                if (transitionParams.changePinnedBottomProgress != 1f && currentPosition == null
+                        && !(mediaBackground && transitionParams.wasDraw && transitionParams.lastMediaBackground)) {
                     if (currentMessageObject.isOutOwner()) {
                         MessageDrawable drawable = outBubbleDrawable(Theme.key_drawable_msgOut);
 
@@ -18417,6 +18419,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         drawable.setAlpha((int) (255 * alpha));
                         Rect rect = currentBackgroundDrawable.getBounds();
                         drawable.setBounds(rect.left - dp(6), rect.top, rect.right, rect.bottom);
+                        drawable.setTopBottomNear(pinnedTop, pinnedBottom);
+                        drawable.setBotButtonsBottom(hasInlineBotButtons());
                         canvas.save();
                         canvas.translate(pinnedBottomOffset, 0);
                         canvas.clipRect(rect.left - dp(6), rect.bottom - dp(16), rect.left + dp(6 + 12), rect.bottom);

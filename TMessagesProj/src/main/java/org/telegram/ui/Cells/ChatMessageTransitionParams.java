@@ -161,6 +161,7 @@ public class ChatMessageTransitionParams {
     public boolean shouldAnimateTimeX;
     public int lastBackgroundLeft, lastBackgroundRight;
     public boolean lastDrawBackground;
+    boolean lastMediaBackground;
     public boolean animateDrawBackground;
     public boolean lastUseTranscribeButton;
     public boolean animateUseTranscribeButton;
@@ -363,6 +364,7 @@ public class ChatMessageTransitionParams {
         lastSignMessage = cell.lastPostAuthor;
 
         lastDrawBackground = cell.drawBackground;
+        lastMediaBackground = cell.mediaBackground;
         lastUseTranscribeButton = cell.useTranscribeButton;
 
         lastButtonX = cell.buttonX;
