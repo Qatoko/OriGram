@@ -46,7 +46,7 @@ public class CvsBattleModelTest {
             assertFalse(b.collect(i));
         }
         assertTrue(collected >= 2);
-        assertEquals(start + collected * 25, b.balance);
+        assertEquals(start + collected * 50, b.balance);
         assertTrue(b.canPlace(0));
     }
 

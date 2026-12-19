@@ -5,7 +5,7 @@ final class CvsLevel {
     enum Result { RUNNING, WON, LOST }
     static final int WAVES = 4;
     static final int START_BALANCE = 250;
-    static final float SKY_INTERVAL = 5f;
+    static final float SKY_INTERVAL = 10f;
     private static final float[] DELAYS = {18f, 7f, 7f, 6f};
     private static final int[] REWARDS = {50, 75, 100, 125};
     private static final CvsBattleModel.EnemyKind[][] TYPES = {

@@ -4,6 +4,7 @@ package org.telegram.ui.minigames;
 final class CvsBattleModel {
     static final int ROWS = CvsBoardGeometry.ROWS, COLS = CvsBoardGeometry.COLS;
     static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 200;
+    static final int STAR_VALUE = 50;
     static final float DEATH_DURATION = 1.45f;
     static final int ENEMIES_PER_LANE = 6;
     static final int BOSS_SLOT = ENEMIES_PER_LANE;
@@ -11,7 +12,7 @@ final class CvsBattleModel {
     static final float SPAWN_X=COLS+.70f, EXIT_X=COLS+1.40f;
     static final float VOICE_RANGE = 2.6f, STICKER_RADIUS = .95f, REACTOR_RANGE = 1.35f;
     enum Kind {
-        WRITER(100, 55, 20, 1.5f, 4), BLOGGER(50, 45, 0, 8.5f, 4),
+        WRITER(100, 55, 20, 1.5f, 4), BLOGGER(50, 45, 0, 17f, 4),
         FLOODER(125, 50, 8, .42f, 5), ADMIN(75, 420, 0, 1, 8),
         VOICE(175, 70, 36, 1.85f, 6), STICKER(150, 55, 32, 1.9f, 6),
         MODERATOR(125, 50, 12, 1.5f, 5), REPOSTER(200, 55, 16, 1.7f, 7),
@@ -205,7 +206,7 @@ final class CvsBattleModel {
     boolean collect(int index) {
         if (!running() || index < 0 || index >= stars.length || !stars[index].active) return false;
         stars[index].active = false;
-        balance = Math.min(MAX_STARS, balance + 25);
+        balance = Math.min(MAX_STARS, balance + STAR_VALUE);
         return true;
     }
 
@@ -320,7 +321,7 @@ final class CvsBattleModel {
         if (skyTimer <= 0) {
             int k = skyIndex++ % 15;
             spawnStar(1.0f + (k * 7 % (COLS-1)), .24f + skyLane(k), true);
-            skyTimer += level == null ? 5.5f : CvsLevel.SKY_INTERVAL;
+            skyTimer += level == null ? 11f : CvsLevel.SKY_INTERVAL;
         }
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) {
