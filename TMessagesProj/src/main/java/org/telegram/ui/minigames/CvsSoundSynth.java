@@ -65,6 +65,68 @@ final class CvsSoundSynth {
                 case STAR_READY:
                     sample=.68*sample+.22*Math.sin(phase*1.5)+.08*Math.sin(phase*2.5);
                     break;
+                case FLOODER_SHOT:
+                    sample=(.48*sample+.28*high)*(.65+.35*Math.cos(t*6*Math.PI));
+                    break;
+                case VOICE_WAVE:
+                    sample=(.5*Math.sin(phase)+.2*Math.sin(phase*2)+.18*Math.sin(phase*3.1))*(.8+.2*Math.cos(t*8*Math.PI));
+                    break;
+                case STICKER_THROW:
+                    sample=.45*Math.sin(phase)+.34*high+.12*noiseLow;
+                    break;
+                case STICKER_LAND:
+                    sample=.48*Math.sin(phase)+.35*noiseLow+.12*high;
+                    break;
+                case MODERATOR_SHOT:
+                    sample=.42*Math.sin(phase)+.23*Math.sin(phase*1.41)+.18*Math.sin(phase*2.83)+.08*high;
+                    break;
+                case REPOSTER_SHOT:
+                    sample=(.62*sample+.18*Math.sin(phase*1.5))*(.55+.45*Math.cos(t*4*Math.PI));
+                    break;
+                case SILENT_SHOT:
+                    sample=.68*Math.sin(phase)+.17*Math.sin(phase*.5)+.1*noiseLow;
+                    break;
+                case REACTOR_SHOT:
+                case REACTOR_CHAIN:
+                    sample=.50*Math.sin(phase)+.23*Math.sin(phase*1.25)+.16*Math.sin(phase*1.5);
+                    break;
+                case SHIELD_HIT:
+                    sample=.38*Math.sin(phase)+.26*Math.sin(phase*2.42)+.18*noiseLow+.12*high;
+                    break;
+                case SPAM_STRIKE:
+                    sample=.52*Math.sin(phase)+.26*noiseLow+.12*high;
+                    break;
+                case SCAM_REVEAL:
+                    sample=(.55*sample+.25*Math.sin(phase*1.77))*(.7+.3*Math.cos(t*10*Math.PI));
+                    break;
+                case SCAM_STRIKE:
+                    sample=.46*sample+.34*high+.1*noiseLow;
+                    break;
+                case FLOOD_JAM:
+                    sample=(.45*sample+.25*high)*(.6+.4*Math.cos(t*12*Math.PI));
+                    break;
+                case AD_STRIKE:
+                    sample=.55*Math.sin(phase)+.27*noiseLow+.1*Math.sin(phase*2.3);
+                    break;
+                case PREMIUM_STRIKE:
+                    sample=.42*Math.sin(phase)+.24*Math.sin(phase*2.71)+.16*Math.sin(phase*4.12)+.08*high;
+                    break;
+                case THIEF_STRIKE:
+                    sample=.48*sample+.28*high;
+                    break;
+                case THIEF_STEAL:
+                    sample=(.6*sample+.23*Math.sin(phase*1.5))*(.75+.25*Math.cos(t*8*Math.PI));
+                    break;
+                case CHANNEL_STRIKE:
+                    sample=.38*Math.sin(phase)+.26*Math.sin(phase*2)+.17*Math.sin(phase*3)+.09*noiseLow;
+                    break;
+                case CHANNEL_SUMMON:
+                    sample=(.48*sample+.25*Math.sin(phase*1.5))*(.55+.45*Math.cos(t*6*Math.PI));
+                    break;
+                case GHOST_STRIKE:
+                case GHOST_PHASE:
+                    sample=.52*Math.sin(phase+1.6*Math.sin(t*8*Math.PI))+.18*Math.sin(phase*.5)+.19*noiseLow;
+                    break;
                 default: break;
             }
             sample=Math.max(-1,Math.min(1,sample));

@@ -202,7 +202,7 @@ final class CvsBattleModel {
         } else sounds.emit(CvsSoundCue.IMPACT);
         enemy.hp = Math.max(0, enemy.hp - remaining);
         enemy.hitAge = 0;
-        enemy.revealed = true;
+        reveal(enemy);
         if (slow) enemy.slow = 2.5f;
         if (enemy.hp == 0) {
             enemy.deathAge = 0;
@@ -211,6 +211,11 @@ final class CvsBattleModel {
             kills++;
             sounds.emit(CvsSoundCue.BOT_DOWN);
         }
+    }
+
+    private void reveal(Enemy e) {
+        if(!e.revealed && e.kind==EnemyKind.SCAM) sounds.emit(CvsSoundCue.SCAM_REVEAL);
+        e.revealed=true;
     }
 
     static boolean alive(Enemy e) { return e.active && e.hp > 0; }
@@ -315,7 +320,7 @@ final class CvsBattleModel {
                     }
                     if (fired) {
                         d.timer = k.interval; d.shotAge = 0;
-                        sounds.emit(CvsSoundCue.SHOT);
+                        sounds.emit(CvsCharacterAudio.attack(k));
                     }
                 }
             }
@@ -338,6 +343,7 @@ final class CvsBattleModel {
             s.x = s.startX + (s.endX - s.startX) * t;
             if (t >= 1) {
                 hitArea(s.lane, s.endX, STICKER_RADIUS, s.damage);
+                sounds.emit(CvsSoundCue.STICKER_LAND);
                 s.active = false;
             }
             return;
@@ -365,7 +371,10 @@ final class CvsBattleModel {
                     float d = Math.abs(e.x - target.x);
                     if (e != target && alive(e) && !e.phased && d <= distance) { next = e; distance = d; }
                 }
-                if (next != null) hurt(next, s.damage / 2, false);
+                if (next != null) {
+                    hurt(next, s.damage / 2, false);
+                    sounds.emit(CvsSoundCue.REACTOR_CHAIN);
+                }
             }
             s.active = false;
         } else if (s.x > 10.4f) s.active = false;
@@ -420,6 +429,7 @@ final class CvsBattleModel {
                 }
                 if (spawned) {
                     e.summoned++;
+                    sounds.emit(CvsSoundCue.CHANNEL_SUMMON);
                     e.abilityTimer = 5f;
                     e.abilityAge = 0;
                 } else e.abilityTimer = .5f;
@@ -455,7 +465,9 @@ final class CvsBattleModel {
         e.slow = Math.max(0, e.slow - dt);
         if (e.kind == EnemyKind.GHOST) {
             e.phaseClock = (e.phaseClock + dt) % 4f;
-            e.phased = e.phaseClock >= 2.8f;
+            boolean phased=e.phaseClock>=2.8f;
+            if(phased!=e.phased) sounds.emit(CvsSoundCue.GHOST_PHASE);
+            e.phased=phased;
         }
         float speed = e.kind.speed * (e.slow > 0 ? .52f : 1f);
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
@@ -473,10 +485,11 @@ final class CvsBattleModel {
                 e.target = target; e.attackAge = 0; e.struck = false;
             }
             e.attackAge += dt;
-            if (e.kind == EnemyKind.SCAM) e.revealed = true;
+            if (e.kind == EnemyKind.SCAM) reveal(e);
             Defender d = defenders[row][target];
             if (!e.struck && e.attackAge >= .35f) {
                 e.struck = true;
+                sounds.emit(CvsCharacterAudio.strike(e.kind));
                 damageDefender(d,e.kind.damage);
                 if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
             }
@@ -517,7 +530,7 @@ final class CvsBattleModel {
         if(d.slot<0 || damage<=0) return;
         d.hp=Math.max(0,d.hp-damage);
         d.hitAge=0;
-        sounds.emit(CvsSoundCue.IMPACT);
+        if(team[d.slot]==Kind.ADMIN) sounds.emit(CvsSoundCue.SHIELD_HIT);
         if(d.hp<=0) {
             d.defeatedSlot=d.slot;
             d.defeatAge=0;
@@ -638,6 +651,7 @@ final class CvsBattleModel {
                 star.active = false;
                 e.abilityAge = 0;
                 e.abilityTimer = 2f;
+                sounds.emit(CvsSoundCue.THIEF_STEAL);
                 return;
             }
         }

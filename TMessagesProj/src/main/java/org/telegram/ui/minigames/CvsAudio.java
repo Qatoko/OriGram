@@ -26,7 +26,7 @@ final class CvsAudio {
     // At 24 ms minimum spacing, 32 handles cover all <=620 ms samples.
     // SoundPool independently caps actual concurrent playback at six.
     private final int[] streams=new int[32];
-    private int streamCursor;
+    private int streamCursor, cueCursor;
     private SoundPool pool;
     private File bank;
     private volatile boolean closed;
@@ -141,8 +141,12 @@ final class CvsAudio {
 
     void playBatch(long mask) {
         while(mask!=0) {
-            CvsSoundCue cue=CvsSoundEvents.highest(mask);
-            if(cue==null || tryPlay(cue)) return;
+            CvsSoundCue cue=CvsSoundEvents.highest(mask,cueCursor);
+            if(cue==null) return;
+            if(tryPlay(cue)) {
+                cueCursor=(cue.ordinal()+1)%CUES.length;
+                return;
+            }
             mask &= ~CvsSoundEvents.bit(cue);
         }
     }
