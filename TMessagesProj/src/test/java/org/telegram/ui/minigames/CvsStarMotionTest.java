@@ -15,22 +15,22 @@ public class CvsStarMotionTest {
         s.sky=false;s.age=.1f;assertEquals(0f,CvsStarMotion.rotation(s),0f);
     }
     @Test public void fallingStarHitboxFollowsDrawing() {
-        CvsBoardGeometry g=new CvsBoardGeometry();g.resize(1000,420);
+        CvsBoardGeometry g=new CvsBoardGeometry();g.resize(408,907);
         CvsBattleModel.Star s=new CvsBattleModel.Star();
         s.active=true;s.sky=true;s.x=4;s.row=3;
-        assertEquals(-24f,CvsStarMotion.y(g,s),.001f);
+        assertEquals(g.skyY(),CvsStarMotion.y(g,s),.001f);
         s.age=.8f;
         float x=CvsStarMotion.x(g,s),y=CvsStarMotion.y(g,s);
         assertTrue(CvsStarMotion.contains(g,s,x,y));
-        assertFalse(CvsStarMotion.contains(g,s,x,g.y(s.row)-10));
+        assertFalse(CvsStarMotion.contains(g,s,x,g.y(s.x,s.row)-10*g.starScale()));
         s.age=CvsStarMotion.duration(s.row);
         assertTrue(CvsStarMotion.landed(s));
-        assertEquals(g.y(s.row)-10,CvsStarMotion.y(g,s),.001f);
+        assertEquals(g.y(s.x,s.row)-10*g.starScale(),CvsStarMotion.y(g,s),.001f);
         s.sky=false;s.age=0;
         assertTrue(CvsStarMotion.landed(s));
     }
     @Test public void fastSwipeCrossesStarEvenWithBothEndpointsOutside() {
-        CvsBoardGeometry g=new CvsBoardGeometry();g.resize(1000,420);
+        CvsBoardGeometry g=new CvsBoardGeometry();g.resize(408,907);
         CvsBattleModel.Star s=new CvsBattleModel.Star();
         s.active=true;s.x=4;s.row=2;
         float x=CvsStarMotion.x(g,s),y=CvsStarMotion.y(g,s);

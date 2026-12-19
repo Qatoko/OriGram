@@ -266,7 +266,7 @@ public final class OriGramGameActivity extends Activity {
         exit.setContentDescription(text("minigames_exit"));
         exit.setOnClickListener(v -> leaveBattle());
         header.addView(exit, new LinearLayout.LayoutParams(dp(40), dp(42)));
-        CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter,true);
+        CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
         pauseButton = new CvsHudButton(this,CvsHudButton.Icon.PAUSE);
         pauseButton.setOnClickListener(v -> {
             manuallyPaused = !manuallyPaused;

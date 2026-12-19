@@ -2,7 +2,7 @@ package org.telegram.ui.minigames;
 
 import android.graphics.Canvas;
 
-/** Perspective renderer for the local sandbox simulation. */
+/** Vertical battle scene: simulation, input and rendering. */
 final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsBoardGeometry board = new CvsBoardGeometry();
     final CvsBattleModel battle;
@@ -63,7 +63,6 @@ final class CvsBoardScene implements OriGramGameView.Scene {
 
     CvsBoardScene(CvsRoster.Fighter[] team) { this(team,null); }
     CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story) {
-        board.setPortrait(true);
         this.team = team.clone();
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());

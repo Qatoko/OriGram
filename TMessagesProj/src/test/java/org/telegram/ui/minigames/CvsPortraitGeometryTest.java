@@ -3,7 +3,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 public class CvsPortraitGeometryTest {
     @Test public void portraitCellsAndInsetsRoundTrip(){
-        CvsBoardGeometry g=new CvsBoardGeometry();g.setPortrait(true);
+        CvsBoardGeometry g=new CvsBoardGeometry();
         for(int[] size:new int[][]{{408,907},{1224,2720},{720,1280},{768,1024}}){
             g.setHudHeight(size[0]/10);g.setBottomHudHeight(size[0]/4);
             g.resize(size[0],size[1]);
@@ -19,7 +19,7 @@ public class CvsPortraitGeometryTest {
         }
     }
     @Test public void nearTilesAreTallerButAllCentersRemainSelectable(){
-        CvsBoardGeometry g=new CvsBoardGeometry();g.setPortrait(true);
+        CvsBoardGeometry g=new CvsBoardGeometry();
         g.resize(408,907);
         assertTrue(g.y(0,2)-g.y(1,2)>g.y(10,2)-g.y(11,2));
         for(int col=0;col<CvsBoardGeometry.COLS;col++)for(float u:new float[]{.05f,.5f,.95f}){
@@ -29,7 +29,7 @@ public class CvsPortraitGeometryTest {
         }
     }
     @Test public void portraitBossPortsAlignWithAllFiveLanes(){
-        CvsBoardGeometry g=new CvsBoardGeometry();g.setPortrait(true);
+        CvsBoardGeometry g=new CvsBoardGeometry();
         g.setHudHeight(44);g.setBottomHudHeight(104);g.resize(408,907);
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         b.enableLevel();assertTrue(b.level.requiresBoss);

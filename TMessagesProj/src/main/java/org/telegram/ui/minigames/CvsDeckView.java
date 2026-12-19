@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
@@ -38,9 +37,6 @@ final class CvsDeckView extends LinearLayout {
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     CvsDeckView(Context context, CvsRoster.Fighter[] team, Listener listener) {
-        this(context,team,listener,false);
-    }
-    CvsDeckView(Context context, CvsRoster.Fighter[] team, Listener listener,boolean portrait) {
         super(context);
         this.team = team.clone();
         cards = new LinearLayout[team.length];
@@ -82,34 +78,27 @@ final class CvsDeckView extends LinearLayout {
             LinearLayout emblem=new LinearLayout(context);
             emblem.setOrientation(HORIZONTAL);
             emblem.setGravity(Gravity.CENTER);
-            emblem.addView(avatar,new LayoutParams(dp(portrait?25:20),dp(portrait?25:20)));
+            emblem.addView(avatar,new LayoutParams(dp(25),dp(25)));
             View roleIcon=new View(context) {
                 private final CvsRoleIcon icon=new CvsRoleIcon();
                 @Override protected void onDraw(Canvas canvas) {
-                    icon.draw(canvas,CvsBattleModel.Kind.valueOf(fighter.role.name()),getWidth(),getHeight(),portrait?fighter.role.color:0xffe6edf0);
+                    icon.draw(canvas,CvsBattleModel.Kind.valueOf(fighter.role.name()),getWidth(),getHeight(),fighter.role.color);
                 }
             };
             roleIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             LayoutParams iconParams=new LayoutParams(dp(16),dp(16));
             iconParams.leftMargin=dp(3);
             emblem.addView(roleIcon,iconParams);
-            card.addView(emblem,new LayoutParams(-1,dp(portrait?25:20)));
-            if(!portrait){
-                TextView name = label(fighter.name, 10, 0xffe6edf0);
-                name.setSingleLine(true);
-                name.setEllipsize(TextUtils.TruncateAt.END);
-                card.addView(name, new LayoutParams(-1, -2));
-            }
+            card.addView(emblem,new LayoutParams(-1,dp(25)));
             TextView cost = label("★ " + fighter.role.price, 12, 0xffffd477);
             costs[i] = cost;
             LinearLayout bottom=new LinearLayout(context);
-            bottom.setOrientation(portrait?VERTICAL:HORIZONTAL);bottom.setGravity(Gravity.CENTER);
+            bottom.setOrientation(VERTICAL);bottom.setGravity(Gravity.CENTER);
             bottom.addView(cost,new LayoutParams(-2,-2));
             TextView state=label(" ",9,0xffaeb9c4);
             state.setSingleLine(true);
             states[i]=state;
             LayoutParams stateParams=new LayoutParams(-2,-2);
-            stateParams.leftMargin=portrait?0:dp(3);
             bottom.addView(state,stateParams);
             card.addView(bottom,new LayoutParams(-1,-2));
             View bar = new View(context) {
