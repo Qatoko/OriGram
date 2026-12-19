@@ -174,7 +174,7 @@ final class CvsDeckView extends LinearLayout {
         for (int i = 0; i < cards.length; i++) {
             int seconds = (int) Math.ceil(battle.cooldowns[i]);
             int deficit=Math.max(0,battle.team[i].price-battle.balance);
-            int fraction = Math.round(20*CvsSkeleton.clamp01(1-battle.cooldowns[i]/battle.team[i].cooldown));
+            int fraction = Math.round(20*CvsSkeleton.clamp01(1-battle.cooldowns[i]/battle.placementCooldown(i)));
             if(shownProgress[i]!=fraction) {
                 shownProgress[i]=fraction;
                 progress[i].invalidate();

@@ -11,8 +11,12 @@ final class CvsCampaignProgress {
     final CvsCampaign campaign;
     final int completed, coins;
     final Map<String,String> classes;
+    final Map<String,Integer> upgrades;
 
     CvsCampaignProgress(CvsCampaign campaign,int completed,int coins,Map<String,String> classes) {
+        this(campaign,completed,coins,classes,Collections.emptyMap());
+    }
+    CvsCampaignProgress(CvsCampaign campaign,int completed,int coins,Map<String,String> classes,Map<String,Integer> upgrades) {
         if(campaign==null || completed<0 || completed>MAX_LEVEL || coins<0 || coins>MAX_COINS
                 || classes==null || classes.size()>MAX_CLASSES)throw new IllegalArgumentException("Invalid progress");
         LinkedHashMap<String,String> copy=new LinkedHashMap<>();
@@ -24,6 +28,16 @@ final class CvsCampaignProgress {
         }
         this.campaign=campaign;this.completed=completed;this.coins=coins;
         this.classes=Collections.unmodifiableMap(copy);
+        if(upgrades==null||upgrades.size()>64)throw new IllegalArgumentException("Invalid upgrades");
+        LinkedHashMap<String,Integer> bought=new LinkedHashMap<>();
+        for(Map.Entry<String,Integer> e:upgrades.entrySet()){
+            CvsUpgrade upgrade=CvsUpgrade.fromId(e.getKey());
+            Integer rank=e.getValue();
+            if(upgrade==null||upgrade.campaign!=campaign||rank==null||rank<1||rank>upgrade.maxRank()
+                    ||completed<upgrade.requiresLevel)throw new IllegalArgumentException("Invalid upgrade");
+            bought.put(e.getKey(),rank);
+        }
+        this.upgrades=Collections.unmodifiableMap(bought);
     }
     static CvsCampaignProgress empty(CvsCampaign campaign) {
         return new CvsCampaignProgress(campaign,0,0,Collections.emptyMap());
@@ -56,7 +70,7 @@ final class CvsCampaignProgress {
             if(!validClass(e.getKey()) || !validAssignment(campaign,e.getValue()))throw new IllegalArgumentException("grant");
             if(!next.containsKey(e.getKey()))next.put(e.getKey(),e.getValue());
         }
-        return next.equals(classes)?this:new CvsCampaignProgress(campaign,completed,coins,next);
+        return next.equals(classes)?this:new CvsCampaignProgress(campaign,completed,coins,next,upgrades);
     }
 
     /** Campaign levels are sequential; replay cannot pay or unlock a second time.
@@ -67,9 +81,21 @@ final class CvsCampaignProgress {
         if(level!=completed+1)throw new IllegalArgumentException("Level not unlocked");
         CvsCampaignProgress granted=unlock(grants);
         int balance=(int)Math.min(MAX_COINS,(long)coins+reward);
-        return new CvsCampaignProgress(campaign,level,balance,granted.classes);
+        return new CvsCampaignProgress(campaign,level,balance,granted.classes,granted.upgrades);
     }
 
+    int rank(CvsUpgrade upgrade){return upgrades.getOrDefault(upgrade.id,0);}
+    boolean canBuy(CvsUpgrade upgrade){
+        return upgrade!=null&&upgrade.campaign==campaign&&completed>=upgrade.requiresLevel
+                &&rank(upgrade)<upgrade.maxRank()&&coins>=upgrade.price(rank(upgrade));
+    }
+    /** The caller supplies the rank it actually saw; a repeated/stale tap cannot buy another rank. */
+    CvsCampaignProgress buy(CvsUpgrade upgrade,int expectedRank){
+        if(!canBuy(upgrade)||rank(upgrade)!=expectedRank)return null;
+        LinkedHashMap<String,Integer> next=new LinkedHashMap<>(upgrades);
+        next.put(upgrade.id,expectedRank+1);
+        return new CvsCampaignProgress(campaign,completed,coins-upgrade.price(expectedRank),classes,next);
+    }
     CvsCampaignProgress reroll(String role,String identity) {
         if(campaign!=CvsCampaign.CHATS || !classes.containsKey(role) || !validAssignment(campaign,identity))
             throw new IllegalArgumentException("Invalid reroll");
@@ -77,6 +103,6 @@ final class CvsCampaignProgress {
         if(classes.containsValue(identity))throw new IllegalArgumentException("Identity already assigned");
         LinkedHashMap<String,String> next=new LinkedHashMap<>(classes);
         next.put(role,identity);
-        return new CvsCampaignProgress(campaign,completed,coins,next);
+        return new CvsCampaignProgress(campaign,completed,coins,next,upgrades);
     }
 }

@@ -103,6 +103,7 @@ final class CvsBattleModel {
     final Kind[] team;
     final float[] cooldowns;
     int balance = START_STARS, kills, breaches;
+    private CvsBattleUpgrades upgrades=CvsBattleUpgrades.NONE;
     private float skyTimer = 2f;
     private int skyIndex;
 
@@ -142,11 +143,14 @@ final class CvsBattleModel {
         balance = CvsLevel.START_BALANCE;
     }
 
-    void enableStory(CvsStoryLevel story) {
-        if(level!=null || story==null || !story.playable)throw new IllegalArgumentException("Invalid story");
+    void enableStory(CvsStoryLevel story){enableStory(story,CvsBattleUpgrades.NONE);}
+    void enableStory(CvsStoryLevel story,CvsBattleUpgrades upgrades) {
+        if(level!=null || story==null || !story.playable || upgrades==null)throw new IllegalArgumentException("Invalid story");
         level=new CvsLevel(story);
-        balance=level.initialStars;
+        this.upgrades=upgrades;
+        balance=Math.min(MAX_STARS,level.initialStars+upgrades.startStars);
     }
+    float placementCooldown(int slot){return team[slot].cooldown*upgrades.cooldownFactor;}
     int activeMask(){return level==null?0b11111:level.mask;}
     boolean activeLane(int row){return row>=0 && row<ROWS && (activeMask()&(1<<row))!=0;}
     private int skyLane(int index){
@@ -184,7 +188,7 @@ final class CvsBattleModel {
         // A free cell can be defended even with an enemy standing on it.
         Kind kind = team[slot];
         balance -= kind.price;
-        cooldowns[slot] = kind.cooldown;
+        cooldowns[slot] = placementCooldown(slot);
         d.slot = slot;
         d.hp = kind.hp;
         d.rhythm=vary(.075f);

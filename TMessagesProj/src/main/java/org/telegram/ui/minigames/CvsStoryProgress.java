@@ -68,6 +68,11 @@ final class CvsStoryProgress {
         });
     }
 
+    boolean buy(CvsUpgrade upgrade,int expectedRank){
+        if(upgrade==null||upgrade.campaign!=CvsCampaign.CHATS)return false;
+        return store.update(CvsCampaign.CHATS,current->current.buy(upgrade,expectedRank));
+    }
+
     boolean win(CvsStoryLevel level) {
         if(level==null || !level.playable)return false;
         return store.update(CvsCampaign.CHATS,current->{

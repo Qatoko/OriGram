@@ -44,7 +44,20 @@
     "pvs_star_balance": "Stars",
     "pvs_chapter_day": "Day",
     "pvs_map_reward": "Unlocks",
-    "pvs_map_boss": "Boss · MIN"
+    "pvs_map_boss": "Boss · MIN",
+    "pvs_shop_title": "Pasha's shop",
+    "pvs_shop_hint": "Permanent upgrades. Purchased ranks apply in story battles only.",
+    "pvs_shop_buy": "Buy upgrade",
+    "pvs_shop_price": "Price",
+    "pvs_shop_max": "Fully upgraded",
+    "pvs_shop_need": "Not enough coins",
+    "pvs_shop_locked": "Complete level",
+    "pvs_shop_failed": "Purchase could not be saved. No duplicate purchase was made.",
+    "pvs_shop_rank": "Rank",
+    "pvs_upgrade_reserve": "Starting reserve",
+    "pvs_upgrade_reserve_desc": "+25 starting stars per rank.",
+    "pvs_upgrade_reload": "Quick placement",
+    "pvs_upgrade_reload_desc": "−5% card cooldown per rank."
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -91,6 +104,19 @@
     "pvs_star_balance": "Звёзды",
     "pvs_chapter_day": "День",
     "pvs_map_reward": "Открывает",
-    "pvs_map_boss": "Босс · MIN"
+    "pvs_map_boss": "Босс · MIN",
+    "pvs_shop_title": "Магазин Паши",
+    "pvs_shop_hint": "Постоянные улучшения. Купленные уровни действуют только в сюжетных боях.",
+    "pvs_shop_buy": "Купить улучшение",
+    "pvs_shop_price": "Цена",
+    "pvs_shop_max": "Максимальный уровень",
+    "pvs_shop_need": "Не хватает монет",
+    "pvs_shop_locked": "Пройти уровень",
+    "pvs_shop_failed": "Не удалось сохранить покупку. Повторного списания не было.",
+    "pvs_shop_rank": "Уровень",
+    "pvs_upgrade_reserve": "Стартовый запас",
+    "pvs_upgrade_reserve_desc": "+25 стартовых звёзд за уровень.",
+    "pvs_upgrade_reload": "Быстрая установка",
+    "pvs_upgrade_reload_desc": "−5% перезарядки карточек за уровень."
   }
 }

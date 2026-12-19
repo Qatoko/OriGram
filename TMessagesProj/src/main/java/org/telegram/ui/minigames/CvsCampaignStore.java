@@ -13,7 +13,7 @@ import java.util.Map;
  * Call on the UI thread, not in the frame loop; updates are small synchronous commits. */
 final class CvsCampaignStore {
     private static final String PREFIX="origram_pvs_progress_";
-    private static final int SCHEMA=1;
+    private static final int SCHEMA=2;
     private static final Object LOCK=new Object();
     private final int account;
     private final long owner;
@@ -43,7 +43,8 @@ final class CvsCampaignStore {
             if(encoded==null)return CvsCampaignProgress.empty(campaign);
             if(encoded.length()>16384)return null;
             JSONObject json=new JSONObject(encoded);
-            if(json.getInt("schema")!=SCHEMA || json.getLong("owner")!=owner
+            int schema=json.getInt("schema");
+            if((schema!=1&&schema!=SCHEMA) || json.getLong("owner")!=owner
                     || !campaign.id.equals(json.getString("campaign")))return null;
             JSONObject values=json.getJSONObject("classes");
             if(values.length()>CvsCampaignProgress.MAX_CLASSES)return null;
@@ -55,7 +56,18 @@ final class CvsCampaignStore {
                 if(!(value instanceof String))return null;
                 classes.put(role,(String)value);
             }
-            return new CvsCampaignProgress(campaign,json.getInt("completed"),json.getInt("coins"),classes);
+            Map<String,Integer> upgrades=new LinkedHashMap<>();
+            if(schema>=2){
+                JSONObject bought=json.getJSONObject("upgrades");
+                if(bought.length()>64)return null;
+                Iterator<String> ids=bought.keys();
+                while(ids.hasNext()){
+                    String id=ids.next();Object rank=bought.get(id);
+                    if(!(rank instanceof Integer))return null;
+                    upgrades.put(id,(Integer)rank);
+                }
+            }
+            return new CvsCampaignProgress(campaign,json.getInt("completed"),json.getInt("coins"),classes,upgrades);
         } catch(JSONException | RuntimeException ignored) { return null; }
     }
 
@@ -75,6 +87,9 @@ final class CvsCampaignStore {
                 JSONObject classes=new JSONObject();
                 for(Map.Entry<String,String> e:next.classes.entrySet())classes.put(e.getKey(),e.getValue());
                 json.put("classes",classes);
+                JSONObject upgrades=new JSONObject();
+                for(Map.Entry<String,Integer> e:next.upgrades.entrySet())upgrades.put(e.getKey(),e.getValue());
+                json.put("upgrades",upgrades);
                 return prefs().edit().putString(key(campaign),json.toString()).commit();
             } catch(JSONException | RuntimeException ignored) { return false; }
         }

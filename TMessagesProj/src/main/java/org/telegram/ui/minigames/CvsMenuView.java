@@ -23,7 +23,7 @@ final class CvsMenuView extends FrameLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection) {
+    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -80,6 +80,9 @@ final class CvsMenuView extends FrameLayout {
             TextView collectionButton=action(text("pvs_collection"),collection);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(48));
             cp.topMargin=dp(10);dashboard.addView(collectionButton,cp);
+            TextView shopButton=action(text("pvs_shop_title"),shop);
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48));
+            sp.topMargin=dp(6);dashboard.addView(shopButton,sp);
             addLabel(body,text("pvs_chapter_day"),23,PRIMARY,22);
             int total=CvsStoryLevel.values().length;
             addLabel(body,Math.min(progress.completed,total)+" / "+total,13,SECONDARY,4);
