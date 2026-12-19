@@ -120,8 +120,7 @@ public final class OriGramGameActivity extends Activity {
         if(isFinishing() || !validAccount()){finish();return;}
         CvsRoster.Fighter[] fighters=storyProgress.collection(this);
         if(fighters==null) {
-            new android.app.AlertDialog.Builder(this).setMessage(text("cvs_story_save_error"))
-                    .setPositiveButton(android.R.string.ok,null).show();
+            showSaveError();
             return;
         }
         clearScreen(Screen.COLLECTION);
@@ -168,8 +167,7 @@ public final class OriGramGameActivity extends Activity {
         if(isFinishing() || !validAccount() || screen!=Screen.CAMPAIGN)return;
         CvsRoster.Fighter[] team=storyProgress.prepare(this,story);
         if(team==null) {
-            new android.app.AlertDialog.Builder(this).setMessage(text("cvs_story_save_error"))
-                    .setPositiveButton(android.R.string.ok,null).show();
+            showSaveError();
             return;
         }
         if(team.length>CvsRoster.TEAM_SIZE) {
@@ -357,44 +355,41 @@ public final class OriGramGameActivity extends Activity {
         refreshRunning();
     }
 
+    private void showSaveError(){
+        CvsGameDialog.show(this,text("cvs_story_save_error"),"",0,0,0xffe39b91,true,
+                getString(android.R.string.ok),null,null,null,null,null);
+    }
+
     private void showAudioSettings() {
         if(isFinishing() || audio==null)return;
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24),dp(12),dp(24),dp(4));
-        addAudioSlider(content,"cvs_music_volume",true);
-        addAudioSlider(content,"cvs_effect_volume",false);
-        android.widget.CheckBox leveling=new android.widget.CheckBox(this);
+        LinearLayout mixing=audioSection(content,text("pvs_audio_mixing"));
+        addAudioSlider(mixing,"cvs_music_volume",true);
+        addAudioSlider(mixing,"cvs_effect_volume",false);
+        android.widget.Switch leveling=new android.widget.Switch(this);
         leveling.setText(text("pvs_music_leveling"));
+        leveling.setTextColor(0xffdce9e9);
+        leveling.setTextSize(14);
+        leveling.setPadding(dp(6),dp(4),dp(6),dp(4));
+        leveling.setMinHeight(dp(48));
+        leveling.setThumbTintList(CvsGameUi.toggleTint(0xffa5e5ce,0xffb0bfc1));
+        leveling.setTrackTintList(CvsGameUi.toggleTint(0xff527b6b,0xff425358));
         leveling.setChecked(soundPrefs.getBoolean("music_leveling",true));
         leveling.setOnCheckedChangeListener((v,checked)->{
             soundPrefs.edit().putBoolean("music_leveling",checked).apply();
             if(audio!=null)audio.setMusicLeveling(checked);
         });
-        content.addView(leveling,new LinearLayout.LayoutParams(-1,-2));
-        TextView diagnostic=new TextView(this);
-        diagnostic.setTextSize(12);diagnostic.setTextIsSelectable(true);
-        diagnostic.setPadding(0,dp(8),0,dp(6));
-        content.addView(diagnostic,new LinearLayout.LayoutParams(-1,-2));
-        Button retry=new Button(this);
-        CvsHudButton.styleText(retry);retry.setText(text("pvs_music_retry"));
-        retry.setOnClickListener(v->{if(audio!=null){audio.retryMusic();diagnostic.setText(audio.musicDiagnostics());}});
-        content.addView(retry,new LinearLayout.LayoutParams(-1,dp(44)));
-        Button testEffects=new Button(this);
-        CvsHudButton.styleText(testEffects);testEffects.setText(text("pvs_sfx_test"));
-        testEffects.setOnClickListener(v->{if(audio!=null){audio.previewEffects();diagnostic.setText(audio.musicDiagnostics());}});
-        content.addView(testEffects,new LinearLayout.LayoutParams(-1,dp(44)));
-        Button retryEffects=new Button(this);
-        CvsHudButton.styleText(retryEffects);retryEffects.setText(text("pvs_sfx_retry"));
-        retryEffects.setOnClickListener(v->{if(audio!=null){audio.retryEffects();diagnostic.setText(audio.musicDiagnostics());}});
-        content.addView(retryEffects,new LinearLayout.LayoutParams(-1,dp(44)));
+        mixing.addView(leveling,new LinearLayout.LayoutParams(-1,-2));
         if(screen!=Screen.BATTLE){
             if(resourceManager==null)resourceManager=new OriGramResourceManager(this,account);
+            LinearLayout library=audioSection(content,text("pvs_audio_library"));
             TextView resources=new TextView(this);
-            resources.setTextSize(12);resources.setGravity(Gravity.CENTER);
+            resources.setTextSize(13);resources.setTextColor(0xffaeb9c4);resources.setGravity(Gravity.CENTER);
+            resources.setPadding(dp(4),dp(6),dp(4),dp(8));
             resources.setText("@"+OriGramResourceManager.CHANNEL+"\n"+text("pvs_music_download_hint"));
-            Button download=new Button(this);
-            CvsHudButton.styleText(download);download.setText(text("pvs_music_download"));
+            library.addView(resources,new LinearLayout.LayoutParams(-1,-2));
+            Button download=audioAction(library,text("pvs_music_download"),null);
             download.setOnClickListener(v->{
                 if(resourceManager.running()){resourceManager.cancel();return;}
                 resourceManager.start((status,working)->{
@@ -403,37 +398,65 @@ public final class OriGramGameActivity extends Activity {
                     if(!working&&status.startsWith("UPDATED ")&&audio!=null)audio.retryMusic();
                 });
             });
-            content.addView(resources,new LinearLayout.LayoutParams(-1,-2));
-            content.addView(download,new LinearLayout.LayoutParams(-1,dp(44)));
         }
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
-                .setTitle(text("cvs_audio_settings"))
-                .setView(content)
-                .setNeutralButton(text("cvs_audio_credits"),(d,w)->showAudioCredits())
-                .setPositiveButton(android.R.string.ok,null).create();
+        LinearLayout tools=audioSection(content,text("pvs_audio_diagnostics"));
+        TextView diagnostic=new TextView(this);
+        diagnostic.setTextSize(12);diagnostic.setTextColor(0xffc1cece);diagnostic.setTextIsSelectable(true);
+        diagnostic.setPadding(dp(8),dp(8),dp(8),dp(8));
+        diagnostic.setBackground(CvsGameUi.shape(this,0xff141e24,0xff334047,10));
+        tools.addView(diagnostic,new LinearLayout.LayoutParams(-1,-2));
+        Runnable refreshNow=()->{if(audio!=null){String value=audio.musicDiagnostics();
+            if(!value.contentEquals(diagnostic.getText()))diagnostic.setText(value);}};
+        audioAction(tools,text("pvs_music_retry"),()->{if(audio!=null){audio.retryMusic();refreshNow.run();}});
+        audioAction(tools,text("pvs_sfx_test"),()->{if(audio!=null){audio.previewEffects();refreshNow.run();}});
+        audioAction(tools,text("pvs_sfx_retry"),()->{if(audio!=null){audio.retryEffects();refreshNow.run();}});
+        audioAction(content,text("cvs_audio_credits"),this::showAudioCredits);
+        android.app.Dialog dialog=CvsGameDialog.content(this,text("cvs_audio_settings"),content);
+        if(dialog==null)return;
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){
             @Override public void run(){
                 if(!dialog.isShowing()||audio==null)return;
-                diagnostic.setText(audio.musicDiagnostics());
-                handler.postDelayed(this,700);
+                refreshNow.run();handler.postDelayed(this,700);
             }
         };
         dialog.setOnDismissListener(d->{
             handler.removeCallbacks(refresh);
             if(resourceManager!=null)resourceManager.cancel();
         });
-        dialog.show();refresh.run();
+        refresh.run();
+    }
+
+    private LinearLayout audioSection(LinearLayout parent,String name){
+        LinearLayout section=new LinearLayout(this);section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(dp(10),dp(10),dp(10),dp(10));
+        section.setBackground(CvsGameUi.shape(this,0xff222d32,0xff3c5156,14));
+        TextView title=new TextView(this);title.setText(name);title.setTextSize(14);
+        title.setGravity(Gravity.CENTER);title.setTextColor(0xffaeb9c4);
+        title.setPadding(0,0,0,dp(8));section.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);
+        parent.addView(section,lp);return section;
+    }
+
+    private Button audioAction(LinearLayout parent,String title,Runnable run){
+        Button b=new Button(this);CvsHudButton.styleText(b);b.setText(title);b.setTextSize(14);
+        b.setMinHeight(dp(44));b.setMinimumHeight(dp(44));
+        if(run!=null)b.setOnClickListener(v->run.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);
+        parent.addView(b,lp);return b;
     }
 
     private void addAudioSlider(LinearLayout content,String key,boolean music) {
         TextView title=new TextView(this);
-        title.setGravity(Gravity.CENTER);
+        title.setGravity(Gravity.CENTER);title.setTextColor(0xffdce9e9);title.setTextSize(14);
         int value=music?musicVolume:effectsVolume;
         title.setText(text(key)+" · "+value+"%");
         content.addView(title,new LinearLayout.LayoutParams(-1,-2));
         SeekBar slider=new SeekBar(this);
         slider.setMax(100);slider.setProgress(value);
+        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff80cbb2));
+        slider.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff405358));
+        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffa5e5ce));
         slider.setContentDescription(text(key));
         content.addView(slider,new LinearLayout.LayoutParams(-1,dp(48)));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -460,13 +483,11 @@ public final class OriGramGameActivity extends Activity {
         StringBuilder credits=new StringBuilder("Kenney — CC0 1.0\nhttps://kenney.nl\nhttps://creativecommons.org/publicdomain/zero/1.0/\n");
         credits.append(OriGramResourceManager.credits(this));
         String value=credits.toString();
-        new android.app.AlertDialog.Builder(this).setTitle(text("cvs_audio_credits"))
-                .setMessage(value)
-                .setNeutralButton(android.R.string.copy,(d,w)->{
+        CvsGameDialog.show(this,text("cvs_audio_credits"),value,0,0,0xff80cbb2,true,
+                getString(android.R.string.ok),null,getString(android.R.string.copy),()->{
                     android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-                    if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CvS audio credits",value));
-                })
-                .setPositiveButton(android.R.string.ok,null).show();
+                    if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PvS audio credits",value));
+                },null,null);
     }
 
     private void showResult(CvsRoster.Fighter[] team, CvsBattleModel battle,CvsStoryLevel story) {

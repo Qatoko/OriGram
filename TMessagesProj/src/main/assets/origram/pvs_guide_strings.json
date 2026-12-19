@@ -37,7 +37,10 @@
     "pvs_music_leveling": "Level music loudness",
     "pvs_sfx_test": "Test sound effects",
     "pvs_sfx_retry": "Reload sound effects",
-    "pvs_music_download_hint": "Download music once to listen offline. The APK contains no music."
+    "pvs_music_download_hint": "Download music once to listen offline. The APK contains no music.",
+    "pvs_audio_mixing": "Volume and mixing",
+    "pvs_audio_library": "Music library",
+    "pvs_audio_diagnostics": "Sound diagnostics"
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -77,6 +80,9 @@
     "pvs_music_leveling": "Выравнивать громкость музыки",
     "pvs_sfx_test": "Проверить звуковые эффекты",
     "pvs_sfx_retry": "Перезагрузить звуковые эффекты",
-    "pvs_music_download_hint": "Скачайте музыку один раз для игры без интернета. В APK музыки нет."
+    "pvs_music_download_hint": "Скачайте музыку один раз для игры без интернета. В APK музыки нет.",
+    "pvs_audio_mixing": "Громкость и баланс",
+    "pvs_audio_library": "Музыкальные ресурсы",
+    "pvs_audio_diagnostics": "Диагностика звука"
   }
 }

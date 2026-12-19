@@ -66,6 +66,35 @@ final class CvsGameDialog {
         w.setLayout(width,WindowManager.LayoutParams.WRAP_CONTENT);
         w.setGravity(Gravity.CENTER);
     }
+    /** Scrollable settings content; the close action remains visible on short screens. */
+    static Dialog content(Activity a,String title,LinearLayout content){
+        if(a.isFinishing()||a.isDestroyed())return null;
+        Dialog d=new Dialog(a);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        d.setCancelable(true);d.setCanceledOnTouchOutside(true);
+        Window w=d.getWindow();if(w==null)return null;
+        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        if((a.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0)
+            w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        w.setDimAmount(.65f);
+        LinearLayout shell=new LinearLayout(a);shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setPadding(dp(a,12),dp(a,14),dp(a,12),dp(a,12));
+        shell.setBackground(CvsGameUi.shape(a,0xff192328,0xff3c5156,20));
+        TextView heading=label(a,title,20,0xffdce9e9);
+        heading.setPadding(0,0,0,dp(a,12));shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setClipToPadding(false);
+        scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        action(a,d,shell,a.getString(android.R.string.ok),null,true);
+        d.setContentView(shell);d.show();
+        int width=Math.min(dp(a,440),Math.max(dp(a,220),a.getResources().getDisplayMetrics().widthPixels-dp(a,32)));
+        int available=a.getWindow().getDecorView().getHeight();
+        if(available<=0)available=a.getResources().getDisplayMetrics().heightPixels;
+        w.setLayout(width,Math.max(dp(a,180),Math.min(dp(a,660),available-dp(a,48))));
+        w.setGravity(Gravity.CENTER);
+        return d;
+    }
+
     private static void action(Activity a,Dialog d,LinearLayout shell,String title,Runnable run,boolean primary){
         if(title==null||title.isEmpty())return;
         Button b=new Button(a);CvsHudButton.styleText(b);b.setText(title);b.setTextSize(15);
