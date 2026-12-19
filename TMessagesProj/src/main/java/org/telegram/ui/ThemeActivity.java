@@ -2585,36 +2585,47 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    /** Centered hiding category; more independent controls can join it. */
+    /** Centered hiding category with independent, persistent switches. */
     private final class HidingSettingsCell extends LinearLayout {
-        final org.telegram.ui.Components.OriGramToggleButton trending;
+        final org.telegram.ui.Components.OriGramToggleButton trending, greeting;
 
         HidingSettingsCell(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            trending = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText("hide_trending"));
-            trending.setMaxLines(5);
-            addView(trending, new LinearLayout.LayoutParams(-1, -2));
+            trending = addHidingToggle(context, MessageOption.HIDE_TRENDING);
+            greeting = addHidingToggle(context, MessageOption.HIDE_GREETING_STICKER);
             OriGramSettingsCapsules.wrap(this, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("hiding_category")), trending);
-            trending.setOnClickListener(v -> {
-                MessageOption.HIDE_TRENDING.set(!MessageOption.HIDE_TRENDING.enabled());
-                trending.setChecked(MessageOption.HIDE_TRENDING.enabled());
-            });
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("hiding_category")), trending, greeting);
             refresh();
         }
 
-        void refresh() {
-            String title = ogText("hide_trending");
-            String info = ogText("hide_trending_info");
+        private org.telegram.ui.Components.OriGramToggleButton addHidingToggle(Context context, MessageOption option) {
+            org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
+            button.setMaxLines(5);
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
+            button.setOnClickListener(v -> {
+                option.set(!option.enabled());
+                button.setChecked(option.enabled());
+            });
+            return button;
+        }
+
+        private void refreshToggle(org.telegram.ui.Components.OriGramToggleButton button, MessageOption option) {
+            String title = ogText(option.key);
+            String info = ogText(option.key + "_info");
             android.text.SpannableString label = new android.text.SpannableString(title + "\n" + info);
             int start = title.length() + 1;
             label.setSpan(new android.text.style.RelativeSizeSpan(.80f), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             label.setSpan(new android.text.style.TypefaceSpan("sans-serif"), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             label.setSpan(new android.text.style.ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, getResourceProvider())), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            trending.setText(label);
-            trending.setChecked(MessageOption.HIDE_TRENDING.enabled());
-            trending.updateColors();
+            button.setText(label);
+            button.setChecked(option.enabled());
+            button.updateColors();
+        }
+
+        void refresh() {
+            refreshToggle(trending, MessageOption.HIDE_TRENDING);
+            refreshToggle(greeting, MessageOption.HIDE_GREETING_STICKER);
             OriGramSettingsCapsules.refreshGroups(this);
         }
     }

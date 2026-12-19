@@ -326,6 +326,7 @@ public class SharedConfig {
         CLEAN_LINKS("clean_tracking_links"),
         ZALGO("hide_zalgo"),
         HIDE_TRENDING("hide_trending"),
+        HIDE_GREETING_STICKER("hide_greeting_sticker"),
         KEEP_POSITION("keep_chat_position"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),

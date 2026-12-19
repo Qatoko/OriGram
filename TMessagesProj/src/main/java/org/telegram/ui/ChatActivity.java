@@ -32790,6 +32790,9 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (greetingsViewContainer != null) {
+            greetingsViewContainer.setHideGreetingSticker(SharedConfig.MessageOption.HIDE_GREETING_STICKER.enabled());
+        }
         checkShowBlur(false);
         if (SharedConfig.MessageOption.NO_PREVIEWS.enabled() && editingMessageObject == null
                 && foundWebPage != null && chatActivityEnterView != null) {
@@ -35756,7 +35759,7 @@ public class ChatActivity extends BaseFragment implements
             businessLinksEmptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(24), businessLinksEmptyView, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
             emptyViewContainer.addView(businessLinksEmptyView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         } else if (preloadedGreetingsSticker != null && currentUser != null && !userBlocked || userInfo != null && getDialogId() != getUserConfig().getClientUserId() && (userInfo.contact_require_premium && !getUserConfig().isPremium() || userInfo.send_paid_messages_stars > StarsController.getInstance(currentAccount).getBalance().amount)) {
-            greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate) {
+            greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate, SharedConfig.MessageOption.HIDE_GREETING_STICKER.enabled()) {
                 @Override
                 protected void onLayout(boolean changed, int l, int t, int r, int b) {
                     super.onLayout(changed, l, t, r, b);
@@ -35805,7 +35808,7 @@ public class ChatActivity extends BaseFragment implements
                     emptyMessage = LocaleController.getString(R.string.NoMessages);
                 }
                 if (emptyMessage == null) {
-                    greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate) {
+                    greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate, SharedConfig.MessageOption.HIDE_GREETING_STICKER.enabled()) {
                         @Override
                         protected void onLayout(boolean changed, int l, int t, int r, int b) {
                             super.onLayout(changed, l, t, r, b);

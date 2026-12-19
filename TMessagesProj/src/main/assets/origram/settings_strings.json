@@ -1,5 +1,7 @@
 {
   "en": {
+    "hide_greeting_sticker": "Hide greeting sticker",
+    "hide_greeting_sticker_info": "Suggested sticker in empty chats",
     "hide_trending": "Hide trending",
     "hide_trending_info": "Recommended sticker and emoji packs",
     "hiding_category": "Hiding",
@@ -269,6 +271,8 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "hide_greeting_sticker": "Скрыть приветствие",
+    "hide_greeting_sticker_info": "Приветственный стикер в пустых чатах",
     "hide_trending": "Скрыть тренды",
     "hide_trending_info": "Рекомендованные наборы стикеров и эмодзи",
     "hiding_category": "Скрытие",

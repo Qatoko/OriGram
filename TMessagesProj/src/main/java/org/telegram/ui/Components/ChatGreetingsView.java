@@ -53,6 +53,9 @@ import java.util.Locale;
 public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
 
     private TLRPC.Document preloadedGreetingsSticker;
+    private TLRPC.Document displayedGreetingSticker;
+    private boolean hideGreetingSticker;
+    private boolean hasBusinessDescription;
     private TextView titleView;
     private TextView descriptionView;
     private Listener listener;
@@ -66,7 +69,12 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
     boolean wasDraw;
 
     public ChatGreetingsView(Context context, TLRPC.User user, int currentAccount, TLRPC.Document sticker, Theme.ResourcesProvider resourcesProvider) {
+        this(context, user, currentAccount, sticker, resourcesProvider, false);
+    }
+
+    public ChatGreetingsView(Context context, TLRPC.User user, int currentAccount, TLRPC.Document sticker, Theme.ResourcesProvider resourcesProvider, boolean hideGreetingSticker) {
         super(context);
+        this.hideGreetingSticker = hideGreetingSticker;
         setOrientation(VERTICAL);
         this.currentAccount = currentAccount;
         this.resourcesProvider = resourcesProvider;
@@ -104,7 +112,7 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
         setText(getString(R.string.NoMessages), getString(R.string.NoMessagesGreetingsDescription));
 
         preloadedGreetingsSticker = sticker;
-        if (preloadedGreetingsSticker == null) {
+        if (!hideGreetingSticker && preloadedGreetingsSticker == null) {
             preloadedGreetingsSticker = MediaDataController.getInstance(currentAccount).getGreetingsSticker();
         }
     }
@@ -237,12 +245,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
         } else {
             addView(titleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 20, 6, 20, 6));
             addView(descriptionView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 20, 6, 20, 6));
-            addView(stickerContainer, LayoutHelper.createLinear(112, 112, Gravity.CENTER_HORIZONTAL, 16, 10, 16, 16));
+            if (!hideGreetingSticker) {
+                addView(stickerContainer, LayoutHelper.createLinear(112, 112, Gravity.CENTER_HORIZONTAL, 16, 10, 16, 16));
+            }
+            descriptionView.setVisibility(!hideGreetingSticker || hasBusinessDescription ? View.VISIBLE : View.GONE);
         }
     }
 
     public void setSticker(TLRPC.Document sticker) {
-        if (sticker == null) {
+        if (sticker != null) displayedGreetingSticker = sticker;
+        if (hideGreetingSticker || sticker == null) {
             return;
         }
         wasDraw = true;
@@ -262,7 +274,7 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
     }
 
     public void setSticker(String stickerPath) {
-        if (stickerPath == null) {
+        if (hideGreetingSticker || stickerPath == null) {
             return;
         }
         wasDraw = true;
@@ -271,7 +283,7 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
     }
 
     public void setNextSticker(TLRPC.Document sticker, Runnable whenDone) {
-        if (sticker == null) {
+        if (hideGreetingSticker || sticker == null) {
             return;
         }
         if (togglingStickersAnimator != null) {
@@ -426,6 +438,11 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (hideGreetingSticker) {
+            descriptionView.setVisibility(hasBusinessDescription ? View.VISIBLE : View.GONE);
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            return;
+        }
         ignoreLayot = true;
         if (!preview) {
             descriptionView.setVisibility(View.VISIBLE);
@@ -448,6 +465,8 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
     public boolean preview;
     public void setPreview(CharSequence title, CharSequence message) {
         preview = true;
+        hasBusinessDescription = !TextUtils.isEmpty(message == null ? null : message.toString().trim());
+        if (hideGreetingSticker) descriptionView.setVisibility(hasBusinessDescription ? View.VISIBLE : View.GONE);
         titleView.setText(TextUtils.isEmpty(title == null ? null : title.toString().trim()) ? getString(R.string.NoMessages) : title);
         descriptionView.setText(TextUtils.isEmpty(message == null ? null : message.toString().trim()) ? getString(R.string.NoMessagesGreetingsDescription) : message);
         descriptionView.setMaxWidth(
@@ -483,7 +502,7 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
                 canvas.drawRoundRect(0, 0, getWidth(), getHeight(), dp(16), dp(16), Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider));
             }
         }
-        if (!wasDraw) {
+        if (!hideGreetingSticker && !wasDraw) {
             wasDraw = true;
             setSticker(preloadedGreetingsSticker);
         }
@@ -510,11 +529,30 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
     }
 
     private void fetchSticker() {
+        if (hideGreetingSticker) return;
         if (preloadedGreetingsSticker == null) {
             preloadedGreetingsSticker = MediaDataController.getInstance(currentAccount).getGreetingsSticker();
             if (wasDraw) {
                 setSticker(preloadedGreetingsSticker);
             }
+        }
+    }
+
+    /** Chat-only setting; the business welcome editor uses the original constructor. */
+    public void setHideGreetingSticker(boolean hide) {
+        if (hideGreetingSticker == hide) return;
+        hideGreetingSticker = hide;
+        if (hide) {
+            if (togglingStickersAnimator != null) togglingStickersAnimator.cancel();
+            stickerToSendView.clearImage();
+            nextStickerToSendView.clearImage();
+            stickerToSendView.setOnClickListener(null);
+            nextStickerToSendView.setOnClickListener(null);
+        }
+        updateLayout();
+        if (!hide) {
+            fetchSticker();
+            setSticker(displayedGreetingSticker != null ? displayedGreetingSticker : preloadedGreetingsSticker);
         }
     }
 
