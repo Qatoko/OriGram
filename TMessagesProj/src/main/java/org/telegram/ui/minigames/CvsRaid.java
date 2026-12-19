@@ -3,6 +3,7 @@ package org.telegram.ui.minigames;
 /** Real-time offense. Distance is measured from the bottom launch pad, 0..10. */
 final class CvsRaid {
     static final int LANES=5,MISSIONS=8;
+    static final int WIFI_DRAIN_MIN=20;
     static final int BLOGGER=3;
     static final int BLOGGER_INCOME=25;
     static final float BLOGGER_PERIOD=13f;
@@ -68,7 +69,7 @@ final class CvsRaid {
     final CvsAbilityState surge=new CvsAbilityState(),silence=new CvsAbilityState();
     final int mission,unlocked,goal,waves;
     private int deckMask;
-    int wave=1,wifi,points,defenderStars,building=-1,slot,buildType;
+    int wave=1,wifi,storedWifi,points,defenderStars,building=-1,slot,buildType;
     private int buildOrders,nextGuardId=5;
     private float defenderIncome=10;
     float nextWave=18,income=2,buildDelay=7,construction,clock;
@@ -135,7 +136,27 @@ final class CvsRaid {
         return true;
     }
     boolean ended(){return won||lost;}
+    // The final reinforcement wave closes automatic income and new Farm
+    // purchases, not the battle or the output of units already on the field.
     boolean producing(){return wave<waves;}
+    private void earnWifi(int amount){
+        storedWifi=(int)Math.min(Integer.MAX_VALUE,(long)storedWifi+amount);
+    }
+    boolean canDrainWifi(){return !ended()&&storedWifi>=WIFI_DRAIN_MIN;}
+    boolean drainWifi(){
+        if(!canDrainWifi())return false;
+        int transfer=Math.min(storedWifi,Integer.MAX_VALUE-wifi);
+        if(transfer<=0)return false;
+        wifi+=transfer;storedWifi-=transfer;
+        return true;
+    }
+    boolean livingFarm(){
+        for(Bot b:bots)if(b.hp>0&&b.unit==Unit.FARM)return true;
+        return false;
+    }
+    private boolean canFundAttack(){
+        return wifi>=Unit.PING.cost||storedWifi>=WIFI_DRAIN_MIN||livingFarm();
+    }
     int distinct(){
         int n=0;
         for(boolean v:delivered)if(v)n++;
@@ -204,8 +225,11 @@ final class CvsRaid {
         if(mistake&&defenderStars>=guardPrice(BLOGGER))type=BLOGGER;
         for(int r=0;r<LANES;r++){
             int pressure=breaches[r]*4,occupied=0;
-            for(Bot bot:bots)if(bot.hp>0&&bot.lane==r&&bot.unit!=Unit.FARM)
-                pressure+=1+(bot.x>4?2:0);
+            for(Bot bot:bots)if(bot.hp>0&&bot.lane==r){
+                if(bot.unit!=Unit.FARM)pressure+=1+(bot.x>4?2:0);
+                // After automatic income ends a live Farm is a strategic target.
+                else if(!producing())pressure+=3;
+            }
             for(Guard g:guards[r])if(g.hp>0&&g.type!=BLOGGER)occupied++;
             for(int j=0;j<3;j++){
                 Guard g=guards[r][j];if(g.hp>0||g.death>0)continue;
@@ -266,7 +290,7 @@ final class CvsRaid {
         clock+=dt;surge.step(dt);silence.step(dt);
         if(producing()){
             if((nextWave-=dt)<=0){wave++;nextWave=18;reinforce();}
-            if(producing()&&(income-=dt)<=0){wifi+=10;income+=2;}
+            if(producing()&&(income-=dt)<=0){earnWifi(10);income+=2;}
         }
         for(int i=0;i<LANES;i++){launch[i]=Math.max(0,launch[i]-dt);rush[i]=Math.max(0,rush[i]-dt);}
         for(Bot b:bots){
@@ -283,7 +307,7 @@ final class CvsRaid {
             b.signal=Math.max(0,b.signal-dt);
             b.attack=Math.max(0,b.attack-dt);b.previous=b.x;b.hit=Math.max(0,b.hit-dt);b.timer-=dt;
             if(b.unit==Unit.FARM){
-                if(producing()&&b.timer<=0){wifi+=15;b.signal=.65f;b.timer=5;b.attack=.24f;}
+                if(b.timer<=0){earnWifi(15);b.signal=.65f;b.timer=5;b.attack=.24f;}
                 continue;
             }
             moving++;
@@ -305,16 +329,16 @@ final class CvsRaid {
                         contact.death=.48f;
                         sounds.emit(CvsSoundCue.FIGHTER_DOWN);
                         loot.defeat(contact.id,CvsLoot.tier(contact.role()),b.lane+.5f,position(target));
-                        if(producing()&&b.unit==Unit.THIEF){wifi+=15;b.signal=.65f;}
+                        if(b.unit==Unit.THIEF){earnWifi(15);b.signal=.65f;}
                     }
                 }
             }else b.x+=speed*dt;
-            if(producing()&&b.unit==Unit.AD&&!b.paid&&b.x>=5){b.paid=true;wifi+=15;b.signal=.65f;}
+            if(b.unit==Unit.AD&&!b.paid&&b.x>=5){b.paid=true;earnWifi(15);b.signal=.65f;}
             if(b.x>=10){
                 breaches[b.lane]++;if(b.purchased)delivered[b.lane]=true;points++;b.hp=0;moving--;
             }
         }
         won=points>=goal&&distinct()>=(mission<=2?2:3);
-        lost=!won&&!producing()&&moving==0&&wifi<Unit.PING.cost;
+        lost=!won&&!producing()&&moving==0&&!canFundAttack();
     }
 }

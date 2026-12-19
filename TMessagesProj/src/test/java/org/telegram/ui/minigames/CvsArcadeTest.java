@@ -91,6 +91,7 @@ public class CvsArcadeTest {
             for(int i=0;i<12000&&!b.ended();i++){
                 b.step(1f/60);
                 if(i%90!=0)continue;
+                b.drainWifi(); // a player must pull the lever to spend new income
                 int lane=i/90%5;
                 if(tactic==1)b.deploy(1,0);
                 else if(m==2&&i<270)b.deploy(lane,1);
@@ -103,15 +104,54 @@ public class CvsArcadeTest {
             assertFalse(b.deploy(0,0));
         }
     }
-    @Test public void reserveCanBeSpentAfterIncomeStops(){
+    @Test public void wifiMustAccumulateAndBeDrainedManually(){
+        CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        b.buildDelay=1000;b.nextWave=1000;b.income=.01f;
+        int initial=b.wifi;
+        b.step(.02f);
+        assertEquals(10,b.storedWifi);assertEquals(initial,b.wifi);
+        assertFalse(b.drainWifi());
+        b.income=.01f;b.step(.02f);
+        assertTrue(b.canDrainWifi());assertEquals(initial,b.wifi);
+        assertTrue(b.drainWifi());assertEquals(initial+20,b.wifi);
+        assertEquals(0,b.storedWifi);assertFalse(b.drainWifi());
+    }
+    @Test public void reserveAndSurvivingFarmKeepFinalWavePlayable(){
         CvsRaid b=new CvsRaid(2,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        for(CvsRaid.Bot bot:b.bots)bot.hp=0;
+        for(CvsRaid.Guard[] lane:b.guards)for(CvsRaid.Guard g:lane)g.hp=0;
+        b.buildDelay=1000;
         assertTrue(b.deploy(2,1));
-        for(int i=0;i<3600;i++)b.step(1f/60);
-        assertFalse(b.producing());assertFalse(b.ended());
-        int reserve=b.wifi;
-        assertFalse(b.deploy(1,1));assertTrue(b.deploy(1,0));
-        for(int i=0;i<1200;i++)b.step(1f/60);
-        assertEquals(reserve-20,b.wifi);
+        b.wave=b.waves;b.wifi=0;b.storedWifi=0;b.income=0;
+        CvsRaid.Bot farm=null;
+        for(CvsRaid.Bot bot:b.bots)if(bot.hp>0&&bot.unit==CvsRaid.Unit.FARM)farm=bot;
+        assertNotNull(farm);
+        farm.timer=0;b.step(.02f);
+        assertEquals(15,b.storedWifi);assertEquals(0,b.wifi);assertFalse(b.ended());
+        assertFalse(b.drainWifi());
+        farm.timer=0;b.step(.02f);
+        assertEquals(30,b.storedWifi);assertEquals(0,b.wifi);
+        assertFalse(b.deploy(1,1));
+        farm.hp=0;b.step(.02f);
+        assertFalse(b.ended()); // A full reserve must not be mistaken for defeat.
+        assertTrue(b.drainWifi());assertTrue(b.deploy(1,0));
+    }
+    @Test public void finalWaveWithoutFundsOrFarmLoses(){
+        CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        for(CvsRaid.Bot bot:b.bots)bot.hp=0;
+        b.wave=b.waves;b.wifi=0;b.storedWifi=15;b.income=0;
+        b.step(.02f);
+        assertEquals(15,b.storedWifi);assertTrue(b.lost);
+        assertFalse(b.drainWifi());
+    }
+    @Test public void finalWaveDefenseTargetsLivingFarm(){
+        CvsRaid b=new CvsRaid(2,CvsCampaignProgress.empty(CvsCampaign.BOTS));
+        for(CvsRaid.Bot bot:b.bots)bot.hp=0;
+        for(CvsRaid.Guard[] lane:b.guards)for(CvsRaid.Guard g:lane)g.hp=0;
+        assertTrue(b.deploy(3,1));
+        b.wave=b.waves;b.buildDelay=0;b.defenderStars=100;
+        b.step(.02f);
+        assertEquals(3,b.building);
     }
     @Test public void reinforcementIsTelegraphedAndCostsBudget(){
         CvsRaid b=new CvsRaid(1,CvsCampaignProgress.empty(CvsCampaign.BOTS));

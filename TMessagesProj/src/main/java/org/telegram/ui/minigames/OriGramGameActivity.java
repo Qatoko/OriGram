@@ -324,6 +324,9 @@ public final class OriGramGameActivity extends Activity {
         scene.setBackdrop(CvsBattleBackdrop.capture());
         gameView=new OriGramGameView(this,scene);
         shell.addView(gameView,new LinearLayout.LayoutParams(-1,0,1));
+        final OriGramGameView raidView=gameView;
+        scene.reservoir=new CvsWifiReservoirView(this,raid,raidView::isRunning,scene::drainWifi);
+        shell.addView(scene.reservoir,new LinearLayout.LayoutParams(-1,dp(60)));
         LinearLayout line=null,firstLine=null;
         int visible=0;
         int[] controls=java.util.Arrays.copyOf(deck,deck.length+2);

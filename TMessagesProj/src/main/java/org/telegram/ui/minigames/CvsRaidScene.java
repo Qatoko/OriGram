@@ -18,6 +18,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     final CvsRaid raid;
     private final CvsRoster.Fighter[] allies;
     CvsHudButton removeButton;
+    CvsWifiReservoirView reservoir;
     private float lastAlpha;
     private final TextView status;
     final Button[] buttons=new Button[8];
@@ -34,7 +35,13 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         if(selected<0)return false;
         selected=-1;update();return true;
     }
+    boolean drainWifi(){
+        if(!raid.drainWifi())return false;
+        wifiArt.step(0,raid.wifi);
+        audio.play(CvsSoundCue.WIFI_COLLECT);update();return true;
+    }
     void update(){
+        if(reservoir!=null)reservoir.refresh();
         if(removeButton!=null)removeButton.setSelected(selected==REMOVE);
         status.setText(raid.wave+"/"+raid.waves+
             (raid.producing()?"  "+CvsRaid.realSeconds(raid.nextWave)+" "+text("pvs_seconds"):"  ■")+
@@ -52,10 +59,10 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     }
     public void step(float dt){
         if(raid.loot.step(dt))audio.play(CvsSoundCue.EYE);
-        int wave=raid.wave,points=raid.points,wifi=raid.wifi;
+        int wave=raid.wave,points=raid.points;
         raid.stepRealTime(dt);wifiArt.step(dt,raid.wifi);
         if(raid.loot.takeDropSound())audio.play(CvsSoundCue.EYE_DROP);
-        if(raid.wifi>wifi)audio.play(CvsSoundCue.WIFI_COLLECT);
+        if(reservoir!=null)reservoir.refresh();
         long cues=raid.sounds.drain();
         if(cues!=0)audio.playBatch(cues);
         if(raid.ended()){if(!raid.loot.flying())done.run();return;}
