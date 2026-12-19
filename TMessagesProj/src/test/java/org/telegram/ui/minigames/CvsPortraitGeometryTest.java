@@ -18,6 +18,16 @@ public class CvsPortraitGeometryTest {
             assertEquals(-1,g.hit(size[0]*.5f,1));
         }
     }
+    @Test public void nearTilesAreTallerButAllCentersRemainSelectable(){
+        CvsBoardGeometry g=new CvsBoardGeometry();g.setPortrait(true);
+        g.resize(408,907);
+        assertTrue(g.y(0,2)-g.y(1,2)>g.y(10,2)-g.y(11,2));
+        for(int col=0;col<CvsBoardGeometry.COLS;col++)for(float u:new float[]{.05f,.5f,.95f}){
+            float p=col+u;
+            assertEquals(2*CvsBoardGeometry.COLS+col,g.hit(g.offsetX()+g.scale()*g.x(p,2.5f),
+                    g.offsetY()+g.scale()*g.y(p,2.5f)));
+        }
+    }
     @Test public void portraitTestUsesNormalWavesWithoutBoss(){
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         b.enableLevel(false);assertFalse(b.level.requiresBoss);

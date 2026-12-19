@@ -33,8 +33,10 @@ final class CvsPortraitArt {
         for(int col=CvsBoardGeometry.COLS-1;col>=0;col--)for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             int cell=lane*CvsBoardGeometry.COLS+col;
             tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,((col+lane)&1)==0?0xff304b48:0xff2a423f);
+            // Small inset lane-edge marks make depth and cell boundaries legible.
+            tile(c,g,col+.08f,lane+.055f,col+.13f,lane+.945f,0xff3d5650);
             if(cell==selected && feedbackAge<.42f)tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,
-                    accepted?0x8879d7b0:0x88e18379);
+                    ((int)(136*(1-CvsSkeleton.ease(feedbackAge/.42f)))<<24)|(accepted?0x0079d7b0:0x00e18379));
             if(dragSlot>=0 && cell==dragCell)tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,
                     battle.canPlaceAt(lane,col,dragSlot)?0x8879d7b0:0x88e18379);
         }
@@ -99,20 +101,29 @@ final class CvsPortraitArt {
         int save=c.save();
         float s=g.depthScale(col,lane);
         c.translate(g.x(col,lane),g.y(col,lane));
-        c.scale(s,s);
-        float death=defeated?CvsSkeleton.clamp01(d.defeatAge/CvsFighterMotion.DEATH_DURATION):0;
-        alpha=(int)(opacity*(1-death));
+        CvsBattleModel.Kind kind=CvsBattleModel.Kind.valueOf(f.role.name());
+        float entrance=preview||defeated?1:CvsFighterMotion.entrance(d.placeAge);
+        c.scale(s*(.85f+.15f*entrance),s*(.85f+.15f*entrance));
+        float death=defeated?CvsFighterMotion.death(d.defeatAge):0;
+        alpha=(int)(opacity*(defeated?CvsFighterMotion.opacity(d.defeatAge):.45f+.55f*entrance));
         c.rotate(45*death);
-        float action=preview||defeated?0:Math.max(0,1-d.shotAge/.23f);
-        float hit=preview||defeated?0:Math.max(0,1-d.hitAge/.2f);
+        float action=preview||defeated?0:CvsFighterMotion.action(kind,d.shotAge);
+        float hit=preview||defeated?0:CvsFighterMotion.recoil(d.hitAge);
+        float breath=preview||defeated?0:(float)Math.sin(time*2.7+col*.61+lane*.83);
+        c.translate(0,-2*(1-entrance)+2*action);
         oval(c,0x66000000,-27,-4,27,6);
         line(c,0xff202c31,-10,-15,-13,0,9);line(c,0xff202c31,10,-15,13,0,9);
         rect(c,0xff1a252a,-21,-36,21,-10,7);
         rect(c,f.role.color,-18,-34,18,-13,6);
         // The avatar remains readable, with the class symbol and muzzle facing upfield.
-        avatar.draw(c,f,0,-52+3*hit,23,alpha);
-        int gear=c.save();c.translate(-12,-34-5*action);
-        icon.draw(c,CvsBattleModel.Kind.valueOf(f.role.name()),24,24);
+        // Two articulated arms and class-specific silhouette, with avatar kept legible.
+        line(c,0xff26343a,-17,-30,-24,-18-4*action,8);
+        line(c,0xff26343a,17,-30,24,-18-4*action,8);
+        avatar.draw(c,f,0,-52+3*hit+breath,23,alpha);
+        equipment(c,kind,f.role.color,action,preview||defeated?0:d.timer);
+        int gear=c.save();c.translate(-10,-32);
+        c.saveLayerAlpha(0,0,20,20,alpha);
+        icon.draw(c,kind,20,20);
         c.restoreToCount(gear);
         if(!preview && !defeated){
             int damage=CvsDamageArt.stage(d.hp,CvsBattleModel.Kind.valueOf(f.role.name()).hp);
@@ -127,6 +138,62 @@ final class CvsPortraitArt {
         }
         c.restoreToCount(save);alpha=255;
     }
+    private void equipment(Canvas c,CvsBattleModel.Kind kind,int tone,float action,float timer){
+        switch(kind){
+            case ADMIN:
+                rect(c,0xff26383d,-30,-43,30,-21,6);
+                rect(c,tone,-27,-41,27,-24,5);
+                line(c,0xffd5e0dc,-22,-37,22,-37,2);
+                break;
+            case BLOGGER:
+                rect(c,0xff26343a,16,-45,29,-24,3);
+                circle(c,tone,22,-39,5+3*action);
+                break;
+            case EDITOR:
+                line(c,tone,21,-24,31,-43,5);
+                rect(c,0xffd8e4de,28,-46,34,-39,2);
+                break;
+            case ARGUMENT:
+                circle(c,0xff39444a,23,-25,9);
+                circle(c,0xffe6ad75,23,-25,3+3*CvsFighterMotion.fuse(timer));
+                break;
+            case STICKER:
+                rect(c,tone,19,-37-6*action,32,-24-6*action,3);
+                circle(c,0xff26343a,23,-33-6*action,1.5f);
+                circle(c,0xff26343a,28,-33-6*action,1.5f);
+                break;
+            case VOICE:
+                rect(c,tone,18,-40-4*action,29,-23-4*action,5);
+                break;
+            default:
+                // Barrel is oriented towards the distant edge, not sideways.
+                rect(c,0xff28353b,17,-43+4*action,29,-20,4);
+                rect(c,tone,19,-46+4*action,27,-34+4*action,3);
+                if(kind==CvsBattleModel.Kind.FLOODER)
+                    rect(c,tone,-27,-44+4*action,-19,-25,3);
+                if(action>.65f)circle(c,0xffffe0a1,23,-48,3*action);
+                break;
+        }
+    }
+    private void leg(Canvas c,CvsEnemyAppearance art,float hip,float phase,CvsEnemyMotion motion,float weight){
+        float travel=CvsPortraitMotion.travel(phase,motion.stance)*weight;
+        float lift=CvsPortraitMotion.lift(phase,motion.stance)*motion.lift*weight;
+        float footX=hip*1.14f+travel*2,footY=5*travel-lift;
+        float kneeX=hip+travel*3,kneeY=-9-lift*.35f;
+        line(c,art.dark,hip,-20,kneeX,kneeY,8*art.limbWidth);
+        line(c,art.body,kneeX,kneeY,footX,footY,7*art.limbWidth);
+        rect(c,art.dark,footX-6*art.limbWidth,footY-3,footX+6*art.limbWidth,footY+4,3);
+    }
+    private void arm(Canvas c,CvsEnemyAppearance art,float shoulder,float swing,float attack){
+        float side=Math.signum(shoulder);
+        float elbowX=shoulder+side*(6+4*Math.max(0,attack));
+        float elbowY=-23+4*swing-6*attack;
+        float handX=elbowX+side*(2-4*attack);
+        float handY=elbowY+12+5*swing+9*attack;
+        line(c,art.dark,shoulder,-33,elbowX,elbowY,9*art.limbWidth);
+        line(c,art.body,elbowX,elbowY,handX,handY,7*art.limbWidth);
+        circle(c,art.light,handX,handY,4.5f*art.limbWidth);
+    }
     private void enemy(Canvas c,CvsBoardGeometry g,CvsBattleModel.Enemy e,float lane,float a,float time){
         float col=pos(e,a);
         int save=c.save();
@@ -136,23 +203,33 @@ final class CvsPortraitArt {
         float death=e.deathAge<0?0:CvsSkeleton.clamp01(e.deathAge/CvsBattleModel.DEATH_DURATION);
         alpha=(int)(255*(1-death)*(e.phased?.35f:1));
         CvsEnemyAppearance art=CvsEnemyAppearance.forKind(e.kind);
-        float step=(float)Math.sin(CvsSkeleton.lerp(e.previousDistance,e.distance,a)*14)*7*CvsSkeleton.lerp(e.previousWalk,e.walk,a);
-        float hit=Math.max(0,1-e.hitAge/.20f),attack=e.attackAge<0?0:Math.max(0,1-Math.abs(e.attackAge-e.kind.strikeTime())/.22f);
-        c.rotate(75*death);
-        c.translate(0,-2*hit+4*attack);
+        CvsEnemyMotion motion=CvsEnemyMotion.forKind(e.kind);
+        float phase=CvsPortraitMotion.phase(CvsSkeleton.lerp(e.previousDistance,e.distance,a)*86,motion);
+        float weight=CvsSkeleton.ease(CvsSkeleton.lerp(e.previousWalk,e.walk,a));
+        float left=CvsPortraitMotion.shoulder(phase,motion.stance)*weight;
+        float right=CvsPortraitMotion.shoulder(phase+.5f,motion.stance)*weight;
+        float hit=CvsFighterMotion.recoil(e.hitAge);
+        float attack=motion.attack(e.attackAge,e.attackPeriod>0?e.attackPeriod:e.kind.interval);
+        c.rotate(motion.fallAngle*death);
         oval(c,0x66000000,-28,-5,28,8);
-        line(c,art.dark,-10,-18,-13,step,10);
-        line(c,art.dark,10,-18,13,-step,10);
+        c.translate(0,-motion.bodyLift(time,death));
+        if(e.kind!=CvsBattleModel.EnemyKind.GHOST){
+            leg(c,art,-10,phase,motion,weight);
+            leg(c,art,10,phase+.5f,motion,weight);
+        }
+        c.translate(0,-2*hit+4*attack+motion.bob*weight*(float)Math.cos(phase*4*Math.PI));
         int damage=CvsDamageArt.stage(e.hp,e.kind.hp);
         float width=18*art.torsoWidth;
-        if(damage<2)line(c,art.body,-width+2,-30,-width-7,-11+step*.5f+8*attack,8);
+        if(damage<2)arm(c,art,-width+2,left,attack);
         else if(e.armLossAge<.65f){
             float t=e.armLossAge/.65f;
             line(c,art.body,-width-7-15*t,-28+24*t,-width-10-19*t,-14+40*t,7);
         }
-        line(c,art.body,width-2,-30,width+7,-11-step*.5f+8*attack,8);
+        arm(c,art,width-2,right,attack);
         rect(c,art.dark,-width-2,-39,width+2,-12,7);
         rect(c,e.armor>0?art.light:art.body,-width,-36,width,-15,5);
+        int head=c.save();
+        c.translate(left*motion.headSwing*.23f,0);
         rect(c,art.dark,-24,-79,24,-36,10);
         rect(c,art.light,-21,-76,21,-39,8);
         rect(c,0xff20262d,-17,-67,17,-50,5);
@@ -169,6 +246,7 @@ final class CvsPortraitArt {
         if(damage>=1)line(c,art.dark,5,-33,-3,-25,2);
         if(damage>=2)line(c,art.dark,-3,-25,5,-17,2);
         if(damage>=3){line(c,art.dark,11,-74,4,-65,2);line(c,art.dark,4,-65,12,-57,2);}
+        c.restoreToCount(head);
         if(e.slow>0)line(c,0xff91d8ef,-12,-15,12,-15,3);
         c.restoreToCount(save);alpha=255;
     }
