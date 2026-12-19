@@ -43,6 +43,29 @@ public class CvsAnimationTest {
         }
     }
 
+    @Test public void elbowsBendForwardAndArmsCounterSwing() {
+        CvsSpammerRig rig = new CvsSpammerRig();
+        int near=CvsSpammerRig.NEAR_ARM, far=CvsSpammerRig.FAR_ARM;
+        int nearElbow=CvsSpammerRig.NEAR_FOREARM,farElbow=CvsSpammerRig.FAR_FOREARM;
+        float[] a=rig.skeleton.worldAngle;
+        for(CvsEnemyMotion motion:CvsEnemyMotion.values()) {
+            rig.sample(0,1,0,0,0,0,motion);
+            assertTrue(a[near] < a[far]);
+            rig.sample(motion.cycle*.5f,1,0,0,0,0,motion);
+            assertTrue(a[near] > a[far]);
+            for(int i=0;i<80;i++) {
+                float distance=motion.cycle*i/80f;
+                for(float attack:new float[]{-.38f,0f,1f}) {
+                    rig.sample(distance,1,0,attack,0,0,motion);
+                    assertTrue(a[nearElbow]-a[near]>=0);
+                    assertTrue(a[farElbow]-a[far]>=0);
+                    assertTrue(a[nearElbow]-a[near]<=135.001f);
+                    assertTrue(a[farElbow]-a[far]<=135.001f);
+                }
+            }
+        }
+    }
+
     @Test public void trackHasSmoothStopsAndNoVisibleWrap() {
         assertEquals(0f, CvsWalkTrack.distance(0), .001f);
         assertEquals(CvsWalkTrack.TRAVEL, CvsWalkTrack.distance(10), .001f);

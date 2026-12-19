@@ -57,6 +57,9 @@ final class CvsSpammerRig {
         mixed.angle[NEAR_FOREARM] += motion.nearStrike * (38f / 84f) * attack + 12f * hit - 18f * fall;
         mixed.angle[FAR_ARM] += motion.farStrike * attack - 16f * hit - 26f * fall;
         mixed.angle[FAR_FOREARM] += motion.farStrike * (12f / 32f) * attack - 15f * fall;
+        // Windup and impact may straighten the elbow, never bend it backward.
+        mixed.angle[NEAR_FOREARM] = Math.max(0f, Math.min(135f,mixed.angle[NEAR_FOREARM]));
+        mixed.angle[FAR_FOREARM] = Math.max(0f, Math.min(135f,mixed.angle[FAR_FOREARM]));
     }
 
     private static void upperBody(CvsSkeleton.Pose pose, float rootY, float lean,
@@ -64,10 +67,14 @@ final class CvsSpammerRig {
         pose.set(ROOT, 0, rootY, 0);
         pose.set(BODY, 0, 0, lean);
         pose.set(HEAD, 0, -31, headAngle);
-        pose.set(FAR_ARM, 13, -23, -12 + farSwing);
-        pose.set(FAR_FOREARM, 0, 19, -20 + Math.max(0,farSwing*.22f));
-        pose.set(NEAR_ARM, -10, -23, 10 + nearSwing);
-        pose.set(NEAR_FOREARM, 0, 19, -25 + Math.max(0,nearSwing*.22f));
+        // Both characters' arms face left: positive relative elbow rotation
+        // bends the hand toward the front, negative rotation hyperextends it.
+        // Match the resting shoulder angles and let the opposite foot drive
+        // the swing; relax the elbow on the backward half of the stride.
+        pose.set(FAR_ARM, 13, -23, 5 + farSwing);
+        pose.set(FAR_FOREARM, 0, 19, 13 + Math.max(0,farSwing*.50f));
+        pose.set(NEAR_ARM, -10, -23, 7 + nearSwing);
+        pose.set(NEAR_FOREARM, 0, 19, 15 + Math.max(0,nearSwing*.50f));
     }
 
     static float footTravel(float phase,CvsEnemyMotion motion) {
