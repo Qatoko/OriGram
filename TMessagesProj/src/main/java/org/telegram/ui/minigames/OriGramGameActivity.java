@@ -2,6 +2,7 @@ package org.telegram.ui.minigames;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import java.util.ArrayList;
 import java.util.Random;
@@ -12,6 +13,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.SeekBar;
 
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.SharedConfig;
@@ -21,6 +23,8 @@ public final class OriGramGameActivity extends Activity {
     private OriGramGameView gameView;
     private CvsAudio audio;
     private Button pauseButton;
+    private SharedPreferences soundPrefs;
+    private int effectsVolume,musicVolume;
     private boolean resumed;
     private boolean manuallyPaused;
     private boolean finishedBattle;
@@ -62,7 +66,15 @@ public final class OriGramGameActivity extends Activity {
         for (CvsRoster.Fighter fighter : roster) realRoster |= fighter.real;
         // Author permits screenshots and screen recording of this local game.
         // Account/passcode eligibility and onStop cleanup remain independent.
-        root.addView(new CvsRosterPicker(this, roster, this::finish, this::startBattle),
+        soundPrefs=getSharedPreferences("origram_cvs_audio",MODE_PRIVATE);
+        effectsVolume=Math.max(0,Math.min(100,soundPrefs.getInt("effects",65)));
+        musicVolume=Math.max(0,Math.min(100,soundPrefs.getInt("music",42)));
+        audio=new CvsAudio(this);
+        audio.setVolume(effectsVolume/100f);
+        audio.setMusicVolume(musicVolume/100f);
+        audio.selectMusic(CvsMusic.Track.MENU);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        root.addView(new CvsRosterPicker(this, roster, this::finish, this::showAudioSettings, this::startBattle),
                 new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         root.requestApplyInsets();
@@ -74,9 +86,7 @@ public final class OriGramGameActivity extends Activity {
             return;
         }
         if (gameView != null) gameView.setRunning(false);
-        if (audio != null) audio.close();
-        audio = new CvsAudio(this);
-        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        if(audio!=null) audio.selectMusic(CvsMusic.Track.BATTLE);
         manuallyPaused = false;
         finishedBattle = false;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -104,6 +114,7 @@ public final class OriGramGameActivity extends Activity {
             manuallyPaused = !manuallyPaused;
             refreshRunning();
         });
+        pauseButton.setOnLongClickListener(v -> { showAudioSettings();return true; });
         header.addView(pauseButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
         layout.addView(header, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout status = new LinearLayout(this);
@@ -120,6 +131,12 @@ public final class OriGramGameActivity extends Activity {
         score.setTextColor(0xffaeb9c4);
         score.setTextSize(12);
         status.addView(score, new LinearLayout.LayoutParams(0, -1, 1));
+        Button soundSettings=new Button(this);
+        soundSettings.setText("♫");
+        soundSettings.setTextSize(17);
+        soundSettings.setContentDescription(text("cvs_audio_settings"));
+        soundSettings.setOnClickListener(v -> showAudioSettings());
+        status.addView(soundSettings,new LinearLayout.LayoutParams(dp(44),-1));
         Button remove = new Button(this);
         remove.setAllCaps(false);
         remove.setText(text("cvs_remove"));
@@ -139,6 +156,7 @@ public final class OriGramGameActivity extends Activity {
             CvsLevel level = battle.level;
             int seconds = level.preparing && !level.bossStarted ? (int) Math.ceil(Math.max(0, level.timer)) : -1;
             int phase = level.bossStarted ? 1 : 0;
+            if(phase==1 && shown[5]!=1 && audio!=null) audio.selectMusic(CvsMusic.Track.BOSS);
             if (shown[1] != battle.kills || shown[2] != battle.breaches
                     || shown[3] != level.wave || shown[4] != seconds || shown[5] != phase || shown[6] != level.cleared) {
                 shown[1] = battle.kills; shown[2] = battle.breaches;
@@ -170,6 +188,68 @@ public final class OriGramGameActivity extends Activity {
         refreshRunning();
     }
 
+    private void showAudioSettings() {
+        if(isFinishing() || audio==null)return;
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24),dp(12),dp(24),dp(4));
+        addAudioSlider(content,"cvs_music_volume",true);
+        addAudioSlider(content,"cvs_effect_volume",false);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(text("cvs_audio_settings"))
+                .setView(content)
+                .setNeutralButton(text("cvs_audio_credits"),(d,w)->showAudioCredits())
+                .setPositiveButton(android.R.string.ok,null)
+                .show();
+    }
+
+    private void addAudioSlider(LinearLayout content,String key,boolean music) {
+        TextView title=new TextView(this);
+        title.setGravity(Gravity.CENTER);
+        int value=music?musicVolume:effectsVolume;
+        title.setText(text(key)+" · "+value+"%");
+        content.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        SeekBar slider=new SeekBar(this);
+        slider.setMax(100);slider.setProgress(value);
+        slider.setContentDescription(text(key));
+        content.addView(slider,new LinearLayout.LayoutParams(-1,dp(48)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar,int progress,boolean user) {
+                if(!user)return;
+                title.setText(text(key)+" · "+progress+"%");
+                if(music) {
+                    musicVolume=progress;
+                    if(audio!=null)audio.setMusicVolume(progress/100f);
+                } else {
+                    effectsVolume=progress;
+                    if(audio!=null)audio.setVolume(progress/100f);
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                soundPrefs.edit().putInt(music?"music":"effects",bar.getProgress()).apply();
+            }
+        });
+    }
+
+    private void showAudioCredits() {
+        if(isFinishing())return;
+        StringBuilder credits=new StringBuilder("Kenney — CC0 1.0\nhttps://kenney.nl\nhttps://creativecommons.org/publicdomain/zero/1.0/\n");
+        try(java.io.InputStream in=getAssets().open("origram/cvs/music/credits.txt");
+            java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;int count=0;
+            while((line=reader.readLine())!=null && count++<200)credits.append('\n').append(line);
+        } catch(java.io.IOException ignored) {}
+        String value=credits.toString();
+        new android.app.AlertDialog.Builder(this).setTitle(text("cvs_audio_credits"))
+                .setMessage(value)
+                .setNeutralButton(android.R.string.copy,(d,w)->{
+                    android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CvS audio credits",value));
+                })
+                .setPositiveButton(android.R.string.ok,null).show();
+    }
+
     private void showResult(CvsRoster.Fighter[] team, CvsBattleModel battle) {
         if (isFinishing()) return;
         boolean won = battle.level.result == CvsLevel.Result.WON;
@@ -183,12 +263,13 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void refreshRunning() {
-        if (gameView == null) return;
         boolean running=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
-        gameView.setRunning(running);
-        if(audio!=null) audio.setRunning(running);
-        pauseButton.setText(manuallyPaused ? "▶" : "Ⅱ");
-        pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
+        if(gameView!=null)gameView.setRunning(running);
+        if(audio!=null)audio.setRunning(running);
+        if(pauseButton!=null) {
+            pauseButton.setText(manuallyPaused ? "▶" : "Ⅱ");
+            pauseButton.setContentDescription(text(manuallyPaused ? "minigames_resume" : "minigames_pause"));
+        }
     }
 
     @Override protected void onResume() {

@@ -24,6 +24,8 @@ final class CvsAudio {
     private static final CvsSoundCue[] CUES=CvsSoundCue.values();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AudioManager manager;
+    private final CvsMusic music;
+    private float musicVolume=.42f;
     private final CvsSoundGate gate=new CvsSoundGate();
     private static final String ASSET_DIR="origram/cvs/sfx";
     private static final int VARIANTS=3, STRIDE=VARIANTS+1, MAX_ASSET_BYTES=256*1024;
@@ -48,6 +50,7 @@ final class CvsAudio {
     CvsAudio(Context context) {
         Context app=context.getApplicationContext();
         manager=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
+        music=new CvsMusic(app);
         try {
             pool=new SoundPool.Builder().setMaxStreams(MAX_STREAMS)
                     .setAudioAttributes(new AudioAttributes.Builder()
@@ -157,23 +160,24 @@ final class CvsAudio {
         if(closed || requested==running)return;
         requested=running;
         if(!running) {
-            focused=false;stopStreams();abandonFocus();return;
+            focused=false;music.setAllowed(false);stopStreams();abandonFocus();return;
         }
         gate.reset();
-        if(pool==null || manager==null || volume<=0)return;
+        if(manager==null || (volume<=0 && musicVolume<=0))return;
         try {
             focusHeld=manager.requestAudioFocus(focusListener,AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             focused=focusHeld;
+            music.setAllowed(focused);
         } catch(RuntimeException ignored) { focused=false;focusHeld=false; }
     }
 
     private void onFocus(int change) {
         if(closed || !requested || !focusHeld)return;
         if(change==AudioManager.AUDIOFOCUS_GAIN) {
-            focused=true;gate.reset();
+            focused=true;gate.reset();music.setAllowed(true);
         } else {
-            focused=false;stopStreams();
+            focused=false;music.setAllowed(false);stopStreams();
             if(change==AudioManager.AUDIOFOCUS_LOSS) abandonFocus();
         }
     }
@@ -184,10 +188,22 @@ final class CvsAudio {
         }
     }
 
+    void selectMusic(CvsMusic.Track track) { if(!closed)music.select(track); }
+
     void setVolume(float value) {
         volume=CvsSkeleton.clamp01(value);
-        if(volume==0) {
-            stopStreams();focused=false;abandonFocus();
+        if(volume==0)stopStreams();
+        refreshVolumeFocus();
+    }
+    void setMusicVolume(float value) {
+        musicVolume=CvsSkeleton.clamp01(value);
+        music.setVolume(musicVolume);
+        refreshVolumeFocus();
+    }
+    private void refreshVolumeFocus() {
+        if(closed)return;
+        if(volume==0 && musicVolume==0) {
+            focused=false;music.setAllowed(false);abandonFocus();
         } else if(requested && !focusHeld) {
             requested=false;setRunning(true);
         }
@@ -239,7 +255,7 @@ final class CvsAudio {
     void close() {
         if(closed)return;
         closed=true;requested=false;focused=false;
-        stopStreams();abandonFocus();
+        music.close();stopStreams();abandonFocus();
         if(pool!=null) {
             pool.setOnLoadCompleteListener(null);
             pool.release();pool=null;

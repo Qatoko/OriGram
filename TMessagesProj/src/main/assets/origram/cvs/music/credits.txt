@@ -1,0 +1,17 @@
+Planned classical recordings (not bundled as of 0.2.427; use only the exact indicated sources):
+
+Georges Bizet: Habanera — Kevin MacLeod
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+https://commons.wikimedia.org/wiki/File:Kevin_MacLeod_-_Georges_Bizet_Habanera.ogg
+File: battle.ogg. Changes: filename only; volume and looping at runtime.
+
+Pyotr Ilyich Tchaikovsky: Dance of the Sugar Plum Fairy — Kevin MacLeod (incompetech.com)
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100625
+File: menu.mp3. Changes: filename only; volume and looping at runtime.
+
+Edvard Grieg: Hall of the Mountain King — Kevin MacLeod (incompetech.com)
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+https://commons.wikimedia.org/wiki/File:Hall_of_the_Mountain_King_(ISRC_USUAN1200072).mp3
+File: finale.mp3 (reserved for future final level).
+Changes: filename only; volume and looping at runtime.

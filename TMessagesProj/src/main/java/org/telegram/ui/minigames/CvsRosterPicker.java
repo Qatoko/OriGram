@@ -32,7 +32,7 @@ final class CvsRosterPicker extends LinearLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
-    CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Listener listener) {
+    CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Runnable audioSettings, Listener listener) {
         super(context);
         candidates = fighters;
         selection = new CvsTeamSelection(fighters.size(), CvsRoster.TEAM_SIZE);
@@ -57,8 +57,12 @@ final class CvsRosterPicker extends LinearLayout {
         counter.setGravity(Gravity.CENTER);
         heading.addView(counter);
         header.addView(heading, new LayoutParams(0, -2, 1));
-        View spacer = new View(context);
-        header.addView(spacer, new LayoutParams(dp(88), 1));
+        Button sound=new Button(context);
+        sound.setText("♫");
+        sound.setTextSize(20);
+        sound.setContentDescription(text("cvs_audio_settings"));
+        sound.setOnClickListener(v -> audioSettings.run());
+        header.addView(sound,new LayoutParams(dp(88),-2));
         addView(header, new LayoutParams(-1, dp(58)));
         emptySlotPaint.setColor(0xff334047);
         emptySlotPaint.setStyle(android.graphics.Paint.Style.STROKE);

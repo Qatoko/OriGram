@@ -1,5 +1,9 @@
 {
   "en": {
+    "cvs_audio_settings": "Game audio",
+    "cvs_music_volume": "Music",
+    "cvs_effect_volume": "Sound effects",
+    "cvs_audio_credits": "Audio credits",
     "cvs_fiction_notice": "Fictional satire. Characters and events are invented.",
     "cvs_advice_attack": "Recommended: at least two ranged attackers",
     "cvs_advice_economy": "Recommended: a star-generating blogger",
@@ -337,6 +341,10 @@
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s"
   },
   "ru": {
+    "cvs_audio_settings": "Звук игры",
+    "cvs_music_volume": "Музыка",
+    "cvs_effect_volume": "Звуковые эффекты",
+    "cvs_audio_credits": "Авторы звуков и музыки",
     "cvs_fiction_notice": "Вымышленная сатира. Персонажи и события придуманы.",
     "cvs_advice_attack": "Совет: возьмите хотя бы двух бойцов дальнего боя",
     "cvs_advice_economy": "Совет: возьмите блогера для генерации звёзд",
