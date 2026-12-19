@@ -100,6 +100,12 @@ final class CvsMusic {
     void preview(Song song){
         if(!closed&&song!=preview){preview=song;load();}
     }
+    void installed(java.util.Collection<Song> songs){
+        if(closed)return;
+        scan++;
+        installed=new ArrayList<>(songs);
+        if(player==null||choices.size()<2)load();
+    }
     void retry(){if(!closed&&desired!=null){preview=null;refreshLibrary();}}
     private void load(){
         dispose();lastError="";currentAsset="";index=0;cut=-1;envelope=0;

@@ -44,6 +44,24 @@ final class CvsAudio {
     private boolean preparingBank;
     private String effectsError="";
     private File bank;
+    private final java.util.EnumSet<CvsSoundCue> prepared=java.util.EnumSet.noneOf(CvsSoundCue.class);
+    private int decoding;
+    void installed(java.util.Collection<org.telegram.messenger.OriGramMusicCatalog.Song> songs){music.installed(songs);}
+    boolean ready(java.util.EnumSet<CvsSoundCue> required){
+        if(volume<=0||pool==null||closed)return true;
+        if(preparingBank||decoding>0)return false;
+        if(prepared.containsAll(required))return true;
+        java.util.EnumSet<CvsSoundCue> missing=required.clone();
+        missing.removeAll(prepared);
+        prepareAsync(missing,bankGeneration);
+        return false;
+    }
+    private void prepareAsync(java.util.EnumSet<CvsSoundCue> cues,int generation){
+        preparingBank=true;
+        prepared.addAll(cues);
+        File cache=app.getCacheDir();
+        new Thread(()->prepare(cache,app.getAssets(),generation,cues),"CvS-audio-bank").start();
+    }
     private volatile boolean closed;
     private boolean requested, focused, focusHeld,effectsAllowed;
     private android.media.AudioFocusRequest focusRequest;
@@ -74,20 +92,19 @@ final class CvsAudio {
             pool.setOnLoadCompleteListener((sp,id,status) -> {
                 if(closed || sp!=pool)return;
                 for(int i=0;i<samples.length;i++) if(samples[i]==id){
-                    loaded[i]=status==0;
+                    decoding=Math.max(0,decoding-1);loaded[i]=status==0;
                     if(status!=0){loadErrors++;effectsError="decode "+CUES[i/STRIDE].name()+": "+status;}
                     break;
                 }
             });
-            File cache=app.getCacheDir();
-            new Thread(() -> prepare(cache,app.getAssets(),generation),"CvS-audio-bank").start();
+            prepareAsync(prepared.isEmpty()?java.util.EnumSet.of(CvsSoundCue.SELECT,CvsSoundCue.COLLECT):prepared.clone(),generation);
         } catch(RuntimeException error) {
             if(pool!=null) pool.release();
             pool=null;preparingBank=false;effectsError=error.getClass().getSimpleName();
         }
     }
 
-    private void prepare(File cache,AssetManager assets,int generation) {
+    private void prepare(File cache,AssetManager assets,int generation,java.util.EnumSet<CvsSoundCue> cues) {
         File dir=null;
         boolean handedOff=false;
         try {
@@ -99,7 +116,7 @@ final class CvsAudio {
                 if(entries!=null) java.util.Collections.addAll(available,entries);
             } catch(IOException | RuntimeException ignored) {}
             byte[] buffer=new byte[8192];
-            for(CvsSoundCue cue:CUES) {
+            for(CvsSoundCue cue:cues) {
                 if(closed) return;
                 // Keep a fallback even if an optional asset cannot be decoded.
                 try(FileOutputStream out=new FileOutputStream(file(dir,cue))) {
@@ -126,7 +143,7 @@ final class CvsAudio {
             final File ready=dir;
             handedOff=main.post(() -> {
                 if(closed||generation!=bankGeneration){deleteBank(ready);return;}
-                load(ready);preparingBank=false;
+                load(ready,cues);preparingBank=false;
             });
         } catch(IOException | RuntimeException error) {
             final String message=error.getClass().getSimpleName();
@@ -168,12 +185,15 @@ final class CvsAudio {
         }
         dir.delete();
     }
-    private void load(File dir) {
+    private void load(File dir,java.util.EnumSet<CvsSoundCue> cues) {
         if(closed || pool==null) { deleteBank(dir);return; }
+        // SoundPool retains its own descriptor after load. The last batch can now be dropped.
+        File prior=bank;
         bank=dir;
+        if(prior!=null)org.telegram.messenger.Utilities.globalQueue.postRunnable(()->deleteBank(prior));
         // All base cues first, optional variants must not delay basic audio.
-        for(CvsSoundCue cue:CUES)loadSample(file(dir,cue),cue.ordinal()*STRIDE,cue.priority);
-        for(CvsSoundCue cue:CUES) {
+        for(CvsSoundCue cue:cues)loadSample(file(dir,cue),cue.ordinal()*STRIDE,cue.priority);
+        for(CvsSoundCue cue:cues) {
             int i=cue.ordinal()*STRIDE;
             for(int v=0;v<VARIANTS;v++)
                 loadSample(cue.resourceChime()?resourceVariant(dir,cue,v):new File(dir,variantName(cue,v)),i+1+v,cue.priority);
@@ -183,7 +203,7 @@ final class CvsAudio {
         if(!sample.isFile())return;
         try(FileInputStream in=new FileInputStream(sample)) {
             samples[index]=pool.load(in.getFD(),0,sample.length(),1);
-            if(samples[index]==0){loadErrors++;effectsError="load returned 0: "+sample.getName();}
+            if(samples[index]!=0)decoding++;else{loadErrors++;effectsError="load returned 0: "+sample.getName();}
         } catch(IOException | RuntimeException error) {
             samples[index]=0;loadErrors++;effectsError=error.getClass().getSimpleName()+": "+sample.getName();
         }
@@ -271,7 +291,7 @@ final class CvsAudio {
         deleteBank(bank);bank=null;
         java.util.Arrays.fill(samples,0);java.util.Arrays.fill(loaded,false);
         java.util.Arrays.fill(nextVariant,0);
-        loadErrors=playErrors=played=0;effectsError="";gate.reset();
+        decoding=loadErrors=playErrors=played=0;effectsError="";gate.reset();
         startBank();
     }
     // Explicit preview is allowed in the settings dialog (battle itself is paused).

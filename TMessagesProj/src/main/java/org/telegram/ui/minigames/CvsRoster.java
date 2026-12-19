@@ -26,12 +26,13 @@ import java.util.Random;
 
 /** Ephemeral roster. Only cached public-facing peer metadata, never messages or network requests. */
 final class CvsRoster {
-    static final int CANDIDATES = 12, TEAM_SIZE = 6;
+    static final int CANDIDATES = 16, TEAM_SIZE = 6;
     enum Role {
         WRITER(100, 0xff70bea9), BLOGGER(50, 0xffe6c46c), FLOODER(125, 0xff77aac9),
         ADMIN(75, 0xffa0acb9), VOICE(175, 0xff9d95d5), STICKER(150, 0xffdb9fbd),
         MODERATOR(125, 0xff85c4d2), REPOSTER(200, 0xffa6c38b), SILENT(150, 0xffb0a7d2),
-        ARGUMENT(175, 0xffd88f87), EDITOR(100, 0xff9bb8a4), REACTOR(125, 0xffe1ae79);
+        ARGUMENT(175, 0xffd88f87), EDITOR(100, 0xff9bb8a4), REACTOR(125, 0xffe1ae79),
+        MINE(75,0xffddb067),PIERCER(150,0xffbc9bde),MEDIC(125,0xff88d8b7),ROUTER(100,0xff80bacc);
 
         final int price, color;
         Role(int price, int color) { this.price = price; this.color = color; }

@@ -2,263 +2,197 @@ package org.telegram.ui.minigames;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.text.TextUtils;
+import android.graphics.Paint;
+import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
+import java.util.ArrayList;
 import org.telegram.messenger.OriGramSettingsStrings;
 
-import java.util.ArrayList;
-
-/** Portrait forwarding-style list: identity, role, price and selection, no chat messages. */
+/** The preview uses the same wave plan and portrait rigs as the battle. */
 final class CvsRosterPicker extends LinearLayout {
-    interface Listener { void start(CvsRoster.Fighter[] team); }
+    interface Listener {void start(CvsRoster.Fighter[] team);}
     private final ArrayList<CvsRoster.Fighter> candidates;
     private final CvsTeamSelection selection;
-    private final boolean story;
-    private final int limit;
-    private final View[] roleIcons;
-    private final LinearLayout[] rows;
-    private final TextView counter;
-    private final TextView advice;
+    private final CvsRoleIcon icon=new CvsRoleIcon();
+    private final TextView description;
     private final Button start;
-    private final LinearLayout slots;
-    private final TextView[] slotLabels;
-    private final android.graphics.Paint emptySlotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final Card[] cards,slots;
+    private final boolean story;
+    private int focused=-1;
+    private boolean leaving;
+    private int dp(int n){return CvsGameUi.dp(getContext(),n);}
+    private static String text(String key){return OriGramSettingsStrings.ogText(key);}
 
-    private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
-    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-
-    CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Runnable audioSettings, Listener listener) {
-        this(context,fighters,exit,audioSettings,listener,false);
+    CvsRosterPicker(Context c,ArrayList<CvsRoster.Fighter> team,Runnable back,Runnable settings,Listener listener){
+        this(c,team,back,settings,listener,null);
     }
-
-    CvsRosterPicker(Context context, ArrayList<CvsRoster.Fighter> fighters, Runnable exit, Runnable audioSettings, Listener listener,boolean story) {
-        super(context);
-        candidates = new ArrayList<>(fighters);
-        CvsRoster.sortByUnlockOrder(candidates);
-        this.story=story;
-        limit=story?Math.min(fighters.size(),CvsRoster.TEAM_SIZE):CvsRoster.TEAM_SIZE;
-        selection = new CvsTeamSelection(fighters.size(), limit);
-        slotLabels = new TextView[limit];
-        roleIcons = new View[candidates.size()];
-        rows = new LinearLayout[fighters.size()];
-        setOrientation(VERTICAL);
-        setBackgroundColor(0xff14191e);
-
-        LinearLayout header = new LinearLayout(context);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        header.setPadding(dp(8),dp(6),dp(8),dp(6));
-        CvsHudButton back = new CvsHudButton(context,CvsHudButton.Icon.BACK);
-        back.setContentDescription(text("cvs_menu_back"));
-        back.setOnClickListener(v -> exit.run());
-        header.addView(back, new LayoutParams(dp(52), dp(44)));
-        LinearLayout heading = new LinearLayout(context);
-        heading.setOrientation(VERTICAL);
-        TextView title = label(text(story?"pvs_story_choose":"cvs_choose_fighters"), 18, 0xfff0f3f5);
-        title.setGravity(Gravity.CENTER);
-        heading.addView(title);
-        counter = label("", 13, 0xffaeb9c4);
-        counter.setGravity(Gravity.CENTER);
-        heading.addView(counter);
-        header.addView(heading, new LayoutParams(0, -2, 1));
-        CvsHudButton sound=new CvsHudButton(context,CvsHudButton.Icon.MUSIC);
-        sound.setContentDescription(text("cvs_audio_settings"));
-        sound.setOnClickListener(v -> audioSettings.run());
-        header.addView(sound,new LayoutParams(dp(52),dp(44)));
-        addView(header, new LayoutParams(-1, dp(58)));
-        emptySlotPaint.setColor(0xff334047);
-        emptySlotPaint.setStyle(android.graphics.Paint.Style.STROKE);
-        emptySlotPaint.setStrokeWidth(dp(1));
-        slots = new LinearLayout(context);
-        slots.setGravity(Gravity.CENTER);
-        slots.setPadding(dp(12), 0, dp(12), dp(6));
-        for (int i = 0; i < slotLabels.length; i++) {
-            final int slot = i;
-            LinearLayout cell = new LinearLayout(context);
-            cell.setOrientation(VERTICAL);
-            cell.setGravity(Gravity.CENTER);
-            cell.setPadding(dp(2), dp(6), dp(2), dp(6));
-            View portrait = new View(context) {
-                private final CvsFighterAvatar renderer = new CvsFighterAvatar();
-                @Override protected void onDraw(Canvas canvas) {
-                    if (slot < selection.count()) {
-                        renderer.draw(canvas, candidates.get(selection.at(slot)),
-                                getWidth() / 2f, getHeight() / 2f, Math.min(getWidth(), getHeight()) / 2f);
-                    } else {
-                        android.graphics.Paint p = emptySlotPaint;
-                        canvas.drawCircle(getWidth() / 2f, getHeight() / 2f,
-                                Math.min(getWidth(), getHeight()) / 2f - dp(1), p);
-                    }
+    CvsRosterPicker(Context c,ArrayList<CvsRoster.Fighter> team,Runnable back,Runnable settings,Listener listener,CvsStoryLevel level){
+        super(c);story=level!=null;
+        candidates=new ArrayList<>(team);CvsRoster.sortByUnlockOrder(candidates);
+        cards=new Card[team.size()];slots=new Card[Math.min(team.size(),CvsRoster.TEAM_SIZE)];
+        selection=new CvsTeamSelection(cards.length,slots.length);
+        setOrientation(VERTICAL);setBackgroundColor(0xff14191e);
+        LinearLayout top=row(c);
+        top.addView(action(CvsHudButton.Icon.BACK,"cvs_menu_back",back),new LayoutParams(dp(46),dp(46)));
+        TextView title=label(text(story?"pvs_story_choose":"cvs_choose_fighters"),17);
+        top.addView(title,new LayoutParams(0,-2,1));
+        top.addView(action(CvsHudButton.Icon.MUSIC,"cvs_audio_settings",settings),new LayoutParams(dp(46),dp(46)));
+        addView(top,new LayoutParams(-1,-2));
+        View preview=new Preview(c,story?new CvsLevel(level):new CvsLevel(),level==CvsStoryLevel.FINAL_10);
+        addView(preview,new LayoutParams(-1,0,1));
+        LinearLayout panel=new LinearLayout(c);panel.setOrientation(VERTICAL);
+        panel.setBackground(CvsGameUi.shape(c,0xff192328,0xff192328,18));
+        panel.setPadding(dp(8),dp(6),dp(8),dp(6));
+        addView(panel,new LayoutParams(-1,0,2));
+        description=label(text("pvs_pick_hint"),13);
+        ScrollView detail=new ScrollView(c);detail.addView(description,new ScrollView.LayoutParams(-1,-2));
+        panel.addView(detail,new LayoutParams(-1,dp(54)));
+        LinearLayout deck=row(c);panel.addView(deck,new LayoutParams(-1,dp(56)));
+        for(int i=0;i<slots.length;i++){
+            int pos=i;
+            Card card=new Card(c,-1);
+            card.setOnClickListener(v->{if(pos<selection.count()){selection.toggle(selection.at(pos));refresh();}});
+            card.setOnDragListener((v,event)->{
+                if(!(event.getLocalState() instanceof Card))return false;
+                Card source=(Card)event.getLocalState();
+                if(source.owner()!=this)return false;
+                switch(event.getAction()){
+                    case DragEvent.ACTION_DRAG_ENTERED:v.setAlpha(.5f);break;
+                    case DragEvent.ACTION_DRAG_EXITED:case DragEvent.ACTION_DRAG_ENDED:v.setAlpha(1);break;
+                    case DragEvent.ACTION_DROP:
+                        selection.put(source.index,pos);focused=-1;refresh();break;
                 }
-            };
-            cell.addView(portrait, new LayoutParams(dp(32), dp(32)));
-            TextView number = label(Integer.toString(i + 1), 11, 0xffaeb9c4);
-            number.setGravity(Gravity.CENTER);
-            number.setSingleLine(true);
-            number.setEllipsize(TextUtils.TruncateAt.END);
-            slotLabels[i] = number;
-            cell.addView(number, new LayoutParams(-1, -2));
-            cell.setOnClickListener(v -> {
-                if (slot < selection.count()) toggle(selection.at(slot));
+                return true;
             });
-            LayoutParams cellParams=new LayoutParams(0,-2,1);
-            cellParams.setMargins(dp(2),0,dp(2),0);
-            slots.addView(cell,cellParams);
+            slots[i]=card;deck.addView(card,cell());
         }
-        addView(slots, new LayoutParams(-1, -2));
-
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
-        LinearLayout list = new LinearLayout(context);
-        list.setOrientation(VERTICAL);
-        list.setPadding(dp(12),dp(6),dp(12),dp(6));
-        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
-        addView(scroll, new LayoutParams(-1, 0, 1));
-        for (int i = 0; i < fighters.size(); i++) {
-            final int index = i;
-            CvsRoster.Fighter fighter = candidates.get(i);
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(6), dp(12), dp(6));
-            rows[i] = row;
-
-            View avatar = new View(context) {
-                private final CvsFighterAvatar renderer = new CvsFighterAvatar();
-                @Override protected void onDraw(Canvas canvas) {
-                    renderer.draw(canvas, fighter, getWidth() / 2f, getHeight() / 2f,
-                            Math.min(getWidth(), getHeight()) / 2f);
-                }
-            };
-            row.addView(avatar, new LayoutParams(dp(48), dp(48)));
-            LinearLayout identity = new LinearLayout(context);
-            identity.setOrientation(VERTICAL);
-            identity.setPadding(dp(12), 0, dp(8), 0);
-            TextView name = label(fighter.name, 16, 0xfff0f3f5);
-            name.setSingleLine(true);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            identity.addView(name);
-            TextView desc = label(fighter.role.description(), 13, 0xffaeb9c4);
-            desc.setMaxLines(2);
-            desc.setEllipsize(TextUtils.TruncateAt.END);
-            identity.addView(desc);
-            row.addView(identity, new LayoutParams(0, -2, 1));
-            CvsHudValue price=new CvsHudValue(context,14);
-            price.setValue(Integer.toString(fighter.role.price),CvsHudValue.Icon.STAR,0xffffd477);
-            price.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row.addView(price,new LayoutParams(dp(58),dp(30)));
-            View emblem=new View(context) {
-                private final CvsRoleIcon icon=new CvsRoleIcon();
-                private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                private final CvsBattleModel.Kind kind=CvsBattleModel.Kind.valueOf(fighter.role.name());
-                @Override protected void onDraw(Canvas c){
-                    super.onDraw(c);
-                    int position=selection.position(index);
-                    float cx=getWidth()*.5f,cy=getHeight()*.5f;
-                    if(position>=0){
-                        p.setColor(fighter.role.color);p.setStyle(android.graphics.Paint.Style.STROKE);
-                        p.setStrokeWidth(dp(1.5f));
-                        c.drawCircle(cx,cy,dp(16),p);
-                    }
-                    int size=dp(22),save=c.save();
-                    c.translate(cx-size*.5f,cy-size*.5f);
-                    icon.draw(c,kind,size,size,fighter.role.color);
-                    c.restoreToCount(save);
-                    if(position>=0){
-                        float x=cx+dp(12),y=cy-dp(12);
-                        p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(0xff14191e);
-                        c.drawCircle(x,y,dp(8),p);
-                        p.setColor(fighter.role.color);c.drawCircle(x,y,dp(7),p);
-                        p.setColor(0xff14191e);p.setTextAlign(android.graphics.Paint.Align.CENTER);
-                        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);p.setTextSize(dp(10));
-                        c.drawText(Integer.toString(position+1),x,y-(p.ascent()+p.descent())*.5f,p);
-                    }
-                }
-            };
-            emblem.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            roleIcons[i]=emblem;
-            row.addView(emblem,new LayoutParams(dp(42),dp(48)));
-            row.setFocusable(true);
-            row.setClickable(true);
-            row.setContentDescription(fighter.name + ", " + fighter.role.description() + ", " + fighter.role.price);
-            row.setOnClickListener(v -> toggle(index));
-            LayoutParams rowParams=new LayoutParams(-1,dp(72));
-            rowParams.bottomMargin=dp(6);
-            list.addView(row,rowParams);
+        ScrollView scroll=new ScrollView(c);LinearLayout grid=new LinearLayout(c);grid.setOrientation(VERTICAL);
+        scroll.addView(grid,new ScrollView.LayoutParams(-1,-2));panel.addView(scroll,new LayoutParams(-1,0,1));
+        int columns=Math.min(5,Math.max(1,cards.length));
+        for(int k=0;k<cards.length;k+=columns){
+            LinearLayout line=row(c);grid.addView(line,new LayoutParams(-1,dp(66)));
+            for(int j=k;j<Math.min(k+columns,cards.length);j++){
+                int index=j;
+                Card card=new Card(c,j);
+                card.setOnClickListener(v->{
+                    if(focused==index){
+                        if(selection.position(index)<0)selection.toggle(index);
+                        focused=-1;
+                    }else focused=index;
+                    refresh();
+                });
+                cards[j]=card;line.addView(card,cell());
+            }
         }
-        TextView fiction = label(text("cvs_fiction_notice"), 11, 0xffaeb9c4);
-        fiction.setGravity(Gravity.CENTER);
-        fiction.setPadding(dp(12), dp(3), dp(12), 0);
-        addView(fiction, new LayoutParams(-1, -2));
-        advice = label("", 12, 0xffaeb9c4);
-        advice.setGravity(Gravity.CENTER);
-        advice.setPadding(dp(12), dp(4), dp(12), 0);
-        addView(advice, new LayoutParams(-1, -2));
-        start = new Button(context);
-        CvsHudButton.styleText(start);
+        start=new Button(c);CvsHudButton.styleText(start);
         start.setText(text(story?"pvs_story_start":"cvs_start_test"));
-        start.setOnClickListener(v -> {
-            if (!canStart()) return;
-            CvsRoster.Fighter[] team = new CvsRoster.Fighter[selection.count()];
-            for (int i = 0; i < team.length; i++) team[i] = candidates.get(selection.at(i));
-            listener.start(team);
+        start.setOnClickListener(v->{
+            if(leaving||selection.count()==0)return;
+            leaving=true;start.setEnabled(false);
+            CvsRoster.Fighter[] chosen=new CvsRoster.Fighter[selection.count()];
+            for(int i=0;i<chosen.length;i++)chosen[i]=candidates.get(selection.at(i));
+            preview.animate().scaleX(1.13f).scaleY(1.13f).translationY(dp(-20)).alpha(0).setDuration(220).start();
+            panel.animate().translationY(panel.getHeight()).alpha(0).setDuration(220).withEndAction(()->{
+                if(isAttachedToWindow())listener.start(chosen);
+            }).start();
         });
-        LayoutParams bottom = new LayoutParams(-1, dp(54));
-        bottom.setMargins(dp(12), dp(6), dp(12), dp(8));
-        addView(start, bottom);
+        panel.addView(start,new LayoutParams(-1,dp(48)));
         refresh();
     }
-
-    private TextView label(String value, int size, int color) {
-        TextView view = new TextView(getContext());
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        return view;
+    private LinearLayout row(Context c){
+        LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER);r.setLayoutDirection(LAYOUT_DIRECTION_LTR);return r;
     }
-
-    private void toggle(int i) {
-        if (selection.toggle(i)) refresh();
+    private LayoutParams cell(){
+        LayoutParams lp=new LayoutParams(0,-1,1);lp.setMargins(dp(2),dp(3),dp(2),dp(3));return lp;
     }
-
-    private boolean canStart(){return story?selection.count()>0:selection.full();}
-
-    private void refresh() {
-        for (int i = 0; i < candidates.size(); i++) {
-            int position = selection.position(i);
-            boolean checked = position >= 0;
-            roleIcons[i].invalidate();
-            rows[i].setBackground(CvsGameUi.surface(getContext(),checked?0xff243b36:0xff222d32,
-                    checked?0xff80cbb2:0xff3c5156,14,true));
-            rows[i].setSelected(checked);
+    private View action(CvsHudButton.Icon icon,String title,Runnable run){
+        CvsHudButton b=new CvsHudButton(getContext(),icon);b.setContentDescription(text(title));
+        b.setOnClickListener(v->run.run());return b;
+    }
+    private TextView label(String value,int sp){
+        TextView t=new TextView(getContext());t.setTextColor(0xffdce9e9);t.setGravity(Gravity.CENTER);
+        t.setTextSize(sp);t.setText(value);return t;
+    }
+    private void refresh(){
+        for(int i=0;i<cards.length;i++)cards[i].bind(i,i==focused,selection.position(i)>=0);
+        for(int i=0;i<slots.length;i++)slots[i].bind(i<selection.count()?selection.at(i):-1,false,false);
+        if(focused>=0){
+            CvsRoster.Role role=candidates.get(focused).role;
+            description.setText(text("cvs_class_"+role.name().toLowerCase(java.util.Locale.ROOT))+" · "+role.description());
+        }else description.setText(text("pvs_pick_hint")+"  "+selection.count()+" / "+slots.length);
+        ((ScrollView)description.getParent()).scrollTo(0,0);
+        start.setEnabled(story?selection.count()>0:selection.full());start.setAlpha(start.isEnabled()?1:.5f);
+    }
+    private final class Card extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        int index;String price;
+        CvsBattleModel.Kind kind;
+        CvsRosterPicker owner(){return CvsRosterPicker.this;}
+        Card(Context c,int index){
+            super(c);this.index=index;setFocusable(true);
+            paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xffffd477);paint.setTextSize(dp(12));
+            setOnLongClickListener(v->{
+                if(this.index<0)return false;
+                DragShadowBuilder shadow=new DragShadowBuilder(v);
+                if(android.os.Build.VERSION.SDK_INT>=24)return v.startDragAndDrop(android.content.ClipData.newPlainText("PvS",""),shadow,this,0);
+                return v.startDrag(android.content.ClipData.newPlainText("PvS",""),shadow,this,0);
+            });
         }
-        for (int i = 0; i < slotLabels.length; i++) {
-            LinearLayout cell = (LinearLayout) slots.getChildAt(i);
-            boolean filled = i < selection.count();
-            slotLabels[i].setText(filled ? candidates.get(selection.at(i)).name : Integer.toString(i + 1));
-            cell.setContentDescription(slotLabels[i].getText());
-            cell.setEnabled(filled);
-            cell.setBackground(CvsGameUi.surface(getContext(),filled?0xff243b36:0xff1a2328,
-                    filled?0xff527b6b:0xff334047,10,filled));
-            cell.getChildAt(0).invalidate();
+        void bind(int i,boolean highlight,boolean selected){
+            index=i;setSelected(selected);
+            int tint=highlight?0xff3d6159:i<0?0xff141b21:0xff283a40;
+            setBackground(CvsGameUi.shape(getContext(),tint,tint,10));setAlpha(selected?.42f:1);
+            if(i>=0){
+                CvsRoster.Role r=candidates.get(i).role;
+                kind=CvsBattleModel.Kind.valueOf(r.name());price=Integer.toString(r.price);
+                setContentDescription(text("cvs_class_"+r.name().toLowerCase(java.util.Locale.ROOT))+" · "+price);
+            }else setContentDescription(null);
+            invalidate();
         }
-        counter.setText(selection.count() + " / " + limit);
-        start.setEnabled(canStart());
-        start.setAlpha(canStart()?1f:.55f);
-        CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[selection.count()];
-        for (int i = 0; i < kinds.length; i++)
-            kinds[i] = CvsBattleModel.Kind.valueOf(candidates.get(selection.at(i)).role.name());
-        CvsTeamAdvice.Advice recommendation = CvsTeamAdvice.evaluate(kinds);
-        advice.setText(text(recommendation == CvsTeamAdvice.Advice.ADD_ATTACKER
-                ? "cvs_advice_attack" : recommendation == CvsTeamAdvice.Advice.ADD_ECONOMY
-                ? "cvs_advice_economy" : "cvs_advice_ready"));
-        advice.setTextColor(recommendation == CvsTeamAdvice.Advice.READY ? 0xff70bea9 : 0xffd5b875);
+        @Override protected void onDraw(Canvas c){
+            if(index<0)return;
+            int side=Math.min(dp(30),Math.min(getWidth()-dp(4),getHeight()-dp(18)));
+            int save=c.save();c.translate((getWidth()-side)*.5f,dp(2));
+            icon.draw(c,kind,side,side,candidates.get(index).role.color);c.restoreToCount(save);
+            c.drawText(price,getWidth()*.5f,getHeight()-dp(4),paint);
+        }
+    }
+    private static final class Preview extends View {
+        final CvsPortraitArt art=new CvsPortraitArt();
+        final CvsBoardGeometry geometry=new CvsBoardGeometry();
+        final CvsBattleModel.Enemy[] enemies;
+        final CvsBossState boss=new CvsBossState();
+        Preview(Context c,CvsLevel level,boolean finale){
+            super(c);geometry.resize(420,760);
+            java.util.EnumSet<CvsBattleModel.EnemyKind> types=level.opponents();
+            types.remove(CvsBattleModel.EnemyKind.MAX);
+            enemies=new CvsBattleModel.Enemy[types.size()];
+            int i=0;
+            for(CvsBattleModel.EnemyKind type:types){
+                CvsBattleModel.Enemy e=enemies[i++]=new CvsBattleModel.Enemy();
+                e.kind=type;e.hp=e.maxHp=type.hp;e.armor=type.armor;e.revealed=true;e.x=e.previousX=4;
+            }
+            if(level.requiresBoss){boss.start();boss.entranceAge=5;boss.finalBoss=finale;}
+        }
+        @Override protected void onDraw(Canvas c){
+            float t=android.os.SystemClock.uptimeMillis()%120000/1000f;
+            int rows=(enemies.length+4)/5;
+            float total=rows*120+(boss.active?100:0);
+            float scale=Math.min(getWidth()/460f,getHeight()/total);
+            int save=c.save();c.translate(getWidth()*.5f,(getHeight()-total*scale)*.5f);c.scale(scale,scale);
+            if(boss.active){art.previewBoss(c,geometry,boss,t);c.translate(0,100);}
+            for(int i=0;i<enemies.length;i++){
+                int count=Math.min(5,enemies.length-i/5*5);
+                art.previewEnemy(c,geometry,enemies[i],(i%5-(count-1)*.5f)*87,105+i/5*120,t+i*.48f);
+            }
+            c.restoreToCount(save);
+            if(getAlpha()>0&&hasWindowFocus()&&isShown())postInvalidateOnAnimation();
+        }
+        @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)invalidate();}
     }
 }

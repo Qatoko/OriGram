@@ -32,6 +32,65 @@ public final class OriGramGameActivity extends Activity {
     private SharedPreferences soundPrefs;
     private int effectsVolume,musicVolume;
     private boolean resumed;
+    private CvsLoading loading;
+    private int preparation;
+    private void cancelPreparation(){
+        preparation++;
+        if(loading!=null){
+            root.removeView(loading);loading=null;
+            if(resourceManager!=null)resourceManager.cancel();
+        }
+    }
+
+    private void prepareBattle(CvsMusic.Track theme,CvsLevel level,CvsBattleModel.Kind[] team,int seed,Runnable start){
+        if(loading!=null||isFinishing()||audio==null)return;
+        if(!validAccount()){finish();return;}
+        int ticket=++preparation;
+        loading=new CvsLoading(this);
+        root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+        java.util.EnumSet<CvsSoundCue> cues=CvsLoadout.effects(level,team);
+        audio.ready(cues);
+        if(resourceManager==null)resourceManager=new OriGramResourceManager(this,account);
+        long now=android.os.SystemClock.elapsedRealtime();
+        class Pending implements Runnable {
+            boolean musicReady;
+            void scan(boolean fetch){
+                org.telegram.messenger.Utilities.globalQueue.postRunnable(()->{
+                    java.util.Set<Song> local=new java.util.LinkedHashSet<>();
+                    for(Song song:OriGramMusicCatalog.ALL)
+                        if(OriGramResourceManager.localMusic(getApplicationContext(),song)!=null)local.add(song);
+                    java.util.Set<Song> needed=CvsLoadout.songs(theme.file,level!=null&&level.requiresBoss,seed,local);
+                    runOnUiThread(()->{
+                        if(ticket!=preparation||isFinishing()||audio==null||musicReady)return;
+                        if(fetch&&!needed.isEmpty()&&online()&&!resourceManager.running()){
+                            resourceManager.prepare(needed,(status,running)->{
+                                if(!running&&ticket==preparation)scan(false);
+                            });
+                        }else{
+                            audio.installed(local);musicReady=true;
+                        }
+                    });
+                });
+            }
+            boolean online(){
+                return org.telegram.tgnet.ConnectionsManager.getInstance(account).getConnectionState()
+                        ==org.telegram.tgnet.ConnectionsManager.ConnectionStateConnected;
+            }
+            public void run(){
+                if(ticket!=preparation||loading==null||audio==null||isFinishing())return;
+                if(!validAccount()){cancelPreparation();finish();return;}
+                long elapsed=android.os.SystemClock.elapsedRealtime()-now;
+                if(!musicReady&&resourceManager.running()&&(!online()||elapsed>15000))resourceManager.cancel();
+                if(resumed&&(musicReady||elapsed>15500)&&(audio.ready(cues)||elapsed>4000)){
+                    cancelPreparation();start.run();
+                }else loading.postOnAnimation(this);
+            }
+        }
+        Pending pending=new Pending();
+        pending.musicReady=musicVolume==0||!pending.online();
+        if(!pending.musicReady)pending.scan(true);
+        pending.run();
+    }
     private boolean manuallyPaused;
     private boolean finishedBattle;
 
@@ -112,6 +171,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void clearScreen(Screen next) {
+        cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
         gameView=null;pauseButton=null;java.util.Arrays.fill(powers,null);
         root.removeAllViews();
@@ -184,7 +244,7 @@ public final class OriGramGameActivity extends Activity {
         if(mission>0){
             CvsCampaignProgress p=storyProgress.load(CvsCampaign.BOTS);
             if(p==null||mission>p.completed+1||mission>CvsRaid.MISSIONS){showSaveError();return;}
-            startRaid(mission,p);return;
+            prepareBattle(CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,()->startRaid(mission,p));return;
         }
         clearScreen(Screen.ARCADE);
         String title=text("pvs_mode_"+choice);
@@ -318,21 +378,13 @@ public final class OriGramGameActivity extends Activity {
             showSaveError();
             return;
         }
-        if(team.length>CvsRoster.TEAM_SIZE) {
-            clearScreen(Screen.ROSTER);
-            storyRoster=true;
-            realRoster=false;
-            for(CvsRoster.Fighter fighter:team)realRoster|=fighter.real;
-            ArrayList<CvsRoster.Fighter> candidates=new ArrayList<>(java.util.Arrays.asList(team));
-            root.addView(new CvsRosterPicker(this,candidates,()->showCampaign(CvsCampaign.CHATS),
-                    this::showAudioSettings,chosen->startBattle(chosen,story),true),
-                    new FrameLayout.LayoutParams(-1,-1));
-            root.requestApplyInsets();refreshRunning();
-        } else {
-            realRoster=false;
-            for(CvsRoster.Fighter fighter:team)realRoster|=fighter.real;
-            startBattle(team,story);
-        }
+        clearScreen(Screen.ROSTER);
+        storyRoster=true;realRoster=false;
+        for(CvsRoster.Fighter fighter:team)realRoster|=fighter.real;
+        ArrayList<CvsRoster.Fighter> candidates=new ArrayList<>(java.util.Arrays.asList(team));
+        root.addView(new CvsRosterPicker(this,candidates,()->showCampaign(CvsCampaign.CHATS),
+                this::showAudioSettings,chosen->startBattle(chosen,story),story),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
     }
 
     private void showTestRoster() {
@@ -361,6 +413,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if(loading!=null){cancelPreparation();if(raidMission>0)showCampaign(CvsCampaign.BOTS);else if(activeStory!=null||storyRoster)showCampaign(CvsCampaign.CHATS);else showMenu();return;}
         if(screen==Screen.BATTLE) {
             if(gameView!=null && gameView.cancelDrag()){gameView.invalidate();return;}
             leaveBattle();
@@ -374,6 +427,14 @@ public final class OriGramGameActivity extends Activity {
 
     private void startBattle(CvsRoster.Fighter[] team) { startBattle(team,null); }
     private void startBattle(CvsRoster.Fighter[] team,CvsStoryLevel story) {
+        CvsMusic.Track theme=story==null||story.plan==null?CvsMusic.Track.BATTLE:
+                story.number>=37?CvsMusic.Track.FINALE:CvsMusic.Track.valueOf(story.chapter());
+        CvsBattleModel.Kind[] kinds=new CvsBattleModel.Kind[team.length];
+        for(int i=0;i<team.length;i++)kinds[i]=CvsBattleModel.Kind.valueOf(team[i].role.name());
+        prepareBattle(theme,story==null?new CvsLevel(mode==0):new CvsLevel(story),kinds,
+                story==null?mode:story.number,()->enterBattle(team,story,theme));
+    }
+    private void enterBattle(CvsRoster.Fighter[] team,CvsStoryLevel story,CvsMusic.Track theme) {
         if (!CvsRoster.accountValid(account) || (realRoster && !CvsRoster.realAllowed(account))) {
             finish();
             return;
@@ -385,8 +446,6 @@ public final class OriGramGameActivity extends Activity {
             upgrades=CvsBattleUpgrades.from(progress);
         }
         if (gameView != null) gameView.setRunning(false);
-        CvsMusic.Track theme=story==null||story.plan==null?CvsMusic.Track.BATTLE:
-                story.number>=37?CvsMusic.Track.FINALE:CvsMusic.Track.valueOf(story.chapter());
         if(audio!=null)audio.selectMusic(theme);
         manuallyPaused = false;
         finishedBattle = false;
@@ -399,6 +458,8 @@ public final class OriGramGameActivity extends Activity {
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_battle_hint"));
         root.addView(gameView,new FrameLayout.LayoutParams(-1,-1));
+        gameView.setScaleX(1.13f);gameView.setScaleY(1.13f);gameView.setTranslationY(dp(32));
+        gameView.animate().scaleX(1).scaleY(1).translationY(0).setDuration(320).start();
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(5),dp(2),dp(5),0);
@@ -780,6 +841,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        cancelPreparation();
         if(observing){
             NotificationCenter.getInstance(account).removeObserver(accountListener,NotificationCenter.appDidLogout);
             NotificationCenter.getGlobalInstance().removeObserver(accountListener,NotificationCenter.activeAccountChanged);

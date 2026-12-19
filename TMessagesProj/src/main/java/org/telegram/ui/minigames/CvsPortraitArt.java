@@ -193,6 +193,12 @@ final class CvsPortraitArt {
         icon.draw(c,kind,16,16,(alpha<<24)|0x00e6edf0);
         c.restoreToCount(gear);
         avatar.draw(c,f,0,-53+1.3f*hit+breath,23,alpha);
+        if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MINE)
+            circle(c,d.timer<=0?0xffff8b77:0xff9faeae,0,-6,3.8f);
+        if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MEDIC&&d.shotAge<.6f){
+            float y=-70-d.shotAge*24;
+            rect(c,0xff8ad7b8,-6,y-2,6,y+2,1);rect(c,0xff8ad7b8,-2,y-6,2,y+6,1);
+        }
         if(!preview && !defeated){
             int damage=CvsDamageArt.stage(d.hp,CvsBattleModel.Kind.valueOf(f.role.name()).hp);
             if(damage>=1)line(c,0xff243137,-13,-23,-5,-17,2);
@@ -259,12 +265,23 @@ final class CvsPortraitArt {
         line(c,art.body,elbowX,elbowY,handX,handY,7*art.limbWidth);
         circle(c,art.light,handX,handY,4.5f*art.limbWidth);
     }
+    void previewBoss(Canvas c,CvsBoardGeometry g,CvsBossState boss,float time){
+        int save=c.save();c.translate(-210,96-g.y(CvsBossState.X,2.5f));
+        min.draw(c,g,boss,time);c.restoreToCount(save);
+    }
+    void previewEnemy(Canvas c,CvsBoardGeometry g,CvsBattleModel.Enemy e,float x,float y,float t){
+        int save=c.save();c.translate(x,y);
+        float zoom=Math.min(1.34f,1.08f/(g.depthScale(e.x,.5f)*e.kind.scale));
+        c.scale(zoom,zoom);
+        c.translate(-g.x(e.x,.5f),-g.y(e.x,.5f)+1.4f*(float)Math.sin(t*2.7));
+        enemy(c,g,e,.5f,0,1,t);c.restoreToCount(save);
+    }
     private void enemy(Canvas c,CvsBoardGeometry g,CvsBattleModel.Enemy e,float lane,float crowd,float a,float time){
         float col=pos(e,a);
         ports.summoned(c,g,e,lane);
         int save=c.save();
         float s=g.depthScale(col,lane)*e.kind.scale;
-        c.translate(g.x(col,lane+crowd),g.y(col,lane));
+        c.translate(g.x(col,lane+crowd+e.laneOffset),g.y(col,lane));
         c.scale(s,s);
         float death=e.deathAge<0?0:CvsSkeleton.clamp01(e.deathAge/CvsBattleModel.DEATH_DURATION);
         float reveal=CvsSpawnMotion.reveal(e.spawnAge,e.hitAge<.42f||e.deathAge>=0);

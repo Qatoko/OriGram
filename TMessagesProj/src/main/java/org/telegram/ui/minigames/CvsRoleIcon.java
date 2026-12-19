@@ -23,6 +23,10 @@ final class CvsRoleIcon {
         p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);
         p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
         switch(kind) {
+            case MINE:rect(c,3,13,21,19,3);circle(c,12,10,3);line(c,12,2,12,4);line(c,4,5,6,7);line(c,20,5,18,7);break;
+            case PIERCER:line(c,3,21,19,5);poly(c,11,5,19,5,19,13);line(c,4,9,10,15);break;
+            case MEDIC:circle(c,12,12,10);line(c,7,12,17,12);line(c,12,7,12,17);break;
+            case ROUTER:poly(c,4,20,4,14,18,5,13,4);line(c,18,5,17,10);line(c,14,15,20,20);break;
             case WRITER:rect(c,3,4,21,17,3);poly(c,7,17,7,21,12,17);line(c,7,9,17,9);line(c,7,13,14,13);break;
             case BLOGGER:poly(c,12,2,15,9,22,10,17,15,18,22,12,18,6,22,7,15,2,10,9,9,12,2);break;
             case FLOODER:for(int i=0;i<3;i++){float y=4+i*6;rect(c,3+i*2,y,17+i*2,y+5,2);}break;

@@ -17,7 +17,9 @@ final class CvsBattleModel {
         VOICE(175, 70, 36, 1.85f, 6), STICKER(150, 55, 32, 1.9f, 6),
         MODERATOR(125, 50, 12, 1.5f, 5), REPOSTER(200, 55, 16, 1.7f, 7),
         SILENT(150, 50, 60, 3.1f, 6), ARGUMENT(175, 55, 180, .75f, 10),
-        EDITOR(100, 50, 0, 1, 5), REACTOR(125, 55, 24, 1.3f, 5);
+        EDITOR(100, 50, 0, 1, 5), REACTOR(125, 55, 24, 1.3f, 5),
+        MINE(75,35,440,5,11), PIERCER(150,45,17,1.9f,6),
+        MEDIC(125,55,0,3.8f,7), ROUTER(100,50,0,9,8);
         final int price, hp, damage;
         final float interval, cooldown;
         Kind(int price, int hp, int damage, float interval, float cooldown) {
@@ -64,7 +66,7 @@ final class CvsBattleModel {
         boolean active;
         EnemyKind kind = EnemyKind.SPAM;
         int maxHp=ENEMY_HP;
-        float freeze;
+        float freeze,laneOffset,routeLock;
         float x, previousX, distance, previousDistance, hp, slow, armor;
         float armorBreakAge = 99, abilityAge = 99, abilityTimer, armLossAge=99;
         float spawnAge=99, spawnX;
@@ -105,6 +107,8 @@ final class CvsBattleModel {
     float scanCooldown;
     final float[] scans=new float[ROWS];
     float enemyScale=1f;
+    float skyInterval=CvsLevel.SKY_INTERVAL;
+    boolean scarce,hardened,quota;
 
     boolean water(int row){return (waterMask&(1<<row))!=0;}
     boolean obscured(int row,float col){
@@ -179,7 +183,11 @@ final class CvsBattleModel {
         if(level!=null || story==null || !story.playable || upgrades==null)throw new IllegalArgumentException("Invalid story");
         level=new CvsLevel(story);
         night=story.night();fog=story.fog();waterMask=story.waterMask();
-        enemyScale=1f+Math.max(0,story.number-6)*.011f;
+        enemyScale=1.08f+Math.max(0,story.number-6)*.011f;
+        scarce=story==CvsStoryLevel.NIGHT_8||story==CvsStoryLevel.FOG_6||story==CvsStoryLevel.FINAL_3;
+        hardened=story==CvsStoryLevel.NIGHT_9||story==CvsStoryLevel.FOG_8||story==CvsStoryLevel.WATER_7||story==CvsStoryLevel.FINAL_6;
+        quota=story==CvsStoryLevel.FOG_4||story==CvsStoryLevel.WATER_5||story==CvsStoryLevel.FINAL_5;
+        skyInterval=scarce?16f:CvsLevel.SKY_INTERVAL;
         fogEdge=story.number>=22?4:6;
         blackout=story==CvsStoryLevel.NIGHT_6||story==CvsStoryLevel.NIGHT_10||story==CvsStoryLevel.FINAL_7;
         vpnPulse=42;
@@ -273,11 +281,11 @@ final class CvsBattleModel {
         balance -= kind.price;
         cooldowns[slot] = placementCooldown(slot);
         d.slot = slot;
-        d.asleep=night&&kind!=Kind.VOICE&&kind!=Kind.SILENT&&kind!=Kind.EDITOR;
+        d.asleep=night&&kind!=Kind.VOICE&&kind!=Kind.SILENT&&kind!=Kind.EDITOR&&kind!=Kind.MINE;
         d.boost=d.shield=0;
         d.hp = Math.round(kind.hp*(1+.08f*upgrades.armor));
         d.rhythm=vary(.075f);
-        d.timer = kind == Kind.BLOGGER ? 3f*vary(.12f) : kind == Kind.ARGUMENT ? .75f
+        d.timer = kind==Kind.MINE?5f:kind == Kind.BLOGGER ? 3f*vary(.12f) : kind == Kind.ARGUMENT ? .75f
                 : .06f+rhythmRandom.nextFloat()*.94f;
         d.shotAge = d.hitAge = d.blastAge = 99f;
         d.placeAge = 0;
@@ -325,7 +333,7 @@ final class CvsBattleModel {
     void hurt(Enemy enemy, int damage, boolean slow) {
         if (!alive(enemy) || damage <= 0 || enemy.phased) return;
         if (enemy.kind == EnemyKind.MAX) { damageBoss(damage); return; }
-        float remaining = damage;
+        float remaining = hardened&&enemy.armor>0&&damage<=20?Math.max(1,damage/4):damage;
         if (enemy.armor > 0) {
             float absorbed = Math.min(enemy.armor, remaining);
             enemy.armor -= absorbed;
@@ -421,7 +429,7 @@ final class CvsBattleModel {
         if (skyTimer <= 0) {
             int k = skyIndex++ % 15;
             spawnStar(1.0f + (k * 7 % (COLS-1)), .24f + skyLane(k), true);
-            skyTimer += level == null ? 11f : CvsLevel.SKY_INTERVAL;
+            skyTimer += level == null ? 11f : skyInterval;
         }
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) {
@@ -442,9 +450,30 @@ final class CvsBattleModel {
                 if(d.asleep)continue;
                 d.timer -= dt * (d.boost>0?1.8f:1f) * support(r, c) * (d.jam > 0 ? .50f : 1f);
                 if (d.timer > 0) continue;
-                if (k == Kind.BLOGGER) {
+                if(k==Kind.MINE){
+                    Enemy target=nearestAhead(r,c+.15f);
+                    if(target==null||target.kind==EnemyKind.MAX||target.x>c+1.25f)continue;
+                    hitArea(r,c+.65f,1.18f,k.damage);
+                    d.blastAge=0;d.slot=-1;sounds.emit(CvsSoundCue.MINE_POP);
+                }else if(k==Kind.MEDIC){
+                    boolean healed=false;
+                    for(int y=Math.max(0,r-1);y<=Math.min(ROWS-1,r+1);y++)
+                        for(int x=Math.max(0,c-1);x<=Math.min(COLS-1,c+1);x++){
+                            Defender ally=defenders[y][x];
+                            if(ally.slot<0||team[ally.slot]==Kind.MEDIC)continue;
+                            float cap=Math.round(team[ally.slot].hp*(1+.08f*upgrades.armor));
+                            if(ally.hp>=cap)continue;
+                            ally.hp=Math.min(cap,ally.hp+15);healed=true;
+                        }
+                    d.timer=healed?k.interval:.3f;
+                    if(healed){d.shotAge=0;sounds.emit(CvsSoundCue.HEAL);}
+                }else if(k==Kind.ROUTER){
+                    if(redirect(r,c)){
+                        d.timer=k.interval;d.shotAge=0;sounds.emit(CvsSoundCue.REDIRECT);
+                    }else d.timer=.25f;
+                }else if (k == Kind.BLOGGER) {
                     if (spawnStar(c + .5f, r + .22f, false)) {
-                        d.timer = nextInterval(d,k); d.shotAge = 0;
+                        d.timer = nextInterval(d,k)*(quota?1.65f:1f); d.shotAge = 0;
                         sounds.emit(CvsSoundCue.STAR_READY);
                     }
                 } else if (k == Kind.ARGUMENT) {
@@ -520,7 +549,7 @@ final class CvsBattleModel {
             }
         }
         if (target != null) {
-            hurt(target, s.damage, kind == Kind.MODERATOR);
+            hurt(target, s.damage+(kind==Kind.PIERCER&&target.armor>0?110:0), kind == Kind.MODERATOR);
             if (kind == Kind.REACTOR) {
                 Enemy next = null;
                 float distance = REACTOR_RANGE;
@@ -561,15 +590,36 @@ final class CvsBattleModel {
         free.x = free.previousX = x;
         free.spawnX=x;free.spawnAge=0;
         free.distance = free.previousDistance = 0;
-        free.hp = free.maxHp = Math.round(kind.hp*enemyScale); free.armor = kind.armor;
+        free.hp=free.maxHp=Math.round(kind.hp*enemyScale);
+        free.armor=hardened&&kind!=EnemyKind.GHOST?Math.max(70,kind.armor*1.5f):kind.armor;
         free.walk = free.previousWalk = 0;
-        free.freeze=0;free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
+        free.routeLock=free.laneOffset=free.freeze=0;free.slow = 0; free.attackAge = free.deathAge = -1; free.hitAge = 99;
         free.armorBreakAge = free.abilityAge = free.armLossAge = 99;
         free.abilityTimer = kind == EnemyKind.CHANNEL ? 4f : 0f; free.summoned = 0;
         free.revealed = kind != EnemyKind.SCAM;
         free.phaseClock = 0; free.phased = false;
         free.target = -1; free.struck = false;
         return true;
+    }
+
+    // Move the existing instance, preserving armor, wave ownership and damage.
+    private boolean redirect(int row,int col){
+        int to=activeLane(row+1)?row+1:row-1;
+        if(!activeLane(to))return false;
+        for(int i=0;i<ENEMIES_PER_LANE;i++){
+            Enemy e=enemies[row][i];
+            if(!alive(e)||e.kind==EnemyKind.GIANT||e.phased||e.routeLock>0||e.x<col+.4f||e.x>col+2.6f)continue;
+            for(int j=0;j<ENEMIES_PER_LANE;j++){
+                Enemy spare=enemies[to][j];
+                if(spare.active)continue;
+                enemies[to][j]=e;enemies[row][i]=spare;
+                e.visualSlot=j;spare.visualSlot=i;
+                e.laneOffset=row-to;e.routeLock=6;e.freeze=Math.max(e.freeze,.75f);
+                e.target=-1;e.attackAge=-1;
+                return true;
+            }
+        }
+        return false;
     }
 
     private void advanceLane(int row, float dt) {
@@ -640,6 +690,8 @@ final class CvsBattleModel {
             if (e.deathAge >= DEATH_DURATION) e.active = false;
             return;
         }
+        e.routeLock=Math.max(0,e.routeLock-dt);
+        if(e.laneOffset!=0)e.laneOffset=Math.copySign(Math.max(0,Math.abs(e.laneOffset)-dt*2.7f),e.laneOffset);
         if(e.freeze>0){e.freeze=Math.max(0,e.freeze-dt);return;}
         e.slow = Math.max(0, e.slow - dt);
         if (e.kind == EnemyKind.GHOST) {
@@ -648,7 +700,7 @@ final class CvsBattleModel {
             if(phased!=e.phased) sounds.emit(CvsSoundCue.GHOST_PHASE);
             e.phased=phased;
         }
-        float speed = e.kind.speed * e.speedFactor * (e.slow > 0 ? .52f : 1f) * (level!=null?.90f:1f);
+        float speed = e.kind.speed * e.speedFactor * (e.slow > 0 ? .52f : 1f) * (level!=null?.84f:1f);
         if(water(row)&&e.kind==EnemyKind.FLOOD)speed*=1.35f;
         if (e.kind == EnemyKind.SCAM && e.revealed) speed *= 1.45f;
         float next = e.x - speed * dt;
@@ -724,7 +776,7 @@ final class CvsBattleModel {
         if (!alive(e) || e.kind == EnemyKind.MAX) return;
         // The emergency block bypasses ordinary armor and temporary phasing.
         e.phased = false;
-        hurt(e, e.maxHp + e.kind.armor, false);
+        hurt(e,e.maxHp+(int)e.armor,false);
     }
 
     private void advanceSweep(int row, float dt) {

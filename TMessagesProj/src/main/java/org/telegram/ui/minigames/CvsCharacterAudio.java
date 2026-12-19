@@ -6,6 +6,10 @@ final class CvsCharacterAudio {
     private CvsCharacterAudio() {}
     static CvsSoundCue attack(CvsBattleModel.Kind k) {
         switch(k) {
+            case MINE:return CvsSoundCue.MINE_POP;
+            case PIERCER:return CvsSoundCue.PIERCE;
+            case MEDIC:return CvsSoundCue.HEAL;
+            case ROUTER:return CvsSoundCue.REDIRECT;
             case WRITER:return CvsSoundCue.SHOT;
             case FLOODER:return CvsSoundCue.FLOODER_SHOT;
             case VOICE:return CvsSoundCue.VOICE_WAVE;

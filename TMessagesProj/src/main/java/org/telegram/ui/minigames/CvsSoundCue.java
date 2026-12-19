@@ -44,7 +44,9 @@ enum CvsSoundCue {
     CHANNEL_SUMMON(260,240,470,.20f,350,3),
     GHOST_STRIKE(185,440,185,.17f,180,1),
     GHOST_PHASE(220,780,360,.15f,420,2),
-    GIANT_STRIKE(290,115,42,.29f,320,4);
+    GIANT_STRIKE(290,115,42,.29f,320,4),
+    MINE_POP(260,145,60,.26f,230,4),PIERCE(90,960,230,.16f,115,2),
+    HEAL(160,450,710,.15f,220,2),REDIRECT(155,760,350,.16f,180,2);
 
     boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
     /** Approximate phone-speaker compensation; not a measured loudness calibration. */

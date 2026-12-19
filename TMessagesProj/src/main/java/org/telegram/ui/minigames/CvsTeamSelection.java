@@ -25,6 +25,15 @@ final class CvsTeamSelection {
         return true;
     }
 
+    boolean put(int index,int slot){
+        if(index<0||index>=candidates||slot<0||slot>=limit)return false;
+        int previous=order.indexOf(index);
+        if(previous>=0)order.remove(previous);
+        else if(full())return false;
+        order.add(Math.min(slot,order.size()),index);
+        return true;
+    }
+
     int count() { return order.size(); }
     int position(int index) { return order.indexOf(index); }
     int at(int slot) { return order.get(slot); }

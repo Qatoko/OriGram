@@ -65,7 +65,11 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
     private boolean valid(){return UserConfig.isValidAccount(account)&&UserConfig.getInstance(account).isClientActivated()&&UserConfig.selectedAccount==account;}
     private void report(String status){if(listener!=null)listener.changed(status,running);}
     private void arm(long delay){main.removeCallbacks(timeout);main.postDelayed(timeout,delay);}
-    public void start(String list,Listener callback){
+    public void start(String list,Listener callback){start(list,null,callback);}
+    public void prepare(Set<Song> songs,Listener callback){
+        start(null,new HashSet<>(songs),callback);
+    }
+    private void start(String list,Set<Song> selected,Listener callback){
         if(running||list!=null&&!OriGramMusicCatalog.LISTS.contains(list))return;
         listener=callback;done=failed=0;queue.clear();generation++;running=true;
         if(!valid()){finish("ACCOUNT_UNAVAILABLE");return;}
@@ -96,7 +100,7 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
                 }
                 int missing=0;
                 for(Song song:OriGramMusicCatalog.ALL){
-                    if(!song.in(list)||localMusic(app,song)!=null)continue;
+                    if(selected!=null&&!selected.contains(song)||!song.in(list)||localMusic(app,song)!=null)continue;
                     Entry e=latest.get(song.id);
                     if(e==null)missing++;else queue.add(e);
                 }

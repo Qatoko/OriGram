@@ -13,13 +13,27 @@ final class CvsStoryProgress {
     private final Random random=new Random();
     CvsStoryProgress(int account){this.account=account;store=new CvsCampaignStore(account);}
     CvsCampaignProgress load(CvsCampaign campaign){return store.load(campaign);}
+    // A previous release may have paid coins before a new class was added to that level.
+    private CvsCampaignProgress reconcile(CvsCampaignProgress p){
+        HashSet<String> taken=new HashSet<>(p.classes.values());
+        for(CvsRoster.Role role:CvsRoster.orderedRoles()){
+            boolean earned=role==CvsRoster.Role.WRITER;
+            for(CvsStoryLevel level:CvsStoryLevel.values()){
+                if(level.number>p.completed)break;
+                if(level.rewardClass.equals(role.name())){earned=true;break;}
+            }
+            if(!earned||p.classes.containsKey(role.name()))continue;
+            String id=CvsRoster.pickCampaignIdentity(account,taken,random);
+            if(id==null)return null;
+            taken.add(id);p=p.unlock(Collections.singletonMap(role.name(),id));
+        }
+        return p;
+    }
     CvsRoster.Fighter[] prepare(Context context,CvsStoryLevel level) {
         if(level==null)return null;
         if(!store.update(CvsCampaign.CHATS,current->{
             if(!level.available(current))return null;
-            if(current.classes.containsKey("WRITER"))return current;
-            String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
-            return id==null?null:current.unlock(Collections.singletonMap("WRITER",id));
+            return reconcile(current);
         }))return null;
         CvsCampaignProgress progress=store.load(CvsCampaign.CHATS);
         if(!level.available(progress))return null;
@@ -36,12 +50,10 @@ final class CvsStoryProgress {
         return team.isEmpty()?null:team.toArray(new CvsRoster.Fighter[0]);
     }
 
-    /** Initialise only the starter class; opening the collection never grants later classes. */
+    /** Reconcile earned classes only, including the starter. */
     CvsRoster.Fighter[] collection(Context context) {
         if(!store.update(CvsCampaign.CHATS,current->{
-            if(current.classes.containsKey("WRITER"))return current;
-            String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
-            return id==null?null:current.unlock(Collections.singletonMap("WRITER",id));
+            return reconcile(current);
         }))return null;
         CvsCampaignProgress progress=store.load(CvsCampaign.CHATS);
         if(progress==null)return null;

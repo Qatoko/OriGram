@@ -64,6 +64,15 @@ final class CvsLevel {
         rewarded=new boolean[types.length];
         timer=delays[0];
     }
+    java.util.EnumSet<CvsBattleModel.EnemyKind> opponents(){
+        java.util.EnumSet<CvsBattleModel.EnemyKind> kinds=java.util.EnumSet.noneOf(CvsBattleModel.EnemyKind.class);
+        for(CvsBattleModel.EnemyKind[] group:types)java.util.Collections.addAll(kinds,group);
+        if(requiresBoss){
+            kinds.add(k("MAX"));kinds.add(k("PREMIUM"));kinds.add(k("FLOOD"));kinds.add(k("SPAM"));
+        }
+        if(kinds.contains(k("GIANT"))||kinds.contains(k("CHANNEL")))kinds.add(k("SPAM"));
+        return kinds;
+    }
     int waveCount(){return types.length;}
 
     enum WaveMark { UPCOMING, SPAWNING, DEPLOYED, CLEARED }
@@ -133,6 +142,8 @@ final class CvsLevel {
                 String spec=FORMATIONS[story.plan.charAt(i)-'0'];
                 waves[i]=new CvsBattleModel.EnemyKind[spec.length()];
                 for(int j=0;j<spec.length();j++)waves[i][j]=k(TYPES_BY_CODE[CODES.indexOf(spec.charAt(j))]);
+                if(story==CvsStoryLevel.NIGHT_9||story==CvsStoryLevel.FOG_8||story==CvsStoryLevel.WATER_7||story==CvsStoryLevel.FINAL_6)
+                    waves[i][2]=k("PREMIUM");
                 if(i>0&&story.number%2==0&&story.number!=8)waves[i][spec.length()-1]=k("CHANNEL");
             }
             return waves;
@@ -187,7 +198,7 @@ final class CvsLevel {
     int cleared;
     Result result = Result.RUNNING;
 
-    private float interval(){return spacing[wave-1]*1.15f/(1+Math.min(3,rounds*.12f));}
+    private float interval(){return spacing[wave-1]*1.20f/(1+Math.min(3,rounds*.12f));}
     void advance(CvsBattleModel battle, float dt) {
         if (result != Result.RUNNING) return;
         if (bossStarted) {

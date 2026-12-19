@@ -51,7 +51,7 @@ public class CvsStoryLevelTest {
         b.hurt(e,400,false);
         b.step(1f/60);
         assertEquals(0,e.summoned);
-        b.hurt(e,200,false);
+        b.hurt(e,(int)e.hp-e.maxHp/2,false);
         for(int i=0;i<120;i++)b.step(1f/60);
         assertEquals(1,e.summoned);
         int bots=0;
