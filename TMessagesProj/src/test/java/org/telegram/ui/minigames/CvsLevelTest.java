@@ -88,7 +88,7 @@ public class CvsLevelTest {
         run(b, .05f);
         assertTrue(b.sweeps[0].active);
         assertTrue(b.enemies[0][0].x > CvsBattleModel.BREACH_X);
-        run(b, 2);
+        run(b, (CvsBattleModel.COLS+2)/6f);
         assertTrue(b.sweeps[0].used);
         assertFalse(b.sweeps[0].active);
         assertEquals(3, b.kills);

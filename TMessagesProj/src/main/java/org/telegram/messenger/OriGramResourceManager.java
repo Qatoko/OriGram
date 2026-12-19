@@ -8,8 +8,8 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import java.io.*;
 import java.util.*;
-import java.util.regex.Pattern;
-import java.util.regex.Matcher;
+import java.security.MessageDigest;
+import org.telegram.messenger.OriGramMusicCatalog.Song;
 
 /** Explicit foreground fetch of public, data-only resources from our catalogue.
  * No join, bot token, external URL requests, executable payloads or chat uploads.
@@ -17,8 +17,6 @@ import java.util.regex.Matcher;
 public final class OriGramResourceManager implements NotificationCenter.NotificationCenterDelegate {
     public static final String CHANNEL="OriGram_Resource_Manager";
     private static final long MAX_BYTES=12L*1024*1024;
-    private static final Pattern HEADER=Pattern.compile("OriGramResourceV1 pvs\\.music\\.([a-z_]+) ([1-9][0-9]{0,8})");
-    private static final String[] ROLES={"menu","battle","battle_alt","boss","night","fog","water","shop","finale"};
     private final Context app;
     private final int account;
     private final SharedPreferences prefs;
@@ -34,12 +32,11 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
     private final Runnable timeout=()->finish("TIMEOUT");
     public interface Listener {void changed(String status,boolean running);}
     private static final class Entry {
-        final String role,credit,license,source;
-        final int version;
+        final Song song;
         final TLRPC.Message message;
         final TLRPC.Document doc;
-        Entry(String role,int version,String credit,String license,String source,TLRPC.Message message,TLRPC.Document doc){
-            this.role=role;this.version=version;this.credit=credit;this.license=license;this.source=source;
+        Entry(Song song,TLRPC.Message message,TLRPC.Document doc){
+            this.song=song;
             this.message=message;this.doc=doc;
         }
     }
@@ -50,28 +47,26 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
         return c.getSharedPreferences("origram_resource_manager_v1",Context.MODE_PRIVATE);
     }
     private static File root(Context c){return new File(c.getFilesDir(),"origram_resources/pvs_music");}
-    private static boolean roleValid(String role){return Arrays.asList(ROLES).contains(role);}
-    public static File localMusic(Context c,String role){
-        if(!roleValid(role))return null;
-        String name=preferences(c).getString(role+".file","");
-        if(name==null||!name.matches(Pattern.quote(role)+"_[0-9]+_[0-9]+\\.(ogg|mp3)"))return null;
-        File file=new File(root(c),name);
-        return file.isFile()&&file.length()>0&&file.length()<=MAX_BYTES?file:null;
+    private static File path(Context c,Song song){
+        return new File(root(c),song.id+"_"+song.version+"_"+song.sha256+".ogg");
+    }
+    public static File localMusic(Context c,Song song){
+        File file=path(c,song);
+        return file.length()==song.bytes&&file.isFile()?file:null;
+    }
+    public boolean remove(Song song){
+        return !running&&valid()&&path(app,song).delete();
     }
     public static String credits(Context c){
-        StringBuilder out=new StringBuilder();SharedPreferences p=preferences(c);
-        for(String role:ROLES){
-            if(localMusic(c,role)==null)continue;
-            String value=p.getString(role+".credit","");
-            if(value!=null&&!value.isEmpty())out.append("\n").append(role).append(": ").append(value).append("\n");
-        }
+        StringBuilder out=new StringBuilder("Ondrosik — Instrumental Music Vol. 1 · "+OriGramMusicCatalog.LICENSE+"\n"+OriGramMusicCatalog.SOURCE+"\n");
+        for(Song song:OriGramMusicCatalog.ALL)if(localMusic(c,song)!=null)out.append(song.title).append("\n");
         return out.toString();
     }
     private boolean valid(){return UserConfig.isValidAccount(account)&&UserConfig.getInstance(account).isClientActivated()&&UserConfig.selectedAccount==account;}
     private void report(String status){if(listener!=null)listener.changed(status,running);}
     private void arm(long delay){main.removeCallbacks(timeout);main.postDelayed(timeout,delay);}
-    public void start(Listener callback){
-        if(running)return;
+    public void start(String list,Listener callback){
+        if(running||list!=null&&!OriGramMusicCatalog.LISTS.contains(list))return;
         listener=callback;done=failed=0;queue.clear();generation++;running=true;
         if(!valid()){finish("ACCOUNT_UNAVAILABLE");return;}
         report("RESOLVING @"+CHANNEL);arm(30000);
@@ -97,18 +92,16 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
                 HashMap<String,Entry> latest=new HashMap<>();
                 for(TLRPC.Message item:((TLRPC.messages_Messages)response).messages){
                     Entry e=parse(item,channelId);
-                    if(e==null)continue;
-                    Entry previous=latest.get(e.role);
-                    if(previous==null||e.version>previous.version||e.version==previous.version&&e.message.id>previous.message.id)latest.put(e.role,e);
+                    if(e!=null&&e.song.in(list))latest.putIfAbsent(e.song.id,e);
                 }
-                for(String role:ROLES){
-                    Entry e=latest.get(role);
-                    if(e==null)continue;
-                    if(localMusic(app,role)!=null&&e.version<=prefs.getInt(role+".version",0))continue;
-                    queue.add(e);
+                int missing=0;
+                for(Song song:OriGramMusicCatalog.ALL){
+                    if(!song.in(list)||localMusic(app,song)!=null)continue;
+                    Entry e=latest.get(song.id);
+                    if(e==null)missing++;else queue.add(e);
                 }
-                if(latest.isEmpty()){finish("NO_TAGGED_TRACKS");return;}
-                if(queue.isEmpty()){finish("UP_TO_DATE");return;}
+                failed=missing;
+                if(queue.isEmpty()){finish(missing>0?"MISSING "+missing:"UP_TO_DATE");return;}
                 NotificationCenter center=NotificationCenter.getInstance(account);
                 center.addObserver(this,NotificationCenter.fileLoaded);
                 center.addObserver(this,NotificationCenter.fileLoadFailed);
@@ -121,20 +114,8 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
         if(item==null||item.id<=0||item.peer_id==null||item.peer_id.channel_id!=channelId||item.message==null)return null;
         TLRPC.Document doc=MessageObject.getDocument(item);
         if(doc==null||doc.size<=0||doc.size>MAX_BYTES)return null;
-        String[] lines=item.message.trim().split("\\r?\\n");
-        if(lines.length!=4)return null;
-        Matcher h=HEADER.matcher(lines[0].trim());
-        if(!h.matches()||!roleValid(h.group(1)))return null;
-        String credit=field(lines[1],"credit: "),license=field(lines[2],"license: "),source=field(lines[3],"source: ");
-        if(credit==null||credit.length()>250||license==null||source==null||source.length()>400||!source.startsWith("https://"))return null;
-        if(!Arrays.asList("CC0 1.0","CC BY 3.0","CC BY 4.0","Public Domain").contains(license))return null;
-        String name=FileLoader.getDocumentFileName(doc);
-        if(name==null||!name.toLowerCase(Locale.ROOT).matches(".*\\.(ogg|mp3)"))return null;
-        return new Entry(h.group(1),Integer.parseInt(h.group(2)),credit,license,source,item,doc);
-    }
-    private static String field(String line,String prefix){
-        if(!line.startsWith(prefix))return null;
-        String s=line.substring(prefix.length()).trim();return s.isEmpty()?null:s;
+        Song song=OriGramMusicCatalog.match(item.message,doc.size);
+        return song==null?null:new Entry(song,item,doc);
     }
     private void next(){
         if(!running)return;
@@ -144,7 +125,7 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
         active=queue.remove(0);
         attach=FileLoader.getAttachFileName(active.doc);
         if(attach==null||attach.isEmpty()){failed++;next();return;}
-        report("DOWNLOAD "+active.role);arm(120000);
+        report("DOWNLOAD "+active.song.title);arm(120000);
         FileLoader loader=FileLoader.getInstance(account);
         File cached=loader.getPathToAttach(active.doc,true);
         if(cached!=null&&cached.isFile()&&cached.length()==active.doc.size){copy(cached);return;}
@@ -158,57 +139,47 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
         }else if(id==NotificationCenter.fileLoadFailed){failed++;next();}
         else if(id==NotificationCenter.fileLoadProgressChanged&&args.length>=3&&args[1] instanceof Number&&args[2] instanceof Number){
             long total=((Number)args[2]).longValue();
-            if(total>0)report("DOWNLOAD "+active.role+" "+Math.max(0,Math.min(100,100*((Number)args[1]).longValue()/total))+"%");
+            if(total>0)report("DOWNLOAD "+active.song.title+" "+Math.max(0,Math.min(100,100*((Number)args[1]).longValue()/total))+"%");
         }
     }
     private void copy(File source){
         final Entry e=active;final int ticket=generation;
-        attach=null;arm(30000);report("VERIFY "+e.role);
+        attach=null;arm(30000);report("VERIFY "+e.song.title);
         new Thread(()->{
-            File temp=null,ready=null;
+            File temp=null;
             try{
                 if(source==null||!source.isFile()||source.length()!=e.doc.size)throw new IOException("size");
                 File dir=root(app);
                 if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("directory");
                 temp=File.createTempFile("pvs_",".part",dir);
-                String ext;
+                MessageDigest hash=MessageDigest.getInstance("SHA-256");
                 try(BufferedInputStream in=new BufferedInputStream(new FileInputStream(source));FileOutputStream out=new FileOutputStream(temp)){
-                    in.mark(4);byte[] magic=new byte[4];
-                    if(in.read(magic)!=4)throw new IOException("header");
-                    if(magic[0]=='O'&&magic[1]=='g'&&magic[2]=='g'&&magic[3]=='S')ext="ogg";
-                    else if(magic[0]=='I'&&magic[1]=='D'&&magic[2]=='3'||(magic[0]&255)==255&&(magic[1]&224)==224)ext="mp3";
-                    else throw new IOException("format");
-                    in.reset();byte[] buffer=new byte[32768];long count=0;int n;
+                    byte[] buffer=new byte[32768];long count=0;int n;
                     while((n=in.read(buffer))!=-1){
                         if(ticket!=generation)throw new IOException("cancelled");
-                        count+=n;if(count>MAX_BYTES)throw new IOException("limit");out.write(buffer,0,n);
+                        count+=n;if(count>MAX_BYTES)throw new IOException("limit");hash.update(buffer,0,n);out.write(buffer,0,n);
                     }
                     if(count!=e.doc.size)throw new IOException("size");
+                    String digest=String.format(Locale.ROOT,"%064x",new java.math.BigInteger(1,hash.digest()));
+                    if(!digest.equals(e.song.sha256))throw new IOException("sha256");
                     out.getFD().sync();
                 }
                 if(ticket!=generation)throw new IOException("cancelled");
-                ready=new File(dir,e.role+"_"+e.version+"_"+e.message.id+"."+ext);
-                if(!temp.renameTo(ready))throw new IOException("rename");
-                final File result=ready;
-                main.post(()->complete(ticket,e,result));ready=null;
-            }catch(IOException|RuntimeException ex){
+                final File result=temp;
+                main.post(()->complete(ticket,e,result));temp=null;
+            }catch(IOException|RuntimeException|java.security.NoSuchAlgorithmException ex){
                 main.post(()->complete(ticket,e,null));
-            }finally{if(temp!=null)temp.delete();if(ready!=null)ready.delete();}
+            }finally{if(temp!=null)temp.delete();}
         },"OriGram-resource-copy").start();
     }
     private void complete(int ticket,Entry e,File result){
-        if(ticket!=generation||!running||active!=e){return;}
-        if(result!=null){
-            boolean saved=prefs.edit().putString(e.role+".file",result.getName()).putInt(e.role+".version",e.version)
-                    .putString(e.role+".credit",e.credit+" · "+e.license+"\n"+e.source).commit();
-            if(saved){
-                done++;
-                // Explicit refresh only outside battle. Current ExoPlayer may
-                // still own its open descriptor; Linux keeps that readable.
-                File[] files=root(app).listFiles();
-                if(files!=null)for(File old:files)if(!old.equals(result)&&old.getName().matches(Pattern.quote(e.role)+"_[0-9]+_[0-9]+\\.(ogg|mp3)"))old.delete();
-            }else {failed++;result.delete();}
-        }else failed++;
+        if(ticket!=generation||!running||active!=e||!valid()){
+            if(result!=null)result.delete();
+            if(ticket==generation&&running)finish("ACCOUNT_UNAVAILABLE");
+            return;
+        }
+        if(result!=null&&result.renameTo(path(app,e.song)))done++;
+        else {failed++;if(result!=null)result.delete();}
         next();
     }
     public boolean running(){return running;}

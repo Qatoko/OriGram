@@ -26,12 +26,14 @@ public class CvsBalanceTest {
     @Test public void waveRewardIsPaidOnlyOnce() {
         CvsBattleModel b = new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         b.enableLevel();
-        b.level.wave = 1;
-        b.level.waitingForClear = true;
-        b.level.advance(b, 1f / 60f);
+        for(int tick=0;tick<6000&&!b.level.waitingForClear;tick++)b.level.advance(b,1f/60);
+        assertTrue(b.level.waitingForClear);
+        assertEquals(250,b.balance);
+        for(CvsBattleModel.Enemy[] lane:b.enemies)for(CvsBattleModel.Enemy e:lane)e.active=false;
+        b.level.advance(b,1f/60);
         assertEquals(300, b.balance);
         assertEquals(1, b.level.cleared);
-        assertTrue(b.level.preparing);
+        assertFalse(b.level.preparing);
         assertEquals(2, b.level.wave);
         b.level.advance(b, 1f / 60f);
         assertEquals(300, b.balance);

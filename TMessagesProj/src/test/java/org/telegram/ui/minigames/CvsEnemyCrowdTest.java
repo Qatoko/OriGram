@@ -18,7 +18,7 @@ public class CvsEnemyCrowdTest {
         CvsBattleModel b = battle();
         assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.AD));
         CvsBattleModel.Enemy slow = b.enemies[0][0];
-        slow.x = slow.previousX = 8.7f;
+        slow.x = slow.previousX = CvsBattleModel.SPAWN_X-.65f;
         assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.FLOOD));
         CvsBattleModel.Enemy fast = b.enemies[0][1];
         run(b, 3f);
@@ -27,17 +27,17 @@ public class CvsEnemyCrowdTest {
 
     @Test public void threeEnemiesAttackOneDefenderTogether() {
         CvsBattleModel b = battle();
-        assertTrue(b.place(0, 8, 0));
+        assertTrue(b.place(0, CvsBattleModel.COLS-1, 0));
         for (int i = 0; i < 3; i++)
             assertTrue(b.spawnEnemy(0, CvsBattleModel.EnemyKind.SPAM));
-        run(b, 2.5f);
+        run(b, 2.8f);
         for (int i = 0; i < 3; i++) {
             CvsBattleModel.Enemy e = b.enemies[0][i];
-            assertEquals(9.1f, e.x, .001f);
-            assertEquals(8, e.target);
+            assertEquals(CvsBattleModel.COLS+.1f, e.x, .001f);
+            assertEquals(CvsBattleModel.COLS-1, e.target);
             assertTrue(e.struck);
         }
-        assertEquals(CvsBattleModel.Kind.ADMIN.hp - 3 * CvsBattleModel.EnemyKind.SPAM.damage, b.defenders[0][8].hp, .001f);
+        assertEquals(CvsBattleModel.Kind.ADMIN.hp - 3 * CvsBattleModel.EnemyKind.SPAM.damage, b.defenders[0][CvsBattleModel.COLS-1].hp, .001f);
     }
 
     @Test public void crowdSpawnIsLimitedOnlyByPoolAtEntrance() {

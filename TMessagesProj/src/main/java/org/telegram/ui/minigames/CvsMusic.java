@@ -17,23 +17,41 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
 import java.util.ArrayList;
+import java.util.Collections;
+import org.telegram.messenger.OriGramMusicCatalog;
+import org.telegram.messenger.OriGramMusicCatalog.Song;
 
 /** Music is read exclusively from the app-private Resource Manager catalogue.
  * A single focus owner (CvsAudio) controls both the music and SoundPool. */
 @UnstableApi
 final class CvsMusic {
     enum Track {
-        MENU("menu"), BATTLE("battle"), BATTLE_ALT("battle_alt"),
+        MENU("menu"), BATTLE("battle"), MINIGAME("minigame"),
         BOSS("boss"), NIGHT("night"), FOG("fog"), WATER("water"),
         SHOP("shop"), FINALE("finale");
         final String file;
         Track(String file){this.file=file;}
     }
     private static final String TAG="OriGramPvSMusic";
-    private static final class Source {
-        final String name,uri;
-        Source(String name,String uri){this.name=name;this.uri=uri;}
-    }
+    private Song current,preview;
+    private int energy,playingEnergy,cut=-1;
+    private Track playingTrack;
+    private float envelope;
+    private final Runnable tick=new Runnable(){
+        @Override public void run(){
+            if(closed||player==null||!player.isPlaying())return;
+            long pos=player.getCurrentPosition();
+            if(preview==null&&choices.size()>1&&cut<0&&(playingTrack!=desired||playingEnergy!=energy)){
+                boolean scene=desired==Track.MENU||desired==Track.SHOP||playingTrack==Track.MENU||playingTrack==Track.SHOP;
+                cut=scene?(int)pos+900:current.boundary(Math.max(playingTrack==desired?24000:12000,pos+1000));
+            }
+            if(cut>=0&&pos>=cut){load();return;}
+            envelope=Math.min(1,pos/900f);
+            if(cut>=0)envelope=Math.min(envelope,(cut-pos)/900f);
+            player.setVolume(volume*MUSIC_BUS*envelope);
+            main.postDelayed(this,envelope<1||cut>=0&&cut-pos<1200?32:200);
+        }
+    };
     private static final int TIMEOUT_MS=10000;
     private final Context app;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -45,7 +63,7 @@ final class CvsMusic {
     private boolean leveling=true;
     private CvsMusicProcessor processor;
     private String currentAsset="",lastError="";
-    private Source[] choices=new Source[0];
+    private final ArrayList<Song> choices=new ArrayList<>();
     private int index;
     private final Runnable timeout=()->{
         if(!closed&&player!=null&&player.getPlaybackState()==Player.STATE_BUFFERING){
@@ -54,34 +72,44 @@ final class CvsMusic {
     };
     CvsMusic(Context context){app=context.getApplicationContext();}
     void select(Track track){
-        if(closed||track==null||track==desired)return;
-        desired=track;
-        load();
+        adapt(track,0);
     }
-    void retry(){if(!closed&&desired!=null)load();}
+    void adapt(Track track,int intensity){
+        if(closed||track==null||track==desired&&intensity==energy)return;
+        desired=track;energy=intensity;
+        if(player==null&&current==null&&lastError.isEmpty())load();
+        else if(playingTrack==desired&&playingEnergy==energy&&envelope==1)cut=-1;
+    }
+    void preview(Song song){
+        if(!closed&&song!=preview){preview=song;load();}
+    }
+    void retry(){if(!closed&&desired!=null){preview=null;load();}}
     private void load(){
-        dispose();lastError="";currentAsset="";index=0;
-        Track[] tracks=desired==Track.BOSS?new Track[]{Track.BOSS,Track.FINALE,Track.BATTLE}
-                :desired==Track.MENU?new Track[]{Track.MENU,Track.BATTLE}
-                :desired==Track.BATTLE?new Track[]{Track.BATTLE,Track.MENU}
-                :new Track[]{desired,Track.BATTLE,Track.MENU};
-        ArrayList<Source> available=new ArrayList<>();
-        for(Track t:tracks){
-            java.io.File cached=OriGramResourceManager.localMusic(app,t.file);
-            if(cached!=null)available.add(new Source(t.file+" (Telegram)",android.net.Uri.fromFile(cached).toString()));
+        dispose();lastError="";currentAsset="";index=0;cut=-1;envelope=0;
+        playingTrack=desired;playingEnergy=energy;
+        choices.clear();
+        if(preview!=null)choices.add(preview);
+        else {
+            for(Song s:OriGramMusicCatalog.ALL)if(OriGramResourceManager.localMusic(app,s)!=null)choices.add(s);
+            Collections.shuffle(choices);
+            choices.sort((a,b)->Integer.compare(CvsScore.rank(a,desired.file,energy,current),
+                    CvsScore.rank(b,desired.file,energy,current)));
         }
-        choices=available.toArray(new Source[0]);
-        if(choices.length==0){lastError="No downloaded music for "+desired+"; update from Telegram in audio settings";Log.w(TAG,lastError);return;}
+        if(choices.isEmpty()){current=null;lastError="No downloaded music";return;}
         attempt();
     }
     private void attempt(){
         if(closed)return;
         dispose();
-        if(index>=choices.length){
+        if(index>=choices.size()){
             Log.w(TAG,"All music candidates failed: "+lastError);return;
         }
-        Source source=choices[index++];
-        currentAsset=source.name;
+        Song source=choices.get(index++);
+        currentAsset=source.title;
+        java.io.File file=OriGramResourceManager.localMusic(app,source);
+        if(file==null){fail("Missing");return;}
+        current=source;
+        envelope=0;
         try{
             final CvsMusicProcessor pcm=new CvsMusicProcessor(leveling);
             DefaultRenderersFactory renderers=new DefaultRenderersFactory(app){
@@ -98,26 +126,31 @@ final class CvsMusic {
             player=candidate;
             candidate.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(C.USAGE_GAME).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),false);
-            candidate.setRepeatMode(Player.REPEAT_MODE_ONE);
-            candidate.setVolume(volume*MUSIC_BUS);
+            candidate.setRepeatMode(Player.REPEAT_MODE_OFF);
+            candidate.setVolume(volume*MUSIC_BUS*envelope);
             candidate.addListener(new Player.Listener(){
                 @Override public void onPlaybackStateChanged(int state){
                     if(player!=candidate||closed)return;
                     main.removeCallbacks(timeout);
                     if(state==Player.STATE_BUFFERING)main.postDelayed(timeout,TIMEOUT_MS);
+                    if(state==Player.STATE_ENDED){
+                        main.post(()->{if(!closed&&player==candidate){preview=null;load();}});
+                    }
                     if(state==Player.STATE_READY){
                         lastError="";
                         Log.i(TAG,"Ready "+currentAsset+" duration="+candidate.getDuration());
                     }
                 }
                 @Override public void onIsPlayingChanged(boolean playing){
-                    if(player==candidate&&!closed)Log.i(TAG,"Playing="+playing+" "+currentAsset);
+                    if(player!=candidate||closed)return;
+                    main.removeCallbacks(tick);
+                    if(playing)main.post(tick);
                 }
                 @Override public void onPlayerError(PlaybackException error){
                     if(player==candidate&&!closed)fail(error.getErrorCodeName());
                 }
             });
-            candidate.setMediaItem(MediaItem.fromUri(source.uri));
+            candidate.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)));
             candidate.setPlayWhenReady(allowed&&volume>0);
             candidate.prepare();
             main.removeCallbacks(timeout);
@@ -136,7 +169,7 @@ final class CvsMusic {
     private void sync(){
         if(player==null||closed)return;
         try{
-            player.setVolume(volume*MUSIC_BUS);
+            player.setVolume(volume*MUSIC_BUS*envelope);
             player.setPlayWhenReady(allowed&&volume>0);
         }catch(RuntimeException e){fail(e.getClass().getSimpleName());}
     }
@@ -161,7 +194,7 @@ final class CvsMusic {
                 +(lastError.isEmpty()?"":"\n"+lastError);
     }
     private void dispose(){
-        main.removeCallbacks(timeout);main.removeCallbacks(next);
+        main.removeCallbacks(tick);main.removeCallbacks(timeout);main.removeCallbacks(next);
         ExoPlayer old=player;player=null;processor=null;
         if(old!=null)try{old.release();}catch(RuntimeException ignored){}
     }

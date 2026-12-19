@@ -1,14 +1,7 @@
-# OriGram Resource Manager — V1
+# OriGram Resource Manager V2
 
-Channel: https://t.me/OriGram_Resource_Manager
+[Канал](https://t.me/OriGram_Resource_Manager) · [52 готовые подписи](pvs-captions.md) · [анализ музыки](minigames-cvs-music.md)
 
-Upload each verified MP3/OGG as a single audio/document message, with four caption lines:
+Администратор отправляет оригиналы OGG как отдельные файлы в последние 100 сообщений канала. Код сверяет с OriGramMusicCatalog пять строк подписи, включая уникальный ID, версию, SHA-256, автора, лицензию и источник, и размер документа. Для замены нужны новая версия и обновление встроенного каталога. Подписи V1 и старые файлы игнорируются. Числовой ID канала закрепляется при первом разрешении имени. Даже при подмене имени принимаются только байты из каталога.
 
-```
-OriGramResourceV1 pvs.music.battle 1
-credit: Composer — title; actual performer/recording
-license: CC BY 4.0
-source: https://example.invalid/replace-with-recording-source
-```
-
-This example is a template, not a licence claim. Use the actual recording's source and licence; the allowed declarations are CC0 1.0, CC BY 3.0, CC BY 4.0, Public Domain (only with confirmed recording rights). Do not label unverified recordings. The old composition alone is insufficient. Supported roles: menu, battle, battle_alt, boss, night, fog, water, shop, finale. Increase the integer version for any replacement. Do not edit an already distributed version. No bot needed; the channel admin can edit captions manually. Only last 100 messages are scanned in V1; keep active catalogue within this limit. Future versions may use a signed manifest and immutable channel ID in code. First lookup is trust-on-first-use and pins the resolved numeric channel ID; first-time username takeover is not prevented. Telegram authenticates the document transport; V1 checks byte length/header, not an independent SHA-256 signature or full decode. No downloads before explicit click, no automatic media in battles, no data sent except normal Telegram requests. Music is supplied only by the Resource Manager; without a local recording the game plays without music. Sound effects are independent. Store public data in application-private files, not user chat attachments. Existing Telegram cache may temporarily retain a second copy, under normal Telegram cache policy. The embedded music bank was removed in 0.2.459; the signed APK verifier rejects its return. Only mark legally verified recordings; downloaded music has separate attribution and licensing.
+Из настроек звука вне боя можно запросить всю библиотеку или плейлист. Общие файлы загружаются один раз. После проверки SHA-256 в рабочем потоке файл становится доступен игре через переименование в закрытом каталоге. При смене аккаунта, выходе или отмене незавершённый результат отбрасывается. Обычный кеш Telegram может сохранить свою копию после удаления из игры. Музыка общая для устройства, в APK только метаданные. Без загрузки остаются эффекты и все игровые действия.

@@ -303,6 +303,8 @@ final class CvsAudio {
         }
     }
 
+    void preview(org.telegram.messenger.OriGramMusicCatalog.Song song){music.preview(song);}
+    void score(CvsBattleModel battle,CvsMusic.Track theme){music.adapt(battle.boss.active?CvsMusic.Track.BOSS:theme,CvsScore.pressure(battle));}
     void selectMusic(CvsMusic.Track track) { if(!closed)music.select(track); }
 
     void setVolume(float value) {
