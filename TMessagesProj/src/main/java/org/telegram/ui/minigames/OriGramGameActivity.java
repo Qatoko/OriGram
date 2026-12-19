@@ -236,7 +236,7 @@ public final class OriGramGameActivity extends Activity {
                 stars.setText("★ " + battle.balance);
             }
             CvsLevel level = battle.level;
-            int seconds = level.preparing && !level.bossStarted ? (int) Math.ceil(Math.max(0, level.timer)) : -1;
+            int seconds = level.wave==0 && level.preparing && !level.bossStarted ? (int) Math.ceil(Math.max(0, level.timer)) : -1;
             int phase = level.bossStarted ? 1 : 0;
             if(phase==1 && shown[5]!=1 && audio!=null) audio.selectMusic(CvsMusic.Track.BOSS);
             if (shown[1] != battle.kills || shown[2] != battle.breaches

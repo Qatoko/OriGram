@@ -41,6 +41,26 @@ public class CvsLevelTest {
         assertEquals(1, b.breaches);
         assertFalse(b.canPlace(0));
     }
+    @Test public void wavesOverlapWithoutGrantingUnearnedRewards() {
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        b.enableStory(CvsStoryLevel.DAY_1);
+        run(b,30);
+        assertEquals(1,b.level.wave);
+        assertTrue(b.level.waitingForClear);
+        CvsBattleModel.Enemy old=b.enemies[2][0];
+        assertTrue(CvsBattleModel.alive(old));
+        run(b,CvsLevel.OVERLAP_WAIT);
+        assertEquals(2,b.level.wave);
+        assertTrue(CvsBattleModel.alive(old));
+        assertEquals(0,b.level.cleared);
+        assertEquals(150,b.balance);
+        for(CvsBattleModel.Enemy e:b.enemies[2])if(e.originWave==1 && CvsBattleModel.alive(e))b.hurt(e,9999,false);
+        run(b,2);
+        assertEquals(1,b.level.cleared);
+        assertEquals(200,b.balance);
+        run(b,1);
+        assertEquals(200,b.balance);
+    }
     @Test public void finiteWavesLeadToBossAndVictory() {
         CvsBattleModel b = model();
         for (int i = 0; i < 60 * 200 && !b.boss.active; i++) {

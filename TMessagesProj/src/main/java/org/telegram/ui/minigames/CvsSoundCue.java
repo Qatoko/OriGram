@@ -46,6 +46,17 @@ enum CvsSoundCue {
     GHOST_PHASE(220,780,360,.15f,420,2),
     GIANT_STRIKE(290,115,42,.29f,320,4);
 
+    boolean resourceChime(){return this==COLLECT || this==STAR_READY;}
+    /** Approximate phone-speaker compensation; not a measured loudness calibration. */
+    float playbackGain() {
+        if(resourceChime())return .90f;
+        float center=(startHz+endHz)*.5f;
+        if(center<180)return 1f;
+        if(center<350)return .88f;
+        if(center<650)return .76f;
+        return .60f;
+    }
+
     final int durationMs, startHz, endHz, minGapMs, priority;
     final float amplitude;
     CvsSoundCue(int durationMs,int startHz,int endHz,float amplitude,int minGapMs,int priority) {

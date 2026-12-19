@@ -76,7 +76,21 @@ final class CvsDeckView extends LinearLayout {
                 }
             };
             portraits[i]=avatar;
-            card.addView(avatar, new LayoutParams(dp(26), dp(26)));
+            LinearLayout emblem=new LinearLayout(context);
+            emblem.setOrientation(HORIZONTAL);
+            emblem.setGravity(Gravity.CENTER);
+            emblem.addView(avatar,new LayoutParams(dp(26),dp(26)));
+            View roleIcon=new View(context) {
+                private final CvsRoleIcon icon=new CvsRoleIcon();
+                @Override protected void onDraw(Canvas canvas) {
+                    icon.draw(canvas,CvsBattleModel.Kind.valueOf(fighter.role.name()),getWidth(),getHeight());
+                }
+            };
+            roleIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LayoutParams iconParams=new LayoutParams(dp(18),dp(18));
+            iconParams.leftMargin=dp(3);
+            emblem.addView(roleIcon,iconParams);
+            card.addView(emblem,new LayoutParams(-1,dp(26)));
             TextView name = label(fighter.name, 10, 0xffe6edf0);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);

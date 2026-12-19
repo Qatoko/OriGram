@@ -27,6 +27,9 @@ final class CvsLevel {
     private final int[] rewards;
     private final CvsBattleModel.EnemyKind[][] types;
     private final int[][] lanes;
+    private final boolean[] rewarded;
+    private int deployed;
+    static final float OVERLAP_WAIT=20f;
     final boolean requiresBoss;
     final int mask,initialStars;
     int wave, next;
@@ -53,6 +56,7 @@ final class CvsLevel {
             for(int lane:lanes[w])if(lane<0 || lane>=CvsBoardGeometry.ROWS || (mask&(1<<lane))==0)
                 throw new IllegalArgumentException("Inactive wave lane");
         }
+        rewarded=new boolean[types.length];
         timer=delays[0];
     }
     int waveCount(){return types.length;}
@@ -107,20 +111,26 @@ final class CvsLevel {
                 result = Result.WON;
             return;
         }
-        if (waitingForClear) {
-            if (battle.hasOrdinaryEnemies()) return;
-            waitingForClear = false;
-            cleared = wave;
+        // Rewards follow actual elimination, not expiry of the overlap timer.
+        for(int w=0;w<deployed;w++)if(!rewarded[w] && !battle.hasWaveEnemies(w+1)) {
+            rewarded[w]=true;cleared++;
+            battle.balance=Math.min(CvsBattleModel.MAX_STARS,battle.balance+rewards[w]);
             battle.sounds.emit(CvsSoundCue.WAVE_CLEAR);
-            battle.balance = Math.min(CvsBattleModel.MAX_STARS, battle.balance + rewards[wave - 1]);
+        }
+        if (waitingForClear) {
             if (wave == waveCount()) {
+                // A timer never awards victory with enemies still on the field.
+                if(battle.hasOrdinaryEnemies())return;
                 if(requiresBoss)bossStarted=battle.startBoss();
                 else result=Result.WON;
                 return;
             }
-            timer = delays[wave]*1.10f;
+            timer-=dt;
+            if(timer>0 && battle.hasOrdinaryEnemies())return;
+            waitingForClear=false;
             wave++;
-            preparing = true;
+            timer=0;
+            preparing=false;
             return;
         }
         timer -= dt;
@@ -131,6 +141,8 @@ final class CvsLevel {
             next++;
             if (next >= types[wave - 1].length) {
                 waitingForClear = true;
+                deployed=wave;
+                timer=OVERLAP_WAIT;
                 next = 0;
             } else timer = spacing[wave - 1]*1.15f;
         } else timer = .35f;

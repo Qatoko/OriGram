@@ -17,6 +17,22 @@ public class CvsSoundTest {
         assertTrue(gate.allow(CvsSoundCue.SELECT,1065));
     }
 
+    @Test public void resourceChimeVariantsDifferAndRemainQuiet() throws Exception {
+        for(CvsSoundCue cue:new CvsSoundCue[]{CvsSoundCue.COLLECT,CvsSoundCue.STAR_READY}) {
+            ByteArrayOutputStream previous=new ByteArrayOutputStream();
+            CvsSoundSynth.write(cue,previous,0);
+            for(int v=1;v<=3;v++) {
+                ByteArrayOutputStream next=new ByteArrayOutputStream();
+                CvsSoundSynth.write(cue,next,v);
+                byte[] wav=next.toByteArray();
+                assertFalse(Arrays.equals(previous.toByteArray(),wav));
+                assertEquals(0,wav[44]);assertEquals(0,wav[45]);
+                assertEquals(0,wav[wav.length-1]);assertEquals(0,wav[wav.length-2]);
+                previous=next;
+            }
+        }
+        assertTrue(CvsSoundCue.MODERATOR_SHOT.playbackGain()<CvsSoundCue.AD_STRIKE.playbackGain());
+    }
     @Test public void allSamplesAreDeterministicValidPcm() throws Exception {
         for(CvsSoundCue cue:CvsSoundCue.values()) {
             ByteArrayOutputStream a=new ByteArrayOutputStream(),b=new ByteArrayOutputStream();

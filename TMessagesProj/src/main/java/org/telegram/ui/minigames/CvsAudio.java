@@ -89,7 +89,15 @@ final class CvsAudio {
                 }
                 // The resource chimes are intentionally synthesized; old
                 // packaged variants have a sharper envelope and must not override them.
-                if(cue==CvsSoundCue.COLLECT || cue==CvsSoundCue.STAR_READY)continue;
+                if(cue.resourceChime()) {
+                    for(int v=0;v<VARIANTS;v++) {
+                        if(closed)return;
+                        try(FileOutputStream out=new FileOutputStream(resourceVariant(dir,cue,v))) {
+                            CvsSoundSynth.write(cue,out,v+1);
+                        }
+                    }
+                    continue;
+                }
                 for(int v=0;v<VARIANTS;v++) {
                     if(closed)return;
                     String name=variantName(cue,v);
@@ -104,6 +112,9 @@ final class CvsAudio {
         } finally {
             if(!handedOff) deleteBank(dir);
         }
+    }
+    private static File resourceVariant(File dir,CvsSoundCue cue,int variant) {
+        return new File(dir,cue.name()+"_soft_"+variant+".wav");
     }
     private static File file(File dir,CvsSoundCue cue) { return new File(dir,cue.name()+".wav"); }
     private static String variantName(CvsSoundCue cue,int variant) { return cue.name()+"_"+variant+".ogg"; }
@@ -139,7 +150,7 @@ final class CvsAudio {
             int i=cue.ordinal()*STRIDE;
             loadSample(file(dir,cue),i,cue.priority);
             for(int v=0;v<VARIANTS;v++)
-                loadSample(new File(dir,variantName(cue,v)),i+1+v,cue.priority);
+                loadSample(cue.resourceChime()?resourceVariant(dir,cue,v):new File(dir,variantName(cue,v)),i+1+v,cue.priority);
         }
     }
     private void loadSample(File sample,int index,int priority) {
@@ -233,9 +244,9 @@ final class CvsAudio {
         if(sample<0 || !gate.allow(cue,SystemClock.elapsedRealtime()))return false;
         try {
             // Keep variations subtle, without changing simulation timing.
-            boolean recorded=sample%STRIDE!=0;
-            float rate=recorded?.96f+.08f*variation.nextFloat():1f;
-            float gain=volume*(recorded?.92f+.08f*variation.nextFloat():1f);
+            boolean recorded=sample%STRIDE!=0 && !cue.resourceChime();
+            float rate=cue.resourceChime()?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
+            float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
             int id=pool.play(samples[sample],gain,gain,cue.priority,0,rate);
             if(id!=0) {
                 int slot=streamCursor;

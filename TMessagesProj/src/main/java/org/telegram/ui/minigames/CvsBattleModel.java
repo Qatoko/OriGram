@@ -61,7 +61,7 @@ final class CvsBattleModel {
         float x, previousX, distance, previousDistance, hp, slow, armor;
         float armorBreakAge = 99, abilityAge = 99, abilityTimer;
         boolean revealed;
-        int summoned;
+        int summoned, originWave;
         int visualSlot;
         float phaseClock;
         boolean phased;
@@ -140,6 +140,12 @@ final class CvsBattleModel {
     boolean hasOrdinaryEnemies() {
         for (Enemy[] lane : enemies) for (Enemy e : lane)
             if (e.active && e.kind != EnemyKind.MAX) return true;
+        return false;
+    }
+
+    boolean hasWaveEnemies(int wave) {
+        for(Enemy[] lane:enemies) for(Enemy e:lane)
+            if(e.active && e.kind!=EnemyKind.MAX && e.originWave==wave)return true;
         return false;
     }
 
@@ -402,10 +408,10 @@ final class CvsBattleModel {
     boolean spawnEnemy(int row) { return spawnEnemy(row, EnemyKind.SPAM); }
 
     boolean spawnEnemy(int row, EnemyKind kind) {
-        return spawnAt(row, kind, 9.7f);
+        return spawnAt(row,kind,9.7f,level==null?0:level.wave);
     }
 
-    private boolean spawnAt(int row, EnemyKind kind, float x) {
+    private boolean spawnAt(int row, EnemyKind kind, float x,int originWave) {
         if (!activeLane(row) || kind == null || kind == EnemyKind.MAX || x > 9.7f || x < 0f) return false;
         Enemy free = null;
         for (Enemy e : enemies[row]) {
@@ -416,7 +422,7 @@ final class CvsBattleModel {
         for (int c = 0; c < COLS; c++)
             if (defenders[row][c].slot >= 0 && Math.abs(c + .5f - x) < .85f) return false;
         free.active = true;
-        free.kind = kind;
+        free.kind = kind; free.originWave=originWave;
         free.x = free.previousX = x;
         free.distance = free.previousDistance = 0;
         free.hp = kind.hp; free.armor = kind.armor;
@@ -443,7 +449,7 @@ final class CvsBattleModel {
             if (e.abilityTimer <= 0 && e.x < 8.8f) {
                 boolean spawned = false;
                 for (float x = e.x + .9f; x <= 9.7f; x += .8f) {
-                    if (spawnAt(row, EnemyKind.SPAM, x)) { spawned = true; break; }
+                    if (spawnAt(row, EnemyKind.SPAM, x,e.originWave)) { spawned = true; break; }
                 }
                 if (spawned) {
                     e.summoned++;
@@ -460,7 +466,7 @@ final class CvsBattleModel {
             e.abilityTimer -= dt;
             if (e.abilityTimer <= 0) {
                 for (float x = e.x - 1.6f; x >= Math.max(.5f, e.x - 3.2f); x -= .8f) {
-                    if (spawnAt(row, EnemyKind.SPAM, x)) {
+                    if (spawnAt(row, EnemyKind.SPAM, x,e.originWave)) {
                         e.summoned = 1; e.abilityAge = 0;
                         sounds.emit(CvsSoundCue.CHANNEL_SUMMON);
                         break;

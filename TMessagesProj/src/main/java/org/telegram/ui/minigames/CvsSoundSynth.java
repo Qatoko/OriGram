@@ -8,6 +8,9 @@ final class CvsSoundSynth {
     static final int RATE=22050;
     private CvsSoundSynth() {}
     static void write(CvsSoundCue cue,OutputStream out) throws IOException {
+        write(cue,out,0);
+    }
+    static void write(CvsSoundCue cue,OutputStream out,int variant) throws IOException {
         int n=RATE*cue.durationMs/1000;
         byte[] wav=new byte[44+n*2];
         ascii(wav,0,"RIFF");le(wav,4,wav.length-8,4);
@@ -16,7 +19,9 @@ final class CvsSoundSynth {
         le(wav,28,RATE*2,4);le(wav,32,2,2);le(wav,34,16,2);
         ascii(wav,36,"data");le(wav,40,n*2,4);
         double phase=0, noiseLow=0;
-        int rng=0x5a17b9c3 ^ cue.ordinal();
+        int rng=0x5a17b9c3 ^ cue.ordinal() ^ (variant*0x45d9f3b);
+        double pitch=variant==1?.94:variant==2?1.06:variant==3?1.12:1;
+        double onset=variant==1?.12:variant==2?.20:variant==3?.25:.16;
         for(int i=0;i<n;i++) {
             double t=i/(double)Math.max(1,n-1);
             double f=cue.startHz+(cue.endHz-cue.startHz)*t;
@@ -63,13 +68,13 @@ final class CvsSoundSynth {
                 case STAR_READY:
                     // Two soft, stable bell tones rather than a rising electronic sweep.
                     double a=t;
-                    double b=Math.max(0,t-.16)/.84;
-                    double first=Math.sin(2*Math.PI*cue.startHz*i/RATE);
-                    double second=Math.sin(2*Math.PI*cue.endHz*(i-.16*n)/RATE);
+                    double b=Math.max(0,t-onset)/(1-onset);
+                    double first=Math.sin(2*Math.PI*cue.startHz*pitch*i/RATE);
+                    double second=Math.sin(2*Math.PI*cue.endHz*pitch*(i-onset*n)/RATE);
                     double e1=Math.min(1,a/.085)*Math.pow(1-a,2.1);
-                    double e2=t<.16?0:Math.min(1,b/.10)*Math.pow(1-b,2.3);
+                    double e2=t<onset?0:Math.min(1,b/.10)*Math.pow(1-b,2.3);
                     sample=.69*first*e1+.40*second*e2
-                            +.045*Math.sin(4*Math.PI*cue.startHz*i/RATE)*e1;
+                            +.045*Math.sin(4*Math.PI*cue.startHz*pitch*i/RATE)*e1;
                     env=1;
                     break;
                 case WAVE:
@@ -141,6 +146,10 @@ final class CvsSoundSynth {
                     break;
                 default: break;
             }
+            // Add a small audible harmonic to deep effects on phone speakers.
+            if(cue!=CvsSoundCue.COLLECT && cue!=CvsSoundCue.STAR_READY
+                    && (cue.startHz+cue.endHz)*.5<220)
+                sample=.78*sample+.22*Math.sin(phase*3);
             sample=Math.max(-1,Math.min(1,sample));
             int pcm=(int)(32767*cue.amplitude*env*sample);
             le(wav,44+i*2,pcm,2);
