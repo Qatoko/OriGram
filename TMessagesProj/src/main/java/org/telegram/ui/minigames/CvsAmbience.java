@@ -15,11 +15,14 @@ import androidx.media3.exoplayer.ExoPlayer;
 import java.io.File;
 import org.telegram.messenger.OriGramPvSPacks;
 
-/** One streamed stereo environmental track, with no independent audio focus.
- * Only active in battle. No PCM bank, no frame callbacks or work when paused. */
+/** One optional streamed environmental track, with no independent audio focus.
+ * A shared base and at most one chapter texture use independent instances.
+ * No PCM bank, no frame callbacks or work when paused. */
 @UnstableApi
 final class CvsAmbience {
-    private static final String PATH="ambient/computer_hum_loop.ogg";
+    private static final String BASE_PATH="ambient/computer_hum_loop.ogg";
+    private String path;
+    private float bus;
     private static final int FADE_MS=220;
     private final Context app;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -35,7 +38,7 @@ final class CvsAmbience {
                 long position=player.getCurrentPosition(),duration=player.getDuration();
                 long elapsed=SystemClock.elapsedRealtime()-started;
                 float gain=envelope(position,duration,elapsed);
-                player.setVolume(volume*CvsAudioBalance.AMBIENCE_BUS*gain);
+                player.setVolume(volume*bus*gain);
                 long next=1000;
                 if(elapsed<FADE_MS||position<FADE_MS)next=25;
                 else if(duration>0){
@@ -46,7 +49,21 @@ final class CvsAmbience {
             }catch(RuntimeException e){fail(e.getClass().getSimpleName());}
         }
     };
-    CvsAmbience(Context context){app=context.getApplicationContext();}
+    CvsAmbience(Context context){this(context,BASE_PATH,CvsAudioBalance.AMBIENCE_BUS);}
+    CvsAmbience(Context context,String path,float bus){
+        app=context.getApplicationContext();this.path=path;this.bus=bus;
+    }
+    void setSource(String value,float gain){
+        if(closed)return;
+        if(java.util.Objects.equals(path,value)&&bus==gain)return;
+        dispose();
+        path=value;bus=gain;attempted=false;error="";
+        sync();
+    }
+    void retry(){
+        if(closed||player!=null)return;
+        attempted=false;error="";sync();
+    }
     static float envelope(long position,long duration,long sinceStart){
         float gain=Math.max(0,Math.min(1,sinceStart/(float)FADE_MS));
         gain=Math.min(gain,Math.max(0,Math.min(1,position/(float)FADE_MS)));
@@ -70,7 +87,7 @@ final class CvsAmbience {
     }
     private void sync(){
         if(closed)return;
-        boolean play=scene&&allowed&&volume>0;
+        boolean play=scene&&allowed&&volume>0&&path!=null&&bus>0;
         if(!play){
             main.removeCallbacks(tick);
             if(player!=null)try{
@@ -90,7 +107,7 @@ final class CvsAmbience {
     }
     private void open(){
         attempted=true;
-        File file=OriGramPvSPacks.file(app,OriGramPvSPacks.Pack.EFFECTS,PATH);
+        File file=OriGramPvSPacks.file(app,OriGramPvSPacks.Pack.EFFECTS,path);
         if(file==null){error="NO_PACK";return;}
         try{
             final ExoPlayer candidate=new ExoPlayer.Builder(app).build();
@@ -124,9 +141,10 @@ final class CvsAmbience {
         error=message;dispose();
     }
     String diagnostics(){
-        String state=error.isEmpty()?"IDLE":error;
+        String state=path==null?"OFF":error.isEmpty()?"IDLE":error;
         if(player!=null)state=player.isPlaying()?"PLAYING":player.getPlaybackState()==Player.STATE_BUFFERING?"BUFFERING":"PAUSED";
-        return "Ambience "+Math.round(volume*100)+"% · "+state;
+        return "Ambience "+Math.round(volume*100)+"% · "+state
+                +(path==null?"":" · "+path.substring(path.lastIndexOf('/')+1));
     }
     private void dispose(){
         main.removeCallbacks(tick);

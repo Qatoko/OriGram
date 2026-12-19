@@ -181,6 +181,7 @@ public final class OriGramGameActivity extends Activity {
         storyProgress.settle(activeLoot);activeLoot=null;
         cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
+        if(audio!=null)audio.setAmbienceScene(false);
         gameView=null;pauseButton=null;resultView=null;countdown=null;java.util.Arrays.fill(powers,null);
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
@@ -309,6 +310,7 @@ public final class OriGramGameActivity extends Activity {
         for(CvsRoster.Fighter ally:allies)realRoster|=ally.real;
         CvsRaid raid=new CvsRaid(mission,progress);raid.setDeck(deck);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
+        audio.setAmbienceProfile(CvsAmbienceProfile.RAID);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER);
         CvsHudButton back=new CvsHudButton(this,CvsHudButton.Icon.BACK);
@@ -511,7 +513,11 @@ public final class OriGramGameActivity extends Activity {
             upgrades=CvsBattleUpgrades.from(progress);
         }
         if (gameView != null) gameView.setRunning(false);
-        if(audio!=null)audio.selectMusic(theme);
+        if(audio!=null){
+            audio.setAmbienceScene(false);
+            audio.setAmbienceProfile(CvsAmbienceProfile.forStory(story));
+            audio.selectMusic(theme);
+        }
         manuallyPaused = false;
         finishedBattle = false;
         resultView=null;countdown=null;
