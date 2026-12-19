@@ -11,7 +11,7 @@ final class CvsSoundGate {
     }
     boolean allow(CvsSoundCue cue,long now) {
         int i=cue.ordinal();
-        if(now-last[i]<cue.minGapMs || now-lastAny<24) return false;
+        if(now-last[i]<cue.minGapMs || (cue!=CvsSoundCue.BOSS&&now-lastAny<24)) return false;
         last[i]=now;lastAny=now;
         return true;
     }

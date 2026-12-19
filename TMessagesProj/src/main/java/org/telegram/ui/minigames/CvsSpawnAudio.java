@@ -22,6 +22,7 @@ final class CvsSpawnAudio {
                 DOORS+"unlock_48kHz_16bit_0.74s_01_s50.ogg",
                 DOORS+"qubodup_door_open07_48kHz_16bit_0.89s_01_s41.ogg",
                 DOORS+"key_lock_door_48kHz_16bit_0.95s_02_s26.ogg"};break;
+            case BOSS:
             case BOT_SPAWN_HEAVY:names=new String[]{
                 ENERGY+"magnet_off_48kHz_16bit_1.15s_01_s69.ogg",
                 DOORS+"key_lock_door_17_48kHz_16bit_1.25s_01_s26.ogg",

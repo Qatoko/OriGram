@@ -41,6 +41,14 @@ public class CvsSoundTest {
         }
         assertTrue(CvsSoundCue.MODERATOR_SHOT.playbackGain()<CvsSoundCue.AD_STRIKE.playbackGain());
     }
+    @Test public void bossEntranceBypassesOnlyGlobalSpacing(){
+        CvsSoundGate gate=new CvsSoundGate();
+        assertTrue(gate.allow(CvsSoundCue.IMPACT,1000));
+        assertTrue(gate.allow(CvsSoundCue.BOSS,1001));
+        assertFalse(gate.allow(CvsSoundCue.BOSS,1100));
+        assertFalse(gate.allow(CvsSoundCue.IMPACT,1010));
+        assertEquals(1f,CvsSoundLayers.mainGain(CvsSoundCue.BOSS,true),.001f);
+    }
     @Test public void secondaryVoicesAreBoundedAndOptional(){
         assertFalse(CvsSoundLayers.allow(CvsSoundCue.SHOT,1000,0,true,true));
         assertFalse(CvsSoundLayers.allow(CvsSoundCue.BLAST,1000,1100,true,true));

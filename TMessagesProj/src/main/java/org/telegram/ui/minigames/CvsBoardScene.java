@@ -146,8 +146,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         battle.step(seconds);
         if(battle.loot!=null&&battle.loot.takeDropSound()&&audio!=null)audio.play(CvsSoundCue.BATTERY_DROP,battle.loot.dropPan());
         input.validate(battle);
-        if(!wasBoss && battle.level.bossStarted) battle.sounds.emit(CvsSoundCue.BOSS);
-        else if((oldWave!=battle.level.wave || wasPreparing) && !battle.level.preparing)
+        if(!(!wasBoss&&battle.level.bossStarted)&&(oldWave!=battle.level.wave || wasPreparing) && !battle.level.preparing)
             battle.sounds.emit(CvsSoundCue.WAVE);
         if(audio!=null)audio.playEvents(battle.sounds);else battle.sounds.drain();
         changed();

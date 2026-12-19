@@ -190,7 +190,7 @@ final class CvsAudio {
     }
     private static File file(File dir,CvsSoundCue cue) { return new File(dir,cue.name()+".wav"); }
     private java.util.List<File> externalVariants(File root,CvsSoundCue cue){
-        if(cue.spawn())return CvsSpawnAudio.variants(root,cue);
+        if(cue.spawn()||cue==CvsSoundCue.BOSS)return CvsSpawnAudio.variants(root,cue);
         String event;
         switch(cue){
             case IMPACT:event="bot_hit_light";break;
@@ -451,12 +451,13 @@ final class CvsAudio {
             boolean layered=CvsSoundLayers.allow(cue,now,nextLayer,recorded,loaded[base]);
             // Wi-Fi's recorded sample is a mechanism, not the credit cue.
             // Keep the entire synthesized credit as the main voice.
-            int mainSample=cue==CvsSoundCue.WIFI_COLLECT&&loaded[base]?base:sample;
+            int mainSample=(cue==CvsSoundCue.WIFI_COLLECT||cue==CvsSoundCue.BOSS)&&loaded[base]?base:sample;
             int extra=mainSample==base?sample:base;
             layered=layered&&extra!=mainSample;
-            float rate=cue.resourceChime()?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
+            float rate=cue.resourceChime()||cue==CvsSoundCue.BOSS?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f);
             if(cue.spawn())gain*=.62f;
+            if(cue==CvsSoundCue.BOSS)gain*=.80f;
             if(cue==CvsSoundCue.WIFI_COLLECT)gain*=.64f;
             else if(cue==CvsSoundCue.BATTERY||cue==CvsSoundCue.EYE)gain*=.78f;
             float calibrated=Math.min(1,gain*sampleGain[mainSample]*CvsSoundLayers.mainGain(cue,layered));

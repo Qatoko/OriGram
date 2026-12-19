@@ -3,7 +3,12 @@ package org.telegram.ui.minigames;
 /** Stateless visual envelopes, sampled from simulation time. */
 final class CvsBossMotion {
     private CvsBossMotion() {}
-    static float entrance(float age) { return CvsSkeleton.ease(age / .65f); }
+    static final float ENTRANCE_DURATION=CvsSoundCue.BOSS.durationMs/1000f;
+    static float entrance(float age) { return CvsSkeleton.ease((age-.20f)/1.70f); }
+    static float startupPort(float age,int lane) {
+        float distance=Math.abs(lane-2);
+        return CvsSkeleton.ease((age-1.35f-distance*.27f)/.48f);
+    }
     static float charge(float remaining) {
         return CvsSkeleton.ease(1 - remaining / CvsBossState.WARNING_DURATION);
     }

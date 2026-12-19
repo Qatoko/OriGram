@@ -9,6 +9,7 @@ final class CvsSoundLayers {
             case GIANT_STRIKE:return .30f;
             case MINE_POP:return .25f;
             case BLAST:return .32f;
+            case BOSS:return .34f;
             case BOSS_DOWN:return .34f;
             case BOSS_PULSE:return .22f;
             case ARMOR_BREAK:return .18f;
@@ -18,7 +19,7 @@ final class CvsSoundLayers {
         }
     }
     static float mainGain(CvsSoundCue cue,boolean layered){
-        return layered&&cue!=CvsSoundCue.WIFI_COLLECT?.82f:1f;
+        return layered&&cue!=CvsSoundCue.WIFI_COLLECT&&cue!=CvsSoundCue.BOSS?.82f:1f;
     }
     static boolean allow(CvsSoundCue cue,long now,long nextLayer,boolean recordedReady,boolean baseReady){
         return recordedReady&&baseReady&&now>=nextLayer&&bodyGain(cue)>0;

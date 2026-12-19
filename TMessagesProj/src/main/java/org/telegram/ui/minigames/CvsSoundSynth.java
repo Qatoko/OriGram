@@ -135,8 +135,35 @@ final class CvsSoundSynth {
                             +.045*Math.sin(4*Math.PI*cue.startHz*pitch*i/RATE)*e1;
                     env=1;
                     break;
-                case WAVE:
                 case BOSS:
+                    // Long one-voice mechanical sequence. No notification
+                    // melody: latch, motor, five relays, settling chassis.
+                    double bossTime=i/(double)RATE;
+                    double latchAge=bossTime-.025;
+                    double lock=latchAge>=0&&latchAge<.17?
+                            Math.min(1,latchAge/.008)*Math.exp(-latchAge*26)*(1-latchAge/.17):0;
+                    double motor=window(bossTime,.13,1.98,.16,.29);
+                    double motorPhase=2*Math.PI*(54*bossTime+24*bossTime*bossTime);
+                    double motorSignal=.42*Math.sin(motorPhase)+.19*Math.sin(motorPhase*2.02)
+                            +.12*Math.sin(motorPhase*3.07)+.18*noiseLow;
+                    sample=lock*(.55*high+.32*Math.sin(2*Math.PI*180*latchAge))
+                            +motor*motorSignal*(.86+.14*Math.sin(bossTime*49));
+                    for(int relay=0;relay<3;relay++){
+                        double relayAge=bossTime-(1.35+relay*.27);
+                        if(relayAge>=0&&relayAge<.22){
+                            double hit=Math.min(1,relayAge/.009)*Math.exp(-relayAge*17)*(1-relayAge/.22);
+                            sample+=hit*(.23*high+.18*Math.sin(2*Math.PI*(220+relay*27)*relayAge));
+                        }
+                    }
+                    double settleAge=bossTime-2.24;
+                    if(settleAge>=0&&settleAge<.52){
+                        double settle=Math.min(1,settleAge/.018)*Math.pow(1-settleAge/.52,2);
+                        sample+=settle*(.39*Math.sin(2*Math.PI*(96*settleAge-18*settleAge*settleAge))
+                                +.22*noiseLow+.14*Math.sin(2*Math.PI*192*settleAge));
+                    }
+                    env=window(bossTime,0,(n-1)/(double)RATE,.005,.04);
+                    break;
+                case WAVE:
                 case WAVE_CLEAR:
                     sample=.68*sample+.22*Math.sin(phase*1.5)+.08*Math.sin(phase*2.5);
                     break;
@@ -217,7 +244,7 @@ final class CvsSoundSynth {
                 default: break;
             }
             // Add a small audible harmonic to deep effects on phone speakers.
-            if(!cue.resourceChime() && (cue.startHz+cue.endHz)*.5<220)
+            if(cue!=CvsSoundCue.BOSS && !cue.resourceChime() && (cue.startHz+cue.endHz)*.5<220)
                 sample=.78*sample+.22*Math.sin(phase*3);
             sample=Math.max(-1,Math.min(1,sample));
             double signal=cue.amplitude*env*sample*(cue.resourceChime()?2.8:2.1);

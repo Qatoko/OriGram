@@ -927,6 +927,7 @@ final class CvsBattleModel {
     boolean startBoss() {
         if (boss.active || boss.defeated || activeMask()!=0b11111) return false;
         boss.start();
+        sounds.emit(CvsSoundCue.BOSS);
         for (int r = 0; r < ROWS; r++) {
             Enemy e = enemies[r][BOSS_SLOT];
             e.kind = EnemyKind.MAX; e.active = true; e.hp = boss.maxHp();

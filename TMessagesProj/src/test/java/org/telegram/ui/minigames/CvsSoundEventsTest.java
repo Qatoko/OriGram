@@ -43,9 +43,22 @@ public class CvsSoundEventsTest {
         b.hurt(e,999,false);
         assertEquals(0L,b.sounds.drain());
     }
+    @Test public void bossEntranceEmitsOnceFromModel(){
+        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
+        assertTrue(b.startBoss());
+        assertEquals(CvsSoundEvents.bit(CvsSoundCue.BOSS),b.sounds.drain());
+        assertFalse(b.startBoss());
+        assertEquals(0L,b.sounds.drain());
+        assertEquals(2.8f,CvsBossMotion.ENTRANCE_DURATION,.001f);
+        assertEquals(0f,CvsBossMotion.entrance(0),.001f);
+        assertEquals(1f,CvsBossMotion.entrance(CvsBossMotion.ENTRANCE_DURATION),.001f);
+        assertTrue(CvsBossMotion.startupPort(1.7f,2)>CvsBossMotion.startupPort(1.7f,0));
+        assertEquals(1f,CvsBossMotion.startupPort(CvsBossMotion.ENTRANCE_DURATION,0),.001f);
+    }
     @Test public void bossDeathEmitsOnlyOnce() {
         CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
         assertTrue(b.startBoss());
+        b.sounds.drain();
         b.hurt(b.enemies[0][CvsBattleModel.BOSS_SLOT],9999,false);
         assertEquals(CvsSoundCue.BOSS_DOWN,CvsSoundEvents.highest(b.sounds.drain()));
         b.hurt(b.enemies[1][CvsBattleModel.BOSS_SLOT],9999,false);

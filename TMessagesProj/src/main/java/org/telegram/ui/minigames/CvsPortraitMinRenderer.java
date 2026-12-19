@@ -71,8 +71,8 @@ final class CvsPortraitMinRenderer {
         float center=(top+bottom)*.5f;
         int save=c.save();
         // Chassis unfolds in place above the ports; port anchors stay fixed.
-        c.translate(0,-9*(1-entry)-3*recoil+6*death);
-        c.scale(.8f+.2f*entry,1,cx,center);
+        c.translate(0,-22*(1-entry)-3*recoil+6*death);
+        c.scale(.62f+.38f*entry,.84f+.16f*entry,cx,center);
         c.rotate(3*death,cx,center);
         rect(c,0xff212839,left-27,top,right+27,bottom+4,10);
         rect(c,metal,left-24,top+3,right+24,bottom,8);
@@ -117,6 +117,7 @@ final class CvsPortraitMinRenderer {
         c.restoreToCount(save);
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             float r=lane+.5f,x=g.x(CvsBossState.X,r);
+            float power=b.defeated?1:CvsBossMotion.startupPort(b.entranceAge,lane);
             float open=CvsBossMotion.portOpen(b,lane)*entry;
             float ext=5*open;
             line(c,0xff23283c,x,bottom-1,x,portY,10);
@@ -124,7 +125,11 @@ final class CvsPortraitMinRenderer {
             rect(c,0xff282b42,x-14,portY-9,x+14,portY+9+ext,6);
             rect(c,metal,x-11,portY-7,x+11,portY+6+ext,4);
             rect(c,0xff202738,x-8,portY+1,x+8,portY+7+ext,3);
-            rect(c,open>.01f?light:0xff777b96,x-6,portY+3,x+6,portY+5+ext,2);
+            int idleLight=power>.95f?0xffa6a8c9:0xff41465b;
+            rect(c,open>.01f?light:idleLight,x-6,portY+3,x+6,portY+5+ext,2);
+            if(b.active&&power>0&&power<1){
+                circle(c,((int)(210*(1-power))<<24)|(light&0xffffff),x,portY+4,2+power*7);
+            }
             if(b.warningLane==lane&&b.active)circle(c,0xfff2b79b,x,portY-4,2+2*open);
             if(b.summonLane==lane&&b.summonAge<.65f)
                 fx.sparks(c,b.summonAge/.65f,x,portY+8,6,30,light);
