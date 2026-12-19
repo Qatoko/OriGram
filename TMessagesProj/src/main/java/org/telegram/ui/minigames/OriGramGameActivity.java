@@ -35,7 +35,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsStoryProgress storyProgress;
     private CvsStoryLevel activeStory;
     private boolean storyRoster;
-    private enum Screen { MENU, CAMPAIGN, ROSTER, BATTLE }
+    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, BATTLE }
     private Screen screen=Screen.MENU;
 
     public static void open(Activity activity, int account) {
@@ -101,7 +101,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,null,this::startStoryLevel),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,null,this::startStoryLevel,this::showCollection),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -109,8 +109,38 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);
         root.addView(new CvsMenuView(this,campaign,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::showCampaign,storyProgress.load(campaign),this::startStoryLevel,this::showCollection),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
+    }
+
+    private void showCollection() {
+        if(isFinishing() || !validAccount()){finish();return;}
+        CvsRoster.Fighter[] fighters=storyProgress.collection(this);
+        if(fighters==null) {
+            new android.app.AlertDialog.Builder(this).setMessage(text("cvs_story_save_error"))
+                    .setPositiveButton(android.R.string.ok,null).show();
+            return;
+        }
+        clearScreen(Screen.COLLECTION);
+        realRoster=false;
+        for(CvsRoster.Fighter fighter:fighters)realRoster|=fighter.real;
+        root.addView(new CvsCollectionView(this,fighters,()->showCampaign(CvsCampaign.CHATS),
+                this::showAudioSettings,this::confirmReroll),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
+    private void confirmReroll(CvsRoster.Role role) {
+        if(isFinishing() || screen!=Screen.COLLECTION || !validAccount())return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(text("pvs_reroll"))
+                .setMessage(text("pvs_reroll_confirm"))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(text("pvs_reroll"),(d,w)->{
+                    if(isFinishing() || screen!=Screen.COLLECTION || !validAccount())return;
+                    if(storyProgress.reroll(role))showCollection();
+                    else new android.app.AlertDialog.Builder(this).setMessage(text("pvs_reroll_error"))
+                            .setPositiveButton(android.R.string.ok,null).show();
+                }).show();
     }
 
     private void startStoryLevel(CvsStoryLevel story) {
@@ -193,7 +223,7 @@ public final class OriGramGameActivity extends Activity {
             if(gameView!=null && gameView.cancelDrag())return;
             leaveBattle();
         }
-        else if(screen==Screen.ROSTER && storyRoster)showCampaign(CvsCampaign.CHATS);
+        else if(screen==Screen.COLLECTION || (screen==Screen.ROSTER && storyRoster))showCampaign(CvsCampaign.CHATS);
         else if(screen!=Screen.MENU)showMenu();
         else super.onBackPressed();
     }

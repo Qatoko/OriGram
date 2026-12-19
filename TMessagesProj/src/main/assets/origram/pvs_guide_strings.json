@@ -23,7 +23,12 @@
     "pvs_guide_win_3": "Now you have a Flooder. For once, flooding is useful.",
     "pvs_guide_win_4": "The giant is down! Take the Sticker thrower. Let the spammers choke on memes.",
     "pvs_guide_win_5": "Here's a Moderator. Sometimes slowing a problem down helps.",
-    "pvs_guide_win_6": "MIN is quiet now. Take the Voice fighter. Daytime is sorted out; the network gets stranger from here."
+    "pvs_guide_win_6": "MIN is quiet now. Take the Voice fighter. Daytime is sorted out; the network gets stranger from here.",
+    "pvs_collection": "Fighter collection",
+    "pvs_collection_hint": "Each character has a fixed class. ↻ randomly replaces the chat or cat without changing abilities.",
+    "pvs_reroll": "Reroll character",
+    "pvs_reroll_confirm": "Replace this class's character with another eligible random chat or cat? The old assignment will be replaced. No coins are spent.",
+    "pvs_reroll_error": "Couldn't replace the character. The previous assignment was retained."
   },
   "ru": {
     "pvs_guide_next": "Дальше",
@@ -49,6 +54,11 @@
     "pvs_guide_win_3": "Теперь у тебя есть флудер. На этот раз флуд хотя бы приносит пользу.",
     "pvs_guide_win_4": "Гигант повержен! Забирай стикерщика. Пусть спамеры подавятся мемами.",
     "pvs_guide_win_5": "Держи модератора. Иногда проблему полезно просто замедлить.",
-    "pvs_guide_win_6": "MIN больше не шумит. Получай голосовика. Днём мы разобрались, а дальше сеть станет ещё страннее."
+    "pvs_guide_win_6": "MIN больше не шумит. Получай голосовика. Днём мы разобрались, а дальше сеть станет ещё страннее.",
+    "pvs_collection": "Коллекция бойцов",
+    "pvs_collection_hint": "Класс закреплён за персонажем. ↻ — случайно заменить чат или котика, не меняя способности.",
+    "pvs_reroll": "Сменить персонажа",
+    "pvs_reroll_confirm": "Заменить персонажа этого класса случайным доступным чатом или котиком? Прежнее назначение будет заменено. Монеты не тратятся.",
+    "pvs_reroll_error": "Не удалось заменить персонажа. Прежнее назначение сохранено."
   }
 }

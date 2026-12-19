@@ -23,7 +23,7 @@ final class CvsMenuView extends FrameLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels) {
+    CvsMenuView(Context context,CvsCampaign selected,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -76,6 +76,10 @@ final class CvsMenuView extends FrameLayout {
             addLabel(body,text(selected.description),15,SECONDARY,8);
             if(selected==CvsCampaign.CHATS && progress!=null) {
                 addLabel(body,text("cvs_story_coins")+": "+progress.coins,14,selected.accent,18);
+                TextView collectionButton=action(text("pvs_collection"),collection);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(52));
+                cp.setMargins(dp(4),dp(10),dp(4),0);
+                body.addView(collectionButton,cp);
                 for(CvsStoryLevel level:CvsStoryLevel.values()) {
                     boolean ready=level.available(progress);
                     String state=!level.playable?text("cvs_campaign_pending_short")

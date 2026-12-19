@@ -36,6 +36,38 @@ final class CvsStoryProgress {
         return team.isEmpty()?null:team.toArray(new CvsRoster.Fighter[0]);
     }
 
+    /** Initialise only the starter class; opening the collection never grants later classes. */
+    CvsRoster.Fighter[] collection(Context context) {
+        if(!store.update(CvsCampaign.CHATS,current->{
+            if(current.classes.containsKey("WRITER"))return current;
+            String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
+            return id==null?null:current.unlock(Collections.singletonMap("WRITER",id));
+        }))return null;
+        CvsCampaignProgress progress=store.load(CvsCampaign.CHATS);
+        if(progress==null)return null;
+        ArrayList<CvsRoster.Fighter> result=new ArrayList<>();
+        for(CvsRoster.Role role:CvsRoster.Role.values()) {
+            String id=progress.classes.get(role.name());
+            if(id==null)continue;
+            CvsRoster.Fighter fighter=CvsRoster.resolveCampaignFighter(context,account,role,id);
+            if(fighter==null)return null;
+            result.add(fighter);
+        }
+        return result.toArray(new CvsRoster.Fighter[0]);
+    }
+
+    /** Free identity-only redraw, performed against the latest committed snapshot.
+     * Exclude every assigned identity, including the old identity of this class. */
+    boolean reroll(CvsRoster.Role role) {
+        if(role==null)return false;
+        return store.update(CvsCampaign.CHATS,current->{
+            if(!current.classes.containsKey(role.name()))return null;
+            String id=CvsRoster.pickCampaignIdentity(account,new HashSet<>(current.classes.values()),random);
+            if(id==null)return null;
+            return current.reroll(role.name(),id);
+        });
+    }
+
     boolean win(CvsStoryLevel level) {
         if(level==null || !level.playable)return false;
         return store.update(CvsCampaign.CHATS,current->{
