@@ -81,7 +81,7 @@ public final class OriGramGameActivity extends Activity {
     }
     private boolean manuallyPaused;
     private boolean finishedBattle;
-    private CvsResultView resultView;
+    private FvsResultView resultView;
 
     private int account=-1;
     private boolean observing;
@@ -233,7 +233,12 @@ public final class OriGramGameActivity extends Activity {
     private void finishPilot(boolean won,FvsUnit[] chosen){
         if(finishedBattle||screen!=Screen.PILOT||isFinishing())return;
         finishedBattle=true;
-        showResultScreen(won,text("cvs_retry"),()->preparePilot(chosen),text("cvs_menu_back"),this::showPilot);
+        View child=root.getChildAt(0);
+        FvsCampaignBattle battle=child instanceof FvsCampaignView?((FvsCampaignView)child).battleState():null;
+        int wave=battle==null?1:battle.wave;
+        int score=battle==null?0:battle.role==FvsUnit.Role.DEFENSE?battle.trial.defeated:battle.trial.breaches;
+        resultView=new FvsResultView(this,activeRoute,won,wave,score,()->preparePilot(chosen),this::showPilot,audio);
+        root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));refreshRunning();
     }
 
     private void selectRoute(CvsRoute route) {
@@ -425,13 +430,6 @@ public final class OriGramGameActivity extends Activity {
                     android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                     if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PvS audio credits",value));
                 },null,null);
-    }
-
-    private void showResultScreen(boolean won,String primary,Runnable first,String secondary,Runnable second){
-        resultView=new CvsResultView(this,won,activeRoute.mentor,null,"",primary,first,secondary,second,
-                ()->{if(audio!=null)audio.play(won?CvsSoundCue.WAVE_CLEAR:CvsSoundCue.DEFEAT);},audio);
-        root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));
-        refreshRunning();
     }
 
     private void refreshRunning() {

@@ -79,6 +79,7 @@ final class FvsCampaignView extends LinearLayout {
         middle.addView(defense?economy:roster,new LayoutParams(dp(104),-1));
         refresh();
     }
+    FvsCampaignBattle battleState(){return battle;}
     boolean dismissPause(){if(!paused)return false;setPaused(false);return true;}
     private void setPaused(boolean value){
         if(paused==value)return;paused=value;togglePause.run();

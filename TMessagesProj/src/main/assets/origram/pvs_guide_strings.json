@@ -518,7 +518,14 @@
     "fvs_loadout_add": "Add to squad",
     "fvs_loadout_remove": "Remove from squad",
     "fvs_battle_start": "Start battle",
-    "fvs_bank_auto": "Paying out"
+    "fvs_bank_auto": "Paying out",
+    "fvs_army_title": "Armies",
+    "fvs_army_tools": "Animation & damage tests",
+    "fvs_army_hide_tools": "Hide tests",
+    "fvs_army_motion": "Animations",
+    "fvs_army_damage": "Damage",
+    "fvs_result_breaches": "Breaches",
+    "fvs_result_loadout": "Back to squad"
   },
   "ru": {
     "fvs_bank_scatter": "Соберите звёзды",
@@ -1039,6 +1046,13 @@
     "fvs_loadout_add": "В отряд",
     "fvs_loadout_remove": "Из отряда",
     "fvs_battle_start": "В бой",
-    "fvs_bank_auto": "Выплата"
+    "fvs_bank_auto": "Выплата",
+    "fvs_army_title": "Армии",
+    "fvs_army_tools": "Тест анимаций и повреждений",
+    "fvs_army_hide_tools": "Скрыть тесты",
+    "fvs_army_motion": "Анимации",
+    "fvs_army_damage": "Повреждения",
+    "fvs_result_breaches": "Прорывы",
+    "fvs_result_loadout": "К отряду"
   }
 }

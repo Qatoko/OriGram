@@ -2,6 +2,7 @@ package org.telegram.ui.minigames;
 
 import android.content.Context;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.HorizontalScrollView;
@@ -9,88 +10,96 @@ import android.widget.TextView;
 import android.widget.Button;
 import org.telegram.messenger.OriGramSettingsStrings;
 
-/** Browse both planned forms together. This does not unlock or purchase units. */
+/** Army browser: compare the two playable forms before opening optional rig tests. */
 final class FvsArmyView extends LinearLayout {
-    private final LinearLayout list,detail,stage;
-    private final Button freedom,safety;
+    private final LinearLayout list,stage,details,tests;
+    private final TextView name,identity;
+    private final Button freedom,safety,tools;
     private FvsUnit.Faction faction=FvsUnit.Faction.FREEDOM;
     private FvsUnit selected;
     private FvsUnitPreview defensePreview,attackPreview;
+    private boolean showTests;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsArmyView(Context context,Runnable back,Runnable trial){
-        super(context);setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
-        CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);
-        exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());
-        header.addView(exit,new LayoutParams(dp(48),dp(44)));
-        TextView title=label(text("fvs_army_catalog"),18,0xffe6edf0);FvsUi.heading(title);header.addView(title,new LayoutParams(0,-2,1));
-        Button lab=button(text("fvs_trial_title"));lab.setOnClickListener(v->trial.run());header.addView(lab,new LayoutParams(dp(118),dp(40)));
-        addView(header,new LayoutParams(-1,dp(42)));
-        LinearLayout tabs=new LinearLayout(context);
-        freedom=button(text("fvs_freedom"));safety=button(text("fvs_safety"));
-        FvsUi.action(safety,FvsUi.SAFETY);tabs.addView(freedom,new LayoutParams(0,dp(32),1));tabs.addView(safety,new LayoutParams(0,dp(32),1));
+    FvsArmyView(Context c,Runnable back,Runnable trial){
+        super(c);setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(6),dp(4),dp(6),dp(4));
+        LinearLayout header=row(c);addView(header,new LayoutParams(-1,dp(44)));
+        CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(44),-1));
+        TextView title=label(text("fvs_army_title"),19,FvsUi.TEXT);FvsUi.heading(title);header.addView(title,new LayoutParams(0,-1,1));
+        header.addView(new View(c),new LayoutParams(dp(44),-1));
+        LinearLayout tabs=row(c);addView(tabs,new LayoutParams(-1,dp(38)));
+        freedom=button(text("fvs_freedom"),FvsUi.FREEDOM);safety=button(text("fvs_safety"),FvsUi.SAFETY);
+        tabs.addView(freedom,new LayoutParams(0,-1,1));tabs.addView(safety,new LayoutParams(0,-1,1));
         freedom.setOnClickListener(v->chooseFaction(FvsUnit.Faction.FREEDOM));safety.setOnClickListener(v->chooseFaction(FvsUnit.Faction.SAFETY));
-        addView(tabs,new LayoutParams(-1,-2));
-        LinearLayout middle=new LinearLayout(context);middle.setOrientation(VERTICAL);middle.setBaselineAligned(false);middle.setPadding(dp(6),dp(4),dp(6),dp(6));
-        addView(middle,new LayoutParams(-1,0,1));
-        HorizontalScrollView left=new HorizontalScrollView(context);left.setHorizontalScrollBarEnabled(false);left.setFillViewport(true);list=new LinearLayout(context);list.setOrientation(HORIZONTAL);
-        left.addView(list,new HorizontalScrollView.LayoutParams(-2,-1));middle.addView(left,new LayoutParams(-1,dp(66)));
-        LinearLayout content=new LinearLayout(context);content.setBaselineAligned(false);middle.addView(content,new LayoutParams(-1,0,1));
-        stage=new LinearLayout(context);stage.setOrientation(HORIZONTAL);stage.setBaselineAligned(false);content.addView(stage,new LayoutParams(0,-1,1));
-        ScrollView right=new ScrollView(context);right.setFillViewport(true);detail=new LinearLayout(context);detail.setOrientation(VERTICAL);detail.setPadding(dp(6),dp(4),dp(6),dp(4));
-        right.addView(detail,new ScrollView.LayoutParams(-1,-2));content.addView(right,new LayoutParams(dp(226),-1));
+        HorizontalScrollView strip=new HorizontalScrollView(c);strip.setHorizontalScrollBarEnabled(false);strip.setFillViewport(true);
+        list=row(c);list.setGravity(Gravity.CENTER_VERTICAL);strip.addView(list,new HorizontalScrollView.LayoutParams(-2,-1));addView(strip,new LayoutParams(-1,dp(62)));
+        LinearLayout body=row(c);body.setBaselineAligned(false);addView(body,new LayoutParams(-1,0,1));
+        stage=row(c);stage.setBaselineAligned(false);body.addView(stage,new LayoutParams(0,-1,2.1f));
+        ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);body.addView(scroll,new LayoutParams(0,-1,1));
+        details=new LinearLayout(c);details.setOrientation(VERTICAL);details.setGravity(Gravity.CENTER_HORIZONTAL);details.setPadding(dp(8),dp(5),dp(8),dp(5));
+        scroll.addView(details,new ScrollView.LayoutParams(-1,-2));
+        name=label("",17,FvsUi.TEXT);FvsUi.heading(name);details.addView(name,new LayoutParams(-1,-2));
+        identity=label("",13,FvsUi.MUTED);details.addView(identity,new LayoutParams(-1,-2));
+        tools=button(text("fvs_army_tools"),FvsUi.FREEDOM);tools.setOnClickListener(v->{showTests=!showTests;refreshTools();});details.addView(tools,new LayoutParams(-1,dp(34)));
+        tests=new LinearLayout(c);tests.setOrientation(VERTICAL);details.addView(tests,new LayoutParams(-1,-2));
+        LinearLayout footer=row(c);footer.setGravity(Gravity.CENTER);addView(footer,new LayoutParams(-1,dp(42)));
+        Button lab=button(text("fvs_trial_title"),FvsUi.FREEDOM);FvsUi.primary(lab,FvsUi.FREEDOM);lab.setOnClickListener(v->trial.run());footer.addView(lab,new LayoutParams(dp(180),-1));
         chooseFaction(faction);
     }
+    private LinearLayout row(Context c){LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
     private TextView label(String value,int sp,int tint){
-        TextView t=new TextView(getContext());t.setText(value);t.setTextColor(tint);t.setTextSize(sp);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(3),0,dp(3));return t;
+        TextView t=new TextView(getContext());t.setText(value);t.setTextColor(tint);t.setTextSize(sp);t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setPadding(0,dp(3),0,dp(3));return t;
     }
-    private Button button(String value){Button b=new Button(getContext());FvsUi.action(b,FvsUi.FREEDOM);b.setText(value);b.setTextSize(13);b.setPadding(dp(4),0,dp(4),0);b.setMinHeight(0);b.setMinimumHeight(0);return b;}
+    private Button button(String value,int tint){Button b=new Button(getContext());b.setText(value);b.setTextSize(13);FvsUi.action(b,tint);return b;}
     private void chooseFaction(FvsUnit.Faction value){
         faction=value;selected=FvsUnit.army(value).get(0);((HorizontalScrollView)list.getParent()).scrollTo(0,0);refresh();
     }
     private void refresh(){
-        freedom.setTextColor(faction==FvsUnit.Faction.FREEDOM?0xffffda8b:0xffe6edf0);
-        safety.setTextColor(faction==FvsUnit.Faction.SAFETY?0xffffda8b:0xffe6edf0);
         freedom.setSelected(faction==FvsUnit.Faction.FREEDOM);safety.setSelected(faction==FvsUnit.Faction.SAFETY);
-        int scrollX=((HorizontalScrollView)list.getParent()).getScrollX();
+        int tint=FvsUi.accent(faction),scrollX=((HorizontalScrollView)list.getParent()).getScrollX();
         list.removeAllViews();
         for(FvsUnit unit:FvsUnit.army(faction)){
             FvsModelCard b=new FvsModelCard(getContext(),unit,FvsUnit.Role.DEFENSE,-1,true);
             b.setSelected(unit==selected);b.setOnClickListener(v->{selected=unit;refresh();});
-            LayoutParams lp=new LayoutParams(dp(91),-1);lp.rightMargin=dp(3);list.addView(b,lp);
+            LayoutParams lp=new LayoutParams(dp(80),-1);lp.setMargins(dp(2),0,dp(2),0);list.addView(b,lp);
         }
         ((HorizontalScrollView)list.getParent()).post(()->((HorizontalScrollView)list.getParent()).scrollTo(scrollX,0));
-        detail.removeAllViews();stage.removeAllViews();((ScrollView)detail.getParent()).scrollTo(0,0);
-        FvsUi.panel(detail,FvsUi.accent(faction));
-        detail.addView(label(text(selected.key("name")),18,FvsUi.accent(faction)));
-        detail.addView(label(text(selected.key("identity")),14,0xffd0dbdc));
-        LinearLayout controls=new LinearLayout(getContext());
-        detail.addView(controls,new LayoutParams(-1,-2));
+        FvsUi.panel(details,tint);name.setText(text(selected.key("name")));name.setTextColor(tint);identity.setText(text(selected.key("identity")));
+        stage.removeAllViews();
+        addForm(FvsUnit.Role.DEFENSE,"fvs_defense","defense",tint);
+        addForm(FvsUnit.Role.ATTACK,"fvs_attack","attack",tint);
+        refreshTools();
+    }
+    private void refreshTools(){
+        tools.setSelected(showTests);tools.setText(text(showTests?"fvs_army_hide_tools":"fvs_army_tools"));
+        tests.removeAllViews();tests.setVisibility(showTests?VISIBLE:GONE);if(!showTests)return;
+        int tint=FvsUi.accent(faction);
+        tests.addView(label(text("fvs_army_motion"),11,FvsUi.MUTED));
+        LinearLayout controls=null;
+        int n=0;
         for(FvsMotion.Clip clip:FvsMotion.Clip.values()){
-            Button b=button(text(clip.key()));b.setTextSize(10);controls.addView(b,new LayoutParams(0,dp(38),1));
-            b.setOnClickListener(v->{if(defensePreview!=null)defensePreview.play(clip==FvsMotion.Clip.MOVE?FvsMotion.Clip.IDLE:clip);if(attackPreview!=null)attackPreview.play(clip);});
+            if(n++%2==0){controls=row(getContext());tests.addView(controls,new LayoutParams(-1,dp(34)));}
+            Button b=button(text(clip.key()),tint);controls.addView(b,new LayoutParams(0,-1,1));
+            b.setOnClickListener(v->{defensePreview.play(clip==FvsMotion.Clip.MOVE?FvsMotion.Clip.IDLE:clip);attackPreview.play(clip);});
         }
-        LinearLayout damageControls=new LinearLayout(getContext());detail.addView(damageControls,new LayoutParams(-1,-2));
+        tests.addView(label(text("fvs_army_damage"),11,FvsUi.MUTED));
         for(int part=0;part<FvsDamage.PARTS;part++){
             final int index=part;
-            Button b=button(text(selected.key("part"+part)));b.setTextSize(11);damageControls.addView(b,new LayoutParams(0,dp(40),1));
+            Button b=button(text(selected.key("part"+part)),tint);tests.addView(b,new LayoutParams(-1,dp(34)));
             b.setOnClickListener(v->{defensePreview.detach(index);attackPreview.detach(index);b.setEnabled(false);});
         }
-        Button repair=button(text("fvs_damage_reset"));repair.setTextSize(11);damageControls.addView(repair,new LayoutParams(0,dp(40),1));
-        repair.setOnClickListener(v->{defensePreview.repair();attackPreview.repair();for(int i=0;i<FvsDamage.PARTS;i++)damageControls.getChildAt(i).setEnabled(true);});
-        addForm(stage,"fvs_defense",selected.key("defense"),0xff80cbb2,FvsUnit.Role.DEFENSE);
-        addForm(stage,"fvs_attack",selected.key("attack"),0xffe4bd7d,FvsUnit.Role.ATTACK);
-        detail.addView(label(text("fvs_defense")+" · "+text(selected.key("defense")),12,FvsUi.MUTED));
-        detail.addView(label(text("fvs_attack")+" · "+text(selected.key("attack")),12,FvsUi.MUTED));
-        detail.addView(label(text("fvs_army_draft"),11,0xffaeb9c4));
+        Button repair=button(text("fvs_damage_reset"),tint);tests.addView(repair,new LayoutParams(-1,dp(34)));
+        repair.setOnClickListener(v->{defensePreview.repair();attackPreview.repair();refreshTools();});
     }
-    private void addForm(LinearLayout forms,String title,String key,int tint,FvsUnit.Role role){
-        LinearLayout card=new LinearLayout(getContext());card.setOrientation(VERTICAL);card.setPadding(dp(8),dp(5),dp(8),dp(5));FvsUi.panel(card,tint);
-        LayoutParams lp=new LayoutParams(0,-1,1);lp.setMargins(dp(2),dp(3),dp(2),0);forms.addView(card,lp);
-        card.addView(label(text(title),16,tint));
+    private void addForm(FvsUnit.Role role,String title,String desc,int tint){
+        LinearLayout card=new LinearLayout(getContext());card.setOrientation(VERTICAL);card.setPadding(dp(6),dp(4),dp(6),dp(4));FvsUi.panel(card,tint);
+        LayoutParams lp=new LayoutParams(0,-1,1);lp.setMargins(dp(2),dp(3),dp(2),dp(3));stage.addView(card,lp);
+        card.addView(label(text(title),15,tint),new LayoutParams(-1,dp(26)));
         FvsUnitPreview preview=new FvsUnitPreview(getContext(),selected,role);
         if(role==FvsUnit.Role.DEFENSE)defensePreview=preview;else attackPreview=preview;
         card.addView(preview,new LayoutParams(-1,0,1));
+        ScrollView info=new ScrollView(getContext());info.setFillViewport(true);info.setVerticalScrollBarEnabled(false);
+        info.addView(label(text(selected.key(desc)),11,FvsUi.MUTED),new ScrollView.LayoutParams(-1,-2));
+        card.addView(info,new LayoutParams(-1,dp(47)));
     }
 }
