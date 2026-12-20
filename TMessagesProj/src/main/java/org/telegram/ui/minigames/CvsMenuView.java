@@ -21,11 +21,23 @@ final class CvsMenuView extends FrameLayout {
     interface LevelListener { void level(CvsStoryLevel level); }
     private static final int BACKGROUND=0xff14191e, CARD=0xff222b31, PRIMARY=0xfff0f3f5, SECONDARY=0xffaeb9c4;
     private int actionTint=FvsUi.FREEDOM;
+    private final CvsAudio guideAudio;
+    private CvsGuideView speakingGuide;
+    private void bindGuide(CvsGuideView portrait,CvsCampaign mentor){
+        portrait.setContentDescription(text(mentor.guide));portrait.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        portrait.setOnClickListener(v->{
+            if(speakingGuide!=null)speakingGuide.setSpeaking(false);
+            CvsGuideView.Pose pose=mentor==CvsCampaign.CHATS?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.EXPLAIN;
+            boolean playing=guideAudio!=null&&guideAudio.speakGuide(this,mentor,pose,false,1250);
+            speakingGuide=portrait;portrait.react(pose,playing);
+        });
+    }
+    @Override protected void onDetachedFromWindow(){if(guideAudio!=null)guideAudio.stopGuide(this);super.onDetachedFromWindow();}
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable army,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid,Runnable pilot) {
-        super(context);
+    CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable army,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid,Runnable pilot,CvsAudio guideAudio) {
+        super(context);this.guideAudio=guideAudio;
         actionTint=activeRoute==null?FvsUi.FREEDOM:FvsUi.accent(activeRoute.mentor);
         setBackgroundColor(FvsUi.BG);
         if(selected==null)addView(new FvsMenuBackdrop(context,0),new LayoutParams(-1,-1));
@@ -75,7 +87,7 @@ final class CvsMenuView extends FrameLayout {
                 factionTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);identity.addView(factionTitle,new LinearLayout.LayoutParams(-1,-2));
                 addLabel(identity,text(mentor.guide),13,SECONDARY,3);
                 portrait.setContentDescription(text(mentor.guide));portrait.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-                portrait.setOnClickListener(v->{portrait.react(mentor==CvsCampaign.CHATS?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.EXPLAIN);});
+                bindGuide(portrait,mentor);
                 LinearLayout cards=new LinearLayout(context);
                 cards.setOrientation(LinearLayout.HORIZONTAL);cards.setGravity(Gravity.CENTER);
                 cards.setBaselineAligned(false);
@@ -110,7 +122,7 @@ final class CvsMenuView extends FrameLayout {
             addLabel(utilities,text("pvs_portrait_desc"),11,SECONDARY,3);
         } else if(selected==CvsCampaign.BOTS&&progress!=null){
             LinearLayout overview=column(context);FvsUi.panel(overview,actionTint);body.addView(overview,new LinearLayout.LayoutParams(dp(240),-1));
-            CvsGuideView guide=new CvsGuideView(context,activeRoute.mentor);overview.addView(guide,new LinearLayout.LayoutParams(-1,0,1));
+            CvsGuideView guide=new CvsGuideView(context,activeRoute.mentor);overview.addView(guide,new LinearLayout.LayoutParams(-1,0,1));bindGuide(guide,activeRoute.mentor);
             addLabel(overview,text(activeRoute.guide()),18,activeRoute.mentor.accent,0);
             addLabel(overview,text("fvs_attack_desc"),13,SECONDARY,4);
             addLabel(overview,progress.completed+" / "+CvsRaid.MISSIONS,14,PRIMARY,4);
@@ -133,7 +145,7 @@ final class CvsMenuView extends FrameLayout {
             dashboard.setPadding(dp(8),dp(6),dp(8),dp(6));
             FvsUi.panel(dashboard,FvsUi.accent(activeRoute.mentor));
             body.addView(dashboard,new LinearLayout.LayoutParams(dp(216),-1));
-            CvsGuideView guide=new CvsGuideView(context,activeRoute.mentor);dashboard.addView(guide,new LinearLayout.LayoutParams(-1,0,1));
+            CvsGuideView guide=new CvsGuideView(context,activeRoute.mentor);dashboard.addView(guide,new LinearLayout.LayoutParams(-1,0,1));bindGuide(guide,activeRoute.mentor);
             addLabel(dashboard,text(activeRoute.guide()),15,activeRoute.mentor.accent,0);
             dashboard.addView(CvsLootArt.wallet(context,progress),new LinearLayout.LayoutParams(-1,dp(36)));
             dashboard.addView(action(text("pvs_collection"),collection),new LinearLayout.LayoutParams(-1,dp(42)));

@@ -19,6 +19,10 @@ final class CvsResultView extends FrameLayout {
     private final CvsGuideView guide;
     private final CvsBattleModel.EnemyKind breach;
     private final Runnable sound;
+    private final CvsAudio audio;
+    private final CvsCampaign mentor;
+    private boolean voiceAttempted;
+    private float voiceUntil;
     private final LinearLayout panel;
     private final ScrollView resultScroll;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -28,8 +32,8 @@ final class CvsResultView extends FrameLayout {
     private boolean sounded,revealed;
     private int dp(float n){return CvsGameUi.dp(getContext(),n);}
     CvsResultView(Context c,boolean won,CvsCampaign side,CvsBattleModel.EnemyKind breach,String message,
-                  String primary,Runnable first,String secondary,Runnable second,Runnable sound){
-        super(c);this.won=won;this.breach=won?null:breach;this.sound=sound;
+                  String primary,Runnable first,String secondary,Runnable second,Runnable sound,CvsAudio audio){
+        super(c);this.won=won;this.breach=won?null:breach;this.sound=sound;this.audio=audio;this.mentor=side;
         tint=won?(side==null?FvsUi.FREEDOM:FvsUi.accent(side)):0xffd88f87;
         setWillNotDraw(false);setClickable(true);
         guide=this.breach==null&&side!=null?new CvsGuideView(c,side):null;
@@ -68,7 +72,8 @@ final class CvsResultView extends FrameLayout {
         int width=Math.min(dp(320),Math.max(1,Math.round(w*.46f)));
         if(lp.width!=width){lp.width=width;resultScroll.setLayoutParams(lp);}
     }
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}
+    @Override protected void onDetachedFromWindow(){if(audio!=null)audio.stopGuide(this);super.onDetachedFromWindow();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(!focused){if(audio!=null)audio.stopGuide(this);voiceUntil=0;}if(focused)invalidate();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         long now=android.os.SystemClock.uptimeMillis();
@@ -99,6 +104,11 @@ final class CvsResultView extends FrameLayout {
             float size=Math.min(artWidth/126f,available/125f);
             int save=c.save();c.translate(cx,available*.50f+(1-entrance)*h*.65f-jump*size*9);
             c.scale(size*entrance,size*entrance);
+            if(!voiceAttempted&&age>=.70f&&hasWindowFocus()){
+                voiceAttempted=true;
+                if(audio!=null&&audio.speakGuide(this,mentor,won?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.SERIOUS,false,1400))voiceUntil=age+1.4f;
+            }
+            guide.setSpeaking(age<voiceUntil);
             guide.drawModel(c,age,won);c.restoreToCount(save);
             // Short celebration accents, outside the silhouette.
             for(int i=0;won&&i<8;i++){

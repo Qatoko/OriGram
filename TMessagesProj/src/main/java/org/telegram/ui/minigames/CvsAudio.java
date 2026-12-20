@@ -23,6 +23,7 @@ final class CvsAudio {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AudioManager manager;
     private final CvsMusic music;
+    private final CvsGuideAudio guideAudio;
     private float musicVolume=CvsAudioBalance.DEFAULT_MUSIC/100f;
     private final CvsSoundGate gate=new CvsSoundGate();
     private final CvsSoundGate resourceGate=new CvsSoundGate();
@@ -94,6 +95,7 @@ final class CvsAudio {
         app=context.getApplicationContext();
         manager=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
         music=new CvsMusic(app);
+        guideAudio=new CvsGuideAudio(app);guideAudio.setVolume(volume);
         startBank();
     }
 
@@ -403,6 +405,7 @@ final class CvsAudio {
 
     void setVolume(float value) {
         volume=CvsSkeleton.clamp01(value);
+        guideAudio.setVolume(volume);
         if(volume==0)stopStreams();
         else if(battleCues!=null&&!preparingBank&&pool!=null&&!closed&&!prepared.containsAll(battleCues))prepareMissing();
         refreshVolumeFocus();
@@ -422,6 +425,12 @@ final class CvsAudio {
         }
     }
 
+    boolean speakGuide(Object owner,CvsCampaign mentor,CvsGuideView.Pose pose,boolean loop,int durationMs){
+        return !closed&&requested&&focused&&effectsAllowed&&volume>0&&guideAudio.play(owner,mentor,pose,loop,durationMs);
+    }
+    void pauseGuide(Object owner){guideAudio.pause(owner);}
+    void stopGuide(Object owner){guideAudio.stop(owner);}
+    void stopGuide(){guideAudio.stop();}
     void play(CvsSoundCue cue) { tryPlay(cue); }
     void play(CvsSoundCue cue,float pan){tryPlay(cue,false,pan);}
 
@@ -545,6 +554,7 @@ final class CvsAudio {
         streams[slot]=id;
     }
     private void stopStreams() {
+        guideAudio.stop();
         if(pool!=null) for(int id:streams) if(id!=0) {
             try { pool.stop(id); } catch(RuntimeException ignored) {}
         }
@@ -554,7 +564,7 @@ final class CvsAudio {
         if(closed)return;
         closed=true;requested=false;focused=false;
         main.removeCallbacks(retryFocus);
-        music.close();stopStreams();abandonFocus();
+        music.close();stopStreams();guideAudio.close();abandonFocus();
         if(pool!=null) {
             pool.setOnLoadCompleteListener(null);
             pool.release();pool=null;

@@ -184,7 +184,7 @@ public final class OriGramGameActivity extends Activity {
         storyProgress.settle(activeLoot);activeLoot=null;
         cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
-        if(audio!=null)audio.setBattleScene(false);
+        if(audio!=null){audio.stopGuide();audio.setBattleScene(false);}
         gameView=null;pauseButton=null;resultView=null;countdown=null;java.util.Arrays.fill(powers,null);
         dialogue=null;
         root.removeAllViews();
@@ -208,7 +208,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid,this::showPilot),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid,this::showPilot,audio),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
 
@@ -270,7 +270,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);shopSide=campaign;
         root.addView(new CvsMenuView(this,campaign,activeRoute,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::selectRoute,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid,this::showPilot),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::selectRoute,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid,this::showPilot,audio),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
 
@@ -516,7 +516,7 @@ public final class OriGramGameActivity extends Activity {
             dialogue=null;root.removeView(old);
             if(!isFinishing()&&validAccount()&&after!=null)after.run();
             refreshRunning();
-        });
+        },audio);
         root.addView(dialogue,new FrameLayout.LayoutParams(-1,-1));
         refreshRunning();
     }
@@ -960,7 +960,7 @@ public final class OriGramGameActivity extends Activity {
     private void showResultScreen(boolean won,CvsCampaign side,CvsBattleModel.EnemyKind breach,String message,
                                   String primary,Runnable first,String secondary,Runnable second){
         resultView=new CvsResultView(this,won,activeRoute.mentor,breach,message,primary,first,secondary,second,
-                ()->{if(audio!=null)audio.play(won?CvsSoundCue.WAVE_CLEAR:CvsSoundCue.DEFEAT);});
+                ()->{if(audio!=null)audio.play(won?CvsSoundCue.WAVE_CLEAR:CvsSoundCue.DEFEAT);},audio);
         root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));
         refreshRunning();
     }

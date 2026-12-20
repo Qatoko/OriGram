@@ -33,6 +33,8 @@ final class CvsDialogueScene extends FrameLayout {
     private final Line[] lines;
     private final Runnable finished;
     private final CvsGuideView portrait;
+    private final CvsAudio audio;
+    private final CvsCampaign mentor;
     private final LinearLayout row;
     private final TextView message;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -51,17 +53,24 @@ final class CvsDialogueScene extends FrameLayout {
             long now=SystemClock.uptimeMillis();
             if(shown<value.length()){
                 if(now>=next){
+                    int cp=value.codePointAt(shown);
                     shown=value.offsetByCodePoints(shown,1);
-                    next=now+23;renderText();
+                    int delay=cp==','||cp==':'||cp==';'?70:cp=='.'||cp=='!'||cp=='?'||cp=='\n'?125:23;
+                    if(audio!=null){
+                        if(shown>=value.length())audio.stopGuide(CvsDialogueScene.this);
+                        else if(delay>23)audio.pauseGuide(CvsDialogueScene.this);
+                        else if(!Character.isWhitespace(cp))audio.speakGuide(CvsDialogueScene.this,mentor,lines[index].pose,true,0);
+                    }
+                    next=now+delay;renderText();
                 }
                 postDelayed(this,Math.max(1,next-now));
             }
         }
     };
-    CvsDialogueScene(Context context,CvsCampaign mentor,String name,Line[] lines,Runnable finished){
+    CvsDialogueScene(Context context,CvsCampaign mentor,String name,Line[] lines,Runnable finished,CvsAudio audio){
         super(context);
         if(lines.length==0)throw new IllegalArgumentException("Empty dialogue");
-        this.lines=lines.clone();this.finished=finished;accent=mentor.accent;
+        this.lines=lines.clone();this.finished=finished;this.mentor=mentor;this.audio=audio;accent=mentor.accent;
         slop=ViewConfiguration.get(context).getScaledTouchSlop();
         setWillNotDraw(false);setClickable(true);setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -92,6 +101,7 @@ final class CvsDialogueScene extends FrameLayout {
         message.setText(display);portrait.setSpeaking(running&&shown<value.length());
     }
     private void showLine(){
+        if(audio!=null)audio.stopGuide(this);
         removeCallbacks(tick);shown=0;next=SystemClock.uptimeMillis()+80;
         portrait.setPose(lines[index].pose);
         setContentDescription(lines[index].text);renderText();
@@ -100,7 +110,7 @@ final class CvsDialogueScene extends FrameLayout {
     }
     void setRunning(boolean value){
         if(running==value)return;
-        running=value;removeCallbacks(tick);
+        running=value;removeCallbacks(tick);if(!value&&audio!=null)audio.stopGuide(this);
         portrait.setAnimated(value);
         portrait.setSpeaking(value&&shown<lines[index].text.length());
         if(value&&!closed){next=SystemClock.uptimeMillis()+23;post(tick);}
@@ -112,6 +122,7 @@ final class CvsDialogueScene extends FrameLayout {
         if(running){removeCallbacks(tick);post(tick);}
     }
     @Override protected void onDetachedFromWindow(){
+        if(audio!=null)audio.stopGuide(this);
         removeCallbacks(tick);row.animate().cancel();portrait.setSpeaking(false);running=false;
         super.onDetachedFromWindow();
     }
@@ -164,13 +175,13 @@ final class CvsDialogueScene extends FrameLayout {
         super.performClick();
         if(closed||!running)return false;
         if(shown<lines[index].text.length()){
-            shown=lines[index].text.length();removeCallbacks(tick);renderText();
+            shown=lines[index].text.length();removeCallbacks(tick);if(audio!=null)audio.stopGuide(this);renderText();
         }else if(index+1<lines.length){index++;showLine();}
         else complete();
         return true;
     }
     void complete(){
         if(closed)return;
-        closed=true;removeCallbacks(tick);portrait.setSpeaking(false);finished.run();
+        closed=true;removeCallbacks(tick);if(audio!=null)audio.stopGuide(this);portrait.setSpeaking(false);finished.run();
     }
 }
