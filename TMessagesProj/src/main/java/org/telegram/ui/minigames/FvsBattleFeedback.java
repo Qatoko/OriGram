@@ -7,7 +7,7 @@ import android.graphics.Typeface;
 
 /** Bounded, presentation-only effects in field coordinates; advance on simulation time. */
 final class FvsBattleFeedback {
-    private static final int PLACED=0,REJECTED=1,STAR=2,THAW=3,REMOVED=4,PRODUCE_STAR=5,PRODUCE_WIFI=6;
+    private static final int PLACED=0,REJECTED=1,STAR=2,THAW=3,REMOVED=4,PRODUCE_STAR=5,PRODUCE_WIFI=6,KEY=7,EYE=8;
     private static final int CAP=24;
     private static final class Particle {
         int kind,tint,amount;
@@ -27,6 +27,7 @@ final class FvsBattleFeedback {
     void placement(float x,int lane,int tint,boolean success){emit(success?PLACED:REJECTED,x,lane+.5f,success?tint:0xffe99490,0,success?.48f:.40f);}
     void star(float x,float lane,int amount){emit(STAR,x,lane,0xffefd178,amount,.66f);}
     void production(float x,int lane,int amount,boolean wifi){emit(wifi?PRODUCE_WIFI:PRODUCE_STAR,x,lane+.5f,wifi?0xff89d6d1:0xffefd178,amount,.72f);}
+    void loot(float x,int lane,int amount,FvsCurrency currency){emit(currency==FvsCurrency.KEYS?KEY:EYE,x,lane+.5f,currency.tint,amount,1.10f);}
     void removed(float x,int lane){emit(REMOVED,x,lane+.5f,0xffe98f91,0,.30f);}
     void thaw(float x,int lane){emit(THAW,x,lane+.5f,0xffc7edf6,0,.38f);}
     private static int color(int rgb,float alpha){return ((int)(255*Math.max(0,Math.min(1,alpha)))<<24)|(rgb&0xffffff);}
@@ -42,6 +43,13 @@ final class FvsBattleFeedback {
                 p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(u*.40f);
                 p.setColor(color(0xff17232a,fade*.9f));c.drawText("+"+e.amount,x,y-lift-u*.36f+1,p);
                 p.setColor(color(e.tint,fade));c.drawText("+"+e.amount,x,y-lift-u*.36f,p);
+            }else if(e.kind==KEY||e.kind==EYE){
+                float yy=y-u*(.12f+.64f*CvsSkeleton.ease(t)),r=u*.19f;
+                FvsCurrency currency=e.kind==KEY?FvsCurrency.KEYS:FvsCurrency.EYES;
+                FvsCurrencyArt.draw(c,p,q,currency,x,yy,r,fade);
+                p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(u*.32f);
+                p.setColor(color(0xff17232a,fade*.9f));c.drawText("+"+e.amount,x,yy-r*1.6f+1,p);
+                p.setColor(color(e.tint,fade));c.drawText("+"+e.amount,x,yy-r*1.6f,p);
             }else if(e.kind==PRODUCE_STAR||e.kind==PRODUCE_WIFI){
                 boolean wifi=e.kind==PRODUCE_WIFI;
                 float yy=y-u*(.40f+.53f*CvsSkeleton.ease(t)),r=u*.15f;

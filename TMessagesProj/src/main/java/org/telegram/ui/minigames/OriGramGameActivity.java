@@ -26,6 +26,7 @@ import org.telegram.messenger.OriGramPvSPacks.Pack;
 public final class OriGramGameActivity extends Activity {
     private OriGramGameView gameView;
     private CvsAudio audio;
+    private FvsWalletStore wallets;
     private OriGramResourceManager resourceManager;
     private SharedPreferences soundPrefs;
     private int effectsVolume,musicVolume;
@@ -151,6 +152,7 @@ public final class OriGramGameActivity extends Activity {
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
+        wallets=new FvsWalletStore(this,account);
         soundPrefs=getSharedPreferences("origram_cvs_audio",MODE_PRIVATE);
         effectsVolume=Math.max(0,Math.min(100,soundPrefs.getInt("effects",CvsAudioBalance.DEFAULT_EFFECTS)));
         boolean calibrated=soundPrefs.getBoolean("mix_v2",false);
@@ -204,7 +206,7 @@ public final class OriGramGameActivity extends Activity {
     private void showMenu() {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
-        root.addView(new FvsHomeView(this,this::finish,this::showAudioSettings,this::showArmy,this::selectRoute,audio),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new FvsHomeView(this,this::finish,this::showAudioSettings,this::showArmy,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES)),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
 
@@ -255,7 +257,8 @@ public final class OriGramGameActivity extends Activity {
         FvsCampaignBattle battle=child instanceof FvsCampaignView?((FvsCampaignView)child).battleState():null;
         int wave=battle==null?1:battle.wave;
         int score=battle==null?0:battle.role==FvsUnit.Role.DEFENSE?battle.trial.defeated:battle.trial.breaches;
-        resultView=new FvsResultView(this,activeRoute,won,wave,score,()->preparePilot(chosen),this::showPilot,audio);
+        int reward=battle==null?0:wallets.credit(FvsCurrency.of(battle.faction),battle.loot.earned());
+        resultView=new FvsResultView(this,activeRoute,won,wave,score,reward,()->preparePilot(chosen),this::showPilot,audio);
         child.setVisibility(View.INVISIBLE);
         root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));refreshRunning();
     }

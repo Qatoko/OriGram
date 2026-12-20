@@ -20,6 +20,12 @@ final class FvsCampaignBattle {
         float displayX(){return banked()?1.02f+(x-1.02f)*flight():x;}
         float displayLane(){return banked()?2.5f+(lane+.5f-2.5f)*flight()-(float)Math.sin(Math.PI*flight())*.35f:lane+.5f;}
     }
+    interface LootFeedback {void dropped(FvsTrial.Actor actor,int amount);}
+    private LootFeedback lootFeedback;
+    private FvsTrial.Feedback combatFeedback;
+    final FvsLoot loot=new FvsLoot();
+    void setLootFeedback(LootFeedback value){lootFeedback=value;}
+    void setCombatFeedback(FvsTrial.Feedback value){combatFeedback=value;}
     final FvsTrial trial=new FvsTrial();
     final FvsUnit.Faction faction;
     final FvsUnit.Role role;
@@ -37,6 +43,13 @@ final class FvsCampaignBattle {
     FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role){this(faction,role,FvsTrial.roster(faction));}
     FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role,FvsUnit[] chosen){
         this.faction=faction;this.role=role;
+        trial.setFeedback((event,source,target,amount)->{
+            if(event==FvsTrial.Event.DEATH&&!concluding&&!ended&&target.unit.faction!=faction){
+                int dropped=loot.defeat(target.stats.hp);
+                if(dropped>0&&lootFeedback!=null)lootFeedback.dropped(target,dropped);
+            }
+            if(combatFeedback!=null)combatFeedback.emit(event,source,target,amount);
+        });
         trial.defenders=role==FvsUnit.Role.DEFENSE?faction:opposite(faction);
         deck=validateDeck(faction,chosen);enemy=FvsTrial.roster(opposite(faction));
         wallet=role==FvsUnit.Role.DEFENSE?350:200;

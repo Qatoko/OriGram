@@ -39,7 +39,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     void setAudio(CvsAudio value){audio=value;}
     private void sound(CvsSoundCue cue){if(audio!=null)audio.play(cue);}
     FvsTrialScene(Runnable changed){this(null,changed);}
-    FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;trial.setFeedback(combat);if(campaign!=null)campaign.setProductionFeedback((a,amount)->effects.production(a.x/FvsTrial.COLS,a.lane,amount,campaign.role==FvsUnit.Role.ATTACK));}
+    FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;if(campaign==null)trial.setFeedback(combat);else{campaign.setCombatFeedback(combat);campaign.setProductionFeedback((a,amount)->effects.production(a.x/FvsTrial.COLS,a.lane,amount,campaign.role==FvsUnit.Role.ATTACK));campaign.setLootFeedback((a,amount)->effects.loot(a.x/FvsTrial.COLS,a.lane,amount,FvsCurrency.of(campaign.faction)));}}
     boolean isSelected(FvsUnit unit,FvsUnit.Role role){return selected==unit&&this.role==role;}
     void select(FvsUnit unit,FvsUnit.Role role){
         if(!isSelected(unit,role)&&campaign!=null&&!campaign.canBuy(unit)){respond(false,CvsSoundCue.SELECT,0);return;}

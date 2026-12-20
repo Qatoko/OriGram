@@ -19,7 +19,7 @@ final class FvsHomeView extends LinearLayout {
     private final java.util.ArrayList<LinearLayout> identities=new java.util.ArrayList<>(),routeRows=new java.util.ArrayList<>();
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
-    FvsHomeView(Context c,Runnable back,Runnable settings,Runnable army,java.util.function.Consumer<CvsRoute> route,CvsAudio audio){
+    FvsHomeView(Context c,Runnable back,Runnable settings,Runnable army,java.util.function.Consumer<CvsRoute> route,CvsAudio audio,int keys,int eyes){
         super(c);this.audio=audio;setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_LTR);setBackgroundColor(FvsUi.BG);
         setPadding(dp(9),dp(4),dp(9),dp(5));
         LinearLayout header=row(c);headerBar=header;addView(header,new LayoutParams(-1,dp(43)));
@@ -66,7 +66,9 @@ final class FvsHomeView extends LinearLayout {
         }
         LinearLayout footer=row(c);footerBar=footer;footer.setGravity(Gravity.CENTER);
         TextView catalog=label(c,text("fvs_army_catalog"),13,FvsUi.TEXT);FvsUi.action(catalog,FvsUi.FREEDOM);catalog.setOnClickListener(v->army.run());
-        footer.addView(catalog,new LayoutParams(dp(208),-1));addView(footer,new LayoutParams(-1,dp(36)));
+        footer.addView(new FvsWalletView(c,FvsCurrency.KEYS,Integer.toString(keys)),new LayoutParams(0,-1,1));
+        footer.addView(catalog,new LayoutParams(0,-1,1.5f));
+        footer.addView(new FvsWalletView(c,FvsCurrency.EYES,Integer.toString(eyes)),new LayoutParams(0,-1,1));addView(footer,new LayoutParams(-1,dp(36)));
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         if(headerBar!=null&&footerBar!=null){

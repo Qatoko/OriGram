@@ -7,8 +7,8 @@ enum CvsCampaign {
 
     enum Resource { STARS, WIFI }
     Resource resource(){return this==CHATS?Resource.STARS:Resource.WIFI;}
-    String wallet(){return this==CHATS?"batteries":"eyes";}
-    String walletTitle(){return this==CHATS?"pvs_batteries":"pvs_eyes";}
+    String wallet(){return this==CHATS?"keys":"eyes";}
+    String walletTitle(){return this==CHATS?"pvs_keys":"pvs_eyes";}
     final String id,title,description,guide;
     final int accent;
     CvsCampaign(String id,String title,String description,String guide,int accent) {

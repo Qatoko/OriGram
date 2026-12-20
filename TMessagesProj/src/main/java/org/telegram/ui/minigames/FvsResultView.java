@@ -29,7 +29,7 @@ final class FvsResultView extends FrameLayout {
     private void wake(){stopClock();if(canRunResultAnimation())invalidate();}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsResultView(Context c,CvsRoute route,boolean won,int wave,int score,Runnable retry,Runnable back,CvsAudio audio){
+    FvsResultView(Context c,CvsRoute route,boolean won,int wave,int score,int reward,Runnable retry,Runnable back,CvsAudio audio){
         super(c);this.won=won;this.audio=audio;mentor=route.mentor;tint=won?FvsUi.accent(mentor):0xffd88f87;
         setWillNotDraw(false);setClickable(true);setBackgroundColor(FvsUi.BG);
         LinearLayout shell=new LinearLayout(c);shell.setGravity(Gravity.CENTER);shell.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -48,6 +48,13 @@ final class FvsResultView extends FrameLayout {
         LinearLayout stats=new LinearLayout(c);stats.setGravity(Gravity.CENTER);content.addView(stats,new LinearLayout.LayoutParams(-1,dp(58)));
         stat(stats,text("fvs_pilot_wave"),Math.min(wave,FvsCampaignBattle.WAVES)+" / "+FvsCampaignBattle.WAVES);
         stat(stats,text(route.mode==CvsCampaign.CHATS?"fvs_trial_defeated":"fvs_result_breaches"),Integer.toString(score));
+        if(reward>=0){
+            LinearLayout earned=new LinearLayout(c);earned.setGravity(Gravity.CENTER);
+            FvsCurrency currency=FvsCurrency.of(FvsUnit.faction(route));
+            earned.addView(label(text("fvs_loot_earned"),11,FvsUi.MUTED),new LinearLayout.LayoutParams(-2,-1));
+            earned.addView(new FvsWalletView(c,currency,"+"+reward),new LinearLayout.LayoutParams(-2,-1));
+            content.addView(earned,new LinearLayout.LayoutParams(-1,dp(29)));
+        }else content.addView(label(text("fvs_loot_save_failed"),11,0xffe6a4a4),new LinearLayout.LayoutParams(-1,-2));
         action(c,text("cvs_retry"),retry,true);
         action(c,text("fvs_result_loadout"),back,false);
         content.setAlpha(0);content.setVisibility(INVISIBLE);
