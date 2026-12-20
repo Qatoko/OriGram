@@ -90,26 +90,6 @@ final class FvsUnitArt {
         int body=death>0?c.saveLayerAlpha(-100,-155,100,70,Math.round(255*(1-death*(FvsMotion.death(unit)==FvsMotion.Death.SHATTER?1f:.25f)))):c.save();
         if(FvsProfileRig.supports(unit))profiles.draw(c,unit,attack,moving,time,progress,act,mobility,damage);
         else switch(unit){
-            case MOTH:{
-                float lift=attack?(17+other*5)*mobility:0;
-                c.translate(0,-lift);
-                int wing=c.save();c.translate(-8,-49);c.scale(attack?.77f+.22f*wave:1,1);
-                {int detached=part(c,damage,0,-21,-9);if(detached>=0){heart(c,0xffd9a8b8,-21,-9,2.5f);}endPart(c,detached);}{int detached=part(c,damage,1,-24,15);if(detached>=0){heart(c,0xff956b99,-24,15,1.8f);}endPart(c,detached);}c.restoreToCount(wing);
-                oval(c,0xffb693c1,0,-34,17,26);oval(c,0xffe6d2d7,4,-43,18,14);disc(c,0xffe8d9d4,9,-65,17);
-                for(int i=0;i<4;i++){float ay=-44+i*9;line(c,0xff82657f,4,ay,23+(i%2)*6+act*8,ay+wave*3,5);disc(c,0xffe3c7d2,24+(i%2)*6+act*8,ay+wave*3,3);}
-                line(c,INK,4,-76,-3,-87,2);line(c,INK,15,-77,23,-87,2);eye(c,17,-67);
-                if(!attack){line(c,DARK,-5,-16,-11,0,3);line(c,DARK,9,-16,17,0,3);}
-                else heart(c,0xffefb7c8,39,-60+wave*4,.65f);
-                break;
-            }
-            case PARASITE:{
-                for(int i=0;i<6;i++){float xx=-39+i*13,yy=-11-(attack?7:2)*(float)Math.sin(phase-i*.65f);
-                    int detached=i<2?part(c,damage,0,-29,-11):c.save();if(detached>=0)oval(c,i%2==0?0xff746b97:0xff9a81b4,xx,yy,13,12);endPart(c,detached);}
-                oval(c,0xffc19bc0,35,-19,17,15);eye(c,42,-23);
-                {int detached=part(c,damage,1,51,-13);if(detached>=0){polygon(c,INK,46,-17,64,-21,56,-12,64,-6,44,-9);}endPart(c,detached);}
-                line(c,0xffb29bbf,25,-28,20,-38-wave*3,3);line(c,0xffb29bbf,34,-30,37,-40+wave*3,3);
-                break;
-            }
             case MULTIACCOUNT:{
                 float hop=moving?Math.max(0,wave)*10:0;c.translate(0,-hop);
                 for(int i=2;i>=0;i--){float xx=-i*15,yy=-29-i*10;
@@ -168,28 +148,6 @@ final class FvsUnitArt {
                 box(c,0xff384b55,-18,-111,18,-97,3);disc(c,0xffb6d3c7,8,-105,3);
                 line(c,DARK,24,-67,44,-58+wave*5,5);
                 for(int i=0;i<3;i++){float xx=35+i*6,yy=-59+i*7;box(c,0xffe7dfc3,xx,yy,xx+13,yy+8,1);line(c,0xff9f9b8c,xx+3,yy+3,xx+10,yy+3,1);}
-                break;
-            }
-            case ISOLATOR:{
-                {int detached=part(c,damage,0,-20,-24);if(detached>=0){leg(c,0xff637b88,-20,-24,stride,24);}endPart(c,detached);}leg(c,0xff637b88,22,-24,-stride,24);
-                float spread=(attack?15:31)+Math.max(0,act)*8;
-                box(c,0xff667f8b,-spread-9,-84,-spread+8,-21,4);{int detached=part(c,damage,1,spread,-52);if(detached>=0){box(c,0xff9bb0b5,spread-8,-84,spread+9,-21,4);}endPart(c,detached);}
-                for(int i=0;i<5;i++){float yy=-78+i*12;line(c,0xff4a606b,-spread,yy,spread,yy,3);}
-                for(int i=-1;i<=1;i++)line(c,0xffa9c2c2,i*spread*.5f,-79,i*spread*.5f,-24,2);
-                polygon(c,0xff425761,-18,-89,-8,-98,21,-98,28,-90,21,-80,-18,-80);
-                box(c,INK,9,-94,28,-84,3);box(c,0xffe1c47d,20,-91,28,-87,2);
-                if(!attack){anchor(c,-spread,-24);anchor(c,spread,-24);}
-                break;
-            }
-            case REGULATOR:{
-                c.translate(0,-(attack?(7+wave*3)*mobility:2));
-                box(c,0xff4b626e,-45,-26,45,-5,9);oval(c,0xffa2b3b0,0,-33,34,14);
-                for(int i=0;i<3;i++){float xx=-26+i*26;int detached=i==0?part(c,damage,0,xx,-24):c.save();if(detached>=0)wheel(c,xx,-24,11,phase*(i%2==0?1:-1),0xff8da4a5);endPart(c,detached);}
-                {int detached=part(c,damage,1,0,-42);if(detached>=0){box(c,0xff687d84,-20,-50,22,-34,4);
-                for(int i=0;i<4;i++)box(c,i<3?0xffdfc783:0xff364b55,-14+i*6,-46,-10+i*6,-39,1);
-                polygon(c,0xff435a64,22,-50,33,-43,33,-34,22,-34);box(c,0xffdfc783,27,-44,34,-39,2);}endPart(c,detached);}
-                if(!attack){line(c,0x887cb6b4,-35,-13,-62,-1,2);line(c,0x887cb6b4,35,-13,62,-1,2);}
-                else line(c,0xffd6c48f,45,-16,62,-16,2);
                 break;
             }
             case RELAY:{

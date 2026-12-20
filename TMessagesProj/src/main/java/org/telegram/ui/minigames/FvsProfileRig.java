@@ -12,7 +12,37 @@ final class FvsProfileRig {
     private final Path scratch=new Path();
     private static final Path SPAM_COAT=spamCoat(),SPAM_HEAD=spamHead(),TROLL_BODY=trollBody(),TROLL_HEAD=trollHead(),GLUTTON_BODY=gluttonBody(),GLUTTON_MOUTH=gluttonMouth(),CENSOR_HULL=censorHull();
     static boolean supports(FvsUnit unit){
-        return unit==FvsUnit.SPAMMER||unit==FvsUnit.TROLL||unit==FvsUnit.GLUTTON||unit==FvsUnit.CENSOR;
+        return unit==FvsUnit.SPAMMER||unit==FvsUnit.TROLL||unit==FvsUnit.GLUTTON||unit==FvsUnit.CENSOR
+                ||unit==FvsUnit.MOTH||unit==FvsUnit.PARASITE||unit==FvsUnit.ISOLATOR||unit==FvsUnit.REGULATOR;
+    }
+    private static final Path MOTH_WING=mothWing(),MOTH_BODY=mothBody(),PARASITE_SHELL=parasiteShell(),
+            ISOLATOR_HULL=isolatorHull(),ISOLATOR_SHIELD=isolatorShield(),REGULATOR_HULL=regulatorHull();
+    private static Path mothWing(){
+        Path a=new Path();a.moveTo(0,0);a.cubicTo(-18,-35,-49,-49,-51,-25);
+        a.cubicTo(-54,-11,-35,-3,-28,3);a.cubicTo(-50,7,-46,31,-27,28);
+        a.cubicTo(-12,26,-3,9,0,0);a.close();return a;
+    }
+    private static Path mothBody(){
+        Path a=new Path();a.moveTo(-13,-58);a.cubicTo(-27,-41,-21,-19,-10,-14);
+        a.cubicTo(2,-8,17,-23,18,-39);a.cubicTo(17,-54,5,-63,-13,-58);a.close();return a;
+    }
+    private static Path parasiteShell(){
+        Path a=new Path();a.moveTo(-15,0);a.cubicTo(-20,-14,-13,-28,1,-29);
+        a.cubicTo(15,-28,20,-16,16,-3);a.quadTo(2,3,-15,0);a.close();return a;
+    }
+    private static Path isolatorHull(){
+        Path a=new Path();a.moveTo(-27,-25);a.lineTo(-29,-69);a.lineTo(-17,-86);
+        a.lineTo(9,-86);a.lineTo(23,-70);a.lineTo(24,-28);a.lineTo(12,-18);
+        a.lineTo(-16,-18);a.close();return a;
+    }
+    private static Path isolatorShield(){
+        Path a=new Path();a.moveTo(-10,-49);a.lineTo(8,-54);a.lineTo(19,-40);
+        a.lineTo(18,30);a.lineTo(3,43);a.lineTo(-13,32);a.close();return a;
+    }
+    private static Path regulatorHull(){
+        Path a=new Path();a.moveTo(-53,-23);a.lineTo(-45,-37);a.quadTo(-31,-49,-4,-48);
+        a.lineTo(28,-45);a.lineTo(52,-29);a.lineTo(57,-19);
+        a.lineTo(37,-9);a.lineTo(-37,-9);a.close();return a;
     }
     private static Path spamCoat(){
         Path a=new Path();a.moveTo(-14,-63);a.cubicTo(-30,-58,-31,-42,-23,-24);a.lineTo(-28,-11);
@@ -92,6 +122,10 @@ final class FvsProfileRig {
             case TROLL:troll(c,attack,moving,progress,act,mobility,damage,bob,blink);break;
             case GLUTTON:glutton(c,attack,moving,progress,act,mobility,damage,bob,blink);break;
             case CENSOR:censor(c,attack,moving,progress,act,mobility,damage,bob);break;
+            case MOTH:moth(c,attack,time,act,mobility,damage,blink);break;
+            case PARASITE:parasite(c,attack,moving,progress,act,mobility,damage,blink);break;
+            case ISOLATOR:isolator(c,attack,moving,progress,act,mobility,damage,bob);break;
+            case REGULATOR:regulator(c,attack,moving,time,act,mobility,damage);break;
         }
     }
     private void spammer(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float bob,float blink){
@@ -187,5 +221,132 @@ final class FvsProfileRig {
         }end(c,n);
         if(!attack){line(c,INK,-34,-24,-39,0,5);line(c,INK,31,-22,38,0,5);}
         c.restoreToCount(hull);
+    }
+
+    // Moth: two independent wings, compact side-on head, ground perch versus flight.
+    private void moth(Canvas c,boolean attack,float time,float act,float mobility,FvsDamage damage,float blink){
+        float flap=(float)Math.sin(time*15*mobility);
+        float lift=attack?(14+3*flap)*mobility:0;
+        int body=c.save();c.translate(0,-lift);
+        int far=detach(c,damage,0,-10,-50);
+        if(far>=0){
+            c.translate(-10,-50);c.rotate(-19+(attack?flap*20:0));
+            c.scale(attack?.65f+.25f*flap:.82f,.83f);
+            shape(c,MOTH_WING,0xff81668e);oval(c,0xffc9a0bb,-29,-14,12,10);
+        }end(c,far);
+        if(!attack){
+            line(c,INK,-7,-24,-17,-10,5);line(c,0xffb49aaa,-17,-10,-12,-1,4);
+            line(c,INK,7,-25,17,-12,5);line(c,0xffd0b1bc,17,-12,25,-1,4);
+        }else{
+            line(c,0xff86657f,-5,-22,5,-10,4);line(c,0xffc19aaa,7,-20,17,-13,4);
+        }
+        shape(c,MOTH_BODY,0xffb293b3);
+        for(int i=0;i<3;i++)line(c,0xff8e7297,-12,-36+i*6,7,-34+i*6,2);
+        int near=detach(c,damage,1,-8,-49);
+        if(near>=0){
+            c.translate(-8,-49);c.rotate(8+(attack?flap*27:0)+act*9);
+            c.scale(attack?.83f+.16f*flap:1,1);
+            shape(c,MOTH_WING,0xffd5a5bc);
+            oval(c,0xffedc9d2,-32,-22,13,9);oval(c,0xffa87da4,-28,13,10,7);
+            line(c,0xffb287ab,-6,-2,-35,-24,2.4f);line(c,0xffb287ab,-6,-2,-30,14,2);
+        }end(c,near);
+        int head=c.save();c.rotate(act*8,6,-57);
+        oval(c,INK,11,-67,19,18);oval(c,0xffe6c9ca,11,-67,17,16);
+        oval(c,0xffbc9db5,-1,-64,10,11);
+        eye(c,23,-68,blink);
+        line(c,INK,5,-80,-4,-92,2.5f);oval(c,0xffd3a6bf,-5,-93,3,3);
+        line(c,INK,15,-81,23,-91,2.5f);oval(c,0xffd3a6bf,24,-92,3,3);
+        c.restoreToCount(head);
+        for(int i=0;i<2;i++){
+            float y=-47+i*12;
+            line(c,INK,9,y,23+act*9,y+8,6);line(c,0xffceacbb,9,y,23+act*9,y+8,4);
+            oval(c,0xffe3c5ca,25+act*9,y+8,4,4);
+        }
+        c.restoreToCount(body);
+    }
+    // Parasite: low, articulated crawling segments with a separate jaw.
+    private void parasite(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float blink){
+        float wavePhase=phase*6.283185f;
+        for(int i=0;i<5;i++){
+            float x=-47+i*17;
+            float wave=moving?(float)Math.sin(wavePhase-i*.92f)*4.5f*mobility:0;
+            float angle=moving?(float)Math.cos(wavePhase-i*.92f)*12*mobility:0;
+            int n=i<2?detach(c,damage,0,-38,-14):c.save();
+            if(n>=0){
+                c.translate(x,-1-Math.max(0,wave));c.rotate(angle);
+                line(c,INK,-5,-6,-8,0,5);line(c,0xff86688e,5,-7,11,-1,4);
+                shape(c,PARASITE_SHELL,i%2==0?0xff79698f:0xffa183ab);
+                oval(c,0xffc1a0c1,-3,-18,8,5);line(c,0xff5d536e,8,-22,10,-10,2);
+            }end(c,n);
+        }
+        int head=c.save();c.translate(0,-Math.max(0,act)*5);c.rotate(-act*7,25,-14);
+        oval(c,INK,36,-20,23,21);oval(c,0xffc29cba,36,-20,21,19);
+        oval(c,0xff8e6e98,24,-23,8,13);eye(c,47,-26,blink);
+        line(c,INK,31,-36,25,-47,3);line(c,0xffc9abc7,31,-36,25,-47,1.8f);
+        line(c,INK,43,-35,47,-47,3);line(c,0xffc9abc7,43,-35,47,-47,1.8f);
+        tri(c,INK,50,-23,66,-28,61,-17);
+        tri(c,0xffd7bcc9,51,-23,63,-26,59,-19);
+        int jaw=detach(c,damage,1,50,-15);
+        if(jaw>=0){
+            c.rotate(Math.max(0,act)*25,50,-15);
+            tri(c,INK,46,-15,65,-11,52,-3);
+            tri(c,0xffdbc2cc,49,-14,62,-11,52,-6);
+        }end(c,jaw);c.restoreToCount(head);
+        if(!attack){line(c,INK,-48,-12,-55,0,4);line(c,INK,-12,-12,-18,0,4);}
+    }
+    // Isolator: walking chassis, frontal barrier swings open from a physical hinge.
+    private void isolator(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float bob){
+        legs(c,damage,moving,phase,mobility,-27,10,8,0xff435b67,0xff7c949e);
+        int core=c.save();c.translate(0,bob*.5f);
+        rect(c,INK,-33,-70,-20,-31,5);rect(c,0xff546b76,-31,-67,-22,-34,3);
+        shape(c,ISOLATOR_HULL,0xff758e99);
+        tri(c,0xffa8bec1,-26,-68,-17,-84,8,-84);
+        rect(c,0xff485c67,-21,-62,15,-34,4);
+        for(int i=0;i<3;i++)line(c,0xff9cb2b8,-17,-56+i*8,8,-56+i*8,2);
+        rect(c,INK,1,-81,25,-70,3);rect(c,0xffe2c47d,14,-78,26,-74,2);
+        line(c,INK,15,-56,31,-49,12);line(c,0xff9cb1b8,15,-56,31,-49,8);
+        int shield=detach(c,damage,1,32,-49);
+        if(shield>=0){
+            c.translate(32,-49);c.rotate((attack?-12:2)-act*13);
+            c.scale(attack?.82f:1,attack?.78f:1);
+            shape(c,ISOLATOR_SHIELD,0xffa4b9bd);
+            rect(c,0xff4b626e,-6,-38,11,26,4);
+            for(int i=0;i<5;i++)line(c,0xff7d989f,-4,-28+i*12,9,-28+i*12,4);
+            rect(c,0xffd8bb81,7,-42,12,-32,2);
+            oval(c,INK,0,0,7,7);oval(c,0xffc7d7d2,0,0,4,4);
+        }end(c,shield);
+        if(!attack){line(c,INK,-24,-24,-39,-1,5);rect(c,0xff6d858e,-46,-5,-32,0,2);}
+        c.restoreToCount(core);
+    }
+    // Regulator: low hovering sled with separate lift pod and directional emitter.
+    private void regulator(Canvas c,boolean attack,boolean moving,float time,float act,float mobility,FvsDamage damage){
+        float hover=attack?(8+2.6f*(float)Math.sin(time*5))*mobility:2;
+        int core=c.save();c.translate(0,-hover);
+        int pod=detach(c,damage,0,-29,-14);
+        if(pod>=0){
+            oval(c,INK,-29,-12,18,11);oval(c,0xff526b78,-29,-12,15,8);
+            oval(c,0xffa7bfbd,-29,-9,10,3);oval(c,0xff81c4c6,-29,-6,8,2);
+        }end(c,pod);
+        oval(c,INK,29,-12,18,11);oval(c,0xff526b78,29,-12,15,8);
+        oval(c,0xffa7bfbd,29,-9,10,3);oval(c,0xff81c4c6,29,-6,8,2);
+        shape(c,REGULATOR_HULL,0xff6d858e);
+        line(c,0xffb5c8c8,-43,-34,20,-43,3);
+        rect(c,0xff445c68,-38,-32,9,-17,4);
+        for(int i=0;i<4;i++){
+            int light=i<2+(int)((time*2)%3)?0xffe3ca89:0xff536c76;
+            rect(c,light,-33+i*9,-28,-27+i*9,-21,1);
+        }
+        int emitter=detach(c,damage,1,25,-37);
+        if(emitter>=0){
+            c.rotate(-act*9,25,-37);
+            rect(c,INK,12,-58,42,-30,5);rect(c,0xffa4b7b7,14,-56,38,-32,3);
+            rect(c,0xff465e6a,27,-51,47,-37,3);rect(c,0xffd9c487,41,-48,51,-40,2);
+            line(c,0xffc9d4ce,20,-53,20,-35,2);
+        }end(c,emitter);
+        if(!attack){
+            line(c,INK,-34,-10,-45,1,4);line(c,INK,34,-10,45,1,4);
+            rect(c,0xff789098,-52,-2,-39,1,1);rect(c,0xff789098,39,-2,52,1,1);
+        }
+        c.restoreToCount(core);
     }
 }
