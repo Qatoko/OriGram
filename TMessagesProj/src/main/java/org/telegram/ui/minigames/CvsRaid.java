@@ -72,13 +72,17 @@ final class CvsRaid {
     final float[] launch=new float[LANES],rush=new float[LANES];
     final CvsAbilityState surge=new CvsAbilityState(),silence=new CvsAbilityState();
     final int mission,unlocked,goal,waves;
+    final CvsRoute route;
     private int deckMask;
     int wave=1,wifi,storedWifi,points,defenderStars,building=-1,slot,buildType;
     private int buildOrders,nextGuardId=5;
     private float defenderIncome=10;
     float nextWave=18,income=2,buildDelay=7,construction,clock;
     boolean won,lost;
-    CvsRaid(int mission,CvsCampaignProgress progress){
+    CvsRaid(int mission,CvsCampaignProgress progress){this(mission,progress,null);}
+    CvsRaid(int mission,CvsCampaignProgress progress,CvsRoute route){
+        if(route!=null&&route.mode!=CvsCampaign.BOTS)throw new IllegalArgumentException("Invalid attack route");
+        this.route=route;
         if(mission<1||mission>MISSIONS||progress.campaign!=CvsCampaign.BOTS)throw new IllegalArgumentException();
         loot=new CvsLoot(progress,mission);
         this.mission=mission;waves=3+mission/3;goal=3+(mission-1)/2;
@@ -295,6 +299,19 @@ final class CvsRaid {
         defenderStars-=guardPrice(type);buildOrders++;
         construction=BUILD_TIME;
     }
+    // Distances are in the same field units as farm spacing.
+    private boolean nearbyMobile(Bot bot,boolean ramOnly){
+        for(Bot ally:bots)if(ally!=bot&&ally.hp>0&&ally.lane==bot.lane&&ally.unit!=Unit.FARM
+                &&(!ramOnly||ally.unit==Unit.RAM)&&Math.abs(ally.x-bot.x)<=1.25f)return true;
+        return false;
+    }
+    float factionSpeed(Bot bot){
+        return route==CvsRoute.FREEDOM_ATTACK&&bot.unit==Unit.PING&&!nearbyMobile(bot,false)?1.20f:1f;
+    }
+    int factionIncomingDamage(Bot bot,int damage){
+        if(route!=CvsRoute.SAFETY_ATTACK||damage<=0||bot.unit==Unit.FARM||bot.unit==Unit.RAM||!nearbyMobile(bot,true))return damage;
+        return Math.max(1,Math.round(damage*.75f));
+    }
     private void defend(float dt){
         // Income stops with the raid's production phase. Existing stars may
         // still be spent; removing a Blogger never deletes already earned stars.
@@ -329,7 +346,7 @@ final class CvsRaid {
             boolean ready=g.readiness.step(front!=null,dt);
             if(!ready||front==null||g.timer>0)continue;
             int oldHp=front.hp;
-            front.hp=Math.max(0,front.hp-(g.type==1?6:g.type==2?12:15));front.hit=.24f;front.spawnAge=99;
+            front.hp=Math.max(0,front.hp-factionIncomingDamage(front,g.type==1?6:g.type==2?12:15));front.hit=.24f;front.spawnAge=99;
             front.limbs.damage(front.hp,front.unit.hp);
             sounds.impact(CvsSoundCue.IMPACT,CvsSoundEvents.lanePan(r+.5f),oldHp-front.hp);
             front.hitSide=CvsDamageArt.nextSide(front.hitSide);
@@ -368,7 +385,7 @@ final class CvsRaid {
             }
             moving++;
             Guard contact=null;int target=0;
-            float speed=b.unit.speed*b.limbs.speedFactor()*(rush[b.lane]>0?1.65f:1);
+            float speed=b.unit.speed*b.limbs.speedFactor()*(rush[b.lane]>0?1.65f:1)*factionSpeed(b);
             for(int j=0;j<3;j++){
                 Guard g=guards[b.lane][j];
                 if(g.hp<=0||position(j)<b.x)continue;

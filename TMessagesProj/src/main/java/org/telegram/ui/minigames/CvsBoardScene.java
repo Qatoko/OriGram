@@ -71,11 +71,14 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story){this(team,story,CvsBattleUpgrades.NONE);}
     CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story,CvsBattleUpgrades upgrades) {this(team,story,upgrades,0);}
     CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story,CvsBattleUpgrades upgrades,int mode) {
+        this(team,story,upgrades,mode,null);
+    }
+    CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story,CvsBattleUpgrades upgrades,int mode,CvsRoute route) {
         this.team = team.clone();
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());
         battle = new CvsBattleModel(kinds,System.nanoTime());
-        if(story!=null)battle.enableStory(story,upgrades);
+        if(story!=null)battle.enableStory(story,upgrades,route);
         else {
             battle.enableLevel(mode==0);
             battle.level.endless=mode==1;

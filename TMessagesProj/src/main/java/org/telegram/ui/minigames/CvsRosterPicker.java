@@ -24,6 +24,7 @@ final class CvsRosterPicker extends LinearLayout {
     private final Card[] cards,slots;
     private final boolean story;
     private final int storyNumber;
+    private final CvsRoute route;
     private final Preview enemyPreview;
     private String inspectedEnemy;
     private int focused=-1;
@@ -35,7 +36,10 @@ final class CvsRosterPicker extends LinearLayout {
         this(c,team,back,settings,listener,null);
     }
     CvsRosterPicker(Context c,ArrayList<CvsRoster.Fighter> team,Runnable back,Runnable settings,Listener listener,CvsStoryLevel level){
-        super(c);story=level!=null;storyNumber=story?level.number:0;
+        this(c,team,back,settings,listener,level,null);
+    }
+    CvsRosterPicker(Context c,ArrayList<CvsRoster.Fighter> team,Runnable back,Runnable settings,Listener listener,CvsStoryLevel level,CvsRoute route){
+        super(c);this.route=route;story=level!=null;storyNumber=story?level.number:0;
         candidates=new ArrayList<>(team);CvsRoster.sortByUnlockOrder(candidates);
         cards=new Card[team.size()];slots=new Card[Math.min(team.size(),CvsRoster.TEAM_SIZE)];
         selection=new CvsTeamSelection(cards.length,slots.length);
@@ -133,6 +137,8 @@ final class CvsRosterPicker extends LinearLayout {
         else if(focused>=0){
             CvsRoster.Role role=candidates.get(focused).role;
             String detail=role.description();
+            if(route==CvsRoute.FREEDOM_DEFENSE&&role==CvsRoster.Role.WRITER)detail+="\n"+text("fvs_writer_independent");
+            if(route==CvsRoute.SAFETY_DEFENSE&&role==CvsRoster.Role.ADMIN)detail+="\n"+text("fvs_admin_cover");
             if(role==CvsRoster.Role.BLOGGER&&storyNumber>=3)detail+=" · "+text("pvs_two_bloggers");
             description.setText(text("cvs_class_"+role.name().toLowerCase(java.util.Locale.ROOT))+" · "+detail);
         }else description.setText(text("pvs_inspect_hint")+"  "+selection.count()+" / "+slots.length);

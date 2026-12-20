@@ -249,7 +249,7 @@ public final class OriGramGameActivity extends Activity {
         clearScreen(Screen.ROSTER);raidMission=mission;
         CvsRoster.Fighter[] allies=raidAllies();
         if(allies==null){finish();return;}
-        CvsRaidPicker picker=new CvsRaidPicker(this,new CvsRaid(mission,progress),allies,activeRoute,
+        CvsRaidPicker picker=new CvsRaidPicker(this,new CvsRaid(mission,progress,activeRoute),allies,activeRoute,
                 ()->showCampaign(CvsCampaign.BOTS),this::showAudioSettings,deck->{
             if(screen!=Screen.ROSTER||raidMission!=mission||loading!=null)return;
             prepareBattle(CvsCampaign.BOTS,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,
@@ -324,7 +324,7 @@ public final class OriGramGameActivity extends Activity {
         if(progress==null||mission>progress.completed+1){showCampaign(CvsCampaign.BOTS);return;}
         clearScreen(Screen.BATTLE);raidMission=mission;
         for(CvsRoster.Fighter ally:allies)realRoster|=ally.real;
-        CvsRaid raid=new CvsRaid(mission,progress);raid.setDeck(deck);activeLoot=raid.loot;
+        CvsRaid raid=new CvsRaid(mission,progress,activeRoute);raid.setDeck(deck);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER);
@@ -476,7 +476,7 @@ public final class OriGramGameActivity extends Activity {
         for(CvsRoster.Fighter fighter:team)realRoster|=fighter.real;
         ArrayList<CvsRoster.Fighter> candidates=new ArrayList<>(java.util.Arrays.asList(team));
         root.addView(new CvsRosterPicker(this,candidates,()->showCampaign(CvsCampaign.CHATS),
-                this::showAudioSettings,chosen->startBattle(chosen,story),story),new FrameLayout.LayoutParams(-1,-1));
+                this::showAudioSettings,chosen->startBattle(chosen,story),story,activeRoute),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -560,7 +560,7 @@ public final class OriGramGameActivity extends Activity {
         activeStory=story;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         root.removeAllViews();
-        CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode);
+        CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode,story==null?null:activeRoute);
         scene.setBackdrop(CvsBattleBackdrop.capture());
         activeLoot=scene.battle.loot;
         scene.setAudio(audio);

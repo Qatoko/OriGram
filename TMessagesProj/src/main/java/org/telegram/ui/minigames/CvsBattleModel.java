@@ -149,6 +149,7 @@ final class CvsBattleModel {
     int balance = START_STARS, kills, breaches;
     EnemyKind breachKind;
     private CvsBattleUpgrades upgrades=CvsBattleUpgrades.NONE;
+    private CvsRoute route;
     static final CvsUpgrade[] POWERS={CvsUpgrade.THROTTLE,CvsUpgrade.BOOST,CvsUpgrade.SHIELD,CvsUpgrade.FREEZE};
     final CvsAbilityState[] powers={new CvsAbilityState(),new CvsAbilityState(),new CvsAbilityState(),new CvsAbilityState()};
     int power,castPower;
@@ -193,8 +194,11 @@ final class CvsBattleModel {
     }
 
     void enableStory(CvsStoryLevel story){enableStory(story,CvsBattleUpgrades.NONE);}
-    void enableStory(CvsStoryLevel story,CvsBattleUpgrades upgrades) {
+    void enableStory(CvsStoryLevel story,CvsBattleUpgrades upgrades) {enableStory(story,upgrades,null);}
+    void enableStory(CvsStoryLevel story,CvsBattleUpgrades upgrades,CvsRoute route) {
         if(level!=null || story==null || !story.playable || upgrades==null)throw new IllegalArgumentException("Invalid story");
+        if(route!=null&&route.mode!=CvsCampaign.CHATS)throw new IllegalArgumentException("Invalid defense route");
+        this.route=route;
         level=new CvsLevel(story);
         if(upgrades.progress!=null)loot=new CvsLoot(upgrades.progress,story.number);
         night=story.night();fog=story.fog();waterMask=story.waterMask();
@@ -504,7 +508,7 @@ final class CvsBattleModel {
                 d.shield=Math.max(0,d.shield-dt);
                 if(d.asleep){d.readiness.reset(k,d.rhythm,false);continue;}
                 boolean ready=!CvsCombatReadiness.isShooter(k)||d.readiness.step(hasAttackTarget(k,r,c),dt);
-                d.timer -= dt * (d.boost>0?1.8f:1f) * support(r, c) * (d.jam > 0 ? .50f : 1f);
+                d.timer -= dt * (d.boost>0?1.8f:1f) * support(r, c) * (d.jam > 0 ? .50f : 1f) * factionFireRate(r,c,k);
                 if (d.timer > 0) continue;
                 if(!ready)continue;
                 if(d.distraction>0&&canDistract(k)&&(nearestAhead(r,c+.5f)!=null||k==Kind.FLOODER&&nearestBehind(r,c+.5f)!=null)){
@@ -851,7 +855,7 @@ final class CvsBattleModel {
             if (!e.struck && e.attackAge >= e.kind.strikeTime()) {
                 e.struck = true;
                 sounds.emit(CvsCharacterAudio.strike(e.kind),CvsSoundEvents.boardPan(e.x,e.lane+.5f+e.laneOffset));
-                damageDefender(d,e.limbs.attackDamage(e.kind.damage),CvsSoundEvents.boardPan(target+.5f,row+.5f));
+                damageDefender(row,target,e.limbs.attackDamage(e.kind.damage),CvsSoundEvents.boardPan(target+.5f,row+.5f));
                 if (e.kind == EnemyKind.FLOOD) { d.jam = 2f; e.abilityAge = 0; }
             }
             if (e.attackAge >= e.attackPeriod) { e.attackAge = 0; e.struck = false; e.attackPeriod=nextAttack(e); }
@@ -891,11 +895,29 @@ final class CvsBattleModel {
         }
     }
 
-    private void damageDefender(Defender d,int damage,float pan) {
+    // Only orthogonal, live, occupied cells count. No allocation in the simulation.
+    private boolean adjacentAlly(int row,int col,boolean adminOnly){
+        for(int y=Math.max(0,row-1);y<=Math.min(ROWS-1,row+1);y++)
+            for(int x=Math.max(0,col-1);x<=Math.min(COLS-1,col+1);x++){
+                if(Math.abs(y-row)+Math.abs(x-col)!=1)continue;
+                Defender ally=defenders[y][x];
+                if(ally.slot>=0&&ally.hp>0&&(!adminOnly||!ally.asleep&&team[ally.slot]==Kind.ADMIN))return true;
+            }
+        return false;
+    }
+    float factionFireRate(int row,int col,Kind kind){
+        return route==CvsRoute.FREEDOM_DEFENSE&&kind==Kind.WRITER&&!adjacentAlly(row,col,false)?1.20f:1f;
+    }
+    int factionIncomingDamage(int row,int col,int damage){
+        if(route!=CvsRoute.SAFETY_DEFENSE||damage<=0||!adjacentAlly(row,col,true))return damage;
+        return Math.max(1,Math.round(damage*.80f));
+    }
+    private void damageDefender(int row,int col,int damage,float pan) {
+        Defender d=defenders[row][col];
         if(d.slot<0||damage<=0)return;
         if(d.shield>0){sounds.impact(CvsSoundCue.SHIELD_HIT,pan,damage);return;}
         float oldHp=d.hp;
-        d.hp=Math.max(0,d.hp-damage);
+        d.hp=Math.max(0,d.hp-factionIncomingDamage(row,col,damage));
         d.hitAge=0;d.hitSide=CvsDamageArt.nextSide(d.hitSide);
         sounds.impact(team[d.slot]==Kind.ADMIN?CvsSoundCue.SHIELD_HIT:CvsSoundCue.FIGHTER_HIT,pan,oldHp-d.hp);
         if(d.hp<=0) {
@@ -981,8 +1003,10 @@ final class CvsBattleModel {
                 int lane = boss.warningLane;
                 // Telegraphed lane strike. No instant full-health kills;
                 // fragile attackers need replacement, while barriers endure.
-                for (Defender d : defenders[lane]) if (d.slot >= 0) {
-                    damageDefender(d,boss.pulseDamage(),CvsSoundEvents.lanePan(lane+.5f));
+                for (int col=0;col<COLS;col++) {
+                    Defender d=defenders[lane][col];
+                    if(d.slot<0)continue;
+                    damageDefender(lane,col,boss.pulseDamage(),CvsSoundEvents.lanePan(lane+.5f));
                     if(d.slot>=0) d.jam=Math.max(d.jam,boss.pulseJam());
                 }
                 if(boss.finalBoss){
