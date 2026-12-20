@@ -51,13 +51,13 @@ class FvsModelCard extends View {
         float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;
         if(w<6*d||h<8*d)return;
         float inset=1.5f*d,cut=Math.min(5*d,Math.min(w,h)*.15f);
-        FvsUi.factionOutline(border,inset,inset,w-inset,h-inset,cut,tint);
+        border.rewind();border.addRoundRect(inset,inset,w-inset,h-inset,cut,cut,Path.Direction.CW);
         p.setStyle(Paint.Style.FILL);p.setColor(FvsUi.mix(FvsUi.PANEL,tint,isSelected()?.26f:isPressed()?.19f:.06f));c.drawPath(border,p);
         int saved=c.save();c.clipPath(border);
         float footer=price!=null&&showName?Math.min(h*.40f,30*d):price!=null||showName?Math.min(h*.29f,17*d):3*d;
         float modelBottom=h-footer-2*d;
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.15f));c.drawOval(w*.12f,h*.17f,w*.88f,modelBottom+2*d,p);
-        FvsUi.motif(c,p,0,0,w,modelBottom,tint);
+
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.31f));p.setStrokeWidth(d);
         c.drawLine(w*.13f,modelBottom,w*.87f,modelBottom,p);
         float scale=Math.min((w-5*d)/146f,(modelBottom-3*d)/142f);
@@ -75,7 +75,7 @@ class FvsModelCard extends View {
             drawLabel(c,Integer.toString((int)Math.ceil(remaining)),w,modelBottom*.43f,Math.min(12*d,radius*1.1f));
         }
         if(price!=null||showName){
-            p.setColor(0xff17232a);c.drawRect(0,h-footer,w,h,p);
+            p.setColor(FvsUi.BG);c.drawRect(0,h-footer,w,h,p);
             p.setColor(FvsUi.mix(FvsUi.PANEL,tint,.5f));c.drawRect(0,h-footer,w,h-footer+d,p);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextSize(Math.min(11*d,footer*.68f));p.setColor(affordable?tint:FvsUi.MUTED);

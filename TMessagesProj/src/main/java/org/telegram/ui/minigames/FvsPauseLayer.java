@@ -25,13 +25,15 @@ final class FvsPauseLayer extends FrameLayout {
         FvsUi.panel(panel,tint);panel.setPadding(dp(12),dp(8),dp(12),dp(10));panel.setClickable(true);
         TextView title=new TextView(c);title.setText(text("fvs_trial_pause"));title.setTextSize(24);title.setGravity(Gravity.CENTER);FvsUi.heading(title);
         panel.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout row=new LinearLayout(c);row.setGravity(Gravity.CENTER);panel.addView(row,new LinearLayout.LayoutParams(-1,dp(54)));
-        icon(row,CvsHudButton.Icon.PLAY,text("fvs_trial_resume"),resume);
-        icon(row,CvsHudButton.Icon.REROLL,text("fvs_trial_reset"),reset);
-        icon(row,CvsHudButton.Icon.BACK,text("cvs_menu_back"),leave);
-        Button play=new Button(c);FvsUi.action(play,tint);play.setText(text("fvs_trial_resume"));play.setTextSize(14);play.setOnClickListener(v->resume.run());
-        panel.addView(play,new LinearLayout.LayoutParams(-1,dp(38)));
+        action(c,text("fvs_trial_resume"),resume,true);
+        action(c,text("fvs_trial_reset"),reset,false);
+        action(c,text("cvs_menu_back"),leave,false);
         addView(panel,new LayoutParams(dp(232),-2,Gravity.CENTER));setVisibility(GONE);
+    }
+    private void action(Context c,String label,Runnable run,boolean primary){
+        Button b=new Button(c);b.setTextSize(14);b.setText(label);
+        if(primary)FvsUi.primary(b,tint);else FvsUi.action(b,tint);
+        b.setOnClickListener(v->run.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(36));lp.topMargin=dp(3);panel.addView(b,lp);
     }
     private void icon(LinearLayout row,CvsHudButton.Icon symbol,String label,Runnable run){
         LinearLayout item=new LinearLayout(getContext());item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);

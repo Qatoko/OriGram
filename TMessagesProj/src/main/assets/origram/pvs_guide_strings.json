@@ -6,7 +6,7 @@
     "fvs_loadout_order": "Squad order",
     "fvs_loadout_left": "Move earlier",
     "fvs_loadout_right": "Move later",
-    "fvs_loadout_hint": "Tap to add/remove · Hold to inspect",
+    "fvs_loadout_hint": "Tap a fighter to inspect",
     "fvs_loadout_all": "Select all",
     "fvs_wave_final": "Final wave",
     "fvs_env_air": "Air",
@@ -66,7 +66,7 @@
     "fvs_motion_action": "Action",
     "fvs_motion_hit": "Hit",
     "fvs_motion_death": "Death",
-    "fvs_army_catalog": "Armies · concepts",
+    "fvs_army_catalog": "Armies & training",
     "fvs_army_draft": "Concept only · not yet playable",
     "fvs_unit_moth_name": "Night moth",
     "fvs_unit_moth_identity": "Spam bots posing as flirtatious accounts: a fluffy moth with heart-shaped wings and four arms.",
@@ -514,7 +514,10 @@
     "fvs_wifi_intro": "We need Wi-Fi to advance. First it accumulates in a separate reservoir.",
     "fvs_wifi_min": "Once you have at least %d Wi-Fi, pull the lever down to transfer the reserve into your spendable balance.",
     "fvs_wifi_farm": "After the final wave, automatic income stops. Build farms to keep producing Wi-Fi.",
-    "cvs_guide_pasha": "Bezurov"
+    "cvs_guide_pasha": "Bezurov",
+    "fvs_loadout_add": "Add to squad",
+    "fvs_loadout_remove": "Remove from squad",
+    "fvs_battle_start": "Start battle"
   },
   "ru": {
     "fvs_bank_scatter": "Соберите звёзды",
@@ -523,7 +526,7 @@
     "fvs_loadout_order": "Порядок отряда",
     "fvs_loadout_left": "Переместить левее",
     "fvs_loadout_right": "Переместить правее",
-    "fvs_loadout_hint": "Нажатие — выбор · Удержание — осмотр",
+    "fvs_loadout_hint": "Нажми на бойца для осмотра",
     "fvs_loadout_all": "Выбрать всех",
     "fvs_wave_final": "Последняя волна",
     "fvs_env_air": "Воздух",
@@ -583,7 +586,7 @@
     "fvs_motion_action": "Действие",
     "fvs_motion_hit": "Удар",
     "fvs_motion_death": "Гибель",
-    "fvs_army_catalog": "Армии · концепты",
+    "fvs_army_catalog": "Армии и полигон",
     "fvs_army_draft": "Концепт · пока недоступен в бою",
     "fvs_unit_moth_name": "Ночная бабочка",
     "fvs_unit_moth_identity": "Шлюхоботы: пушистый мотылёк с крыльями-сердечками и четырьмя руками.",
@@ -1031,6 +1034,9 @@
     "fvs_wifi_intro": "Для наступления нам нужен Wi-Fi. Он сначала копится в отдельной банке.",
     "fvs_wifi_min": "Когда накопится хотя бы %d Wi-Fi, потяни рычаг вниз. Только тогда запас станет доступен для трат.",
     "fvs_wifi_farm": "После последней волны автоматический генератор остановится. Ставь фермы — они продолжат добывать Wi-Fi.",
-    "cvs_guide_pasha": "Безуров"
+    "cvs_guide_pasha": "Безуров",
+    "fvs_loadout_add": "В отряд",
+    "fvs_loadout_remove": "Из отряда",
+    "fvs_battle_start": "В бой"
   }
 }

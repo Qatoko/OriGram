@@ -18,7 +18,7 @@ final class CvsHudButton extends Button {
     private Icon icon;
     CvsHudButton(Context context,Icon icon){
         super(context);this.icon=icon;
-        setBackground(null);setStateListAnimator(null);
+        setBackground(new FvsUi.Surface(context,FvsUi.FREEDOM,true));setStateListAnimator(null);
         setMinWidth(0);setMinHeight(0);setMinimumWidth(0);setMinimumHeight(0);
         setPadding(0,0,0,0);setFocusable(true);setClickable(true);
     }
@@ -39,13 +39,7 @@ final class CvsHudButton extends Button {
         float d=getResources().getDisplayMetrics().density;
         float w=getWidth(),h=getHeight(),inset=2*d;
         if(w<=2*inset||h<=2*inset)return;
-        float radius=Math.min(11*d,(h-2*inset)*.5f);
-        boolean active=isSelected(),pressed=isPressed();
-        p.setStyle(Paint.Style.FILL);p.setColor(pressed?0xff34494c:active?0xff2e4943:0xff253439);
-        FvsUi.outline(path,inset,inset,w-inset,h-inset,Math.min(7*d,(h-2*inset)*.18f));c.drawPath(path,p);
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);p.setColor(active?0xff80cbb2:0xff3c5156);
-        c.drawPath(path,p);
-        if(isFocused()){p.setColor(0xff80cbb2);c.drawRoundRect(inset+2*d,inset+2*d,w-inset-2*d,h-inset-2*d,radius,radius,p);}
+        boolean active=isSelected();
         float s=Math.min(22*d,Math.min(w,h)-10*d)/24f;
         if(s<=0)return;
         int save=c.save();c.translate((w-24*s)*.5f,(h-24*s)*.5f);c.scale(s,s);

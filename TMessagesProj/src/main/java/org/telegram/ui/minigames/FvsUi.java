@@ -15,7 +15,7 @@ import android.widget.TextView;
 /** Flat, chamfered network-console surfaces shared by the new army screens.
  * All dimensions are local to the view; no bitmaps or system widget backgrounds. */
 final class FvsUi {
-    static final int BG=0xff121a20,PANEL=0xff202d35,TEXT=0xffe6eeed,MUTED=0xffa6b9bf;
+    static final int BG=0xff13191e,PANEL=0xff202a30,TEXT=0xffe8eeed,MUTED=0xffa9b5b9;
     static final int FREEDOM=0xff86d0b1,SAFETY=0xffddbc8b;
     private FvsUi(){}
     static int accent(FvsUnit.Faction faction){return faction==FvsUnit.Faction.FREEDOM?FREEDOM:SAFETY;}
@@ -26,12 +26,15 @@ final class FvsUi {
         int bl=(int)((a&255)*(1-f)+(b&255)*f);return 0xff000000|(r<<16)|(g<<8)|bl;
     }
     static void panel(View v,int tint){v.setBackground(new Surface(v.getContext(),tint,false));}
-    static void action(TextView v,int tint){
-        v.setBackground(new Surface(v.getContext(),tint,true));v.setTextColor(TEXT);
+    static void action(TextView v,int tint){styleAction(v,tint,false);}
+    static void primary(TextView v,int tint){styleAction(v,tint,true);}
+    private static void styleAction(TextView v,int tint,boolean primary){
+        v.setBackground(new Surface(v.getContext(),tint,true,primary));v.setTextColor(TEXT);
         v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setAllCaps(false);
         v.setStateListAnimator(null);v.setGravity(android.view.Gravity.CENTER);
         v.setMinHeight(0);v.setMinWidth(0);v.setMinimumHeight(0);v.setMinimumWidth(0);
-        v.setIncludeFontPadding(false);
+        v.setIncludeFontPadding(false);v.setMaxLines(2);
+        int inset=CvsGameUi.dp(v.getContext(),6);v.setPadding(inset,0,inset,0);
         if(android.os.Build.VERSION.SDK_INT>=26)v.post(()->{
             int max=Math.max(8,Math.round(v.getTextSize()/v.getResources().getDisplayMetrics().scaledDensity));
             v.setAutoSizeTextTypeUniformWithConfiguration(8,max,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -93,9 +96,10 @@ final class FvsUi {
         private final Path q=new Path();
         private final float d;
         private final int tint;
-        private final boolean action;
+        private final boolean action,primary;
         private boolean pressed,selected,enabled=true,focused;
-        Surface(Context c,int tint,boolean action){d=c.getResources().getDisplayMetrics().density;this.tint=tint;this.action=action;}
+        Surface(Context c,int tint,boolean action){this(c,tint,action,false);}
+        Surface(Context c,int tint,boolean action,boolean primary){d=c.getResources().getDisplayMetrics().density;this.tint=tint;this.action=action;this.primary=primary;}
         @Override public boolean isStateful(){return action;}
         @Override protected boolean onStateChange(int[] states){
             boolean p=false,s=false,e=false,f=false;
@@ -106,17 +110,12 @@ final class FvsUi {
         @Override public void draw(Canvas c){
             Rect b=getBounds();float l=b.left+d,t=b.top+d,r=b.right-d,bot=b.bottom-d;
             if(r<=l||bot<=t)return;
-            float cut=Math.min(8*d,Math.min(r-l,bot-t)*.18f);
-            factionOutline(q,l,t+(pressed?2*d:0),r,bot,cut,tint);
-            p.setStyle(Paint.Style.FILL);p.setColor(0xff0e171c);c.drawPath(q,p);
-            if(!pressed)factionOutline(q,l,t,r,bot-2*d,cut,tint);
-            p.setColor(mix(PANEL,tint,selected?.24f:pressed?.17f:action?.09f:.035f));c.drawPath(q,p);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);p.setColor(mix(PANEL,tint,selected||focused?.86f:action?.42f:.24f));c.drawPath(q,p);
-            p.setStyle(Paint.Style.FILL);p.setColor(mix(PANEL,tint,enabled?.85f:.26f));
-            float length=Math.min((r-l)*.28f,28*d);
-            if(tint==FREEDOM)c.drawRoundRect(l+cut,t+d,l+cut+length,t+2.6f*d,d,d,p);
-            else {for(int i=0;i<3;i++){float x=l+cut+i*length/3;c.drawRect(x,t+d,x+length*.23f,t+2.6f*d,p);}}
-            if(action){p.setColor(mix(PANEL,tint,.38f));c.drawRect(r-cut-length,bot-4*d,r-cut,bot-2.7f*d,p);}
+            float cut=Math.min(9*d,Math.min(r-l,bot-t)*.20f);
+            float fill=!action?.025f:!enabled?.035f:selected?.27f:pressed?.22f:primary?.30f:.075f;
+            p.setStyle(Paint.Style.FILL);p.setColor(mix(PANEL,tint,fill));c.drawRoundRect(l,t,r,bot,cut,cut,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);
+            p.setColor(mix(PANEL,tint,selected||focused?.82f:!action?.12f:!enabled?.13f:primary?.58f:.28f));
+            c.drawRoundRect(l,t,r,bot,cut,cut,p);p.setStyle(Paint.Style.FILL);
         }
         @Override public void setAlpha(int a){p.setAlpha(a);}
         @Override public void setColorFilter(ColorFilter f){p.setColorFilter(f);}

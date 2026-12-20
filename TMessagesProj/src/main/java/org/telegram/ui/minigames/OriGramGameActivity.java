@@ -211,8 +211,7 @@ public final class OriGramGameActivity extends Activity {
     private void showMenu() {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
-        root.addView(new CvsMenuView(this,null,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid,this::showPilot,audio),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new FvsHomeView(this,this::finish,this::showAudioSettings,this::showArmy,this::selectRoute,audio),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
 
