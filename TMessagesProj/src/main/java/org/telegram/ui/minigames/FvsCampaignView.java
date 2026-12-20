@@ -32,17 +32,17 @@ final class FvsCampaignView extends LinearLayout {
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen,java.util.function.Consumer<Boolean> outcome,FvsModeGlow modeGlow){
-        super(c);this.modeGlow=modeGlow;this.togglePause=togglePause;this.outcome=outcome;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        super(c);this.modeGlow=modeGlow;this.togglePause=togglePause;this.outcome=outcome;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(4),dp(3),dp(4),dp(3));
         battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route),chosen);
         LinearLayout header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.accent(battle.faction));
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
-        hud=new FvsBattleHud(c,battle);header.addView(hud,new LayoutParams(0,-1,1));
-        CvsHudButton reset=new CvsHudButton(c,CvsHudButton.Icon.REROLL);reset.setContentDescription(text("fvs_trial_reset"));reset.setOnClickListener(v->restart.run());header.addView(reset,new LayoutParams(dp(42),dp(40)));
-        erase=new CvsHudButton(c,CvsHudButton.Icon.ERASE);erase.setContentDescription(text("cvs_remove"));header.addView(erase,new LayoutParams(dp(42),dp(40)));
+        hud=new FvsBattleHud(c,battle);
+        CvsHudButton reset=new CvsHudButton(c,CvsHudButton.Icon.REROLL);reset.setContentDescription(text("fvs_trial_reset"));reset.setOnClickListener(v->restart.run());
+        erase=new CvsHudButton(c,CvsHudButton.Icon.ERASE);erase.setContentDescription(text("cvs_remove"));header.addView(erase,new LayoutParams(dp(42),dp(40)));header.addView(hud,new LayoutParams(0,-1,1));header.addView(reset,new LayoutParams(dp(42),dp(40)));
         pause=new CvsHudButton(c,CvsHudButton.Icon.PAUSE);pause.setContentDescription(text("fvs_trial_pause"));
         pause.setOnClickListener(v->{if(!battle.ended)setPaused(!paused);});
-        header.addView(pause,new LayoutParams(dp(42),dp(38)));addView(header,new LayoutParams(-1,dp(42)));
-        LinearLayout middle=new LinearLayout(c);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
+        header.addView(pause,new LayoutParams(dp(42),dp(38)));addView(header,new LayoutParams(-1,dp(44)));
+        LinearLayout middle=new LinearLayout(c);middle.setBaselineAligned(false);LayoutParams mp=new LayoutParams(-1,0,1);mp.topMargin=dp(3);addView(middle,mp);
         scene=new FvsTrialScene(battle,this::refresh);scene.setAudio(audio);game=new OriGramGameView(c,scene);
         erase.setOnClickListener(v->{if(!paused&&!battle.ended&&game.isRunning())scene.toggleRemove();});
         LinearLayout roster=new LinearLayout(c);roster.setOrientation(VERTICAL);FvsUi.panel(roster,FvsUi.accent(battle.faction));roster.setPadding(dp(3),dp(3),dp(3),dp(3));
@@ -60,7 +60,7 @@ final class FvsCampaignView extends LinearLayout {
             bankInfo=label(c,11,0xffe4c67f);economy.addView(bankInfo,new LayoutParams(-1,-2));
             vessel=new FvsBattleHud.Bank(c,battle.bank);economy.addView(vessel,new LayoutParams(-1,0,1));
             deposit=button(c,"+25 ★");economy.addView(deposit,new LayoutParams(-1,dp(38)));
-            bankAction=button(c,"×2");economy.addView(bankAction,new LayoutParams(-1,dp(48)));
+            bankAction=button(c,"×2");FvsUi.primary(bankAction,FvsUi.accent(battle.faction));economy.addView(bankAction,new LayoutParams(-1,dp(48)));
             deposit.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.deposit();if(audio!=null)audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);refresh();}});
             bankAction.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.bankAction();if(audio!=null)audio.play(ok?CvsSoundCue.SELECT:CvsSoundCue.REJECT);refresh();}});
             lever=null;
@@ -71,12 +71,12 @@ final class FvsCampaignView extends LinearLayout {
             economy.addView(lever,new LayoutParams(-1,-1));
         }
         boolean defense=battle.role==FvsUnit.Role.DEFENSE;
-        middle.addView(defense?roster:economy,new LayoutParams(dp(defense?100:75),-1));
+        middle.addView(defense?roster:economy,new LayoutParams(dp(104),-1));
         field=new android.widget.FrameLayout(c);field.addView(game,new android.widget.FrameLayout.LayoutParams(-1,-1));
         pauseLayer=new FvsPauseLayer(c,FvsUi.accent(battle.faction),()->setPaused(false),restart,back);
         field.addView(pauseLayer,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        middle.addView(field,new LayoutParams(0,-1,1));
-        middle.addView(defense?economy:roster,new LayoutParams(dp(defense?75:100),-1));
+        LayoutParams fp=new LayoutParams(0,-1,1);fp.setMargins(dp(3),0,dp(3),0);middle.addView(field,fp);
+        middle.addView(defense?economy:roster,new LayoutParams(dp(104),-1));
         refresh();
     }
     boolean dismissPause(){if(!paused)return false;setPaused(false);return true;}
@@ -98,10 +98,10 @@ final class FvsCampaignView extends LinearLayout {
         for(FvsModelCard c:cards){c.setSelected(scene.isSelected(c.unit,c.role));c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f),battle.cooldown[c.unit.ordinal()],battle.trial.clock);}
         if(bankInfo!=null){
             CvsStarBank b=battle.bank;vessel.invalidate();
-            bankInfo.setText(text("fvs_star_bank")+"\n"+(b.ready()?b.payout()+" ★":b.principal()+"/1000")+"\n"+(b.processing()?(int)Math.ceil(b.remaining())+" s":"×2"));
+            bankInfo.setText(text("fvs_star_bank")+"\n"+(b.ready()?b.payout()+" ★":b.principal()+" / "+CvsStarBank.CAPACITY)+"\n"+(b.processing()?(int)Math.ceil(b.remaining())+" s":b.ready()?"↓":"×2"));
             deposit.setEnabled(!battle.ended&&b.canDeposit(battle.wallet));
             bankInfo.setTextColor(b.burst()>0?0xffffedaa:b.processing()?0xffd0b77a:0xffe4c67f);
-            bankAction.setText(text(b.ready()?"fvs_bank_scatter":b.processing()?"fvs_bank_wait":"fvs_bank_start"));
+            bankAction.setText(text(b.ready()?"fvs_bank_auto":b.processing()?"fvs_bank_wait":"fvs_bank_start"));
             bankAction.setEnabled(!battle.ended&&b.canStart());
         }
         if(lever!=null)lever.refresh();

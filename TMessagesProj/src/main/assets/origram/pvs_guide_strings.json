@@ -517,7 +517,8 @@
     "cvs_guide_pasha": "Bezurov",
     "fvs_loadout_add": "Add to squad",
     "fvs_loadout_remove": "Remove from squad",
-    "fvs_battle_start": "Start battle"
+    "fvs_battle_start": "Start battle",
+    "fvs_bank_auto": "Paying out"
   },
   "ru": {
     "fvs_bank_scatter": "Соберите звёзды",
@@ -1037,6 +1038,7 @@
     "cvs_guide_pasha": "Безуров",
     "fvs_loadout_add": "В отряд",
     "fvs_loadout_remove": "Из отряда",
-    "fvs_battle_start": "В бой"
+    "fvs_battle_start": "В бой",
+    "fvs_bank_auto": "Выплата"
   }
 }

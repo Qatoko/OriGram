@@ -48,7 +48,7 @@ final class FvsBattleHud extends View {
     }
     @Override protected void onDraw(Canvas c){
         float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;if(w<1||h<1)return;
-        float unit=Math.min(d,h/38f),walletW=w*.25f,scoreW=w*.22f;
+        float unit=Math.min(d,h/38f),walletW=w*.25f,scoreW=w*.25f;
         boolean defense=battle.role==FvsUnit.Role.DEFENSE;
         float walletX=defense?walletW*.5f:w-walletW*.5f;
         float scoreX=defense?w-scoreW*.5f:scoreW*.5f;
@@ -56,16 +56,16 @@ final class FvsBattleHud extends View {
         float mid=(l+r)*.5f;
         float feedback=Math.max(0,1-(battle.trial.clock-changedAt)/.9f);
         int pulseTint=delta>=0?(defense?0xffefd178:0xff89d6d1):0xffe5a89a;
-        p.setColor(FvsUi.mix(FvsUi.BG,feedback>0?pulseTint:tint,.14f+.19f*feedback));c.drawRoundRect(walletX-walletW*.46f,3*unit,walletX+walletW*.46f,h-3*unit,4*unit,4*unit,p);
+        if(feedback>0){p.setColor(FvsUi.mix(FvsUi.PANEL,pulseTint,.14f*feedback));c.drawRoundRect(walletX-walletW*.46f,3*unit,walletX+walletW*.46f,h-3*unit,7*unit,7*unit,p);}
         if(defense)star(c,walletX-walletW*.30f,h*.5f,8*unit);else wifi(c,walletX-walletW*.30f,h*.63f,10*unit);
         label(c,Integer.toString(battle.wallet),walletX+walletW*.12f,h*(feedback>0?.36f:.5f),walletW*.59f,17*unit,defense?0xffefd178:0xff89d6d1);
         if(feedback>0)label(c,(delta>0?"+":"")+delta,walletX+walletW*.12f,h*.76f,walletW*.59f,10*unit,pulseTint);
         label(c,battle.ended?text(battle.won?"fvs_pilot_win":"fvs_pilot_loss"):text("fvs_pilot_wave")+" "+battle.wave+"/"+FvsCampaignBattle.WAVES,
-                mid,h*.32f,Math.max(1,r-l),12*unit,battle.ended&&!battle.won?0xffef9b92:FvsUi.TEXT);
-        float y=h*.73f,gap=3*unit,segment=Math.max(0,(r-l-gap*(FvsCampaignBattle.WAVES-1))/FvsCampaignBattle.WAVES);
+                mid,h*.32f,Math.max(1,r-l),13*unit,battle.ended&&!battle.won?0xffef9b92:FvsUi.TEXT);
+        float y=h*.74f,gap=4*unit,segment=Math.max(0,(r-l-gap*(FvsCampaignBattle.WAVES-1))/FvsCampaignBattle.WAVES);
         for(int i=0;i<FvsCampaignBattle.WAVES;i++){
             float x=l+i*(segment+gap);
-            p.setColor(0xff36464e);c.drawRoundRect(x,y,x+segment,y+4*unit,unit,unit,p);
+            p.setColor(FvsUi.mix(FvsUi.PANEL,FvsUi.MUTED,.19f));c.drawRoundRect(x,y,x+segment,y+4*unit,unit,unit,p);
             float progress=i+1<battle.wave?1:i+1==battle.wave?battle.waveProgress():0;
             if(progress>0){p.setColor(tint);c.drawRoundRect(x,y,x+segment*progress,y+4*unit,unit,unit,p);}
         }
@@ -73,11 +73,12 @@ final class FvsBattleHud extends View {
             label(c,text("fvs_trial_defeated"),scoreX,h*.31f,scoreW*.96f,9.5f*unit,FvsUi.MUTED);
             label(c,Integer.toString(battle.trial.defeated),scoreX,h*.72f,scoreW*.85f,15*unit,FvsUi.TEXT);
         }else{
-            float s=Math.min(11*unit,scoreW/7);
+            label(c,text("pvs_breach"),scoreX,h*.31f,scoreW*.96f,10*unit,FvsUi.MUTED);
+            float s=Math.min(8*unit,scoreW/7);
             for(int i=0;i<3;i++){
                 float x=scoreX+(i-1)*s*1.65f;
                 p.setColor(i<battle.trial.breaches?tint:0xff43535c);
-                c.drawRoundRect(x-s*.56f,h*.5f-s*.55f,x+s*.56f,h*.5f+s*.55f,2*unit,2*unit,p);
+                c.drawRoundRect(x-s*.56f,h*.72f-s*.55f,x+s*.56f,h*.72f+s*.55f,2*unit,2*unit,p);
             }
         }
     }
