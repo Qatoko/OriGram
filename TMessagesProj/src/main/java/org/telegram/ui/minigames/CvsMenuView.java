@@ -34,7 +34,7 @@ final class CvsMenuView extends FrameLayout {
         header.setPadding(dp(8),dp(6),dp(8),dp(6));
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.addView(headerButton(CvsHudButton.Icon.BACK,text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(52),dp(44)));
-        TextView heading=label(text(selected==null?"fvs_title":activeRoute.role()),19,PRIMARY);
+        TextView heading=label(selected==null?text("fvs_title"):text(activeRoute.ideology())+" · "+text(activeRoute.role()),19,PRIMARY);
         heading.setPadding(dp(4),0,dp(4),0);
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         header.addView(headerButton(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(52),dp(44)));
@@ -84,7 +84,7 @@ final class CvsMenuView extends FrameLayout {
             body.addView(action(text("pvs_raid_shop"),shop),new LinearLayout.LayoutParams(-1,dp(52)));
             for(int i=1;i<=CvsRaid.MISSIONS;i++){
                 int level=i;
-                TextView button=action((i<=progress.completed?"✓  ":"")+i+" · "+text("pvs_raid_"+i),()->raid.accept(level));
+                TextView button=action((i<=progress.completed?"✓  ":"")+i+" · "+text(activeRoute.missionTitle(i)),()->raid.accept(level));
                 button.setEnabled(i<=progress.completed+1);
                 button.setAlpha(button.isEnabled()?1f:.5f);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(54));lp.topMargin=dp(8);

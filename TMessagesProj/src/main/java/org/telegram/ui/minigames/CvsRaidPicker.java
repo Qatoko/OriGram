@@ -21,6 +21,9 @@ final class CvsRaidPicker extends LinearLayout {
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(int n){return CvsGameUi.dp(getContext(),n);}
     CvsRaidPicker(Context c,CvsRaid raid,CvsRoster.Fighter[] allies,Runnable back,Runnable audio,Listener start){
+        this(c,raid,allies,CvsRoute.SAFETY_ATTACK,back,audio,start);
+    }
+    CvsRaidPicker(Context c,CvsRaid raid,CvsRoster.Fighter[] allies,CvsRoute route,Runnable back,Runnable audio,Listener start){
         super(c);this.allies=allies;setOrientation(VERTICAL);setBackgroundColor(0xff14191e);
         selection=new CvsTeamSelection(raid.unlocked,raid.unlocked);
         for(int i=0;i<raid.unlocked;i++)selection.toggle(i);
@@ -33,7 +36,7 @@ final class CvsRaidPicker extends LinearLayout {
         CvsHudButton music=new CvsHudButton(c,CvsHudButton.Icon.MUSIC);
         music.setContentDescription(text("cvs_audio_settings"));music.setOnClickListener(v->audio.run());
         header.addView(music,new LayoutParams(dp(46),dp(46)));addView(header,new LayoutParams(-1,-2));
-        addView(label(text("pvs_raid_scout")+" · "+text("pvs_raid_"+raid.mission),14),new LayoutParams(-1,-2));
+        addView(label(text("pvs_raid_scout")+" · "+text(route.missionTitle(raid.mission)),14),new LayoutParams(-1,-2));
         preview=new Preview(c,raid,this::inspect);
         addView(preview,new LayoutParams(-1,0,1));
         LinearLayout panel=new LinearLayout(c);panel.setOrientation(VERTICAL);

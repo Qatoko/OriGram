@@ -249,7 +249,7 @@ public final class OriGramGameActivity extends Activity {
         clearScreen(Screen.ROSTER);raidMission=mission;
         CvsRoster.Fighter[] allies=raidAllies();
         if(allies==null){finish();return;}
-        CvsRaidPicker picker=new CvsRaidPicker(this,new CvsRaid(mission,progress),allies,
+        CvsRaidPicker picker=new CvsRaidPicker(this,new CvsRaid(mission,progress),allies,activeRoute,
                 ()->showCampaign(CvsCampaign.BOTS),this::showAudioSettings,deck->{
             if(screen!=Screen.ROSTER||raidMission!=mission||loading!=null)return;
             prepareBattle(CvsCampaign.BOTS,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],mission,
@@ -292,6 +292,9 @@ public final class OriGramGameActivity extends Activity {
             CvsCampaignProgress after=storyProgress.load(CvsCampaign.BOTS);
             if(before!=null&&after!=null&&after.balance>before.balance)
                 result+="\n"+text("pvs_eyes")+"  +"+(after.balance-before.balance);
+            String milestone=activeRoute.milestone(mission);
+            if(saved&&before!=null&&after!=null&&before.completed<mission&&after.completed>=mission&&milestone!=null)
+                result+="\n\n"+text(activeRoute.dialogueName())+": "+text(milestone);
         }
         showResultScreen(won,mission>0?CvsCampaign.BOTS:CvsCampaign.CHATS,null,saved?result:text("cvs_story_save_error"),
                 text("cvs_retry"),()->startArcade(mission,choice),
@@ -879,6 +882,8 @@ public final class OriGramGameActivity extends Activity {
                     if(!story.rewardClass.isEmpty())message+="\n"+text("cvs_story_unlocked")+": "+text("cvs_class_"+story.rewardClass.toLowerCase(java.util.Locale.ROOT));
                     String line=CvsGuideScript.victory(story);
                     if(line!=null)message+="\n\n"+text(activeRoute.dialogueName())+": "+text(line);
+                    String milestone=activeRoute.milestone(story.number);
+                    if(milestone!=null)message+="\n\n"+text(activeRoute.dialogueName())+": "+text(milestone);
                 }
             }
         }

@@ -19,6 +19,20 @@ enum CvsRoute {
     String role() { return mode==CvsCampaign.CHATS?"fvs_defense":"fvs_attack"; }
     String guide() { return mentor.guide; }
     String dialogueName() { return guide(); }
+    private String storyPrefix() {
+        return "fvs_"+(mentor==CvsCampaign.CHATS?"freedom":"safety")+"_"+(mode==CvsCampaign.CHATS?"defense":"attack");
+    }
+    String missionTitle(int mission) {
+        if(mode!=CvsCampaign.BOTS||mission<1||mission>CvsRaid.MISSIONS)throw new IllegalArgumentException("Invalid raid");
+        return storyPrefix()+"_mission_"+mission;
+    }
+    // A small number of milestones carry the narrative; ordinary tactical text stays shared.
+    String milestone(int level) {
+        if(mode==CvsCampaign.CHATS){
+            if(level!=6&&level!=16&&level!=26&&level!=36&&level!=46)return null;
+        }else if(level!=2&&level!=4&&level!=6&&level!=8)return null;
+        return storyPrefix()+"_after_"+level;
+    }
     // Story identity follows both axes, never the legacy unit names.
     String opening() {
         switch(this){
