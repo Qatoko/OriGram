@@ -9,6 +9,8 @@ import android.graphics.Path;
 final class CvsCourtyardArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
+    private CvsLocation location=CvsLocation.COURTYARD;
+    void setLocation(CvsLocation value){location=value==null?CvsLocation.COURTYARD:value;}
     private void color(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
     private void rect(Canvas c,int tint,float x,float y,float r,float b){color(tint);c.drawRect(x,y,r,b,p);}
     private void round(Canvas c,int tint,float x,float y,float r,float b,float radius){color(tint);c.drawRoundRect(x,y,r,b,radius,radius,p);}
@@ -19,6 +21,7 @@ final class CvsCourtyardArt {
         boolean safety=route!=null&&route.mentor==CvsCampaign.BOTS;
         float unit=Math.min(w/680f,h/420f);
         if(unit<=0||right<=left||bottom<=top)return;
+        if(location!=CvsLocation.COURTYARD){otherLocation(c,w,h,left,right,top,bottom,unit,safety,night);return;}
         int sky=night?0xff283344:0xff819d9d;
         int wall=night?0xff414756:safety?0xffa0a9a7:0xffb7a99a;
         int trim=night?0xff343b48:safety?0xff667b7c:0xff827b71;
@@ -74,11 +77,90 @@ final class CvsCourtyardArt {
             oval(c,night?0xff40534a:0xff82906b,x-18*unit,y-8*unit,x+18*unit,y+8*unit);
         }
     }
+    private void otherLocation(Canvas c,float w,float h,float left,float right,float top,float bottom,float u,boolean safety,boolean night){
+        int accent=safety?0xff7c9a9e:0xffbb9e7a;
+        int edge=night?0xff56606a:0xffa4a59a;
+        float groundTop=top*.84f;
+        switch(location){
+            case HOUSE:
+                rect(c,night?0xff4d454a:0xffb3a091,0,0,w,h);
+                rect(c,night?0xff62545b:0xffc7b5a2,0,top*.08f,w,groundTop);
+                rect(c,night?0xff3d3d45:0xff82786d,0,groundTop,w,top);
+                for(float x=16*u;x<w;x+=105*u){
+                    float dw=34*u,y=top*.15f;
+                    round(c,0xff54484a,x,y,x+dw,groundTop,3*u);
+                    rect(c,safety?0xff677c80:0xff8e6e5d,x+3*u,y+3*u,x+dw-3*u,groundTop);
+                    rect(c,0xffd0bfa1,x+dw*.71f,top*.53f,x+dw*.83f,top*.56f);
+                    round(c,0xff6a6860,x+dw+9*u,top*.22f,x+dw+39*u,top*.47f,2*u);
+                    rect(c,accent,x+dw+12*u,top*.25f,x+dw+36*u,top*.44f);
+                    line(c,0xff575c5a,x+dw+24*u,top*.25f,x+dw+24*u,top*.44f,u);
+                }
+                break;
+            case ROOFTOP:
+                rect(c,night?0xff263246:0xff829da7,0,0,w,h);
+                for(int i=0;i<12;i++){
+                    float x=w*i/12f,bw=w/12f-2*u,y=top*(.08f+.09f*(i%4));
+                    rect(c,night?0xff343e51:0xff637b8a,x,y,x+bw,top*.78f);
+                    for(int j=0;j<3;j++)rect(c,night?0xffb29d76:0xff99aeb2,x+3*u+j*bw*.28f,y+4*u,x+6*u+j*bw*.28f,y+9*u);
+                }
+                rect(c,0xff626d72,0,groundTop-5*u,w,top);
+                rect(c,edge,0,groundTop-6*u,w,groundTop-3*u);
+                for(int i=0;i<3;i++){
+                    float x=w*(.16f+.33f*i),y=groundTop-8*u;
+                    round(c,0xff46575d,x-17*u,y-18*u,x+17*u,y,3*u);
+                    for(int j=0;j<5;j++)line(c,0xff81979a,x-12*u+j*6*u,y-14*u,x-12*u+j*6*u,y-4*u,1.4f*u);
+                    line(c,0xff3c5056,x+23*u,y,x+23*u,y-25*u,2*u);
+                    line(c,accent,x+13*u,y-22*u,x+33*u,y-22*u,1.5f*u);
+                }
+                break;
+            case CANAL:
+                rect(c,night?0xff303e4d:0xff92a9ad,0,0,w,h);
+                for(int i=0;i<7;i++){
+                    float x=w*i/7f,bw=w/7f-3*u,y=top*(.18f+.13f*(i%2));
+                    rect(c,night?0xff4b535e:0xff9a9387,x,y,x+bw,groundTop);
+                    triangle(c,night?0xff3b444e:0xff686d6b,x-2*u,y,x+bw*.5f,y-9*u,x+bw+2*u,y);
+                    for(int j=0;j<3;j++)rect(c,0xff657b80,x+6*u+j*bw*.25f,y+5*u,x+12*u+j*bw*.25f,y+15*u);
+                }
+                rect(c,0xff677d81,0,groundTop,w,top);
+                for(int i=0;i<8;i++){float x=w*i/7f;line(c,0xff434f55,x,groundTop-12*u,x,top,2*u);}
+                line(c,accent,0,groundTop-10*u,w,groundTop-10*u,2*u);
+                break;
+            case SERVER_ROOM:
+                rect(c,night?0xff222b3c:0xff4b616a,0,0,w,h);
+                rect(c,0xff303e4a,0,top*.06f,w,groundTop);
+                for(float x=7*u;x<w;x+=57*u){
+                    round(c,0xff192a35,x,top*.13f,x+45*u,groundTop,3*u);
+                    for(int i=0;i<4;i++){
+                        float y=top*(.2f+.14f*i);
+                        round(c,0xff465d67,x+4*u,y,x+41*u,y+top*.10f,1.5f*u);
+                        rect(c,safety?0xff91c3c4:0xffd6b271,x+34*u,y+2*u,x+37*u,y+5*u);
+                        line(c,0xff253b46,x+7*u,y+top*.05f,x+26*u,y+top*.05f,u);
+                    }
+                }
+                rect(c,0xff52616d,0,groundTop,w,top);
+                line(c,accent,0,groundTop-2*u,w,groundTop-2*u,1.5f*u);
+                break;
+            default: break;
+        }
+        rect(c,night?0xff3b444d:0xff6b7576,0,top,w,bottom);
+        rect(c,edge,0,top,left,bottom);rect(c,edge,right,top,w,bottom);
+        rect(c,0xff46565a,0,bottom,w,h);
+        rect(c,edge,0,bottom,w,Math.min(h,bottom+3*u));
+    }
     void lane(Canvas c,float left,float right,float top,float bottom,int lane,boolean water,boolean active,boolean night){
         if(right<=left||bottom<=top)return;
         float height=bottom-top;
         int ground=!active?(night?0xff3a4944:0xff6a795f):water?(night?0xff385866:0xff628c99):
                 night?(lane%2==0?0xff535960:0xff49525a):(lane%2==0?0xff96958b:0xff858782);
+        if(active&&!water&&location!=CvsLocation.COURTYARD){
+            switch(location){
+                case HOUSE:ground=night?(lane%2==0?0xff6e615c:0xff655953):(lane%2==0?0xffad9176:0xffa38a73);break;
+                case ROOFTOP:ground=night?(lane%2==0?0xff4c5961:0xff46525a):(lane%2==0?0xff899397:0xff7f8a90);break;
+                case CANAL:ground=night?(lane%2==0?0xff5b6263:0xff535c60):(lane%2==0?0xffa1a39a:0xff90988f);break;
+                case SERVER_ROOM:ground=night?(lane%2==0?0xff435460:0xff3b4a57):(lane%2==0?0xff748c92:0xff697e88);break;
+                default:break;
+            }
+        }
         rect(c,ground,left,top,right,bottom);
         if(!active)return;
         // Long, natural paving seams and road markings, not one rectangle per cell.
@@ -88,6 +170,17 @@ final class CvsCourtyardArt {
             for(int i=0;i<7;i++){
                 float x=left+(i+.3f)*(right-left)/7f,y=top+height*(.35f+.17f*(i%2));
                 line(c,0x557fd3df,x,y,Math.min(right,x+(right-left)*.05f),y,Math.max(.8f,height*.025f));
+            }
+        }else if(location==CvsLocation.HOUSE){
+            // Staggered floorboards, deliberately unrelated to logical cell boundaries.
+            for(int i=1;i<13;i++){
+                float x=left+(i+(lane%2)*.35f)*(right-left)/13f;
+                line(c,night?0xff594c48:0xff8c7865,x,top+height*.08f,x,top+height*.96f,Math.max(.5f,height*.012f));
+            }
+        }else if(location==CvsLocation.SERVER_ROOM){
+            for(int i=0;i<7;i++){
+                float x=left+(i+.3f)*(right-left)/7f,y=bottom-height*.12f;
+                line(c,0xff869e9f,x,y,x+(right-left)*.045f,y,Math.max(.6f,height*.025f));
             }
         }else if(lane==2){
             for(int i=0;i<8;i++){

@@ -77,6 +77,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story,CvsBattleUpgrades upgrades,int mode,CvsRoute route) {
         this.team = team.clone();
         portraitArt.setRoute(route);
+        portraitArt.setLocation(CvsLocation.defense(story));
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());
         battle = new CvsBattleModel(kinds,System.nanoTime());

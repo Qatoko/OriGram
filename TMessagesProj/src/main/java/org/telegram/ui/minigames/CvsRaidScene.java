@@ -29,6 +29,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     CvsRaidScene(CvsRaid raid,CvsRoster.Fighter[] allies,TextView status,CvsAudio audio,Runnable done){
         this.raid=raid;this.allies=allies;this.audio=audio;this.done=done;this.status=status;
+        courtyard.setLocation(CvsLocation.attack(raid.mission));
         wifiArt.step(0,raid.wifi);
     }
     void select(int i){selected=selected==i?-1:i;audio.play(CvsSoundCue.SELECT);update();}

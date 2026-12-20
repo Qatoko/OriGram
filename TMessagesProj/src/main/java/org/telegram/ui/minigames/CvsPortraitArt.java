@@ -13,6 +13,7 @@ final class CvsPortraitArt {
     private CvsRoute route;
     private int placementSlot=-1;
     void setRoute(CvsRoute value){route=value;}
+    void setLocation(CvsLocation value){courtyard.setLocation(value);}
     void setPlacementSlot(int value){placementSlot=value;}
     void setBackdrop(CvsBattleBackdrop value){backdrop=value;}
     private final Path path=new Path();
