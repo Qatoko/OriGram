@@ -89,7 +89,9 @@ final class FvsTrial {
         actors.add(new Actor(unit,role,lane,pos));return true;
     }
     // Farms are stationary attackers. New farms enter at the right and push older farms left.
-    boolean spawnFarm(FvsUnit unit,int lane){
+    boolean canSpawnFarm(FvsUnit unit,int lane){return farmPlacement(unit,lane,false);}
+    boolean spawnFarm(FvsUnit unit,int lane){return farmPlacement(unit,lane,true);}
+    private boolean farmPlacement(FvsUnit unit,int lane,boolean commit){
         if(unit==null||unit.faction!=attackers()||lane<0||lane>=LANES||actors.size()>=MAX||
                 (unit!=FvsUnit.CONDUCTOR&&unit!=FvsUnit.RELAY))return false;
         ArrayList<Actor> farms=new ArrayList<>();
@@ -106,6 +108,7 @@ final class FvsTrial {
                     other.x<=a.x+.25f&&other.x>=target-.55f)return false;
             targets[i]=target;next=target-1.05f;
         }
+        if(!commit)return true;
         for(int i=0;i<farms.size();i++)farms.get(i).farmTarget=targets[i];
         Actor a=new Actor(unit,FvsUnit.Role.ATTACK,lane,COLS-.25f);
         a.farm=true;a.farmTarget=a.x;actors.add(a);return true;

@@ -12,8 +12,8 @@ final class FvsEnvironmentArt {
         float h=bottom-top,y=(top+bottom)*.5f;
         if(e.active==FvsEnvironment.Mode.AIR){airLane(c,e.air,lane,width,top,bottom,cell);}
         else if(e.active==FvsEnvironment.Mode.SNOW){
-            p.setColor(0xffcedde0);c.drawRect(0,top,width,bottom,p);
-            p.setColor(0xffaebfc6);c.drawRect(0,bottom-2,width,bottom,p);
+            p.setColor(lane%2==0?0xffaebfc6:0xffb5c5ca);c.drawRect(0,top,width,bottom,p);
+            p.setColor(0xff8e9fa8);c.drawRect(0,bottom-Math.max(1,h*.025f),width,bottom,p);
             for(int i=0;i<FvsTrial.COLS;i++){
                 float x=(i+.5f)*cell;
                 if(e.broken[lane][i]>0){
@@ -56,14 +56,14 @@ final class FvsEnvironmentArt {
         p.setColor(0xff754b34);p.setStrokeWidth(Math.max(1,size*.09f));c.drawLine(0,-size*.8f,0,size*.8f,p);c.restoreToCount(save);
     }
     void overlay(Canvas c,FvsEnvironment e,int w,int h,float time){
-        if(e.active==FvsEnvironment.Mode.NIGHT){p.setColor(0x58324368);c.drawRect(0,0,w,h,p);}
+        // Night is baked into the battlefield palette, not a tint over units.
         if(e.active==FvsEnvironment.Mode.FOG){
-            p.setColor(0x228dabae);
+            p.setColor(0x148dabae);
             for(int i=0;i<8;i++){float x=(i*w*.22f+time*8)%(w+w*.4f)-w*.2f;float y=h*(.12f+(i%5)*.19f);c.drawOval(x-w*.25f,y-h*.1f,x+w*.25f,y+h*.1f,p);}
         }
         if(e.active==FvsEnvironment.Mode.SNOW){
             boolean storm=e.blizzard>0;int count=storm?90:22;
-            p.setColor(storm?0xbdeff7fa:0x99eff7fa);p.setStrokeWidth(storm?1.8f:1.4f);
+            p.setColor(storm?0x99eff7fa:0x66eff7fa);p.setStrokeWidth(storm?1.8f:1.4f);
             for(int i=0;i<count;i++){
                 float x=(i*67+time*(storm?145:16))%w,y=(i*43+time*(storm?70:24))%h;
                 if(storm)c.drawLine(x,y,x-13,y-6,p);else c.drawCircle(x,y,1.8f,p);

@@ -8,7 +8,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     final FvsTrial trial;
     final FvsCampaignBattle campaign;
     private final FvsUnitArt art=new FvsUnitArt();
-    private final CvsCourtyardArt courtyard=new CvsCourtyardArt();
+    private final FvsBattlefieldArt battlefield=new FvsBattlefieldArt();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FvsEnvironmentArt environmentArt=new FvsEnvironmentArt();
     private final FvsFieldUi fieldUi=new FvsFieldUi();
@@ -51,8 +51,8 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(audio!=null)audio.playEvents(combat.sounds);else combat.sounds.drain();
         if(++tick%12==0||campaign!=null&&campaign.ended)changed.run();
     }
-    static float top(int h){return h*.085f;}
-    static float bottom(int h){return h*.965f;}
+    static float top(int h){return h*.12f;}
+    static float bottom(int h){return h*.95f;}
     static float laneHeight(int h){return (bottom(h)-top(h))/FvsTrial.LANES;}
     static float laneY(float lane,int h){return top(h)+lane*laneHeight(h);}
     static int laneAt(float x,float y,int w,int h){
@@ -62,8 +62,8 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private boolean valid(int lane,int col){
         if(selected==null||lane<0||col<0||col>=FvsTrial.COLS||campaign!=null&&!campaign.canBuy(selected))return false;
         if(role==FvsUnit.Role.DEFENSE){if(col>=FvsTrial.COLS-1||trial.environment.broken[lane][col]>0)return false;}
-        // A farm has its own chain placement rules; the final operation is authoritative.
-        if(campaign!=null&&role==FvsUnit.Role.ATTACK&&campaign.isProducer(selected))return true;
+        // The same pure farm plan is used for preview and committed placement.
+        if(campaign!=null&&role==FvsUnit.Role.ATTACK&&campaign.isProducer(selected))return trial.canSpawnFarm(selected,lane);
         return trial.canSpawnAt(selected,role,lane,role==FvsUnit.Role.DEFENSE?col+.5f:FvsTrial.COLS-.25f);
     }
     public void tap(float x,float y,int w,int h){
@@ -101,20 +101,23 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(w<=0||h<=0)return;
         float top=top(h),bottom=bottom(h);
         float laneHeight=laneHeight(h),cell=w/(float)FvsTrial.COLS;
-        courtyard.surroundings(c,w,h,0,w,top,bottom,
-                trial.defenders==FvsUnit.Faction.FREEDOM?CvsRoute.FREEDOM_DEFENSE:CvsRoute.SAFETY_DEFENSE,false);
+        battlefield.surroundings(c,trial,w,h,top,bottom);
         for(int r=0;r<FvsTrial.LANES;r++){
             float y=laneY(r+.5f,h);
-            courtyard.lane(c,0,w,laneY(r,h),laneY(r+1,h),r,false,true,false);
+            battlefield.lane(c,trial,w,laneY(r,h),laneY(r+1,h),r);
             environmentArt.lane(c,trial.environment,r,w,laneY(r,h),laneY(r+1,h),cell,trial.clock);
+        }
+        battlefield.endpoints(c,trial,w,top,bottom,cell);
+        for(int r=0;r<FvsTrial.LANES;r++){
+            float y=laneY(r+.5f,h);
             if(selected!=null){
                 int tint=FvsUi.accent(selected.faction);
                 if(role==FvsUnit.Role.DEFENSE){
-                    for(int col=0;col<FvsTrial.COLS-1;col++)if(valid(r,col))fieldUi.cell(c,(col+.5f)*cell,y,cell,laneHeight,tint,r==aimLane&&col==aimCol);
+                    for(int col=0;col<FvsTrial.COLS-1;col++)if(valid(r,col))fieldUi.cell(c,(col+.5f)*cell,y,cell,laneHeight,tint,false);
                 }else if(valid(r,FvsTrial.COLS-1))fieldUi.lane(c,y,w,laneHeight,tint,r==aimLane);
             }
         }
-        float scale=Math.min(cell/116f,laneHeight/100f)*.92f;
+        float scale=Math.min(cell/108f,laneHeight/130f);
         for(int r=0;r<FvsTrial.LANES;r++)for(FvsTrial.Actor a:trial.actors){
             if(a.lane!=r||a.deathAge>1.5f)continue;
             float x=CvsSkeleton.lerp(a.previous,a.x,alpha)*cell,y=laneY(r+.5f,h)+laneHeight*.32f;
@@ -132,6 +135,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 if(a.muted>0||a.slow>0||a.marked>0){p.setColor(a.muted>0?0xffe2a2a3:a.marked>0?0xffe6bc8d:0xff99cee2);c.drawCircle(x+cell*.31f+4*scale,y-108*scale,3*scale,p);}
             }
         }
+        environmentArt.overlay(c,trial.environment,w,h,trial.clock);
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
             for(FvsCampaignBattle.Star star:campaign.stars){
                 float xx=star.displayX()*w,yy=laneY(star.displayLane(),h);
@@ -143,12 +147,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(selected!=null&&aimLane>=0&&aimCol>=0){
             boolean ok=valid(aimLane,aimCol);int tint=ok?FvsUi.accent(selected.faction):0xffe6958b;
             float x=(role==FvsUnit.Role.DEFENSE?aimCol+.5f:FvsTrial.COLS-.25f)*cell,y=laneY(aimLane+.5f,h);
-            fieldUi.cell(c,x,y,cell,laneHeight,tint,true);
+            if(role==FvsUnit.Role.DEFENSE||!ok)fieldUi.cell(c,x,y,cell,laneHeight,tint,true);
             if(ok){int ghost=c.saveLayerAlpha(0,0,w,h,135);art.draw(c,selected,role,x,y+laneHeight*.32f,scale,0,FvsMotion.Clip.IDLE,0);c.restoreToCount(ghost);}
         }
         if(feedbackTime>0&&feedbackLane>=0)fieldUi.cell(c,(feedbackCol+.5f)*cell,laneY(feedbackLane+.5f,h),cell,laneHeight,feedbackOk?0xffa4e0b7:0xffe6958b,true);
-        environmentArt.overlay(c,trial.environment,w,h,trial.clock);
-        fieldUi.rails(c,trial,w,h,top,bottom,cell);
         combat.draw(c,w,h);
         effects.draw(c,w,h);
         if(campaign!=null&&!campaign.ended&&!campaign.concluding())waveNotice.draw(c,w,h);
