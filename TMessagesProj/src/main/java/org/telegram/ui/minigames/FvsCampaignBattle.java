@@ -79,6 +79,7 @@ final class FvsCampaignBattle {
     private void star(float x,int lane){if(stars.size()<24)stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));}
     private boolean living(FvsUnit.Role r){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.role==r)return true;return false;}
     private boolean livingFarm(){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.farm)return true;return false;}
+    float waveProgress(){return ended&&won?1:Math.max(0,Math.min(1,wave==WAVES?spawned/(float)(2+wave):waveAge/WAVE_TIME));}
     private void finish(boolean win){ended=true;won=win;}
     void step(float dt){
         if(ended||!Float.isFinite(dt)||dt<=0||dt>.1f)return;

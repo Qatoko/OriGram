@@ -33,8 +33,11 @@ final class FvsUnitPreview extends View {
             previous=now;
         }else previous=0;
         float ground=h*.92f;
-        p.setColor(0xff192328);c.drawRoundRect(0,0,w,h,8*s,8*s,p);
-        p.setColor(0xff34494a);c.drawRect(0,ground,w,ground+1.2f*s,p);
+        int tint=FvsUi.accent(unit.faction);p.setColor(FvsUi.BG);c.drawRoundRect(0,0,w,h,8*s,8*s,p);
+        p.setColor(FvsUi.mix(FvsUi.BG,tint,.16f));c.drawOval(w*.12f,ground-13*s,w*.88f,ground+6*s,p);
+        p.setColor(FvsUi.mix(FvsUi.BG,tint,.20f));p.setStrokeWidth(Math.max(1,s*.6f));
+        for(int i=1;i<5;i++)c.drawLine(w*.08f,h*i*.18f,w*.92f,h*i*.18f,p);
+        p.setColor(FvsUi.mix(FvsUi.BG,tint,.6f));c.drawRect(w*.08f,ground,w*.92f,ground+1.2f*s,p);
         art.draw(c,unit,role,w*.5f,ground,s,time,motion.clip(),motion.progress(),damage);
         if(hasWindowFocus()&&isShown()&&isAttachedToWindow()&&(motion.clip()!=FvsMotion.Clip.DEATH||motion.progress()<1))postInvalidateDelayed(33);
     }

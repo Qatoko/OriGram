@@ -33,7 +33,11 @@ class FvsModelCard extends View {
         fraction=Math.max(0,Math.min(1,fraction));
         if(affordable!=canBuy||recharge!=fraction){affordable=canBuy;recharge=fraction;invalidate();}
     }
-    @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
+    @Override protected void drawableStateChanged(){
+        super.drawableStateChanged();
+        if(isAttachedToWindow())animate().scaleX(isPressed()?.94f:1).scaleY(isPressed()?.94f:1).setDuration(isPressed()?75:125).start();
+        invalidate();
+    }
     @Override protected void onDraw(Canvas c){
         float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;
         if(w<6*d||h<8*d)return;
