@@ -1,3 +1,3 @@
 # Mentor voice references
 
-Zapretka uses six 144-ms ADPCM speech grains extracted from the approved original `rks_speech.mp3`, normalized and edge-faded at 12 kHz, embedded in `CvsZapretkaVoice.java`. This is concatenative pseudo-speech synthesis: text drives the grain sequence, rhythm, punctuation and restrained pitch variation. No external MP3 installation is needed. Pasha's existing formant voice is unchanged. The source excerpts are not complete utterances; the final synthesized voice still requires an on-device audition.
+Zapretka uses six 80-ms ADPCM bleeps extracted from the supplied original `rks_bleep.mp3` at 12 kHz, embedded in `CvsZapretkaVoice.java`, with gain normalization and brief edge fades. The text-driven planner determines grain order, pauses and restrained pitch variation. Pasha's formant voice is unchanged. Android playback still requires on-device audition.

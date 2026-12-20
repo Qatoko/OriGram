@@ -115,11 +115,7 @@ final class CvsMenuView extends FrameLayout {
             addLabel(utilities,text("fvs_subtitle"),12,SECONDARY,0);
             TextView armyButton=action(text("fvs_army_catalog"),army);
             LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(42));ap.topMargin=dp(6);utilities.addView(armyButton,ap);
-            TextView testButton=action(text("pvs_portrait_test"),test);
-            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(42));
-            tp.setMargins(dp(4),dp(8),dp(4),0);
-            utilities.addView(testButton,tp);
-            addLabel(utilities,text("pvs_portrait_desc"),11,SECONDARY,3);
+
         } else if(selected==CvsCampaign.BOTS&&progress!=null){
             LinearLayout overview=column(context);FvsUi.panel(overview,actionTint);body.addView(overview,new LinearLayout.LayoutParams(dp(240),-1));
             CvsGuideView guide=new CvsGuideView(context,activeRoute.mentor);overview.addView(guide,new LinearLayout.LayoutParams(-1,0,1));bindGuide(guide,activeRoute.mentor);
@@ -194,7 +190,7 @@ final class CvsMenuView extends FrameLayout {
         card.setPadding(dp(5),dp(4),dp(5),dp(4));
         card.setBackground(new FvsUi.Surface(getContext(),FvsUi.accent(route.mentor),true));
         card.setClickable(true);card.setFocusable(true);
-        card.setContentDescription(text(route.role())+", "+text(route.guide())+", "+text("cvs_story_levels"));
+        card.setContentDescription(text(route.role())+", "+text(route.guide())+", "+text("fvs_loadout_title"));
         card.setOnClickListener(v->click.run());
         card.addView(new FvsUi.Formation(getContext(),FvsUnit.faction(route),FvsUnit.role(route)),new LinearLayout.LayoutParams(-1,0,1));
         TextView title=label(text(route.role()),17,PRIMARY);

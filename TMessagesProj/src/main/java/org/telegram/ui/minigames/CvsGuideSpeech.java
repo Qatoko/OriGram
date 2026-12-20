@@ -50,9 +50,9 @@ final class CvsGuideSpeech {
         if(mood>0)rate+=.08f;else if(mood<0)rate-=.09f;
         if(following=='?')rate+=.14f;else if(following=='!')rate+=.09f;else if(following=='.'||following==0x2026)rate-=.09f;
         rate=pasha?Math.max(.76f,Math.min(1.33f,rate)):Math.max(.91f,Math.min(1.12f,rate));
-        // Pasha's rhythm is irregular, RKZ's is more legato. Leave room for
+        // Pasha's rhythm is irregular; Zapretka uses short rhythmic bleeps. Leave room for
         // each synthesized syllable to end before the next one starts.
-        int total=Math.max((int)(158/rate),length*(pasha?29:34))+(pasha?Math.floorMod(h,32):12);
+        int total=Math.max((int)((pasha?158:94)/rate),length*(pasha?29:25))+(pasha?Math.floorMod(h,32):8);
         if(following=='?'||following=='!')total+=24;
         int base=total/length,extra=total%length;
         for(int j=start;j<end;j++)out[j]=new Step(ends[j],base+(j-start<extra?1:0),j==start?vowel:-1,rate);

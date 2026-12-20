@@ -35,6 +35,10 @@ final class CvsResourceArt {
         paint.setColor(((int)(255*opacity)<<24)|0x00ffe09a);
         c.drawPath(path,paint);
     }
+    static void spinningStar(Canvas c,Paint p,Path path,float x,float y,float radius,float opacity,float age){
+        int saved=c.save();c.rotate((age*90f)%360f,x,y);
+        glowStar(c,p,path,x,y,radius,opacity);c.restoreToCount(saved);
+    }
     static void starPath(Path path,float x,float y,float radius){
         path.rewind();
         for(int i=0;i<10;i++){
@@ -61,8 +65,7 @@ final class CvsResourceArt {
         // A gentle pulse replaces the circular expiration indicator.
         float pulse=.5f+.5f*(float)Math.cos(resource.age*9);
         float opacity=1-urgency*(.18f+.36f*pulse);
-        if(!landed)c.rotate(CvsStarMotion.rotation(resource),x,y);
-        glowStar(c,paint,path,x,y+bob,15f*entry*(1+.07f*pulse),opacity);
+        spinningStar(c,paint,path,x,y+bob,15f*entry*(1+.07f*pulse),opacity,resource.age);
         c.restoreToCount(save);
     }
 }

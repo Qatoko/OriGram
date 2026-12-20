@@ -51,7 +51,7 @@ final class CvsStarFlightView extends View {
             float x=CvsSkeleton.lerp(sx[i],tx,e);
             float y=CvsSkeleton.lerp(sy[i],ty,e)-radius[i]*1.4f*(float)Math.sin(Math.PI*t);
             float r=radius[i]*CvsSkeleton.lerp(1,.26f,e);
-            CvsResourceArt.glowStar(c,paint,path,x,y,r,1f);
+            CvsResourceArt.spinningStar(c,paint,path,x,y,r,1f,age[i]);
         }
     }
 }

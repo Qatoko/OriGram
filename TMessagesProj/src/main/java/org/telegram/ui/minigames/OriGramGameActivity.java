@@ -239,7 +239,7 @@ public final class OriGramGameActivity extends Activity {
     private void showPilot(){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.PILOT_ROSTER);realRoster=false;
-        root.addView(new FvsLoadoutView(this,activeRoute,()->showCampaign(activeRoute.mode),this::preparePilot),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new FvsLoadoutView(this,activeRoute,this::showMenu,this::preparePilot),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
     private void preparePilot(FvsUnit[] chosen){
@@ -251,7 +251,7 @@ public final class OriGramGameActivity extends Activity {
     private void startPilot(FvsUnit[] chosen){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.PILOT);realRoster=false;
-        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen),screenGlow);
+        FvsCampaignView view=new FvsCampaignView(this,activeRoute,this::showPilot,()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen),screenGlow);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
@@ -259,7 +259,7 @@ public final class OriGramGameActivity extends Activity {
     private void finishPilot(boolean won,FvsUnit[] chosen){
         if(finishedBattle||screen!=Screen.PILOT||isFinishing())return;
         finishedBattle=true;
-        showResultScreen(won,activeRoute.mode,null,"",text("cvs_retry"),()->preparePilot(chosen),text("cvs_menu_back"),()->showCampaign(activeRoute.mode));
+        showResultScreen(won,activeRoute.mode,null,"",text("cvs_retry"),()->preparePilot(chosen),text("cvs_menu_back"),this::showPilot);
     }
 
     private void selectRoute(CvsRoute route) {
@@ -267,7 +267,7 @@ public final class OriGramGameActivity extends Activity {
         if(!storyProgress.settle(activeLoot)){showSaveError();return;}
         activeLoot=null;activeRoute=route;
         storyProgress=new CvsStoryProgress(account,route);
-        showCampaign(route.mode);
+        showPilot();
     }
 
     private void showCampaign(CvsCampaign campaign) {
@@ -585,10 +585,10 @@ public final class OriGramGameActivity extends Activity {
             View child=root.getChildAt(0);if(child instanceof FvsTrialView&&((FvsTrialView)child).dismissPause())return;
             if(gameView!=null&&gameView.cancelDrag()){gameView.invalidate();return;}showArmy();
         }
-        else if(screen==Screen.PILOT_ROSTER)showCampaign(activeRoute.mode);
+        else if(screen==Screen.PILOT_ROSTER)showMenu();
         else if(screen==Screen.PILOT){
             View child=root.getChildAt(0);if(child instanceof FvsCampaignView&&((FvsCampaignView)child).dismissPause())return;
-            if(gameView!=null&&gameView.cancelDrag()){gameView.invalidate();return;}showCampaign(activeRoute.mode);
+            if(gameView!=null&&gameView.cancelDrag()){gameView.invalidate();return;}showPilot();
         }
         else if(screen==Screen.ARCADE)exitArcade();
         else if(screen==Screen.SHOP)showCampaign(shopSide);
