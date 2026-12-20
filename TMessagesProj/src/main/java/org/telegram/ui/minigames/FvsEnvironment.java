@@ -10,6 +10,10 @@ final class FvsEnvironment {
     }
     static final float BLIZZARD_RATE=.55f;
     private final Random random;
+    private final int[] occupiedMask=new int[FvsTrial.LANES];
+    private final ArrayList<FvsTrial.Actor> windOrder=new ArrayList<>(FvsTrial.MAX);
+    private final ArrayList<ArrayList<FvsTrial.Actor>> windLanes=new ArrayList<>(FvsTrial.LANES);
+    private static final Mode[] CHAOS_OPTIONS={Mode.DAY,Mode.NIGHT,Mode.FOG,Mode.SNOW,Mode.AUTUMN,Mode.WATER};
     Mode mode=Mode.DAY,active=Mode.DAY;
     final FvsAirField air=new FvsAirField();
     final int[][] cracks=new int[FvsTrial.LANES][FvsTrial.COLS];
@@ -20,7 +24,7 @@ final class FvsEnvironment {
     float blizzard,gust,warning,nextEvent;
     int windDirection;
     FvsEnvironment(){this(new Random());}
-    FvsEnvironment(Random random){this.random=random;}
+    FvsEnvironment(Random random){this.random=random;for(int r=0;r<FvsTrial.LANES;r++)windLanes.add(new ArrayList<>(20));}
     void configure(Mode next){
         mode=next;chaosTimer=20;
         enter(next==Mode.CHAOS?Mode.DAY:next);
@@ -57,6 +61,15 @@ final class FvsEnvironment {
             if(a.alive()&&a.lane==lane&&(int)Math.floor(a.x)==col)field.fall(a);
         cracks[lane][col]=0;broken[lane][col]=.9f;
     }
+    private void indexOccupied(FvsTrial field){
+        java.util.Arrays.fill(occupiedMask,0);
+        for(int i=0;i<field.actors.size();i++){
+            FvsTrial.Actor a=field.actors.get(i);
+            if(!a.alive())continue;
+            int col=(int)Math.floor(a.x);
+            if(col>=0&&col<FvsTrial.COLS)occupiedMask[a.lane]|=1<<col;
+        }
+    }
     private void snowStep(FvsTrial field,float dt){
         for(int r=0;r<FvsTrial.LANES;r++)for(int col=0;col<FvsTrial.COLS;col++)
             broken[r][col]=Math.max(0,broken[r][col]-dt);
@@ -76,11 +89,13 @@ final class FvsEnvironment {
             // Each tick can weaken any cell; weight on a crack increases the chance,
             // but neither occupation nor the final crack guarantees collapse.
             int lane=random.nextInt(FvsTrial.LANES),col=random.nextInt(FvsTrial.COLS);
+            indexOccupied(field);
             if(broken[lane][col]<=0&&cracks[lane][col]<3)cracks[lane][col]++;
             for(int r=0;r<FvsTrial.LANES;r++)for(int k=0;k<FvsTrial.COLS;k++){
                 if(cracks[r][k]==0||broken[r][k]>0)continue;
-                boolean occupied=false;
-                for(FvsTrial.Actor a:field.actors)if(a.alive()&&a.lane==r&&(int)Math.floor(a.x)==k){occupied=true;break;}
+                // Collapses kill only occupants of the current cell, which is
+                // visited once. No other cell's occupancy changes in this loop.
+                boolean occupied=(occupiedMask[r]&(1<<k))!=0;
                 if(occupied&&random.nextFloat()<.22f&&cracks[r][k]<3)cracks[r][k]++;
                 if(cracks[r][k]>=3&&random.nextFloat()<(occupied?.28f:.07f))breakCell(field,r,k);
             }
@@ -90,9 +105,8 @@ final class FvsEnvironment {
         if(mode==Mode.CHAOS){
             chaosTimer-=dt;
             if(chaosTimer<=0){
-                Mode[] options={Mode.DAY,Mode.NIGHT,Mode.FOG,Mode.SNOW,Mode.AUTUMN,Mode.WATER};
                 Mode next;
-                do{next=options[random.nextInt(options.length)];}while(next==active);
+                do{next=CHAOS_OPTIONS[random.nextInt(CHAOS_OPTIONS.length)];}while(next==active);
                 if(active==Mode.SNOW)for(FvsTrial.Actor a:field.actors){a.ice=0;a.frozenThisStorm=false;}
                 enter(next);chaosTimer=20;
             }
@@ -118,15 +132,25 @@ final class FvsEnvironment {
     /** Move each unit at most one cell in world coordinates. No overlap or edge ejection. */
     void applyWind(FvsTrial field,int direction){
         if(direction!=1&&direction!=-1)return;
-        ArrayList<FvsTrial.Actor> order=new ArrayList<>(field.actors);
-        order.sort((a,b)->direction*Float.compare(b.x,a.x));
-        for(FvsTrial.Actor a:order){
+        try{
+        for(int i=0;i<field.actors.size();i++){
+            FvsTrial.Actor a=field.actors.get(i);
+            if(!a.alive())continue;
+            windLanes.get(a.lane).add(a);
+            // Stable insertion sort: preserve ordering of equal coordinates.
+            int pos=windOrder.size();windOrder.add(a);
+            while(pos>0&&direction*Float.compare(a.x,windOrder.get(pos-1).x)>0){
+                windOrder.set(pos,windOrder.get(pos-1));pos--;
+            }
+            windOrder.set(pos,a);
+        }
+        for(FvsTrial.Actor a:windOrder){
             if(!a.alive())continue;
             float target=a.x+direction;
             if(target<.5f||target>FvsTrial.COLS-.25f||
                     a.role==FvsUnit.Role.DEFENSE&&target>=FvsTrial.COLS-1)continue;
             boolean blocked=false;
-            for(FvsTrial.Actor other:field.actors)
+            for(FvsTrial.Actor other:windLanes.get(a.lane))
                 if(other!=a&&other.alive()&&other.lane==a.lane&&Math.abs(other.x-target)<.65f){blocked=true;break;}
             if(blocked)continue;
             if(a.farm){
@@ -137,6 +161,7 @@ final class FvsEnvironment {
             a.x=target;a.previous=target;
             a.windDirection=direction;a.windRemaining=FvsSurfaceMotion.WIND_DURATION;
         }
+        }finally{windOrder.clear();for(int r=0;r<FvsTrial.LANES;r++)windLanes.get(r).clear();}
     }
     /** A pile is consumed only after a successful spawn; faction follows the actual side. */
     boolean reveal(FvsTrial field){

@@ -2,6 +2,29 @@ package org.telegram.ui.minigames;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class FvsAirFieldTest {
+    @Test public void flyingActorsDoNotLoadTheBridgeOrFallWhenItBreaks(){
+        FvsTrial f=new FvsTrial();f.environment.configure(FvsEnvironment.Mode.AIR);
+        assertTrue(f.spawnAt(FvsUnit.OBSERVER,FvsUnit.Role.ATTACK,0,8.4f));
+        FvsTrial.Actor flying=f.actors.get(0);flying.x=7.8f;
+        f.environment.air.health[0][1]=100;
+        f.environment.air.step(f,.05f);
+        assertEquals(100f,f.environment.air.health[0][1],0);
+        f.environment.air.damage(f,0,1,100);
+        assertTrue(flying.alive());
+    }
+    @Test public void bridgeLoadStaysLocalToItsLane(){
+        FvsTrial f=new FvsTrial();f.environment.configure(FvsEnvironment.Mode.AIR);
+        assertTrue(f.spawnAt(FvsUnit.ISOLATOR,FvsUnit.Role.ATTACK,0,8.4f));
+        FvsTrial.Actor heavy=f.actors.get(0);heavy.x=7.8f;
+        f.environment.air.health[0][1]=100;
+        f.environment.air.health[1][1]=100;
+        f.environment.air.step(f,.05f);
+        assertEquals(95.75f,f.environment.air.health[0][1],.001f);
+        assertEquals(100f,f.environment.air.health[1][1],0);
+        f.removeAt(0,heavy.x,FvsUnit.Role.ATTACK);
+        f.environment.air.step(f,.05f);
+        assertEquals(95.75f,f.environment.air.health[0][1],.001f);
+    }
     @Test public void defenderCannotBePlacedInGap(){
         FvsTrial f=new FvsTrial();f.environment.configure(FvsEnvironment.Mode.AIR);
         assertFalse(f.spawnAt(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,0,3.5f));

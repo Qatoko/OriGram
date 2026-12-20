@@ -8,8 +8,17 @@ final class FvsAirField {
     final float[] offset=new float[FvsTrial.LANES];
     final float[][] progress=new float[FvsTrial.LANES][2],health=new float[FvsTrial.LANES][2];
     private float clock;
+    private final java.util.ArrayList<java.util.ArrayList<FvsTrial.Actor>> groundByLane=new java.util.ArrayList<>(FvsTrial.LANES);
+    FvsAirField(){for(int r=0;r<FvsTrial.LANES;r++)groundByLane.add(new java.util.ArrayList<>(20));}
+    private void indexGround(FvsTrial field){
+        for(int i=0;i<field.actors.size();i++){
+            FvsTrial.Actor a=field.actors.get(i);
+            if(a.alive()&&!flies(a))groundByLane.get(a.lane).add(a);
+        }
+    }
+    private void clearGround(){for(int r=0;r<FvsTrial.LANES;r++)groundByLane.get(r).clear();}
     void reset(){
-        clock=0;
+        clock=0;clearGround();
         java.util.Arrays.fill(offset,0);
         for(int r=0;r<FvsTrial.LANES;r++){
             java.util.Arrays.fill(progress[r],0);java.util.Arrays.fill(health[r],0);
@@ -34,33 +43,42 @@ final class FvsAirField {
     static boolean heavy(FvsTrial.Actor a){return a.unit==FvsUnit.GLUTTON||a.unit==FvsUnit.ISOLATOR;}
     boolean ready(int lane,int gap){return health[lane][gap]>0;}
     void damage(FvsTrial field,int lane,int gap,float amount){
+        damage(field,lane,gap,amount,field.actors);
+    }
+    private void damage(FvsTrial field,int lane,int gap,float amount,java.util.List<FvsTrial.Actor> candidates){
         if(lane<0||lane>=FvsTrial.LANES||gap<0||gap>=2||!Float.isFinite(amount)||amount<=0||!ready(lane,gap))return;
         health[lane][gap]=Math.max(0,health[lane][gap]-amount);
         if(health[lane][gap]>0)return;
         progress[lane][gap]=0;
-        for(FvsTrial.Actor a:field.actors)if(a.alive()&&a.lane==lane&&!flies(a)&&gapAt(lane,a.x)==gap)field.fall(a);
+        for(int i=0;i<candidates.size();i++){
+            FvsTrial.Actor a=candidates.get(i);
+            if(a.alive()&&a.lane==lane&&!flies(a)&&gapAt(lane,a.x)==gap)field.fall(a);
+        }
     }
     void step(FvsTrial field,float dt){
         clock+=dt;
+        indexGround(field);
+        try{
         for(int lane=0;lane<FvsTrial.LANES;lane++){
+            java.util.List<FvsTrial.Actor> ground=groundByLane.get(lane);
             float before=offset[lane],after=(float)Math.sin(clock*.38f+lane*.83f)*.58f;
             float dx=after-before;
             // Actors on the middle cloud keep their position relative to its surface.
-            for(FvsTrial.Actor a:field.actors)if(a.alive()&&a.lane==lane&&!flies(a)&&cloudAt(lane,a.x)==1){
+            for(FvsTrial.Actor a:ground)if(a.alive()&&cloudAt(lane,a.x)==1){
                 a.x+=dx;if(a.farm)a.farmTarget+=dx;
             }
             offset[lane]=after;
             for(int gap=0;gap<2;gap++){
                 if(ready(lane,gap)){
                     float load=0;
-                    for(FvsTrial.Actor a:field.actors)if(a.alive()&&a.lane==lane&&!flies(a)&&gapAt(lane,a.x)==gap)
+                    for(FvsTrial.Actor a:ground)if(a.alive()&&gapAt(lane,a.x)==gap)
                         load+=heavy(a)?85:5;
-                    if(load>0)damage(field,lane,gap,load*dt);
+                    if(load>0)damage(field,lane,gap,load*dt,ground);
                 }else if(progress[lane][gap]>0){
                     // Continue only while a living ground attacker is at the building edge.
                     boolean builder=false;
                     float edge=start(lane,gap+1);
-                    for(FvsTrial.Actor a:field.actors)if(a.alive()&&a.lane==lane&&a.role==FvsUnit.Role.ATTACK&&!a.farm&&!flies(a)&&a.ice==0&&Math.abs(a.x-edge)<.28f){builder=true;break;}
+                    for(FvsTrial.Actor a:ground)if(a.alive()&&a.role==FvsUnit.Role.ATTACK&&!a.farm&&a.ice==0&&Math.abs(a.x-edge)<.28f){builder=true;break;}
                     if(builder){
                         progress[lane][gap]=Math.min(BUILD,progress[lane][gap]+dt);
                         if(progress[lane][gap]>=BUILD)health[lane][gap]=MAX_HP;
@@ -68,6 +86,7 @@ final class FvsAirField {
                 }
             }
         }
+        }finally{clearGround();}
         // A retreating cloud can expose a unit on a broken/unbuilt crossing.
         for(FvsTrial.Actor a:field.actors)if(a.alive()&&!flies(a)&&cloudAt(a.lane,a.x)<0){
             int gap=gapAt(a.lane,a.x);
