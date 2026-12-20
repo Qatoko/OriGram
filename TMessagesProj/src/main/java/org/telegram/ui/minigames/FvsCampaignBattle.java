@@ -7,6 +7,10 @@ final class FvsCampaignBattle {
     static final int CAP=9999,RESERVE=1000,MIN_DRAIN=100,WAVES=3;
     static final float WAVE_TIME=22f;
     static final int BANK_SLOTS=10;
+    static final float PRODUCTION_PERIOD=5f;
+    interface ProductionFeedback {void produced(FvsTrial.Actor actor,int amount);}
+    private ProductionFeedback productionFeedback;
+    void setProductionFeedback(ProductionFeedback value){productionFeedback=value;}
     static final class Star {
         final float x;final int lane,bankSlot;float life=12,age;
         Star(float x,int lane){this(x,lane,-1);}
@@ -106,7 +110,11 @@ final class FvsCampaignBattle {
         if(index<0)return null;
         Star star=stars.remove(index);wallet+=25;return star;
     }
-    private void star(float x,int lane){int regular=0;for(Star s:stars)if(!s.banked())regular++;if(regular<24)stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));}
+    private boolean star(float x,int lane){int regular=0;for(Star s:stars)if(!s.banked())regular++;if(regular>=24)return false;stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));return true;}
+    int produce(FvsTrial.Actor actor){
+        if(role==FvsUnit.Role.DEFENSE)return star(actor.x/FvsTrial.COLS,actor.lane)?25:0;
+        int before=reserve;addReserve(25);return reserve-before;
+    }
     void emitBankStars(){
         if(!bank.ready())return;
         int occupied=0;for(Star s:stars)if(s.banked())occupied|=1<<s.bankSlot;
@@ -135,9 +143,10 @@ final class FvsCampaignBattle {
             if(!a.alive()||a.unit.faction!=faction||!isProducer(a.unit))continue;
             if(role==FvsUnit.Role.ATTACK&&!a.farm)continue;
             a.production+=dt;
-            if(a.production>=5){
-                a.production-=5;
-                if(role==FvsUnit.Role.DEFENSE)star(a.x/FvsTrial.COLS,a.lane);else addReserve(25);
+            if(a.production>=PRODUCTION_PERIOD){
+                a.production-=PRODUCTION_PERIOD;
+                int amount=produce(a);
+                if(amount>0&&productionFeedback!=null)productionFeedback.produced(a,amount);
             }
         }
         // Scheduled enemies only spawn on legal cells. A blocked launch is retried.

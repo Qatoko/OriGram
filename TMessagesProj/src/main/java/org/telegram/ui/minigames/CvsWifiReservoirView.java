@@ -17,6 +17,9 @@ final class CvsWifiReservoirView extends View {
     private final BooleanSupplier canDrain;
     private final BooleanSupplier running,drain;
     private int shown=-1;
+    private float fromFill;
+    private long fillChanged;
+    private static final long FILL_MS=220;
     private boolean walletFull;
     private boolean ready,dragging;
     private String amount="",hint="",label="";
@@ -38,13 +41,16 @@ final class CvsWifiReservoirView extends View {
         boolean full=wallet.getAsInt()>=FvsCampaignBattle.CAP;
         if(shown==reserve.getAsInt()&&ready==next&&walletFull==full)return;
         boolean becameReady=shown>=0&&!ready&&next;
-        shown=reserve.getAsInt();ready=next;walletFull=full;
+        int value=reserve.getAsInt();
+        if(value!=shown){long now=android.os.SystemClock.uptimeMillis();fromFill=shown<0?value:visualAmount(now);fillChanged=now;}
+        shown=value;ready=next;walletFull=full;
         if(becameReady&&readySignal!=null&&running.getAsBoolean())readySignal.run();
         amount=shown+" / "+FvsCampaignBattle.RESERVE;
         hint=wallet.getAsInt()>=FvsCampaignBattle.CAP?text("fvs_wallet_full"):ready?text("pvs_wifi_pull"):text("pvs_wifi_minimum")+" "+FvsCampaignBattle.MIN_DRAIN;
         setContentDescription(label+" "+amount+" · "+hint);
         invalidate();
     }
+    private float visualAmount(long now){return CvsSkeleton.lerp(fromFill,Math.max(0,shown),CvsSkeleton.ease((now-fillChanged)/(float)FILL_MS));}
     private boolean tall(){return getHeight()>getWidth();}
     private float unit(){return tall()?Math.min(getWidth()/100f,getHeight()/220f):Math.min(getWidth()/320f,getHeight()/60f);}
     private float pullDistance(){return (tall()?78f:19f)*unit();}
@@ -52,7 +58,10 @@ final class CvsWifiReservoirView extends View {
         super.onDraw(c);
         float s=unit();
         if(s<=0)return;
-        boolean animateReady=ready&&isShown()&&hasWindowFocus()&&running.getAsBoolean();
+        long now=android.os.SystemClock.uptimeMillis();
+        boolean active=isShown()&&hasWindowFocus()&&running.getAsBoolean();
+        boolean animateReady=ready&&active,animateFill=active&&now-fillChanged<FILL_MS;
+        float displayAmount=active?visualAmount(now):Math.max(0,shown);
         float pulse=animateReady?.5f+.5f*(float)Math.sin(android.os.SystemClock.uptimeMillis()*.009):0;
         int readyColor=FvsUi.mix(0xff86dcd2,0xffd6ffe0,pulse);
         int save=c.save();
@@ -63,20 +72,20 @@ final class CvsWifiReservoirView extends View {
             p.setTextSize(13);p.setColor(0xffdce9e9);c.drawText(amount,0,-67,p);
             p.setColor(0xff344850);c.drawRoundRect(-37,-53,7,70,7,7,p);
             p.setColor(0xff13232a);c.drawRoundRect(-34,-50,4,67,5,5,p);
-            int jar=c.save();float fill=Math.min(1,shown/(float)FvsCampaignBattle.RESERVE);c.clipRect(-34,67-117*fill,4,67);p.setColor(ready?readyColor:0xff4a8888);c.drawRoundRect(-34,-50,4,67,5,5,p);c.restoreToCount(jar);
+            int jar=c.save();float fill=Math.min(1,displayAmount/FvsCampaignBattle.RESERVE);c.clipRect(-34,67-117*fill,4,67);p.setColor(ready?readyColor:0xff4a8888);c.drawRoundRect(-34,-50,4,67,5,5,p);c.restoreToCount(jar);
             p.setColor(0xff82a9aa);p.setStrokeWidth(1.2f);float threshold=67-117f*FvsCampaignBattle.MIN_DRAIN/FvsCampaignBattle.RESERVE;c.drawLine(-34,threshold,4,threshold,p);
             p.setColor(0xff334850);c.drawRoundRect(14,-48,42,70,8,8,p);p.setColor(0xff142127);c.drawRoundRect(25,-40,31,55,3,3,p);
             float y=-34+travel*78;p.setColor(ready?readyColor:0xff64787e);c.drawRoundRect(13,y-7,43,y+7,5,5,p);
-            p.setTextSize(10);p.setColor(ready?readyColor:0xffaeb9c4);c.drawText(walletFull?"9999":ready?"↓":String.valueOf(FvsCampaignBattle.MIN_DRAIN),0,88,p);
+            p.setTextSize(9);p.setColor(ready?readyColor:0xffaeb9c4);float labelWidth=p.measureText(hint);if(labelWidth>84)p.setTextSize(9*84/labelWidth);c.drawText(hint,0,88,p);
             if(ready){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setColor(readyColor);c.drawRoundRect(12,-49,44,71,8,8,p);p.setStyle(Paint.Style.FILL);float arrowY=80+5*pulse;c.drawLine(23,arrowY,28,arrowY+5,p);c.drawLine(28,arrowY+5,33,arrowY,p);}
-            c.restoreToCount(save);if(animateReady)postInvalidateDelayed(33);return;
+            c.restoreToCount(save);if(animateReady||animateFill)postInvalidateDelayed(33);return;
         }
         p.setStyle(Paint.Style.FILL);p.setColor(0xff19272e);
         c.drawRoundRect(-156,-28,156,28,12,12,p);
         // Glass vessel shows its real capacity, with the drain threshold marked.
         p.setColor(0xff344850);c.drawRoundRect(-144,-18,-89,20,7,7,p);
         p.setColor(0xff13232a);c.drawRoundRect(-141,-15,-92,17,5,5,p);
-        float fill=Math.min(1,shown/(float)FvsCampaignBattle.RESERVE);
+        float fill=Math.min(1,displayAmount/FvsCampaignBattle.RESERVE);
         int jar=c.save();
         c.clipRect(-141,17-32*fill,-92,17);
         p.setColor(ready?readyColor:0xff4a8888);c.drawRoundRect(-141,-15,-92,17,5,5,p);
@@ -96,7 +105,7 @@ final class CvsWifiReservoirView extends View {
         p.setColor(ready?0xffd6f3eb:0xffa2b1b3);
         c.drawLine(99,-4,99,7,p);c.drawLine(95,3,99,7,p);c.drawLine(103,3,99,7,p);
         if(ready){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(readyColor);c.drawRoundRect(109,-22,145,23,10,10,p);p.setStyle(Paint.Style.FILL);}
-        c.restoreToCount(save);if(animateReady)postInvalidateDelayed(33);
+        c.restoreToCount(save);if(animateReady||animateFill)postInvalidateDelayed(33);
     }
     @Override public boolean onTouchEvent(MotionEvent event){
         switch(event.getActionMasked()){

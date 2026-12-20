@@ -16,6 +16,15 @@ public class FvsCampaignBattleTest {
         b.addReserve(99);assertFalse(b.drain());b.addReserve(1);b.wallet=9990;
         assertTrue(b.drain());assertEquals(91,b.reserve);b.wallet=9900;assertTrue(b.drain());assertEquals(0,b.reserve);
     }
+    @Test public void productionReportsOnlyTheActualAcceptedWifi(){
+        FvsCampaignBattle b=new FvsCampaignBattle(FvsUnit.Faction.FREEDOM,FvsUnit.Role.ATTACK);
+        assertTrue(b.buy(FvsUnit.CONDUCTOR,0,0));
+        FvsTrial.Actor actor=b.trial.actors.get(b.trial.actors.size()-1);
+        b.reserve=990;
+        assertEquals(10,b.produce(actor));
+        assertEquals(1000,b.reserve);
+        assertEquals(0,b.produce(actor));
+    }
     @Test public void farmsKeepGeneratingAfterFinalWave(){
         FvsCampaignBattle b=new FvsCampaignBattle(FvsUnit.Faction.FREEDOM,FvsUnit.Role.ATTACK);
         assertTrue(b.buy(FvsUnit.CONDUCTOR,0,0));

@@ -12,6 +12,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FvsEnvironmentArt environmentArt=new FvsEnvironmentArt();
     private final FvsFieldUi fieldUi=new FvsFieldUi();
+    private final FvsActorIndicators indicators=new FvsActorIndicators();
     private final FvsBattleFeedback effects=new FvsBattleFeedback();
     private final FvsCombatFx combat=new FvsCombatFx();
     private final android.graphics.Path starPath=new android.graphics.Path();
@@ -31,7 +32,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     void setAudio(CvsAudio value){audio=value;}
     private void sound(CvsSoundCue cue){if(audio!=null)audio.play(cue);}
     FvsTrialScene(Runnable changed){this(null,changed);}
-    FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;trial.setFeedback(combat);}
+    FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;trial.setFeedback(combat);if(campaign!=null)campaign.setProductionFeedback((a,amount)->effects.production(a.x/FvsTrial.COLS,a.lane,amount,campaign.role==FvsUnit.Role.ATTACK));}
     boolean isSelected(FvsUnit unit,FvsUnit.Role role){return selected==unit&&this.role==role;}
     void select(FvsUnit unit,FvsUnit.Role role){removing=false;this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
     public boolean targeting(){return removing||selected!=null;}
@@ -144,9 +145,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             }
             if(a.alive()){
                 if(a.ice>0)environmentArt.ice(c,x,y,scale,a.ice);
-                // Ordinary units communicate health through their damage rig, not a HUD bar.
-                // Keep transient status feedback independent of remaining HP.
-                if(a.muted>0||a.slow>0||a.marked>0){p.setColor(a.muted>0?0xffe2a2a3:a.marked>0?0xffe6bc8d:0xff99cee2);c.drawCircle(x+cell*.31f+4*scale,y-108*scale,3*scale,p);}
+                // Ordinary units communicate health through the damage rig. Meters only show production.
+                boolean wifi=campaign!=null&&campaign.role==FvsUnit.Role.ATTACK;
+                boolean producing=campaign!=null&&!campaign.concluding()&&a.unit.faction==campaign.faction&&campaign.isProducer(a.unit)&&(!wifi||a.farm);
+                indicators.draw(c,a,x,y,scale,producing,wifi);
             }
         }
         environmentArt.overlay(c,trial.environment,w,h,trial.clock);
