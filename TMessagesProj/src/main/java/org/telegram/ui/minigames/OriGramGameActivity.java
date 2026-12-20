@@ -298,7 +298,10 @@ public final class OriGramGameActivity extends Activity {
             music.setOnClickListener(v->fetchPack(Pack.MUSIC,resources,music,effects));
             audioAction(library,text("pvs_local"),this::localSongs);
         }
+        Button reveal=audioAction(content,text("pvs_audio_diagnostics"),null);
         LinearLayout tools=audioSection(content,text("pvs_audio_diagnostics"));
+        tools.setVisibility(View.GONE);
+        reveal.setOnClickListener(v->{boolean open=tools.getVisibility()!=View.VISIBLE;tools.setVisibility(open?View.VISIBLE:View.GONE);reveal.setSelected(open);reveal.setText(text(open?"fvs_audio_hide_diagnostics":"pvs_audio_diagnostics"));});
         TextView diagnostic=new TextView(this);
         diagnostic.setTextSize(12);diagnostic.setTextColor(0xffc1cece);diagnostic.setTextIsSelectable(true);
         diagnostic.setPadding(dp(8),dp(8),dp(8),dp(8));
@@ -316,7 +319,7 @@ public final class OriGramGameActivity extends Activity {
         Runnable refresh=new Runnable(){
             @Override public void run(){
                 if(!dialog.isShowing()||audio==null)return;
-                refreshNow.run();handler.postDelayed(this,700);
+                if(tools.getVisibility()==View.VISIBLE)refreshNow.run();handler.postDelayed(this,700);
             }
         };
         dialog.setOnDismissListener(d->{
@@ -372,7 +375,7 @@ public final class OriGramGameActivity extends Activity {
     private LinearLayout audioSection(LinearLayout parent,String name){
         LinearLayout section=new LinearLayout(this);section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(dp(10),dp(10),dp(10),dp(10));
-        FvsUi.panel(section,FvsUi.accent(activeRoute.mentor));
+        FvsUi.panel(section,FvsUi.FREEDOM);
         TextView title=new TextView(this);title.setText(name);title.setTextSize(14);
         title.setGravity(Gravity.CENTER);title.setTextColor(0xffaeb9c4);
         title.setPadding(0,0,0,dp(8));section.addView(title,new LinearLayout.LayoutParams(-1,-2));
@@ -381,7 +384,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private Button audioAction(LinearLayout parent,String title,Runnable run){
-        Button b=new Button(this);FvsUi.action(b,FvsUi.accent(activeRoute.mentor));b.setText(title);b.setTextSize(14);
+        Button b=new Button(this);FvsUi.action(b,FvsUi.FREEDOM);b.setText(title);b.setTextSize(14);
         b.setMinHeight(dp(44));b.setMinimumHeight(dp(44));
         if(run!=null)b.setOnClickListener(v->run.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);

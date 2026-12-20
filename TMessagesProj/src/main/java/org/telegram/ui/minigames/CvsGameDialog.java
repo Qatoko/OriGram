@@ -40,7 +40,7 @@ final class CvsGameDialog {
         w.setDimAmount(.65f);
         LinearLayout shell=new LinearLayout(a);shell.setOrientation(LinearLayout.VERTICAL);
         shell.setPadding(dp(a,16),dp(a,18),dp(a,16),dp(a,14));
-        shell.setBackground(CvsGameUi.shape(a,0xff192328,0xff3c5156,20));
+        FvsUi.panel(shell,FvsUi.FREEDOM);
         TextView heading=label(a,title,20,accent);
         heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
@@ -86,7 +86,7 @@ final class CvsGameDialog {
         w.setDimAmount(.65f);
         LinearLayout shell=new LinearLayout(a);shell.setOrientation(LinearLayout.VERTICAL);
         shell.setPadding(dp(a,12),dp(a,14),dp(a,12),dp(a,12));
-        shell.setBackground(CvsGameUi.shape(a,0xff192328,0xff3c5156,20));
+        FvsUi.panel(shell,FvsUi.FREEDOM);
         TextView heading=label(a,title,20,0xffdce9e9);
         heading.setPadding(0,0,0,dp(a,12));shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setClipToPadding(false);
@@ -104,9 +104,8 @@ final class CvsGameDialog {
 
     private static void action(Activity a,Dialog d,LinearLayout shell,String title,Runnable run,boolean primary){
         if(title==null||title.isEmpty())return;
-        Button b=new Button(a);CvsHudButton.styleText(b);b.setText(title);b.setTextSize(15);
+        Button b=new Button(a);b.setText(title);b.setTextSize(15);if(primary)FvsUi.primary(b,FvsUi.FREEDOM);else FvsUi.action(b,FvsUi.FREEDOM);
         b.setMinHeight(dp(a,48));b.setMinimumHeight(dp(a,48));
-        if(primary)b.setBackground(CvsGameUi.surface(a,0xff2e4943,0xff527b6b,12,true));
         b.setOnClickListener(v->{if(!d.isShowing())return;d.dismiss();if(run!=null&&!a.isFinishing()&&!a.isDestroyed())run.run();});
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(a,6);shell.addView(b,lp);
     }

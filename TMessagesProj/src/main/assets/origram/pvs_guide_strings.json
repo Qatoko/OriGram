@@ -525,7 +525,11 @@
     "fvs_army_motion": "Animations",
     "fvs_army_damage": "Damage",
     "fvs_result_breaches": "Breaches",
-    "fvs_result_loadout": "Back to squad"
+    "fvs_result_loadout": "Back to squad",
+    "fvs_trial_environment": "Environment",
+    "fvs_trial_env_reset": "Changing the environment clears the field.",
+    "fvs_trial_hint": "Choose a unit, then a cell or lane",
+    "fvs_audio_hide_diagnostics": "Hide diagnostics"
   },
   "ru": {
     "fvs_bank_scatter": "Соберите звёзды",
@@ -1053,6 +1057,10 @@
     "fvs_army_motion": "Анимации",
     "fvs_army_damage": "Повреждения",
     "fvs_result_breaches": "Прорывы",
-    "fvs_result_loadout": "К отряду"
+    "fvs_result_loadout": "К отряду",
+    "fvs_trial_environment": "Среда",
+    "fvs_trial_env_reset": "При смене среды поле очищается.",
+    "fvs_trial_hint": "Выбери бойца, затем клетку или линию",
+    "fvs_audio_hide_diagnostics": "Скрыть диагностику"
   }
 }
