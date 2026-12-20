@@ -533,7 +533,10 @@
     "fvs_loading": "Preparing field",
     "fvs_route_stars": "★ Stars",
     "fvs_route_wifi": "Wi-Fi",
-    "fvs_stars_label": "Stars"
+    "fvs_stars_label": "Stars",
+    "fvs_loadout_included": "In squad",
+    "fvs_loadout_excluded": "Not in squad",
+    "fvs_seconds_short": "s"
   },
   "ru": {
     "fvs_bank_scatter": "Соберите звёзды",
@@ -1069,6 +1072,9 @@
     "fvs_loading": "Подготовка поля",
     "fvs_route_stars": "★ Звёзды",
     "fvs_route_wifi": "Wi-Fi",
-    "fvs_stars_label": "Звёзды"
+    "fvs_stars_label": "Звёзды",
+    "fvs_loadout_included": "В отряде",
+    "fvs_loadout_excluded": "Вне отряда",
+    "fvs_seconds_short": "с"
   }
 }

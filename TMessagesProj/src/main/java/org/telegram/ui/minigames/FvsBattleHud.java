@@ -33,19 +33,6 @@ final class FvsBattleHud extends View {
         float width=p.measureText(s);if(width>max)p.setTextSize(size*max/width);
         c.drawText(s,x,y-(p.ascent()+p.descent())*.5f,p);
     }
-    private void star(Canvas c,float x,float y,float r){
-        q.rewind();
-        for(int i=0;i<10;i++){
-            double a=-Math.PI*.5+i*Math.PI/5;float v=i%2==0?r:r*.45f;
-            float xx=x+(float)Math.cos(a)*v,yy=y+(float)Math.sin(a)*v;
-            if(i==0)q.moveTo(xx,yy);else q.lineTo(xx,yy);
-        }q.close();p.setStyle(Paint.Style.FILL);p.setColor(0xffefd178);c.drawPath(q,p);
-    }
-    private void wifi(Canvas c,float x,float y,float r){
-        p.setColor(0xff89d6d1);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(r*.16f);p.setStrokeCap(Paint.Cap.ROUND);
-        for(int i=1;i<=3;i++){float k=r*i/3;c.drawArc(x-k,y-k,x+k,y+k,225,90,false,p);}
-        p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,r*.12f,p);
-    }
     @Override protected void onDraw(Canvas c){
         float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;if(w<1||h<1)return;
         float unit=Math.min(d,h/38f),walletW=w*.25f,scoreW=w*.25f;
@@ -57,7 +44,8 @@ final class FvsBattleHud extends View {
         float feedback=Math.max(0,1-(battle.trial.clock-changedAt)/.9f);
         int pulseTint=delta>=0?(defense?0xffefd178:0xff89d6d1):0xffe5a89a;
         if(feedback>0){p.setColor(FvsUi.mix(FvsUi.PANEL,pulseTint,.14f*feedback));c.drawRoundRect(walletX-walletW*.46f,3*unit,walletX+walletW*.46f,h-3*unit,7*unit,7*unit,p);}
-        if(defense)star(c,walletX-walletW*.30f,h*.5f,8*unit);else wifi(c,walletX-walletW*.30f,h*.63f,10*unit);
+        if(defense)FvsStarArt.spinningStar(c,p,q,walletX-walletW*.30f,h*.5f,8*unit,1,battle.trial.clock);
+        else{CvsWifiArt.signal(c,p,walletX-walletW*.30f,h*.5f,16*unit,-1,1);p.setStyle(Paint.Style.FILL);}
         label(c,Integer.toString(battle.wallet),walletX+walletW*.12f,h*(feedback>0?.36f:.5f),walletW*.59f,17*unit,defense?0xffefd178:0xff89d6d1);
         if(feedback>0)label(c,(delta>0?"+":"")+delta,walletX+walletW*.12f,h*.76f,walletW*.59f,10*unit,pulseTint);
         label(c,battle.ended?text(battle.won?"fvs_pilot_win":"fvs_pilot_loss"):text("fvs_pilot_wave")+" "+battle.wave+"/"+FvsCampaignBattle.WAVES,

@@ -59,7 +59,7 @@ final class FvsCampaignView extends LinearLayout {
         if(battle.role==FvsUnit.Role.DEFENSE){
             bankInfo=label(c,11,0xffe4c67f);economy.addView(bankInfo,new LayoutParams(-1,-2));
             vessel=new FvsBattleHud.Bank(c,battle.bank);economy.addView(vessel,new LayoutParams(-1,0,1));
-            deposit=button(c,"+25 ★");economy.addView(deposit,new LayoutParams(-1,dp(38)));
+            deposit=button(c,"+25 ★");deposit.setContentDescription(text("fvs_bank_deposit"));economy.addView(deposit,new LayoutParams(-1,dp(38)));
             bankAction=button(c,"×2");FvsUi.primary(bankAction,FvsUi.accent(battle.faction));economy.addView(bankAction,new LayoutParams(-1,dp(48)));
             deposit.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.deposit();if(audio!=null)audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);refresh();}});
             bankAction.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.bankAction();if(audio!=null)audio.play(ok?CvsSoundCue.SELECT:CvsSoundCue.REJECT);refresh();}});
@@ -99,10 +99,10 @@ final class FvsCampaignView extends LinearLayout {
         for(FvsModelCard c:cards){c.setSelected(scene.isSelected(c.unit,c.role));c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f),battle.cooldown[c.unit.ordinal()],battle.trial.clock);}
         if(bankInfo!=null){
             CvsStarBank b=battle.bank;vessel.invalidate();
-            bankInfo.setText(text("fvs_star_bank")+"\n"+(b.ready()?b.payout()+" ★":b.principal()+" / "+CvsStarBank.CAPACITY)+"\n"+(b.processing()?(int)Math.ceil(b.remaining())+" s":b.ready()?"↓":"×2"));
+            String info=text("fvs_star_bank")+"\n"+(b.ready()?b.payout()+" ★":b.principal()+" / "+CvsStarBank.CAPACITY)+"\n"+(b.processing()?(int)Math.ceil(b.remaining())+" "+text("fvs_seconds_short"):b.ready()?text("fvs_bank_auto"):"×2");if(!info.contentEquals(bankInfo.getText()))bankInfo.setText(info);
             deposit.setEnabled(!battle.ended&&b.canDeposit(battle.wallet));
             bankInfo.setTextColor(b.burst()>0?0xffffedaa:b.processing()?0xffd0b77a:0xffe4c67f);
-            bankAction.setText(text(b.ready()?"fvs_bank_auto":b.processing()?"fvs_bank_wait":"fvs_bank_start"));
+            String action=text(b.ready()?"fvs_bank_auto":b.processing()?"fvs_bank_wait":"fvs_bank_start");if(!action.contentEquals(bankAction.getText()))bankAction.setText(action);
             bankAction.setEnabled(!battle.ended&&b.canStart());
         }
         if(lever!=null)lever.refresh();

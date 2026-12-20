@@ -31,16 +31,16 @@ final class FvsLoadoutView extends LinearLayout {
         role=FvsUnit.role(route);tint=FvsUi.accent(faction);roster=FvsTrial.roster(faction);
         selection=new CvsTeamSelection(roster.length,roster.length);cards=new FvsModelCard[roster.length];
         for(int i=0;i<roster.length;i++)selection.toggle(i);
-        LinearLayout header=row(c);FvsUi.panel(header,tint);
+        LinearLayout header=row(c);
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());
         header.addView(exit,new LayoutParams(dp(42),dp(40)));
         
         TextView title=label(text(route.ideology())+" · "+text(route.role()),17,FvsUi.TEXT);FvsUi.heading(title);header.addView(title,new LayoutParams(0,-1,1));
-        View balance=new View(c);header.addView(balance,new LayoutParams(dp(42),-1));
+        header.addView(new FvsUi.Mark(c,tint),new LayoutParams(dp(42),-1));
         count=label("",13,tint);addView(header,new LayoutParams(-1,dp(42)));
         LinearLayout body=row(c);body.setBaselineAligned(false);addView(body,new LayoutParams(-1,0,1));
         LinearLayout inspector=new LinearLayout(c);inspector.setOrientation(VERTICAL);inspector.setPadding(dp(6),dp(4),dp(6),dp(4));FvsUi.panel(inspector,tint);
-        body.addView(inspector,new LayoutParams(0,-1,1.05f));
+        LayoutParams inspectorLp=new LayoutParams(0,-1,1.05f);inspectorLp.rightMargin=dp(3);body.addView(inspector,inspectorLp);
         unitName=label("",16,tint);FvsUi.heading(unitName);unitName.setTextColor(tint);inspector.addView(unitName,new LayoutParams(-1,dp(28)));
         stage=new FrameLayout(c);inspector.addView(stage,new LayoutParams(-1,0,1));
         detail=label("",11,FvsUi.MUTED);
@@ -70,13 +70,13 @@ final class FvsLoadoutView extends LinearLayout {
         footer.addView(start,new LayoutParams(dp(128),-1));refresh(true);
     }
     private LinearLayout row(Context c){LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
-    private TextView label(String value,int sp,int color){TextView v=new TextView(getContext());v.setText(value);v.setTextSize(sp);v.setTextColor(color);v.setGravity(Gravity.CENTER);return v;}
+    private TextView label(String value,int sp,int color){TextView v=new TextView(getContext());v.setText(value);v.setTextSize(sp);v.setTextColor(color);v.setGravity(Gravity.CENTER);v.setIncludeFontPadding(false);return v;}
     private Button button(String value){Button b=new Button(getContext());FvsUi.action(b,tint);b.setText(value);b.setTextSize(12);b.setPadding(dp(2),0,dp(2),0);return b;}
     private void move(int delta){int at=selection.position(focused);if(at>=0&&at+delta>=0&&at+delta<selection.count()){selection.put(focused,at+delta);refresh(false);}}
     private void refresh(boolean inspect){
         count.setText(selection.count()+" / "+roster.length);
-        for(int i=0;i<cards.length;i++){cards[i].setSelected(i==focused);cards[i].setAlpha(selection.position(i)>=0?1:.60f);}
-        toggleUnit.setText(text(selection.position(focused)>=0?"fvs_loadout_remove":"fvs_loadout_add"));
+        for(int i=0;i<cards.length;i++){cards[i].setSelected(i==focused);cards[i].membership(selection.position(i)>=0);}
+        boolean included=selection.position(focused)>=0;toggleUnit.setText(text(included?"fvs_loadout_remove":"fvs_loadout_add"));toggleUnit.setSelected(included);
         int oldX=((HorizontalScrollView)slots.getParent()).getScrollX();
         slots.removeAllViews();
         for(int i=0;i<roster.length;i++){
@@ -87,7 +87,7 @@ final class FvsLoadoutView extends LinearLayout {
                 card.setOnClickListener(v->{focused=index;refresh(true);});
                 card.setOnLongClickListener(v->{selection.toggle(index);refresh(false);return true;});
             }else{
-                FvsUi.panel(box,tint);TextView empty=label("＋",20,FvsUi.MUTED);box.addView(empty,new FrameLayout.LayoutParams(-1,-1));
+                FvsUi.panel(box,tint);TextView empty=label("–",18,FvsUi.MUTED);box.addView(empty,new FrameLayout.LayoutParams(-1,-1));
                 box.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             }
             TextView order=label(Integer.toString(i+1),9,FvsUi.TEXT);order.setBackgroundColor(FvsUi.BG);
@@ -99,7 +99,7 @@ final class FvsLoadoutView extends LinearLayout {
         if(inspect||stage.getChildCount()==0){
             FvsUnit u=roster[focused];unitName.setText(text(u.key("name")));detail.setText(text(u.key(role==FvsUnit.Role.DEFENSE?"defense":"attack")));
             stage.removeAllViews();FvsUnitPreview preview=new FvsUnitPreview(getContext(),u,role);stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
-            preview.setAlpha(.5f);preview.animate().alpha(1).setDuration(150).start();
+            preview.setAlpha(.84f);preview.animate().alpha(1).setDuration(135).start();
         }
     }
 }

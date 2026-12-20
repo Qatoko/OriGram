@@ -35,9 +35,12 @@ final class FvsUnitPreview extends View {
         float ground=h*.92f;
         int tint=FvsUi.accent(unit.faction);p.setColor(FvsUi.BG);c.drawRoundRect(0,0,w,h,8*s,8*s,p);
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.16f));c.drawOval(w*.12f,ground-13*s,w*.88f,ground+6*s,p);
-        p.setColor(FvsUi.mix(FvsUi.BG,tint,.20f));p.setStrokeWidth(Math.max(1,s*.6f));
-        for(int i=1;i<5;i++)c.drawLine(w*.08f,h*i*.18f,w*.92f,h*i*.18f,p);
-        p.setColor(FvsUi.mix(FvsUi.BG,tint,.6f));c.drawRect(w*.08f,ground,w*.92f,ground+1.2f*s,p);
+        float r=Math.min(w*.37f,h*.42f),x=w*.5f,y=h*.48f;
+        p.setColor(FvsUi.mix(FvsUi.BG,tint,.09f));
+        if(unit.faction==FvsUnit.Faction.FREEDOM)c.drawCircle(x,y,r,p);
+        else c.drawRoundRect(x-r,y-r,x+r,y+r,r*.12f,r*.12f,p);
+        p.setColor(FvsUi.mix(FvsUi.BG,tint,.32f));p.setStrokeWidth(Math.max(1,s*.65f));
+        c.drawLine(w*.19f,ground,w*.81f,ground,p);
         art.draw(c,unit,role,w*.5f,ground,s,time,motion.clip(),motion.progress(),damage);
         if(hasWindowFocus()&&isShown()&&isAttachedToWindow()&&(motion.clip()!=FvsMotion.Clip.DEATH||motion.progress()<1))postInvalidateDelayed(33);
     }
