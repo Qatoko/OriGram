@@ -22,10 +22,10 @@ final class FvsTrialView extends LinearLayout {
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsTrialView(Context context,Runnable back,Runnable togglePause){
-        super(context);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(0xff14191e);setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);
+        super(context);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
         CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
-        status=new TextView(context);status.setTextSize(13);status.setTextColor(0xffe6edf0);status.setGravity(Gravity.CENTER);header.addView(status,new LayoutParams(0,-2,1));
+        status=new TextView(context);status.setTextSize(13);status.setTextColor(0xffe6edf0);status.setGravity(Gravity.CENTER);FvsUi.heading(status);header.addView(status,new LayoutParams(0,-2,1));
         flip=button(text("fvs_trial_flip"));header.addView(flip,new LayoutParams(dp(98),dp(40)));
         Button reset=button(text("fvs_trial_reset"));header.addView(reset,new LayoutParams(dp(78),dp(40)));
         pause=button(text("fvs_trial_pause"));header.addView(pause,new LayoutParams(dp(78),dp(40)));addView(header,new LayoutParams(-1,dp(40)));
@@ -46,14 +46,14 @@ final class FvsTrialView extends LinearLayout {
         pause.setOnClickListener(v->{paused=!paused;pause.setText(text(paused?"fvs_trial_resume":"fvs_trial_pause"));togglePause.run();});
         rosters();refresh();
     }
-    private Button button(String value){Button b=new Button(getContext());CvsHudButton.styleText(b);b.setText(value);b.setTextSize(11);b.setPadding(dp(2),0,dp(2),0);b.setMinimumHeight(0);b.setMinHeight(0);return b;}
+    private Button button(String value){Button b=new Button(getContext());FvsUi.action(b,FvsUi.FREEDOM);b.setText(value);b.setTextSize(11);b.setPadding(dp(2),0,dp(2),0);b.setMinimumHeight(0);b.setMinHeight(0);return b;}
     private void rosters(){
         populate(defense,scene.trial.defenders,FvsUnit.Role.DEFENSE);
         populate(attack,scene.trial.attackers(),FvsUnit.Role.ATTACK);
     }
     private void populate(LinearLayout panel,FvsUnit.Faction faction,FvsUnit.Role role){
-        panel.removeAllViews();
-        TextView heading=new TextView(getContext());heading.setTextColor(0xffb3c9c7);heading.setTextSize(12);heading.setGravity(Gravity.CENTER);
+        panel.removeAllViews();FvsUi.panel(panel,FvsUi.accent(faction));panel.setPadding(dp(3),dp(3),dp(3),dp(3));
+        TextView heading=new TextView(getContext());heading.setTextColor(FvsUi.accent(faction));heading.setTextSize(12);heading.setGravity(Gravity.CENTER);
         heading.setText(text(faction==FvsUnit.Faction.FREEDOM?"fvs_freedom":"fvs_safety")+"\n"+text(role==FvsUnit.Role.DEFENSE?"fvs_defense":"fvs_attack"));panel.addView(heading,new LayoutParams(-1,dp(32)));
         FvsUnit[] roster=FvsTrial.roster(faction);
         for(int i=0;i<roster.length;i+=2){
@@ -61,7 +61,7 @@ final class FvsTrialView extends LinearLayout {
             panel.addView(row,new LayoutParams(-1,0,1));
             for(int j=i;j<Math.min(roster.length,i+2);j++){
                 FvsUnit unit=roster[j];
-                ModelCard card=new ModelCard(getContext(),unit,role);
+                FvsModelCard card=new FvsModelCard(getContext(),unit,role,-1,false);
                 LayoutParams lp=new LayoutParams(0,-1,1);lp.setMargins(dp(1),dp(1),dp(1),dp(1));row.addView(card,lp);
                 card.setOnClickListener(v->{clearCards(defense);clearCards(attack);card.setSelected(true);card.invalidate();scene.select(unit,role);game.invalidate();});
             }
@@ -71,27 +71,6 @@ final class FvsTrialView extends LinearLayout {
         for(int i=1;i<panel.getChildCount();i++){
             LinearLayout row=(LinearLayout)panel.getChildAt(i);
             for(int j=0;j<row.getChildCount();j++){View card=row.getChildAt(j);card.setSelected(false);card.invalidate();}
-        }
-    }
-    private final class ModelCard extends View {
-        private final FvsUnit unit;
-        private final FvsUnit.Role role;
-        private final FvsUnitArt art=new FvsUnitArt();
-        private final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
-        ModelCard(Context c,FvsUnit unit,FvsUnit.Role role){
-            super(c);this.unit=unit;this.role=role;setClickable(true);setFocusable(true);
-            setContentDescription(text(unit.key("name"))+" · "+text(role==FvsUnit.Role.DEFENSE?"fvs_defense":"fvs_attack"));
-            setOnLongClickListener(v->{android.widget.Toast.makeText(c,text(unit.key("name")),android.widget.Toast.LENGTH_SHORT).show();return true;});
-        }
-        @Override protected void onDraw(Canvas c){
-            float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
-            brush.setColor(isSelected()?0xff496a60:0xff222d32);c.drawRoundRect(0,0,w,h,dp(5),dp(5),brush);
-            float scale=Math.min((w-dp(4))/146f,(h-dp(4))/142f);
-            art.draw(c,unit,role,w*.5f,h-dp(2),scale,0,FvsMotion.Clip.IDLE,0);
-            if(isSelected()){
-                brush.setColor(0xffa4e0b7);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(dp(1));
-                c.drawRoundRect(dp(1),dp(1),w-dp(1),h-dp(1),dp(5),dp(5),brush);brush.setStyle(Paint.Style.FILL);
-            }
         }
     }
     private void refresh(){status.setText(text(scene.trial.environment.blizzard>0?"fvs_env_blizzard":"fvs_trial_title")+" · "+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated);}

@@ -25,7 +25,7 @@ final class CvsMenuView extends FrameLayout {
 
     CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable army,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid,Runnable pilot) {
         super(context);
-        setBackgroundColor(BACKGROUND);
+        setBackgroundColor(FvsUi.BG);
         LinearLayout shell=new LinearLayout(context);
         shell.setOrientation(LinearLayout.VERTICAL);
         addView(shell,new LayoutParams(-1,-1));
@@ -33,9 +33,10 @@ final class CvsMenuView extends FrameLayout {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(8),dp(6),dp(8),dp(6));
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        FvsUi.panel(header,activeRoute==null?FvsUi.FREEDOM:FvsUi.accent(activeRoute.mentor));
         header.addView(headerButton(CvsHudButton.Icon.BACK,text(selected==null?"minigames_exit":"cvs_menu_back"),back),new LinearLayout.LayoutParams(dp(52),dp(44)));
         TextView heading=label(selected==null?text("fvs_title"):text(activeRoute.ideology())+" · "+text(activeRoute.role()),19,PRIMARY);
-        heading.setPadding(dp(4),0,dp(4),0);
+        FvsUi.heading(heading);heading.setPadding(dp(4),0,dp(4),0);
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         header.addView(headerButton(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(52),dp(44)));
         shell.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -55,25 +56,29 @@ final class CvsMenuView extends FrameLayout {
             body.addView(factions,new LinearLayout.LayoutParams(-2,-1));
             for(CvsCampaign mentor:CvsCampaign.values()){
                 LinearLayout faction=new LinearLayout(context);faction.setOrientation(LinearLayout.VERTICAL);faction.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(286),-1);fp.setMargins(dp(4),0,dp(4),0);factions.addView(faction,fp);
-                addLabel(faction,text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),19,mentor.accent,6);
-                CvsGuideView portrait=new CvsGuideView(context,mentor);
-                portrait.setAnimated(false);
-                faction.addView(portrait,new LinearLayout.LayoutParams(dp(58),dp(58)));
-                addLabel(faction,text(mentor.guide),12,SECONDARY,2);
+                FvsUi.panel(faction,FvsUi.accent(mentor));faction.setPadding(dp(8),dp(4),dp(8),dp(4));
+                LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(310),-1);fp.setMargins(dp(4),0,dp(4),0);factions.addView(faction,fp);
+                LinearLayout banner=new LinearLayout(context);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setBaselineAligned(false);
+                faction.addView(banner,new LinearLayout.LayoutParams(-1,0,1));
+                CvsGuideView portrait=new CvsGuideView(context,mentor);portrait.setAnimated(false);
+                banner.addView(portrait,new LinearLayout.LayoutParams(dp(103),-1));
+                LinearLayout identity=column(context);banner.addView(identity,new LinearLayout.LayoutParams(0,-1,1));
+                TextView factionTitle=label(text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),23,FvsUi.accent(mentor));
+                factionTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);identity.addView(factionTitle,new LinearLayout.LayoutParams(-1,-2));
+                addLabel(identity,text(mentor.guide),14,SECONDARY,3);
                 LinearLayout cards=new LinearLayout(context);
                 cards.setOrientation(LinearLayout.HORIZONTAL);cards.setGravity(Gravity.CENTER);
                 cards.setBaselineAligned(false);
-                LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.topMargin=dp(10);
+                LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,0,1.15f);row.topMargin=dp(3);
                 faction.addView(cards,row);
                 for(CvsRoute route:CvsRoute.values()){
                     if(route.mentor!=mentor)continue;
                     LinearLayout card=campaignCard(route,()->listener.campaign(route));
-                    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(100),1);
+                    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-1,1);
                     cp.setMargins(dp(4),0,dp(4),0);cards.addView(card,cp);
                 }
             }
-            LinearLayout utilities=column(context);body.addView(utilities,new LinearLayout.LayoutParams(dp(210),-1));
+            LinearLayout utilities=column(context);FvsUi.panel(utilities,FvsUi.FREEDOM);body.addView(utilities,new LinearLayout.LayoutParams(dp(210),-1));
             addLabel(utilities,text("fvs_subtitle"),14,SECONDARY,0);
             TextView armyButton=action(text("fvs_army_catalog"),army);
             LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(42));ap.topMargin=dp(6);utilities.addView(armyButton,ap);
@@ -104,7 +109,7 @@ final class CvsMenuView extends FrameLayout {
         } else if(selected==CvsCampaign.CHATS && progress!=null){
             LinearLayout dashboard=column(context);
             dashboard.setPadding(dp(8),dp(6),dp(8),dp(6));
-            dashboard.setBackground(CvsGameUi.shape(context,0xff222d32,0xff3c5156,18));
+            FvsUi.panel(dashboard,FvsUi.accent(activeRoute.mentor));
             body.addView(dashboard,new LinearLayout.LayoutParams(dp(216),-1));
             addLabel(dashboard,text(activeRoute.guide()),18,activeRoute.mentor.accent,0);
             dashboard.addView(CvsLootArt.wallet(context,progress),new LinearLayout.LayoutParams(-1,dp(36)));
@@ -151,15 +156,15 @@ final class CvsMenuView extends FrameLayout {
         LinearLayout card=new LinearLayout(getContext());
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(10),dp(12),dp(10),dp(12));
-        card.setBackground(surface(CARD,20));
+        card.setPadding(dp(5),dp(4),dp(5),dp(4));
+        card.setBackground(new FvsUi.Surface(getContext(),FvsUi.accent(route.mentor),true));
         card.setClickable(true);card.setFocusable(true);
         card.setContentDescription(text(route.role())+", "+text(route.guide())+", "+text("cvs_story_levels"));
         card.setOnClickListener(v->click.run());
-        card.addView(new Emblem(getContext(),campaign),new LinearLayout.LayoutParams(dp(66),dp(66)));
+        card.addView(new FvsUi.Formation(getContext(),FvsUnit.faction(route),FvsUnit.role(route)),new LinearLayout.LayoutParams(-1,0,1));
         TextView title=label(text(route.role()),17,PRIMARY);
         title.setMaxLines(3);
-        card.addView(title,new LinearLayout.LayoutParams(-1,0,1));
+        FvsUi.heading(title);card.addView(title,new LinearLayout.LayoutParams(-1,-2));
         
         return card;
     }
@@ -170,7 +175,7 @@ final class CvsMenuView extends FrameLayout {
     }
     private TextView action(String title,Runnable click) {
         TextView v=label(title,16,PRIMARY);
-        v.setBackground(surface(CARD,18));v.setFocusable(true);
+        FvsUi.action(v,FvsUi.FREEDOM);v.setFocusable(true);
         v.setOnClickListener(w->click.run());return v;
     }
     private RippleDrawable surface(int color,int radius) {

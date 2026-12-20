@@ -1,0 +1,71 @@
+package org.telegram.ui.minigames;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.view.View;
+import org.telegram.messenger.OriGramSettingsStrings;
+
+/** The same model-based card is used in battle, the laboratory and the army browser. */
+class FvsModelCard extends View {
+    final FvsUnit unit;
+    final FvsUnit.Role role;
+    private final FvsUnitArt art=new FvsUnitArt();
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path border=new Path();
+    private final int tint;
+    private final String price;
+    private final String name;
+    private final boolean showName;
+    private boolean affordable=true;
+    private float recharge;
+    FvsModelCard(Context c,FvsUnit unit,FvsUnit.Role role,int cost,boolean showName){
+        super(c);this.unit=unit;this.role=role;this.showName=showName;
+        tint=FvsUi.accent(unit.faction);price=cost<0?null:Integer.toString(cost);
+        name=OriGramSettingsStrings.ogText(unit.key("name"));
+        setClickable(true);setFocusable(true);
+        setContentDescription(name+(price==null?"":" · "+price+" "+(role==FvsUnit.Role.DEFENSE?"★":"Wi-Fi")));
+        setOnLongClickListener(v->{android.widget.Toast.makeText(c,name,android.widget.Toast.LENGTH_SHORT).show();return true;});
+    }
+    void availability(boolean canBuy,float fraction){
+        fraction=Math.max(0,Math.min(1,fraction));
+        if(affordable!=canBuy||recharge!=fraction){affordable=canBuy;recharge=fraction;invalidate();}
+    }
+    @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
+    @Override protected void onDraw(Canvas c){
+        float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;
+        if(w<6*d||h<8*d)return;
+        float inset=1.5f*d,cut=Math.min(5*d,Math.min(w,h)*.15f);
+        FvsUi.outline(border,inset,inset,w-inset,h-inset,cut);
+        p.setStyle(Paint.Style.FILL);p.setColor(FvsUi.mix(FvsUi.PANEL,tint,isSelected()?.26f:isPressed()?.19f:.06f));c.drawPath(border,p);
+        int saved=c.save();c.clipPath(border);
+        float footer=price!=null||showName?Math.min(h*.29f,17*d):3*d;
+        float modelBottom=h-footer-2*d;
+        p.setColor(FvsUi.mix(FvsUi.BG,tint,.15f));c.drawOval(w*.12f,h*.17f,w*.88f,modelBottom+2*d,p);
+        p.setColor(FvsUi.mix(FvsUi.BG,tint,.31f));p.setStrokeWidth(d);
+        c.drawLine(w*.13f,modelBottom,w*.87f,modelBottom,p);
+        float scale=Math.min((w-5*d)/146f,(modelBottom-3*d)/142f);
+        art.draw(c,unit,role,w*.5f,modelBottom,scale,0,FvsMotion.Clip.IDLE,0);
+        if(!affordable){p.setColor(0x63101820);c.drawRect(0,0,w,h,p);}
+        if(recharge>0){p.setColor(0x88202c38);c.drawRect(0,0,w,modelBottom*recharge,p);}
+        if(price!=null||showName){
+            p.setColor(0xff17232a);c.drawRect(0,h-footer,w,h,p);
+            p.setColor(FvsUi.mix(FvsUi.PANEL,tint,.5f));c.drawRect(0,h-footer,w,h-footer+d,p);
+            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(Math.min(11*d,footer*.68f));p.setColor(affordable?tint:FvsUi.MUTED);
+            String label=price!=null?price:name;
+            float measured=p.measureText(label);
+            if(measured>w-5*d)p.setTextSize(p.getTextSize()*(w-5*d)/Math.max(1,measured));
+            c.drawText(label,w*.5f,h-footer*.5f-(p.ascent()+p.descent())*.5f,p);
+        }
+        if(recharge>0){
+            p.setColor(0xff42515a);c.drawRect(0,0,w,3*d,p);
+            p.setColor(tint);c.drawRect(0,0,w*(1-recharge),3*d,p);
+        }
+        c.restoreToCount(saved);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((isSelected()?1.8f:1)*d);
+        p.setColor(FvsUi.mix(FvsUi.PANEL,tint,isSelected()||isFocused()?1:.40f));c.drawPath(border,p);p.setStyle(Paint.Style.FILL);
+    }
+}
