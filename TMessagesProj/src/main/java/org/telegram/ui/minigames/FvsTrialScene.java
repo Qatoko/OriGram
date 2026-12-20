@@ -83,7 +83,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     public void tap(float x,float y,int w,int h){
         if(w<=0||h<=0||campaign!=null&&campaign.ended)return;
         placementDirty=true;
-        if(collectStar(x,y,w,h))return;
+        if(!targeting()&&collectStar(x,y,w,h))return;
         int lane=laneAt(x,y,w,h);
         if(lane<0)return;
         if(removing){
@@ -93,7 +93,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             if(ok)effects.removed(target.x/FvsTrial.COLS,lane);else effects.placement(x/w,lane,FvsModeGlow.REMOVE,false);
             respond(ok,CvsSoundCue.REMOVE,CvsSoundEvents.fieldPan(pos));changed.run();return;
         }
-        if(trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){effects.thaw(x/w,lane);respond(true,CvsSoundCue.REMOVE,2*x/w-1);changed.run();return;}
+        if(selected==null&&trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){effects.thaw(x/w,lane);respond(true,CvsSoundCue.REMOVE,2*x/w-1);changed.run();return;}
         if(selected==null)return;
         int col=(int)(x*FvsTrial.COLS/w);
         float position=role==FvsUnit.Role.DEFENSE?col+.5f:FvsTrial.COLS-.25f;

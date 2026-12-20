@@ -102,7 +102,10 @@ final class FvsTrial {
                 pos<.5f||pos>COLS-.25f||role==FvsUnit.Role.DEFENSE&&pos>=COLS-1||
                 unit.faction!=(role==FvsUnit.Role.DEFENSE?defenders:attackers()))return false;
         if(environment.active==FvsEnvironment.Mode.AIR&&environment.air.cloudAt(lane,pos)<0)return false;
-        for(Actor a:actors)if(a.alive()&&a.lane==lane&&Math.abs(a.x-pos)<(role==FvsUnit.Role.DEFENSE?.5f:.65f))return false;
+        // Only a living defender reserves a defensive tile. Moving attackers
+        // may share positions and do not reserve cells or the entry point.
+        if(role==FvsUnit.Role.DEFENSE)for(Actor a:actors)
+            if(a.alive()&&a.lane==lane&&a.role==FvsUnit.Role.DEFENSE&&(int)Math.floor(a.x)==(int)Math.floor(pos))return false;
         return true;
     }
     boolean spawnAt(FvsUnit unit,FvsUnit.Role role,int lane,float pos){
@@ -155,7 +158,12 @@ final class FvsTrial {
         Actor best=removalTarget(lane,x,allowed);
         if(best==null)return false;actors.remove(best);best.hp=0;return true;
     }
-    private boolean inFront(Actor a,Actor b){return a.role==FvsUnit.Role.DEFENSE?b.x>=a.x-.16f:b.x<=a.x+.16f;}
+    private boolean inFront(Actor a,Actor b){
+        // A newly placed defender can engage an attacker already on its tile,
+        // even if the attacker's center is just past the defender's center.
+        if(a.role!=b.role&&(int)Math.floor(a.x)==(int)Math.floor(b.x))return true;
+        return a.role==FvsUnit.Role.DEFENSE?b.x>=a.x-.16f:b.x<=a.x+.16f;
+    }
     private Actor target(Actor a){
         Actor best=null;float score=Float.MAX_VALUE;
         for(Actor b:candidates(a)){
@@ -298,9 +306,8 @@ final class FvsTrial {
                 else if(a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
             }else if(a.role==FvsUnit.Role.ATTACK){
                 float next=a.x-a.stats.speed*a.damage.movement()*(a.slow>0?.48f:1)*actorDt;
-                // Keep a minimum spacing between same-side walkers.
-                for(Actor other:candidates(a))if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane&&other.x<a.x)
-                    next=Math.max(next,Math.min(a.x,other.x+.48f));
+                // Attackers overlap and overtake allies, forming actual crowds.
+                // Stationary farms retain their own placement/push rules.
                 if(environment.active==FvsEnvironment.Mode.AIR)next=environment.air.move(a,next);
                 if(next<a.x&&a.motion.clip()!=FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.MOVE);
                 if(next>=a.x&&a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);

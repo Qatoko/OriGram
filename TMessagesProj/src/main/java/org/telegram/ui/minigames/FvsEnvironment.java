@@ -151,7 +151,9 @@ final class FvsEnvironment {
                     a.role==FvsUnit.Role.DEFENSE&&target>=FvsTrial.COLS-1)continue;
             boolean blocked=false;
             for(FvsTrial.Actor other:windLanes.get(a.lane))
-                if(other!=a&&other.alive()&&other.lane==a.lane&&Math.abs(other.x-target)<.65f){blocked=true;break;}
+                if(other!=a&&other.alive()&&other.lane==a.lane&&
+                        (a.farm||a.role==FvsUnit.Role.DEFENSE&&other.role==FvsUnit.Role.DEFENSE)&&
+                        Math.abs(other.x-target)<.65f){blocked=true;break;}
             if(blocked)continue;
             if(a.farm){
                 float farmTarget=a.farmTarget+direction;

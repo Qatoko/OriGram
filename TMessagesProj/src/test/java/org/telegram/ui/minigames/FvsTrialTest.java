@@ -37,6 +37,27 @@ public class FvsTrialTest {
         assertTrue(m.spawnFarm(FvsUnit.CONDUCTOR,0));
         assertEquals(before-1.05f,first.farmTarget,.001f);
     }
+    @Test public void defenderCanBePlacedDirectlyUnderACrowd(){
+        FvsTrial f=new FvsTrial();
+        assertTrue(f.spawnAt(FvsUnit.CENSOR,FvsUnit.Role.ATTACK,2,4.1f));
+        assertTrue(f.spawnAt(FvsUnit.ISOLATOR,FvsUnit.Role.ATTACK,2,4.1f));
+        assertTrue(f.spawn(FvsUnit.TROLL,FvsUnit.Role.DEFENSE,2,4));
+        assertFalse(f.spawn(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,2,4));
+        FvsTrial.Actor defender=f.actors.get(2);
+        f.step(.05f);
+        assertSame(defender,f.actors.get(0).target);
+        assertSame(defender,f.actors.get(1).target);
+        assertNotNull(defender.target);
+    }
+    @Test public void attackersCanLaunchTogetherAndOvertake(){
+        FvsTrial f=new FvsTrial();
+        assertTrue(f.spawn(FvsUnit.ISOLATOR,FvsUnit.Role.ATTACK,0,0));
+        assertTrue(f.spawn(FvsUnit.OBSERVER,FvsUnit.Role.ATTACK,0,0));
+        assertTrue(f.spawn(FvsUnit.ISOLATOR,FvsUnit.Role.ATTACK,0,0));
+        for(int i=0;i<20;i++)f.step(.05f);
+        assertTrue(f.actors.get(1).x<f.actors.get(0).x);
+        assertEquals(f.actors.get(0).x,f.actors.get(2).x,.001f);
+    }
     @Test public void twoArmiesCanSwitchRoles(){
         FvsTrial m=new FvsTrial();
         assertTrue(m.spawn(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,2,5));

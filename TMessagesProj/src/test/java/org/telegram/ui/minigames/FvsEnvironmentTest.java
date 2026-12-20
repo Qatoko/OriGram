@@ -45,6 +45,14 @@ public class FvsEnvironmentTest {
         assertEquals(8.5f,f.actors.get(0).x,.001f);
         assertEquals(8.5f,f.actors.get(1).x,.001f);
     }
+    @Test public void windCanMoveAnOverlappingCrowdTogether(){
+        FvsTrial f=new FvsTrial();
+        assertTrue(f.spawnAt(FvsUnit.CENSOR,FvsUnit.Role.ATTACK,1,6.5f));
+        assertTrue(f.spawnAt(FvsUnit.ISOLATOR,FvsUnit.Role.ATTACK,1,6.5f));
+        f.environment.applyWind(f,-1);
+        assertEquals(5.5f,f.actors.get(0).x,.001f);
+        assertEquals(5.5f,f.actors.get(1).x,.001f);
+    }
     @Test public void windPreservesSpacingAndBounds(){
         FvsTrial f=new FvsTrial();assertTrue(f.spawnAt(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,0,3.5f));
         assertTrue(f.spawnAt(FvsUnit.TROLL,FvsUnit.Role.DEFENSE,0,4.5f));
