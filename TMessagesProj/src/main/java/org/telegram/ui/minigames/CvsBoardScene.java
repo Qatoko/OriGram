@@ -12,6 +12,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private Runnable onChanged;
     private final CvsLootArt lootArt=new CvsLootArt();
     private CvsAudio audio;
+    private final FvsWaveNotice waveNotice=new FvsWaveNotice();
     private CvsStarFlightView starFlights;
     void setStarFlights(CvsStarFlightView value) { starFlights=value; }
     void setAudio(CvsAudio value) { audio=value; }
@@ -143,6 +144,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     @Override public void step(float seconds) {
         if(battle.loot!=null&&battle.loot.step(seconds))sound(CvsSoundCue.BATTERY);
         if (!battle.running()){changed();return;}
+        waveNotice.step(seconds);
         previousTime = time;
         time += seconds;
         if(starFlights!=null) starFlights.step(seconds);
@@ -155,8 +157,10 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         battle.step(seconds);
         if(battle.loot!=null&&battle.loot.takeDropSound()&&audio!=null)audio.play(CvsSoundCue.BATTERY_DROP,battle.loot.dropPan());
         input.validate(battle);
-        if(!(!wasBoss&&battle.level.bossStarted)&&(oldWave!=battle.level.wave || wasPreparing) && !battle.level.preparing)
+        if(!(!wasBoss&&battle.level.bossStarted)&&(oldWave!=battle.level.wave || wasPreparing) && !battle.level.preparing){
             battle.sounds.emit(CvsSoundCue.WAVE);
+            waveNotice.show(battle.level.wave,battle.level.waveCount());
+        }
         if(audio!=null)audio.playEvents(battle.sounds);else battle.sounds.drain();
         changed();
     }
@@ -178,6 +182,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         for(CvsBattleModel.Star star:battle.stars)if(star.active)resourceArt.drawStar(canvas,board,star);
         if(battle.loot!=null)lootArt.draw(canvas,battle.loot,board,board.designWidth(),0,0);
         canvas.restoreToCount(save);
+        waveNotice.draw(canvas,width,height);
     }
 
     @Override public boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) {

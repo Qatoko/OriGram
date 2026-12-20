@@ -24,6 +24,8 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     private final TextView status;
     final Button[] buttons=new Button[8];
     private final CvsAudio audio;
+    private final FvsWaveNotice waveNotice=new FvsWaveNotice();
+    private int announcedWave;
     private final Runnable done;
     private int selected=-1,tick;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
@@ -61,13 +63,14 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     }
     public void step(float dt){
         if(raid.loot.step(dt))audio.play(CvsSoundCue.EYE);
-        int wave=raid.wave,points=raid.points;
+        waveNotice.step(dt);
+        int points=raid.points;
         raid.stepRealTime(dt);wifiArt.step(dt,raid.wifi);
         if(raid.loot.takeDropSound())audio.play(CvsSoundCue.EYE_DROP,raid.loot.dropPan());
         if(reservoir!=null)reservoir.refresh();
         audio.playEvents(raid.sounds);
         if(raid.ended()){if(!raid.loot.flying())done.run();return;}
-        if(wave!=raid.wave)audio.play(CvsSoundCue.WAVE);
+        if(announcedWave!=raid.wave){announcedWave=raid.wave;waveNotice.show(raid.wave,raid.waves);audio.play(CvsSoundCue.WAVE);}
         if(points!=raid.points)audio.play(CvsSoundCue.WAVE_CLEAR);
         if(++tick%30==0){
             update();
@@ -158,5 +161,6 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         }
         wifiArt.draw(c,w*.85f,h-CvsRaidGeometry.bottomBand(h)*.5f,Math.min(w/420f,h/300f));
         lootArt.drawRaidHorizontal(c,raid.loot,w,h);
+        waveNotice.draw(c,w,h);
     }
 }

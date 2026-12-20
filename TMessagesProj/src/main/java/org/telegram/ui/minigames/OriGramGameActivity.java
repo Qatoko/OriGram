@@ -42,6 +42,7 @@ public final class OriGramGameActivity extends Activity {
         if(loading!=null){
             root.removeView(loading);loading=null;
             if(resourceManager!=null)resourceManager.cancel();
+            refreshRunning();
         }
     }
 
@@ -51,6 +52,7 @@ public final class OriGramGameActivity extends Activity {
         int ticket=++preparation;
         loading=new CvsLoading(this,side);
         root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+        refreshRunning();
         java.util.EnumSet<CvsSoundCue> cues=CvsLoadout.effects(level,team,seed);
         audio.ready(cues);
         if(resourceManager==null)resourceManager=new OriGramResourceManager(this,account);
@@ -227,8 +229,13 @@ public final class OriGramGameActivity extends Activity {
 
     private void showPilot(){
         if(!validAccount()){finish();return;}
+        if(audio==null){startPilot();return;}
+        prepareBattle(activeRoute.mode,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],1,this::startPilot);
+    }
+    private void startPilot(){
+        if(!validAccount()){finish();return;}
         clearScreen(Screen.PILOT);realRoster=false;
-        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),this::showPilot,()->{manuallyPaused=!manuallyPaused;refreshRunning();});
+        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),this::showPilot,()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
@@ -946,7 +953,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void refreshRunning() {
         boolean foreground=resumed && hasWindowFocus() && !manuallyPaused && !finishedBattle && !isFinishing();
-        boolean running=foreground&&countdown==null&&dialogue==null;
+        boolean running=foreground&&countdown==null&&dialogue==null&&loading==null;
         if(dialogue!=null)dialogue.setRunning(foreground);
         if(countdown!=null)countdown.setRunning(foreground&&dialogue==null);
         if(gameView!=null)gameView.setRunning(running);

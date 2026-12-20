@@ -1,5 +1,6 @@
 {
   "en": {
+    "fvs_wave_final": "Final wave",
     "fvs_env_air": "Air",
     "fvs_env_chaos": "Chaos",
     "fvs_env_day": "Day",
@@ -508,6 +509,7 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_wave_final": "Последняя волна",
     "fvs_env_air": "Воздух",
     "fvs_env_chaos": "Хаос",
     "fvs_env_day": "День",

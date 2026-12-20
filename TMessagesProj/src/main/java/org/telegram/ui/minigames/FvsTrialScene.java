@@ -19,7 +19,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private final Runnable changed;
     private FvsUnit selected;
     private FvsUnit.Role role;
-    private int tick;
+    private int tick,announcedWave;
+    private CvsAudio audio;
+    private final FvsWaveNotice waveNotice=new FvsWaveNotice();
+    void setAudio(CvsAudio value){audio=value;}
     FvsTrialScene(Runnable changed){this(null,changed);}
     FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;}
     void select(FvsUnit unit,FvsUnit.Role role){this.selected=unit;this.role=role;clearAim();}
@@ -29,7 +32,14 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     public void clearAim(){aimLane=aimCol=-1;}
     void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;clearAim();feedbackTime=0;changed.run();}
     public boolean cancelDrag(){if(selected==null)return false;selected=null;clearAim();return true;}
-    public void step(float dt){feedbackTime=Math.max(0,feedbackTime-dt);if(campaign==null)trial.step(dt);else campaign.step(dt);if(++tick%12==0)changed.run();}
+    public void step(float dt){
+        feedbackTime=Math.max(0,feedbackTime-dt);waveNotice.step(dt);
+        if(campaign==null)trial.step(dt);else{
+            campaign.step(dt);
+            if(!campaign.ended&&announcedWave!=campaign.wave){announcedWave=campaign.wave;waveNotice.show(campaign.wave,FvsCampaignBattle.WAVES);if(audio!=null)audio.play(CvsSoundCue.WAVE);}
+        }
+        if(++tick%12==0)changed.run();
+    }
     static float top(int h){return h*.085f;}
     static float bottom(int h){return h*.965f;}
     static float laneHeight(int h){return (bottom(h)-top(h))/FvsTrial.LANES;}
@@ -109,5 +119,6 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(feedbackTime>0&&feedbackLane>=0)fieldUi.cell(c,(feedbackCol+.5f)*cell,laneY(feedbackLane+.5f,h),cell,laneHeight,feedbackOk?0xffa4e0b7:0xffe6958b,true);
         environmentArt.overlay(c,trial.environment,w,h,trial.clock);
         fieldUi.rails(c,trial,w,h,top,bottom,cell);
+        if(campaign!=null&&!campaign.ended)waveNotice.draw(c,w,h);
     }
 }

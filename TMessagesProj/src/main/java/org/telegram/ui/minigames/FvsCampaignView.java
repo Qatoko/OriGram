@@ -30,7 +30,7 @@ final class FvsCampaignView extends LinearLayout {
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause){
+    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio){
         super(c);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
         battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route));
         LinearLayout header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.accent(battle.faction));
@@ -41,7 +41,7 @@ final class FvsCampaignView extends LinearLayout {
         pause.setOnClickListener(v->{if(!battle.ended)setPaused(!paused);});
         header.addView(pause,new LayoutParams(dp(42),dp(38)));addView(header,new LayoutParams(-1,dp(42)));
         LinearLayout middle=new LinearLayout(c);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
-        scene=new FvsTrialScene(battle,this::refresh);game=new OriGramGameView(c,scene);
+        scene=new FvsTrialScene(battle,this::refresh);scene.setAudio(audio);game=new OriGramGameView(c,scene);
         LinearLayout roster=new LinearLayout(c);roster.setOrientation(VERTICAL);FvsUi.panel(roster,FvsUi.accent(battle.faction));roster.setPadding(dp(3),dp(3),dp(3),dp(3));
         cards=new FvsModelCard[battle.deck.length];
         for(int i=0;i<cards.length;i+=2){
