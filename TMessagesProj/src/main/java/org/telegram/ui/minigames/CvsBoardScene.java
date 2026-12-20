@@ -76,6 +76,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
     CvsBoardScene(CvsRoster.Fighter[] team,CvsStoryLevel story,CvsBattleUpgrades upgrades,int mode,CvsRoute route) {
         this.team = team.clone();
+        portraitArt.setRoute(route);
         CvsBattleModel.Kind[] kinds = new CvsBattleModel.Kind[team.length];
         for (int i = 0; i < team.length; i++) kinds[i] = CvsBattleModel.Kind.valueOf(team[i].role.name());
         battle = new CvsBattleModel(kinds,System.nanoTime());
@@ -171,6 +172,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
 
         float a = CvsSkeleton.clamp01(interpolation);
         float renderTime = previousTime + (time - previousTime) * a;
+        portraitArt.setPlacementSlot(activeFighter());
         portraitArt.draw(canvas,board,battle,team,a,renderTime,selected,placementAccepted,feedbackAge,dragSlot,dragCell,aiming,aimCell,castCell,castAge);
         for(CvsBattleModel.Star star:battle.stars)if(star.active)resourceArt.drawStar(canvas,board,star);
         if(battle.loot!=null)lootArt.draw(canvas,battle.loot,board,board.designWidth(),0,0);

@@ -339,7 +339,6 @@ public final class OriGramGameActivity extends Activity {
         header.addView(pauseButton,new LinearLayout.LayoutParams(dp(48),dp(52)));
         shell.addView(header,new LinearLayout.LayoutParams(-1,-2));
         CvsRaidScene scene=new CvsRaidScene(raid,allies,status,audio,()->finishArcade(mission,0,raid.won));
-        scene.setBackdrop(CvsBattleBackdrop.capture());
         gameView=new OriGramGameView(this,scene);
         LinearLayout middle=new LinearLayout(this);middle.setOrientation(LinearLayout.HORIZONTAL);middle.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         shell.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
@@ -566,7 +565,6 @@ public final class OriGramGameActivity extends Activity {
         root.removeAllViews();
         CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode,story==null?null:activeRoute);
         scene.setHorizontal(true);
-        scene.setBackdrop(CvsBattleBackdrop.capture());
         activeLoot=scene.battle.loot;
         scene.setAudio(audio);
         gameView = new OriGramGameView(this, scene);

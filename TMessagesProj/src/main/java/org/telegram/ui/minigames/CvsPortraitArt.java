@@ -9,6 +9,11 @@ import android.graphics.Path;
 final class CvsPortraitArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private CvsBattleBackdrop backdrop;
+    private final CvsCourtyardArt courtyard=new CvsCourtyardArt();
+    private CvsRoute route;
+    private int placementSlot=-1;
+    void setRoute(CvsRoute value){route=value;}
+    void setPlacementSlot(int value){placementSlot=value;}
     void setBackdrop(CvsBattleBackdrop value){backdrop=value;}
     private final Path path=new Path();
     private final CvsCharacterRig rig=new CvsCharacterRig();
@@ -45,24 +50,32 @@ final class CvsPortraitArt {
               int selected,boolean accepted,float feedbackAge,int dragSlot,int dragCell,
               boolean aiming,int aimCell,int castCell,float castAge){
         alpha=255;color(0xff192328);c.drawRect(0,0,g.designWidth(),g.designHeight(),p);
-        if(backdrop!=null)backdrop.draw(c,g.designWidth(),g.designHeight());
-        tile(c,g,-.84f,-.08f,CvsBoardGeometry.COLS+.83f,CvsBoardGeometry.ROWS+.08f,backdrop==null?0xff101b20:0x9a101b20);
+        if(g.horizontal()){
+            float left=g.x(0,0),right=g.x(CvsBoardGeometry.COLS,0);
+            courtyard.surroundings(c,g.designWidth(),g.designHeight(),left,right,g.y(0,0),g.y(0,CvsBoardGeometry.ROWS),route,battle.night);
+            for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++)courtyard.lane(c,left,right,g.y(0,lane),g.y(0,lane+1),lane,battle.water(lane),battle.activeLane(lane),battle.night);
+        }else{
+            if(backdrop!=null)backdrop.draw(c,g.designWidth(),g.designHeight());
+            tile(c,g,-.84f,-.08f,CvsBoardGeometry.COLS+.83f,CvsBoardGeometry.ROWS+.08f,backdrop==null?0xff101b20:0x9a101b20);
+        }
         for(int col=CvsBoardGeometry.COLS-1;col>=0;col--)for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             int cell=lane*CvsBoardGeometry.COLS+col;
             if(!battle.activeLane(lane)){
-                tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,0xff1a292e);
+                if(!g.horizontal())tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,0xff1a292e);
                 continue;
             }
             int floor=battle.water(lane)?0xff214657:
                     battle.night?((col+lane)%2==0?0xff28344b:0xff222e42):((col+lane)&1)==0?0xff304b48:0xff2a423f;
-            tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,backdrop==null?floor:(floor&0xffffff)|0x9c000000);
+            if(!g.horizontal())tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,backdrop==null?floor:(floor&0xffffff)|0x9c000000);
             if(battle.defenders[lane][col].platform)tile(c,g,col+.09f,lane+.09f,col+.91f,lane+.91f,0xff867458);
             if(battle.obscured(lane,col)){
-                tile(c,g,col+.03f,lane+.03f,col+.97f,lane+.97f,0xb35b6977);
+                if(g.horizontal())tile(c,g,col,lane,col+1,lane+1,0xc45b6977);else tile(c,g,col+.03f,lane+.03f,col+.97f,lane+.97f,0xb35b6977);
                 if(col==battle.fogEdge)tile(c,g,col,lane+.05f,col+.08f,lane+.05f+.9f*(1-battle.scanCooldown/12f),0xff8ad9df);
             }
             // Small inset lane-edge marks make depth and cell boundaries legible.
-            tile(c,g,col+.08f,lane+.055f,col+.13f,lane+.945f,0xff3d5650);
+            if(!g.horizontal())tile(c,g,col+.08f,lane+.055f,col+.13f,lane+.945f,0xff3d5650);
+            else if(placementSlot>=0&&battle.canPlaceAt(lane,col,placementSlot))
+                courtyard.placement(c,g.x(col+.5f,lane+.5f),g.y(col+.5f,lane+.5f),g.x(col+1,lane)-g.x(col,lane),g.y(col,lane+1)-g.y(col,lane));
             if(cell==selected && feedbackAge<.42f)tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,
                     ((int)(136*(1-CvsSkeleton.ease(feedbackAge/.42f)))<<24)|(accepted?0x0079d7b0:0x00e18379));
             if(dragSlot>=0 && cell==dragCell)tile(c,g,col+.025f,lane+.025f,col+.975f,lane+.975f,
@@ -81,7 +94,7 @@ final class CvsPortraitArt {
         for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
             float r=lane+.5f;
             // Thin network traces run in the outer gutters, never across touch targets.
-            if(lane==0||lane==CvsBoardGeometry.ROWS-1){
+            if(!g.horizontal()&&(lane==0||lane==CvsBoardGeometry.ROWS-1)){
                 float side=lane==0?-.15f:CvsBoardGeometry.ROWS+.15f;
                 line(c,0xff30464a,g.x(0,side),g.y(0,side),g.x(CvsBoardGeometry.COLS,side),g.y(CvsBoardGeometry.COLS,side),1.2f);
                 for(int col=1;col<CvsBoardGeometry.COLS;col+=3)

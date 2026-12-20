@@ -11,6 +11,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     private final CvsCharacterRig rig=new CvsCharacterRig();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private CvsBattleBackdrop backdrop;
+    private final CvsCourtyardArt courtyard=new CvsCourtyardArt();
     void setBackdrop(CvsBattleBackdrop value){backdrop=value;}
     private final CvsWifiArt wifiArt=new CvsWifiArt();
     private final CvsLootArt lootArt=new CvsLootArt();
@@ -87,16 +88,20 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     }
     public void draw(Canvas c,int w,int h,float alpha){
         float band=CvsRaidGeometry.band(h);
-        if(w<=0||h<=2*band)return;
-        if(backdrop!=null)backdrop.draw(c,w,h);
+        if(w<=0||CvsRaidGeometry.field(h)<=0)return;
+        courtyard.surroundings(c,w,h,0,w,band,h-CvsRaidGeometry.bottomBand(h),raid.route,false);
         lastAlpha=alpha;
         float lane=CvsRaidGeometry.laneHeight(h),step=w/11f,s=Math.min(lane*.40f,step*.43f);
         for(int r=0;r<5;r++){
+            courtyard.lane(c,0,w,CvsRaidGeometry.y(r,h),CvsRaidGeometry.y(r+1,h),r,false,true,false);
+            if(raid.rush[r]>0)box(c,w*.5f,CvsRaidGeometry.y(r+.5f,h),w*.495f,lane*.48f,0x386fd9c3);
+        }
+        for(int r=0;r<5;r++){
             float y=CvsRaidGeometry.y(r+.5f,h);
-            box(c,w*.5f,y,w*.495f,lane*.48f,raid.rush[r]>0?0xff3d4149:backdrop==null?0xff213339:0x9c213339);
             boolean ready=selected>=0&&selected<6&&raid.canDeploy(r,selected);
-            box(c,w-step*.28f,y,step*.15f,lane*.44f,raid.launch[r]>0?0xff47565b:ready?0xffffda8b:0xff8a7760);
-            box(c,step*.34f,y,step*.17f,lane*.44f,raid.delivered[r]?0xff82d7af:0xff47645c);
+            if(ready)courtyard.placement(c,w-step*.5f,y,step,lane);
+            courtyard.launch(c,w-step*.28f,y,step*.15f,lane*.40f,ready,raid.launch[r]>0,false,false);
+            courtyard.launch(c,step*.34f,y,step*.17f,lane*.40f,false,false,raid.delivered[r],true);
             for(int j=0;j<3;j++){
                 float x=CvsRaidGeometry.x(CvsRaid.position(j),w);
                 if(raid.building==r&&raid.slot==j){
@@ -150,7 +155,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
             }
             if(b.signal>0)CvsWifiArt.signal(c,p,x,y-size*(3-b.signal*2),size*1.25f,1-b.signal/.65f,Math.min(1,b.signal*4));
         }
-        wifiArt.draw(c,w*.85f,h-band*.5f,Math.min(w/420f,h/300f));
+        wifiArt.draw(c,w*.85f,h-CvsRaidGeometry.bottomBand(h)*.5f,Math.min(w/420f,h/300f));
         lootArt.drawRaidHorizontal(c,raid.loot,w,h);
     }
 }

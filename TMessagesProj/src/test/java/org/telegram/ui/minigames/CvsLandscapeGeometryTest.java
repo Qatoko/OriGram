@@ -20,6 +20,9 @@ public class CvsLandscapeGeometryTest {
         assertTrue(CvsRaidGeometry.x(0,w)>CvsRaidGeometry.x(10,w));
         for(int lane=0;lane<5;lane++)assertEquals(lane,CvsRaidGeometry.laneAt(w*.5f,CvsRaidGeometry.y(lane+.5f,h),w,h));
         assertEquals(-1,CvsRaidGeometry.laneAt(w*.5f,0,w,h));
+        assertEquals(-1,CvsRaidGeometry.laneAt(w*.5f,CvsRaidGeometry.band(h)-1,w,h));
+        assertEquals(-1,CvsRaidGeometry.laneAt(w*.5f,h-CvsRaidGeometry.bottomBand(h),w,h));
+        assertEquals(4,CvsRaidGeometry.laneAt(w*.5f,h-CvsRaidGeometry.bottomBand(h)-1,w,h));
         assertEquals(-1,CvsRaidGeometry.laneAt(w,h*.5f,w,h));
     }
 }

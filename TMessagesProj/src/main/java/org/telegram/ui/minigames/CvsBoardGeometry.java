@@ -33,7 +33,7 @@ final class CvsBoardGeometry {
             scale=Math.min(width/680f,height/420f);if(scale<=0)scale=1;
             wide=Math.max(680f,width/scale);designHeight=Math.max(420f,height/scale);
             offsetX=(width-wide*scale)*.5f;offsetY=(height-designHeight*scale)*.5f;
-            left=42;right=wide-62;top=Math.max(64f,hudHeight/scale+48f);bottom=designHeight-bottomHudHeight/scale-22f;
+            left=42;right=wide-62;top=Math.max(94f,hudHeight/scale+48f);bottom=designHeight-bottomHudHeight/scale-22f;
             if(bottom<top+100)bottom=top+100;
             return;
         }

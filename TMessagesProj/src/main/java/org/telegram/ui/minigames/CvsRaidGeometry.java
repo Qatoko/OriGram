@@ -2,13 +2,14 @@ package org.telegram.ui.minigames;
 
 /** Screen space for offense: position zero is at the right launch edge. */
 final class CvsRaidGeometry {
-    static float band(int height){return Math.max(0,height*.075f);}
-    static float field(int height){return Math.max(0,height-2*band(height));}
+    static float band(int height){return Math.max(0,height*.19f);}
+    static float bottomBand(int height){return Math.max(0,height*.085f);}
+    static float field(int height){return Math.max(0,height-band(height)-bottomBand(height));}
     static float laneHeight(int height){return field(height)/CvsRaid.LANES;}
     static float x(float position,int width){return width-width/11f*(.5f+position);}
     static float y(float lane,int height){return band(height)+laneHeight(height)*lane;}
     static int laneAt(float x,float y,int width,int height){
-        if(width<=0||height<=0||!Float.isFinite(x)||!Float.isFinite(y)||x<0||x>=width||y<band(height)||y>=height-band(height))return -1;
+        if(width<=0||height<=0||!Float.isFinite(x)||!Float.isFinite(y)||x<0||x>=width||y<band(height)||y>=height-bottomBand(height))return -1;
         return Math.min(CvsRaid.LANES-1,(int)((y-band(height))/laneHeight(height)));
     }
     static float botY(int index,CvsRaid.Bot b,int height){return y(b.lane+.5f+(b.unit==CvsRaid.Unit.FARM?0:(index%3-1)*.14f),height);}
