@@ -201,9 +201,9 @@ final class FvsUnitArt {
                 box(c,INK,-38,-19,36,0,8);for(int i=0;i<4;i++)wheel(c,-25+i*17,-9,8,attack?phase:0,0xff8ca0a0);
                 box(c,0xff6d8b8e,-30,-47,27,-16,6);box(c,0xffb8c5bb,-17,-61,16,-44,3);box(c,INK,0,-56,13,-50,2);
                 for(int i=0;i<3;i++){
-                    float y=-43+i*9,tip=attack?40:48;
-                    line(c,DARK,19,y,30,y-9+wave*3,5);line(c,0xffa4b7b6,30,y-9+wave*3,tip,y-3,4);
-                    line(c,0xffc7d0c3,tip,y-3,tip+6,y-8,3);line(c,0xffc7d0c3,tip,y-3,tip+6,y+2,3);
+                    float armY=-43+i*9,tip=attack?40:48;
+                    line(c,DARK,19,armY,30,armY-9+wave*3,5);line(c,0xffa4b7b6,30,armY-9+wave*3,tip,armY-3,4);
+                    line(c,0xffc7d0c3,tip,armY-3,tip+6,armY-8,3);line(c,0xffc7d0c3,tip,armY-3,tip+6,armY+2,3);
                 }
                 line(c,0xffd5dbca,-18,-31,-6,-31,3);line(c,0xffd5dbca,-12,-37,-12,-25,3);
                 break;
