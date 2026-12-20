@@ -46,10 +46,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(campaign==null)trial.step(dt);else{
             float bankBurst=campaign.bank.burst();campaign.step(dt);
             if(campaign.bank.burst()>bankBurst)sound(CvsSoundCue.STAR_READY);
-            if(!campaign.ended&&announcedWave!=campaign.wave){announcedWave=campaign.wave;waveNotice.show(campaign.wave,FvsCampaignBattle.WAVES);if(audio!=null)audio.play(CvsSoundCue.WAVE);}
+            if(!campaign.ended&&!campaign.concluding()&&announcedWave!=campaign.wave){announcedWave=campaign.wave;waveNotice.show(campaign.wave,FvsCampaignBattle.WAVES);if(audio!=null)audio.play(CvsSoundCue.WAVE);}
         }
         if(audio!=null)audio.playEvents(combat.sounds);else combat.sounds.drain();
-        if(++tick%12==0)changed.run();
+        if(++tick%12==0||campaign!=null&&campaign.ended)changed.run();
     }
     static float top(int h){return h*.085f;}
     static float bottom(int h){return h*.965f;}
@@ -150,6 +150,6 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         fieldUi.rails(c,trial,w,h,top,bottom,cell);
         combat.draw(c,w,h);
         effects.draw(c,w,h);
-        if(campaign!=null&&!campaign.ended)waveNotice.draw(c,w,h);
+        if(campaign!=null&&!campaign.ended&&!campaign.concluding())waveNotice.draw(c,w,h);
     }
 }

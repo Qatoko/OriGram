@@ -100,7 +100,7 @@ final class FvsCampaignView extends LinearLayout {
         hud.refresh();
         if(battle.ended&&result.getVisibility()!=VISIBLE){
             resultTitle.setText(text(battle.won?"fvs_pilot_win":"fvs_pilot_loss"));resultTitle.setTextColor(battle.won?FvsUi.accent(battle.faction):0xffe89b90);
-            result.setVisibility(VISIBLE);result.setAlpha(0);result.setScaleX(.94f);result.setScaleY(.94f);
+            result.setVisibility(VISIBLE);game.setRunning(false);result.setAlpha(0);result.setScaleX(.94f);result.setScaleY(.94f);
             result.animate().alpha(1).scaleX(1).scaleY(1).setDuration(180).start();
         }
         for(FvsModelCard c:cards){c.setSelected(scene.isSelected(c.unit,c.role));c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f),battle.cooldown[c.unit.ordinal()],battle.trial.clock);}

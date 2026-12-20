@@ -13,6 +13,8 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private final CvsLootArt lootArt=new CvsLootArt();
     private CvsAudio audio;
     private final FvsWaveNotice waveNotice=new FvsWaveNotice();
+    private final CvsFinishDelay finishDelay=new CvsFinishDelay();
+    boolean resultReady(){return !battle.running()&&finishDelay.ready();}
     private CvsStarFlightView starFlights;
     void setStarFlights(CvsStarFlightView value) { starFlights=value; }
     void setAudio(CvsAudio value) { audio=value; }
@@ -144,7 +146,13 @@ final class CvsBoardScene implements OriGramGameView.Scene {
 
     @Override public void step(float seconds) {
         if(battle.loot!=null&&battle.loot.step(seconds))sound(CvsSoundCue.BATTERY);
-        if (!battle.running()){changed();return;}
+        if (!battle.running()){
+            finishDelay.step(seconds);waveNotice.step(seconds);
+            previousTime=time;time+=seconds;feedbackAge=Math.min(99,feedbackAge+seconds);castAge=Math.min(99,castAge+seconds);
+            if(starFlights!=null)starFlights.step(seconds);
+            if(aiming||dragSlot>=0){aiming=false;aimCell=-1;dragSlot=dragCell=-1;}input.validate(battle);
+            changed();return;
+        }
         waveNotice.step(seconds);
         previousTime = time;
         time += seconds;
@@ -187,7 +195,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
 
     @Override public boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) {
-        if (aiming || !battle.running() || width<=0 || height<=0) return false;
+        if (aiming || resultReady() || width<=0 || height<=0) return false;
         board.resize(width,height);
         float scale=board.scale(),ox=board.offsetX(),oy=board.offsetY();
         float ax=(x0-ox)/scale,ay=(y0-oy)/scale,bx=(x1-ox)/scale,by=(y1-oy)/scale;
@@ -198,7 +206,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             if(!CvsStarMotion.intersects(board,star,ax,ay,bx,by))continue;
             float sx=ox+CvsStarMotion.x(board,star)*scale;
             float sy=oy+CvsStarMotion.y(board,star)*scale;
-            if(battle.collect(i)) {
+            if(battle.collect(i,!battle.running())) {
                 if(starFlights!=null)starFlights.launch(sx,sy,scale*board.starScale());
                 collected=true;
                 collectPan+=CvsSoundEvents.clampPan(2*sx/width-1);collectCount++;
@@ -212,7 +220,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     }
 
     @Override public void tap(float x, float y, int width, int height) {
-        if (!battle.running()) return;
+        if (resultReady()) return;
         if(aiming){releaseAim(x,y,width,height);return;}
         if(collectAlong(x,y,x,y,width,height))return;
         board.resize(width, height);
@@ -224,6 +232,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
             return;
         }
         if(!input.hasAction()){
+            if(!battle.running())return;
             if(battle.interact(hit/CvsBoardGeometry.COLS,hit%CvsBoardGeometry.COLS)){
                 selected=hit;placementAccepted=true;feedbackAge=0;sound(CvsSoundCue.PLACE);changed();
             }
@@ -233,7 +242,10 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         int row = hit / CvsBoardGeometry.COLS;
         int col = hit % CvsBoardGeometry.COLS;
         boolean wasRemoving=input.removing();
-        placementAccepted = input.apply(battle,row,col);
+        if(!battle.running()){
+            if(!wasRemoving)return;
+            placementAccepted=battle.remove(row,col,true);if(placementAccepted)input.cancel();
+        }else placementAccepted = input.apply(battle,row,col);
         feedbackAge = 0;
         sound(!placementAccepted ? CvsSoundCue.REJECT : wasRemoving ? CvsSoundCue.REMOVE : CvsSoundCue.PLACE);
         changed();

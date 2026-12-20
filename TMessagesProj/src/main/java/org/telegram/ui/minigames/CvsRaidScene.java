@@ -26,6 +26,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     final Button[] buttons=new Button[8];
     private final CvsAudio audio;
     private final FvsWaveNotice waveNotice=new FvsWaveNotice();
+    private final CvsFinishDelay finishDelay=new CvsFinishDelay();
     private int announcedWave;
     private final Runnable done;
     private int selected=-1,tick;
@@ -46,7 +47,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         audio.play(CvsSoundCue.WIFI_COLLECT);update();return true;
     }
     void update(){
-        if(modeGlow!=null)modeGlow.setTint(raid.ended()?0:selected==REMOVE?FvsModeGlow.REMOVE:selected>=0&&selected<6?FvsUi.accent(raid.route.mentor):0);
+        if(modeGlow!=null)modeGlow.setTint(finishDelay.ready()?0:selected==REMOVE?FvsModeGlow.REMOVE:selected>=0&&selected<6?FvsUi.accent(raid.route.mentor):0);
         if(reservoir!=null)reservoir.refresh();
         if(removeButton!=null)removeButton.setSelected(selected==REMOVE);
         status.setText(raid.wave+"/"+raid.waves+
@@ -71,7 +72,11 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         if(raid.loot.takeDropSound())audio.play(CvsSoundCue.EYE_DROP,raid.loot.dropPan());
         if(reservoir!=null)reservoir.refresh();
         audio.playEvents(raid.sounds);
-        if(raid.ended()){if(!raid.loot.flying())done.run();return;}
+        if(raid.ended()){
+            finishDelay.step(dt);
+            if(finishDelay.ready()&&!raid.loot.flying())done.run();
+            return;
+        }
         if(announcedWave!=raid.wave){announcedWave=raid.wave;waveNotice.show(raid.wave,raid.waves);audio.play(CvsSoundCue.WAVE);}
         if(points!=raid.points)audio.play(CvsSoundCue.WAVE_CLEAR);
         if(++tick%30==0){
@@ -81,9 +86,9 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     }
     public void tap(float x,float y,int width,int height){
         int lane=CvsRaidGeometry.laneAt(x,y,width,height);
-        if(lane<0||selected<0)return;
+        if(lane<0||selected<0||finishDelay.ready())return;
         boolean removing=selected==REMOVE;
-        boolean ok=removing?raid.remove(CvsRaidGeometry.botAt(raid,x,y,width,height,lastAlpha)):
+        boolean ok=removing?raid.remove(CvsRaidGeometry.botAt(raid,x,y,width,height,lastAlpha),raid.ended()):
                 selected>=6?raid.cast(lane,selected==7):raid.deploy(lane,selected);
         if(ok&&selected>=6)selected=-1;
         wifiArt.step(0,raid.wifi);

@@ -25,6 +25,9 @@ final class FvsCampaignBattle {
     final float[] cooldown=new float[FvsUnit.values().length];
     int wallet,reserve,wave=1;
     boolean drainRemainder,ended,won;
+    private boolean concluding;
+    private final CvsFinishDelay finishDelay=new CvsFinishDelay();
+    boolean concluding(){return concluding&&!ended;}
     private float waveAge,spawnAge,incomeAge;
     private int serial,spawned;
     FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role){this(faction,role,FvsTrial.roster(faction));}
@@ -112,14 +115,15 @@ final class FvsCampaignBattle {
     private boolean living(FvsUnit.Role r){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.role==r)return true;return false;}
     private boolean livingFarm(){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.farm)return true;return false;}
     float waveProgress(){return ended&&won?1:Math.max(0,Math.min(1,wave==WAVES?spawned/(float)(2+wave):waveAge/WAVE_TIME));}
-    private void finish(boolean win){ended=true;won=win;}
+    private void finish(boolean win){if(!concluding){concluding=true;won=win;}}
     void step(float dt){
         if(ended||!Float.isFinite(dt)||dt<=0||dt>.1f)return;
-        trial.step(dt);
+        if(concluding)trial.settle(dt);else trial.step(dt);
         for(int i=0;i<cooldown.length;i++)cooldown[i]=Math.max(0,cooldown[i]-dt);
         if(role==FvsUnit.Role.DEFENSE)bank.step(dt);
         for(int i=stars.size()-1;i>=0;i--){Star s=stars.get(i);s.age+=dt;if(!s.banked()&&(s.life-=dt)<=0)stars.remove(i);}
         if(role==FvsUnit.Role.DEFENSE)emitBankStars();
+        if(concluding){finishDelay.step(dt);if(finishDelay.ready())ended=true;return;}
         waveAge+=dt;spawnAge+=dt;incomeAge+=dt;
         if(wave<WAVES&&waveAge>=WAVE_TIME){wave++;waveAge-=WAVE_TIME;spawned=0;}
         if(incomeAge>=4){

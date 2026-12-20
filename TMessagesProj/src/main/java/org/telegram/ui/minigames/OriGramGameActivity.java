@@ -694,7 +694,7 @@ public final class OriGramGameActivity extends Activity {
         final int[] shown = {-1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
-            modeGlow.setTint(!battle.running()?0:scene.isRemoving()?FvsModeGlow.REMOVE:scene.activeFighter()>=0?FvsUi.accent(activeRoute.mentor):0);
+            modeGlow.setTint(scene.resultReady()?0:scene.isRemoving()?FvsModeGlow.REMOVE:scene.activeFighter()>=0?FvsUi.accent(activeRoute.mentor):0);
             bank.refresh();
             if (shown[0] != battle.balance) {
                 shown[0] = battle.balance;
@@ -707,7 +707,7 @@ public final class OriGramGameActivity extends Activity {
             deck.updateBattle(battle);
             deck.setActive(scene.activeFighter());
             remove.setSelected(scene.isRemoving());
-            if (!battle.running() && !finishedBattle && (battle.loot==null||!battle.loot.flying())) {
+            if (scene.resultReady() && !finishedBattle && (battle.loot==null||!battle.loot.flying())) {
                 finishedBattle = true;
                 refreshRunning();
                 showResult(team, battle,story);

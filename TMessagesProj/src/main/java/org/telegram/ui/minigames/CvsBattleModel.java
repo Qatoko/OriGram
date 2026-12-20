@@ -336,14 +336,16 @@ final class CvsBattleModel {
         return true;
     }
 
-    boolean remove(int row, int col) {
-        if (!running() || !activeLane(row) || col < 0 || col >= COLS || defenders[row][col].slot < 0) return false;
+    boolean remove(int row,int col){return remove(row,col,false);}
+    boolean remove(int row, int col,boolean aftermath) {
+        if ((!running()&&!aftermath) || !activeLane(row) || col < 0 || col >= COLS || defenders[row][col].slot < 0) return false;
         defenders[row][col].slot = -1;
         return true; // No refund or cooldown reset.
     }
 
-    boolean collect(int index) {
-        if (!running() || index < 0 || index >= stars.length || !stars[index].active) return false;
+    boolean collect(int index){return collect(index,false);}
+    boolean collect(int index,boolean aftermath) {
+        if ((!running()&&!aftermath) || index < 0 || index >= stars.length || !stars[index].active) return false;
         if(stars[index].banked&&balance>MAX_STARS-STAR_VALUE)return false;
         stars[index].active = false;
         balance = Math.min(MAX_STARS, balance + STAR_VALUE);

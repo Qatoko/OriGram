@@ -216,6 +216,16 @@ final class FvsTrial {
         if(a.role==FvsUnit.Role.ATTACK)defeated++;
         emit(Event.FALL,null,a,0);
     }
+    /** Keep poses, detachments and deaths moving after the outcome is fixed;
+     * do not start attacks, move actors, generate breaches or change scores. */
+    void settle(float dt){
+        clock+=dt;
+        for(Actor a:actors){a.previous=a.x;a.animationTime+=dt;a.motion.step(dt);a.damage.step(dt);
+            if(a.alive()){a.windup=-1;a.target=null;if(a.motion.clip()==FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.IDLE);}
+            else a.deathAge+=dt;
+        }
+        for(int i=actors.size()-1;i>=0;i--)if(actors.get(i).deathAge>1.5f)actors.remove(i);
+    }
     void step(float dt){
         if(!Float.isFinite(dt)||dt<=0||dt>.1f)return;
         clock+=dt;

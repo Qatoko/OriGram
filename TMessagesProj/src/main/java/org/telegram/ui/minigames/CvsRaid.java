@@ -138,8 +138,9 @@ final class CvsRaid {
         }
         return index;
     }
-    boolean remove(int index){
-        if(ended()||index<0||index>=bots.length||bots[index].hp<=0)return false;
+    boolean remove(int index){return remove(index,false);}
+    boolean remove(int index,boolean aftermath){
+        if((ended()&&!aftermath)||index<0||index>=bots.length||bots[index].hp<=0)return false;
         Bot b=bots[index];b.hp=0;b.previous=b.x;b.death=.48f;b.attack=b.signal=0;
         return true;
     }
