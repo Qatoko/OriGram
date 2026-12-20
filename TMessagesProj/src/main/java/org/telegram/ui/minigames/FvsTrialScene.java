@@ -10,6 +10,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private final FvsUnitArt art=new FvsUnitArt();
     private final CvsCourtyardArt courtyard=new CvsCourtyardArt();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final FvsEnvironmentArt environmentArt=new FvsEnvironmentArt();
     private final Runnable changed;
     private FvsUnit selected;
     private FvsUnit.Role role;
@@ -46,8 +47,9 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         for(int r=0;r<FvsTrial.LANES;r++){
             float y=laneY(r+.5f,h);
             courtyard.lane(c,0,w,laneY(r,h),laneY(r+1,h),r,false,true,false);
+            environmentArt.lane(c,trial.environment,r,w,laneY(r,h),laneY(r+1,h),cell,trial.clock);
             if(selected!=null&&role==FvsUnit.Role.DEFENSE){
-                for(int col=0;col<FvsTrial.COLS-1;col++)courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
+                for(int col=0;col<FvsTrial.COLS-1;col++)if(!trial.environment.holes[r][col])courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
             }else if(selected!=null)courtyard.placement(c,w-cell*.5f,y,cell,laneHeight);
         }
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
@@ -61,7 +63,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         for(int r=0;r<FvsTrial.LANES;r++)for(FvsTrial.Actor a:trial.actors){
             if(a.lane!=r||a.deathAge>1.5f)continue;
             float x=CvsSkeleton.lerp(a.previous,a.x,alpha)*cell,y=laneY(r+.5f,h)+laneHeight*.32f;
-            art.draw(c,a.unit,a.role,x,y,scale,trial.clock,a.motion.clip(),a.motion.progress(),a.damage);
+            if(a.fallen){
+                float sink=Math.min(1,a.deathAge/.65f);int saved=c.save();c.clipRect(0,laneY(r,h),w,y);c.translate(0,sink*laneHeight*.8f);
+                art.draw(c,a.unit,a.role,x,y,scale*(1-.45f*sink),trial.clock,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
+            }else art.draw(c,a.unit,a.role,x,y,scale,trial.clock,a.motion.clip(),a.motion.progress(),a.damage);
             if(a.alive()){
                 float half=cell*.31f,yy=y-110*scale;
                 p.setColor(0xff293338);c.drawRoundRect(x-half,yy,x+half,yy+4*scale,2*scale,2*scale,p);
@@ -70,5 +75,6 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 if(a.muted>0||a.slow>0||a.marked>0){p.setColor(a.muted>0?0xffe2a2a3:a.marked>0?0xffe6bc8d:0xff99cee2);c.drawCircle(x+half+4*scale,yy+2*scale,3*scale,p);}
             }
         }
+        environmentArt.overlay(c,trial.environment,w,h,trial.clock);
     }
 }

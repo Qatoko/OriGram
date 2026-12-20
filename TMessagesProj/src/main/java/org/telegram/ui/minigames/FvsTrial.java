@@ -49,7 +49,7 @@ final class FvsTrial {
         final FvsMotion motion=new FvsMotion();
         float x,previous,hp,cooldown,muted,slow,marked,windup=-1,deathAge=-1;
         Actor target;
-        boolean farm;
+        boolean farm,fallen;
         float farmTarget,production;
         Actor(FvsUnit unit,FvsUnit.Role role,int lane,float x){
             this.unit=unit;this.role=role;this.lane=lane;this.x=previous=x;stats=stats(unit,role);hp=stats.hp;
@@ -58,18 +58,21 @@ final class FvsTrial {
         float ratio(){return Math.max(0,hp/stats.hp);}
     }
     final List<Actor> actors=new ArrayList<>();
+    final FvsEnvironment environment=new FvsEnvironment();
     FvsUnit.Faction defenders=FvsUnit.Faction.FREEDOM;
     int breaches,defeated;
     float clock;
     FvsUnit.Faction attackers(){return defenders==FvsUnit.Faction.FREEDOM?FvsUnit.Faction.SAFETY:FvsUnit.Faction.FREEDOM;}
-    void reset(){actors.clear();breaches=defeated=0;clock=0;}
+    void reset(){actors.clear();breaches=defeated=0;clock=0;environment.configure(environment.mode);}
     void flip(){reset();defenders=attackers();}
     boolean spawn(FvsUnit unit,FvsUnit.Role role,int lane,int col){
-        if(lane<0||lane>=LANES||actors.size()>=MAX||unit.faction!=(role==FvsUnit.Role.DEFENSE?defenders:attackers()))return false;
-        boolean available=false;for(FvsUnit u:roster(unit.faction))if(u==unit)available=true;
-        if(!available)return false;
-        float pos=role==FvsUnit.Role.DEFENSE?col+.5f:COLS-.25f;
         if(role==FvsUnit.Role.DEFENSE&&(col<0||col>=COLS-1))return false;
+        return spawnAt(unit,role,lane,role==FvsUnit.Role.DEFENSE?col+.5f:COLS-.25f);
+    }
+    boolean spawnAt(FvsUnit unit,FvsUnit.Role role,int lane,float pos){
+        if(unit==null||role==null||lane<0||lane>=LANES||actors.size()>=MAX||!Float.isFinite(pos)||
+                pos<.5f||pos>COLS-.25f||role==FvsUnit.Role.DEFENSE&&pos>=COLS-1||
+                unit.faction!=(role==FvsUnit.Role.DEFENSE?defenders:attackers()))return false;
         for(Actor a:actors)if(a.alive()&&a.lane==lane&&Math.abs(a.x-pos)<(role==FvsUnit.Role.DEFENSE?.5f:.65f))return false;
         actors.add(new Actor(unit,role,lane,pos));return true;
     }
@@ -180,21 +183,28 @@ final class FvsTrial {
         }else return false;
         a.cooldown=a.stats.interval;a.motion.play(FvsMotion.Clip.ACTION);return true;
     }
+    private void fall(Actor a){
+        a.hp=0;a.windup=-1;a.target=null;a.deathAge=0;a.fallen=true;a.motion.play(FvsMotion.Clip.DEATH);
+        if(a.role==FvsUnit.Role.ATTACK)defeated++;
+    }
     void step(float dt){
         if(!Float.isFinite(dt)||dt<=0||dt>.1f)return;
         clock+=dt;
+        environment.step(this,dt);
+        float actorDt=dt*environment.rate();
         for(Actor a:actors){
-            a.previous=a.x;a.motion.step(dt);a.damage.step(dt);
+            a.previous=a.x;a.motion.step(actorDt);a.damage.step(actorDt);
             if(!a.alive()){a.deathAge+=dt;continue;}
-            a.muted=Math.max(0,a.muted-dt);a.slow=Math.max(0,a.slow-dt);a.marked=Math.max(0,a.marked-dt);a.cooldown=Math.max(0,a.cooldown-dt);
+            if(environment.unsafe(a)){fall(a);continue;}
+            a.muted=Math.max(0,a.muted-dt);a.slow=Math.max(0,a.slow-dt);a.marked=Math.max(0,a.marked-dt);a.cooldown=Math.max(0,a.cooldown-actorDt);
             if(a.farm){
-                float next=Math.max(a.farmTarget,a.x-3.8f*dt);
+                float next=Math.max(a.farmTarget,a.x-3.8f*actorDt);
                 for(Actor other:actors)if(other!=a&&other.alive()&&other.lane==a.lane&&other.x<a.x)
                     next=Math.max(next,Math.min(a.x,other.x+.55f));
-                a.x=next;continue;
+                a.x=next;if(environment.unsafe(a))fall(a);continue;
             }
             if(a.windup>=0){
-                a.windup+=dt;
+                a.windup+=actorDt;
                 if(a.windup>=CONTACT){strike(a,a.target);a.target=null;a.windup=-1;}
                 continue;
             }
@@ -205,14 +215,15 @@ final class FvsTrial {
                 if(a.cooldown<=0&&a.muted<=0){a.target=b;a.windup=0;a.cooldown=a.stats.interval*(a.slow>0?1.6f:1);a.motion.play(FvsMotion.Clip.ACTION);}
                 else if(a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
             }else if(a.role==FvsUnit.Role.ATTACK){
-                float next=a.x-a.stats.speed*a.damage.movement()*(a.slow>0?.48f:1)*dt;
+                float next=a.x-a.stats.speed*a.damage.movement()*(a.slow>0?.48f:1)*actorDt;
                 // Keep a minimum spacing between same-side walkers.
                 for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane&&other.x<a.x)
                     next=Math.max(next,Math.min(a.x,other.x+.48f));
                 if(next<a.x&&a.motion.clip()!=FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.MOVE);
                 if(next>=a.x&&a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
                 a.x=next;
-                if(a.x<=0){a.hp=0;a.deathAge=2;breaches++;}
+                if(environment.unsafe(a))fall(a);
+                else if(a.x<=0){a.hp=0;a.deathAge=2;breaches++;}
             }else if(a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
         }
         for(int i=actors.size()-1;i>=0;i--)if(actors.get(i).deathAge>1.5f)actors.remove(i);

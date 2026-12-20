@@ -30,10 +30,17 @@ final class FvsTrialView extends LinearLayout {
         Button reset=button(text("fvs_trial_reset"));header.addView(reset,new LayoutParams(dp(78),dp(40)));
         pause=button(text("fvs_trial_pause"));header.addView(pause,new LayoutParams(dp(78),dp(40)));addView(header,new LayoutParams(-1,dp(40)));
         scene=new FvsTrialScene(this::refresh);
+        Button environment=button(text(scene.trial.environment.mode.key()));
+        header.addView(environment,1,new LayoutParams(dp(82),dp(38)));
         LinearLayout middle=new LinearLayout(context);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
         defense=new LinearLayout(context);defense.setOrientation(VERTICAL);middle.addView(defense,new LayoutParams(dp(84),-1));
         game=new OriGramGameView(context,scene);middle.addView(game,new LayoutParams(0,-1,1));
         attack=new LinearLayout(context);attack.setOrientation(VERTICAL);middle.addView(attack,new LayoutParams(dp(84),-1));
+        environment.setOnClickListener(v->{
+            FvsEnvironment.Mode[] modes=FvsEnvironment.Mode.values();
+            scene.trial.environment.mode=modes[(scene.trial.environment.mode.ordinal()+1)%modes.length];
+            scene.reset(false);clearCards(defense);clearCards(attack);environment.setText(text(scene.trial.environment.mode.key()));game.invalidate();
+        });
         flip.setOnClickListener(v->{scene.reset(true);rosters();game.invalidate();});
         reset.setOnClickListener(v->{scene.reset(false);rosters();game.invalidate();});
         pause.setOnClickListener(v->{paused=!paused;pause.setText(text(paused?"fvs_trial_resume":"fvs_trial_pause"));togglePause.run();});
@@ -87,5 +94,5 @@ final class FvsTrialView extends LinearLayout {
             }
         }
     }
-    private void refresh(){status.setText(text("fvs_trial_title")+" · "+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated);}
+    private void refresh(){status.setText(text(scene.trial.environment.blizzard>0?"fvs_env_blizzard":"fvs_trial_title")+" · "+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated);}
 }

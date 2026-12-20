@@ -1,5 +1,12 @@
 {
   "en": {
+    "fvs_env_day": "Day",
+    "fvs_env_night": "Night",
+    "fvs_env_fog": "Fog",
+    "fvs_env_snow": "Snow",
+    "fvs_env_autumn": "Autumn",
+    "fvs_env_water": "Water",
+    "fvs_env_blizzard": "Blizzard",
     "fvs_pilot_title": "New armies · trial battle",
     "fvs_pilot_wave": "Wave",
     "fvs_pilot_win": "Victory",
@@ -499,6 +506,13 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_env_day": "День",
+    "fvs_env_night": "Ночь",
+    "fvs_env_fog": "Туман",
+    "fvs_env_snow": "Снег",
+    "fvs_env_autumn": "Осень",
+    "fvs_env_water": "Вода",
+    "fvs_env_blizzard": "Метель",
     "fvs_pilot_title": "Новые армии · пробный бой",
     "fvs_pilot_wave": "Волна",
     "fvs_pilot_win": "Победа",
