@@ -11,10 +11,6 @@ final class FvsProfileRig {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path scratch=new Path();
     private static final Path SPAM_COAT=spamCoat(),SPAM_HEAD=spamHead(),TROLL_BODY=trollBody(),TROLL_HEAD=trollHead(),GLUTTON_BODY=gluttonBody(),GLUTTON_MOUTH=gluttonMouth(),CENSOR_HULL=censorHull();
-    static boolean supports(FvsUnit unit){
-        return unit==FvsUnit.SPAMMER||unit==FvsUnit.TROLL||unit==FvsUnit.GLUTTON||unit==FvsUnit.CENSOR
-                ||unit==FvsUnit.MOTH||unit==FvsUnit.PARASITE||unit==FvsUnit.ISOLATOR||unit==FvsUnit.REGULATOR;
-    }
     private static final Path MOTH_WING=mothWing(),MOTH_BODY=mothBody(),PARASITE_SHELL=parasiteShell(),
             ISOLATOR_HULL=isolatorHull(),ISOLATOR_SHIELD=isolatorShield(),REGULATOR_HULL=regulatorHull();
     private static Path mothWing(){
@@ -126,6 +122,14 @@ final class FvsProfileRig {
             case PARASITE:parasite(c,attack,moving,progress,act,mobility,damage,blink);break;
             case ISOLATOR:isolator(c,attack,moving,progress,act,mobility,damage,bob);break;
             case REGULATOR:regulator(c,attack,moving,time,act,mobility,damage);break;
+            case MULTIACCOUNT:multiaccount(c,attack,moving,progress,act,mobility,damage,blink);break;
+            case CONDUCTOR:conductor(c,attack,moving,time,act,mobility,damage);break;
+            case SHARD:shard(c,attack,moving,progress,act,mobility,damage);break;
+            case CAPTCHA:captcha(c,attack,time,act,mobility,damage);break;
+            case OBSERVER:observer(c,attack,time,act,mobility,damage);break;
+            case PAPERWORK:paperwork(c,attack,moving,progress,act,mobility,damage,bob);break;
+            case RELAY:relay(c,attack,moving,time,act,mobility,damage);break;
+            case REPAIR:repair(c,attack,moving,time,act,mobility,damage);break;
         }
     }
     private void spammer(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float bob,float blink){
@@ -348,5 +352,234 @@ final class FvsProfileRig {
             rect(c,0xff789098,-52,-2,-39,1,1);rect(c,0xff789098,39,-2,52,1,1);
         }
         c.restoreToCount(core);
+    }
+
+    private static final Path ACCOUNT=accountShape(),SPOOL=spoolShape(),CRYSTAL=crystalShape(),
+            DRONE=droneShape(),LENS_HULL=lensShape(),CABINET=cabinetShape(),RELAY_BASE=relayShape(),REPAIR_HULL=repairShape();
+    private static Path accountShape(){
+        Path a=new Path();a.moveTo(-20,-8);a.cubicTo(-30,-25,-23,-58,-8,-65);a.cubicTo(9,-71,26,-60,28,-42);
+        a.lineTo(36,-31);a.lineTo(27,-25);a.lineTo(24,-11);a.quadTo(2,2,-20,-8);a.close();return a;
+    }
+    private static Path spoolShape(){
+        Path a=new Path();a.moveTo(-41,-19);a.lineTo(-38,-51);a.quadTo(-21,-69,5,-67);
+        a.quadTo(29,-65,39,-42);a.lineTo(42,-19);a.close();return a;
+    }
+    private static Path crystalShape(){
+        Path a=new Path();a.moveTo(-45,-21);a.lineTo(-39,-53);a.lineTo(-21,-85);a.lineTo(-8,-57);
+        a.lineTo(17,-76);a.lineTo(35,-51);a.lineTo(48,-45);a.lineTo(35,-19);a.lineTo(-7,-12);a.close();return a;
+    }
+    private static Path droneShape(){
+        Path a=new Path();a.moveTo(-35,-62);a.lineTo(-9,-81);a.lineTo(30,-68);a.lineTo(43,-48);
+        a.lineTo(35,-12);a.lineTo(-2,-3);a.lineTo(-34,-24);a.close();return a;
+    }
+    private static Path lensShape(){
+        Path a=new Path();a.moveTo(-49,-45);a.cubicTo(-43,-78,-17,-85,11,-77);
+        a.lineTo(34,-65);a.lineTo(34,-24);a.lineTo(11,-12);a.cubicTo(-15,-4,-42,-17,-49,-45);a.close();return a;
+    }
+    private static Path cabinetShape(){
+        Path a=new Path();a.moveTo(-35,-30);a.lineTo(-35,-100);a.lineTo(-17,-114);a.lineTo(22,-114);
+        a.lineTo(34,-103);a.lineTo(34,-29);a.lineTo(20,-19);a.lineTo(-23,-19);a.close();return a;
+    }
+    private static Path relayShape(){
+        Path a=new Path();a.moveTo(-43,-5);a.lineTo(-37,-28);a.lineTo(-17,-38);a.lineTo(24,-38);
+        a.lineTo(43,-21);a.lineTo(44,-5);a.close();return a;
+    }
+    private static Path repairShape(){
+        Path a=new Path();a.moveTo(-40,-20);a.lineTo(-38,-49);a.lineTo(-22,-67);a.lineTo(17,-67);
+        a.lineTo(35,-51);a.lineTo(40,-20);a.close();return a;
+    }
+    private void wheel(Canvas c,float x,float y,float radius,float phase,int tint){
+        oval(c,INK,x,y,radius,radius);oval(c,tint,x,y,radius-3,radius-3);
+        float dx=(float)Math.cos(phase)*radius*.55f,dy=(float)Math.sin(phase)*radius*.55f;
+        line(c,0xff43515b,x-dx,y-dy,x+dx,y+dy,2.4f);
+        line(c,0xff43515b,x-dy,y+dx,x+dy,y-dx,2.4f);oval(c,INK,x,y,3,3);
+    }
+    private void track(Canvas c,float x,float y,float phase,FvsDamage damage){
+        rect(c,INK,x-39,y-11,x+39,y+8,8);rect(c,0xff485c65,x-35,y-8,x+35,y+5,6);
+        for(int i=0;i<5;i++){
+            float xx=x-28+i*14;int n=i==0?detach(c,damage,0,xx,y):c.save();
+            if(n>=0)wheel(c,xx,y,7,phase,0xff9aafad);end(c,n);
+        }
+        for(int i=0;i<6;i++)line(c,0xff71858b,x-30+i*12,y+6,x-27+i*12,y+6,1.8f);
+    }
+    // A stack of identities. Each duplicate is a distinct detachable shell.
+    private void multiaccount(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float blink){
+        float hop=moving?(float)Math.sin(phase*Math.PI)*12*mobility:0;
+        int all=c.save();c.translate(0,-hop);
+        for(int i=2;i>=0;i--){
+            float x=-i*(attack?15:19),y=-i*7;
+            int n=i==0?c.save():detach(c,damage,i==2?0:1,x,y-37);
+            if(n>=0){
+                c.translate(x,y);c.rotate(-i*(attack?4:9)+act*i*9,-4,-16);
+                c.scale(1-i*.10f,1-i*.07f);
+                shape(c,ACCOUNT,i==0?0xffa999c7:i==1?0xff81759e:0xff605a7c);
+                rect(c,0xff4a485f,-10,-48,23,-23,7);
+                eye(c,17,-37,blink);line(c,0xffbdb0d5,-6,-15,14,-15,3);
+                oval(c,INK,-10,-5,9,5);oval(c,INK,16,-5,9,5);
+            }end(c,n);
+        }
+        if(!attack){line(c,INK,-30,-7,-43,0,4);line(c,INK,18,-7,31,0,4);}
+        c.restoreToCount(all);
+    }
+    // Copper winding rotates on its axle; the antenna is a separate working assembly.
+    private void conductor(Canvas c,boolean attack,boolean moving,float time,float act,float mobility,FvsDamage damage){
+        int n=detach(c,damage,0,-28,-14);
+        if(n>=0)wheel(c,-28,-14,14,moving?time*6*mobility:0,0xffb99266);end(c,n);
+        wheel(c,27,-14,14,moving?time*6*mobility:0,0xffd0a774);
+        shape(c,SPOOL,0xff526d70);
+        oval(c,INK,-5,-42,27,24);oval(c,0xffba9366,-5,-42,24,21);
+        int spool=c.save();c.rotate(time*(attack?105:25)+act*30,-5,-42);
+        for(int i=0;i<6;i++){
+            int spoke=c.save();c.rotate(i*30,-5,-42);
+            line(c,0xffe6c692,-24,-42,14,-42,3.8f);c.restoreToCount(spoke);
+        }c.restoreToCount(spool);
+        oval(c,INK,-5,-42,9,9);oval(c,0xff83c5b9,-5,-42,6,6);
+        rect(c,INK,15,-52,37,-31,5);rect(c,0xff91bdb4,28,-47,39,-39,3);
+        int mast=detach(c,damage,1,1,-61);
+        if(mast>=0){
+            c.rotate(-act*9,1,-61);line(c,INK,1,-61,attack?-5:12,-91,7);
+            line(c,0xff94c6bc,1,-61,attack?-5:12,-91,4);
+            oval(c,0xffdfbd84,attack?-5:12,-91,7,7);
+            if(!attack)for(int i=0;i<3;i++){float x=24+i*12;line(c,0xff90bfb1,18,-28,x,-3,3);oval(c,0xffe6c98a,x,-3,4,4);}
+        }end(c,mast);
+    }
+    // Crystal creature: faceted silhouette, alternating four-point gait and removable crown.
+    private void shard(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage){
+        for(int i=0;i<4;i++){
+            float x=-28+i*18,foot=x+(moving?FvsProfilePose.footX(phase,i%2==0,7)*mobility:0);
+            float fy=-2-(moving?FvsProfilePose.footLift(phase,i%2==0,5)*mobility:0);
+            int n=i<2?detach(c,damage,0,-19,-22):c.save();
+            if(n>=0)limb(c,i%2==0?0xff547f91:0xff83b8c0,x,-22,foot,fy,14,14,5);end(c,n);
+        }
+        shape(c,CRYSTAL,0xff78aeb9);
+        tri(c,0xffc7e4df,-39,-53,-21,-85,-8,-57);
+        tri(c,0xff9cd1d0,-39,-53,-8,-57,-7,-12);
+        tri(c,0xff517e94,-8,-57,17,-76,35,-51);
+        tri(c,0xff6497ab,-7,-12,35,-51,35,-19);
+        oval(c,INK,34,-42,8,7);oval(c,0xffe3efe1,38,-42,3,4);
+        int n=detach(c,damage,1,8,-66);
+        if(n>=0){
+            c.rotate(-act*14,8,-66);
+            tri(c,INK,-5,-58,7,-111,27,-61);
+            tri(c,0xffa6d9db,-2,-60,7,-107,13,-63);
+            tri(c,0xff75b1c2,7,-107,24,-63,13,-63);
+        }end(c,n);
+        if(!attack){tri(c,0xffd1e8e1,37,-30,62,-41,48,-18);tri(c,0xff8cbcc5,36,-23,60,-14,40,-9);}
+    }
+    // Verification drone: angled housing and a forward-facing movable check panel.
+    private void captcha(Canvas c,boolean attack,float time,float act,float mobility,FvsDamage damage){
+        int all=c.save();c.translate(0,-(attack?(13+3*(float)Math.sin(time*5))*mobility:3));
+        shape(c,DRONE,0xff718f99);
+        tri(c,0xffa5bcbc,-35,-62,-9,-81,30,-68);
+        tri(c,0xff4d6978,-34,-24,-2,-3,0,-49);
+        rect(c,0xff405864,8,-53,36,-24,5);
+        for(int row=0;row<3;row++)for(int col=0;col<2;col++)
+            rect(c,(row+col+(int)(time*2))%3==0?0xffebce85:0xff75949a,12+col*11,-49+row*8,20+col*11,-43+row*8,1);
+        int rotor=detach(c,damage,0,-8,-76);
+        if(rotor>=0){
+            line(c,INK,-8,-76,-8,-89,5);
+            oval(c,INK,-8,-89,29,5);oval(c,0xffa3c6c3,-8,-89,17+10*Math.abs((float)Math.sin(time*16)),2.8f);
+        }end(c,rotor);
+        int panel=detach(c,damage,1,30,-39);
+        if(panel>=0){
+            c.rotate(-act*22,30,-39);
+            line(c,INK,30,-39,49,-43,6);
+            rect(c,INK,44,-59,62,-24,4);rect(c,0xff9fbebc,47,-56,59,-27,2);
+            line(c,0xff547b72,49,-42,52,-38,3);line(c,0xff547b72,52,-38,57,-48,3);
+        }end(c,panel);
+        if(!attack){line(c,INK,-20,-16,-29,1,4);line(c,INK,16,-9,24,1,4);}
+        c.restoreToCount(all);
+    }
+    // Observer: rear shell, directional lens cylinder and detachable sensor fin.
+    private void observer(Canvas c,boolean attack,float time,float act,float mobility,FvsDamage damage){
+        int all=c.save();c.translate(0,-(attack?12:5)*mobility-2*(float)Math.sin(time*5)*mobility);
+        shape(c,LENS_HULL,0xff708d98);
+        oval(c,0xff92adb1,-25,-47,17,25);
+        rect(c,0xff415965,-37,-59,-21,-33,4);
+        for(int i=0;i<3;i++)line(c,0xff9cb7b8,-33,-54+i*7,-25,-54+i*7,2);
+        int fin=detach(c,damage,0,-14,-72);
+        if(fin>=0){tri(c,INK,-29,-73,-17,-101,5,-75);tri(c,0xff9eb4b6,-25,-75,-17,-96,0,-75);}end(c,fin);
+        int lens=detach(c,damage,1,22,-45);
+        if(lens>=0){
+            c.rotate(-act*9,22,-45);
+            rect(c,INK,12,-70,43,-20,8);rect(c,0xff536c79,14,-67,41,-23,6);
+            oval(c,INK,43,-45,15,26);oval(c,0xffa9d2cc,45,-45,11,22);
+            oval(c,0xff568e92,49,-45,7,17);oval(c,INK,51,-45,4,10);
+            oval(c,0xffe0f0d7,51,-52,2,4);
+        }end(c,lens);
+        if(!attack){line(c,INK,-17,-15,-24,1,5);line(c,INK,16,-14,23,1,5);}
+        c.restoreToCount(all);
+    }
+    // Walking archive: independent drawer, arm and a readable paper silhouette.
+    private void paperwork(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float bob){
+        legs(c,damage,moving,phase,mobility,-29,9,8,0xff4d636d,0xff859b9e);
+        int all=c.save();c.translate(0,bob*.5f);
+        shape(c,CABINET,0xff6e8790);
+        tri(c,0xffa5b7b6,-35,-100,-17,-114,22,-114);
+        rect(c,0xff405761,-29,-99,25,-30,5);
+        for(int i=0;i<3;i++){
+            float y=-96+i*21;
+            int n=i==1?detach(c,damage,1,1,y+8):c.save();
+            if(n>=0){float slide=i==1?Math.max(0,act)*13:0;
+                rect(c,0xffb0b6aa,-24+slide,y,24+slide,y+18,3);
+                rect(c,0xff657773,-5+slide,y+5,10+slide,y+10,2);
+            }end(c,n);
+        }
+        rect(c,INK,2,-111,31,-101,2);rect(c,0xffd5c480,19,-108,32,-104,1);
+        int arm=c.save();c.rotate(-act*28,22,-61);
+        line(c,INK,22,-61,41,-50,10);line(c,0xff9eb0b2,22,-61,41,-50,7);
+        line(c,INK,41,-50,48,-33,8);line(c,0xffa9b9b6,41,-50,48,-33,5);
+        rect(c,INK,41,-49,62,-26,2);rect(c,CREAM,43,-47,60,-28,1);
+        for(int i=0;i<3;i++)line(c,0xff9e947c,46,-42+i*5,57,-42+i*5,1.3f);
+        c.restoreToCount(arm);
+        if(!attack){line(c,INK,-28,-26,-42,1,4);rect(c,0xff829695,-48,-4,-36,0,2);}
+        c.restoreToCount(all);
+    }
+    // Relay: telescoping mast on a deployable tripod or moving wheel base.
+    private void relay(Canvas c,boolean attack,boolean moving,float time,float act,float mobility,FvsDamage damage){
+        int n=detach(c,damage,0,-28,-8);
+        if(n>=0){
+            if(attack)wheel(c,-27,-10,10,moving?time*6*mobility:0,0xff8ba3a7);
+            else {line(c,INK,-23,-28,-43,0,7);line(c,0xff839a9e,-23,-28,-43,0,4);}
+        }end(c,n);
+        if(attack)wheel(c,27,-10,10,moving?time*6*mobility:0,0xff8ba3a7);
+        else{line(c,INK,23,-28,43,0,7);line(c,0xff839a9e,23,-28,43,0,4);}
+        shape(c,RELAY_BASE,0xff647d88);
+        rect(c,INK,-27,-27,28,-13,4);rect(c,0xffa1b7b5,-23,-24,23,-16,3);
+        for(int i=0;i<4;i++)rect(c,i==3?0xffd3be81:0xff58747b,-17+i*10,-22,-12+i*10,-18,1);
+        float mast=(attack?69:113)+Math.max(0,act)*8;
+        rect(c,INK,-7,-mast+12,7,-25,3);rect(c,0xff91a9ad,-4,-mast+12,4,-27,2);
+        int aerial=detach(c,damage,1,0,-mast+14);
+        if(aerial>=0){
+            c.rotate(-act*6,0,-mast+14);
+            rect(c,0xffb6c8c4,-4,-mast,4,-mast+29,2);
+            for(int i=0;i<3;i++){
+                float yy=-mast+7+i*10;
+                line(c,INK,-17+i*4,yy,17-i*4,yy,5);line(c,0xffb8cdca,-17+i*4,yy,17-i*4,yy,3);
+            }
+            oval(c,INK,0,-mast,6,6);oval(c,0xffe8c986,0,-mast,4,4);
+        }end(c,aerial);
+    }
+    // Repair rover: visible track and a two-joint tool with opening pincers.
+    private void repair(Canvas c,boolean attack,boolean moving,float time,float act,float mobility,FvsDamage damage){
+        track(c,0,-8,moving?time*7*mobility:0,damage);
+        shape(c,REPAIR_HULL,0xff728e90);
+        rect(c,0xffa9bfb7,-20,-60,18,-43,4);
+        rect(c,INK,1,-56,23,-47,3);rect(c,0xffb9e1d1,14,-53,25,-50,1);
+        rect(c,0xff48656c,-30,-37,-8,-23,3);
+        line(c,0xffdbe5d3,-26,-30,-12,-30,3);line(c,0xffdbe5d3,-19,-36,-19,-24,3);
+        int arm=detach(c,damage,1,21,-43);
+        if(arm>=0){
+            c.translate(21,-43);c.rotate(-act*24+(attack?5:-14));
+            line(c,INK,0,0,15,-22,10);line(c,0xffa5bab6,0,0,15,-22,7);
+            oval(c,INK,15,-22,7,7);oval(c,0xffc1d1c5,15,-22,4,4);
+            int elbow=c.save();c.translate(15,-22);c.rotate(act*36);
+            line(c,INK,0,0,21,10,9);line(c,0xff8ea8a7,0,0,21,10,6);
+            float open=4+Math.max(0,act)*5;
+            line(c,INK,21,10,29,10-open,4);line(c,INK,21,10,29,10+open,4);
+            line(c,0xffd2ddd0,28,10-open,34,8-open,2.5f);line(c,0xffd2ddd0,28,10+open,34,12+open,2.5f);
+            c.restoreToCount(elbow);
+        }end(c,arm);
+        if(!attack){line(c,INK,-30,-21,-42,1,5);rect(c,0xff8fa5a2,-48,-4,-36,1,2);}
     }
 }

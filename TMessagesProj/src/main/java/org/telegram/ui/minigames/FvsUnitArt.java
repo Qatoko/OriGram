@@ -4,13 +4,12 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 
-/** Original flat profile prototypes. Shared local ground origin; identity-specific
- * pieces and motion. No dependency on the old contact/bot character rig. */
+/** Shared transforms, battle effects and direction for the 16 profile rigs.
+ * No dependency on the old contact/bot character rig. */
 final class FvsUnitArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
     private final FvsProfileRig profiles=new FvsProfileRig();
-    private static final int INK=0xff263038, DARK=0xff394650, LIGHT=0xffd9e7df;
     private void color(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
     private void oval(Canvas c,int tint,float x,float y,float rx,float ry){
         color(tint);c.drawOval(x-rx,y-ry,x+rx,y+ry,p);
@@ -26,35 +25,10 @@ final class FvsUnitArt {
         path.rewind();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);
         path.close();color(tint);c.drawPath(path,p);
     }
-    private void eye(Canvas c,float x,float y){disc(c,LIGHT,x,y,4.7f);disc(c,INK,x+1.6f,y,2.1f);}
-    private void leg(Canvas c,int tint,float x,float y,float stride,float length){
-        float knee=x+stride*.7f,foot=x+stride;
-        line(c,INK,x,y,knee,y+length*.49f,9);line(c,INK,knee,y+length*.49f,foot,0,9);
-        line(c,tint,x,y,knee,y+length*.49f,5.5f);line(c,tint,knee,y+length*.49f,foot,0,5.5f);
-        box(c,INK,foot-5,-4,foot+10,1,2);
-    }
-    private void wheel(Canvas c,float x,float y,float r,float angle,int tint){
-        disc(c,INK,x,y,r);disc(c,tint,x,y,r-3);disc(c,DARK,x,y,3);
-        float dx=(float)Math.cos(angle)*r*.62f,dy=(float)Math.sin(angle)*r*.62f;
-        line(c,INK,x-dx,y-dy,x+dx,y+dy,2);
-    }
-    private void anchor(Canvas c,float x,float y){line(c,DARK,x,y,x,0,4);box(c,INK,x-10,-3,x+10,1,1);}
     private void heart(Canvas c,int tint,float x,float y,float s){
         int save=c.save();c.translate(x,y);c.scale(s,s);
         color(tint);path.rewind();path.moveTo(0,6);path.cubicTo(-17,-6,-8,-16,0,-8);path.cubicTo(8,-16,17,-6,0,6);path.close();c.drawPath(path,p);c.restoreToCount(save);
     }
-    // Paint the original subassembly along a short local arc, then omit it.
-    private int part(Canvas c,FvsDamage damage,int index,float px,float py){
-        if(damage!=null&&damage.lost(index)&&damage.detachProgress(index)>=1)return -1;
-        int saved=c.save();
-        if(damage!=null&&damage.lost(index)){
-            float t=damage.detachProgress(index),dir=index==0?-1:1;
-            c.translate(dir*28*t,Math.max(0,-py-5)*t*t-13*(float)Math.sin(Math.PI*t));
-            c.rotate(dir*140*t,px,py);
-        }
-        return saved;
-    }
-    private void endPart(Canvas c,int saved){if(saved>=0)c.restoreToCount(saved);}
     /** Ground origin (x,y), nominal art extent 140 by 145. Defense faces right,
      * attack faces left. Time is simulation time or the local preview clock. */
     void draw(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time){
@@ -68,8 +42,7 @@ final class FvsUnitArt {
         float mobility=damage==null?1:damage.movement(),power=damage==null?1:damage.action();
         boolean attack=role==FvsUnit.Role.ATTACK;
         boolean moving=attack&&clip==FvsMotion.Clip.MOVE;
-        float phase=time*6.4f*mobility, wave=(float)Math.sin(phase),other=(float)Math.cos(phase);
-        float stride=moving?wave*11*mobility:0;
+        float wave=(float)Math.sin(time*6.4f*mobility);
         float act=clip==FvsMotion.Clip.ACTION?FvsMotion.action(progress)*power:0;
         float hit=clip==FvsMotion.Clip.HIT?FvsMotion.hit(progress):0;
         float death=clip==FvsMotion.Clip.DEATH?CvsSkeleton.ease(progress):0;
@@ -88,89 +61,7 @@ final class FvsUnitArt {
             }
         }
         int body=death>0?c.saveLayerAlpha(-100,-155,100,70,Math.round(255*(1-death*(FvsMotion.death(unit)==FvsMotion.Death.SHATTER?1f:.25f)))):c.save();
-        if(FvsProfileRig.supports(unit))profiles.draw(c,unit,attack,moving,time,progress,act,mobility,damage);
-        else switch(unit){
-            case MULTIACCOUNT:{
-                float hop=moving?Math.max(0,wave)*10:0;c.translate(0,-hop);
-                for(int i=2;i>=0;i--){float xx=-i*15,yy=-29-i*10;
-                    int detached=i==0?c.save():part(c,damage,i==2?0:1,xx,yy);if(detached>=0){oval(c,0xff424b62,xx,yy,23-i*2,30-i*2);box(c,0xffb3a5cc,xx-14,yy-19,xx+15,yy+5,9);
-                    disc(c,INK,xx+6,yy-9,3);line(c,INK,xx+1,yy-1,xx+10,yy-1,2);}endPart(c,detached);}
-                if(!attack){oval(c,0xff6a758d,-43,-12,10,12);oval(c,0xff6a758d,35,-12,10,12);}
-                else {box(c,0xff9b8cb9,-20,-6,-3,0,3);box(c,0xff9b8cb9,5,-6,22,0,3);}
-                break;
-            }
-            case CONDUCTOR:{
-                int copper=0xffc89961,wire=0xff8ac5bb;
-                {int detached=part(c,damage,0,-24,-14);if(detached>=0){wheel(c,-24,-14,14,moving?phase:0,copper);}endPart(c,detached);}wheel(c,23,-14,14,moving?phase:0,copper);
-                oval(c,0xff4c6264,0,-36,31,24);
-                for(int i=0;i<5;i++){int ss=c.save();c.rotate(i*32,0,-36);oval(c,wire,0,-36,26,6);c.restoreToCount(ss);}
-                disc(c,copper,4,-44,13);eye(c,10,-45);
-                {int detached=part(c,damage,1,0,-45);if(detached>=0){if(attack){line(c,wire,-9,-52,-18,-73,3);disc(c,copper,-18,-73,5);box(c,DARK,-15,-64,10,-50,3);}
-                else for(int i=0;i<3;i++){float xx=27+i*13;line(c,wire,8,-32,xx,-5-i*2,3);disc(c,0xffe7c980,xx,-6-i*2,4);}}endPart(c,detached);}
-                break;
-            }
-            case SHARD:{
-                for(int i=0;i<4;i++){float xx=-24+i*15;int detached=i<2?part(c,damage,0,-17,-19):c.save();if(detached>=0)leg(c,0xff6aaab3,xx,-19,attack?(i%2==0?stride:-stride)*.65f:0,19);endPart(c,detached);}
-                polygon(c,0xff709fac,-35,-35,-22,-71,-4,-57,8,-41,24,-58,43,-55,32,-23,-8,-18);
-                polygon(c,0xffa9d8d8,-22,-71,-4,-57,-8,-24,-35,-35);
-                {int detached=part(c,damage,1,8,-65);if(detached>=0){polygon(c,0xffc0e0df,8,-91,24,-58,8,-41,-4,-57);}endPart(c,detached);}
-                polygon(c,0xff527e95,8,-41,24,-58,43,-55,32,-23);
-                disc(c,INK,26,-44,4);
-                if(!attack)for(int i=0;i<3;i++)polygon(c,0xffa9d8d8,40+i*7,-35-i*10,49+i*7,-32-i*10,43+i*7,-24-i*10);
-                break;
-            }
-            case CAPTCHA:{
-                float lift=attack?(12+wave*4)*mobility:2;c.translate(0,-lift);
-                {int detached=part(c,damage,0,0,-61);if(detached>=0){polygon(c,0xff657783,-30,-62,0,-78,33,-60,2,-44);}endPart(c,detached);}
-                polygon(c,0xff8aadb2,-30,-62,2,-44,2,-5,-30,-23);
-                polygon(c,0xff4f6979,2,-44,33,-60,33,-22,2,-5);
-                for(int i=0;i<3;i++)for(int j=0;j<3;j++){
-                    float xx=-25+j*9,yy=-56+j*5+i*10;
-                    int detached=j==2?part(c,damage,1,-7,-37):c.save();if(detached>=0)box(c,(i+j+(int)(time*2))%3==0?0xffe5cd87:0xff435962,xx,yy,xx+6,yy+7,1);endPart(c,detached);}
-                if(!attack)line(c,0xff8badaf,34,-34,56,-4,2);
-                else line(c,0xffe0c58a,34,-34,58,-34+other*11,2);
-                break;
-            }
-            case OBSERVER:{
-                c.translate(0,-(attack?13*mobility:5)-wave*3*mobility);
-                oval(c,0xff4c646e,-9,-44,33,36);oval(c,0xff9db9bb,4,-44,31,32);oval(c,INK,18,-44,19,27);
-                box(c,0xff40545f,-37,-59,-29,-29,4);
-                {int detached=part(c,damage,1,12,-44);if(detached>=0){oval(c,0xffc0d0cc,23,-44,14,22);oval(c,0xff76aaa9,27,-44,8,15);oval(c,INK,29,-44,4,9);disc(c,LIGHT,30,-49,2.5f);}endPart(c,detached);}
-                {int detached=part(c,damage,0,0,-80);if(detached>=0){box(c,DARK,-9,-86,9,-75,4);}endPart(c,detached);}box(c,DARK,-9,-13,9,-2,4);
-                if(attack)line(c,0xffe1b870,34,-44,61,-44+wave*7,2);
-                else {line(c,0xff7cb6b4,28,-24,58,0,2);line(c,0xff7cb6b4,28,-64,58,-85,2);}
-                break;
-            }
-            case PAPERWORK:{
-                {int detached=part(c,damage,0,-16,-27);if(detached>=0){leg(c,0xff819397,-16,-27,stride*.75f,27);}endPart(c,detached);}leg(c,0xff819397,17,-27,-stride*.75f,27);
-                box(c,0xff667c83,-29,-101,28,-25,4);
-                for(int i=0;i<4;i++){float yy=-95+i*17;int detached=i==1?part(c,damage,1,0,yy+7):c.save();if(detached>=0){box(c,0xffa9aaa0,-23,yy,22,yy+14,2);box(c,0xff58666b,-7,yy+4,7,yy+7,1);}endPart(c,detached);}
-                box(c,0xff384b55,-18,-111,18,-97,3);disc(c,0xffb6d3c7,8,-105,3);
-                line(c,DARK,24,-67,44,-58+wave*5,5);
-                for(int i=0;i<3;i++){float xx=35+i*6,yy=-59+i*7;box(c,0xffe7dfc3,xx,yy,xx+13,yy+8,1);line(c,0xff9f9b8c,xx+3,yy+3,xx+10,yy+3,1);}
-                break;
-            }
-            case RELAY:{
-                polygon(c,0xff4f6873,-32,-5,0,-31,32,-5);box(c,INK,-35,-5,35,0,2);
-                float mast=(attack?48:93)+Math.max(0,act)*9;box(c,0xff899fa6,-6,-mast,6,-17,2);
-                {int detached=part(c,damage,1,0,-mast+8);if(detached>=0){for(int i=0;i<3;i++){float yy=-mast+8+i*10;line(c,0xffb1c5c6,-19+i*3,yy,19-i*3,yy,3);}
-                disc(c,0xffe2c47f,0,-mast-3,5);}endPart(c,detached);}
-                {int detached=part(c,damage,0,-24,-7);if(detached>=0){if(attack)wheel(c,-21,-7,8,moving?phase:0,0xff81969e);else anchor(c,-28,-9);}endPart(c,detached);}
-                if(attack)wheel(c,21,-7,8,moving?phase:0,0xff81969e);else anchor(c,28,-9);
-                break;
-            }
-            case REPAIR:{
-                box(c,INK,-38,-19,36,0,8);for(int i=0;i<4;i++){int detached=i==0?part(c,damage,0,-25,-9):c.save();if(detached>=0)wheel(c,-25+i*17,-9,8,moving?phase:0,0xff8ca0a0);endPart(c,detached);}
-                box(c,0xff6d8b8e,-30,-47,27,-16,6);box(c,0xffb8c5bb,-17,-61,16,-44,3);box(c,INK,0,-56,13,-50,2);
-                for(int i=0;i<3;i++){
-                    float armY=-43+i*9,tip=(attack?40:48)+act*9;
-                    int detached=i==0?part(c,damage,1,30,armY):c.save();if(detached>=0){line(c,DARK,19,armY,30,armY-9+wave*3,5);line(c,0xffa4b7b6,30,armY-9+wave*3,tip,armY-3,4);
-                    line(c,0xffc7d0c3,tip,armY-3,tip+6,armY-8,3);line(c,0xffc7d0c3,tip,armY-3,tip+6,armY+2,3);}endPart(c,detached);
-                }
-                line(c,0xffd5dbca,-18,-31,-6,-31,3);line(c,0xffd5dbca,-12,-37,-12,-25,3);
-                break;
-            }
-        }
+        profiles.draw(c,unit,attack,moving,time,progress,act,mobility,damage);
         c.restoreToCount(body);
         if(clip==FvsMotion.Clip.ACTION)actionEffect(c,unit,progress);
         if(clip==FvsMotion.Clip.HIT){
