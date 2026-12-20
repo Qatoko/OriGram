@@ -67,8 +67,8 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         return trial.canSpawnAt(selected,role,lane,role==FvsUnit.Role.DEFENSE?col+.5f:FvsTrial.COLS-.25f);
     }
     public void tap(float x,float y,int w,int h){
-        if(w<=0||h<=0)return;
-        if(collectStar(x,y,w,h)){changed.run();return;}
+        if(w<=0||h<=0||campaign!=null&&campaign.ended)return;
+        if(collectStar(x,y,w,h))return;
         int lane=laneAt(x,y,w,h);
         if(lane<0)return;
         if(removing){boolean ok=trial.removeAt(lane,x*FvsTrial.COLS/w,campaign==null?null:campaign.role);sound(ok?CvsSoundCue.REMOVE:CvsSoundCue.REJECT);changed.run();return;}
@@ -81,10 +81,20 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         sound(feedbackOk?CvsSoundCue.PLACE:CvsSoundCue.REJECT);changed.run();
     }
     private boolean collectStar(float x,float y,int w,int h){
-        if(campaign==null||w<=0||h<=0)return false;
-        FvsCampaignBattle.Star star=campaign.takeStarAt(x/w,(y-top(h))/laneHeight(h));
-        if(star==null)return false;
-        effects.star(star.x,star.lane,25);sound(CvsSoundCue.COLLECT);return true;
+        return collectAlong(x,y,x,y,w,h);
+    }
+    @Override public boolean collectAlong(float x0,float y0,float x1,float y1,int w,int h){
+        if(campaign==null||w<=0||h<=0||campaign.ended)return false;
+        float lane=laneHeight(h),top=top(h);
+        int count=0;float pan=0;
+        FvsCampaignBattle.Star star;
+        while((star=campaign.takeStarAlong(x0/w,(y0-top)/lane,x1/w,(y1-top)/lane))!=null){
+            float x=star.displayX(),y=star.displayLane();
+            effects.star(x,y,25);pan+=2*x-1;count++;
+        }
+        if(count==0)return false;
+        if(audio!=null)audio.play(CvsSoundCue.COLLECT,pan/count);
+        changed.run();return true;
     }
     public void draw(Canvas c,int w,int h,float alpha){
         if(w<=0||h<=0)return;

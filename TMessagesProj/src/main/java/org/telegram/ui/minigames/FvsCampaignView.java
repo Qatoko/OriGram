@@ -44,7 +44,7 @@ final class FvsCampaignView extends LinearLayout {
         header.addView(pause,new LayoutParams(dp(42),dp(38)));addView(header,new LayoutParams(-1,dp(42)));
         LinearLayout middle=new LinearLayout(c);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
         scene=new FvsTrialScene(battle,this::refresh);scene.setAudio(audio);game=new OriGramGameView(c,scene);
-        erase.setOnClickListener(v->{if(!paused&&game.isRunning())scene.toggleRemove();});
+        erase.setOnClickListener(v->{if(!paused&&!battle.ended&&game.isRunning())scene.toggleRemove();});
         LinearLayout roster=new LinearLayout(c);roster.setOrientation(VERTICAL);FvsUi.panel(roster,FvsUi.accent(battle.faction));roster.setPadding(dp(3),dp(3),dp(3),dp(3));
         cards=new FvsModelCard[battle.deck.length];
         for(int i=0;i<cards.length;i+=2){

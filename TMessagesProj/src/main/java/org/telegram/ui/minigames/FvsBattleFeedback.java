@@ -25,7 +25,7 @@ final class FvsBattleFeedback {
         e.kind=kind;e.x=x;e.lane=lane;e.tint=tint;e.amount=amount;e.age=0;e.life=life;
     }
     void placement(float x,int lane,int tint,boolean success){emit(success?PLACED:REJECTED,x,lane+.5f,success?tint:0xffe99490,0,success?.48f:.40f);}
-    void star(float x,int lane,int amount){emit(STAR,x,lane+.5f,0xffefd178,amount,.66f);}
+    void star(float x,float lane,int amount){emit(STAR,x,lane,0xffefd178,amount,.66f);}
     void thaw(float x,int lane){emit(THAW,x,lane+.5f,0xffc7edf6,0,.38f);}
     private static int color(int rgb,float alpha){return ((int)(255*Math.max(0,Math.min(1,alpha)))<<24)|(rgb&0xffffff);}
     void draw(Canvas c,int w,int h){

@@ -12,7 +12,7 @@ final class FvsCampaignBattle {
         Star(float x,int lane){this(x,lane,-1);}
         Star(float x,int lane,int bankSlot){this.x=x;this.lane=lane;this.bankSlot=bankSlot;}
         boolean banked(){return bankSlot>=0;}
-        float flight(){float t=Math.min(1,age/.55f);return 1-(1-t)*(1-t);}
+        float flight(){float t=Math.max(0,Math.min(1,(age-bankSlot*.024f)/.55f));return 1-(1-t)*(1-t);}
         float displayX(){return banked()?1.02f+(x-1.02f)*flight():x;}
         float displayLane(){return banked()?2.5f+(lane+.5f-2.5f)*flight()-(float)Math.sin(Math.PI*flight())*.35f:lane+.5f;}
     }
@@ -81,15 +81,27 @@ final class FvsCampaignBattle {
         return bank.start();
     }
     boolean collectAt(float nx,float lane){return takeStarAt(nx,lane)!=null;}
-    Star takeStarAt(float nx,float lane){
-        if(ended||role!=FvsUnit.Role.DEFENSE||!Float.isFinite(nx)||!Float.isFinite(lane))return null;
+    Star takeStarAt(float nx,float lane){return takeStarAlong(nx,lane,nx,lane);}
+    // The swept finger path is evaluated in the same normalized ellipse as
+    // the star's on-screen hit region. Nearest hit wins on overlapping tokens.
+    Star takeStarAlong(float ax,float ay,float bx,float by){
+        if(ended||role!=FvsUnit.Role.DEFENSE||wallet>CAP-25||
+                !Float.isFinite(ax)||!Float.isFinite(ay)||!Float.isFinite(bx)||!Float.isFinite(by))return null;
+        final float rx=.065f,ry=.62f;
+        float vx=(bx-ax)/rx,vy=(by-ay)/ry,length=vx*vx+vy*vy,best=Float.MAX_VALUE;
+        int index=-1;
         for(int i=stars.size()-1;i>=0;i--){
-            Star star=stars.get(i);
-            if(Math.abs(star.displayX()-nx)<.065f&&Math.abs(star.displayLane()-lane)<.62f&&wallet<=CAP-25){
-                stars.remove(i);wallet+=25;return star;
-            }
+            Star star=stars.get(i);float x=star.displayX(),y=star.displayLane();
+            if(x<0||x>1)continue;
+            float dx=(x-ax)/rx,dy=(y-ay)/ry;
+            float u=length>0?Math.max(0,Math.min(1,(dx*vx+dy*vy)/length)):0;
+            float px=dx-vx*u,py=dy-vy*u,dist=px*px+py*py;
+            if(dist>1)continue;
+            float score=u*2+dist*.001f;
+            if(score<best){best=score;index=i;}
         }
-        return null;
+        if(index<0)return null;
+        Star star=stars.remove(index);wallet+=25;return star;
     }
     private void star(float x,int lane){int regular=0;for(Star s:stars)if(!s.banked())regular++;if(regular<24)stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));}
     void emitBankStars(){
