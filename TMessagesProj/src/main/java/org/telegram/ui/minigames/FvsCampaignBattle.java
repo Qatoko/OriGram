@@ -1,0 +1,123 @@
+package org.telegram.ui.minigames;
+
+import java.util.ArrayList;
+
+/** First independent campaign slice. No writes to the legacy campaign or shop. */
+final class FvsCampaignBattle {
+    static final int CAP=9999,RESERVE=1000,MIN_DRAIN=100,WAVES=3;
+    static final float WAVE_TIME=22f;
+    static final class Star {
+        final float x;final int lane;float life=12;
+        Star(float x,int lane){this.x=x;this.lane=lane;}
+    }
+    final FvsTrial trial=new FvsTrial();
+    final FvsUnit.Faction faction;
+    final FvsUnit.Role role;
+    final CvsStarBank bank=new CvsStarBank();
+    final ArrayList<Star> stars=new ArrayList<>();
+    final FvsUnit[] deck,enemy;
+    final float[] cooldown=new float[FvsUnit.values().length];
+    int wallet,reserve,wave=1;
+    boolean drainRemainder,ended,won;
+    private float waveAge,spawnAge,incomeAge;
+    private int serial,spawned;
+    FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role){
+        this.faction=faction;this.role=role;
+        trial.defenders=role==FvsUnit.Role.DEFENSE?faction:opposite(faction);
+        deck=FvsTrial.roster(faction);enemy=FvsTrial.roster(opposite(faction));
+        wallet=role==FvsUnit.Role.DEFENSE?350:200;
+        if(role==FvsUnit.Role.ATTACK){
+            for(int lane=0;lane<FvsTrial.LANES;lane++)trial.spawn(enemy[(lane+1)%enemy.length],FvsUnit.Role.DEFENSE,lane,3+lane%2);
+        }
+    }
+    private static FvsUnit.Faction opposite(FvsUnit.Faction faction){
+        return faction==FvsUnit.Faction.FREEDOM?FvsUnit.Faction.SAFETY:FvsUnit.Faction.FREEDOM;
+    }
+    static int cost(FvsUnit unit,FvsUnit.Role role){
+        int price;
+        switch(unit){
+            case MOTH:case PARASITE:case OBSERVER:price=75;break;
+            case CONDUCTOR:case RELAY:price=50;break;
+            case SPAMMER:case CAPTCHA:price=100;break;
+            case MULTIACCOUNT:case REGULATOR:case REPAIR:price=125;break;
+            case TROLL:case CENSOR:case PAPERWORK:case SHARD:price=150;break;
+            case GLUTTON:case ISOLATOR:price=225;break;
+            default:throw new AssertionError(unit);
+        }
+        return price;
+    }
+    boolean isProducer(FvsUnit u){return u==FvsUnit.CONDUCTOR||u==FvsUnit.RELAY;}
+    boolean canBuy(FvsUnit u){return !ended&&u!=null&&u.faction==faction&&wallet>=cost(u,role)&&cooldown[u.ordinal()]<=0;}
+    boolean buy(FvsUnit u,int lane,int col){
+        if(!canBuy(u))return false;
+        boolean placed=role==FvsUnit.Role.ATTACK&&isProducer(u)?trial.spawnFarm(u,lane):trial.spawn(u,role,lane,col);
+        if(!placed)return false;
+        wallet-=cost(u,role);cooldown[u.ordinal()]=isProducer(u)?2:3.5f;return true;
+    }
+    void addReserve(int amount){if(amount>0)reserve=Math.min(RESERVE,reserve+amount);}
+    boolean canDrain(){return !ended&&role==FvsUnit.Role.ATTACK&&wallet<CAP&&(reserve>=MIN_DRAIN||drainRemainder&&reserve>0);}
+    boolean drain(){
+        if(!canDrain())return false;
+        int n=Math.min(reserve,CAP-wallet);reserve-=n;wallet+=n;drainRemainder=reserve>0;return true;
+    }
+    boolean deposit(){if(ended||role!=FvsUnit.Role.DEFENSE)return false;int n=bank.deposit(wallet);wallet-=n;return n>0;}
+    boolean bankAction(){
+        if(ended||role!=FvsUnit.Role.DEFENSE)return false;
+        if(bank.ready()){int n=bank.claim(wallet);wallet+=n;return n>0;}
+        return bank.start();
+    }
+    boolean collectAt(float nx,float lane){
+        if(ended||role!=FvsUnit.Role.DEFENSE||!Float.isFinite(nx)||!Float.isFinite(lane))return false;
+        for(int i=stars.size()-1;i>=0;i--){
+            Star star=stars.get(i);
+            if(Math.abs(star.x-nx)<.055f&&Math.abs(star.lane+.5f-lane)<.55f&&wallet<=CAP-25){
+                stars.remove(i);wallet+=25;return true;
+            }
+        }
+        return false;
+    }
+    private void star(float x,int lane){if(stars.size()<24)stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));}
+    private boolean living(FvsUnit.Role r){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.role==r)return true;return false;}
+    private boolean livingFarm(){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.farm)return true;return false;}
+    private void finish(boolean win){ended=true;won=win;}
+    void step(float dt){
+        if(ended||!Float.isFinite(dt)||dt<=0||dt>.1f)return;
+        trial.step(dt);
+        for(int i=0;i<cooldown.length;i++)cooldown[i]=Math.max(0,cooldown[i]-dt);
+        if(role==FvsUnit.Role.DEFENSE)bank.step(dt);
+        for(int i=stars.size()-1;i>=0;i--)if((stars.get(i).life-=dt)<=0)stars.remove(i);
+        waveAge+=dt;spawnAge+=dt;incomeAge+=dt;
+        if(wave<WAVES&&waveAge>=WAVE_TIME){wave++;waveAge-=WAVE_TIME;spawned=0;}
+        if(incomeAge>=4){
+            incomeAge-=4;
+            if(role==FvsUnit.Role.DEFENSE)star(.15f+(serial%7)*.105f,serial++%5);
+            else if(wave<WAVES)addReserve(50);
+        }
+        for(FvsTrial.Actor a:trial.actors){
+            if(!a.alive()||a.unit.faction!=faction||!isProducer(a.unit))continue;
+            if(role==FvsUnit.Role.ATTACK&&!a.farm)continue;
+            a.production+=dt;
+            if(a.production>=5){
+                a.production-=5;
+                if(role==FvsUnit.Role.DEFENSE)star(a.x/FvsTrial.COLS,a.lane);else addReserve(25);
+            }
+        }
+        // Scheduled enemies only spawn on legal cells. A blocked launch is retried.
+        if(spawnAge>=Math.max(2.5f,6-wave)&&spawned<2+wave){
+            int lane=(serial+spawned+wave)%FvsTrial.LANES;
+            FvsUnit unit=enemy[(spawned+wave*2)%enemy.length];
+            FvsUnit.Role opponent=role==FvsUnit.Role.DEFENSE?FvsUnit.Role.ATTACK:FvsUnit.Role.DEFENSE;
+            boolean ok=trial.spawn(unit,opponent,lane,2+(spawned+wave)%5);
+            spawnAge=ok?0:Math.max(0,Math.max(2.5f,6-wave)-.4f);
+            if(ok)spawned++;
+            else if(role==FvsUnit.Role.ATTACK)spawned++; // no construction through advancing enemies
+        }
+        if(role==FvsUnit.Role.DEFENSE){
+            if(trial.breaches>0)finish(false);
+            else if(wave==WAVES&&spawned>=2+wave&&!living(FvsUnit.Role.ATTACK))finish(true);
+        }else{
+            if(trial.breaches>=3)finish(true);
+            else if(wave==WAVES&&!living(FvsUnit.Role.ATTACK)&&!livingFarm()&&wallet<50&&(!canDrain()||wallet+reserve<50))finish(false);
+        }
+    }
+}

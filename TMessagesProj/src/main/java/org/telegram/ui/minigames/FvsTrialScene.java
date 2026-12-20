@@ -5,7 +5,8 @@ import android.graphics.Paint;
 
 /** Landscape trial: tap a cell to place, or a lane to launch. */
 final class FvsTrialScene implements OriGramGameView.Scene {
-    final FvsTrial trial=new FvsTrial();
+    final FvsTrial trial;
+    final FvsCampaignBattle campaign;
     private final FvsUnitArt art=new FvsUnitArt();
     private final CvsCourtyardArt courtyard=new CvsCourtyardArt();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -13,11 +14,12 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private FvsUnit selected;
     private FvsUnit.Role role;
     private int tick;
-    FvsTrialScene(Runnable changed){this.changed=changed;}
+    FvsTrialScene(Runnable changed){this(null,changed);}
+    FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;}
     void select(FvsUnit unit,FvsUnit.Role role){this.selected=unit;this.role=role;}
     void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;changed.run();}
     public boolean cancelDrag(){if(selected==null)return false;selected=null;return true;}
-    public void step(float dt){trial.step(dt);if(++tick%15==0)changed.run();}
+    public void step(float dt){if(campaign==null)trial.step(dt);else campaign.step(dt);if(++tick%12==0)changed.run();}
     static float top(int h){return h*.085f;}
     static float bottom(int h){return h*.965f;}
     static float laneHeight(int h){return (bottom(h)-top(h))/FvsTrial.LANES;}
@@ -27,11 +29,13 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         return Math.min(FvsTrial.LANES-1,(int)((y-top(h))/laneHeight(h)));
     }
     public void tap(float x,float y,int w,int h){
+        if(campaign!=null&&campaign.collectAt(x/w,(y-top(h))/laneHeight(h))){changed.run();return;}
         if(selected==null)return;
         int lane=laneAt(x,y,w,h);
         if(lane<0)return;
         int col=(int)(x*FvsTrial.COLS/w);
-        trial.spawn(selected,role,lane,col);changed.run();
+        if(campaign==null)trial.spawn(selected,role,lane,col);else campaign.buy(selected,lane,col);
+        changed.run();
     }
     public void draw(Canvas c,int w,int h,float alpha){
         if(w<=0||h<=0)return;
@@ -45,6 +49,13 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             if(selected!=null&&role==FvsUnit.Role.DEFENSE){
                 for(int col=0;col<FvsTrial.COLS-1;col++)courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
             }else if(selected!=null)courtyard.placement(c,w-cell*.5f,y,cell,laneHeight);
+        }
+        if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
+            for(FvsCampaignBattle.Star star:campaign.stars){
+                float xx=star.x*w,yy=laneY(star.lane+.5f,h);
+                p.setColor(0xffefd178);c.drawCircle(xx,yy,cell*.24f,p);
+                p.setColor(0xff68532e);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(cell*.37f);c.drawText("★",xx,yy+cell*.12f,p);
+            }
         }
         float scale=Math.min(cell/116f,laneHeight/100f)*.92f;
         for(int r=0;r<FvsTrial.LANES;r++)for(FvsTrial.Actor a:trial.actors){

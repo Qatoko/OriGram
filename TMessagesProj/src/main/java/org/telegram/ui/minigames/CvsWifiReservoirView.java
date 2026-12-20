@@ -13,7 +13,8 @@ import org.telegram.messenger.OriGramSettingsStrings;
  * Its gesture is owned by this view, never forwarded to the launch lanes. */
 final class CvsWifiReservoirView extends View {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final CvsRaid raid;
+    private final java.util.function.IntSupplier reserve,wallet;
+    private final BooleanSupplier canDrain;
     private final BooleanSupplier running,drain;
     private int shown=-1;
     private boolean walletFull;
@@ -23,20 +24,23 @@ final class CvsWifiReservoirView extends View {
     private int pointer=-1;
     private ValueAnimator returnAnimation;
     CvsWifiReservoirView(Context context,CvsRaid raid,BooleanSupplier running,BooleanSupplier drain){
+        this(context,()->raid.storedWifi,()->raid.wifi,raid::canDrainWifi,running,drain);
+    }
+    CvsWifiReservoirView(Context context,java.util.function.IntSupplier reserve,java.util.function.IntSupplier wallet,BooleanSupplier canDrain,BooleanSupplier running,BooleanSupplier drain){
         super(context);
-        this.raid=raid;this.running=running;this.drain=drain;
+        this.reserve=reserve;this.wallet=wallet;this.canDrain=canDrain;this.running=running;this.drain=drain;
         label=text("pvs_wifi_reserve");
         setFocusable(true);setClickable(true);
         refresh();
     }
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     void refresh(){
-        boolean next=raid.canDrainWifi();
-        boolean full=raid.wifi>=CvsRaid.MAX_WIFI;
-        if(shown==raid.storedWifi&&ready==next&&walletFull==full)return;
-        shown=raid.storedWifi;ready=next;walletFull=full;
+        boolean next=canDrain.getAsBoolean();
+        boolean full=wallet.getAsInt()>=CvsRaid.MAX_WIFI;
+        if(shown==reserve.getAsInt()&&ready==next&&walletFull==full)return;
+        shown=reserve.getAsInt();ready=next;walletFull=full;
         amount=shown+" / "+CvsRaid.WIFI_CAPACITY;
-        hint=raid.wifi>=CvsRaid.MAX_WIFI?text("fvs_wallet_full"):ready?text("pvs_wifi_pull"):text("pvs_wifi_minimum")+" "+CvsRaid.WIFI_DRAIN_MIN;
+        hint=wallet.getAsInt()>=CvsRaid.MAX_WIFI?text("fvs_wallet_full"):ready?text("pvs_wifi_pull"):text("pvs_wifi_minimum")+" "+CvsRaid.WIFI_DRAIN_MIN;
         setContentDescription(label+" "+amount+" · "+hint);
         invalidate();
     }
@@ -126,7 +130,7 @@ final class CvsWifiReservoirView extends View {
     }
     // Accessible activation follows the same minimum and foreground checks.
     @Override public boolean performClick(){
-        if(!running.getAsBoolean()||!raid.canDrainWifi())return false;
+        if(!running.getAsBoolean()||!canDrain.getAsBoolean())return false;
         super.performClick();
         boolean ok=drain.getAsBoolean();refresh();return ok;
     }

@@ -23,7 +23,7 @@ final class CvsMenuView extends FrameLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable army,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid) {
+    CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable army,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid,Runnable pilot) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -132,7 +132,12 @@ final class CvsMenuView extends FrameLayout {
             bp.setMargins(dp(4),dp(20),dp(4),0);fallback.addView(returnButton,bp);
         }
         TextView notice=label(text("cvs_fiction_notice"),11,SECONDARY);
-        notice.setPadding(dp(10),0,dp(10),dp(4));shell.addView(notice,new LinearLayout.LayoutParams(-1,-2));
+        notice.setPadding(dp(10),0,dp(10),dp(4));
+        if(selected!=null&&progress!=null){
+            LinearLayout footer=new LinearLayout(context);footer.setGravity(Gravity.CENTER_VERTICAL);
+            footer.addView(notice,new LinearLayout.LayoutParams(0,-2,1));
+            footer.addView(action(text("fvs_pilot_title"),pilot),new LinearLayout.LayoutParams(dp(190),dp(34)));shell.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        }else shell.addView(notice,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private LinearLayout column(Context c){

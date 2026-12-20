@@ -106,7 +106,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsStoryLevel activeStory;
     private CvsLoot activeLoot;
     private boolean storyRoster;
-    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE, ARMY, TRIAL }
+    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE, ARMY, TRIAL, PILOT }
     private int mode,raidMission;
     private CvsCampaign shopSide=CvsCampaign.CHATS;
     private Screen screen=Screen.MENU;
@@ -201,7 +201,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid,this::showPilot),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -220,6 +220,14 @@ public final class OriGramGameActivity extends Activity {
         root.requestApplyInsets();refreshRunning();
     }
 
+    private void showPilot(){
+        if(!validAccount()){finish();return;}
+        clearScreen(Screen.PILOT);realRoster=false;
+        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),this::showPilot,()->{manuallyPaused=!manuallyPaused;refreshRunning();});
+        gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
     private void selectRoute(CvsRoute route) {
         if(!validAccount()){finish();return;}
         if(!storyProgress.settle(activeLoot)){showSaveError();return;}
@@ -232,7 +240,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);shopSide=campaign;
         root.addView(new CvsMenuView(this,campaign,activeRoute,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::selectRoute,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::selectRoute,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid,this::showPilot),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -538,6 +546,7 @@ public final class OriGramGameActivity extends Activity {
             leaveBattle();
         }
         else if(screen==Screen.TRIAL)showArmy();
+        else if(screen==Screen.PILOT)showCampaign(activeRoute.mode);
         else if(screen==Screen.ARCADE)exitArcade();
         else if(screen==Screen.SHOP)showCampaign(shopSide);
         else if(screen==Screen.ROSTER&&raidMission>0)showCampaign(CvsCampaign.BOTS);

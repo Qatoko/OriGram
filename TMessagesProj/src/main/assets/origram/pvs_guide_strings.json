@@ -1,5 +1,9 @@
 {
   "en": {
+    "fvs_pilot_title": "New armies · trial battle",
+    "fvs_pilot_wave": "Wave",
+    "fvs_pilot_win": "Victory",
+    "fvs_pilot_loss": "Defeat",
     "fvs_trial_title": "Trial",
     "fvs_trial_flip": "Swap sides",
     "fvs_trial_reset": "Reset",
@@ -495,6 +499,10 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_pilot_title": "Новые армии · пробный бой",
+    "fvs_pilot_wave": "Волна",
+    "fvs_pilot_win": "Победа",
+    "fvs_pilot_loss": "Поражение",
     "fvs_trial_title": "Полигон",
     "fvs_trial_flip": "Сменить стороны",
     "fvs_trial_reset": "Сброс",
