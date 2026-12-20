@@ -17,7 +17,11 @@ final class FvsLoadoutView extends LinearLayout {
     private final FvsUnit.Role role;
     private final int tint;
     private final CvsTeamSelection selection;
-    private final FvsModelCard[] cards;
+    private final FvsModelCard[] cards,deckCards;
+    private final FrameLayout[] slotBoxes;
+    private final TextView[] emptySlots;
+    private final int[] slotContents;
+    private int previewed=-1;
     private final LinearLayout slots;
     private final TextView count,unitName,detail;
     private final FrameLayout stage;
@@ -32,6 +36,7 @@ final class FvsLoadoutView extends LinearLayout {
         FvsUnit.Faction faction=FvsUnit.faction(route);
         role=FvsUnit.role(route);tint=FvsUi.accent(faction);roster=FvsTrial.roster(faction);
         selection=new CvsTeamSelection(roster.length,roster.length);cards=new FvsModelCard[roster.length];
+        deckCards=new FvsModelCard[roster.length];slotBoxes=new FrameLayout[roster.length];emptySlots=new TextView[roster.length];slotContents=new int[roster.length];java.util.Arrays.fill(slotContents,-1);
         for(int i=0;i<roster.length;i++)selection.toggle(i);
         LinearLayout header=row(c);headerBar=header;
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());
@@ -65,6 +70,7 @@ final class FvsLoadoutView extends LinearLayout {
         moveRight=button("›");moveRight.setContentDescription(text("fvs_loadout_right"));moveRight.setOnClickListener(v->move(1));tools.addView(moveRight,new LayoutParams(dp(34),-1));
         HorizontalScrollView deckScroll=new HorizontalScrollView(c);deckRow=deckScroll;deckScroll.setHorizontalScrollBarEnabled(false);deckScroll.setFillViewport(true);
         slots=row(c);slots.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);deckScroll.addView(slots,new HorizontalScrollView.LayoutParams(-2,-1));list.addView(deckScroll,new LayoutParams(-1,dp(66)));
+        createSlots();
         LinearLayout footer=row(c);footerBar=footer;addView(footer,new LayoutParams(-1,dp(44)));
         TextView hint=label(text("fvs_loadout_hint"),11,FvsUi.MUTED);footer.addView(hint,new LayoutParams(0,-1,1));
         Button all=button(text("fvs_loadout_all"));all.setOnClickListener(v->{for(int i=0;i<roster.length;i++)if(selection.position(i)<0)selection.toggle(i);refresh(false);});footer.addView(all,new LayoutParams(dp(92),-1));
@@ -90,30 +96,51 @@ final class FvsLoadoutView extends LinearLayout {
     private TextView label(String value,int sp,int color){TextView v=new TextView(getContext());v.setText(value);v.setTextSize(sp);v.setTextColor(color);v.setGravity(Gravity.CENTER);v.setIncludeFontPadding(false);return v;}
     private Button button(String value){Button b=new Button(getContext());FvsUi.action(b,tint);b.setText(value);b.setTextSize(12);b.setPadding(dp(2),0,dp(2),0);return b;}
     private void move(int delta){int at=selection.position(focused);if(at>=0&&at+delta>=0&&at+delta<selection.count()){selection.put(focused,at+delta);refresh(false);}}
-    private void refresh(boolean inspect){
-        count.setText(selection.count()+" / "+roster.length);
-        for(int i=0;i<cards.length;i++){cards[i].setSelected(i==focused);cards[i].membership(selection.position(i)>=0);}
-        boolean included=selection.position(focused)>=0;toggleUnit.setText(text(included?"fvs_loadout_remove":"fvs_loadout_add"));toggleUnit.setSelected(included);
-        int oldX=((HorizontalScrollView)slots.getParent()).getScrollX();
-        slots.removeAllViews();
+    private void createSlots(){
+        Context c=getContext();
         for(int i=0;i<roster.length;i++){
-            int index=i<selection.count()?selection.at(i):-1;
-            FrameLayout box=new FrameLayout(getContext());LayoutParams lp=new LayoutParams(dp(55),-1);lp.setMargins(dp(1),0,dp(1),0);slots.addView(box,lp);
-            if(index>=0){
-                FvsModelCard card=new FvsModelCard(getContext(),roster[index],role,-1,false);card.setSelected(index==focused);box.addView(card,new FrameLayout.LayoutParams(-1,-1));
-                card.setOnClickListener(v->{focused=index;refresh(true);});
-                card.setOnLongClickListener(v->{selection.toggle(index);refresh(false);return true;});
-            }else{
-                FvsUi.panel(box,tint);TextView empty=label("–",18,FvsUi.MUTED);box.addView(empty,new FrameLayout.LayoutParams(-1,-1));
-                box.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            }
+            final int index=i;
+            FrameLayout box=new FrameLayout(c);slotBoxes[i]=box;
+            LayoutParams lp=new LayoutParams(dp(55),-1);lp.setMargins(dp(1),0,dp(1),0);slots.addView(box,lp);
+            FvsUi.panel(box,tint);
+            TextView empty=label("–",18,FvsUi.MUTED);emptySlots[i]=empty;
+            empty.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            box.addView(empty,new FrameLayout.LayoutParams(-1,-1));
             TextView order=label(Integer.toString(i+1),9,FvsUi.TEXT);order.setBackgroundColor(FvsUi.BG);
+            order.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             box.addView(order,new FrameLayout.LayoutParams(dp(15),dp(15),Gravity.TOP|Gravity.LEFT));
+            FvsModelCard card=new FvsModelCard(c,roster[i],role,-1,false);deckCards[i]=card;
+            card.setOnClickListener(v->{focused=index;refresh(true);});
+            card.setOnLongClickListener(v->{selection.toggle(index);refresh(false);return true;});
         }
-        ((HorizontalScrollView)slots.getParent()).post(()->((HorizontalScrollView)slots.getParent()).scrollTo(oldX,0));
+    }
+    private int desiredSlot(int i){return i<selection.count()?selection.at(i):-1;}
+    private void updateSlots(){
+        // First detach changed positions, then attach. Unchanged cards keep their
+        // view identity, render cache, focus and press state.
+        for(int i=0;i<slotContents.length;i++){
+            int old=slotContents[i];
+            if(old!=desiredSlot(i)&&old>=0)slotBoxes[i].removeView(deckCards[old]);
+        }
+        for(int i=0;i<slotContents.length;i++){
+            int next=desiredSlot(i);
+            if(slotContents[i]!=next){
+                if(next>=0)slotBoxes[i].addView(deckCards[next],0,new FrameLayout.LayoutParams(-1,-1));
+                slotContents[i]=next;
+                emptySlots[i].setVisibility(next<0?VISIBLE:GONE);
+            }
+            if(next>=0)deckCards[next].setSelected(next==focused);
+        }
+    }
+    private void refresh(boolean inspect){
+        String total=selection.count()+" / "+roster.length;if(!total.contentEquals(count.getText()))count.setText(total);
+        for(int i=0;i<cards.length;i++){cards[i].setSelected(i==focused);cards[i].membership(selection.position(i)>=0);}
+        boolean included=selection.position(focused)>=0;String action=text(included?"fvs_loadout_remove":"fvs_loadout_add");if(!action.contentEquals(toggleUnit.getText()))toggleUnit.setText(action);toggleUnit.setSelected(included);
+        updateSlots();
         int pos=selection.position(focused);moveLeft.setEnabled(pos>0);moveRight.setEnabled(pos>=0&&pos+1<selection.count());
         start.setEnabled(selection.count()>0);start.setAlpha(start.isEnabled()?1:.5f);
-        if(inspect||stage.getChildCount()==0){
+        if(previewed!=focused||stage.getChildCount()==0){
+            previewed=focused;
             FvsUnit u=roster[focused];unitName.setText(text(u.key("name")));detail.setText(text(u.key(role==FvsUnit.Role.DEFENSE?"defense":"attack")));
             stage.removeAllViews();FvsUnitPreview preview=new FvsUnitPreview(getContext(),u,role);stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
             preview.setAlpha(.84f);preview.animate().alpha(1).setDuration(135).start();

@@ -13,11 +13,17 @@ final class FvsUnitPreview extends View {
     private final FvsUnit.Role role;
     private long previous;
     private float time;
+    private boolean frameQueued;
+    private final Runnable frame=()->{frameQueued=false;if(canAnimate())invalidate();};
+    boolean isPartLost(int part){return damage.lost(part);}
+    private boolean canAnimate(){return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus()&&(motion.clip()!=FvsMotion.Clip.DEATH||motion.progress()<1);}
+    private void stopClock(){if(frame!=null)removeCallbacks(frame);frameQueued=false;previous=0;}
+    private void wake(){stopClock();if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE)invalidate();}
     private final FvsMotion motion=new FvsMotion();
     private final FvsDamage damage=new FvsDamage();
     void detach(int part){if(damage.detach(part)){play(FvsMotion.Clip.HIT);}}
     void repair(){damage.reset();play(role==FvsUnit.Role.ATTACK?FvsMotion.Clip.MOVE:FvsMotion.Clip.IDLE);}
-    void play(FvsMotion.Clip clip){motion.play(clip);previous=0;invalidate();}
+    void play(FvsMotion.Clip clip){motion.play(clip);wake();}
     FvsUnitPreview(Context context,FvsUnit unit,FvsUnit.Role role){
         super(context);this.unit=unit;this.role=role;
         motion.play(role==FvsUnit.Role.ATTACK?FvsMotion.Clip.MOVE:FvsMotion.Clip.IDLE);
@@ -28,7 +34,7 @@ final class FvsUnitPreview extends View {
         float w=getWidth(),h=getHeight(),s=Math.min(w/174f,h/150f);
         if(s<=0)return;
         long now=android.os.SystemClock.uptimeMillis();
-        if(hasWindowFocus()&&isShown()){
+        if(canAnimate()){
             if(previous!=0){float dt=Math.min(.05f,(now-previous)/1000f);time+=dt;motion.step(dt);damage.step(dt);}
             previous=now;
         }else previous=0;
@@ -42,7 +48,11 @@ final class FvsUnitPreview extends View {
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.32f));p.setStrokeWidth(Math.max(1,s*.65f));
         c.drawLine(w*.19f,ground,w*.81f,ground,p);
         art.drawMotion(c,unit,role,w*.5f,ground,s,time,motion,damage,true);
-        if(hasWindowFocus()&&isShown()&&isAttachedToWindow()&&(motion.clip()!=FvsMotion.Clip.DEATH||motion.progress()<1))postInvalidateDelayed(33);
+        if(canAnimate()&&!frameQueued){frameQueued=true;postDelayed(frame,33);}
     }
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();wake();}
+    @Override protected void onDetachedFromWindow(){stopClock();super.onDetachedFromWindow();}
+    @Override protected void onVisibilityChanged(View changedView,int visibility){super.onVisibilityChanged(changedView,visibility);if(frame!=null)wake();}
+    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(frame!=null)wake();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);wake();}
 }

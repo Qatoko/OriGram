@@ -16,7 +16,8 @@ final class FvsArmyView extends LinearLayout {
     private final TextView name,identity;
     private final Button freedom,safety,tools;
     private FvsUnit.Faction faction=FvsUnit.Faction.FREEDOM;
-    private FvsUnit selected;
+    private FvsUnit selected,previewed;
+    private FvsUnit.Faction listedFaction;
     private FvsUnitPreview defensePreview,attackPreview;
     private boolean showTests;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
@@ -52,18 +53,25 @@ final class FvsArmyView extends LinearLayout {
     }
     private Button button(String value,int tint){Button b=new Button(getContext());b.setText(value);b.setTextSize(13);FvsUi.action(b,tint);return b;}
     private void chooseFaction(FvsUnit.Faction value){
+        if(faction==value&&selected!=null)return;
         faction=value;selected=FvsUnit.army(value).get(0);((HorizontalScrollView)list.getParent()).scrollTo(0,0);refresh();
     }
     private void refresh(){
         freedom.setSelected(faction==FvsUnit.Faction.FREEDOM);safety.setSelected(faction==FvsUnit.Faction.SAFETY);
-        int tint=FvsUi.accent(faction),scrollX=((HorizontalScrollView)list.getParent()).getScrollX();
-        list.removeAllViews();
-        for(FvsUnit unit:FvsUnit.army(faction)){
-            FvsModelCard b=new FvsModelCard(getContext(),unit,FvsUnit.Role.DEFENSE,-1,true);
-            b.setSelected(unit==selected);b.setOnClickListener(v->{selected=unit;refresh();});
-            LayoutParams lp=new LayoutParams(dp(80),-1);lp.setMargins(dp(2),0,dp(2),0);list.addView(b,lp);
+        int tint=FvsUi.accent(faction);
+        if(listedFaction!=faction){
+            listedFaction=faction;list.removeAllViews();
+            for(FvsUnit unit:FvsUnit.army(faction)){
+                FvsModelCard b=new FvsModelCard(getContext(),unit,FvsUnit.Role.DEFENSE,-1,true);
+                b.setOnClickListener(v->{if(selected!=unit){selected=unit;refresh();}});
+                LayoutParams lp=new LayoutParams(dp(80),-1);lp.setMargins(dp(2),0,dp(2),0);list.addView(b,lp);
+            }
         }
-        ((HorizontalScrollView)list.getParent()).post(()->((HorizontalScrollView)list.getParent()).scrollTo(scrollX,0));
+        for(int i=0;i<list.getChildCount();i++){
+            FvsModelCard card=(FvsModelCard)list.getChildAt(i);card.setSelected(card.unit==selected);
+        }
+        if(previewed==selected)return;
+        previewed=selected;
         FvsUi.panel(details,tint);name.setText(text(selected.key("name")));name.setTextColor(tint);identity.setText(text(selected.key("identity")));
         stage.removeAllViews();
         addForm(FvsUnit.Role.DEFENSE,"fvs_defense","defense",tint);
@@ -86,6 +94,7 @@ final class FvsArmyView extends LinearLayout {
         for(int part=0;part<FvsDamage.PARTS;part++){
             final int index=part;
             Button b=button(text(selected.key("part"+part)),tint);tests.addView(b,new LayoutParams(-1,dp(34)));
+            b.setEnabled(!defensePreview.isPartLost(index)||!attackPreview.isPartLost(index));
             b.setOnClickListener(v->{defensePreview.detach(index);attackPreview.detach(index);b.setEnabled(false);});
         }
         Button repair=button(text("fvs_damage_reset"),tint);tests.addView(repair,new LayoutParams(-1,dp(34)));

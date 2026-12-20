@@ -31,7 +31,8 @@ class FvsModelCard extends View {
         setOnLongClickListener(v->{android.widget.Toast.makeText(c,name,android.widget.Toast.LENGTH_SHORT).show();return true;});
     }
     void membership(boolean included){
-        if(!showMembership||inSquad!=included){showMembership=true;inSquad=included;invalidate();}
+        if(showMembership&&inSquad==included)return;
+        showMembership=true;inSquad=included;invalidate();
         setContentDescription(name+" · "+(price==null?"":price+" "+(role==FvsUnit.Role.DEFENSE?"★":"Wi-Fi")+" · ")+OriGramSettingsStrings.ogText(included?"fvs_loadout_included":"fvs_loadout_excluded"));
     }
     void availability(boolean canBuy,float fraction,float seconds,float now){
@@ -43,6 +44,9 @@ class FvsModelCard extends View {
     }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
         super.onSizeChanged(w,h,oldw,oldh);modelCache.clear();
+    }
+    @Override protected void onDetachedFromWindow(){
+        animate().cancel();setScaleX(1);setScaleY(1);pressedBefore=false;super.onDetachedFromWindow();
     }
     @Override protected void drawableStateChanged(){
         super.drawableStateChanged();
