@@ -38,14 +38,27 @@ final class CvsWifiReservoirView extends View {
         setContentDescription(label+" "+amount+" · "+hint);
         invalidate();
     }
-    private float unit(){return Math.min(getWidth()/320f,getHeight()/60f);}
-    private float pullDistance(){return 19f*unit();}
+    private boolean tall(){return getHeight()>getWidth();}
+    private float unit(){return tall()?Math.min(getWidth()/100f,getHeight()/220f):Math.min(getWidth()/320f,getHeight()/60f);}
+    private float pullDistance(){return (tall()?78f:19f)*unit();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         float s=unit();
         if(s<=0)return;
         int save=c.save();
         c.translate(getWidth()*.5f,getHeight()*.5f);c.scale(s,s);
+        if(tall()){
+            p.setStyle(Paint.Style.FILL);p.setColor(0xff19272e);c.drawRoundRect(-49,-108,49,108,10,10,p);
+            p.setTextAlign(Paint.Align.CENTER);p.setTextSize(10);p.setColor(0xffaeb9c4);c.drawText(label,0,-89,p);
+            p.setTextSize(18);p.setColor(0xffdce9e9);c.drawText(amount,0,-67,p);
+            p.setColor(0xff344850);c.drawRoundRect(-37,-53,7,70,7,7,p);
+            p.setColor(0xff13232a);c.drawRoundRect(-34,-50,4,67,5,5,p);
+            int jar=c.save();float fill=Math.min(1,shown/(float)CvsRaid.WIFI_DRAIN_MIN);c.clipRect(-34,67-117*fill,4,67);p.setColor(ready?0xff86dcd2:0xff4a8888);c.drawRoundRect(-34,-50,4,67,5,5,p);c.restoreToCount(jar);
+            p.setColor(0xff334850);c.drawRoundRect(14,-48,42,70,8,8,p);p.setColor(0xff142127);c.drawRoundRect(25,-40,31,55,3,3,p);
+            float y=-34+travel*78;p.setColor(ready?0xff80cbb2:0xff64787e);c.drawRoundRect(13,y-7,43,y+7,5,5,p);
+            p.setTextSize(10);p.setColor(ready?0xff86dcd2:0xffaeb9c4);c.drawText(ready?"↓":String.valueOf(CvsRaid.WIFI_DRAIN_MIN),0,88,p);
+            c.restoreToCount(save);return;
+        }
         p.setStyle(Paint.Style.FILL);p.setColor(0xff19272e);
         c.drawRoundRect(-156,-28,156,28,12,12,p);
         // Glass vessel with a threshold marker, not a hard capacity limit.
@@ -75,7 +88,7 @@ final class CvsWifiReservoirView extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
-                if(!ready||!running.getAsBoolean()||event.getX()<getWidth()*.72f)return false;
+                if(!ready||!running.getAsBoolean()||event.getX()<getWidth()*(tall()?.58f:.72f))return false;
                 if(returnAnimation!=null)returnAnimation.cancel();
                 dragging=true;pointer=event.getPointerId(0);downY=event.getY();travel=0;
                 if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);

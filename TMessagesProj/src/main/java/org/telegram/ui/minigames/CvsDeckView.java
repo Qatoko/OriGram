@@ -36,6 +36,9 @@ final class CvsDeckView extends LinearLayout {
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     CvsDeckView(Context context, CvsRoster.Fighter[] team, Listener listener) {
+        this(context,team,listener,false);
+    }
+    CvsDeckView(Context context,CvsRoster.Fighter[] team,Listener listener,boolean side){
         super(context);
         this.team = team.clone();
         cards = new LinearLayout[team.length];
@@ -54,6 +57,8 @@ final class CvsDeckView extends LinearLayout {
         setGravity(Gravity.CENTER);
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         setPadding(dp(2), dp(2), dp(2), dp(2));
+        LinearLayout[] columns=null;
+        if(side){columns=new LinearLayout[2];for(int c=0;c<2;c++){columns[c]=new LinearLayout(context);columns[c].setOrientation(VERTICAL);addView(columns[c],new LayoutParams(0,-1,1));}}
         for (int i = 0; i < team.length; i++) {
             final int index = i;
             CvsRoster.Fighter fighter = team[i];
@@ -165,7 +170,7 @@ final class CvsDeckView extends LinearLayout {
             LayoutParams params = new LayoutParams(0, -1, 1);
             params.leftMargin = dp(2);
             params.rightMargin = dp(2);
-            addView(card, params);
+            if(side){LayoutParams vertical=new LayoutParams(-1,0,1);vertical.setMargins(dp(1),dp(1),dp(1),dp(1));columns[i%2].addView(card,vertical);}else addView(card, params);
         }
         setActive(-1);
     }

@@ -323,6 +323,7 @@ public final class OriGramGameActivity extends Activity {
         CvsCampaignProgress progress=storyProgress.load(CvsCampaign.BOTS);
         if(progress==null||mission>progress.completed+1){showCampaign(CvsCampaign.BOTS);return;}
         clearScreen(Screen.BATTLE);raidMission=mission;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         for(CvsRoster.Fighter ally:allies)realRoster|=ally.real;
         CvsRaid raid=new CvsRaid(mission,progress,activeRoute);raid.setDeck(deck);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
@@ -340,33 +341,36 @@ public final class OriGramGameActivity extends Activity {
         CvsRaidScene scene=new CvsRaidScene(raid,allies,status,audio,()->finishArcade(mission,0,raid.won));
         scene.setBackdrop(CvsBattleBackdrop.capture());
         gameView=new OriGramGameView(this,scene);
-        shell.addView(gameView,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout middle=new LinearLayout(this);middle.setOrientation(LinearLayout.HORIZONTAL);middle.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        shell.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
         final OriGramGameView raidView=gameView;
         scene.reservoir=new CvsWifiReservoirView(this,raid,raidView::isRunning,scene::drainWifi);
-        shell.addView(scene.reservoir,new LinearLayout.LayoutParams(-1,dp(60)));
-        LinearLayout line=null,firstLine=null;
+        middle.addView(scene.reservoir,new LinearLayout.LayoutParams(dp(96),-1));
+        middle.addView(gameView,new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout roster=new LinearLayout(this);roster.setOrientation(LinearLayout.VERTICAL);
+        middle.addView(roster,new LinearLayout.LayoutParams(dp(128),-1));
+        LinearLayout skillRow=new LinearLayout(this);skillRow.setGravity(Gravity.CENTER);
+        LinearLayout line=null;
         int visible=0;
         int[] controls=java.util.Arrays.copyOf(deck,deck.length+2);
         controls[deck.length]=6;controls[deck.length+1]=7;
         for(int i:controls){
             if(i==6&&!raid.surge.owned()||i==7&&!raid.silence.owned())continue;
-            if(visible++%3==0){
-                line=new LinearLayout(this);shell.addView(line,new LinearLayout.LayoutParams(-1,-2));
-                if(firstLine==null)firstLine=line;
-            }
+            if(i<6&&visible++%2==0){line=new LinearLayout(this);roster.addView(line,new LinearLayout.LayoutParams(-1,0,1));}
             int id=i;
             Button b=new Button(this);CvsHudButton.styleText(b);b.setTextSize(12);b.setPadding(dp(2),dp(4),dp(2),dp(4));
             if(i<6){CvsWifiArt.price(b,text("pvs_unit_"+i),CvsRaid.UNITS[i].cost);CvsWifiArt.portrait(b,allies[i]);}
             b.setOnClickListener(v->{if(gameView.isRunning())scene.select(id);});
             scene.buttons[i]=b;
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));
-            line.addView(b,lp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(1),dp(1),dp(1),dp(1));
+            if(i<6)line.addView(b,lp);else skillRow.addView(b,lp);
         }
         CvsHudButton remove=new CvsHudButton(this,CvsHudButton.Icon.ERASE);
         remove.setContentDescription(text("cvs_remove"));
         remove.setOnClickListener(v->{if(gameView!=null&&gameView.isRunning())scene.select(CvsRaidScene.REMOVE);});
         scene.removeButton=remove;
-        if(firstLine!=null)firstLine.addView(remove,new LinearLayout.LayoutParams(dp(48),-1));
+        skillRow.addView(remove,new LinearLayout.LayoutParams(dp(48),-1));
+        shell.addView(skillRow,new LinearLayout.LayoutParams(-1,dp(40)));
         scene.update();root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
         if(mission==1&&progress.completed==0){
             View reservoir=scene.reservoir;
@@ -558,25 +562,21 @@ public final class OriGramGameActivity extends Activity {
         resultView=null;countdown=null;
         screen=Screen.BATTLE;
         activeStory=story;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.removeAllViews();
         CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode,story==null?null:activeRoute);
+        scene.setHorizontal(true);
         scene.setBackdrop(CvsBattleBackdrop.capture());
         activeLoot=scene.battle.loot;
         scene.setAudio(audio);
         gameView = new OriGramGameView(this, scene);
         gameView.setContentDescription(text("cvs_battle_hint"));
-        root.addView(gameView,new FrameLayout.LayoutParams(-1,-1));
-        gameView.setScaleX(1.13f);gameView.setScaleY(1.13f);gameView.setTranslationY(dp(32));
-        gameView.animate().scaleX(1).scaleY(1).translationY(0).setDuration(320).start();
+        LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(5),dp(2),dp(5),0);
-        root.addView(layout,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
-        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob) -> {
-            scene.setHudHeight(b-t);
-            if(gameView!=null)gameView.invalidate();
-        });
+        shell.addView(layout,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -585,7 +585,7 @@ public final class OriGramGameActivity extends Activity {
         exit.setContentDescription(text("minigames_exit"));
         exit.setOnClickListener(v -> leaveBattle());
         header.addView(exit, new LinearLayout.LayoutParams(dp(40), dp(42)));
-        CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter);
+        CvsDeckView deck = new CvsDeckView(this, team, scene::setActiveFighter,true);
         pauseButton = new CvsHudButton(this,CvsHudButton.Icon.SETTINGS);
         pauseButton.setOnClickListener(v -> showAudioSettings());
         header.addView(pauseButton, new LinearLayout.LayoutParams(dp(40), dp(42)));
@@ -594,7 +594,7 @@ public final class OriGramGameActivity extends Activity {
         status.setGravity(Gravity.CENTER_VERTICAL);
         status.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         CvsHudValue stars=new CvsHudValue(this,16);
-        status.addView(stars,new LinearLayout.LayoutParams(dp(90),-1));
+        status.addView(stars,new LinearLayout.LayoutParams(0,-1,1));
         CvsWaveArt waveRail=new CvsWaveArt(this,scene.battle.level);
         header.addView(waveRail,1,new LinearLayout.LayoutParams(0,dp(42),1));
         CvsHudButton remove = new CvsHudButton(this,CvsHudButton.Icon.ERASE);
@@ -624,17 +624,14 @@ public final class OriGramGameActivity extends Activity {
             bottom.setOrientation(LinearLayout.VERTICAL);
             bottom.setPadding(dp(4),0,dp(4),dp(4));
             bottom.setBackgroundColor(0xff192328);
-            // Star counter and utility buttons stay directly above the cards.
-            View spacer=new View(this);
-            status.addView(spacer,1,new LinearLayout.LayoutParams(0,1,1));
-            if(skills.getChildCount()>0)bottom.addView(skills,new LinearLayout.LayoutParams(-1,dp(42)));
-            bottom.addView(status,new LinearLayout.LayoutParams(-1,dp(36)));
-            bottom.addView(deck,new LinearLayout.LayoutParams(-1,dp(64)));
-            root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-            bottom.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{
-                scene.setBottomHudHeight(b-t);
-                if(gameView!=null)gameView.invalidate();
-            });
+            LinearLayout middle=new LinearLayout(this);middle.setOrientation(LinearLayout.HORIZONTAL);
+            shell.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
+            LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);left.setBackgroundColor(0xff192328);
+            middle.addView(left,new LinearLayout.LayoutParams(dp(128),-1));
+            left.addView(status,new LinearLayout.LayoutParams(-1,dp(36)));
+            left.addView(deck,new LinearLayout.LayoutParams(-1,0,1));
+            middle.addView(gameView,new LinearLayout.LayoutParams(0,-1,1));
+            if(skills.getChildCount()>0){bottom.addView(skills,new LinearLayout.LayoutParams(-1,dp(40)));shell.addView(bottom,new LinearLayout.LayoutParams(-1,-2));}
         }
         final int[] shown = {-1, -1};
         scene.setOnChanged(() -> {

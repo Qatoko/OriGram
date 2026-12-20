@@ -25,7 +25,7 @@ final class CvsPortraitEffects {
         float scale=g.depthScale(col,lane);
         float x=g.x(col,lane),y=g.y(col,lane)-(CvsAttackHeight.high(kind)?60:25)*scale;
         int save=c.save();c.translate(x,y);c.scale(scale,scale);
-        if(shot.direction<0&&kind!=CvsBattleModel.Kind.STICKER)c.rotate(180);
+        if(kind!=CvsBattleModel.Kind.STICKER){if(g.horizontal())c.rotate(90);if(shot.direction<0)c.rotate(180);}
         switch(kind){
             case STICKER: {
                 float t=CvsSkeleton.clamp01(shot.age/Math.max(.001f,shot.duration));
@@ -84,8 +84,8 @@ final class CvsPortraitEffects {
         float near=g.y(col-extent,lane),far=g.y(col+extent,lane);
         float left=g.x(col,Math.max(0,lane-1.5f)*1f),right=g.x(col,Math.min(CvsBoardGeometry.ROWS,lane+1.5f));
         float x=g.x(col,lane),y=g.y(col,lane);
-        float rx=Math.max(8,(right-left)*.5f*CvsSkeleton.ease(t));
-        float ry=Math.max(5,(near-far)*.5f);
+        float rx=g.horizontal()?Math.max(8,Math.abs(g.x(col+extent,lane)-g.x(col-extent,lane))*.5f):Math.max(8,(right-left)*.5f*CvsSkeleton.ease(t));
+        float ry=g.horizontal()?Math.max(5,Math.abs(g.y(col,lane+1)-g.y(col,lane-1))*.5f*CvsSkeleton.ease(t)):Math.max(5,(near-far)*.5f);
         arc(c,fade(0xffe49c87,1-t),x,y,rx,ry,0,360,3);
         particles.sparks(c,t,x,y-9,12,66,0xffffb293);
     }
@@ -95,10 +95,10 @@ final class CvsPortraitEffects {
         float s=g.depthScale(col,lane);
         for(int i=0;i<3;i++){
             float side=(i-1)*13*s;
-            line(c,0x99a8ddd0,x+side,y+7*s,g.x(rear,lane)+side,g.y(rear,lane),2.5f);
+            line(c,0x99a8ddd0,x+(g.horizontal()?0:side),y+7*s+(g.horizontal()?side:0),g.x(rear,lane)+(g.horizontal()?0:side),g.y(rear,lane)+(g.horizontal()?side:0),2.5f);
         }
         float left=g.x(col,lane-.43f),right=g.x(col,lane+.43f);
-        line(c,0xffa8ddd0,left,y-7*s,right,y-7*s,3);
+        if(g.horizontal())line(c,0xffa8ddd0,x,y-10*s,x,y+10*s,3);else line(c,0xffa8ddd0,left,y-7*s,right,y-7*s,3);
     }
     void events(Canvas c,CvsBoardGeometry g,CvsBattleVisualEvents visuals){
         for(CvsBattleVisualEvents.Event e:visuals.events)if(e.active()){
@@ -108,6 +108,7 @@ final class CvsPortraitEffects {
                 float extent=CvsBattleModel.STICKER_RADIUS*CvsSkeleton.ease(t);
                 float ry=Math.max(5,(g.y(e.from-extent,lane)-g.y(e.from+extent,lane))*.5f);
                 float rx=(g.x(e.from,lane+.43f)-g.x(e.from,lane-.43f))*.5f*CvsSkeleton.ease(t);
+                if(g.horizontal()){rx=Math.abs(g.x(e.from+extent,lane)-g.x(e.from-extent,lane))*.5f;ry=Math.max(5,Math.abs(g.y(e.from,lane+.43f)-g.y(e.from,lane-.43f))*.5f*CvsSkeleton.ease(t));}
                 arc(c,fade(0xffd5a5bc,1-t),x,y,Math.max(5,rx),ry,0,360,2.5f);
                 particles.sparks(c,t,x,y,8,34,0xffd5a5bc);
             }else{

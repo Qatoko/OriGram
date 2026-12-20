@@ -26,6 +26,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     private boolean aiming;
     private int aimCell=-1,castCell=-1;
     private float castAge=99;
+    void setHorizontal(boolean value){board.setHorizontal(value);}
     void setHudHeight(int height){board.setHudHeight(height);}
     void setBottomHudHeight(int height){board.setBottomHudHeight(height);}
 

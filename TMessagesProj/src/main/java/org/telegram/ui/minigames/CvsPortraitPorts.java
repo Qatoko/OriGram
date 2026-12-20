@@ -22,6 +22,7 @@ final class CvsPortraitPorts {
             float r=lane+.5f;
             float x=g.x(CvsBattleModel.SPAWN_X,r),y=g.y(CvsBattleModel.SPAWN_X,r);
             float width=(g.x(CvsBattleModel.SPAWN_X,r+.38f)-g.x(CvsBattleModel.SPAWN_X,r-.38f))*.5f;
+            if(g.horizontal())width=14*g.depthScale(CvsBattleModel.SPAWN_X,r)+7;
             float glow=0;int tone=0xff86d7c6;
             for(CvsBattleModel.Enemy e:battle.enemies[lane])
                 if(e.active&&e.kind!=CvsBattleModel.EnemyKind.MAX&&e.spawnAge<.65f&&e.spawnX>=CvsBoardGeometry.COLS){

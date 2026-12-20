@@ -105,27 +105,21 @@ final class CvsPortraitArt {
         min.draw(c,g,battle.boss,time,CvsCharacterRig.View.FRONT);
         ports.draw(c,g,battle);
         int next=0;
+        // In landscape, paint complete lanes from the back to the front.
+        if(g.horizontal()){
+            for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
+                for(int col=0;col<CvsBoardGeometry.COLS;col++)drawCell(c,g,battle,team,time,lane,col);
+                for(int i=0;i<count;i++)if(lanes[i]==lane)enemy(c,g,enemies[i],lane+.5f,crowdOffset(battle,enemies[i],lane,a),a,time);
+            }
+            next=count;
+        }
         // Painter order across all five lanes, not five separate overlapping stacks.
-        for(int col=CvsBoardGeometry.COLS-1;col>=0;col--){
+        for(int col=CvsBoardGeometry.COLS-1;!g.horizontal()&&col>=0;col--){
             while(next<count && pos(enemies[next],a)>col+.5f){
                 enemy(c,g,enemies[next],lanes[next]+.5f,crowdOffset(battle,enemies[next],lanes[next],a),a,time);next++;
             }
             for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
-                CvsBattleModel.Defender d=battle.defenders[lane][col];
-                int slot=d.slot>=0?d.slot:d.defeatedSlot;
-                if(slot>=0 && slot<team.length)
-                    defender(c,g,team[slot],d,col+.5f,lane+.5f,time,d.slot<0,false,255);
-                if(d.slot>=0&&d.shield>0)
-                    tile(c,g,col+.04f,lane+.12f,col+.13f,lane+.12f+.76f*d.shield/8f,0xff90cafe);
-                if(d.slot>=0&&d.boost>0)
-                    tile(c,g,col+.14f,lane+.12f,col+.22f,lane+.12f+.76f*d.boost/8f,0xffffcf76);
-                if(d.slot>=0&&d.asleep){
-                    float x=g.x(col+.5f,lane+.5f),y=g.y(col+.5f,lane+.5f);
-                    rect(c,0xee192328,x-21,y-14,x+21,y+3,6);
-                    color(0xff9edbff);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(10);
-                    c.drawText("VPN 25",x,y-2,p);
-                }
-                if(d.blastAge<.48f)fx.blast(c,g,col+.5f,lane+.5f,d.blastAge);
+                drawCell(c,g,battle,team,time,lane,col);
             }
         }
         while(next<count){enemy(c,g,enemies[next],lanes[next]+.5f,crowdOffset(battle,enemies[next],lanes[next],a),a,time);next++;}
@@ -144,6 +138,23 @@ final class CvsPortraitArt {
             defender(c,g,team[dragSlot],null,col+.5f,lane+.5f,time,false,true,
                     battle.canPlaceAt(lane,col,dragSlot)?170:85);
         }
+    }
+    private void drawCell(Canvas c,CvsBoardGeometry g,CvsBattleModel battle,CvsRoster.Fighter[] team,float time,int lane,int col){
+                CvsBattleModel.Defender d=battle.defenders[lane][col];
+                int slot=d.slot>=0?d.slot:d.defeatedSlot;
+                if(slot>=0 && slot<team.length)
+                    defender(c,g,team[slot],d,col+.5f,lane+.5f,time,d.slot<0,false,255);
+                if(d.slot>=0&&d.shield>0)
+                    tile(c,g,col+.04f,lane+.12f,col+.13f,lane+.12f+.76f*d.shield/8f,0xff90cafe);
+                if(d.slot>=0&&d.boost>0)
+                    tile(c,g,col+.14f,lane+.12f,col+.22f,lane+.12f+.76f*d.boost/8f,0xffffcf76);
+                if(d.slot>=0&&d.asleep){
+                    float x=g.x(col+.5f,lane+.5f),y=g.y(col+.5f,lane+.5f);
+                    rect(c,0xee192328,x-21,y-14,x+21,y+3,6);
+                    color(0xff9edbff);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(10);
+                    c.drawText("VPN 25",x,y-2,p);
+                }
+                if(d.blastAge<.48f)fx.blast(c,g,col+.5f,lane+.5f,d.blastAge);
     }
     private void abilityArea(Canvas c,CvsBoardGeometry g,CvsBattleModel battle,int power,int cell,int tint){
         int row=cell/CvsBoardGeometry.COLS,col=cell%CvsBoardGeometry.COLS;
@@ -170,7 +181,7 @@ final class CvsPortraitArt {
             c.rotate(prepare*(float)Math.sin(time*5+col*.6f+lane)*4);
             c.translate(0,-2.5f*prepare);
         }
-        rig.fighter(c,kind,CvsCharacterRig.View.BACK,f,f.role.color,time+col*.25f+lane*.31f,
+        rig.fighter(c,kind,g.horizontal()?CvsCharacterRig.View.FRONT:CvsCharacterRig.View.BACK,f,f.role.color,time+col*.25f+lane*.31f,
                 action,hit,death,preview?kind.interval:d.timer,alpha,preview?1:d.hitSide,preview||defeated?1:CvsSkeleton.clamp01(d.hp/Math.max(1,d.maxHp)));
         if(!preview&&!defeated&&kind==CvsBattleModel.Kind.MEDIC&&d.shotAge<.6f){
             float y=-70-d.shotAge*24;
@@ -204,7 +215,7 @@ final class CvsPortraitArt {
         ports.summoned(c,g,e,lane);
         int save=c.save();
         float s=g.depthScale(col,lane)*e.kind.scale;
-        c.translate(g.x(col,lane+crowd+e.laneOffset),g.y(col,lane));
+        c.translate(g.x(col,lane+crowd+e.laneOffset),g.y(col,g.horizontal()?lane+crowd+e.laneOffset:lane));
         c.scale(s,s);
         if(e.kind==CvsBattleModel.EnemyKind.DIGGER&&e.digStage==2&&e.hp>0){
             alpha=255;oval(c,0xaa594738,-28,-8,28,8);

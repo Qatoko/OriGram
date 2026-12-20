@@ -42,8 +42,8 @@ final class CvsPortraitMinRenderer {
             float d=col+.5f,x=g.x(d,lane+.5f),y=g.y(d,lane+.5f);
             float s=g.depthScale(d,lane+.5f);
             int tint=((int)(105+120*charge)<<24)|0x00f2b79b;
-            line(c,tint,x-9*s,y-5*s,x,y+4*s,2);
-            line(c,tint,x,y+4*s,x+9*s,y-5*s,2);
+            if(g.horizontal()){line(c,tint,x+5*s,y-9*s,x-4*s,y,2);line(c,tint,x-4*s,y,x+5*s,y+9*s,2);}
+            else {line(c,tint,x-9*s,y-5*s,x,y+4*s,2);line(c,tint,x,y+4*s,x+9*s,y-5*s,2);}
         }
     }
     void pulse(Canvas c,CvsBoardGeometry g,CvsBossState b){
@@ -53,7 +53,7 @@ final class CvsPortraitMinRenderer {
         float lo=Math.max(-.2f,front-.65f),hi=Math.min(CvsBossState.X,front+.8f);
         tile(c,g,lo,hi,lane,((int)(150*CvsBossMotion.pulse(b.pulseAge))<<24)|0x00b8a6e9);
         float y=g.y(front,lane+.5f),x1=g.x(front,lane+.06f),x2=g.x(front,lane+.94f);
-        line(c,((int)(220*(1-t))<<24)|0x00e4d7ff,x1,y,x2,y,3);
+        line(c,((int)(220*(1-t))<<24)|0x00e4d7ff,x1,g.horizontal()?g.y(front,lane+.06f):y,x2,g.horizontal()?g.y(front,lane+.94f):y,3);
     }
     void draw(Canvas c,CvsBoardGeometry g,CvsBossState b,float time,CvsCharacterRig.View view){
         if(!b.active&&(!b.defeated||b.deathAge>=CvsBossState.DEATH_DURATION))return;
@@ -64,6 +64,19 @@ final class CvsPortraitMinRenderer {
         int phase=Math.max(1,Math.min(3,b.phase));
         int metal=b.finalBoss?0xff963f4b:phase==1?0xff7779ad:phase==2?0xff886fae:0xffb16d83;
         int light=b.finalBoss?0xffffc37f:phase==1?0xffc7c9f0:phase==2?0xffdbc1f4:0xffffb1a3;
+        if(g.horizontal()){
+            float x=g.x(CvsBossState.X,2.5f),y1=g.y(CvsBossState.X,.5f),y2=g.y(CvsBossState.X,4.5f);
+            float hw=18*entry;rect(c,0xff212839,x-hw-4,y1-15,x+hw+4,y2+15,8);
+            rect(c,metal,x-hw,y1-12,x+hw,y2+12,6);
+            for(int lane=0;lane<CvsBoardGeometry.ROWS;lane++){
+                float y=g.y(CvsBossState.X,lane+.5f),open=CvsBossMotion.portOpen(b,lane)*entry;
+                rect(c,0xff202738,x-hw-6,y-9,x+hw-3,y+9,4);
+                circle(c,b.warningLane==lane||open>.01f?light:0xffa6a8c9,x-hw,y,3+open*4);
+                if(b.summonLane==lane&&b.summonAge<.65f)fx.sparks(c,b.summonAge/.65f,x,y,6,30,light);
+                if(b.defeated&&b.deathAge<1.6f)fx.sparks(c,b.deathAge/1.6f,x,y,5,45,light);
+            }
+            alpha=255;return;
+        }
         float left=g.x(CvsBossState.X,.5f),right=g.x(CvsBossState.X,4.5f);
         float cx=(left+right)*.5f;
         float portY=g.y(CvsBossState.X,2.5f)-25*g.depthScale(CvsBossState.X,2.5f);

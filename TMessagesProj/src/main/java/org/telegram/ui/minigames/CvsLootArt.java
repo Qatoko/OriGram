@@ -48,8 +48,12 @@ final class CvsLootArt {
         row.addView(label);return row;
     }
     void draw(Canvas c,CvsLoot loot,CvsBoardGeometry board,float width,float height,float fieldHeight){
+        drawInternal(c,loot,board,width,height,fieldHeight,false);
+    }
+    void drawRaidHorizontal(Canvas c,CvsLoot loot,int width,int height){drawInternal(c,loot,null,width,0,height,true);}
+    private void drawInternal(Canvas c,CvsLoot loot,CvsBoardGeometry board,float width,float height,float fieldHeight,boolean raidHorizontal){
         boolean eye=loot.campaign==CvsCampaign.BOTS;
-        float unit=width/420f,cy=board==null?height/2:board.waveY();
+        float unit=raidHorizontal?Math.min(width/420f,fieldHeight/300f):board!=null&&board.horizontal()?.8f:width/420f,cy=raidHorizontal?CvsRaidGeometry.band((int)fieldHeight)/2:board==null?height/2:board.waveY();
         if(shown!=loot.balance){shown=loot.balance;digits=Integer.toString(shown);}
         p.setTextSize(15);p.setTextAlign(Paint.Align.LEFT);
         float span=p.measureText(digits)*.5f+12;
@@ -58,8 +62,8 @@ final class CvsLootArt {
         if(loot.flying())for(int i=0;i<loot.drops.length;i++){
             CvsLoot.Drop d=loot.drops[i];
             if(d.amount==0||d.age>=CvsLoot.FLIGHT)continue;
-            float x=board==null?width*d.lane/5:board.x(d.col,d.lane);
-            float y=board==null?height+fieldHeight*(1-(.5f+d.col)/11):board.y(d.col,d.lane);
+            float x=raidHorizontal?CvsRaidGeometry.x(d.col,(int)width):board==null?width*d.lane/5:board.x(d.col,d.lane);
+            float y=raidHorizontal?CvsRaidGeometry.y(d.lane,(int)fieldHeight):board==null?height+fieldHeight*(1-(.5f+d.col)/11):board.y(d.col,d.lane);
             float side=(i%2==0?1:-1),t=Math.min(1,d.age/.84f);
             float b=t<.65f?t/.65f:(t-.65f)/.35f;
             float lift=4*b*(1-b)*(t<.65f?29:9);
