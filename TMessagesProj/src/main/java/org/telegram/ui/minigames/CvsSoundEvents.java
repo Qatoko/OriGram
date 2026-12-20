@@ -29,11 +29,7 @@ final class CvsSoundEvents {
     int count(CvsSoundCue cue){return counts[cue.ordinal()];}
     float strength(CvsSoundCue cue){return counts[cue.ordinal()]==0?.5f:strengths[cue.ordinal()];}
     static float clampPan(float pan){return Float.isFinite(pan)?Math.max(-1,Math.min(1,pan)):0;}
-    static float lanePan(float row){return clampPan(2*row/CvsBoardGeometry.ROWS-1);}
-    static float boardPan(float col,float row){
-        float depth=Math.max(0,Math.min(1,1-col/CvsBoardGeometry.COLS));
-        return lanePan(row)*(.66f+.26f*depth);
-    }
+    static float fieldPan(float col){return clampPan(2*col/FvsTrial.COLS-1);}
     static float left(float pan){return 1-.72f*Math.max(0,clampPan(pan));}
     static float right(float pan){return 1-.72f*Math.max(0,-clampPan(pan));}
     long drain() { long value=pending;pending=0;return value; }

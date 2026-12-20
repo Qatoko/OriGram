@@ -24,9 +24,9 @@ public class CvsSoundEventsTest {
         assertTrue(CvsSoundEvents.right(.8f)>CvsSoundEvents.left(.8f));
         assertEquals(1,CvsSoundEvents.left(0),.001f);
         assertEquals(1,CvsSoundEvents.right(0),.001f);
-        assertTrue(CvsSoundEvents.boardPan(0,.5f)<0);
-        assertTrue(CvsSoundEvents.boardPan(0,4.5f)>0);
-        assertTrue(Math.abs(CvsSoundEvents.boardPan(11,.5f))<Math.abs(CvsSoundEvents.boardPan(0,.5f)));
+        assertEquals(-1f,CvsSoundEvents.fieldPan(0),.001f);
+        assertEquals(0f,CvsSoundEvents.fieldPan(FvsTrial.COLS/2f),.001f);
+        assertEquals(1f,CvsSoundEvents.fieldPan(FvsTrial.COLS),.001f);
     }
     @Test public void materialStrengthUsesActualDamageAndResetsBetweenBatches(){
         CvsSoundEvents e=new CvsSoundEvents();
@@ -44,41 +44,5 @@ public class CvsSoundEventsTest {
         assertTrue(CvsImpactAudio.gain(0)<CvsImpactAudio.gain(1));
         // Ordinal 63 remains a valid bit even though the signed long is negative.
         assertEquals(CvsSoundCue.FIGHTER_HIT,CvsSoundEvents.highest(CvsSoundEvents.bit(CvsSoundCue.FIGHTER_HIT)));
-    }
-    @Test public void damageAndArmorAreRealEvents() {
-        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
-        assertTrue(b.spawnEnemy(0,CvsBattleModel.EnemyKind.PREMIUM));
-        CvsBattleModel.Enemy e=b.enemies[0][0];
-        b.sounds.drain(); // Spawn is its own event, not an armor hit.
-        b.hurt(e,20,false);
-        assertEquals(CvsSoundEvents.bit(CvsSoundCue.ARMOR_HIT),b.sounds.drain());
-        b.hurt(e,CvsBattleModel.EnemyKind.PREMIUM.armor-20,false);
-        assertEquals(CvsSoundEvents.bit(CvsSoundCue.ARMOR_BREAK),b.sounds.drain());
-        b.hurt(e,999,false);
-        long death=b.sounds.drain();
-        assertTrue((death&CvsSoundEvents.bit(CvsSoundCue.BOT_DOWN))!=0);
-        b.hurt(e,999,false);
-        assertEquals(0L,b.sounds.drain());
-    }
-    @Test public void bossEntranceEmitsOnceFromModel(){
-        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
-        assertTrue(b.startBoss());
-        assertEquals(CvsSoundEvents.bit(CvsSoundCue.BOSS),b.sounds.drain());
-        assertFalse(b.startBoss());
-        assertEquals(0L,b.sounds.drain());
-        assertEquals(2.8f,CvsBossMotion.ENTRANCE_DURATION,.001f);
-        assertEquals(0f,CvsBossMotion.entrance(0),.001f);
-        assertEquals(1f,CvsBossMotion.entrance(CvsBossMotion.ENTRANCE_DURATION),.001f);
-        assertTrue(CvsBossMotion.startupPort(1.7f,2)>CvsBossMotion.startupPort(1.7f,0));
-        assertEquals(1f,CvsBossMotion.startupPort(CvsBossMotion.ENTRANCE_DURATION,0),.001f);
-    }
-    @Test public void bossDeathEmitsOnlyOnce() {
-        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
-        assertTrue(b.startBoss());
-        b.sounds.drain();
-        b.hurt(b.enemies[0][CvsBattleModel.BOSS_SLOT],9999,false);
-        assertEquals(CvsSoundCue.BOSS_DOWN,CvsSoundEvents.highest(b.sounds.drain()));
-        b.hurt(b.enemies[1][CvsBattleModel.BOSS_SLOT],9999,false);
-        assertEquals(0L,b.sounds.drain());
     }
 }

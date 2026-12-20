@@ -26,7 +26,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
         Fx fx=effects[cursor];cursor=(cursor+1)%CAP;
         fx.event=event;fx.unit=source==null?target.unit:source.unit;fx.from=source==null?target.x:source.x;fx.to=target.x;
         fx.lane=target.lane;fx.amount=amount;fx.age=0;fx.tint=FvsUi.accent(fx.unit.faction);
-        float pan=2*target.x/FvsTrial.COLS-1;
+        float pan=CvsSoundEvents.fieldPan(target.x);
         switch(event){
             case STRIKE:fx.life=.24f;sounds.emit(attackCue(fx.unit),pan);break;
             case HIT:fx.life=.28f;sounds.impact(CvsSoundCue.IMPACT,pan,amount);break;

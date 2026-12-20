@@ -21,14 +21,14 @@ public class CvsScoreTest {
             assertTrue(list,count>=2);
         }
     }
-    @Test public void threatAndPhase(){
-        CvsBattleModel b=new CvsBattleModel(new CvsBattleModel.Kind[]{CvsBattleModel.Kind.WRITER});
-        b.enableLevel();
-        assertEquals(0,CvsScore.pressure(b));
-        b.spawnEnemy(0);b.enemies[0][0].x=1;
-        assertEquals(2,CvsScore.pressure(b));
-        b.boss.start();assertEquals(0,CvsScore.pressure(b));
-        b.boss.phase=2;assertEquals(1,CvsScore.pressure(b));
+    @Test public void newBattleThreatChangesWithEnemyPosition(){
+        FvsCampaignBattle b=new FvsCampaignBattle(FvsUnit.Faction.FREEDOM,FvsUnit.Role.DEFENSE);
+        assertEquals(0,FvsMusicPolicy.pressure(b));
+        FvsUnit enemy=FvsTrial.roster(FvsUnit.Faction.SAFETY)[0];
+        assertTrue(b.trial.spawn(enemy,FvsUnit.Role.ATTACK,0,FvsTrial.COLS-1));
+        assertEquals(0,FvsMusicPolicy.pressure(b));
+        b.trial.actors.get(0).x=1;
+        assertEquals(2,FvsMusicPolicy.pressure(b));
     }
     @Test public void variationsArePreferredWithoutRepeatingTheCurrentRecording(){
         int members=0;
@@ -39,8 +39,8 @@ public class CvsScoreTest {
                 if(old!=s&&old.family.equals(s.family))partner=s;
             assertNotNull(partner);
             for(String list:OriGramMusicCatalog.LISTS)if(old.in(list)&&partner.in(list)){
-                int rank=CvsScore.rank(partner,list,partner.energy,old);
-                assertTrue(rank<CvsScore.rank(old,list,partner.energy,old));
+                int rank=FvsMusicPolicy.rank(partner,list,partner.energy,old);
+                assertTrue(rank<FvsMusicPolicy.rank(old,list,partner.energy,old));
                 assertTrue(rank<0);
             }
         }
