@@ -126,6 +126,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         account = getIntent().getIntExtra("account", -1);
         if (account < 0 || !CvsRoster.accountValid(account)) {
             finish();
@@ -189,7 +190,6 @@ public final class OriGramGameActivity extends Activity {
         screen=next;mode=raidMission=0;
         activeStory=null;storyRoster=false;
         if(next==Screen.MENU || next==Screen.CAMPAIGN)realRoster=false;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if(audio!=null&&next!=Screen.BATTLE){
             CvsMusic.Track track=next==Screen.SHOP?CvsMusic.Track.SHOP:
                     next==Screen.ARCADE?CvsMusic.Track.MINIGAME:CvsMusic.Track.MENU;
@@ -323,7 +323,6 @@ public final class OriGramGameActivity extends Activity {
         CvsCampaignProgress progress=storyProgress.load(CvsCampaign.BOTS);
         if(progress==null||mission>progress.completed+1){showCampaign(CvsCampaign.BOTS);return;}
         clearScreen(Screen.BATTLE);raidMission=mission;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         for(CvsRoster.Fighter ally:allies)realRoster|=ally.real;
         CvsRaid raid=new CvsRaid(mission,progress,activeRoute);raid.setDeck(deck);activeLoot=raid.loot;
         audio.selectMusic(CvsMusic.Track.BATTLE);
@@ -561,7 +560,6 @@ public final class OriGramGameActivity extends Activity {
         resultView=null;countdown=null;
         screen=Screen.BATTLE;
         activeStory=story;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.removeAllViews();
         CvsBoardScene scene = new CvsBoardScene(team,story,upgrades,mode,story==null?null:activeRoute);
         scene.setHorizontal(true);

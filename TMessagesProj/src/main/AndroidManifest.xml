@@ -310,7 +310,7 @@
             android:name="org.telegram.ui.minigames.OriGramGameActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
-            android:screenOrientation="portrait"
+            android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:hardwareAccelerated="true" />
 

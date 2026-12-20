@@ -38,7 +38,7 @@ final class CvsMenuView extends FrameLayout {
         heading.setPadding(dp(4),0,dp(4),0);
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         header.addView(headerButton(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LinearLayout.LayoutParams(dp(52),dp(44)));
-        shell.addView(header,new LinearLayout.LayoutParams(-1,dp(60)));
+        shell.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
         ScrollView scroll=new ScrollView(context);
         scroll.setFillViewport(true);
@@ -47,32 +47,35 @@ final class CvsMenuView extends FrameLayout {
         LinearLayout body=new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setGravity(Gravity.CENTER);
-        body.setPadding(dp(16),dp(16),dp(16),dp(24));
+        body.setPadding(dp(12),dp(6),dp(12),dp(10));
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         if(selected==null) {
-            addLabel(body,"FvS",48,PRIMARY,0);
-            addLabel(body,text("fvs_subtitle"),14,SECONDARY,4);
+            addLabel(body,text("fvs_subtitle"),14,SECONDARY,0);
+            LinearLayout factions=new LinearLayout(context);factions.setOrientation(LinearLayout.HORIZONTAL);factions.setBaselineAligned(false);factions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            body.addView(factions,new LinearLayout.LayoutParams(-1,-2));
             for(CvsCampaign mentor:CvsCampaign.values()){
-                addLabel(body,text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),22,mentor.accent,20);
+                LinearLayout faction=new LinearLayout(context);faction.setOrientation(LinearLayout.VERTICAL);faction.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0,-2,1);fp.setMargins(dp(4),0,dp(4),0);factions.addView(faction,fp);
+                addLabel(faction,text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),19,mentor.accent,6);
                 CvsGuideView portrait=new CvsGuideView(context,mentor);
                 portrait.setAnimated(false);
-                body.addView(portrait,new LinearLayout.LayoutParams(dp(96),dp(96)));
-                addLabel(body,text(mentor.guide),14,SECONDARY,4);
+                faction.addView(portrait,new LinearLayout.LayoutParams(dp(58),dp(58)));
+                addLabel(faction,text(mentor.guide),12,SECONDARY,2);
                 LinearLayout cards=new LinearLayout(context);
                 cards.setOrientation(LinearLayout.HORIZONTAL);cards.setGravity(Gravity.CENTER);
                 cards.setBaselineAligned(false);
                 LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.topMargin=dp(10);
-                body.addView(cards,row);
+                faction.addView(cards,row);
                 for(CvsRoute route:CvsRoute.values()){
                     if(route.mentor!=mentor)continue;
                     LinearLayout card=campaignCard(route,()->listener.campaign(route));
-                    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(136),1);
+                    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(100),1);
                     cp.setMargins(dp(4),0,dp(4),0);cards.addView(card,cp);
                 }
             }
             TextView testButton=action(text("pvs_portrait_test"),test);
-            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(54));
-            tp.setMargins(dp(4),dp(18),dp(4),0);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(42));
+            tp.setMargins(dp(4),dp(8),dp(4),0);
             body.addView(testButton,tp);
             addLabel(body,text("pvs_portrait_desc"),12,SECONDARY,6);
         } else if(selected==CvsCampaign.BOTS&&progress!=null){

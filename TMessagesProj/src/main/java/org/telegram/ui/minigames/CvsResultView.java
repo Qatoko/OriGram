@@ -19,6 +19,7 @@ final class CvsResultView extends FrameLayout {
     private final CvsBattleModel.EnemyKind breach;
     private final Runnable sound;
     private final LinearLayout panel;
+    private final ScrollView resultScroll;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final CvsCharacterRig rig=new CvsCharacterRig();
     private float age;
@@ -41,8 +42,11 @@ final class CvsResultView extends FrameLayout {
             scroll.addView(detail,new ScrollView.LayoutParams(-1,-2));panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(96)));
         }
         action(c,primary,first);action(c,secondary,second);
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
-        lp.setMargins(dp(10),0,dp(10),dp(10));addView(panel,lp);
+        resultScroll=new ScrollView(c);resultScroll.setFillViewport(false);
+        resultScroll.addView(panel,new ScrollView.LayoutParams(-1,-2));
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(320),-1,Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        lp.setMargins(dp(6),dp(6),dp(6),dp(6));addView(resultScroll,lp);
+        resultScroll.setVisibility(INVISIBLE);
         panel.setVisibility(INVISIBLE);
         setContentDescription(OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss"));
     }
@@ -62,39 +66,40 @@ final class CvsResultView extends FrameLayout {
             previous=now;
         }else previous=0;
         float w=getWidth(),h=getHeight(),u=Math.min(w/420f,h/720f);
+        float artWidth=Math.max(w*.36f,w-resultScroll.getMeasuredWidth()-dp(12)),cx=artWidth*.5f;
         float dim=CvsSkeleton.ease(age/.36f);
         p.setColor(((int)(255*dim)<<24)|(won?0x183029:0x301b24));c.drawRect(0,0,w,h,p);
         if(breach!=null){
             float approach=CvsSkeleton.ease(age/.82f);
             float settle=CvsSkeleton.ease((age-.84f)/.58f);
-            float zoom=CvsSkeleton.lerp(u*1.7f,Math.min(w/67f,h/58f),approach)*(1-.08f*settle);
+            float zoom=CvsSkeleton.lerp(u*1.7f,Math.min(artWidth/67f,h/58f),approach)*(1-.08f*settle);
             float bump=(float)Math.sin(CvsSkeleton.clamp01((age-.58f)/.27f)*Math.PI);
             float y=CvsSkeleton.lerp(h+120*u,h*.45f,approach)-h*.10f*settle;
-            int save=c.save();c.translate(w*.5f+bump*7*u,y);c.scale(zoom,zoom);
+            int save=c.save();c.translate(cx+bump*7*u,y);c.scale(zoom,zoom);
             c.rotate(bump*3);
             rig.defeatHead(c,breach,age,bump);
             c.restoreToCount(save);
             if(age>.57f&&age<.8f){p.setColor(((int)(65*bump)<<24)|0x00f9b09b);c.drawRect(0,0,w,h,p);}
         }else if(guide!=null){
-            float available=Math.max(h*.34f,h-panel.getMeasuredHeight()-dp(20));
+            float available=h-dp(20);
             float entrance=CvsSkeleton.ease(age/.65f);
             float jump=age<.85f?(float)Math.sin(Math.PI*CvsSkeleton.clamp01((age-.12f)/.73f)):0;
-            float size=Math.min(w/126f,available/125f);
-            int save=c.save();c.translate(w*.5f,available*.50f+(1-entrance)*h*.65f-jump*size*9);
+            float size=Math.min(artWidth/126f,available/125f);
+            int save=c.save();c.translate(cx,available*.50f+(1-entrance)*h*.65f-jump*size*9);
             c.scale(size*entrance,size*entrance);
             guide.drawModel(c,age,true);c.restoreToCount(save);
             // Short celebration accents, outside the silhouette.
             for(int i=0;i<8;i++){
                 float a=i*(float)Math.PI/4+age*.12f;
                 float t=CvsSkeleton.ease(age/.8f),fade=1-CvsSkeleton.ease((age-1.0f)/1.1f);
-                float x=w*.5f+(float)Math.cos(a)*w*.36f*t;
+                float x=cx+(float)Math.cos(a)*artWidth*.36f*t;
                 float yy=available*.45f+(float)Math.sin(a)*available*.36f*t;
                 p.setColor(((int)(180*fade)<<24)|((i%2==0?0xffe6a3:0x9fe5ca)&0xffffff));
                 c.drawCircle(x,yy,dp(2+i%3),p);
             }
         }else{
             float scale=CvsSkeleton.ease(age/.55f)*u;
-            int save=c.save();c.translate(w*.5f,h*.34f);c.scale(scale,scale);
+            int save=c.save();c.translate(cx,h*.5f);c.scale(scale,scale);
             p.setColor(won?0xff80cbb2:0xffd88f87);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);
             c.drawCircle(0,0,48,p);p.setStrokeCap(Paint.Cap.ROUND);
             if(won){c.drawLine(-23,0,-6,16,p);c.drawLine(-6,16,24,-19,p);}
@@ -104,7 +109,7 @@ final class CvsResultView extends FrameLayout {
         if(!won&&!sounded&&age>=(breach==null?.23f:.58f)){sounded=true;sound.run();}
         float revealAt=breach!=null?1.35f:guide!=null?.85f:.55f;
         if(!revealed&&age>=revealAt){
-            revealed=true;panel.setVisibility(VISIBLE);panel.setAlpha(0);panel.setTranslationY(dp(24));
+            revealed=true;resultScroll.setVisibility(VISIBLE);panel.setVisibility(VISIBLE);panel.setAlpha(0);panel.setTranslationY(dp(24));
             panel.animate().translationY(0).alpha(1).setDuration(260).start();
         }
         if(hasWindowFocus()&&isShown()){

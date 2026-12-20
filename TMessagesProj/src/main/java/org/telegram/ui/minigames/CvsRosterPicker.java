@@ -54,14 +54,16 @@ final class CvsRosterPicker extends LinearLayout {
             inspectedEnemy=detail;focused=-1;refresh();
         });
         enemyPreview=preview;
-        addView(preview,new LayoutParams(-1,0,1));
+        LinearLayout middle=row(c);middle.setBaselineAligned(false);
+        addView(middle,new LayoutParams(-1,0,1));
+        middle.addView(preview,new LayoutParams(0,-1,1));
         LinearLayout panel=new LinearLayout(c);panel.setOrientation(VERTICAL);
         panel.setBackground(CvsGameUi.shape(c,0xff192328,0xff192328,18));
         panel.setPadding(dp(8),dp(6),dp(8),dp(6));
-        addView(panel,new LayoutParams(-1,0,2));
+        middle.addView(panel,new LayoutParams(0,-1,1.55f));
         description=label(text("pvs_inspect_hint"),13);
         ScrollView detail=new ScrollView(c);detail.addView(description,new ScrollView.LayoutParams(-1,-2));
-        panel.addView(detail,new LayoutParams(-1,dp(54)));
+        panel.addView(detail,new LayoutParams(-1,dp(44)));
         LinearLayout deck=row(c);panel.addView(deck,new LayoutParams(-1,dp(56)));
         for(int i=0;i<slots.length;i++){
             int pos=i;
@@ -108,11 +110,11 @@ final class CvsRosterPicker extends LinearLayout {
             CvsRoster.Fighter[] chosen=new CvsRoster.Fighter[selection.count()];
             for(int i=0;i<chosen.length;i++)chosen[i]=candidates.get(selection.at(i));
             preview.animate().scaleX(1.13f).scaleY(1.13f).translationY(dp(-20)).alpha(0).setDuration(220).start();
-            panel.animate().translationY(panel.getHeight()).alpha(0).setDuration(220).withEndAction(()->{
+            panel.animate().translationX(panel.getWidth()).alpha(0).setDuration(220).withEndAction(()->{
                 if(isAttachedToWindow())listener.start(chosen);
             }).start();
         });
-        panel.addView(start,new LayoutParams(-1,dp(48)));
+        panel.addView(start,new LayoutParams(-1,dp(40)));
         refresh();
     }
     private LinearLayout row(Context c){

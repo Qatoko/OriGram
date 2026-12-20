@@ -38,17 +38,23 @@ final class CvsRaidPicker extends LinearLayout {
         header.addView(music,new LayoutParams(dp(46),dp(46)));addView(header,new LayoutParams(-1,-2));
         addView(label(text("pvs_raid_scout")+" · "+text(route.missionTitle(raid.mission)),14),new LayoutParams(-1,-2));
         preview=new Preview(c,raid,this::inspect);
-        addView(preview,new LayoutParams(-1,0,1));
+        LinearLayout middle=row(c);middle.setBaselineAligned(false);
+        addView(middle,new LayoutParams(-1,0,1));
+        middle.addView(preview,new LayoutParams(0,-1,1));
         LinearLayout panel=new LinearLayout(c);panel.setOrientation(VERTICAL);
         panel.setPadding(dp(8),dp(6),dp(8),dp(8));panel.setBackground(CvsGameUi.shape(c,0xff192328,0xff192328,18));
-        addView(panel,new LayoutParams(-1,-2));
+        middle.addView(panel,new LayoutParams(0,-1,1.45f));
         order=label("",15);panel.addView(order,new LayoutParams(-1,-2));
         description=label(text("pvs_raid_inspect_hint"),13);
         android.widget.ScrollView detail=new android.widget.ScrollView(c);detail.addView(description,new android.widget.ScrollView.LayoutParams(-1,-2));
-        panel.addView(detail,new LayoutParams(-1,dp(54)));
+        panel.addView(detail,new LayoutParams(-1,dp(44)));
+        android.widget.ScrollView rosterScroll=new android.widget.ScrollView(c);
+        LinearLayout roster=new LinearLayout(c);roster.setOrientation(VERTICAL);
+        rosterScroll.addView(roster,new android.widget.ScrollView.LayoutParams(-1,-2));
+        panel.addView(rosterScroll,new LayoutParams(-1,0,1));
         LinearLayout line=null;
         for(int i=0;i<cards.length;i++){
-            if(i%3==0){line=row(c);panel.addView(line,new LayoutParams(-1,-2));}
+            if(i%3==0){line=row(c);roster.addView(line,new LayoutParams(-1,-2));}
             final int id=i;
             Button b=new Button(c);CvsHudButton.styleText(b);b.setTextSize(13);b.setPadding(dp(3),dp(4),dp(3),dp(4));
             b.setOnClickListener(v->{preview.clearSelection();String detailText=text("pvs_raid_unit_desc_"+id);if(route==CvsRoute.FREEDOM_ATTACK&&id==CvsRaid.Unit.PING.ordinal())detailText+="\n"+text("fvs_ping_independent");if(route==CvsRoute.SAFETY_ATTACK&&id==CvsRaid.Unit.RAM.ordinal())detailText+="\n"+text("fvs_ram_cover");description.setText(detailText);if(id!=0){selection.toggle(id);refresh();}});
@@ -56,7 +62,7 @@ final class CvsRaidPicker extends LinearLayout {
         }
         Button go=new Button(c);CvsHudButton.styleText(go);go.setText(text("pvs_story_start"));
         go.setOnClickListener(v->{int[] deck=new int[selection.count()];for(int i=0;i<deck.length;i++)deck[i]=selection.at(i);start.start(deck);});
-        panel.addView(go,new LayoutParams(-1,dp(48)));refresh();
+        panel.addView(go,new LayoutParams(-1,dp(40)));refresh();
     }
     private void inspect(int type){description.setText(text("pvs_raid_guard_"+type));((android.widget.ScrollView)description.getParent()).scrollTo(0,0);}
     private LinearLayout row(Context c){LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER);r.setLayoutDirection(LAYOUT_DIRECTION_LTR);return r;}
