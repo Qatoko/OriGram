@@ -49,7 +49,7 @@ final class FvsCampaignView extends LinearLayout {
             for(int j=i;j<Math.min(i+2,cards.length);j++){
                 FvsModelCard card=new FvsModelCard(c,battle.deck[j],battle.role,FvsCampaignBattle.cost(battle.deck[j],battle.role),false);cards[j]=card;
                 LayoutParams cp=new LayoutParams(0,-1,1);cp.setMargins(dp(1),dp(1),dp(1),dp(1));row.addView(card,cp);
-                card.setOnClickListener(v->{if(battle.ended)return;for(FvsModelCard other:cards){other.setSelected(other==card);other.invalidate();}scene.select(card.unit,battle.role);game.invalidate();});
+                card.setOnClickListener(v->{if(battle.ended||paused)return;scene.select(card.unit,battle.role);game.invalidate();});
             }
         }
         LinearLayout economy=new LinearLayout(c);economy.setOrientation(VERTICAL);economy.setGravity(Gravity.CENTER);FvsUi.panel(economy,FvsUi.accent(battle.faction));economy.setPadding(dp(3),dp(3),dp(3),dp(3));
@@ -98,7 +98,7 @@ final class FvsCampaignView extends LinearLayout {
             result.setVisibility(VISIBLE);result.setAlpha(0);result.setScaleX(.94f);result.setScaleY(.94f);
             result.animate().alpha(1).scaleX(1).scaleY(1).setDuration(180).start();
         }
-        for(FvsModelCard c:cards)c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f));
+        for(FvsModelCard c:cards){c.setSelected(scene.isSelected(c.unit,c.role));c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f));}
         if(bankInfo!=null){
             CvsStarBank b=battle.bank;vessel.invalidate();
             bankInfo.setText(text("fvs_star_bank")+"\n"+(b.ready()?b.payout()+" ★":b.principal()+"/1000")+"\n"+(b.processing()?(int)Math.ceil(b.remaining())+" s":"×2"));

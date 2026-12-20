@@ -25,13 +25,14 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     void setAudio(CvsAudio value){audio=value;}
     FvsTrialScene(Runnable changed){this(null,changed);}
     FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;}
-    void select(FvsUnit unit,FvsUnit.Role role){this.selected=unit;this.role=role;clearAim();}
+    boolean isSelected(FvsUnit unit,FvsUnit.Role role){return selected==unit&&this.role==role;}
+    void select(FvsUnit unit,FvsUnit.Role role){this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();changed.run();}
     public boolean targeting(){return selected!=null;}
     public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimCol=aimLane<0?-1:(int)(x*FvsTrial.COLS/w);}
     public void releaseAim(float x,float y,int w,int h){tap(x,y,w,h);clearAim();}
     public void clearAim(){aimLane=aimCol=-1;}
     void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;clearAim();feedbackTime=0;changed.run();}
-    public boolean cancelDrag(){if(selected==null)return false;selected=null;clearAim();return true;}
+    public boolean cancelDrag(){if(selected==null)return false;selected=null;clearAim();changed.run();return true;}
     public void step(float dt){
         feedbackTime=Math.max(0,feedbackTime-dt);waveNotice.step(dt);
         if(campaign==null)trial.step(dt);else{

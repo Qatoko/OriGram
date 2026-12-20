@@ -75,7 +75,7 @@ final class FvsTrialView extends LinearLayout {
                 FvsUnit unit=roster[j];
                 FvsModelCard card=new FvsModelCard(getContext(),unit,role,-1,false);
                 LayoutParams lp=new LayoutParams(0,-1,1);lp.setMargins(dp(1),dp(1),dp(1),dp(1));row.addView(card,lp);
-                card.setOnClickListener(v->{clearCards(defense);clearCards(attack);card.setSelected(true);card.invalidate();scene.select(unit,role);game.invalidate();});
+                card.setOnClickListener(v->{if(paused)return;scene.select(unit,role);game.invalidate();});
             }
         }
     }
@@ -85,5 +85,11 @@ final class FvsTrialView extends LinearLayout {
             for(int j=0;j<row.getChildCount();j++){View card=row.getChildAt(j);card.setSelected(false);card.invalidate();}
         }
     }
-    private void refresh(){status.setText(text(scene.trial.environment.blizzard>0?"fvs_env_blizzard":"fvs_trial_title")+" · "+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated);}
+    private void syncSelection(LinearLayout panel){
+        for(int i=1;i<panel.getChildCount();i++){
+            LinearLayout row=(LinearLayout)panel.getChildAt(i);
+            for(int j=0;j<row.getChildCount();j++){FvsModelCard card=(FvsModelCard)row.getChildAt(j);card.setSelected(scene.isSelected(card.unit,card.role));}
+        }
+    }
+    private void refresh(){syncSelection(defense);syncSelection(attack);status.setText(text(scene.trial.environment.blizzard>0?"fvs_env_blizzard":"fvs_trial_title")+" · "+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated);}
 }

@@ -20,11 +20,13 @@ final class CvsMenuView extends FrameLayout {
     interface Listener { void campaign(CvsRoute route); }
     interface LevelListener { void level(CvsStoryLevel level); }
     private static final int BACKGROUND=0xff14191e, CARD=0xff222b31, PRIMARY=0xfff0f3f5, SECONDARY=0xffaeb9c4;
+    private int actionTint=FvsUi.FREEDOM;
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
     CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable army,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid,Runnable pilot) {
         super(context);
+        actionTint=activeRoute==null?FvsUi.FREEDOM:FvsUi.accent(activeRoute.mentor);
         setBackgroundColor(FvsUi.BG);
         LinearLayout shell=new LinearLayout(context);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -63,6 +65,7 @@ final class CvsMenuView extends FrameLayout {
                 CvsGuideView portrait=new CvsGuideView(context,mentor);portrait.setAnimated(false);
                 banner.addView(portrait,new LinearLayout.LayoutParams(dp(103),-1));
                 LinearLayout identity=column(context);banner.addView(identity,new LinearLayout.LayoutParams(0,-1,1));
+                identity.addView(new FvsUi.Mark(context,FvsUi.accent(mentor)),new LinearLayout.LayoutParams(dp(31),dp(31)));
                 TextView factionTitle=label(text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),23,FvsUi.accent(mentor));
                 factionTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);identity.addView(factionTitle,new LinearLayout.LayoutParams(-1,-2));
                 addLabel(identity,text(mentor.guide),14,SECONDARY,3);
@@ -175,7 +178,7 @@ final class CvsMenuView extends FrameLayout {
     }
     private TextView action(String title,Runnable click) {
         TextView v=label(title,16,PRIMARY);
-        FvsUi.action(v,FvsUi.FREEDOM);v.setFocusable(true);
+        FvsUi.action(v,actionTint);v.setFocusable(true);
         v.setOnClickListener(w->click.run());return v;
     }
     private RippleDrawable surface(int color,int radius) {

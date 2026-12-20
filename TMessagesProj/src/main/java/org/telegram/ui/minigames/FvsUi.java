@@ -37,6 +37,52 @@ final class FvsUi {
         q.rewind();q.moveTo(l+cut,t);q.lineTo(r-cut,t);q.lineTo(r,t+cut);q.lineTo(r,b-cut);
         q.lineTo(r-cut,b);q.lineTo(l+cut,b);q.lineTo(l,b-cut);q.lineTo(l,t+cut);q.close();
     }
+    /** Freedom uses open arcs and rounded silhouettes; Safety uses rigid brackets and modules. */
+    static void factionOutline(Path q,float l,float t,float r,float b,float cut,int tint){
+        if(tint!=FREEDOM){outline(q,l,t,r,b,cut);return;}
+        q.rewind();q.moveTo(l+cut,t);q.lineTo(r-cut,t);q.quadTo(r,t,r,t+cut);q.lineTo(r,b-cut);
+        q.quadTo(r,b,r-cut,b);q.lineTo(l+cut,b);q.quadTo(l,b,l,b-cut);q.lineTo(l,t+cut);q.quadTo(l,t,l+cut,t);q.close();
+    }
+    static void motif(Canvas c,Paint p,float l,float t,float r,float b,int tint){
+        float w=r-l,h=b-t;if(w<=0||h<=0)return;
+        p.setColor(mix(BG,tint,.19f));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(.7f,Math.min(w,h)*.014f));
+        if(tint==FREEDOM){
+            float cx=(l+r)*.5f,cy=(t+b)*.56f;
+            for(int i=1;i<=3;i++){
+                float rx=w*(.16f+.095f*i),ry=h*(.12f+.09f*i);
+                c.drawArc(cx-rx,cy-ry,cx+rx,cy+ry,196,145,false,p);
+                c.drawArc(cx-rx,cy-ry,cx+rx,cy+ry,16,145,false,p);
+            }
+        }else{
+            for(int i=1;i<5;i++){
+                float x=l+w*i/5f;c.drawLine(x,t+h*.12f,x,b-h*.12f,p);
+            }
+            for(int i=1;i<4;i++){float y=t+h*i/4f;c.drawLine(l+w*.12f,y,r-w*.12f,y,p);}
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+    /** Small insignia, distinct from role-based resource icons. */
+    static void insignia(Canvas c,Paint p,Path q,float x,float y,float radius,int tint){
+        if(radius<=0)return;
+        int n=c.save();c.translate(x,y);c.scale(radius/12,radius/12);
+        p.setColor(tint);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(Paint.Style.STROKE);
+        q.rewind();
+        if(tint==FREEDOM){
+            c.drawArc(-10,-10,10,10,35,135,false,p);c.drawArc(-10,-10,10,10,215,135,false,p);
+            q.moveTo(-5,0);q.lineTo(0,-5);q.lineTo(5,0);q.lineTo(0,5);q.close();c.drawPath(q,p);
+        }else{
+            q.moveTo(-8,-9);q.lineTo(8,-9);q.lineTo(10,2);q.lineTo(0,11);q.lineTo(-10,2);q.close();c.drawPath(q,p);
+            c.drawLine(-4,0,4,0,p);c.drawLine(0,-4,0,4,p);
+        }
+        p.setStyle(Paint.Style.FILL);c.restoreToCount(n);
+    }
+    static final class Mark extends View {
+        private final int tint;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path q=new Path();
+        Mark(Context c,int tint){super(c);this.tint=tint;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(Canvas c){insignia(c,p,q,getWidth()*.5f,getHeight()*.5f,Math.min(getWidth(),getHeight())*.40f,tint);}
+    }
     static final class Surface extends Drawable {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path q=new Path();
@@ -56,13 +102,15 @@ final class FvsUi {
             Rect b=getBounds();float l=b.left+d,t=b.top+d,r=b.right-d,bot=b.bottom-d;
             if(r<=l||bot<=t)return;
             float cut=Math.min(8*d,Math.min(r-l,bot-t)*.18f);
-            outline(q,l,t+(pressed?2*d:0),r,bot,cut);
+            factionOutline(q,l,t+(pressed?2*d:0),r,bot,cut,tint);
             p.setStyle(Paint.Style.FILL);p.setColor(0xff0e171c);c.drawPath(q,p);
-            if(!pressed)outline(q,l,t,r,bot-2*d,cut);
+            if(!pressed)factionOutline(q,l,t,r,bot-2*d,cut,tint);
             p.setColor(mix(PANEL,tint,selected?.24f:pressed?.17f:action?.09f:.035f));c.drawPath(q,p);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);p.setColor(mix(PANEL,tint,selected||focused?.86f:action?.42f:.24f));c.drawPath(q,p);
             p.setStyle(Paint.Style.FILL);p.setColor(mix(PANEL,tint,enabled?.85f:.26f));
-            float length=Math.min((r-l)*.28f,28*d);c.drawRect(l+cut,t+d,l+cut+length,t+2.6f*d,p);
+            float length=Math.min((r-l)*.28f,28*d);
+            if(tint==FREEDOM)c.drawRoundRect(l+cut,t+d,l+cut+length,t+2.6f*d,d,d,p);
+            else {for(int i=0;i<3;i++){float x=l+cut+i*length/3;c.drawRect(x,t+d,x+length*.23f,t+2.6f*d,p);}}
             if(action){p.setColor(mix(PANEL,tint,.38f));c.drawRect(r-cut-length,bot-4*d,r-cut,bot-2.7f*d,p);}
         }
         @Override public void setAlpha(int a){p.setAlpha(a);}
@@ -82,8 +130,7 @@ final class FvsUi {
             float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
             int tint=accent(faction);p.setColor(mix(BG,tint,.17f));
             c.drawOval(w*.12f,h*.12f,w*.88f,h*.94f,p);
-            p.setColor(mix(BG,tint,.32f));p.setStrokeWidth(Math.max(1,w*.008f));
-            for(int i=1;i<=3;i++)c.drawLine(w*.08f,h*i*.23f,w*.92f,h*i*.23f,p);
+            motif(c,p,0,0,w,h,tint);
             FvsUnit[] u=FvsTrial.roster(faction);
             float scale=Math.min(w/200f,h/138f);
             art.draw(c,u[role==FvsUnit.Role.DEFENSE?2:4],role,w*.27f,h*.86f,scale*.79f,0,FvsMotion.Clip.IDLE,0);

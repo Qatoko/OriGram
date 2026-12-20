@@ -19,7 +19,7 @@ class FvsModelCard extends View {
     private final String price;
     private final String name;
     private final boolean showName;
-    private boolean affordable=true;
+    private boolean affordable=true,pressedBefore;
     private float recharge;
     FvsModelCard(Context c,FvsUnit unit,FvsUnit.Role role,int cost,boolean showName){
         super(c);this.unit=unit;this.role=role;this.showName=showName;
@@ -35,24 +35,30 @@ class FvsModelCard extends View {
     }
     @Override protected void drawableStateChanged(){
         super.drawableStateChanged();
-        if(isAttachedToWindow())animate().scaleX(isPressed()?.94f:1).scaleY(isPressed()?.94f:1).setDuration(isPressed()?75:125).start();
+        boolean pressed=isPressed();
+        if(pressed!=pressedBefore){pressedBefore=pressed;if(isAttachedToWindow())animate().scaleX(pressed?.94f:1).scaleY(pressed?.94f:1).setDuration(pressed?75:(unit.faction==FvsUnit.Faction.FREEDOM?155:95)).start();}
         invalidate();
     }
     @Override protected void onDraw(Canvas c){
         float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;
         if(w<6*d||h<8*d)return;
         float inset=1.5f*d,cut=Math.min(5*d,Math.min(w,h)*.15f);
-        FvsUi.outline(border,inset,inset,w-inset,h-inset,cut);
+        FvsUi.factionOutline(border,inset,inset,w-inset,h-inset,cut,tint);
         p.setStyle(Paint.Style.FILL);p.setColor(FvsUi.mix(FvsUi.PANEL,tint,isSelected()?.26f:isPressed()?.19f:.06f));c.drawPath(border,p);
         int saved=c.save();c.clipPath(border);
         float footer=price!=null||showName?Math.min(h*.29f,17*d):3*d;
         float modelBottom=h-footer-2*d;
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.15f));c.drawOval(w*.12f,h*.17f,w*.88f,modelBottom+2*d,p);
+        FvsUi.motif(c,p,0,0,w,modelBottom,tint);
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.31f));p.setStrokeWidth(d);
         c.drawLine(w*.13f,modelBottom,w*.87f,modelBottom,p);
         float scale=Math.min((w-5*d)/146f,(modelBottom-3*d)/142f);
         art.draw(c,unit,role,w*.5f,modelBottom,scale,0,FvsMotion.Clip.IDLE,0);
         if(!affordable){p.setColor(0x63101820);c.drawRect(0,0,w,h,p);}
+        if(isSelected()){
+            p.setColor(tint);float mark=Math.min(5*d,w*.12f);
+            c.drawRoundRect(w*.5f-mark,2*d,w*.5f+mark,4*d,d,d,p);
+        }
         if(recharge>0){p.setColor(0x88202c38);c.drawRect(0,0,w,modelBottom*recharge,p);}
         if(price!=null||showName){
             p.setColor(0xff17232a);c.drawRect(0,h-footer,w,h,p);
