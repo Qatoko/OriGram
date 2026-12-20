@@ -49,7 +49,8 @@ final class FvsUnitArt {
         int save=c.save();c.translate(x,y);c.scale(scale,scale);
         oval(c,0x55202a2e,0,1,48,5);
         if(attack)c.scale(-1,1);
-        if(mobility<1&&attack){c.scale(1,.86f);c.rotate(wave*3,0,0);}
+        // A missing component may affect gait, never the intact body's proportions.
+        if(mobility<1&&moving)c.rotate(wave*3,0,0);
         if(clip==FvsMotion.Clip.ACTION){c.translate(act*4,0);c.rotate(act*3,-8,-12);}
         if(clip==FvsMotion.Clip.HIT){c.translate(-hit*8,0);c.rotate(-hit*11,0,0);}
         if(clip==FvsMotion.Clip.DEATH){

@@ -1,6 +1,7 @@
 package org.telegram.ui.minigames;
 
-/** Persistent damage belongs to a unit instance, never to its definition. */
+/** Persistent visual damage is component loss only: no scars, scratches, cracks,
+ * discoloration, or body deformation. Lost components belong to an instance. */
 final class FvsDamage {
     static final int PARTS=2;
     static final float DETACH_DURATION=.82f;
