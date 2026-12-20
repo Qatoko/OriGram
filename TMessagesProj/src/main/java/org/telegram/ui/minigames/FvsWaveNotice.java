@@ -33,20 +33,12 @@ final class FvsWaveNotice {
         float enter=smooth(age/.24f),leave=smooth((DURATION-age)/.36f),alpha=enter*leave;
         float unit=Math.min(w/440f,h/235f),scale=unit*(.86f+.14f*enter);
         if(scale<=0)return;
-        int n=c.save();c.translate(w*.5f,h*.5f-8*unit*(1-enter));c.scale(scale,scale);
+        int n=c.save();c.translate(w*.5f,Math.max(26*unit,h*.18f)-6*unit*(1-enter));c.scale(scale,scale);
         int tint=last?0xffefb87a:0xffa4dec6;
-        float reveal=34+122*enter;
-        FvsUi.outline(path,-reveal,-37,reveal,37,11);
-        p.setStyle(Paint.Style.FILL);p.setColor(opacity(0xff142128,alpha*.90f));c.drawPath(path,p);
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);p.setColor(opacity(tint,alpha*.87f));c.drawPath(path,p);
-        p.setStyle(Paint.Style.FILL);
-        for(int i=0;i<3;i++){
-            float x=168+i*12+16*(1-enter);
-            p.setColor(opacity(tint,alpha*(.75f-i*.18f)));
-            c.drawRect(x,-2,x+7,2,p);c.drawRect(-x-7,-2,-x,2,p);
-        }
-        label(c,title,-9,24,280,FvsUi.TEXT,alpha);
-        label(c,number,17,14,260,tint,alpha);
+        float reveal=58+80*enter;
+        p.setStyle(Paint.Style.FILL);p.setColor(opacity(0xff142128,alpha*.94f));c.drawRoundRect(-reveal,-24,reveal,24,12,12,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);p.setColor(opacity(tint,alpha*.62f));c.drawRoundRect(-reveal,-24,reveal,24,12,12,p);
+        label(c,title+" · "+number,0,17,Math.max(1,reveal*2-18),tint,alpha);
         c.restoreToCount(n);
     }
 }

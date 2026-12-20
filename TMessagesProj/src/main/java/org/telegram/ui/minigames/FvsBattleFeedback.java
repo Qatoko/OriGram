@@ -7,7 +7,7 @@ import android.graphics.Typeface;
 
 /** Bounded, presentation-only effects in field coordinates; advance on simulation time. */
 final class FvsBattleFeedback {
-    private static final int PLACED=0,REJECTED=1,STAR=2,THAW=3;
+    private static final int PLACED=0,REJECTED=1,STAR=2,THAW=3,REMOVED=4;
     private static final int CAP=24;
     private static final class Particle {
         int kind,tint,amount;
@@ -26,6 +26,7 @@ final class FvsBattleFeedback {
     }
     void placement(float x,int lane,int tint,boolean success){emit(success?PLACED:REJECTED,x,lane+.5f,success?tint:0xffe99490,0,success?.48f:.40f);}
     void star(float x,float lane,int amount){emit(STAR,x,lane,0xffefd178,amount,.66f);}
+    void removed(float x,int lane){emit(REMOVED,x,lane+.5f,0xffe98f91,0,.30f);}
     void thaw(float x,int lane){emit(THAW,x,lane+.5f,0xffc7edf6,0,.38f);}
     private static int color(int rgb,float alpha){return ((int)(255*Math.max(0,Math.min(1,alpha)))<<24)|(rgb&0xffffff);}
     void draw(Canvas c,int w,int h){
@@ -40,16 +41,21 @@ final class FvsBattleFeedback {
                 p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(u*.40f);
                 p.setColor(color(0xff17232a,fade*.9f));c.drawText("+"+e.amount,x,y-lift-u*.36f+1,p);
                 p.setColor(color(e.tint,fade));c.drawText("+"+e.amount,x,y-lift-u*.36f,p);
+            }else if(e.kind==REMOVED){
+                float r=u*(.32f-.23f*CvsSkeleton.ease(t));
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,u*.04f));p.setColor(color(e.tint,fade));
+                c.drawOval(x-r,y-r*.60f,x+r,y+r*.60f,p);
+                p.setStyle(Paint.Style.FILL);
             }else if(e.kind==REJECTED){
                 p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(1.4f,u*.045f));p.setColor(color(e.tint,fade));
                 float a=u*.18f*(1+.18f*t);c.drawLine(x-a,y-a,x+a,y+a,p);c.drawLine(x+a,y-a,x-a,y+a,p);
             }else{
-                float ground=y+lane*.32f,rad=u*(.16f+.57f*t);
+                float ground=y+lane*.32f,rad=u*(.13f+.45f*CvsSkeleton.ease(t));
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,u*.04f*fade));p.setColor(color(e.tint,fade*.92f));
                 c.drawOval(x-rad,ground-rad*.33f,x+rad,ground+rad*.33f,p);
                 p.setStyle(Paint.Style.FILL);
-                for(int i=0;i<6;i++){
-                    double a=i*Math.PI/3;float dx=(float)Math.cos(a)*rad,dy=(float)Math.sin(a)*rad*.52f-u*.25f*t;
+                for(int i=0;i<4;i++){
+                    double a=i*Math.PI/2;float dx=(float)Math.cos(a)*rad,dy=(float)Math.sin(a)*rad*.52f-u*.25f*t;
                     p.setColor(color(e.tint,fade*.85f));float size=u*.042f*fade;
                     if(e.kind==THAW)c.drawRect(x+dx-size,ground+dy-size,x+dx+size,ground+dy+size,p);
                     else c.drawCircle(x+dx,ground+dy,size,p);

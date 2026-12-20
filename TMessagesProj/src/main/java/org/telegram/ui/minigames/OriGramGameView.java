@@ -3,7 +3,6 @@ package org.telegram.ui.minigames;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.MotionEvent;
@@ -37,7 +36,6 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     private float fingerX,fingerY;
     private long downTime;
     private final Paint cursorPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path cursorPath=new Path();
     private boolean cursorDown;
     private float cursorX,cursorY;
     private long cursorStart,cursorRelease;
@@ -154,15 +152,12 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
             alpha=(1-age)*(1-age);
         }
         float d=getResources().getDisplayMetrics().density;
-        int saved=c.save();c.translate(cursorX,cursorY);c.scale(d,d);
-        cursorPath.rewind();
-        cursorPath.moveTo(0,0);cursorPath.lineTo(1,23);cursorPath.lineTo(7,16);
-        cursorPath.lineTo(12,26);cursorPath.lineTo(17,23);cursorPath.lineTo(12,14);
-        cursorPath.lineTo(23,14);cursorPath.close();
-        cursorPaint.setColor(0xff18252d);cursorPaint.setAlpha((int)(220*alpha));cursorPaint.setStyle(Paint.Style.STROKE);
-        cursorPaint.setStrokeWidth(3);cursorPaint.setStrokeJoin(Paint.Join.ROUND);c.drawPath(cursorPath,cursorPaint);
-        cursorPaint.setStyle(Paint.Style.FILL);cursorPaint.setColor(0xffeff8f5);cursorPaint.setAlpha((int)(235*alpha));c.drawPath(cursorPath,cursorPaint);
-        c.restoreToCount(saved);
+        float r=10*d;
+        cursorPaint.setStyle(Paint.Style.STROKE);cursorPaint.setStrokeWidth(1.4f*d);
+        cursorPaint.setColor(0xffefd178);cursorPaint.setAlpha((int)(135*alpha));
+        c.drawCircle(cursorX,cursorY,r,cursorPaint);
+        cursorPaint.setStyle(Paint.Style.FILL);cursorPaint.setAlpha((int)(90*alpha));
+        c.drawCircle(cursorX,cursorY,2*d,cursorPaint);
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -171,8 +166,8 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
                 downX = fingerX = event.getX();
                 downY = fingerY = event.getY();
                 downTime=event.getEventTime();
-                cursorDown=requested;cursorStart=SystemClock.uptimeMillis();cursorRelease=0;cursorX=fingerX;cursorY=fingerY;
                 targetingTouch=requested&&scene.targeting();
+                cursorDown=requested&&!targetingTouch;cursorStart=SystemClock.uptimeMillis();cursorRelease=0;cursorX=fingerX;cursorY=fingerY;
                 tapCandidate = collecting = requested&&!targetingTouch;
                 if(targetingTouch){scene.aim(fingerX,fingerY,getWidth(),getHeight());invalidate();}
                 else collectTo(fingerX,fingerY);

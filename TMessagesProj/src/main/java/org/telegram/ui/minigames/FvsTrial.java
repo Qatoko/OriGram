@@ -114,9 +114,13 @@ final class FvsTrial {
         a.farm=true;a.farmTarget=a.x;actors.add(a);return true;
     }
     // Deliberate removal is not a kill or reward and gives no refund.
-    boolean removeAt(int lane,float x,FvsUnit.Role allowed){
+    Actor removalTarget(int lane,float x,FvsUnit.Role allowed){
         Actor best=null;float distance=.65f;
         for(Actor a:actors)if(a.alive()&&a.lane==lane&&(allowed==null||a.role==allowed)&&Math.abs(a.x-x)<distance){best=a;distance=Math.abs(a.x-x);}
+        return best;
+    }
+    boolean removeAt(int lane,float x,FvsUnit.Role allowed){
+        Actor best=removalTarget(lane,x,allowed);
         if(best==null)return false;actors.remove(best);best.hp=0;return true;
     }
     private boolean inFront(Actor a,Actor b){return a.role==FvsUnit.Role.DEFENSE?b.x>=a.x-.16f:b.x<=a.x+.16f;}

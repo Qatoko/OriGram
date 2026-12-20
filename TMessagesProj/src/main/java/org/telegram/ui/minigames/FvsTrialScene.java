@@ -16,9 +16,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private final FvsCombatFx combat=new FvsCombatFx();
     private final android.graphics.Path starPath=new android.graphics.Path();
     private int aimLane=-1,aimCol=-1;
-    private float feedbackTime;
-    private int feedbackLane=-1,feedbackCol=-1;
-    private boolean feedbackOk;
+    private float aimX=-1;
     private final Runnable changed;
     private FvsUnit selected;
     private boolean removing;
@@ -37,13 +35,13 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     boolean isSelected(FvsUnit unit,FvsUnit.Role role){return selected==unit&&this.role==role;}
     void select(FvsUnit unit,FvsUnit.Role role){removing=false;this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
     public boolean targeting(){return removing||selected!=null;}
-    public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimCol=aimLane<0?-1:(int)(x*FvsTrial.COLS/w);}
+    public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimX=aimLane<0?-1:x*FvsTrial.COLS/w;aimCol=aimLane<0?-1:(int)aimX;}
     public void releaseAim(float x,float y,int w,int h){tap(x,y,w,h);clearAim();}
-    public void clearAim(){aimLane=aimCol=-1;}
-    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;removing=false;clearAim();feedbackTime=0;effects.reset();combat.reset();changed.run();}
+    public void clearAim(){aimLane=aimCol=-1;aimX=-1;}
+    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;removing=false;clearAim();effects.reset();combat.reset();changed.run();}
     public boolean cancelDrag(){if(selected==null&&!removing)return false;selected=null;removing=false;clearAim();changed.run();return true;}
     public void step(float dt){
-        feedbackTime=Math.max(0,feedbackTime-dt);waveNotice.step(dt);effects.step(dt);combat.step(dt);
+        waveNotice.step(dt);effects.step(dt);combat.step(dt);
         if(campaign==null)trial.step(dt);else{
             float bankBurst=campaign.bank.burst();campaign.step(dt);
             if(campaign.bank.burst()>bankBurst)sound(CvsSoundCue.STAR_READY);
@@ -74,15 +72,21 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(collectStar(x,y,w,h))return;
         int lane=laneAt(x,y,w,h);
         if(lane<0)return;
-        if(removing){boolean ok=trial.removeAt(lane,x*FvsTrial.COLS/w,campaign==null?null:campaign.role);sound(ok?CvsSoundCue.REMOVE:CvsSoundCue.REJECT);changed.run();return;}
+        if(removing){
+            float pos=x*FvsTrial.COLS/w;
+            FvsTrial.Actor target=trial.removalTarget(lane,pos,campaign==null?null:campaign.role);
+            boolean ok=target!=null&&trial.removeAt(lane,pos,campaign==null?null:campaign.role);
+            if(ok)effects.removed(target.x/FvsTrial.COLS,lane);else effects.placement(x/w,lane,FvsModeGlow.REMOVE,false);
+            sound(ok?CvsSoundCue.REMOVE:CvsSoundCue.REJECT);changed.run();return;
+        }
         if(trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){effects.thaw(x/w,lane);sound(CvsSoundCue.REMOVE);changed.run();return;}
         if(selected==null)return;
         int col=(int)(x*FvsTrial.COLS/w);
-        feedbackLane=lane;feedbackCol=role==FvsUnit.Role.DEFENSE?col:FvsTrial.COLS-1;feedbackTime=.35f;
-        feedbackOk=valid(lane,col)&&(campaign==null?trial.spawn(selected,role,lane,col):campaign.buy(selected,lane,col));
-        effects.placement((feedbackCol+.5f)/FvsTrial.COLS,lane,FvsUi.accent(selected.faction),feedbackOk);
-        if(feedbackOk){selected=null;clearAim();}
-        sound(feedbackOk?CvsSoundCue.PLACE:CvsSoundCue.REJECT);changed.run();
+        float position=role==FvsUnit.Role.DEFENSE?col+.5f:FvsTrial.COLS-.25f;
+        boolean ok=valid(lane,col)&&(campaign==null?trial.spawn(selected,role,lane,col):campaign.buy(selected,lane,col));
+        effects.placement(position/FvsTrial.COLS,lane,FvsUi.accent(selected.faction),ok);
+        if(ok){selected=null;clearAim();}
+        sound(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);changed.run();
     }
     private boolean collectStar(float x,float y,int w,int h){
         return collectAlong(x,y,x,y,w,h);
@@ -130,7 +134,14 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 else c.clipRect(0,laneY(r,h),w,laneY(r+1,h));
                 c.translate(0,sink*laneHeight*.8f);
                 art.draw(c,a.unit,a.role,x,y,scale*(1-.45f*sink),a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
-            }else art.draw(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);
+            }else{
+                float entry=CvsSkeleton.ease(a.animationTime/.21f);
+                if(a.alive()&&entry<1){
+                    int saved=c.save();
+                    c.translate(x,y-laneHeight*.12f*(1-entry));c.scale(.88f+.12f*entry,.80f+.20f*entry);c.translate(-x,-y);
+                    art.draw(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
+                }else art.draw(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);
+            }
             if(a.alive()){
                 if(a.ice>0)environmentArt.ice(c,x,y,scale,a.ice);
                 // Ordinary units communicate health through their damage rig, not a HUD bar.
@@ -151,9 +162,18 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             boolean ok=valid(aimLane,aimCol);int tint=ok?FvsUi.accent(selected.faction):0xffe6958b;
             float x=(role==FvsUnit.Role.DEFENSE?aimCol+.5f:FvsTrial.COLS-.25f)*cell,y=laneY(aimLane+.5f,h);
             if(role==FvsUnit.Role.DEFENSE||!ok)fieldUi.cell(c,x,y,cell,laneHeight,tint,true);
-            if(ok){int ghost=c.saveLayerAlpha(0,0,w,h,135);art.draw(c,selected,role,x,y+laneHeight*.32f,scale,0,FvsMotion.Clip.IDLE,0);c.restoreToCount(ghost);}
+            if(ok){
+                float foot=y+laneHeight*.32f,extent=scale*160f;
+                int ghost=c.saveLayerAlpha(Math.max(0,x-extent),Math.max(0,foot-extent),Math.min(w,x+extent),Math.min(h,foot+extent*.45f),158);
+                art.draw(c,selected,role,x,foot,scale,0,FvsMotion.Clip.IDLE,0);c.restoreToCount(ghost);
+            }
+            fieldUi.targetMark(c,x,y,cell,laneHeight,tint,ok);
         }
-        if(feedbackTime>0&&feedbackLane>=0)fieldUi.cell(c,(feedbackCol+.5f)*cell,laneY(feedbackLane+.5f,h),cell,laneHeight,feedbackOk?0xffa4e0b7:0xffe6958b,true);
+        if(removing&&aimLane>=0){
+            FvsTrial.Actor target=trial.removalTarget(aimLane,aimX,campaign==null?null:campaign.role);
+            float x=(target==null?aimX:target.x)*cell,y=laneY(aimLane+.5f,h);
+            fieldUi.targetMark(c,x,y,cell,laneHeight,FvsModeGlow.REMOVE,target!=null);
+        }
         combat.draw(c,w,h);
         effects.draw(c,w,h);
         if(campaign!=null&&!campaign.ended&&!campaign.concluding())waveNotice.draw(c,w,h);
