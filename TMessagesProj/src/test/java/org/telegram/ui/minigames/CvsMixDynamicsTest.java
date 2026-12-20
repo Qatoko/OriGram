@@ -26,6 +26,19 @@ public class CvsMixDynamicsTest {
         assertTrue(CvsMixDynamics.priority(CvsSoundCue.BOSS)>CvsMixDynamics.priority(CvsSoundCue.WIFI_COLLECT));
         assertEquals(0f,CvsMixDynamics.weight(CvsSoundCue.COLLECT),.001f);
     }
+    @Test public void attentionAndImpactsStayAboveRoutineAttacks(){
+        float wave=CvsMixDynamics.baseGain(CvsSoundCue.WAVE);
+        float impact=CvsMixDynamics.baseGain(CvsSoundCue.IMPACT);
+        float shot=CvsMixDynamics.baseGain(CvsSoundCue.SHOT);
+        assertTrue(wave>impact&&impact>shot*3);
+        assertTrue(CvsMixDynamics.baseGain(CvsSoundCue.SILENT_SHOT)<shot);
+        assertTrue(CvsMixDynamics.priority(CvsSoundCue.WAVE)>CvsMixDynamics.priority(CvsSoundCue.IMPACT));
+        assertTrue(CvsMixDynamics.priority(CvsSoundCue.IMPACT)>CvsMixDynamics.priority(CvsSoundCue.SHOT));
+        assertEquals(1f,CvsMixDynamics.gain(CvsSoundCue.STAR_READY,12),.001f);
+        assertTrue(CvsMixDynamics.skipRoutine(CvsSoundCue.SHOT,8,true));
+        assertFalse(CvsMixDynamics.skipRoutine(CvsSoundCue.SHOT,8,false));
+        assertFalse(CvsMixDynamics.skipRoutine(CvsSoundCue.WAVE,12,true));
+    }
     @Test public void releaseIsGradualAndPauseClearsPressure(){
         CvsMixDynamics mix=new CvsMixDynamics();
         mix.observe(6,1000);mix.observe(6,1000);

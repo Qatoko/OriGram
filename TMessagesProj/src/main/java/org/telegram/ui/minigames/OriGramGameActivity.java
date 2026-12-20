@@ -974,7 +974,7 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null){
             boolean result=resultView!=null&&finishedBattle&&loading==null;
             audio.setResultMode(result);
-            audio.setBattleScene(screen==Screen.BATTLE&&!finishedBattle);
+            audio.setBattleScene((screen==Screen.BATTLE||screen==Screen.PILOT||screen==Screen.TRIAL)&&!finishedBattle);
             audio.setEffectsAllowed(foreground||(result&&resumed&&hasWindowFocus()&&!isFinishing()));
             // A settings/briefing dialog steals window focus but not the foreground Activity.
             audio.setRunning(resumed && !isFinishing() && !manuallyPaused && (!finishedBattle||result));

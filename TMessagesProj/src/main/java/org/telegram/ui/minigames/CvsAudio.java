@@ -429,14 +429,25 @@ final class CvsAudio {
         long mask=events.drain();
         observeMix(mask,events);
         playLane(mask&RESOURCE_MASK,events);
-        playLane(mask&~(RESOURCE_MASK|CONTACT_MASK),events);
         playLane(mask&CONTACT_MASK,events);
+        playLane(withoutCrowdedAttacks(mask),events);
     }
     void playBatch(long mask) {
         observeMix(mask,null);
         playLane(mask&RESOURCE_MASK,null);
-        playLane(mask&~(RESOURCE_MASK|CONTACT_MASK),null);
         playLane(mask&CONTACT_MASK,null);
+        playLane(withoutCrowdedAttacks(mask),null);
+    }
+    private long withoutCrowdedAttacks(long mask){
+        long other=mask&~(RESOURCE_MASK|CONTACT_MASK);
+        if((mask&CONTACT_MASK)==0)return other;
+        float density=mix.pressure(SystemClock.elapsedRealtime());
+        long pending=other;
+        while(pending!=0){int i=Long.numberOfTrailingZeros(pending);long bit=1L<<i;
+            if(CvsMixDynamics.skipRoutine(CUES[i],density,true))other&=~bit;
+            pending&=pending-1;
+        }
+        return other;
     }
     private void observeMix(long mask,CvsSoundEvents events){
         if(mask==0||closed||!requested||!effectsAllowed||!focused||volume<=0)return;
@@ -490,7 +501,7 @@ final class CvsAudio {
             layered=layered&&extra!=mainSample;
             float rate=cue.resourceChime()||cue==CvsSoundCue.BOSS?1f:recorded?.94f+.12f*variation.nextFloat():.97f+.06f*variation.nextFloat();
             float gain=volume*CvsAudioBalance.EFFECTS_BUS*cue.playbackGain()*(recorded?.96f+.04f*variation.nextFloat():1f)
-                    *CvsMixDynamics.gain(cue,density);
+                    *CvsMixDynamics.baseGain(cue)*CvsMixDynamics.gain(cue,density);
             int priority=CvsMixDynamics.priority(cue);
             if(cue.contact()){
                 gain*=CvsImpactAudio.gain(strength);
