@@ -57,13 +57,17 @@ final class FvsArmyView extends LinearLayout {
         detail.removeAllViews();((ScrollView)detail.getParent()).scrollTo(0,0);
         detail.addView(label(text(selected.key("name")),22,0xffe6edf0));
         detail.addView(label(text(selected.key("identity")),14,0xffd0dbdc));
-        addForm("fvs_defense",selected.key("defense"),0xff80cbb2);
-        addForm("fvs_attack",selected.key("attack"),0xffe4bd7d);
+        LinearLayout forms=new LinearLayout(getContext());forms.setBaselineAligned(false);
+        detail.addView(forms,new LayoutParams(-1,-2));
+        addForm(forms,"fvs_defense",selected.key("defense"),0xff80cbb2,FvsUnit.Role.DEFENSE);
+        addForm(forms,"fvs_attack",selected.key("attack"),0xffe4bd7d,FvsUnit.Role.ATTACK);
         detail.addView(label(text("fvs_army_draft"),11,0xffaeb9c4));
     }
-    private void addForm(String title,String key,int tint){
+    private void addForm(LinearLayout forms,String title,String key,int tint,FvsUnit.Role role){
         LinearLayout card=new LinearLayout(getContext());card.setOrientation(VERTICAL);card.setPadding(dp(8),dp(5),dp(8),dp(5));card.setBackground(CvsGameUi.shape(getContext(),0xff222d32,0xff3c5156,12));
-        LayoutParams lp=new LayoutParams(-1,-2);lp.topMargin=dp(6);detail.addView(card,lp);
-        card.addView(label(text(title),16,tint));card.addView(label(text(key),14,0xffe6edf0));
+        LayoutParams lp=new LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(6),dp(2),0);forms.addView(card,lp);
+        card.addView(label(text(title),16,tint));
+        card.addView(new FvsUnitPreview(getContext(),selected,role),new LayoutParams(-1,dp(132)));
+        card.addView(label(text(key),14,0xffe6edf0));
     }
 }

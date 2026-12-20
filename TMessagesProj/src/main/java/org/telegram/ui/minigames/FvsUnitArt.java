@@ -1,0 +1,214 @@
+package org.telegram.ui.minigames;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+
+/** Original flat profile prototypes. Shared local ground origin; identity-specific
+ * pieces and motion. No dependency on the old contact/bot character rig. */
+final class FvsUnitArt {
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path=new Path();
+    private static final int INK=0xff263038, DARK=0xff394650, LIGHT=0xffd9e7df;
+    private void color(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
+    private void oval(Canvas c,int tint,float x,float y,float rx,float ry){
+        color(tint);c.drawOval(x-rx,y-ry,x+rx,y+ry,p);
+    }
+    private void disc(Canvas c,int tint,float x,float y,float r){oval(c,tint,x,y,r,r);}
+    private void box(Canvas c,int tint,float x,float y,float r,float b,float rad){
+        color(tint);c.drawRoundRect(x,y,r,b,rad,rad,p);
+    }
+    private void line(Canvas c,int tint,float x,float y,float r,float b,float width){
+        color(tint);p.setStrokeWidth(width);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,r,b,p);
+    }
+    private void polygon(Canvas c,int tint,float... xy){
+        path.rewind();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);
+        path.close();color(tint);c.drawPath(path,p);
+    }
+    private void eye(Canvas c,float x,float y){disc(c,LIGHT,x,y,4.7f);disc(c,INK,x+1.6f,y,2.1f);}
+    private void leg(Canvas c,int tint,float x,float y,float stride,float length){
+        float knee=x+stride*.7f,foot=x+stride;
+        line(c,INK,x,y,knee,y+length*.49f,9);line(c,INK,knee,y+length*.49f,foot,0,9);
+        line(c,tint,x,y,knee,y+length*.49f,5.5f);line(c,tint,knee,y+length*.49f,foot,0,5.5f);
+        box(c,INK,foot-5,-4,foot+10,1,2);
+    }
+    private void wheel(Canvas c,float x,float y,float r,float angle,int tint){
+        disc(c,INK,x,y,r);disc(c,tint,x,y,r-3);disc(c,DARK,x,y,3);
+        float dx=(float)Math.cos(angle)*r*.62f,dy=(float)Math.sin(angle)*r*.62f;
+        line(c,INK,x-dx,y-dy,x+dx,y+dy,2);
+    }
+    private void anchor(Canvas c,float x,float y){line(c,DARK,x,y,x,0,4);box(c,INK,x-10,-3,x+10,1,1);}
+    private void heart(Canvas c,int tint,float x,float y,float s){
+        int save=c.save();c.translate(x,y);c.scale(s,s);
+        color(tint);path.rewind();path.moveTo(0,6);path.cubicTo(-17,-6,-8,-16,0,-8);path.cubicTo(8,-16,17,-6,0,6);path.close();c.drawPath(path,p);c.restoreToCount(save);
+    }
+    /** Ground origin (x,y), nominal art extent 140 by 145. Defense faces right,
+     * attack faces left. Time is simulation time or the local preview clock. */
+    void draw(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time){
+        if(scale<=0||!Float.isFinite(scale))return;
+        boolean attack=role==FvsUnit.Role.ATTACK;
+        float phase=time*6.4f, wave=(float)Math.sin(phase),other=(float)Math.cos(phase);
+        float stride=attack?wave*11:0;
+        int save=c.save();c.translate(x,y);c.scale(scale,scale);
+        oval(c,0x55202a2e,0,1,48,5);
+        if(attack)c.scale(-1,1);
+        switch(unit){
+            case MOTH:{
+                float lift=attack?17+other*5:0;
+                c.translate(0,-lift);
+                int wing=c.save();c.translate(-8,-49);c.scale(attack?.77f+.22f*wave:1,1);
+                heart(c,0xffd9a8b8,-21,-9,2.5f);heart(c,0xff956b99,-24,15,1.8f);c.restoreToCount(wing);
+                oval(c,0xffb693c1,0,-34,17,26);oval(c,0xffe6d2d7,4,-43,18,14);disc(c,0xffe8d9d4,9,-65,17);
+                for(int i=0;i<4;i++){float ay=-44+i*9;line(c,0xff82657f,4,ay,23+(i%2)*6,ay+wave*3,5);disc(c,0xffe3c7d2,24+(i%2)*6,ay+wave*3,3);}
+                line(c,INK,4,-76,-3,-87,2);line(c,INK,15,-77,23,-87,2);eye(c,17,-67);
+                if(!attack){line(c,DARK,-5,-16,-11,0,3);line(c,DARK,9,-16,17,0,3);}
+                else heart(c,0xffefb7c8,39,-60+wave*4,.65f);
+                break;
+            }
+            case SPAMMER:{
+                leg(c,0xff91a86f,-8,-26,stride,26);leg(c,0xffacc582,10,-26,-stride,26);
+                oval(c,0xff80684c,-23,attack?-39:-27,22,28);
+                box(c,0xffa69064,-39,-51,-9,-18,8);line(c,0xffd5bd85,-33,-43,-15,-40,4);
+                oval(c,0xff82985f,4,-39,19,23);polygon(c,0xffb6cf8b,4,-73,-17,-62,0,-57,19,-64);
+                disc(c,0xffa9c47d,8,-61,18);eye(c,17,-64);polygon(c,0xffb7cf8b,21,-62,36,-56,20,-53);
+                line(c,0xffa9c47d,10,-42,33,-36+other*3,7);
+                for(int i=0;i<3;i++){float xx=34+i*9+(attack?phase%6:0);box(c,0xffe6d7aa,xx,-43-i*6,xx+9,-31-i*6,1);line(c,0xffa18d6a,xx+2,-39-i*6,xx+7,-39-i*6,1);}
+                if(!attack)anchor(c,-28,-14);
+                break;
+            }
+            case TROLL:{
+                leg(c,0xff806e92,-17,-31,stride*.6f,31);leg(c,0xffa18ba9,12,-30,-stride*.6f,30);
+                oval(c,0xff71617f,-5,-55,31,34);oval(c,0xffb2a1a0,10,-65,23,21);
+                polygon(c,0xff80718e,-19,-74,-33,-99,-7,-82);polygon(c,0xff80718e,12,-81,20,-103,25,-79);
+                box(c,INK,15,-63,36,-52,4);
+                for(int i=0;i<4;i++)polygon(c,LIGHT,17+i*4,-63,20+i*4,-63,19+i*4,-58);
+                eye(c,21,-73);line(c,0xff9581a0,-12,-55,attack?24:37,-25+wave*3,17);disc(c,0xffb29cb6,attack?29:41,-23+wave*3,11);
+                break;
+            }
+            case PARASITE:{
+                for(int i=0;i<6;i++){float xx=-39+i*13,yy=-11-(attack?7:2)*(float)Math.sin(phase-i*.65f);
+                    oval(c,i%2==0?0xff746b97:0xff9a81b4,xx,yy,13,12);}
+                oval(c,0xffc19bc0,35,-19,17,15);eye(c,42,-23);
+                polygon(c,INK,46,-17,64,-21,56,-12,64,-6,44,-9);
+                line(c,0xffb29bbf,25,-28,20,-38-wave*3,3);line(c,0xffb29bbf,34,-30,37,-40+wave*3,3);
+                break;
+            }
+            case MULTIACCOUNT:{
+                float hop=attack?Math.max(0,wave)*10:0;c.translate(0,-hop);
+                for(int i=2;i>=0;i--){float xx=-i*15,yy=-29-i*10;
+                    oval(c,0xff424b62,xx,yy,23-i*2,30-i*2);box(c,0xffb3a5cc,xx-14,yy-19,xx+15,yy+5,9);
+                    disc(c,INK,xx+6,yy-9,3);line(c,INK,xx+1,yy-1,xx+10,yy-1,2);}
+                if(!attack){oval(c,0xff6a758d,-43,-12,10,12);oval(c,0xff6a758d,35,-12,10,12);}
+                else {box(c,0xff9b8cb9,-20,-6,-3,0,3);box(c,0xff9b8cb9,5,-6,22,0,3);}
+                break;
+            }
+            case CONDUCTOR:{
+                int copper=0xffc89961,wire=0xff8ac5bb;
+                wheel(c,-24,-14,14,attack?phase:0,copper);wheel(c,23,-14,14,attack?phase:0,copper);
+                oval(c,0xff4c6264,0,-36,31,24);
+                for(int i=0;i<5;i++){int ss=c.save();c.rotate(i*32,0,-36);oval(c,wire,0,-36,26,6);c.restoreToCount(ss);}
+                disc(c,copper,4,-44,13);eye(c,10,-45);
+                if(attack){line(c,wire,-9,-52,-18,-73,3);disc(c,copper,-18,-73,5);box(c,DARK,-15,-64,10,-50,3);}
+                else for(int i=0;i<3;i++){float xx=27+i*13;line(c,wire,8,-32,xx,-5-i*2,3);disc(c,0xffe7c980,xx,-6-i*2,4);}
+                break;
+            }
+            case GLUTTON:{
+                leg(c,0xffad8571,-23,-17,stride*.35f,17);leg(c,0xffad8571,17,-17,-stride*.35f,17);
+                oval(c,0xff9c6f65,-5,-43,43,36);oval(c,0xffc18b76,4,-49,39,30);
+                float jaw=attack?5+Math.max(0,wave)*8:9+other*3;
+                oval(c,INK,26,-43,27,17+jaw*.45f);
+                for(int i=0;i<5;i++){float xx=8+i*8;polygon(c,0xffe5d6b7,xx,-55,xx+6,-55,xx+3,-45);polygon(c,0xffe5d6b7,xx,-30+jaw*.4f,xx+6,-30+jaw*.4f,xx+3,-39+jaw*.3f);}
+                eye(c,16,-69);break;
+            }
+            case SHARD:{
+                for(int i=0;i<4;i++){float xx=-24+i*15;leg(c,0xff6aaab3,xx,-19,attack?(i%2==0?stride:-stride)*.65f:0,19);}
+                polygon(c,0xff709fac,-35,-35,-22,-71,-4,-57,8,-91,24,-58,43,-55,32,-23,-8,-18);
+                polygon(c,0xffa9d8d8,-22,-71,-4,-57,-8,-24,-35,-35);
+                polygon(c,0xffc0e0df,8,-91,24,-58,8,-41,-4,-57);
+                polygon(c,0xff527e95,8,-41,24,-58,43,-55,32,-23);
+                disc(c,INK,26,-44,4);
+                if(!attack)for(int i=0;i<3;i++)polygon(c,0xffa9d8d8,40+i*7,-35-i*10,49+i*7,-32-i*10,43+i*7,-24-i*10);
+                break;
+            }
+            case CENSOR:{
+                box(c,INK,-44,-16,43,1,8);for(int i=0;i<5;i++)wheel(c,-32+i*16,-8,8,attack?phase:0,0xff788c91);
+                box(c,0xff788b91,-36,-53,28,-15,7);box(c,0xff536a75,-22,-66,18,-48,4);
+                box(c,INK,-12,-61,12,-53,2);disc(c,0xffc5d5cf,7,-57,2);
+                if(attack){box(c,0xff23282e,21,-49,56,-28,3);line(c,0xffa6b6b4,30,-44,48,-44,2);}
+                else {line(c,DARK,22,-32,45,-49,6);box(c,0xff23282e,30,-64,63,-29,3);anchor(c,-28,-14);}
+                break;
+            }
+            case CAPTCHA:{
+                float lift=attack?12+wave*4:2;c.translate(0,-lift);
+                polygon(c,0xff657783,-30,-62,0,-78,33,-60,2,-44);
+                polygon(c,0xff8aadb2,-30,-62,2,-44,2,-5,-30,-23);
+                polygon(c,0xff4f6979,2,-44,33,-60,33,-22,2,-5);
+                for(int i=0;i<3;i++)for(int j=0;j<3;j++){
+                    float xx=-25+j*9,yy=-56+j*5+i*10;
+                    box(c,(i+j+(int)(time*2))%3==0?0xffe5cd87:0xff435962,xx,yy,xx+6,yy+7,1);}
+                if(!attack)line(c,0xff8badaf,34,-34,56,-4,2);
+                else line(c,0xffe0c58a,34,-34,58,-34+other*11,2);
+                break;
+            }
+            case OBSERVER:{
+                c.translate(0,-(attack?13:5)-wave*3);
+                oval(c,0xff4c646e,0,-44,38,38);oval(c,0xff9db9bb,0,-44,32,32);oval(c,INK,0,-44,26,26);
+                disc(c,0xffc0d0cc,6,-44,21);disc(c,0xff76aaa9,12,-44,13);disc(c,INK,16,-44,7);disc(c,LIGHT,19,-48,3);
+                box(c,DARK,-9,-86,9,-75,4);box(c,DARK,-9,-13,9,-2,4);
+                if(attack)line(c,0xffe1b870,34,-44,61,-44+wave*7,2);
+                else {line(c,0xff7cb6b4,28,-24,58,0,2);line(c,0xff7cb6b4,28,-64,58,-85,2);}
+                break;
+            }
+            case PAPERWORK:{
+                leg(c,0xff819397,-16,-27,stride*.75f,27);leg(c,0xff819397,17,-27,-stride*.75f,27);
+                box(c,0xff667c83,-29,-101,28,-25,4);
+                for(int i=0;i<4;i++){float yy=-95+i*17;box(c,0xffa9aaa0,-23,yy,22,yy+14,2);box(c,0xff58666b,-7,yy+4,7,yy+7,1);}
+                box(c,0xff384b55,-18,-111,18,-97,3);disc(c,0xffb6d3c7,8,-105,3);
+                line(c,DARK,24,-67,44,-58+wave*5,5);
+                for(int i=0;i<3;i++){float xx=35+i*6,yy=-59+i*7;box(c,0xffe7dfc3,xx,yy,xx+13,yy+8,1);line(c,0xff9f9b8c,xx+3,yy+3,xx+10,yy+3,1);}
+                break;
+            }
+            case ISOLATOR:{
+                leg(c,0xff637b88,-20,-24,stride,24);leg(c,0xff637b88,22,-24,-stride,24);
+                float spread=attack?15:31;
+                box(c,0xff667f8b,-spread-9,-84,-spread+8,-21,4);box(c,0xff9bb0b5,spread-8,-84,spread+9,-21,4);
+                for(int i=0;i<5;i++){float yy=-78+i*12;line(c,0xff4a606b,-spread,yy,spread,yy,3);}
+                for(int i=-1;i<=1;i++)line(c,0xffa9c2c2,i*spread*.5f,-79,i*spread*.5f,-24,2);
+                box(c,INK,-14,-92,14,-81,3);disc(c,0xffe1c47d,5,-86,3);
+                if(!attack){anchor(c,-spread,-24);anchor(c,spread,-24);}
+                break;
+            }
+            case REGULATOR:{
+                c.translate(0,-(attack?7+wave*3:2));
+                box(c,0xff4b626e,-45,-26,45,-5,9);oval(c,0xffa2b3b0,0,-33,34,14);
+                for(int i=0;i<3;i++){float xx=-26+i*26;wheel(c,xx,-24,11,phase*(i%2==0?1:-1),0xff8da4a5);}
+                box(c,0xff687d84,-20,-50,22,-34,4);
+                for(int i=0;i<5;i++)box(c,i<3?0xffdfc783:0xff364b55,-15+i*7,-46,-10+i*7,-39,1);
+                if(!attack){line(c,0x887cb6b4,-35,-13,-62,-1,2);line(c,0x887cb6b4,35,-13,62,-1,2);}
+                else line(c,0xffd6c48f,45,-16,62,-16,2);
+                break;
+            }
+            case RELAY:{
+                polygon(c,0xff4f6873,-32,-5,0,-31,32,-5);box(c,INK,-35,-5,35,0,2);
+                float mast=attack?48:93;box(c,0xff899fa6,-6,-mast,6,-17,2);
+                for(int i=0;i<3;i++){float yy=-mast+8+i*10;line(c,0xffb1c5c6,-19+i*3,yy,19-i*3,yy,3);}
+                disc(c,0xffe2c47f,0,-mast-3,5);
+                if(attack){wheel(c,-21,-7,8,phase,0xff81969e);wheel(c,21,-7,8,phase,0xff81969e);}
+                else {anchor(c,-28,-9);anchor(c,28,-9);}
+                break;
+            }
+            case REPAIR:{
+                box(c,INK,-38,-19,36,0,8);for(int i=0;i<4;i++)wheel(c,-25+i*17,-9,8,attack?phase:0,0xff8ca0a0);
+                box(c,0xff6d8b8e,-30,-47,27,-16,6);box(c,0xffb8c5bb,-17,-61,16,-44,3);box(c,INK,0,-56,13,-50,2);
+                for(int i=0;i<3;i++){
+                    float y=-43+i*9,tip=attack?40:48;
+                    line(c,DARK,19,y,30,y-9+wave*3,5);line(c,0xffa4b7b6,30,y-9+wave*3,tip,y-3,4);
+                    line(c,0xffc7d0c3,tip,y-3,tip+6,y-8,3);line(c,0xffc7d0c3,tip,y-3,tip+6,y+2,3);
+                }
+                line(c,0xffd5dbca,-18,-31,-6,-31,3);line(c,0xffd5dbca,-12,-37,-12,-25,3);
+                break;
+            }
+        }
+        c.restoreToCount(save);
+    }
+}
