@@ -28,6 +28,7 @@ final class CvsMenuView extends FrameLayout {
         super(context);
         actionTint=activeRoute==null?FvsUi.FREEDOM:FvsUi.accent(activeRoute.mentor);
         setBackgroundColor(FvsUi.BG);
+        if(selected==null)addView(new FvsMenuBackdrop(context,0),new LayoutParams(-1,-1));
         LinearLayout shell=new LinearLayout(context);
         shell.setOrientation(LinearLayout.VERTICAL);
         addView(shell,new LayoutParams(-1,-1));
@@ -54,21 +55,27 @@ final class CvsMenuView extends FrameLayout {
         body.setPadding(dp(12),dp(6),dp(12),dp(10));
         scroll.addView(body,new HorizontalScrollView.LayoutParams(-2,-1));
         if(selected==null) {
+            java.util.ArrayList<LinearLayout> factionPanels=new java.util.ArrayList<>();
             LinearLayout factions=new LinearLayout(context);factions.setOrientation(LinearLayout.HORIZONTAL);factions.setBaselineAligned(false);factions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             body.addView(factions,new LinearLayout.LayoutParams(-2,-1));
             for(CvsCampaign mentor:CvsCampaign.values()){
                 LinearLayout faction=new LinearLayout(context);faction.setOrientation(LinearLayout.VERTICAL);faction.setGravity(Gravity.CENTER);
                 FvsUi.panel(faction,FvsUi.accent(mentor));faction.setPadding(dp(8),dp(4),dp(8),dp(4));
-                LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(310),-1);fp.setMargins(dp(4),0,dp(4),0);factions.addView(faction,fp);
+                LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(310),-1);fp.setMargins(dp(4),0,dp(4),0);factions.addView(faction,fp);factionPanels.add(faction);
                 LinearLayout banner=new LinearLayout(context);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setBaselineAligned(false);
-                faction.addView(banner,new LinearLayout.LayoutParams(-1,0,1));
-                CvsGuideView portrait=new CvsGuideView(context,mentor);portrait.setAnimated(false);
-                banner.addView(portrait,new LinearLayout.LayoutParams(dp(103),-1));
+                FrameLayout hero=new FrameLayout(context);hero.setClipChildren(true);
+                faction.addView(hero,new LinearLayout.LayoutParams(-1,0,1.15f));
+                hero.addView(new FvsMenuBackdrop(context,FvsUi.accent(mentor)),new FrameLayout.LayoutParams(-1,-1));
+                hero.addView(banner,new FrameLayout.LayoutParams(-1,-1));
+                CvsGuideView portrait=new CvsGuideView(context,mentor);portrait.setAnimated(true);
+                banner.addView(portrait,new LinearLayout.LayoutParams(0,-1,1.12f));
                 LinearLayout identity=column(context);banner.addView(identity,new LinearLayout.LayoutParams(0,-1,1));
                 identity.addView(new FvsUi.Mark(context,FvsUi.accent(mentor)),new LinearLayout.LayoutParams(dp(31),dp(31)));
                 TextView factionTitle=label(text(mentor==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),23,FvsUi.accent(mentor));
                 factionTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);identity.addView(factionTitle,new LinearLayout.LayoutParams(-1,-2));
-                addLabel(identity,text(mentor.guide),14,SECONDARY,3);
+                addLabel(identity,text(mentor.guide),13,SECONDARY,3);
+                portrait.setContentDescription(text(mentor.guide));portrait.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                portrait.setOnClickListener(v->{portrait.react(mentor==CvsCampaign.CHATS?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.EXPLAIN);});
                 LinearLayout cards=new LinearLayout(context);
                 cards.setOrientation(LinearLayout.HORIZONTAL);cards.setGravity(Gravity.CENTER);
                 cards.setBaselineAligned(false);
@@ -77,21 +84,33 @@ final class CvsMenuView extends FrameLayout {
                 for(CvsRoute route:CvsRoute.values()){
                     if(route.mentor!=mentor)continue;
                     LinearLayout card=campaignCard(route,()->listener.campaign(route));
+                    card.setOnTouchListener((v,event)->{
+                        if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN)portrait.setPose(route.mode==CvsCampaign.CHATS?CvsGuideView.Pose.EXPLAIN:CvsGuideView.Pose.POINT);
+                        else if(event.getActionMasked()==android.view.MotionEvent.ACTION_CANCEL||event.getActionMasked()==android.view.MotionEvent.ACTION_UP)portrait.setPose(CvsGuideView.Pose.CALM);
+                        return false;
+                    });
                     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-1,1);
                     cp.setMargins(dp(4),0,dp(4),0);cards.addView(card,cp);
                 }
             }
+            scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{
+                int width=Math.max(dp(252),Math.min(dp(420),(r-l-dp(40))/2));
+                for(LinearLayout faction:factionPanels){android.view.ViewGroup.LayoutParams lp=faction.getLayoutParams();if(lp.width!=width){lp.width=width;faction.setLayoutParams(lp);}}
+            });
             LinearLayout utilities=column(context);FvsUi.panel(utilities,FvsUi.FREEDOM);body.addView(utilities,new LinearLayout.LayoutParams(dp(210),-1));
-            addLabel(utilities,text("fvs_subtitle"),14,SECONDARY,0);
+            FvsUi.Formation utilityArt=new FvsUi.Formation(context,FvsUnit.Faction.FREEDOM,FvsUnit.Role.ATTACK);
+            utilities.addView(utilityArt,new LinearLayout.LayoutParams(-1,0,1));
+            addLabel(utilities,text("fvs_subtitle"),12,SECONDARY,0);
             TextView armyButton=action(text("fvs_army_catalog"),army);
             LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(42));ap.topMargin=dp(6);utilities.addView(armyButton,ap);
             TextView testButton=action(text("pvs_portrait_test"),test);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(42));
             tp.setMargins(dp(4),dp(8),dp(4),0);
             utilities.addView(testButton,tp);
-            addLabel(utilities,text("pvs_portrait_desc"),12,SECONDARY,6);
+            addLabel(utilities,text("pvs_portrait_desc"),11,SECONDARY,3);
         } else if(selected==CvsCampaign.BOTS&&progress!=null){
-            LinearLayout overview=column(context);body.addView(overview,new LinearLayout.LayoutParams(dp(240),-1));
+            LinearLayout overview=column(context);FvsUi.panel(overview,actionTint);body.addView(overview,new LinearLayout.LayoutParams(dp(240),-1));
+            CvsGuideView guide=new CvsGuideView(context,activeRoute.mentor);overview.addView(guide,new LinearLayout.LayoutParams(-1,0,1));
             addLabel(overview,text(activeRoute.guide()),18,activeRoute.mentor.accent,0);
             addLabel(overview,text("fvs_attack_desc"),13,SECONDARY,4);
             addLabel(overview,progress.completed+" / "+CvsRaid.MISSIONS,14,PRIMARY,4);
@@ -114,7 +133,8 @@ final class CvsMenuView extends FrameLayout {
             dashboard.setPadding(dp(8),dp(6),dp(8),dp(6));
             FvsUi.panel(dashboard,FvsUi.accent(activeRoute.mentor));
             body.addView(dashboard,new LinearLayout.LayoutParams(dp(216),-1));
-            addLabel(dashboard,text(activeRoute.guide()),18,activeRoute.mentor.accent,0);
+            CvsGuideView guide=new CvsGuideView(context,activeRoute.mentor);dashboard.addView(guide,new LinearLayout.LayoutParams(-1,0,1));
+            addLabel(dashboard,text(activeRoute.guide()),15,activeRoute.mentor.accent,0);
             dashboard.addView(CvsLootArt.wallet(context,progress),new LinearLayout.LayoutParams(-1,dp(36)));
             dashboard.addView(action(text("pvs_collection"),collection),new LinearLayout.LayoutParams(-1,dp(42)));
             dashboard.addView(action(text("pvs_shop_title"),shop),new LinearLayout.LayoutParams(-1,dp(42)));

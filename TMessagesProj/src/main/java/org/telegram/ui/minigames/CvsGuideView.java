@@ -15,7 +15,7 @@ final class CvsGuideView extends View {
     private final Path path=new Path();
     private static final int INK=0xff25222e, SKIN=0xffffd6bd, SHADOW=0xffe6aa94, WHITE=0xfffff7ee;
     private long previous;
-    private float idleAge,gesture,goal;
+    private float idleAge,gesture,goal,reactionUntil=-1;
     private boolean speaking,animated=true;
     private Pose pose=Pose.CALM;
     CvsGuideView(Context c,CvsCampaign side){
@@ -24,7 +24,9 @@ final class CvsGuideView extends View {
     }
     void setSpeaking(boolean value){if(speaking!=value){speaking=value;invalidate();}}
     void setAnimated(boolean value){animated=value;previous=0;invalidate();}
+    void react(Pose value){setPose(value);reactionUntil=idleAge+1.35f;invalidate();}
     void setPose(Pose value){
+        reactionUntil=-1;
         if(value==null)value=Pose.CALM;
         if(pose==value)return;
         pose=value;goal=value==Pose.POINT||value==Pose.EXPLAIN||value==Pose.FLEX||value==Pose.HAPPY?1:0;
@@ -64,7 +66,8 @@ final class CvsGuideView extends View {
         if(animated&&hasWindowFocus()&&isShown()){
             if(previous!=0){
                 float dt=Math.min(.08f,(now-previous)/1000f);
-                idleAge+=dt;gesture+=(goal-gesture)*Math.min(1,dt*11);
+                idleAge+=dt;if(reactionUntil>=0&&idleAge>=reactionUntil)setPose(Pose.CALM);
+                gesture+=(goal-gesture)*Math.min(1,dt*11);
             }
             previous=now;
         }else previous=0;

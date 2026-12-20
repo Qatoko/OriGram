@@ -121,20 +121,27 @@ final class FvsUi {
     static final class Formation extends View {
         private final FvsUnit.Faction faction;
         private final FvsUnit.Role role;
+        private final FvsUnit[] roster;
+        private long previous;
+        private float time;
         private final FvsUnitArt art=new FvsUnitArt();
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         Formation(Context c,FvsUnit.Faction faction,FvsUnit.Role role){
-            super(c);this.faction=faction;this.role=role;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            super(c);this.faction=faction;this.role=role;roster=FvsTrial.roster(faction);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);setDuplicateParentStateEnabled(true);
         }
         @Override protected void onDraw(Canvas c){
             float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
             int tint=accent(faction);p.setColor(mix(BG,tint,.17f));
             c.drawOval(w*.12f,h*.12f,w*.88f,h*.94f,p);
             motif(c,p,0,0,w,h,tint);
-            FvsUnit[] u=FvsTrial.roster(faction);
+            long now=android.os.SystemClock.uptimeMillis();boolean running=isAttachedToWindow()&&isShown()&&hasWindowFocus();
+            if(running){if(previous!=0)time=(time+Math.min(.1f,(now-previous)/1000f))%120;previous=now;}else previous=0;
+            FvsMotion.Clip clip=isPressed()&&role==FvsUnit.Role.ATTACK?FvsMotion.Clip.MOVE:FvsMotion.Clip.IDLE;
             float scale=Math.min(w/200f,h/138f);
-            art.draw(c,u[role==FvsUnit.Role.DEFENSE?2:4],role,w*.27f,h*.86f,scale*.79f,0,FvsMotion.Clip.IDLE,0);
-            art.draw(c,u[role==FvsUnit.Role.DEFENSE?0:3],role,w*.72f,h*.94f,scale,0,FvsMotion.Clip.IDLE,0);
+            art.draw(c,roster[role==FvsUnit.Role.DEFENSE?2:4],role,w*.27f,h*.86f,scale*.79f,time+.4f,clip,((time+.4f)%clip.duration)/clip.duration);
+            art.draw(c,roster[role==FvsUnit.Role.DEFENSE?0:3],role,w*.72f,h*.94f,scale,time,clip,(time%clip.duration)/clip.duration);
+            if(running)postInvalidateDelayed(isPressed()?33:66);
         }
+        @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}
     }
 }
