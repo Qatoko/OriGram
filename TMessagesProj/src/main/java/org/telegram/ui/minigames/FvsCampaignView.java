@@ -58,12 +58,12 @@ final class FvsCampaignView extends LinearLayout {
             vessel=new FvsBattleHud.Bank(c,battle.bank);economy.addView(vessel,new LayoutParams(-1,0,1));
             deposit=button(c,"+25 ★");economy.addView(deposit,new LayoutParams(-1,dp(38)));
             bankAction=button(c,"×2");economy.addView(bankAction,new LayoutParams(-1,dp(48)));
-            deposit.setOnClickListener(v->{if(game.isRunning()){battle.deposit();refresh();}});
-            bankAction.setOnClickListener(v->{if(game.isRunning()){battle.bankAction();refresh();}});
+            deposit.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.deposit();if(audio!=null)audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);refresh();}});
+            bankAction.setOnClickListener(v->{if(game.isRunning()){boolean claiming=battle.bank.ready(),ok=battle.bankAction();if(audio!=null)audio.play(ok?(claiming?CvsSoundCue.COLLECT:CvsSoundCue.SELECT):CvsSoundCue.REJECT);refresh();}});
             lever=null;
         }else{
             bankInfo=null;deposit=null;bankAction=null;vessel=null;
-            lever=new CvsWifiReservoirView(c,()->battle.reserve,()->battle.wallet,battle::canDrain,()->game.isRunning(),()->{boolean ok=battle.drain();refresh();return ok;});
+            lever=new CvsWifiReservoirView(c,()->battle.reserve,()->battle.wallet,battle::canDrain,()->game.isRunning(),()->{boolean ok=battle.drain();if(audio!=null)audio.play(ok?CvsSoundCue.WIFI_COLLECT:CvsSoundCue.REJECT);refresh();return ok;});
             economy.addView(lever,new LayoutParams(-1,-1));
         }
         boolean defense=battle.role==FvsUnit.Role.DEFENSE;
@@ -98,7 +98,7 @@ final class FvsCampaignView extends LinearLayout {
             result.setVisibility(VISIBLE);result.setAlpha(0);result.setScaleX(.94f);result.setScaleY(.94f);
             result.animate().alpha(1).scaleX(1).scaleY(1).setDuration(180).start();
         }
-        for(FvsModelCard c:cards){c.setSelected(scene.isSelected(c.unit,c.role));c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f));}
+        for(FvsModelCard c:cards){c.setSelected(scene.isSelected(c.unit,c.role));c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f),battle.cooldown[c.unit.ordinal()],battle.trial.clock);}
         if(bankInfo!=null){
             CvsStarBank b=battle.bank;vessel.invalidate();
             bankInfo.setText(text("fvs_star_bank")+"\n"+(b.ready()?b.payout()+" ★":b.principal()+"/1000")+"\n"+(b.processing()?(int)Math.ceil(b.remaining())+" s":"×2"));

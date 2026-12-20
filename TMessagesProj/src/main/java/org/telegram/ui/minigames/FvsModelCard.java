@@ -20,7 +20,7 @@ class FvsModelCard extends View {
     private final String name;
     private final boolean showName;
     private boolean affordable=true,pressedBefore;
-    private float recharge;
+    private float recharge,remaining,clock,readyAt=-10;
     FvsModelCard(Context c,FvsUnit unit,FvsUnit.Role role,int cost,boolean showName){
         super(c);this.unit=unit;this.role=role;this.showName=showName;
         tint=FvsUi.accent(unit.faction);price=cost<0?null:Integer.toString(cost);
@@ -29,9 +29,12 @@ class FvsModelCard extends View {
         setContentDescription(name+(price==null?"":" · "+price+" "+(role==FvsUnit.Role.DEFENSE?"★":"Wi-Fi")));
         setOnLongClickListener(v->{android.widget.Toast.makeText(c,name,android.widget.Toast.LENGTH_SHORT).show();return true;});
     }
-    void availability(boolean canBuy,float fraction){
+    void availability(boolean canBuy,float fraction,float seconds,float now){
         fraction=Math.max(0,Math.min(1,fraction));
-        if(affordable!=canBuy||recharge!=fraction){affordable=canBuy;recharge=fraction;invalidate();}
+        if(recharge>0&&fraction<=0)readyAt=now;
+        boolean flash=clock-readyAt<.5f||now-readyAt<.5f;
+        clock=now;
+        if(affordable!=canBuy||recharge!=fraction||remaining!=seconds||flash){affordable=canBuy;recharge=fraction;remaining=seconds;invalidate();}
     }
     @Override protected void drawableStateChanged(){
         super.drawableStateChanged();
@@ -64,7 +67,13 @@ class FvsModelCard extends View {
             p.setColor(tint);float mark=Math.min(5*d,w*.12f);
             c.drawRoundRect(w*.5f-mark,2*d,w*.5f+mark,4*d,d,d,p);
         }
-        if(recharge>0){p.setColor(0x88202c38);c.drawRect(0,0,w,modelBottom*recharge,p);}
+        if(recharge>0){
+            p.setColor(0x88202c38);c.drawRect(0,0,w,modelBottom*recharge,p);
+            p.setColor(0xd91c2a32);float radius=Math.min(w,modelBottom)*.22f;
+            c.drawCircle(w*.5f,modelBottom*.43f,radius,p);
+            p.setColor(FvsUi.TEXT);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);
+            drawLabel(c,Integer.toString((int)Math.ceil(remaining)),w,modelBottom*.43f,Math.min(12*d,radius*1.1f));
+        }
         if(price!=null||showName){
             p.setColor(0xff17232a);c.drawRect(0,h-footer,w,h,p);
             p.setColor(FvsUi.mix(FvsUi.PANEL,tint,.5f));c.drawRect(0,h-footer,w,h-footer+d,p);
@@ -79,6 +88,8 @@ class FvsModelCard extends View {
             p.setColor(0xff42515a);c.drawRect(0,0,w,3*d,p);
             p.setColor(tint);c.drawRect(0,0,w*(1-recharge),3*d,p);
         }
+        float flash=Math.max(0,1-(clock-readyAt)/.5f);
+        if(flash>0){p.setColor(((int)(70*flash)<<24)|(tint&0xffffff));c.drawPath(border,p);}
         c.restoreToCount(saved);
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((isSelected()?1.8f:1)*d);
         p.setColor(FvsUi.mix(FvsUi.PANEL,tint,isSelected()||isFocused()?1:.40f));c.drawPath(border,p);p.setStyle(Paint.Style.FILL);

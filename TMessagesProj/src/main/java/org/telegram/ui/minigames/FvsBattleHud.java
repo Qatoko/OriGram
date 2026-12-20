@@ -15,12 +15,15 @@ final class FvsBattleHud extends View {
     private final Path q=new Path();
     private final int tint;
     private String description="";
+    private int observedWallet,delta;
+    private float changedAt=-10;
     FvsBattleHud(Context c,FvsCampaignBattle battle){
-        super(c);this.battle=battle;tint=FvsUi.accent(battle.faction);
+        super(c);this.battle=battle;tint=FvsUi.accent(battle.faction);observedWallet=battle.wallet;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     void refresh(){
+        if(observedWallet!=battle.wallet){delta=battle.wallet-observedWallet;observedWallet=battle.wallet;changedAt=battle.trial.clock;}
         String d=(battle.role==FvsUnit.Role.DEFENSE?"★ ":"Wi-Fi ")+battle.wallet+" · "+
                 (battle.ended?text(battle.won?"fvs_pilot_win":"fvs_pilot_loss"):text("fvs_pilot_wave")+" "+battle.wave+"/"+FvsCampaignBattle.WAVES);
         if(!description.equals(d)){description=d;setContentDescription(d);}invalidate();
@@ -51,9 +54,12 @@ final class FvsBattleHud extends View {
         float scoreX=defense?w-scoreW*.5f:scoreW*.5f;
         float l=defense?walletW+4*unit:scoreW+4*unit,r=defense?w-scoreW-4*unit:w-walletW-4*unit;
         float mid=(l+r)*.5f;
-        p.setColor(FvsUi.mix(FvsUi.BG,tint,.14f));c.drawRoundRect(walletX-walletW*.46f,3*unit,walletX+walletW*.46f,h-3*unit,4*unit,4*unit,p);
+        float feedback=Math.max(0,1-(battle.trial.clock-changedAt)/.9f);
+        int pulseTint=delta>=0?(defense?0xffefd178:0xff89d6d1):0xffe5a89a;
+        p.setColor(FvsUi.mix(FvsUi.BG,feedback>0?pulseTint:tint,.14f+.19f*feedback));c.drawRoundRect(walletX-walletW*.46f,3*unit,walletX+walletW*.46f,h-3*unit,4*unit,4*unit,p);
         if(defense)star(c,walletX-walletW*.30f,h*.5f,8*unit);else wifi(c,walletX-walletW*.30f,h*.63f,10*unit);
-        label(c,Integer.toString(battle.wallet),walletX+walletW*.12f,h*.5f,walletW*.59f,17*unit,defense?0xffefd178:0xff89d6d1);
+        label(c,Integer.toString(battle.wallet),walletX+walletW*.12f,h*(feedback>0?.36f:.5f),walletW*.59f,17*unit,defense?0xffefd178:0xff89d6d1);
+        if(feedback>0)label(c,(delta>0?"+":"")+delta,walletX+walletW*.12f,h*.76f,walletW*.59f,10*unit,pulseTint);
         label(c,battle.ended?text(battle.won?"fvs_pilot_win":"fvs_pilot_loss"):text("fvs_pilot_wave")+" "+battle.wave+"/"+FvsCampaignBattle.WAVES,
                 mid,h*.32f,Math.max(1,r-l),12*unit,battle.ended&&!battle.won?0xffef9b92:FvsUi.TEXT);
         float y=h*.73f,gap=3*unit,segment=Math.max(0,(r-l-gap*(FvsCampaignBattle.WAVES-1))/FvsCampaignBattle.WAVES);

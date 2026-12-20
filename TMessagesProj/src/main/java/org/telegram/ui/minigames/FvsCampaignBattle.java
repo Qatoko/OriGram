@@ -75,15 +75,16 @@ final class FvsCampaignBattle {
         if(bank.ready()){int n=bank.claim(wallet);wallet+=n;return n>0;}
         return bank.start();
     }
-    boolean collectAt(float nx,float lane){
-        if(ended||role!=FvsUnit.Role.DEFENSE||!Float.isFinite(nx)||!Float.isFinite(lane))return false;
+    boolean collectAt(float nx,float lane){return takeStarAt(nx,lane)!=null;}
+    Star takeStarAt(float nx,float lane){
+        if(ended||role!=FvsUnit.Role.DEFENSE||!Float.isFinite(nx)||!Float.isFinite(lane))return null;
         for(int i=stars.size()-1;i>=0;i--){
             Star star=stars.get(i);
             if(Math.abs(star.x-nx)<.055f&&Math.abs(star.lane+.5f-lane)<.55f&&wallet<=CAP-25){
-                stars.remove(i);wallet+=25;return true;
+                stars.remove(i);wallet+=25;return star;
             }
         }
-        return false;
+        return null;
     }
     private void star(float x,int lane){if(stars.size()<24)stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));}
     private boolean living(FvsUnit.Role r){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.role==r)return true;return false;}
