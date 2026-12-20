@@ -1,5 +1,6 @@
 {
   "en": {
+    "fvs_env_air": "Air",
     "fvs_env_chaos": "Chaos",
     "fvs_env_day": "Day",
     "fvs_env_night": "Night",
@@ -507,6 +508,7 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_env_air": "Воздух",
     "fvs_env_chaos": "Хаос",
     "fvs_env_day": "День",
     "fvs_env_night": "Ночь",

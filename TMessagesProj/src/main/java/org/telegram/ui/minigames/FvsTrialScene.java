@@ -50,7 +50,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             courtyard.lane(c,0,w,laneY(r,h),laneY(r+1,h),r,false,true,false);
             environmentArt.lane(c,trial.environment,r,w,laneY(r,h),laneY(r+1,h),cell,trial.clock);
             if(selected!=null&&role==FvsUnit.Role.DEFENSE){
-                for(int col=0;col<FvsTrial.COLS-1;col++)if(trial.environment.broken[r][col]<=0)courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
+                for(int col=0;col<FvsTrial.COLS-1;col++)if(trial.environment.broken[r][col]<=0&&(trial.environment.active!=FvsEnvironment.Mode.AIR||trial.environment.air.cloudAt(r,col+.5f)>=0))courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
             }else if(selected!=null)courtyard.placement(c,w-cell*.5f,y,cell,laneHeight);
         }
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
@@ -65,7 +65,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             if(a.lane!=r||a.deathAge>1.5f)continue;
             float x=CvsSkeleton.lerp(a.previous,a.x,alpha)*cell,y=laneY(r+.5f,h)+laneHeight*.32f;
             if(a.fallen){
-                float sink=Math.min(1,a.deathAge/.65f);int saved=c.save();c.clipRect(0,laneY(r,h),w,y);c.translate(0,sink*laneHeight*.8f);
+                float sink=Math.min(1,a.deathAge/.65f);int saved=c.save();
+                if(trial.environment.active!=FvsEnvironment.Mode.AIR)c.clipRect(0,laneY(r,h),w,y);
+                else c.clipRect(0,laneY(r,h),w,laneY(r+1,h));
+                c.translate(0,sink*laneHeight*.8f);
                 art.draw(c,a.unit,a.role,x,y,scale*(1-.45f*sink),a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
             }else art.draw(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);
             if(a.alive()){

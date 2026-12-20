@@ -5,12 +5,13 @@ import java.util.Random;
 
 /** Independent field rules. Mode is a trial preset, not a campaign chapter. */
 final class FvsEnvironment {
-    enum Mode { DAY, NIGHT, FOG, SNOW, AUTUMN, WATER, CHAOS;
+    enum Mode { DAY, NIGHT, FOG, SNOW, AUTUMN, WATER, AIR, CHAOS;
         String key(){return "fvs_env_"+name().toLowerCase(java.util.Locale.ROOT);}
     }
     static final float BLIZZARD_RATE=.55f;
     private final Random random;
     Mode mode=Mode.DAY,active=Mode.DAY;
+    final FvsAirField air=new FvsAirField();
     final int[][] cracks=new int[FvsTrial.LANES][FvsTrial.COLS];
     final float[][] broken=new float[FvsTrial.LANES][FvsTrial.COLS];
     private float crackTimer,chaosTimer,freezeTimer;
@@ -25,7 +26,7 @@ final class FvsEnvironment {
         enter(next==Mode.CHAOS?Mode.DAY:next);
     }
     private void enter(Mode next){
-        active=next;blizzard=gust=warning=0;windDirection=0;waterMask=0;
+        air.reset();active=next;blizzard=gust=warning=0;windDirection=0;waterMask=0;
         nextEvent=8+random.nextInt(7);crackTimer=1;freezeTimer=1;
         for(int lane=0;lane<FvsTrial.LANES;lane++){
             java.util.Arrays.fill(cracks[lane],0);java.util.Arrays.fill(broken[lane],0);
@@ -96,6 +97,7 @@ final class FvsEnvironment {
                 enter(next);chaosTimer=20;
             }
         }
+        if(active==Mode.AIR){air.step(field,dt);return;}
         if(active==Mode.DAY||active==Mode.NIGHT||active==Mode.FOG||active==Mode.WATER)return;
         blizzard=Math.max(0,blizzard-dt);gust=Math.max(0,gust-dt);
         if(active==Mode.SNOW)snowStep(field,dt);

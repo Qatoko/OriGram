@@ -10,7 +10,8 @@ final class FvsEnvironmentArt {
     private final Path path=new Path();
     void lane(Canvas c,FvsEnvironment e,int lane,float width,float top,float bottom,float cell,float time){
         float h=bottom-top,y=(top+bottom)*.5f;
-        if(e.active==FvsEnvironment.Mode.SNOW){
+        if(e.active==FvsEnvironment.Mode.AIR){airLane(c,e.air,lane,width,top,bottom,cell);}
+        else if(e.active==FvsEnvironment.Mode.SNOW){
             p.setColor(0xffcedde0);c.drawRect(0,top,width,bottom,p);
             p.setColor(0xffaebfc6);c.drawRect(0,bottom-2,width,bottom,p);
             for(int i=0;i<FvsTrial.COLS;i++){
@@ -93,5 +94,28 @@ final class FvsEnvironmentArt {
             c.drawLine(xx,-115,xx+9,-71,p);c.drawLine(xx+9,-71,xx-3,-36,p);c.drawLine(xx-3,-36,xx+13,-8,p);
         }
         c.restoreToCount(saved);
+    }
+    private void airLane(Canvas c,FvsAirField a,int lane,float w,float top,float bottom,float cell){
+        float h=bottom-top,y=bottom-h*.18f;
+        p.setColor(lane%2==0?0xff648da9:0xff6a94b0);c.drawRect(0,top,w,bottom,p);
+        for(int i=0;i<3;i++){
+            float l=a.start(lane,i)*cell,r=a.end(lane,i)*cell;
+            p.setColor(0xff9bbecf);c.drawRoundRect(l,y-h*.20f,r,y+h*.16f,h*.14f,h*.14f,p);
+            p.setColor(0xffe6f1f3);c.drawRoundRect(l,y-h*.30f,r,y+h*.04f,h*.13f,h*.13f,p);
+            p.setColor(0xfff1f7f7);
+            for(int j=0;j<4;j++){
+                float x=l+(r-l)*(j+.5f)/4;
+                c.drawOval(x-(r-l)*.14f,y-h*.35f-(j%2)*h*.05f,x+(r-l)*.14f,y-h*.06f,p);
+            }
+        }
+        for(int gap=0;gap<2;gap++){
+            float f=a.ready(lane,gap)?1:a.progress[lane][gap]/FvsAirField.BUILD;
+            if(f<=0)continue;
+            float right=a.start(lane,gap+1)*cell,left=right-(right-a.end(lane,gap)*cell)*f;
+            p.setColor(0xff705d4b);p.setStrokeWidth(Math.max(1.5f,h*.035f));p.setStrokeCap(Paint.Cap.ROUND);
+            c.drawLine(left,y-h*.04f,right,y-h*.04f,p);c.drawLine(left,y+h*.09f,right,y+h*.09f,p);
+            p.setColor(a.ready(lane,gap)&&a.health[lane][gap]<40?0xff9e7760:0xffd5ba8e);
+            for(float x=left+h*.04f;x<right;x+=Math.max(3,h*.10f))c.drawLine(x,y-h*.04f,x,y+h*.09f,p);
+        }
     }
 }

@@ -75,6 +75,7 @@ final class FvsTrial {
         if(unit==null||role==null||lane<0||lane>=LANES||actors.size()>=MAX||!Float.isFinite(pos)||
                 pos<.5f||pos>COLS-.25f||role==FvsUnit.Role.DEFENSE&&pos>=COLS-1||
                 unit.faction!=(role==FvsUnit.Role.DEFENSE?defenders:attackers()))return false;
+        if(environment.active==FvsEnvironment.Mode.AIR&&environment.air.cloudAt(lane,pos)<0)return false;
         for(Actor a:actors)if(a.alive()&&a.lane==lane&&Math.abs(a.x-pos)<(role==FvsUnit.Role.DEFENSE?.5f:.65f))return false;
         actors.add(new Actor(unit,role,lane,pos));return true;
     }
@@ -193,10 +194,10 @@ final class FvsTrial {
     void step(float dt){
         if(!Float.isFinite(dt)||dt<=0||dt>.1f)return;
         clock+=dt;
+        for(Actor a:actors)a.previous=a.x;
         environment.step(this,dt);
         float actorDt=dt*environment.rate();
         for(Actor a:actors){
-            a.previous=a.x;
             if(!a.alive()){a.motion.step(dt);a.damage.step(dt);a.deathAge+=dt;continue;}
             if(a.ice>0)continue;
             a.animationTime+=actorDt;a.motion.step(actorDt);a.damage.step(actorDt);
@@ -205,6 +206,7 @@ final class FvsTrial {
                 float next=Math.max(a.farmTarget,a.x-3.8f*actorDt);
                 for(Actor other:actors)if(other!=a&&other.alive()&&other.lane==a.lane&&other.x<a.x)
                     next=Math.max(next,Math.min(a.x,other.x+.55f));
+                if(environment.active==FvsEnvironment.Mode.AIR)next=environment.air.move(a,next);
                 a.x=next;continue;
             }
             if(a.windup>=0){
@@ -223,6 +225,7 @@ final class FvsTrial {
                 // Keep a minimum spacing between same-side walkers.
                 for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane&&other.x<a.x)
                     next=Math.max(next,Math.min(a.x,other.x+.48f));
+                if(environment.active==FvsEnvironment.Mode.AIR)next=environment.air.move(a,next);
                 if(next<a.x&&a.motion.clip()!=FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.MOVE);
                 if(next>=a.x&&a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
                 a.x=next;
