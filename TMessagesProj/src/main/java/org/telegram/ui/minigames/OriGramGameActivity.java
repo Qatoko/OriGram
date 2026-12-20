@@ -32,12 +32,25 @@ public final class OriGramGameActivity extends Activity {
     private boolean resumed;
     private CvsLoading loading;
     private int preparation;
+    private Runnable preparationCheck;
+    private View coveredScreen;
+    private boolean destroyed;
+    private void pausePreparationCheck(){
+        if(loading!=null&&preparationCheck!=null)loading.removeCallbacks(preparationCheck);
+    }
+    private void resumePreparationCheck(){
+        if(loading!=null&&preparationCheck!=null&&resumed&&!destroyed){
+            pausePreparationCheck();loading.post(preparationCheck);
+        }
+    }
     private void cancelPreparation(){
         preparation++;
+        pausePreparationCheck();preparationCheck=null;
         if(loading!=null){
             root.removeView(loading);loading=null;
+            if(coveredScreen!=null){coveredScreen.setVisibility(View.VISIBLE);coveredScreen=null;}
             if(resourceManager!=null)resourceManager.cancel();
-            refreshRunning();
+            if(!destroyed)refreshRunning();
         }
     }
 
@@ -45,6 +58,9 @@ public final class OriGramGameActivity extends Activity {
         if(loading!=null||isFinishing()||audio==null)return;
         if(!validAccount()){finish();return;}
         int ticket=++preparation;
+        coveredScreen=root.getChildCount()==0?null:root.getChildAt(root.getChildCount()-1);
+        if(coveredScreen!=null){coveredScreen.animate().cancel();coveredScreen.setAlpha(1);coveredScreen.setTranslationY(0);coveredScreen.setVisibility(View.INVISIBLE);}
+        if(audio!=null)audio.stopGuide();
         loading=new CvsLoading(this,side);
         root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
         refreshRunning();
@@ -60,24 +76,25 @@ public final class OriGramGameActivity extends Activity {
                     for(Song song:OriGramMusicCatalog.ALL)
                         if(OriGramResourceManager.localMusic(getApplicationContext(),song)!=null)local.add(song);
                     runOnUiThread(()->{
-                        if(ticket!=preparation||isFinishing()||audio==null||musicReady)return;
+                        if(ticket!=preparation||destroyed||isFinishing()||audio==null||musicReady)return;
                         audio.installed(local);musicReady=true;
                     });
                 });
             }
             public void run(){
-                if(ticket!=preparation||loading==null||audio==null||isFinishing())return;
+                if(ticket!=preparation||loading==null||audio==null||destroyed||isFinishing()||!resumed)return;
                 if(!validAccount()){cancelPreparation();finish();return;}
                 long elapsed=android.os.SystemClock.elapsedRealtime()-now;
                 if(resumed&&(musicReady||elapsed>4000)&&(audio.ready(cues)||elapsed>4000)){
                     cancelPreparation();start.run();
-                }else loading.postOnAnimation(this);
+                }else loading.postDelayed(this,80);
             }
         }
         Pending pending=new Pending();
         pending.musicReady=musicVolume==0;
         if(!pending.musicReady)pending.scan();
-        pending.run();
+        preparationCheck=pending;
+        resumePreparationCheck();
     }
     private boolean manuallyPaused;
     private boolean finishedBattle;
@@ -172,6 +189,7 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null){audio.stopGuide();audio.setBattleScene(false);}
         gameView=null;resultView=null;
         screenGlow.setTint(0);
+        for(int i=0;i<root.getChildCount();i++)root.getChildAt(i).animate().cancel();
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;
@@ -238,6 +256,7 @@ public final class OriGramGameActivity extends Activity {
         int wave=battle==null?1:battle.wave;
         int score=battle==null?0:battle.role==FvsUnit.Role.DEFENSE?battle.trial.defeated:battle.trial.breaches;
         resultView=new FvsResultView(this,activeRoute,won,wave,score,()->preparePilot(chosen),this::showPilot,audio);
+        child.setVisibility(View.INVISIBLE);
         root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));refreshRunning();
     }
 
@@ -248,7 +267,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if(isFinishing())return;
+        if(isFinishing()||destroyed||root==null)return;
         if(loading!=null){cancelPreparation();return;}
         if(screen==Screen.TRIAL||screen==Screen.PILOT){
             View child=root.getChildAt(0);
@@ -436,7 +455,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void refreshRunning() {
-        boolean foreground=resumed&&hasWindowFocus()&&!manuallyPaused&&!finishedBattle&&!isFinishing();
+        boolean foreground=!destroyed&&resumed&&hasWindowFocus()&&!manuallyPaused&&!finishedBattle&&!isFinishing();
         boolean running=foreground&&loading==null;
         if(gameView!=null)gameView.setRunning(running);
         if(audio!=null){
@@ -455,7 +474,7 @@ public final class OriGramGameActivity extends Activity {
             return;
         }
         resumed = true;
-        refreshRunning();
+        refreshRunning();resumePreparationCheck();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -470,6 +489,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        pausePreparationCheck();
         if(resourceManager!=null)resourceManager.cancel();
         refreshRunning();
         super.onPause();
@@ -484,6 +504,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        destroyed=true;resumed=false;
         if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null){
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)backCallback);
             backCallback=null;
@@ -495,6 +516,8 @@ public final class OriGramGameActivity extends Activity {
             observing=false;
         }
         if (gameView != null) gameView.setRunning(false);
+        gameView=null;resultView=null;
+        if(root!=null){for(int i=0;i<root.getChildCount();i++)root.getChildAt(i).animate().cancel();root.removeAllViews();root.setForeground(null);}
         if(resourceManager!=null){resourceManager.cancel();resourceManager=null;}
         if(audio!=null) { audio.close(); audio=null; }
         super.onDestroy();

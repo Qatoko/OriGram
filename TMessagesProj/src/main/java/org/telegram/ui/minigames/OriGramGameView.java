@@ -74,6 +74,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     boolean cancelDrag() { return scene.cancelDrag(); }
 
     void setRunning(boolean running) {
+        if(requested==running){if(running)scheduleFrame();return;}
         requested = running;
         if (!running) stopFrames();
         else scheduleFrame();
@@ -90,6 +91,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         if (scheduled) Choreographer.getInstance().removeFrameCallback(this);
         scheduled = false;
         previousFrame = 0;
+        accumulator = 0;
         cancelTouch();
         scene.cancelDrag();
         cursorDown=false;cursorRelease=0;
@@ -115,8 +117,8 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
             int steps = 0;
             // A result callback may stop or replace the view inside a simulation step.
             while (requested && isAttachedToWindow() && accumulator >= STEP && steps < MAX_STEPS) {
-                scene.step((float) STEP);
                 accumulator -= STEP;
+                scene.step((float) STEP);
                 steps++;
             }
         }
@@ -133,7 +135,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        scene.draw(canvas, getWidth(), getHeight(), (float) (accumulator / STEP));
+        scene.draw(canvas, getWidth(), getHeight(), requested?CvsSkeleton.clamp01((float)(accumulator / STEP)):1f);
         drawCursor(canvas);
     }
 

@@ -15,6 +15,11 @@ final class CvsGuideView extends View {
     private final Path path=new Path();
     private static final int INK=0xff25222e, SKIN=0xffffd6bd, SHADOW=0xffe6aa94, WHITE=0xfffff7ee;
     private long previous;
+    private boolean frameQueued;
+    private final Runnable frame=()->{frameQueued=false;if(canAnimate())invalidate();};
+    private boolean canAnimate(){return animated&&isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus();}
+    private void stopClock(){if(frame!=null)removeCallbacks(frame);frameQueued=false;previous=0;}
+    private void wake(){stopClock();if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE)invalidate();}
     private float idleAge,gesture,goal,reactionUntil=-1;
     private boolean speaking,animated=true;
     private Pose pose=Pose.CALM;
@@ -23,7 +28,7 @@ final class CvsGuideView extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     void setSpeaking(boolean value){if(speaking!=value){speaking=value;invalidate();}}
-    void setAnimated(boolean value){animated=value;previous=0;invalidate();}
+    void setAnimated(boolean value){animated=value;wake();}
     void react(Pose value){react(value,false);}
     void react(Pose value,boolean voice){setPose(value);setSpeaking(voice);reactionUntil=idleAge+1.35f;invalidate();}
     void setPose(Pose value){
@@ -64,7 +69,7 @@ final class CvsGuideView extends View {
         if(scale<=0)return;
         int save=c.save();c.translate(getWidth()*.5f,getHeight()*.5f);c.scale(scale,scale);
         long now=android.os.SystemClock.uptimeMillis();
-        if(animated&&hasWindowFocus()&&isShown()){
+        if(canAnimate()){
             if(previous!=0){
                 float dt=Math.min(.08f,(now-previous)/1000f);
                 idleAge+=dt;if(reactionUntil>=0&&idleAge>=reactionUntil){setSpeaking(false);setPose(Pose.CALM);}
@@ -73,10 +78,13 @@ final class CvsGuideView extends View {
             previous=now;
         }else previous=0;
         drawModel(c,idleAge,false);c.restoreToCount(save);
-        if(animated&&hasWindowFocus()&&isShown())postInvalidateDelayed(speaking||Math.abs(gesture-goal)>.02f?33:66);
+        if(canAnimate()&&!frameQueued){frameQueued=true;postDelayed(frame,speaking||Math.abs(gesture-goal)>.02f?33:66);}
     }
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(!focused&&reactionUntil>=0){setSpeaking(false);setPose(Pose.CALM);}if(focused)invalidate();}
-    @Override protected void onDetachedFromWindow(){previous=0;super.onDetachedFromWindow();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused&&reactionUntil>=0){setSpeaking(false);setPose(Pose.CALM);}wake();}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();wake();}
+    @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(frame!=null){if(!isShown()&&reactionUntil>=0){setSpeaking(false);setPose(Pose.CALM);}wake();}}
+    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(frame!=null)wake();}
+    @Override protected void onDetachedFromWindow(){stopClock();super.onDetachedFromWindow();}
     void drawModel(Canvas c,float time,boolean happy){
         int model=c.save();
         float breathe=(float)Math.sin(time*2.7f);

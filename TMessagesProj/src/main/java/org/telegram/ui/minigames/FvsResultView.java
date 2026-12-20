@@ -21,7 +21,11 @@ final class FvsResultView extends FrameLayout {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private float age,voiceUntil;
     private long previous;
-    private boolean revealed,voiced;
+    private boolean revealed,voiced,frameQueued;
+    private final Runnable frame=()->{frameQueued=false;if(canAnimate())invalidate();};
+    private boolean canAnimate(){return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus();}
+    private void stopClock(){if(frame!=null)removeCallbacks(frame);frameQueued=false;previous=0;}
+    private void wake(){stopClock();if(canAnimate())invalidate();}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsResultView(Context c,CvsRoute route,boolean won,int wave,int score,Runnable retry,Runnable back,CvsAudio audio){
@@ -64,7 +68,7 @@ final class FvsResultView extends FrameLayout {
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
-        boolean running=hasWindowFocus()&&isShown();long now=android.os.SystemClock.uptimeMillis();
+        boolean running=canAnimate();long now=android.os.SystemClock.uptimeMillis();
         if(running){if(previous!=0)age+=Math.min(.05f,(now-previous)/1000f);previous=now;}else previous=0;
         float w=getWidth(),h=getHeight(),cx=w*.25f,cy=h*.50f,r=Math.min(w*.18f,h*.39f);
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.09f));c.drawCircle(cx,cy,r,p);
@@ -88,8 +92,11 @@ final class FvsResultView extends FrameLayout {
         if(!revealed&&age>=.65f){
             revealed=true;content.setVisibility(VISIBLE);content.setTranslationY(dp(8));content.animate().alpha(1).translationY(0).setDuration(220).start();
         }
-        if(running&&age<Math.max(1.8f,voiceUntil+.1f))postInvalidateOnAnimation();
+        if(running&&!frameQueued&&age<Math.max(1.8f,voiceUntil+.1f)){frameQueued=true;postOnAnimation(frame);}
     }
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(!focused){if(audio!=null)audio.stopGuide(this);voiceUntil=0;guide.setSpeaking(false);}if(focused)invalidate();}
-    @Override protected void onDetachedFromWindow(){if(audio!=null)audio.stopGuide(this);super.onDetachedFromWindow();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused){if(audio!=null)audio.stopGuide(this);voiceUntil=0;if(guide!=null)guide.setSpeaking(false);}wake();}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();wake();}
+    @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(frame!=null){if(!isShown()){if(audio!=null)audio.stopGuide(this);voiceUntil=0;if(guide!=null)guide.setSpeaking(false);}wake();}}
+    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(frame!=null)wake();}
+    @Override protected void onDetachedFromWindow(){stopClock();if(content!=null)content.animate().cancel();if(audio!=null)audio.stopGuide(this);super.onDetachedFromWindow();}
 }
