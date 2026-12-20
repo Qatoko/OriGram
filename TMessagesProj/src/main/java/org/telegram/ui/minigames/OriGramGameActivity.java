@@ -618,6 +618,8 @@ public final class OriGramGameActivity extends Activity {
             skills.addView(button,new LinearLayout.LayoutParams(0,-1,1));
         }
         status.addView(remove, new LinearLayout.LayoutParams(dp(44), -1));
+        final OriGramGameView bankBoard=gameView;
+        CvsStarBankView bank=new CvsStarBankView(this,scene,bankBoard::isRunning);
         {
             layout.addView(header,new LinearLayout.LayoutParams(-1,dp(42)));
             LinearLayout bottom=new LinearLayout(this);
@@ -631,11 +633,13 @@ public final class OriGramGameActivity extends Activity {
             left.addView(status,new LinearLayout.LayoutParams(-1,dp(36)));
             left.addView(deck,new LinearLayout.LayoutParams(-1,0,1));
             middle.addView(gameView,new LinearLayout.LayoutParams(0,-1,1));
+            middle.addView(bank,new LinearLayout.LayoutParams(dp(96),-1));
             if(skills.getChildCount()>0){bottom.addView(skills,new LinearLayout.LayoutParams(-1,dp(40)));shell.addView(bottom,new LinearLayout.LayoutParams(-1,-2));}
         }
         final int[] shown = {-1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
+            bank.refresh();
             if (shown[0] != battle.balance) {
                 shown[0] = battle.balance;
                 stars.setValue(Integer.toString(battle.balance),CvsHudValue.Icon.STAR,0xffffd477);

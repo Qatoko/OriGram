@@ -3,7 +3,7 @@ package org.telegram.ui.minigames;
 /** Real-time offense. Distance is measured from the bottom launch pad, 0..10. */
 final class CvsRaid {
     static final int LANES=5,MISSIONS=8;
-    static final int WIFI_DRAIN_MIN=100;
+    static final int WIFI_DRAIN_MIN=100, WIFI_CAPACITY=1000, MAX_WIFI=9999;
     static final float FARM_HOME=.28f,FARM_GAP=1.05f,FARM_EDGE=9.35f,FARM_PUSH_SPEED=3.8f;
     static final int BLOGGER=3;
     static final int BLOGGER_INCOME=25;
@@ -147,15 +147,16 @@ final class CvsRaid {
     // The final reinforcement wave closes automatic income and reinforcements,
     // not purchases, combat, or the output of player-owned Farms.
     boolean producing(){return wave<waves;}
-    private void earnWifi(int amount){
-        storedWifi=(int)Math.min(Integer.MAX_VALUE,(long)storedWifi+amount);
+    void earnWifi(int amount){
+        if(amount>0)storedWifi=(int)Math.min(WIFI_CAPACITY,(long)storedWifi+amount);
     }
-    boolean canDrainWifi(){return !ended()&&storedWifi>=WIFI_DRAIN_MIN;}
+    private boolean drainRemainder;
+    boolean canDrainWifi(){return !ended()&&wifi<MAX_WIFI&&(storedWifi>=WIFI_DRAIN_MIN||drainRemainder&&storedWifi>0);}
     boolean drainWifi(){
         if(!canDrainWifi())return false;
-        int transfer=Math.min(storedWifi,Integer.MAX_VALUE-wifi);
+        int transfer=Math.min(storedWifi,MAX_WIFI-wifi);
         if(transfer<=0)return false;
-        wifi+=transfer;storedWifi-=transfer;
+        wifi+=transfer;storedWifi-=transfer;drainRemainder=storedWifi>0;
         return true;
     }
     boolean livingFarm(){

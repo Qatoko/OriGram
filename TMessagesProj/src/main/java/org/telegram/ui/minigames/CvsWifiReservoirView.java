@@ -16,6 +16,7 @@ final class CvsWifiReservoirView extends View {
     private final CvsRaid raid;
     private final BooleanSupplier running,drain;
     private int shown=-1;
+    private boolean walletFull;
     private boolean ready,dragging;
     private String amount="",hint="",label="";
     private float downY,travel;
@@ -31,10 +32,11 @@ final class CvsWifiReservoirView extends View {
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     void refresh(){
         boolean next=raid.canDrainWifi();
-        if(shown==raid.storedWifi&&ready==next)return;
-        shown=raid.storedWifi;ready=next;
-        amount=Integer.toString(shown);
-        hint=ready?text("pvs_wifi_pull"):text("pvs_wifi_minimum")+" "+CvsRaid.WIFI_DRAIN_MIN;
+        boolean full=raid.wifi>=CvsRaid.MAX_WIFI;
+        if(shown==raid.storedWifi&&ready==next&&walletFull==full)return;
+        shown=raid.storedWifi;ready=next;walletFull=full;
+        amount=shown+" / "+CvsRaid.WIFI_CAPACITY;
+        hint=raid.wifi>=CvsRaid.MAX_WIFI?text("fvs_wallet_full"):ready?text("pvs_wifi_pull"):text("pvs_wifi_minimum")+" "+CvsRaid.WIFI_DRAIN_MIN;
         setContentDescription(label+" "+amount+" · "+hint);
         invalidate();
     }
@@ -50,27 +52,28 @@ final class CvsWifiReservoirView extends View {
         if(tall()){
             p.setStyle(Paint.Style.FILL);p.setColor(0xff19272e);c.drawRoundRect(-49,-108,49,108,10,10,p);
             p.setTextAlign(Paint.Align.CENTER);p.setTextSize(10);p.setColor(0xffaeb9c4);c.drawText(label,0,-89,p);
-            p.setTextSize(18);p.setColor(0xffdce9e9);c.drawText(amount,0,-67,p);
+            p.setTextSize(13);p.setColor(0xffdce9e9);c.drawText(amount,0,-67,p);
             p.setColor(0xff344850);c.drawRoundRect(-37,-53,7,70,7,7,p);
             p.setColor(0xff13232a);c.drawRoundRect(-34,-50,4,67,5,5,p);
-            int jar=c.save();float fill=Math.min(1,shown/(float)CvsRaid.WIFI_DRAIN_MIN);c.clipRect(-34,67-117*fill,4,67);p.setColor(ready?0xff86dcd2:0xff4a8888);c.drawRoundRect(-34,-50,4,67,5,5,p);c.restoreToCount(jar);
+            int jar=c.save();float fill=Math.min(1,shown/(float)CvsRaid.WIFI_CAPACITY);c.clipRect(-34,67-117*fill,4,67);p.setColor(ready?0xff86dcd2:0xff4a8888);c.drawRoundRect(-34,-50,4,67,5,5,p);c.restoreToCount(jar);
+            p.setColor(0xff82a9aa);p.setStrokeWidth(1.2f);float threshold=67-117f*CvsRaid.WIFI_DRAIN_MIN/CvsRaid.WIFI_CAPACITY;c.drawLine(-34,threshold,4,threshold,p);
             p.setColor(0xff334850);c.drawRoundRect(14,-48,42,70,8,8,p);p.setColor(0xff142127);c.drawRoundRect(25,-40,31,55,3,3,p);
             float y=-34+travel*78;p.setColor(ready?0xff80cbb2:0xff64787e);c.drawRoundRect(13,y-7,43,y+7,5,5,p);
-            p.setTextSize(10);p.setColor(ready?0xff86dcd2:0xffaeb9c4);c.drawText(ready?"↓":String.valueOf(CvsRaid.WIFI_DRAIN_MIN),0,88,p);
+            p.setTextSize(10);p.setColor(ready?0xff86dcd2:0xffaeb9c4);c.drawText(walletFull?"9999":ready?"↓":String.valueOf(CvsRaid.WIFI_DRAIN_MIN),0,88,p);
             c.restoreToCount(save);return;
         }
         p.setStyle(Paint.Style.FILL);p.setColor(0xff19272e);
         c.drawRoundRect(-156,-28,156,28,12,12,p);
-        // Glass vessel with a threshold marker, not a hard capacity limit.
+        // Glass vessel shows its real capacity, with the drain threshold marked.
         p.setColor(0xff344850);c.drawRoundRect(-144,-18,-89,20,7,7,p);
         p.setColor(0xff13232a);c.drawRoundRect(-141,-15,-92,17,5,5,p);
-        float fill=Math.min(1,shown/(float)CvsRaid.WIFI_DRAIN_MIN);
+        float fill=Math.min(1,shown/(float)CvsRaid.WIFI_CAPACITY);
         int jar=c.save();
         c.clipRect(-141,17-32*fill,-92,17);
         p.setColor(ready?0xff86dcd2:0xff4a8888);c.drawRoundRect(-141,-15,-92,17,5,5,p);
         c.restoreToCount(jar);
         p.setColor(0xff82a9aa);c.drawRoundRect(-136,-22,-97,-16,3,3,p);
-        p.setStrokeWidth(1.2f);c.drawLine(-140,-11,-93,-11,p);
+        p.setStrokeWidth(1.2f);c.drawLine(-140,17-32f*CvsRaid.WIFI_DRAIN_MIN/CvsRaid.WIFI_CAPACITY,-93,17-32f*CvsRaid.WIFI_DRAIN_MIN/CvsRaid.WIFI_CAPACITY,p);
         p.setTextAlign(Paint.Align.LEFT);p.setTextSize(10);p.setColor(0xffaeb9c4);
         c.drawText(label,-80,-11,p);
         p.setTextSize(18);p.setColor(0xffdce9e9);c.drawText(amount,-80,8,p);

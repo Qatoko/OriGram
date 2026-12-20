@@ -4,7 +4,7 @@ package org.telegram.ui.minigames;
 final class CvsBattleModel {
     static final int ROWS = CvsBoardGeometry.ROWS, COLS = CvsBoardGeometry.COLS;
     static final int START_STARS = 150, MAX_STARS = 9999, ENEMY_HP = 200;
-    static final int STAR_VALUE = 50;
+    static final int STAR_VALUE = 25;
     static final float DEATH_DURATION = 1.45f;
     static final int ENEMIES_PER_LANE = 6;
     static final int BOSS_SLOT = ENEMIES_PER_LANE;
@@ -147,6 +147,10 @@ final class CvsBattleModel {
     final Kind[] team;
     final float[] cooldowns;
     int balance = START_STARS, kills, breaches;
+    final CvsStarBank bank=new CvsStarBank();
+    boolean depositStars(){if(!running())return false;int amount=bank.deposit(balance);balance-=amount;return amount>0;}
+    boolean startBank(){return running()&&bank.start();}
+    boolean claimBank(){if(!running())return false;int amount=bank.claim(balance);balance+=amount;return amount>0;}
     EnemyKind breachKind;
     private CvsBattleUpgrades upgrades=CvsBattleUpgrades.NONE;
     private CvsRoute route;
@@ -465,6 +469,7 @@ final class CvsBattleModel {
 
     void step(float dt) {
         if (!running() || !(dt > 0) || dt > .1f) return;
+        bank.step(dt);
         if(blackout&&(vpnPulse-=dt)<=0){
             vpnPulse=42;
             for(Defender[] lane:defenders)for(Defender d:lane)if(d.slot>=0&&!d.asleep&&team[d.slot]==Kind.BLOGGER){

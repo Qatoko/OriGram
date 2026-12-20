@@ -37,7 +37,7 @@ public class CvsBalanceTest {
         int stars = 0;
         for (int i = 0; i < b.stars.length; i++) if (b.collect(i)) stars++;
         assertEquals(2, stars);
-        assertEquals(250, b.balance);
+        assertEquals(200, b.balance);
     }
 
     @Test public void waveRewardIsPaidOnlyOnce() {

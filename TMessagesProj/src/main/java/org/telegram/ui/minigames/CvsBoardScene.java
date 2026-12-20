@@ -134,6 +134,9 @@ final class CvsBoardScene implements OriGramGameView.Scene {
     int activeFighter() { return dragSlot>=0?dragSlot:input.fighter(); }
     void setOnChanged(Runnable listener) { onChanged = listener; }
     private void changed() { if (onChanged != null) onChanged.run(); }
+    boolean depositStars(){if(!battle.depositStars())return false;sound(CvsSoundCue.SELECT);changed();return true;}
+    boolean startBank(){if(!battle.startBank())return false;sound(CvsSoundCue.SELECT);changed();return true;}
+    boolean claimBank(){if(!battle.claimBank())return false;sound(CvsSoundCue.COLLECT);changed();return true;}
 
     @Override public void step(float seconds) {
         if(battle.loot!=null&&battle.loot.step(seconds))sound(CvsSoundCue.BATTERY);

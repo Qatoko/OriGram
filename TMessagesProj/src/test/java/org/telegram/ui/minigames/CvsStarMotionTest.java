@@ -50,6 +50,6 @@ public class CvsStarMotionTest {
         assertFalse(CvsStarMotion.landed(b.stars[0]));
         assertTrue(b.collect(0));
         assertFalse(b.collect(0));
-        assertEquals(200,b.balance);
+        assertEquals(175,b.balance);
     }
 }

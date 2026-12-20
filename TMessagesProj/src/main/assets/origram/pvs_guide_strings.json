@@ -1,5 +1,12 @@
 {
   "en": {
+    "fvs_star_bank": "Star bank",
+    "fvs_bank_deposit": "Deposit 25 stars",
+    "fvs_bank_start": "Invest",
+    "fvs_bank_wait": "Processing",
+    "fvs_bank_claim": "Collect",
+    "fvs_bank_ready": "Payout ready",
+    "fvs_wallet_full": "Wallet full",
     "cvs_story_level_7": "Whitelists · Sleep mode",
     "pvs_rules_NIGHT": "Day classes sleep. Tap a sleeper with no card selected to wake them via in-game VPN for 25 stars. Voice, Silent, Mine and Editor stay awake.",
     "pvs_win_7": "Sleep mode cleared. Lines secured.",
@@ -378,6 +385,13 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_star_bank": "Банк звёзд",
+    "fvs_bank_deposit": "Внести 25 звёзд",
+    "fvs_bank_start": "Вложить",
+    "fvs_bank_wait": "Обработка",
+    "fvs_bank_claim": "Забрать",
+    "fvs_bank_ready": "Готово",
+    "fvs_wallet_full": "Кошелёк полон",
     "cvs_story_level_7": "Белые списки · Сонный режим",
     "pvs_rules_NIGHT": "Дневные классы засыпают. Коснись спящего без выбранной карты — игровой VPN разбудит его за 25 звёзд. Голосовик, Молчун, Мина и Редактор бодрствуют.",
     "pvs_win_7": "Линии уцелели. Сонный режим — в архив.",
