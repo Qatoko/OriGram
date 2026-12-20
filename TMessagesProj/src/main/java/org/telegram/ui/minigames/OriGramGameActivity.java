@@ -180,8 +180,8 @@ public final class OriGramGameActivity extends Activity {
 
     private void enterScreen(){
         if(root.getChildCount()!=1)return;
-        View child=root.getChildAt(0);child.animate().cancel();child.setAlpha(.5f);child.setTranslationY(dp(7));
-        child.animate().alpha(1).translationY(0).setDuration(165).start();
+        View child=root.getChildAt(0);child.animate().cancel();child.setAlpha(.88f);child.setTranslationY(dp(3));
+        child.animate().alpha(1).translationY(0).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
     private void showMenu() {
         if(!validAccount()){finish();return;}

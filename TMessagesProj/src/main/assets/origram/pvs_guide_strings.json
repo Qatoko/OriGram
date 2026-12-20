@@ -532,7 +532,8 @@
     "fvs_audio_hide_diagnostics": "Hide diagnostics",
     "fvs_loading": "Preparing field",
     "fvs_route_stars": "★ Stars",
-    "fvs_route_wifi": "Wi-Fi"
+    "fvs_route_wifi": "Wi-Fi",
+    "fvs_stars_label": "Stars"
   },
   "ru": {
     "fvs_bank_scatter": "Соберите звёзды",
@@ -1067,6 +1068,7 @@
     "fvs_audio_hide_diagnostics": "Скрыть диагностику",
     "fvs_loading": "Подготовка поля",
     "fvs_route_stars": "★ Звёзды",
-    "fvs_route_wifi": "Wi-Fi"
+    "fvs_route_wifi": "Wi-Fi",
+    "fvs_stars_label": "Звёзды"
   }
 }

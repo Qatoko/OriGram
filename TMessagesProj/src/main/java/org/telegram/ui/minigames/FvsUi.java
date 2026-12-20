@@ -12,7 +12,7 @@ import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.widget.TextView;
 
-/** Flat, chamfered network-console surfaces shared by the new army screens.
+/** Shared, quiet network-console surfaces for the rebuilt game.
  * All dimensions are local to the view; no bitmaps or system widget backgrounds. */
 final class FvsUi {
     static final int BG=0xff13191e,PANEL=0xff202a30,TEXT=0xffe8eeed,MUTED=0xffa9b5b9;
@@ -111,10 +111,10 @@ final class FvsUi {
             Rect b=getBounds();float l=b.left+d,t=b.top+d,r=b.right-d,bot=b.bottom-d;
             if(r<=l||bot<=t)return;
             float cut=Math.min(9*d,Math.min(r-l,bot-t)*.20f);
-            float fill=!action?.025f:!enabled?.035f:selected?.27f:pressed?.22f:primary?.30f:.075f;
+            float fill=!action?.025f:!enabled?.035f:pressed?.38f:selected?.27f:primary?.22f:.075f;
             p.setStyle(Paint.Style.FILL);p.setColor(mix(PANEL,tint,fill));c.drawRoundRect(l,t,r,bot,cut,cut,p);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);
-            p.setColor(mix(PANEL,tint,selected||focused?.82f:!action?.12f:!enabled?.13f:primary?.58f:.28f));
+            p.setColor(mix(PANEL,tint,selected||focused?.82f:!action?.12f:!enabled?.13f:pressed?.70f:primary?.45f:.24f));
             c.drawRoundRect(l,t,r,bot,cut,cut,p);p.setStyle(Paint.Style.FILL);
         }
         @Override public void setAlpha(int a){p.setAlpha(a);}
