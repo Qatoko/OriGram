@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import org.telegram.messenger.OriGramSettingsStrings;
@@ -83,24 +84,21 @@ final class CvsRosterPicker extends LinearLayout {
             });
             slots[i]=card;deck.addView(card,cell());
         }
-        ScrollView scroll=new ScrollView(c);LinearLayout grid=new LinearLayout(c);grid.setOrientation(VERTICAL);
-        scroll.addView(grid,new ScrollView.LayoutParams(-1,-2));panel.addView(scroll,new LayoutParams(-1,0,1));
-        int columns=Math.min(5,Math.max(1,cards.length));
-        for(int k=0;k<cards.length;k+=columns){
-            LinearLayout line=row(c);grid.addView(line,new LayoutParams(-1,dp(66)));
-            for(int j=k;j<Math.min(k+columns,cards.length);j++){
-                int index=j;
-                Card card=new Card(c,j);
-                card.setOnClickListener(v->{
-                    clearInspection();
-                    if(focused==index){
-                        if(selection.position(index)<0)selection.toggle(index);
-                        focused=-1;
-                    }else focused=index;
-                    refresh();
-                });
-                cards[j]=card;line.addView(card,cell());
-            }
+        HorizontalScrollView scroll=new HorizontalScrollView(c);scroll.setHorizontalScrollBarEnabled(false);scroll.setFillViewport(true);
+        LinearLayout grid=row(c);grid.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        scroll.addView(grid,new HorizontalScrollView.LayoutParams(-2,-1));panel.addView(scroll,new LayoutParams(-1,0,1));
+        for(int j=0;j<cards.length;j++){
+            int index=j;
+            Card card=new Card(c,j);
+            card.setOnClickListener(v->{
+                clearInspection();
+                if(focused==index){
+                    if(selection.position(index)<0)selection.toggle(index);
+                    focused=-1;
+                }else focused=index;
+                refresh();
+            });
+            cards[j]=card;LayoutParams cp=new LayoutParams(dp(68),dp(66));cp.setMargins(dp(2),0,dp(2),0);grid.addView(card,cp);
         }
         start=new Button(c);CvsHudButton.styleText(start);
         start.setText(text(story?"pvs_story_start":"cvs_start_test"));

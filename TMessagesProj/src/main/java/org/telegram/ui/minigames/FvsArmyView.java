@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 import android.widget.Button;
 import org.telegram.messenger.OriGramSettingsStrings;
@@ -31,12 +32,12 @@ final class FvsArmyView extends LinearLayout {
         tabs.addView(freedom,new LayoutParams(0,dp(40),1));tabs.addView(safety,new LayoutParams(0,dp(40),1));
         freedom.setOnClickListener(v->chooseFaction(FvsUnit.Faction.FREEDOM));safety.setOnClickListener(v->chooseFaction(FvsUnit.Faction.SAFETY));
         addView(tabs,new LayoutParams(-1,-2));
-        LinearLayout middle=new LinearLayout(context);middle.setBaselineAligned(false);middle.setPadding(dp(6),dp(4),dp(6),dp(6));
+        LinearLayout middle=new LinearLayout(context);middle.setOrientation(VERTICAL);middle.setBaselineAligned(false);middle.setPadding(dp(6),dp(4),dp(6),dp(6));
         addView(middle,new LayoutParams(-1,0,1));
-        ScrollView left=new ScrollView(context);list=new LinearLayout(context);list.setOrientation(VERTICAL);
-        left.addView(list,new ScrollView.LayoutParams(-1,-2));middle.addView(left,new LayoutParams(0,-1,1));
+        HorizontalScrollView left=new HorizontalScrollView(context);left.setHorizontalScrollBarEnabled(false);left.setFillViewport(true);list=new LinearLayout(context);list.setOrientation(HORIZONTAL);
+        left.addView(list,new HorizontalScrollView.LayoutParams(-2,-1));middle.addView(left,new LayoutParams(-1,dp(44)));
         ScrollView right=new ScrollView(context);detail=new LinearLayout(context);detail.setOrientation(VERTICAL);detail.setPadding(dp(12),dp(6),dp(12),dp(8));
-        right.addView(detail,new ScrollView.LayoutParams(-1,-2));middle.addView(right,new LayoutParams(0,-1,2));
+        right.addView(detail,new ScrollView.LayoutParams(-1,-2));middle.addView(right,new LayoutParams(-1,0,1));
         chooseFaction(faction);
     }
     private TextView label(String value,int sp,int tint){
@@ -44,7 +45,7 @@ final class FvsArmyView extends LinearLayout {
     }
     private Button button(String value){Button b=new Button(getContext());CvsHudButton.styleText(b);b.setText(value);b.setTextSize(13);b.setPadding(dp(4),0,dp(4),0);b.setMinHeight(0);b.setMinimumHeight(0);return b;}
     private void chooseFaction(FvsUnit.Faction value){
-        faction=value;selected=FvsUnit.army(value).get(0);((ScrollView)list.getParent()).scrollTo(0,0);refresh();
+        faction=value;selected=FvsUnit.army(value).get(0);((HorizontalScrollView)list.getParent()).scrollTo(0,0);refresh();
     }
     private void refresh(){
         freedom.setTextColor(faction==FvsUnit.Faction.FREEDOM?0xffffda8b:0xffe6edf0);
@@ -53,7 +54,7 @@ final class FvsArmyView extends LinearLayout {
         for(FvsUnit unit:FvsUnit.army(faction)){
             Button b=button(text(unit.key("name")));b.setTextColor(unit==selected?0xffffda8b:0xffe6edf0);
             b.setSelected(unit==selected);b.setOnClickListener(v->{selected=unit;refresh();});
-            LayoutParams lp=new LayoutParams(-1,dp(42));lp.bottomMargin=dp(3);list.addView(b,lp);
+            LayoutParams lp=new LayoutParams(dp(130),dp(42));lp.rightMargin=dp(3);list.addView(b,lp);
         }
         detail.removeAllViews();((ScrollView)detail.getParent()).scrollTo(0,0);
         detail.addView(label(text(selected.key("name")),22,0xffe6edf0));

@@ -5,7 +5,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 import org.telegram.messenger.OriGramSettingsStrings;
 
@@ -26,26 +26,21 @@ final class CvsShopView extends LinearLayout {
         music.setContentDescription(text("cvs_audio_settings"));music.setOnClickListener(v->audio.run());
         header.addView(music,new LayoutParams(dp(52),dp(44)));addView(header,new LayoutParams(-1,dp(60)));
         addView(CvsLootArt.wallet(c,progress),new LayoutParams(-1,dp(46)));
-        ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
-        LinearLayout body=new LinearLayout(c);body.setOrientation(VERTICAL);
-        body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-        body.addView(new CvsGuideView(c,progress.campaign),new LayoutParams(-1,dp(140)));
-        body.addView(label(text(progress.campaign.guide),19,progress.campaign.accent),new LayoutParams(-1,-2));
-        body.addView(label(text(progress.campaign==CvsCampaign.BOTS?"pvs_raid_intro":"pvs_shop_hint"),14,0xffaeb9c4),new LayoutParams(-1,-2));
-        boolean activeSection=false;
-        body.addView(label(text("pvs_shop_passive"),16,0xff80cbb2),new LayoutParams(-1,-2));
+        HorizontalScrollView scroll=new HorizontalScrollView(c);scroll.setFillViewport(true);scroll.setHorizontalScrollBarEnabled(false);scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);addView(scroll,new LayoutParams(-1,0,1));
+        LinearLayout body=new LinearLayout(c);body.setOrientation(HORIZONTAL);body.setGravity(Gravity.CENTER_VERTICAL);
+        body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body,new HorizontalScrollView.LayoutParams(-2,-1));
+        LinearLayout intro=new LinearLayout(c);intro.setOrientation(VERTICAL);intro.setGravity(Gravity.CENTER);body.addView(intro,new LayoutParams(dp(210),-1));
+        intro.addView(new CvsGuideView(c,progress.campaign),new LayoutParams(-1,dp(76)));
+        intro.addView(label(text(progress.campaign.guide),19,progress.campaign.accent),new LayoutParams(-1,-2));
+        intro.addView(label(text(progress.campaign==CvsCampaign.BOTS?"pvs_raid_intro":"pvs_shop_hint"),14,0xffaeb9c4),new LayoutParams(-1,-2));
         for(CvsUpgrade upgrade:CvsUpgrade.values()){
             if(upgrade.campaign!=progress.campaign)continue;
-            if(upgrade.active()&&!activeSection){
-                activeSection=true;
-                TextView heading=label(text("pvs_shop_active"),16,0xff80cbb2);
-                LayoutParams hp=new LayoutParams(-1,-2);hp.topMargin=dp(18);body.addView(heading,hp);
-            }
             int rank=progress.rank(upgrade);boolean max=rank==upgrade.maxRank();
             LinearLayout card=new LinearLayout(c);card.setOrientation(VERTICAL);
-            card.setPadding(dp(12),dp(12),dp(12),dp(12));
+            card.setGravity(Gravity.CENTER);card.setPadding(dp(8),dp(4),dp(8),dp(4));
             card.setBackground(CvsGameUi.shape(c,0xff222d32,0xff3c5156,16));
-            LayoutParams cp=new LayoutParams(-1,-2);cp.topMargin=dp(12);body.addView(card,cp);
+            LayoutParams cp=new LayoutParams(dp(252),-1);cp.leftMargin=dp(8);body.addView(card,cp);
+            card.addView(label(text(upgrade.active()?"pvs_shop_active":"pvs_shop_passive"),12,0xff80cbb2),new LayoutParams(-1,-2));
             card.addView(label(text(upgrade.title),18,0xffe6edf0),new LayoutParams(-1,-2));
             card.addView(label(text(upgrade.description),14,0xffaeb9c4),new LayoutParams(-1,-2));
             if(upgrade.active()){
@@ -61,7 +56,7 @@ final class CvsShopView extends LinearLayout {
                 LayoutParams lp=new LayoutParams(dp(28),dp(6));lp.setMargins(dp(3),0,dp(3),0);ranks.addView(v,lp);
             }
             ranks.setContentDescription(text("pvs_shop_rank")+" "+rank+" / "+upgrade.maxRank());
-            card.addView(ranks,new LayoutParams(-1,dp(24)));
+            card.addView(ranks,new LayoutParams(-1,dp(12)));
             card.addView(label(text("pvs_shop_rank")+" "+rank+" / "+upgrade.maxRank(),12,0xffaeb9c4),new LayoutParams(-1,-2));
             Button buy=new Button(c);CvsHudButton.styleText(buy);buy.setTextSize(14);
             boolean unlocked=progress.completed>=upgrade.requiresLevel;
@@ -69,13 +64,13 @@ final class CvsShopView extends LinearLayout {
                     text("pvs_shop_buy")+" · "+upgrade.price(rank));
             buy.setEnabled(progress.canBuy(upgrade));buy.setAlpha(buy.isEnabled()?1f:.6f);
             buy.setOnClickListener(v->listener.buy(upgrade,rank));
-            LayoutParams bp=new LayoutParams(-1,dp(48));bp.topMargin=dp(10);card.addView(buy,bp);
+            LayoutParams bp=new LayoutParams(-1,dp(40));bp.topMargin=dp(2);card.addView(buy,bp);
             if(unlocked&&!max&&progress.balance<upgrade.price(rank))
                 card.addView(label(text("pvs_shop_need"),12,0xffd5b875),new LayoutParams(-1,-2));
         }
     }
     private TextView label(String value,int sp,int tint){
         TextView t=new TextView(getContext());t.setText(value);t.setTextSize(sp);
-        t.setGravity(Gravity.CENTER);t.setTextColor(tint);t.setPadding(0,dp(3),0,dp(3));return t;
+        t.setGravity(Gravity.CENTER);t.setTextColor(tint);t.setPadding(0,dp(1),0,dp(1));return t;
     }
 }

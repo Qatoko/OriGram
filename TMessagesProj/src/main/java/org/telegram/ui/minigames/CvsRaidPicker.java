@@ -48,17 +48,15 @@ final class CvsRaidPicker extends LinearLayout {
         description=label(text("pvs_raid_inspect_hint"),13);
         android.widget.ScrollView detail=new android.widget.ScrollView(c);detail.addView(description,new android.widget.ScrollView.LayoutParams(-1,-2));
         panel.addView(detail,new LayoutParams(-1,dp(44)));
-        android.widget.ScrollView rosterScroll=new android.widget.ScrollView(c);
-        LinearLayout roster=new LinearLayout(c);roster.setOrientation(VERTICAL);
-        rosterScroll.addView(roster,new android.widget.ScrollView.LayoutParams(-1,-2));
+        android.widget.HorizontalScrollView rosterScroll=new android.widget.HorizontalScrollView(c);rosterScroll.setHorizontalScrollBarEnabled(false);rosterScroll.setFillViewport(true);
+        LinearLayout roster=row(c);roster.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+        rosterScroll.addView(roster,new android.widget.HorizontalScrollView.LayoutParams(-2,-1));
         panel.addView(rosterScroll,new LayoutParams(-1,0,1));
-        LinearLayout line=null;
         for(int i=0;i<cards.length;i++){
-            if(i%3==0){line=row(c);roster.addView(line,new LayoutParams(-1,-2));}
             final int id=i;
             Button b=new Button(c);CvsHudButton.styleText(b);b.setTextSize(13);b.setPadding(dp(3),dp(4),dp(3),dp(4));
             b.setOnClickListener(v->{preview.clearSelection();String detailText=text("pvs_raid_unit_desc_"+id);if(route==CvsRoute.FREEDOM_ATTACK&&id==CvsRaid.Unit.PING.ordinal())detailText+="\n"+text("fvs_ping_independent");if(route==CvsRoute.SAFETY_ATTACK&&id==CvsRaid.Unit.RAM.ordinal())detailText+="\n"+text("fvs_ram_cover");description.setText(detailText);if(id!=0){selection.toggle(id);refresh();}});
-            cards[i]=b;LayoutParams lp=new LayoutParams(0,dp(54),1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));line.addView(b,lp);
+            cards[i]=b;LayoutParams lp=new LayoutParams(dp(116),dp(58));lp.setMargins(dp(2),dp(2),dp(2),dp(2));roster.addView(b,lp);
         }
         Button go=new Button(c);CvsHudButton.styleText(go);go.setText(text("pvs_story_start"));
         go.setOnClickListener(v->{int[] deck=new int[selection.count()];for(int i=0;i<deck.length;i++)deck[i]=selection.at(i);start.start(deck);});

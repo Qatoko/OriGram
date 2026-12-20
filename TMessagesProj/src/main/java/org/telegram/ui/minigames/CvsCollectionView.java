@@ -9,7 +9,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 import org.telegram.messenger.OriGramSettingsStrings;
 
@@ -41,15 +41,15 @@ final class CvsCollectionView extends LinearLayout {
         header.setPadding(dp(8),dp(6),dp(8),dp(6));addView(header,new LayoutParams(-1,dp(58)));
         TextView hint=label(text("pvs_collection_hint"),13,SECONDARY);hint.setPadding(dp(16),dp(4),dp(16),dp(12));
         addView(hint,new LayoutParams(-1,-2));
-        ScrollView scroll=new ScrollView(context);scroll.setFillViewport(true);
+        HorizontalScrollView scroll=new HorizontalScrollView(context);scroll.setFillViewport(true);scroll.setHorizontalScrollBarEnabled(false);scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         addView(scroll,new LayoutParams(-1,0,1));
-        LinearLayout body=new LinearLayout(context);body.setOrientation(VERTICAL);
-        body.setPadding(dp(12),0,dp(12),dp(14));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        LinearLayout body=new LinearLayout(context);body.setOrientation(HORIZONTAL);body.setGravity(Gravity.CENTER_VERTICAL);
+        body.setPadding(dp(12),0,dp(12),dp(14));scroll.addView(body,new HorizontalScrollView.LayoutParams(-2,-1));
         for(CvsRoster.Role role:CvsRoster.orderedRoles()) {
             CvsRoster.Fighter found=null;
             for(CvsRoster.Fighter fighter:fighters)if(fighter.role==role){found=fighter;break;}
             final CvsRoster.Fighter fighter=found;
-            LinearLayout row=new LinearLayout(context);row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout row=new LinearLayout(context);row.setOrientation(VERTICAL);row.setGravity(Gravity.CENTER);
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);row.setPadding(dp(10),dp(8),dp(10),dp(8));
             row.setBackground(shape(fighter==null?0xff1a2328:0xff222d32,14));
             View portrait=new View(context) {
@@ -60,7 +60,7 @@ final class CvsCollectionView extends LinearLayout {
                     else icon.draw(c,CvsBattleModel.Kind.valueOf(role.name()),getWidth(),getHeight());
                 }
             };
-            row.addView(portrait,new LayoutParams(dp(44),dp(44)));
+            row.addView(portrait,new LayoutParams(dp(82),dp(82)));
             LinearLayout identity=new LinearLayout(context);identity.setOrientation(VERTICAL);
             identity.setPadding(dp(8),0,dp(8),0);
             TextView title=label(text("cvs_class_"+role.name().toLowerCase(java.util.Locale.ROOT)),15,PRIMARY);
@@ -69,7 +69,7 @@ final class CvsCollectionView extends LinearLayout {
             TextView name=label(fighter==null?text("cvs_story_locked"):fighter.name,13,SECONDARY);
             name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);
             identity.addView(name,new LayoutParams(-1,-2));
-            row.addView(identity,new LayoutParams(0,-2,1));
+            row.addView(identity,new LayoutParams(-1,-2));
             if(fighter!=null) {
                 CvsHudButton redraw=iconAction(CvsHudButton.Icon.REROLL,text("pvs_reroll")+" · "+title.getText(),()->listener.reroll(role));
                 row.addView(redraw,new LayoutParams(dp(44),dp(44)));
@@ -80,7 +80,7 @@ final class CvsCollectionView extends LinearLayout {
                 row.addView(lock,new LayoutParams(dp(44),dp(44)));
                 row.setAlpha(.65f);
             }
-            LayoutParams rp=new LayoutParams(-1,-2);rp.bottomMargin=dp(6);body.addView(row,rp);
+            LayoutParams rp=new LayoutParams(dp(156),-1);rp.rightMargin=dp(6);body.addView(row,rp);
         }
     }
 }
