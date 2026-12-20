@@ -19,8 +19,8 @@ final class FvsCampaignView extends LinearLayout {
     private final FvsBattleHud hud;
     private final FvsBattleHud.Bank vessel;
     private final android.widget.FrameLayout field;
-    private final LinearLayout result;
-    private final TextView resultTitle;
+    private final java.util.function.Consumer<Boolean> outcome;
+    private boolean resultShown;
     private final Button deposit,bankAction;
     private final CvsHudButton pause,erase;
     private final FvsModeGlow modeGlow=new FvsModeGlow();
@@ -31,8 +31,8 @@ final class FvsCampaignView extends LinearLayout {
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen){
-        super(c);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setForeground(modeGlow);
+    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen,java.util.function.Consumer<Boolean> outcome){
+        super(c);this.togglePause=togglePause;this.outcome=outcome;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setForeground(modeGlow);
         battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route),chosen);
         LinearLayout header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.accent(battle.faction));
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
@@ -73,13 +73,6 @@ final class FvsCampaignView extends LinearLayout {
         boolean defense=battle.role==FvsUnit.Role.DEFENSE;
         middle.addView(defense?roster:economy,new LayoutParams(dp(defense?100:75),-1));
         field=new android.widget.FrameLayout(c);field.addView(game,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        result=new LinearLayout(c);result.setOrientation(VERTICAL);result.setGravity(Gravity.CENTER);result.setPadding(dp(12),dp(10),dp(12),dp(10));FvsUi.panel(result,FvsUi.accent(battle.faction));
-        resultTitle=label(c,22,FvsUi.TEXT);FvsUi.heading(resultTitle);result.addView(resultTitle,new LayoutParams(-1,-2));
-        LinearLayout choices=new LinearLayout(c);
-        Button retry=button(c,text("fvs_trial_reset"));retry.setOnClickListener(v->restart.run());choices.addView(retry,new LayoutParams(0,dp(44),1));
-        Button leave=button(c,text("cvs_menu_back"));leave.setOnClickListener(v->back.run());choices.addView(leave,new LayoutParams(0,dp(44),1));
-        result.addView(choices,new LayoutParams(-1,-2));result.setVisibility(GONE);result.setClickable(true);
-        android.widget.FrameLayout.LayoutParams resultParams=new android.widget.FrameLayout.LayoutParams(dp(232),-2,Gravity.CENTER);field.addView(result,resultParams);
         pauseLayer=new FvsPauseLayer(c,FvsUi.accent(battle.faction),()->setPaused(false),restart,back);
         field.addView(pauseLayer,new android.widget.FrameLayout.LayoutParams(-1,-1));
         middle.addView(field,new LayoutParams(0,-1,1));
@@ -98,10 +91,9 @@ final class FvsCampaignView extends LinearLayout {
     private void refresh(){
         modeGlow.setTint(paused||battle.ended?0:scene.modeTint());erase.setSelected(scene.isRemoving());
         hud.refresh();
-        if(battle.ended&&result.getVisibility()!=VISIBLE){
-            resultTitle.setText(text(battle.won?"fvs_pilot_win":"fvs_pilot_loss"));resultTitle.setTextColor(battle.won?FvsUi.accent(battle.faction):0xffe89b90);
-            result.setVisibility(VISIBLE);game.setRunning(false);result.setAlpha(0);result.setScaleX(.94f);result.setScaleY(.94f);
-            result.animate().alpha(1).scaleX(1).scaleY(1).setDuration(180).start();
+        if(battle.ended){
+            if(!resultShown){resultShown=true;outcome.accept(battle.won);}
+            return;
         }
         for(FvsModelCard c:cards){c.setSelected(scene.isSelected(c.unit,c.role));c.availability(battle.canBuy(c.unit),battle.cooldown[c.unit.ordinal()]/(battle.isProducer(c.unit)?2f:3.5f),battle.cooldown[c.unit.ordinal()],battle.trial.clock);}
         if(bankInfo!=null){

@@ -247,9 +247,15 @@ public final class OriGramGameActivity extends Activity {
     private void startPilot(FvsUnit[] chosen){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.PILOT);realRoster=false;
-        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen);
+        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen));
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
+    }
+
+    private void finishPilot(boolean won,FvsUnit[] chosen){
+        if(finishedBattle||screen!=Screen.PILOT||isFinishing())return;
+        finishedBattle=true;
+        showResultScreen(won,activeRoute.mode,null,"",text("cvs_retry"),()->preparePilot(chosen),text("cvs_menu_back"),()->showCampaign(activeRoute.mode));
     }
 
     private void selectRoute(CvsRoute route) {
@@ -954,7 +960,7 @@ public final class OriGramGameActivity extends Activity {
     private void showResultScreen(boolean won,CvsCampaign side,CvsBattleModel.EnemyKind breach,String message,
                                   String primary,Runnable first,String secondary,Runnable second){
         resultView=new CvsResultView(this,won,activeRoute.mentor,breach,message,primary,first,secondary,second,
-                ()->{if(audio!=null)audio.play(CvsSoundCue.DEFEAT);});
+                ()->{if(audio!=null)audio.play(won?CvsSoundCue.WAVE_CLEAR:CvsSoundCue.DEFEAT);});
         root.addView(resultView,new FrameLayout.LayoutParams(-1,-1));
         refreshRunning();
     }

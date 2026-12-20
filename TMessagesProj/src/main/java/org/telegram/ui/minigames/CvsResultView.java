@@ -15,6 +15,7 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** Fullscreen outcome scene. The clock stops while the window has no focus. */
 final class CvsResultView extends FrameLayout {
     private final boolean won;
+    private final int tint;
     private final CvsGuideView guide;
     private final CvsBattleModel.EnemyKind breach;
     private final Runnable sound;
@@ -29,12 +30,14 @@ final class CvsResultView extends FrameLayout {
     CvsResultView(Context c,boolean won,CvsCampaign side,CvsBattleModel.EnemyKind breach,String message,
                   String primary,Runnable first,String secondary,Runnable second,Runnable sound){
         super(c);this.won=won;this.breach=won?null:breach;this.sound=sound;
+        tint=won?(side==null?FvsUi.FREEDOM:FvsUi.accent(side)):0xffd88f87;
         setWillNotDraw(false);setClickable(true);
-        guide=won&&side!=null?new CvsGuideView(c,side):null;
+        guide=this.breach==null&&side!=null?new CvsGuideView(c,side):null;
+        if(guide!=null)guide.setPose(won?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.SERIOUS);
         panel=new LinearLayout(c);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
         panel.setPadding(dp(18),dp(14),dp(18),dp(16));
-        FvsUi.panel(panel,won?FvsUi.FREEDOM:0xffbc7776);
-        TextView title=label(OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss"),28,won?0xffa5e5ce:0xffffb1a3);
+        FvsUi.panel(panel,tint);
+        TextView title=label(OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss"),28,tint);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);panel.addView(title,new LinearLayout.LayoutParams(-1,-2));
         if(message!=null&&!message.isEmpty()){
             ScrollView scroll=new ScrollView(c);
@@ -46,6 +49,7 @@ final class CvsResultView extends FrameLayout {
         resultScroll.addView(panel,new ScrollView.LayoutParams(-1,-2));
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(320),-1,Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         lp.setMargins(dp(6),dp(6),dp(6),dp(6));addView(resultScroll,lp);
+        resultScroll.setVerticalScrollBarEnabled(false);
         resultScroll.setVisibility(INVISIBLE);
         panel.setVisibility(INVISIBLE);
         setContentDescription(OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss"));
@@ -54,8 +58,15 @@ final class CvsResultView extends FrameLayout {
         TextView t=new TextView(getContext());t.setGravity(Gravity.CENTER);t.setTextColor(tint);t.setTextSize(sp);t.setText(value);return t;
     }
     private void action(Context c,String title,Runnable run){
-        Button b=new Button(c);FvsUi.action(b,won?FvsUi.FREEDOM:0xffbc7776);b.setText(title);b.setOnClickListener(v->{if(revealed&&isAttachedToWindow())run.run();});
+        Button b=new Button(c);FvsUi.action(b,tint);b.setText(title);b.setOnClickListener(v->{if(revealed&&isAttachedToWindow())run.run();});
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(6);panel.addView(b,lp);
+    }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
+        super.onSizeChanged(w,h,oldw,oldh);
+        if(w<=0)return;
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)resultScroll.getLayoutParams();
+        int width=Math.min(dp(320),Math.max(1,Math.round(w*.46f)));
+        if(lp.width!=width){lp.width=width;resultScroll.setLayoutParams(lp);}
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}
     @Override protected void onDraw(Canvas c){
@@ -67,8 +78,9 @@ final class CvsResultView extends FrameLayout {
         }else previous=0;
         float w=getWidth(),h=getHeight(),u=Math.min(w/420f,h/720f);
         float artWidth=Math.max(w*.36f,w-resultScroll.getMeasuredWidth()-dp(12)),cx=artWidth*.5f;
-        float dim=CvsSkeleton.ease(age/.36f);
-        p.setColor(((int)(255*dim)<<24)|(won?0x183029:0x301b24));c.drawRect(0,0,w,h,p);
+        float dim=CvsSkeleton.ease(age/.42f);
+        int backdrop=FvsUi.mix(FvsUi.BG,tint,won?.14f:.10f);
+        p.setColor(((int)(255*dim)<<24)|(backdrop&0xffffff));c.drawRect(0,0,w,h,p);
         if(breach!=null){
             float approach=CvsSkeleton.ease(age/.82f);
             float settle=CvsSkeleton.ease((age-.84f)/.58f);
@@ -83,13 +95,13 @@ final class CvsResultView extends FrameLayout {
         }else if(guide!=null){
             float available=h-dp(20);
             float entrance=CvsSkeleton.ease(age/.65f);
-            float jump=age<.85f?(float)Math.sin(Math.PI*CvsSkeleton.clamp01((age-.12f)/.73f)):0;
+            float jump=won&&age<.85f?(float)Math.sin(Math.PI*CvsSkeleton.clamp01((age-.12f)/.73f)):0;
             float size=Math.min(artWidth/126f,available/125f);
             int save=c.save();c.translate(cx,available*.50f+(1-entrance)*h*.65f-jump*size*9);
             c.scale(size*entrance,size*entrance);
-            guide.drawModel(c,age,true);c.restoreToCount(save);
+            guide.drawModel(c,age,won);c.restoreToCount(save);
             // Short celebration accents, outside the silhouette.
-            for(int i=0;i<8;i++){
+            for(int i=0;won&&i<8;i++){
                 float a=i*(float)Math.PI/4+age*.12f;
                 float t=CvsSkeleton.ease(age/.8f),fade=1-CvsSkeleton.ease((age-1.0f)/1.1f);
                 float x=cx+(float)Math.cos(a)*artWidth*.36f*t;
@@ -106,11 +118,11 @@ final class CvsResultView extends FrameLayout {
             else{c.drawLine(-16,-16,16,16,p);c.drawLine(16,-16,-16,16,p);}
             p.setStyle(Paint.Style.FILL);c.restoreToCount(save);
         }
-        if(!won&&!sounded&&age>=(breach==null?.23f:.58f)){sounded=true;sound.run();}
+        if(!sounded&&age>=(breach==null?.23f:.58f)){sounded=true;if(sound!=null)sound.run();}
         float revealAt=breach!=null?1.35f:guide!=null?.85f:.55f;
         if(!revealed&&age>=revealAt){
-            revealed=true;resultScroll.setVisibility(VISIBLE);panel.setVisibility(VISIBLE);panel.setAlpha(0);panel.setTranslationY(dp(24));
-            panel.animate().translationY(0).alpha(1).setDuration(260).start();
+            revealed=true;resultScroll.setVisibility(VISIBLE);panel.setVisibility(VISIBLE);panel.setAlpha(0);panel.setTranslationX(dp(18));
+            panel.animate().translationX(0).alpha(1).setDuration(230).start();
         }
         if(hasWindowFocus()&&isShown()){
             if(age<revealAt+.3f)postInvalidateOnAnimation();
