@@ -15,7 +15,7 @@ final class FvsModeGlow extends Drawable {
     private final Shader[] edges=new Shader[4];
     private int tint;
     private float span;
-    void setTint(int value){if(tint==value)return;tint=value;rebuild();invalidateSelf();}
+    @Override public void setTint(int value){if(tint==value)return;tint=value;rebuild();invalidateSelf();}
     @Override protected void onBoundsChange(Rect bounds){rebuild();}
     private void rebuild(){
         Rect b=getBounds();span=Math.min(b.width(),b.height())*.13f;
