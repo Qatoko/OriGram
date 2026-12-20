@@ -59,6 +59,11 @@ final class FvsTrial {
         boolean alive(){return hp>0;}
         float ratio(){return Math.max(0,hp/stats.hp);}
     }
+    enum Event { STRIKE, HIT, BREAK, DEATH, FALL, HEAL, SUPPORT }
+    interface Feedback {void emit(Event event,Actor source,Actor target,float amount);}
+    private Feedback feedback;
+    void setFeedback(Feedback value){feedback=value;}
+    private void emit(Event event,Actor source,Actor target,float amount){if(feedback!=null)feedback.emit(event,source,target,amount);}
     final List<Actor> actors=new ArrayList<>();
     final FvsEnvironment environment=new FvsEnvironment();
     FvsUnit.Faction defenders=FvsUnit.Faction.FREEDOM;
@@ -127,13 +132,18 @@ final class FvsTrial {
         if(!a.alive()||amount<=0||!Float.isFinite(amount))return;
         if(covered(a))amount*=.65f;
         if(a.marked>0)amount*=1.18f;
+        float before=a.hp;
         a.hp=Math.max(0,a.hp-amount);
+        emit(Event.HIT,null,a,before-a.hp);
         if(a.hp<=0){
             a.windup=-1;a.target=null;a.deathAge=0;a.motion.play(FvsMotion.Clip.DEATH);
             if(a.role==FvsUnit.Role.ATTACK)defeated++;
+            emit(Event.DEATH,null,a,0);
         }else{
-            if(a.ratio()<=.65f)a.damage.detach(0);
-            if(a.ratio()<=.30f)a.damage.detach(1);
+            boolean detached=false;
+            if(a.ratio()<=.65f)detached=a.damage.detach(0);
+            if(a.ratio()<=.30f)detached=a.damage.detach(1)||detached;
+            if(detached)emit(Event.BREAK,null,a,0);
             // Hit feedback does not erase an action that has already started.
             if(a.windup<0&&a.motion.clip()!=FvsMotion.Clip.ACTION)a.motion.play(FvsMotion.Clip.HIT);
         }
@@ -141,6 +151,7 @@ final class FvsTrial {
     private void strike(Actor a,Actor b){
         if(b==null||!b.alive()||!inFront(a,b)||Math.abs(a.x-b.x)>a.stats.range+.25f||a.muted>0)return;
         float power=a.stats.damage*a.damage.action();
+        emit(Event.STRIKE,a,b,power);
         switch(a.unit){
             case SPAMMER:
                 // A short burst damages the main target and the next nearby opponent.
@@ -152,7 +163,8 @@ final class FvsTrial {
             case REGULATOR:hurt(b,power);if(b.alive())b.slow=Math.max(b.slow,2.1f*a.damage.action());break;
             case PARASITE:
                 float before=b.hp;hurt(b,power);
-                a.hp=Math.min(a.stats.hp,a.hp+(before-b.hp)*.35f);break;
+                float oldHp=a.hp;a.hp=Math.min(a.stats.hp,a.hp+(before-b.hp)*.35f);
+                if(a.hp>oldHp)emit(Event.HEAL,a,a,a.hp-oldHp);break;
             case MULTIACCOUNT:
                 hurt(b,power);
                 for(Actor other:actors)if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane&&inFront(a,other)&&Math.abs(other.x-b.x)<1.1f){hurt(other,power*.55f);break;}
@@ -178,7 +190,8 @@ final class FvsTrial {
             for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane
                     &&Math.abs(other.x-a.x)<=1.8f&&other.hp<other.stats.hp&&(best==null||other.ratio()<best.ratio()))best=other;
             if(best==null)return false;
-            best.hp=Math.min(best.stats.hp,best.hp+18*a.damage.action());
+            float before=best.hp;best.hp=Math.min(best.stats.hp,best.hp+18*a.damage.action());
+            emit(Event.HEAL,a,best,best.hp-before);
         }else if(a.unit==FvsUnit.CONDUCTOR||a.unit==FvsUnit.RELAY){
             // The trial has no wallet: exercise the support animation and ally cooldown instead.
             Actor best=null;
@@ -187,6 +200,7 @@ final class FvsTrial {
                     &&Math.abs(other.x-a.x)<=2.2f&&other.cooldown>.35f&&(best==null||other.cooldown>best.cooldown))best=other;
             if(best==null)return false;
             best.cooldown=Math.max(0,best.cooldown-.35f*a.damage.action());
+            emit(Event.SUPPORT,a,best,0);
         }else return false;
         a.cooldown=a.stats.interval;a.motion.play(FvsMotion.Clip.ACTION);return true;
     }
@@ -194,6 +208,7 @@ final class FvsTrial {
         if(!a.alive())return;
         a.hp=0;a.windup=-1;a.target=null;a.deathAge=0;a.fallen=true;a.motion.play(FvsMotion.Clip.DEATH);
         if(a.role==FvsUnit.Role.ATTACK)defeated++;
+        emit(Event.FALL,null,a,0);
     }
     void step(float dt){
         if(!Float.isFinite(dt)||dt<=0||dt>.1f)return;

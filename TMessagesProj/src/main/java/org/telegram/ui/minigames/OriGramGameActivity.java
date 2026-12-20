@@ -221,8 +221,13 @@ public final class OriGramGameActivity extends Activity {
 
     private void showTrial(){
         if(!validAccount()){finish();return;}
+        if(audio==null){startTrial();return;}
+        prepareBattle(activeRoute.mode,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],1,this::startTrial);
+    }
+    private void startTrial(){
+        if(!validAccount()){finish();return;}
         clearScreen(Screen.TRIAL);realRoster=false;
-        FvsTrialView view=new FvsTrialView(this,this::showArmy,()->{manuallyPaused=!manuallyPaused;refreshRunning();});
+        FvsTrialView view=new FvsTrialView(this,this::showArmy,()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }

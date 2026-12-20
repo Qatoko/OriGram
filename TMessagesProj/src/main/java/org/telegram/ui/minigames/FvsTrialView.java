@@ -23,7 +23,7 @@ final class FvsTrialView extends LinearLayout {
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsTrialView(Context context,Runnable back,Runnable togglePause){
+    FvsTrialView(Context context,Runnable back,Runnable togglePause,CvsAudio audio){
         super(context);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
         LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
         CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
@@ -31,7 +31,7 @@ final class FvsTrialView extends LinearLayout {
         flip=button(text("fvs_trial_flip"));header.addView(flip,new LayoutParams(dp(98),dp(40)));
         Button reset=button(text("fvs_trial_reset"));header.addView(reset,new LayoutParams(dp(78),dp(40)));
         pause=new CvsHudButton(context,CvsHudButton.Icon.PAUSE);pause.setContentDescription(text("fvs_trial_pause"));header.addView(pause,new LayoutParams(dp(42),dp(40)));addView(header,new LayoutParams(-1,dp(40)));
-        scene=new FvsTrialScene(this::refresh);
+        scene=new FvsTrialScene(this::refresh);scene.setAudio(audio);
         Button environment=button(text(scene.trial.environment.mode.key()));
         header.addView(environment,1,new LayoutParams(dp(82),dp(38)));
         LinearLayout middle=new LinearLayout(context);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
