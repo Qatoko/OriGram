@@ -71,12 +71,16 @@ final class FvsTrial {
         if(role==FvsUnit.Role.DEFENSE&&(col<0||col>=COLS-1))return false;
         return spawnAt(unit,role,lane,role==FvsUnit.Role.DEFENSE?col+.5f:COLS-.25f);
     }
-    boolean spawnAt(FvsUnit unit,FvsUnit.Role role,int lane,float pos){
+    boolean canSpawnAt(FvsUnit unit,FvsUnit.Role role,int lane,float pos){
         if(unit==null||role==null||lane<0||lane>=LANES||actors.size()>=MAX||!Float.isFinite(pos)||
                 pos<.5f||pos>COLS-.25f||role==FvsUnit.Role.DEFENSE&&pos>=COLS-1||
                 unit.faction!=(role==FvsUnit.Role.DEFENSE?defenders:attackers()))return false;
         if(environment.active==FvsEnvironment.Mode.AIR&&environment.air.cloudAt(lane,pos)<0)return false;
         for(Actor a:actors)if(a.alive()&&a.lane==lane&&Math.abs(a.x-pos)<(role==FvsUnit.Role.DEFENSE?.5f:.65f))return false;
+        return true;
+    }
+    boolean spawnAt(FvsUnit unit,FvsUnit.Role role,int lane,float pos){
+        if(!canSpawnAt(unit,role,lane,pos))return false;
         actors.add(new Actor(unit,role,lane,pos));return true;
     }
     // Farms are stationary attackers. New farms enter at the right and push older farms left.

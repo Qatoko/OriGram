@@ -31,12 +31,12 @@ final class CvsCollectionView extends LinearLayout {
         v.setContentDescription(description);v.setOnClickListener(w->run.run());return v;
     }
     CvsCollectionView(Context context,CvsRoster.Fighter[] fighters,Runnable back,Runnable audio,Listener listener) {
-        super(context);setOrientation(VERTICAL);setBackgroundColor(0xff14191e);
-        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);
+        super(context);setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);
+        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.addView(iconAction(CvsHudButton.Icon.BACK,text("cvs_menu_back"),back),new LayoutParams(dp(54),dp(44)));
         TextView heading=label(text("pvs_collection")+" · "+fighters.length+"/"+CvsRoster.Role.values().length,18,PRIMARY);
-        header.addView(heading,new LayoutParams(0,-2,1));
+        FvsUi.heading(heading);header.addView(heading,new LayoutParams(0,-2,1));
         header.addView(iconAction(CvsHudButton.Icon.MUSIC,text("cvs_audio_settings"),audio),new LayoutParams(dp(54),dp(44)));
         header.setPadding(dp(8),dp(6),dp(8),dp(6));addView(header,new LayoutParams(-1,dp(58)));
         TextView hint=label(text("pvs_collection_hint"),13,SECONDARY);hint.setPadding(dp(16),dp(4),dp(16),dp(12));
@@ -51,7 +51,7 @@ final class CvsCollectionView extends LinearLayout {
             final CvsRoster.Fighter fighter=found;
             LinearLayout row=new LinearLayout(context);row.setOrientation(VERTICAL);row.setGravity(Gravity.CENTER);
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);row.setPadding(dp(10),dp(8),dp(10),dp(8));
-            row.setBackground(shape(fighter==null?0xff1a2328:0xff222d32,14));
+            FvsUi.panel(row,FvsUi.FREEDOM);
             View portrait=new View(context) {
                 private final CvsFighterAvatar avatar=new CvsFighterAvatar();
                 private final CvsRoleIcon icon=new CvsRoleIcon();

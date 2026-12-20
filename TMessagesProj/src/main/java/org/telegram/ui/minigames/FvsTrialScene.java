@@ -11,16 +11,25 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private final CvsCourtyardArt courtyard=new CvsCourtyardArt();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FvsEnvironmentArt environmentArt=new FvsEnvironmentArt();
+    private final FvsFieldUi fieldUi=new FvsFieldUi();
+    private int aimLane=-1,aimCol=-1;
+    private float feedbackTime;
+    private int feedbackLane=-1,feedbackCol=-1;
+    private boolean feedbackOk;
     private final Runnable changed;
     private FvsUnit selected;
     private FvsUnit.Role role;
     private int tick;
     FvsTrialScene(Runnable changed){this(null,changed);}
     FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;}
-    void select(FvsUnit unit,FvsUnit.Role role){this.selected=unit;this.role=role;}
-    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;changed.run();}
-    public boolean cancelDrag(){if(selected==null)return false;selected=null;return true;}
-    public void step(float dt){if(campaign==null)trial.step(dt);else campaign.step(dt);if(++tick%12==0)changed.run();}
+    void select(FvsUnit unit,FvsUnit.Role role){this.selected=unit;this.role=role;clearAim();}
+    public boolean targeting(){return selected!=null;}
+    public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimCol=aimLane<0?-1:(int)(x*FvsTrial.COLS/w);}
+    public void releaseAim(float x,float y,int w,int h){tap(x,y,w,h);clearAim();}
+    public void clearAim(){aimLane=aimCol=-1;}
+    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;clearAim();feedbackTime=0;changed.run();}
+    public boolean cancelDrag(){if(selected==null)return false;selected=null;clearAim();return true;}
+    public void step(float dt){feedbackTime=Math.max(0,feedbackTime-dt);if(campaign==null)trial.step(dt);else campaign.step(dt);if(++tick%12==0)changed.run();}
     static float top(int h){return h*.085f;}
     static float bottom(int h){return h*.965f;}
     static float laneHeight(int h){return (bottom(h)-top(h))/FvsTrial.LANES;}
@@ -29,6 +38,13 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(w<=0||h<=0||!Float.isFinite(x)||!Float.isFinite(y)||x<0||x>=w||y<top(h)||y>=bottom(h))return -1;
         return Math.min(FvsTrial.LANES-1,(int)((y-top(h))/laneHeight(h)));
     }
+    private boolean valid(int lane,int col){
+        if(selected==null||lane<0||col<0||col>=FvsTrial.COLS||campaign!=null&&!campaign.canBuy(selected))return false;
+        if(role==FvsUnit.Role.DEFENSE){if(col>=FvsTrial.COLS-1||trial.environment.broken[lane][col]>0)return false;}
+        // A farm has its own chain placement rules; the final operation is authoritative.
+        if(campaign!=null&&role==FvsUnit.Role.ATTACK&&campaign.isProducer(selected))return true;
+        return trial.canSpawnAt(selected,role,lane,role==FvsUnit.Role.DEFENSE?col+.5f:FvsTrial.COLS-.25f);
+    }
     public void tap(float x,float y,int w,int h){
         if(campaign!=null&&campaign.collectAt(x/w,(y-top(h))/laneHeight(h))){changed.run();return;}
         int lane=laneAt(x,y,w,h);
@@ -36,7 +52,8 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){changed.run();return;}
         if(selected==null)return;
         int col=(int)(x*FvsTrial.COLS/w);
-        if(campaign==null)trial.spawn(selected,role,lane,col);else campaign.buy(selected,lane,col);
+        feedbackLane=lane;feedbackCol=role==FvsUnit.Role.DEFENSE?col:FvsTrial.COLS-1;feedbackTime=.35f;
+        feedbackOk=valid(lane,col)&&(campaign==null?trial.spawn(selected,role,lane,col):campaign.buy(selected,lane,col));
         changed.run();
     }
     public void draw(Canvas c,int w,int h,float alpha){
@@ -49,9 +66,12 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             float y=laneY(r+.5f,h);
             courtyard.lane(c,0,w,laneY(r,h),laneY(r+1,h),r,false,true,false);
             environmentArt.lane(c,trial.environment,r,w,laneY(r,h),laneY(r+1,h),cell,trial.clock);
-            if(selected!=null&&role==FvsUnit.Role.DEFENSE){
-                for(int col=0;col<FvsTrial.COLS-1;col++)if(trial.environment.broken[r][col]<=0&&(trial.environment.active!=FvsEnvironment.Mode.AIR||trial.environment.air.cloudAt(r,col+.5f)>=0))courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
-            }else if(selected!=null)courtyard.placement(c,w-cell*.5f,y,cell,laneHeight);
+            if(selected!=null){
+                int tint=FvsUi.accent(selected.faction);
+                if(role==FvsUnit.Role.DEFENSE){
+                    for(int col=0;col<FvsTrial.COLS-1;col++)if(valid(r,col))fieldUi.cell(c,(col+.5f)*cell,y,cell,laneHeight,tint,r==aimLane&&col==aimCol);
+                }else if(valid(r,FvsTrial.COLS-1))fieldUi.lane(c,y,w,laneHeight,tint,r==aimLane);
+            }
         }
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
             for(FvsCampaignBattle.Star star:campaign.stars){
@@ -80,6 +100,14 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 if(a.muted>0||a.slow>0||a.marked>0){p.setColor(a.muted>0?0xffe2a2a3:a.marked>0?0xffe6bc8d:0xff99cee2);c.drawCircle(x+half+4*scale,yy+2*scale,3*scale,p);}
             }
         }
+        if(selected!=null&&aimLane>=0&&aimCol>=0){
+            boolean ok=valid(aimLane,aimCol);int tint=ok?FvsUi.accent(selected.faction):0xffe6958b;
+            float x=(role==FvsUnit.Role.DEFENSE?aimCol+.5f:FvsTrial.COLS-.25f)*cell,y=laneY(aimLane+.5f,h);
+            fieldUi.cell(c,x,y,cell,laneHeight,tint,true);
+            if(ok){int ghost=c.saveLayerAlpha(0,0,w,h,135);art.draw(c,selected,role,x,y+laneHeight*.32f,scale,0,FvsMotion.Clip.IDLE,0);c.restoreToCount(ghost);}
+        }
+        if(feedbackTime>0&&feedbackLane>=0)fieldUi.cell(c,(feedbackCol+.5f)*cell,laneY(feedbackLane+.5f,h),cell,laneHeight,feedbackOk?0xffa4e0b7:0xffe6958b,true);
         environmentArt.overlay(c,trial.environment,w,h,trial.clock);
+        fieldUi.rails(c,trial,w,h,top,bottom,cell);
     }
 }

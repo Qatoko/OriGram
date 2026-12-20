@@ -40,9 +40,9 @@ final class CvsAbilityButton extends Button {
         float d=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight();
         if(w<12*d||h<12*d)return;
         p.setStyle(Paint.Style.FILL);p.setColor(isPressed()?0xff34494c:isSelected()?0xff36545b:available?0xff2e4943:0xff253439);
-        c.drawRoundRect(2*d,2*d,w-2*d,h-2*d,9*d,9*d,p);
+        FvsUi.outline(path,2*d,2*d,w-2*d,h-2*d,Math.min(7*d,h*.15f));c.drawPath(path,p);
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);p.setColor(isSelected()?0xff7ec9dd:available?0xff80cbb2:0xff3c5156);
-        c.drawRoundRect(2.5f*d,2.5f*d,w-2.5f*d,h-2.5f*d,9*d,9*d,p);
+        c.drawPath(path,p);
         float cx=w*.32f,cy=h*.46f,r=8*d;
         p.setColor(available?0xffa5e5ce:0xffaeb9c4);p.setStrokeWidth(1.7f*d);p.setStrokeCap(Paint.Cap.ROUND);
         if(index==1)c.drawLine(cx,cy-r,cx,cy+r,p);
@@ -58,7 +58,7 @@ final class CvsAbilityButton extends Button {
         else if(isSelected()){p.setStrokeWidth(1.7f*d);p.setStyle(Paint.Style.STROKE);
             float x=w*.72f;c.drawLine(x-4*d,cy-4*d,x+4*d,cy+4*d,p);c.drawLine(x+4*d,cy-4*d,x-4*d,cy+4*d,p);}
         else{path.rewind();path.moveTo(w*.68f-3*d,cy-5*d);path.lineTo(w*.68f+4*d,cy);path.lineTo(w*.68f-3*d,cy+5*d);path.close();c.drawPath(path,p);}
-        p.setColor(0xff405358);c.drawRoundRect(7*d,h-7*d,w-7*d,h-4*d,1.5f*d,1.5f*d,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(0xff405358);c.drawRoundRect(7*d,h-7*d,w-7*d,h-4*d,1.5f*d,1.5f*d,p);
         float progress=Math.max(0,shownProgress)/24f;
         if(progress>0){p.setColor(0xff80cbb2);c.drawRoundRect(7*d,h-7*d,7*d+(w-14*d)*progress,h-4*d,1.5f*d,1.5f*d,p);}
     }
