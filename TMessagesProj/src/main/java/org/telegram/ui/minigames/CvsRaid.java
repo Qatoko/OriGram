@@ -250,6 +250,17 @@ final class CvsRaid {
                 wave>1&&i==0&&mission>=2?Unit.RAM:Unit.PING,false);
     }
     static float position(int slot){return 6.1f+1.35f*slot;}
+    // A defender needs a clear footprint, including any reserved Farm path.
+    // Recheck at completion: advancing bots may enter during construction.
+    boolean clearDefenseSite(int lane,int slot){
+        float wall=position(slot);
+        for(Bot b:bots){
+            if(b.hp<=0||b.lane!=lane)continue;
+            float end=b.unit==Unit.FARM?Math.max(b.x,b.farmTarget):b.x;
+            if(wall>b.x-.65f&&wall<end+.65f)return false;
+        }
+        return true;
+    }
     private void orderDefense(){
         int bestLane=-1,bestSlot=-1,bestScore=Integer.MIN_VALUE;
         boolean danger=false;
@@ -271,7 +282,7 @@ final class CvsRaid {
             }
             for(Guard g:guards[r])if(g.hp>0&&g.type!=BLOGGER)occupied++;
             for(int j=0;j<3;j++){
-                Guard g=guards[r][j];if(g.hp>0||g.death>0)continue;
+                Guard g=guards[r][j];if(g.hp>0||g.death>0||!clearDefenseSite(r,j))continue;
                 int score;
                 if(mistake)score=(j==0?100:0)-pressure;
                 else if(type==BLOGGER)score=j*12+occupied*5-pressure*3;
@@ -290,7 +301,11 @@ final class CvsRaid {
         if(producing()&&(defenderIncome-=dt)<=0){defenderStars+=15;defenderIncome+=10;}
         if(building>=0){
             construction-=dt;
-            if(construction<=0){
+            if(construction<=0&&!clearDefenseSite(building,slot)){
+                // No fighter materializes inside a bot. Refund the abandoned order.
+                defenderStars+=guardPrice(buildType);
+                building=-1;construction=0;buildDelay=1;
+            }else if(construction<=0){
                 Guard g=guards[building][slot];g.build(buildType);
                 // Preserve legacy construction claim IDs 5..31; initial
                 // Bloggers use 32..36. Later reinforcements have no loot slot.
