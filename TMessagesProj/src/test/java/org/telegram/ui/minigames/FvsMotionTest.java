@@ -13,6 +13,30 @@ public class FvsMotionTest {
         assertEquals(1f,m.progress(),0);m.step(10);assertEquals(FvsMotion.Clip.DEATH,m.clip());
         m.play(FvsMotion.Clip.DEATH);assertEquals(0f,m.progress(),0);
     }
+    @Test public void shapedCurvesKeepTheSameContactAndRecovery(){
+        assertEquals(0f,FvsMotion.action(0),.001f);
+        assertEquals(-.35f,FvsMotion.action(.24f),.001f);
+        assertEquals(1f,FvsMotion.action(.42f),.001f);
+        assertEquals(0f,FvsMotion.action(1),.001f);
+        assertEquals(0f,FvsMotion.hit(0),.001f);
+        assertEquals(1f,FvsMotion.hit(.18f),.001f);
+        assertEquals(0f,FvsMotion.hit(1),.001f);
+        for(int i=0;i<=100;i++){
+            float a=FvsMotion.action(i/100f),h=FvsMotion.hit(i/100f);
+            assertTrue(a>=-.351f&&a<=1.001f);
+            assertTrue(h>=0&&h<=1.001f);
+        }
+    }
+    @Test public void heavyAndLightActorsDoNotShareTheSameRecoil(){
+        assertTrue(FvsMotion.recoilTravel(FvsUnit.OBSERVER)>FvsMotion.recoilTravel(FvsUnit.ISOLATOR));
+        assertTrue(FvsMotion.actionTravel(FvsUnit.GLUTTON)>FvsMotion.actionTravel(FvsUnit.REPAIR));
+        for(FvsUnit unit:FvsUnit.values()){
+            assertTrue(FvsMotion.actionTravel(unit)>0);
+            assertTrue(FvsMotion.actionTilt(unit)>0);
+            assertTrue(FvsMotion.recoilTravel(unit)>0);
+            assertTrue(FvsMotion.recoilTilt(unit)>0);
+        }
+    }
     @Test public void loopAndContactAreBounded(){
         FvsMotion m=new FvsMotion();m.play(FvsMotion.Clip.MOVE);m.step(100);
         assertTrue(m.progress()>=0&&m.progress()<1);

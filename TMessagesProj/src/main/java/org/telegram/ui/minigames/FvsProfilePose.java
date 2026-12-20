@@ -18,6 +18,16 @@ final class FvsProfilePose {
     }
     static float idle(float time){return (float)Math.sin(time*TAU/1.6f);}
     static float bob(float progress){return (float)Math.cos(progress*TAU*2)*1.5f;}
+    static float bodyBob(FvsUnit unit,boolean moving,float progress,float time){
+        float base=moving?bob(progress):idle(time)*.8f;
+        switch(unit){
+            case GLUTTON:return base*1.35f;
+            case TROLL:return base*.92f;
+            case PAPERWORK:case ISOLATOR:return base*.50f;
+            case CENSOR:case REPAIR:case CONDUCTOR:case RELAY:return base*.30f;
+            default:return base;
+        }
+    }
     // Knee is on the forward side of the hip-foot line. No stretching at the joints.
     static float kneeX(float hx,float hy,float fx,float fy,float upper,float lower){
         float dx=fx-hx,dy=fy-hy,d=Math.max(.001f,(float)Math.hypot(dx,dy));

@@ -38,6 +38,12 @@ final class FvsUnitArt {
         draw(c,unit,role,x,y,scale,time,clip,progress,null);
     }
     void draw(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage){
+        drawInternal(c,unit,role,x,y,scale,time,clip,progress,damage,true);
+    }
+    void drawBattle(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage){
+        drawInternal(c,unit,role,x,y,scale,time,clip,progress,damage,false);
+    }
+    private void drawInternal(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage,boolean previewEffects){
         if(scale<=0||!Float.isFinite(scale))return;
         float mobility=damage==null?1:damage.movement(),power=damage==null?1:damage.action();
         boolean attack=role==FvsUnit.Role.ATTACK;
@@ -51,8 +57,8 @@ final class FvsUnitArt {
         if(attack)c.scale(-1,1);
         // A missing component may affect gait, never the intact body's proportions.
         if(mobility<1&&moving)c.rotate(wave*3,0,0);
-        if(clip==FvsMotion.Clip.ACTION){c.translate(act*4,0);c.rotate(act*3,-8,-12);}
-        if(clip==FvsMotion.Clip.HIT){c.translate(-hit*8,0);c.rotate(-hit*11,0,0);}
+        if(clip==FvsMotion.Clip.ACTION){c.translate(act*FvsMotion.actionTravel(unit),0);c.rotate(act*FvsMotion.actionTilt(unit),-8,-12);}
+        if(clip==FvsMotion.Clip.HIT){c.translate(-hit*FvsMotion.recoilTravel(unit),0);c.rotate(-hit*FvsMotion.recoilTilt(unit),0,0);}
         if(clip==FvsMotion.Clip.DEATH){
             switch(FvsMotion.death(unit)){
                 case COLLAPSE:c.scale(1+death*.20f,1-death*.82f);c.rotate(-death*10);break;
@@ -64,8 +70,8 @@ final class FvsUnitArt {
         int body=death>0?c.saveLayerAlpha(-100,-155,100,70,Math.round(255*(1-death*(FvsMotion.death(unit)==FvsMotion.Death.SHATTER?1f:.25f)))):c.save();
         profiles.draw(c,unit,attack,moving,time,progress,act,mobility,damage);
         c.restoreToCount(body);
-        if(clip==FvsMotion.Clip.ACTION)actionEffect(c,unit,progress);
-        if(clip==FvsMotion.Clip.HIT){
+        if(previewEffects&&clip==FvsMotion.Clip.ACTION)actionEffect(c,unit,progress);
+        if(previewEffects&&clip==FvsMotion.Clip.HIT){
             for(int i=0;i<3;i++){float xx=-12-i*9-hit*13,yy=-58+i*12;line(c,0xffe6c6a5,xx,yy,xx-5*hit,yy-5*hit,2);}
         }
         if(clip==FvsMotion.Clip.DEATH)deathEffect(c,unit,death);

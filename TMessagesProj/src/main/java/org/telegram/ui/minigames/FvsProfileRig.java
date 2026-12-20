@@ -111,8 +111,9 @@ final class FvsProfileRig {
         int n=detach(c,damage,0,5,hipY);if(n>=0)limb(c,near,5,hipY,nearX,nearY,len,len,width);end(c,n);
     }
     void draw(Canvas c,FvsUnit unit,boolean attack,boolean moving,float time,float progress,float act,float mobility,FvsDamage damage){
-        float idle=FvsProfilePose.idle(time),bob=moving?FvsProfilePose.bob(progress):idle*.8f;
-        float blink=time%4f>3.78f?.2f:1;
+        float bob=FvsProfilePose.bodyBob(unit,moving,progress,time);
+        float blinkAge=(time+unit.ordinal()*.173f)%4.4f;
+        float blink=blinkAge>4.12f?1-.86f*(float)Math.sin(Math.PI*(blinkAge-4.12f)/.28f):1;
         switch(unit){
             case SPAMMER:spammer(c,attack,moving,progress,act,mobility,damage,bob,blink);break;
             case TROLL:troll(c,attack,moving,progress,act,mobility,damage,bob,blink);break;
@@ -150,7 +151,7 @@ final class FvsProfileRig {
         oval(c,0xff738d59,-7,-82,8,11);oval(c,0xffc7dca0,4,-97,13,5);
         // Only the near eye is exposed; muzzle and ear clearly indicate the side.
         eye(c,24,-82,blink);line(c,INK,24,-67,32,-69,1.8f);c.restoreToCount(head);
-        int arm=c.save();c.rotate(-act*24+(!attack?10:0),4,-46);
+        int arm=c.save();c.rotate(-act*24+(!attack?10:0)+(moving?(float)Math.sin(phase*Math.PI*2)*7:0),4,-46);
         line(c,INK,4,-46,18,-34,12);line(c,0xff94ad70,4,-46,18,-34,9);
         line(c,INK,18,-34,36,-42,10);line(c,0xffacc582,18,-34,36,-42,7);
         rect(c,INK,32,-49,51,-35,3);rect(c,CREAM,34,-47,49,-37,2);
@@ -231,10 +232,11 @@ final class FvsProfileRig {
     private void moth(Canvas c,boolean attack,float time,float act,float mobility,FvsDamage damage,float blink){
         float flap=(float)Math.sin(time*15*mobility);
         float lift=attack?(14+3*flap)*mobility:0;
+        float wingIdle=(float)Math.sin(time*3.2f)*3;
         int body=c.save();c.translate(0,-lift);
         int far=detach(c,damage,0,-10,-50);
         if(far>=0){
-            c.translate(-10,-50);c.rotate(-19+(attack?flap*20:0));
+            c.translate(-10,-50);c.rotate(-19+(attack?flap*20:wingIdle));
             c.scale(attack?.65f+.25f*flap:.82f,.83f);
             shape(c,MOTH_WING,0xff81668e);oval(c,0xffc9a0bb,-29,-14,12,10);
         }end(c,far);
@@ -248,7 +250,7 @@ final class FvsProfileRig {
         for(int i=0;i<3;i++)line(c,0xff8e7297,-12,-36+i*6,7,-34+i*6,2);
         int near=detach(c,damage,1,-8,-49);
         if(near>=0){
-            c.translate(-8,-49);c.rotate(8+(attack?flap*27:0)+act*9);
+            c.translate(-8,-49);c.rotate(8+(attack?flap*27:-wingIdle)+act*9);
             c.scale(attack?.83f+.16f*flap:1,1);
             shape(c,MOTH_WING,0xffd5a5bc);
             oval(c,0xffedc9d2,-32,-22,13,9);oval(c,0xffa87da4,-28,13,10,7);
@@ -404,13 +406,13 @@ final class FvsProfileRig {
     }
     // A stack of identities. Each duplicate is a distinct detachable shell.
     private void multiaccount(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float blink){
-        float hop=moving?(float)Math.sin(phase*Math.PI)*12*mobility:0;
+        float hop=moving?(float)Math.pow(Math.max(0,Math.sin(phase*Math.PI)),1.6)*12*mobility:0;
         int all=c.save();c.translate(0,-hop);
         for(int i=2;i>=0;i--){
             float x=-i*(attack?15:19),y=-i*7;
             int n=i==0?c.save():detach(c,damage,i==2?0:1,x,y-37);
             if(n>=0){
-                c.translate(x,y);c.rotate(-i*(attack?4:9)+act*i*9,-4,-16);
+                c.translate(x,y);c.rotate(-i*(attack?4:9)+act*i*9+(moving?(float)Math.sin(phase*Math.PI*2-i*.4f)*i*3:0),-4,-16);
                 c.scale(1-i*.10f,1-i*.07f);
                 shape(c,ACCOUNT,i==0?0xffa999c7:i==1?0xff81759e:0xff605a7c);
                 rect(c,0xff4a485f,-10,-48,23,-23,7);

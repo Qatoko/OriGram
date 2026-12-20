@@ -26,10 +26,48 @@ final class FvsMotion {
     static float action(float progress){
         // Wind-up, contact, recovery; the event marker is at 42% of the clip.
         float t=Math.max(0,Math.min(1,progress));
-        return t<.24f?-.35f*t/.24f:t<.42f?-.35f+1.35f*(t-.24f)/.18f:Math.max(0,1-(t-.42f)/.58f);
+        if(t<.24f)return -.35f*smooth(t/.24f);
+        if(t<.42f){float q=(t-.24f)/.18f;return -.35f+1.35f*q*q;}
+        return 1-smooth((t-.42f)/.58f);
+    }
+    private static float smooth(float t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
+    static float actionTravel(FvsUnit unit){
+        switch(unit){
+            case GLUTTON:return 7;
+            case TROLL:case PARASITE:return 6;
+            case MOTH:case MULTIACCOUNT:case SHARD:return 4.5f;
+            case CENSOR:case RELAY:case ISOLATOR:case REPAIR:return 1.8f;
+            case OBSERVER:case CAPTCHA:case REGULATOR:return 2.2f;
+            default:return 3.5f;
+        }
+    }
+    static float actionTilt(FvsUnit unit){
+        switch(unit){
+            case GLUTTON:case TROLL:return 4.5f;
+            case MOTH:case MULTIACCOUNT:return 3.5f;
+            case CENSOR:case RELAY:case REPAIR:case ISOLATOR:return .8f;
+            case OBSERVER:case CAPTCHA:case REGULATOR:return 1.4f;
+            default:return 2.5f;
+        }
+    }
+    static float recoilTravel(FvsUnit unit){
+        switch(unit){
+            case GLUTTON:case ISOLATOR:case CENSOR:return 3.5f;
+            case MOTH:case OBSERVER:case CAPTCHA:return 9;
+            case RELAY:case REPAIR:case CONDUCTOR:return 4.5f;
+            default:return 6.5f;
+        }
+    }
+    static float recoilTilt(FvsUnit unit){
+        switch(unit){
+            case GLUTTON:case CENSOR:case ISOLATOR:case REPAIR:return 3;
+            case MOTH:case OBSERVER:case CAPTCHA:return 10;
+            default:return 6;
+        }
     }
     static float hit(float progress){
-        return (float)Math.sin(Math.PI*Math.min(1,progress))* (1-progress*.55f);
+        float t=Math.max(0,Math.min(1,progress));
+        return t<.18f?smooth(t/.18f):1-smooth((t-.18f)/.82f);
     }
     enum Death { COLLAPSE, SHATTER, FALL, SHUTDOWN }
     static Death death(FvsUnit unit){
