@@ -1,0 +1,69 @@
+package org.telegram.ui.minigames;
+
+import android.content.Context;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Button;
+import org.telegram.messenger.OriGramSettingsStrings;
+
+/** Browse both planned forms together. This does not unlock or purchase units. */
+final class FvsArmyView extends LinearLayout {
+    private final LinearLayout list,detail;
+    private final Button freedom,safety;
+    private FvsUnit.Faction faction=FvsUnit.Faction.FREEDOM;
+    private FvsUnit selected;
+    private static String text(String key){return OriGramSettingsStrings.ogText(key);}
+    private int dp(float v){return CvsGameUi.dp(getContext(),v);}
+    FvsArmyView(Context context,Runnable back){
+        super(context);setOrientation(VERTICAL);setBackgroundColor(0xff14191e);setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);
+        CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);
+        exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());
+        header.addView(exit,new LayoutParams(dp(48),dp(44)));
+        TextView title=label(text("fvs_army_catalog"),18,0xffe6edf0);header.addView(title,new LayoutParams(0,-2,1));
+        header.addView(new android.view.View(context),new LayoutParams(dp(48),1));
+        addView(header,new LayoutParams(-1,dp(46)));
+        LinearLayout tabs=new LinearLayout(context);
+        freedom=button(text("fvs_freedom"));safety=button(text("fvs_safety"));
+        tabs.addView(freedom,new LayoutParams(0,dp(40),1));tabs.addView(safety,new LayoutParams(0,dp(40),1));
+        freedom.setOnClickListener(v->chooseFaction(FvsUnit.Faction.FREEDOM));safety.setOnClickListener(v->chooseFaction(FvsUnit.Faction.SAFETY));
+        addView(tabs,new LayoutParams(-1,-2));
+        LinearLayout middle=new LinearLayout(context);middle.setBaselineAligned(false);middle.setPadding(dp(6),dp(4),dp(6),dp(6));
+        addView(middle,new LayoutParams(-1,0,1));
+        ScrollView left=new ScrollView(context);list=new LinearLayout(context);list.setOrientation(VERTICAL);
+        left.addView(list,new ScrollView.LayoutParams(-1,-2));middle.addView(left,new LayoutParams(0,-1,1));
+        ScrollView right=new ScrollView(context);detail=new LinearLayout(context);detail.setOrientation(VERTICAL);detail.setPadding(dp(12),dp(6),dp(12),dp(8));
+        right.addView(detail,new ScrollView.LayoutParams(-1,-2));middle.addView(right,new LayoutParams(0,-1,2));
+        chooseFaction(faction);
+    }
+    private TextView label(String value,int sp,int tint){
+        TextView t=new TextView(getContext());t.setText(value);t.setTextColor(tint);t.setTextSize(sp);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(3),0,dp(3));return t;
+    }
+    private Button button(String value){Button b=new Button(getContext());CvsHudButton.styleText(b);b.setText(value);b.setTextSize(13);b.setPadding(dp(4),0,dp(4),0);b.setMinHeight(0);b.setMinimumHeight(0);return b;}
+    private void chooseFaction(FvsUnit.Faction value){
+        faction=value;selected=FvsUnit.army(value).get(0);((ScrollView)list.getParent()).scrollTo(0,0);refresh();
+    }
+    private void refresh(){
+        freedom.setTextColor(faction==FvsUnit.Faction.FREEDOM?0xffffda8b:0xffe6edf0);
+        safety.setTextColor(faction==FvsUnit.Faction.SAFETY?0xffffda8b:0xffe6edf0);
+        list.removeAllViews();
+        for(FvsUnit unit:FvsUnit.army(faction)){
+            Button b=button(text(unit.key("name")));b.setTextColor(unit==selected?0xffffda8b:0xffe6edf0);
+            b.setSelected(unit==selected);b.setOnClickListener(v->{selected=unit;refresh();});
+            LayoutParams lp=new LayoutParams(-1,dp(42));lp.bottomMargin=dp(3);list.addView(b,lp);
+        }
+        detail.removeAllViews();((ScrollView)detail.getParent()).scrollTo(0,0);
+        detail.addView(label(text(selected.key("name")),22,0xffe6edf0));
+        detail.addView(label(text(selected.key("identity")),14,0xffd0dbdc));
+        addForm("fvs_defense",selected.key("defense"),0xff80cbb2);
+        addForm("fvs_attack",selected.key("attack"),0xffe4bd7d);
+        detail.addView(label(text("fvs_army_draft"),11,0xffaeb9c4));
+    }
+    private void addForm(String title,String key,int tint){
+        LinearLayout card=new LinearLayout(getContext());card.setOrientation(VERTICAL);card.setPadding(dp(8),dp(5),dp(8),dp(5));card.setBackground(CvsGameUi.shape(getContext(),0xff222d32,0xff3c5156,12));
+        LayoutParams lp=new LayoutParams(-1,-2);lp.topMargin=dp(6);detail.addView(card,lp);
+        card.addView(label(text(title),16,tint));card.addView(label(text(key),14,0xffe6edf0));
+    }
+}

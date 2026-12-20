@@ -23,7 +23,7 @@ final class CvsMenuView extends FrameLayout {
     private static String text(String key) { return OriGramSettingsStrings.ogText(key); }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 
-    CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid) {
+    CvsMenuView(Context context,CvsCampaign selected,CvsRoute activeRoute,Runnable back,Runnable audio,Runnable test,Listener listener,CvsCampaignProgress progress,LevelListener levels,Runnable collection,Runnable shop,Runnable army,java.util.function.IntConsumer modes,java.util.function.IntConsumer raid) {
         super(context);
         setBackgroundColor(BACKGROUND);
         LinearLayout shell=new LinearLayout(context);
@@ -73,6 +73,8 @@ final class CvsMenuView extends FrameLayout {
                     cp.setMargins(dp(4),0,dp(4),0);cards.addView(card,cp);
                 }
             }
+            TextView armyButton=action(text("fvs_army_catalog"),army);
+            LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(42));ap.topMargin=dp(6);body.addView(armyButton,ap);
             TextView testButton=action(text("pvs_portrait_test"),test);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(42));
             tp.setMargins(dp(4),dp(8),dp(4),0);

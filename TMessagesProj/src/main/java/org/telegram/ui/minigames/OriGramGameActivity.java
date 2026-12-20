@@ -106,7 +106,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsStoryLevel activeStory;
     private CvsLoot activeLoot;
     private boolean storyRoster;
-    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE }
+    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE, ARMY }
     private int mode,raidMission;
     private CvsCampaign shopSide=CvsCampaign.CHATS;
     private Screen screen=Screen.MENU;
@@ -201,7 +201,14 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
         root.addView(new CvsMenuView(this,null,null,this::finish,this::showAudioSettings,
-                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::selectRoute,null,this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
+    private void showArmy(){
+        if(!validAccount()){finish();return;}
+        clearScreen(Screen.ARMY);
+        root.addView(new FvsArmyView(this,this::showMenu),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -217,7 +224,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.CAMPAIGN);shopSide=campaign;
         root.addView(new CvsMenuView(this,campaign,activeRoute,this::showMenu,this::showAudioSettings,
-                this::showTestRoster,this::selectRoute,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
+                this::showTestRoster,this::selectRoute,storyProgress.load(campaign),this::startStoryLevel,this::showCollection,this::showShop,this::showArmy,this::startMapMode,this::briefRaid),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
