@@ -48,7 +48,7 @@ public final class OriGramGameActivity extends Activity {
         loading=new CvsLoading(this,side);
         root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
         refreshRunning();
-        java.util.EnumSet<CvsSoundCue> cues=CvsLoadout.effects(null,new CvsBattleModel.Kind[0],1);
+        java.util.EnumSet<CvsSoundCue> cues=FvsSoundPreload.effects();
         audio.ready(cues);
         if(resourceManager==null)resourceManager=new OriGramResourceManager(this,account);
         long now=android.os.SystemClock.elapsedRealtime();
@@ -101,7 +101,7 @@ public final class OriGramGameActivity extends Activity {
     private Screen screen=Screen.MENU;
 
     public static void open(Activity activity, int account) {
-        if (!CvsRoster.accountValid(account)) return;
+        if (!FvsAccount.valid(account)) return;
         Intent intent = new Intent(activity, OriGramGameActivity.class);
         intent.putExtra("account", account);
         activity.startActivity(intent);
@@ -117,7 +117,7 @@ public final class OriGramGameActivity extends Activity {
         super.onCreate(state);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         account = getIntent().getIntExtra("account", -1);
-        if (account < 0 || !CvsRoster.accountValid(account)) {
+        if (account < 0 || !FvsAccount.valid(account)) {
             finish();
             return;
         }
@@ -163,7 +163,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private boolean validAccount() {
-        return CvsRoster.accountValid(account);
+        return FvsAccount.valid(account);
     }
 
     private void clearScreen(Screen next) {

@@ -141,7 +141,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 float xx=star.displayX()*w,yy=laneY(star.displayLane(),h);
                 float appear=Math.min(1,star.age*5),fade=star.banked()?1:Math.min(1,star.life*2);
                 float pulse=1+.09f*(float)Math.sin(star.age*6);
-                CvsResourceArt.spinningStar(c,p,starPath,xx,yy,Math.min(cell,laneHeight)*.22f*(.72f+.28f*appear)*pulse,fade,star.age);
+                FvsStarArt.spinningStar(c,p,starPath,xx,yy,Math.min(cell,laneHeight)*.22f*(.72f+.28f*appear)*pulse,fade,star.age);
             }
         }
         if(selected!=null&&aimLane>=0&&aimCol>=0){

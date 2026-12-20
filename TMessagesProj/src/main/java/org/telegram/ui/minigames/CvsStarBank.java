@@ -3,7 +3,7 @@ package org.telegram.ui.minigames;
 /** A single voluntary investment. Principal and matured payout are distinct,
  * and a full wallet never destroys the unclaimed payout. */
 final class CvsStarBank {
-    static final int DEPOSIT=25, CAPACITY=1000;
+    static final int DEPOSIT=25, CAPACITY=1000, WALLET_CAP=9999;
     static final float DURATION=30f;
     private int principal,payout;
     private float remaining,burst;
@@ -17,7 +17,7 @@ final class CvsStarBank {
     boolean ready(){return payout>0;}
     boolean canDeposit(int balance){return !processing()&&!ready()&&balance>=DEPOSIT&&principal<=CAPACITY-DEPOSIT;}
     boolean canStart(){return !processing()&&!ready()&&principal>=DEPOSIT;}
-    boolean canClaim(int balance){return ready()&&balance<CvsBattleModel.MAX_STARS;}
+    boolean canClaim(int balance){return ready()&&balance<WALLET_CAP;}
     int deposit(int balance){
         if(!canDeposit(balance))return 0;
         principal+=DEPOSIT;return DEPOSIT;
@@ -35,7 +35,7 @@ final class CvsStarBank {
     }
     int claim(int balance){
         if(!canClaim(balance))return 0;
-        int transfer=Math.min(payout,CvsBattleModel.MAX_STARS-balance);
+        int transfer=Math.min(payout,WALLET_CAP-balance);
         payout-=transfer;return transfer;
     }
 }

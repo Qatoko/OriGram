@@ -36,7 +36,7 @@ final class FvsBattleFeedback {
             float t=e.age/e.life,fade=1-t,x=e.x*w,y=FvsTrialScene.laneY(e.lane,h);
             if(e.kind==STAR){
                 float lift=u*(.10f+t*.68f);
-                CvsResourceArt.spinningStar(c,p,q,x,y-lift,u*(.15f+.05f*t),fade,e.age);
+                FvsStarArt.spinningStar(c,p,q,x,y-lift,u*(.15f+.05f*t),fade,e.age);
                 p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(u*.40f);
                 p.setColor(color(0xff17232a,fade*.9f));c.drawText("+"+e.amount,x,y-lift-u*.36f+1,p);
                 p.setColor(color(e.tint,fade));c.drawText("+"+e.amount,x,y-lift-u*.36f,p);

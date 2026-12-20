@@ -30,7 +30,7 @@ final class CvsLoading extends View {
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.38f));c.drawCircle(0,-22,55,p);p.setStyle(Paint.Style.FILL);
         int icon=c.save();c.translate(0,-22);
         if(resource==CvsCampaign.Resource.WIFI)CvsWifiArt.signal(c,p,0,0,58,phase,1);
-        else{c.rotate(72*phase);CvsResourceArt.glowStar(c,p,path,0,0,43+3*(float)Math.sin(phase*Math.PI*2),1);}
+        else{c.rotate(72*phase);FvsStarArt.glowStar(c,p,path,0,0,43+3*(float)Math.sin(phase*Math.PI*2),1);}
         c.restoreToCount(icon);
         p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(13);p.setColor(FvsUi.TEXT);
         c.drawText(OriGramSettingsStrings.ogText("fvs_title"),0,50,p);
