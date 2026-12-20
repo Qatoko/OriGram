@@ -49,7 +49,8 @@ final class FvsTrial {
         final FvsMotion motion=new FvsMotion();
         float x,previous,hp,cooldown,muted,slow,marked,windup=-1,deathAge=-1;
         Actor target;
-        boolean farm,fallen,frozenThisStorm;
+        boolean farm,fallen,fallenAir,frozenThisStorm;
+        float windRemaining,windDirection;
         int ice;
         float animationTime;
         float farmTarget,production;
@@ -219,7 +220,7 @@ final class FvsTrial {
     }
     void fall(Actor a){
         if(!a.alive())return;
-        a.hp=0;a.windup=-1;a.target=null;a.deathAge=0;a.fallen=true;a.motion.play(FvsMotion.Clip.DEATH);
+        a.hp=0;a.windup=-1;a.target=null;a.deathAge=0;a.fallen=true;a.fallenAir=environment.active==FvsEnvironment.Mode.AIR;a.windRemaining=0;a.motion.play(FvsMotion.Clip.DEATH);
         if(a.role==FvsUnit.Role.ATTACK)defeated++;
         emit(Event.FALL,null,a,0);
     }
@@ -227,7 +228,7 @@ final class FvsTrial {
      * do not start attacks, move actors, generate breaches or change scores. */
     void settle(float dt){
         clock+=dt;
-        for(Actor a:actors){a.previous=a.x;a.animationTime+=dt;a.motion.step(dt);a.damage.step(dt);
+        for(Actor a:actors){a.previous=a.x;a.animationTime+=dt;a.motion.step(dt);a.damage.step(dt);a.windRemaining=Math.max(0,a.windRemaining-dt);
             if(a.alive()){a.windup=-1;a.target=null;if(a.motion.clip()==FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.IDLE);}
             else a.deathAge+=dt;
         }
@@ -236,7 +237,7 @@ final class FvsTrial {
     void step(float dt){
         if(!Float.isFinite(dt)||dt<=0||dt>.1f)return;
         clock+=dt;
-        for(Actor a:actors)a.previous=a.x;
+        for(Actor a:actors){a.previous=a.x;a.windRemaining=Math.max(0,a.windRemaining-dt);}
         environment.step(this,dt);
         float actorDt=dt*environment.rate();
         for(Actor a:actors){

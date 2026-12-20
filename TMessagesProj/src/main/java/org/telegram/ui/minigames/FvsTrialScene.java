@@ -128,20 +128,37 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         float scale=Math.min(cell/108f,laneHeight/130f);
         for(int r=0;r<FvsTrial.LANES;r++)for(FvsTrial.Actor a:trial.actors){
             if(a.lane!=r||a.deathAge>1.5f)continue;
-            float x=CvsSkeleton.lerp(a.previous,a.x,alpha)*cell,y=laneY(r+.5f,h)+laneHeight*.32f;
+            float x=(CvsSkeleton.lerp(a.previous,a.x,alpha)+FvsSurfaceMotion.windOffset(a.windDirection,a.windRemaining))*cell,y=laneY(r+.5f,h)+laneHeight*.32f;
             if(a.fallen){
-                float sink=Math.min(1,a.deathAge/.65f);int saved=c.save();
-                if(trial.environment.active!=FvsEnvironment.Mode.AIR)c.clipRect(0,laneY(r,h),w,y);
-                else c.clipRect(0,laneY(r,h),w,laneY(r+1,h));
-                c.translate(0,sink*laneHeight*.8f);
-                art.drawMotion(c,a.unit,a.role,x,y,scale*(1-.45f*sink),a.animationTime,a.motion,a.damage,false);c.restoreToCount(saved);
+                int saved=c.save();
+                if(a.fallenAir){
+                    float fall=FvsSurfaceMotion.airFall(a.deathAge);
+                    c.clipRect(0,laneY(r,h),w,laneY(r+1,h));
+                    c.translate(0,fall*laneHeight*1.35f);
+                    art.drawMotion(c,a.unit,a.role,x,y,scale*(1-.18f*fall),a.animationTime,a.motion,a.damage,false);
+                }else{
+                    float sink=FvsSurfaceMotion.iceSink(a.deathAge);
+                    c.clipRect(0,laneY(r,h),w,y);
+                    c.translate(0,sink*laneHeight*1.12f);
+                    art.drawMotion(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion,a.damage,false);
+                }
+                c.restoreToCount(saved);
+                if(!a.fallenAir)environmentArt.iceFall(c,x,y,Math.min(cell,laneHeight),a.deathAge);
             }else{
+                boolean onWater=trial.environment.water(r)&&!FvsAirField.flies(a);
+                if(a.alive()&&onWater)environmentArt.waterContact(c,x,y,scale,a.motion.gaitWeight(),a.animationTime,a.ice>0);
+                int surface=c.save();
+                if(a.windRemaining>0)c.rotate(FvsSurfaceMotion.windTilt(a.windDirection,a.windRemaining),x,y);
                 float entry=CvsSkeleton.ease(a.animationTime/.21f);
                 if(a.alive()&&entry<1){
                     int saved=c.save();
                     c.translate(x,y-laneHeight*.12f*(1-entry));c.scale(.88f+.12f*entry,.80f+.20f*entry);c.translate(-x,-y);
                     art.drawMotion(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion,a.damage,false);c.restoreToCount(saved);
                 }else art.drawMotion(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion,a.damage,false);
+                c.restoreToCount(surface);
+                if(a.alive()&&onWater)environmentArt.waterFront(c,x,y,scale,a.motion.gaitWeight(),a.animationTime,a.ice>0);
+                if(a.alive()&&trial.environment.active==FvsEnvironment.Mode.SNOW&&a.ice==0&&!FvsAirField.flies(a))
+                    environmentArt.snowContact(c,x,y,scale,a.motion.gaitWeight(),a.motion.gaitPhase());
             }
             if(a.alive()){
                 if(a.ice>0)environmentArt.ice(c,x,y,scale,a.ice);

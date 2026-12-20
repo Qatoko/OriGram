@@ -84,6 +84,47 @@ final class FvsEnvironmentArt {
             }
         }
     }
+    void waterContact(Canvas c,float x,float ground,float scale,float gait,float time,boolean frozen){
+        float t=frozen?0:time,weight=frozen?0:gait;
+        p.setStyle(Paint.Style.FILL);p.setColor(0x49304757);
+        c.drawOval(x-40*scale,ground-4*scale,x+40*scale,ground+7*scale,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,1.3f*scale));
+        for(int i=0;i<2;i++){
+            float phase=(t*.9f+i*.5f)%1f,r=(30+20*phase+8*weight)*scale;
+            p.setColor((Math.round((1-phase)*54)<<24)|0x00b8dce2);
+            c.drawOval(x-r,ground-r*.19f,x+r,ground+r*.19f,p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+    void waterFront(Canvas c,float x,float ground,float scale,float gait,float time,boolean frozen){
+        p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(1,1.5f*scale));
+        p.setColor(0x997aaebd);
+        c.drawArc(x-34*scale,ground-5*scale,x+34*scale,ground+8*scale,18,144,false,p);
+        p.setStyle(Paint.Style.FILL);
+        if(frozen||gait<=.05f)return;
+        for(int i=0;i<3;i++){
+            float t=(time*2+i*.33f)%1f,dx=(i-1)*23*scale;
+            p.setColor((Math.round(135*(1-t)*gait)<<24)|0x00b4dce4);
+            c.drawCircle(x+dx+(i-1)*t*9*scale,ground-(float)Math.sin(Math.PI*t)*11*scale,2.1f*scale,p);
+        }
+    }
+    void snowContact(Canvas c,float x,float ground,float scale,float gait,float phase){
+        if(gait<=.05f)return;
+        float t=(phase*2)%1f;
+        p.setStyle(Paint.Style.FILL);
+        for(int i=0;i<3;i++){
+            float dx=(i-1)*15*scale;
+            p.setColor((Math.round(100*(1-t)*gait)<<24)|0x00f1f7f9);
+            c.drawCircle(x+dx+(i-1)*t*12*scale,ground-t*(5+i*2)*scale,(2.3f-t)*scale,p);
+        }
+    }
+    void iceFall(Canvas c,float x,float ground,float unit,float age){
+        float t=CvsSkeleton.clamp01(age/.60f);if(t>=1)return;
+        float r=unit*(.14f+.38f*t);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,unit*.024f));
+        p.setColor((Math.round(145*(1-t))<<24)|0x00c5e7ef);
+        c.drawOval(x-r,ground-r*.20f,x+r,ground+r*.20f,p);p.setStyle(Paint.Style.FILL);
+    }
     void ice(Canvas c,float x,float ground,float scale,int hits){
         int saved=c.save();c.translate(x,ground);c.scale(scale,scale);
         path.rewind();path.moveTo(-44,0);path.lineTo(-53,-76);path.lineTo(-30,-125);

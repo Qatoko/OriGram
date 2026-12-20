@@ -135,6 +135,7 @@ final class FvsEnvironment {
                 a.farmTarget=farmTarget;
             }
             a.x=target;a.previous=target;
+            a.windDirection=direction;a.windRemaining=FvsSurfaceMotion.WIND_DURATION;
         }
     }
     /** A pile is consumed only after a successful spawn; faction follows the actual side. */
