@@ -5,13 +5,15 @@ import java.util.Random;
 
 /** Independent field rules. Mode is a trial preset, not a campaign chapter. */
 final class FvsEnvironment {
-    enum Mode { DAY, NIGHT, FOG, SNOW, AUTUMN, WATER;
+    enum Mode { DAY, NIGHT, FOG, SNOW, AUTUMN, WATER, CHAOS;
         String key(){return "fvs_env_"+name().toLowerCase(java.util.Locale.ROOT);}
     }
     static final float BLIZZARD_RATE=.55f;
     private final Random random;
-    Mode mode=Mode.DAY;
-    final boolean[][] holes=new boolean[FvsTrial.LANES][FvsTrial.COLS];
+    Mode mode=Mode.DAY,active=Mode.DAY;
+    final int[][] cracks=new int[FvsTrial.LANES][FvsTrial.COLS];
+    final float[][] broken=new float[FvsTrial.LANES][FvsTrial.COLS];
+    private float crackTimer,chaosTimer,freezeTimer;
     final boolean[][] leaves=new boolean[FvsTrial.LANES][FvsTrial.COLS];
     int waterMask;
     float blizzard,gust,warning,nextEvent;
@@ -19,34 +21,94 @@ final class FvsEnvironment {
     FvsEnvironment(){this(new Random());}
     FvsEnvironment(Random random){this.random=random;}
     void configure(Mode next){
-        mode=next;blizzard=gust=warning=0;windDirection=0;waterMask=0;nextEvent=8+random.nextInt(7);
+        mode=next;chaosTimer=20;
+        enter(next==Mode.CHAOS?Mode.DAY:next);
+    }
+    private void enter(Mode next){
+        active=next;blizzard=gust=warning=0;windDirection=0;waterMask=0;
+        nextEvent=8+random.nextInt(7);crackTimer=1;freezeTimer=1;
         for(int lane=0;lane<FvsTrial.LANES;lane++){
-            java.util.Arrays.fill(holes[lane],false);java.util.Arrays.fill(leaves[lane],false);
+            java.util.Arrays.fill(cracks[lane],0);java.util.Arrays.fill(broken[lane],0);
+            java.util.Arrays.fill(leaves[lane],false);
         }
-        if(mode==Mode.SNOW){
-            for(int i=0;i<5;i++)holes[i][2+random.nextInt(FvsTrial.COLS-4)]=true;
-        }else if(mode==Mode.AUTUMN){
+        if(active==Mode.SNOW){
+            // Weak ice is a risk, not a pre-opened hole.
+            for(int i=0;i<5;i++)cracks[random.nextInt(FvsTrial.LANES)][random.nextInt(FvsTrial.COLS)]=1+random.nextInt(2);
+        }else if(active==Mode.AUTUMN){
             for(int i=0;i<FvsTrial.LANES;i++)leaves[i][2+random.nextInt(FvsTrial.COLS-4)]=true;
-        }else if(mode==Mode.WATER)waterMask=(1<<1)|(1<<3);
+        }else if(active==Mode.WATER)waterMask=(1<<1)|(1<<3);
     }
     boolean water(int lane){return lane>=0&&lane<FvsTrial.LANES&&(waterMask&(1<<lane))!=0;}
     float rate(){return blizzard>0?BLIZZARD_RATE:1;}
-    boolean unsafe(FvsTrial.Actor a){
-        int col=(int)Math.floor(a.x);
-        return mode==Mode.SNOW&&col>=0&&col<FvsTrial.COLS&&holes[a.lane][col];
+    void startBlizzard(){if(active==Mode.SNOW){blizzard=6;freezeTimer=.5f;}}
+    boolean thaw(FvsTrial field,int lane,float x){
+        FvsTrial.Actor best=null;float dist=.65f;
+        for(FvsTrial.Actor a:field.actors)if(a.alive()&&a.ice>0&&a.lane==lane&&Math.abs(a.x-x)<dist){
+            best=a;dist=Math.abs(a.x-x);
+        }
+        if(best==null)return false;
+        best.ice--;return true;
     }
-    void startBlizzard(){if(mode==Mode.SNOW)blizzard=6;}
+    // A one-shot collapse takes any occupants with it and then restores the cell.
+    void breakCell(FvsTrial field,int lane,int col){
+        if(active!=Mode.SNOW||lane<0||lane>=FvsTrial.LANES||col<0||col>=FvsTrial.COLS)return;
+        for(FvsTrial.Actor a:field.actors)
+            if(a.alive()&&a.lane==lane&&(int)Math.floor(a.x)==col)field.fall(a);
+        cracks[lane][col]=0;broken[lane][col]=.9f;
+    }
+    private void snowStep(FvsTrial field,float dt){
+        for(int r=0;r<FvsTrial.LANES;r++)for(int col=0;col<FvsTrial.COLS;col++)
+            broken[r][col]=Math.max(0,broken[r][col]-dt);
+        if(blizzard>0){
+            freezeTimer-=dt;
+            if(freezeTimer<=0){
+                freezeTimer+=1.2f;
+                for(FvsTrial.Actor a:field.actors)
+                    if(a.alive()&&a.ice==0&&!a.frozenThisStorm&&random.nextFloat()<.12f){
+                        a.ice=3;a.frozenThisStorm=true;
+                    }
+            }
+        }
+        crackTimer-=dt;
+        if(crackTimer<=0){
+            crackTimer+=1.25f;
+            // Each tick can weaken any cell; weight on a crack increases the chance,
+            // but neither occupation nor the final crack guarantees collapse.
+            int lane=random.nextInt(FvsTrial.LANES),col=random.nextInt(FvsTrial.COLS);
+            if(broken[lane][col]<=0&&cracks[lane][col]<3)cracks[lane][col]++;
+            for(int r=0;r<FvsTrial.LANES;r++)for(int k=0;k<FvsTrial.COLS;k++){
+                if(cracks[r][k]==0||broken[r][k]>0)continue;
+                boolean occupied=false;
+                for(FvsTrial.Actor a:field.actors)if(a.alive()&&a.lane==r&&(int)Math.floor(a.x)==k){occupied=true;break;}
+                if(occupied&&random.nextFloat()<.22f&&cracks[r][k]<3)cracks[r][k]++;
+                if(cracks[r][k]>=3&&random.nextFloat()<(occupied?.28f:.07f))breakCell(field,r,k);
+            }
+        }
+    }
     void step(FvsTrial field,float dt){
-        if(mode==Mode.DAY||mode==Mode.NIGHT||mode==Mode.FOG||mode==Mode.WATER)return;
+        if(mode==Mode.CHAOS){
+            chaosTimer-=dt;
+            if(chaosTimer<=0){
+                Mode[] options={Mode.DAY,Mode.NIGHT,Mode.FOG,Mode.SNOW,Mode.AUTUMN,Mode.WATER};
+                Mode next;
+                do{next=options[random.nextInt(options.length)];}while(next==active);
+                if(active==Mode.SNOW)for(FvsTrial.Actor a:field.actors){a.ice=0;a.frozenThisStorm=false;}
+                enter(next);chaosTimer=20;
+            }
+        }
+        if(active==Mode.DAY||active==Mode.NIGHT||active==Mode.FOG||active==Mode.WATER)return;
         blizzard=Math.max(0,blizzard-dt);gust=Math.max(0,gust-dt);
+        if(active==Mode.SNOW)snowStep(field,dt);
         if(warning>0){
             warning=Math.max(0,warning-dt);
             if(warning==0){applyWind(field,windDirection);gust=1.2f;}
         }
         nextEvent-=dt;if(nextEvent>0)return;
         nextEvent=12+random.nextInt(10);
-        if(mode==Mode.SNOW)startBlizzard();
-        else if(mode==Mode.AUTUMN){
+        if(active==Mode.SNOW){
+            for(FvsTrial.Actor a:field.actors)a.frozenThisStorm=false;
+            startBlizzard();
+        }else if(active==Mode.AUTUMN){
             if(random.nextBoolean()){windDirection=random.nextBoolean()?1:-1;warning=1.4f;}
             else reveal(field);
         }

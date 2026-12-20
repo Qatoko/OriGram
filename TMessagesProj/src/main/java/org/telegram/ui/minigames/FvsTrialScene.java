@@ -31,9 +31,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     }
     public void tap(float x,float y,int w,int h){
         if(campaign!=null&&campaign.collectAt(x/w,(y-top(h))/laneHeight(h))){changed.run();return;}
-        if(selected==null)return;
         int lane=laneAt(x,y,w,h);
         if(lane<0)return;
+        if(trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){changed.run();return;}
+        if(selected==null)return;
         int col=(int)(x*FvsTrial.COLS/w);
         if(campaign==null)trial.spawn(selected,role,lane,col);else campaign.buy(selected,lane,col);
         changed.run();
@@ -49,7 +50,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             courtyard.lane(c,0,w,laneY(r,h),laneY(r+1,h),r,false,true,false);
             environmentArt.lane(c,trial.environment,r,w,laneY(r,h),laneY(r+1,h),cell,trial.clock);
             if(selected!=null&&role==FvsUnit.Role.DEFENSE){
-                for(int col=0;col<FvsTrial.COLS-1;col++)if(!trial.environment.holes[r][col])courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
+                for(int col=0;col<FvsTrial.COLS-1;col++)if(trial.environment.broken[r][col]<=0)courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
             }else if(selected!=null)courtyard.placement(c,w-cell*.5f,y,cell,laneHeight);
         }
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
@@ -65,9 +66,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             float x=CvsSkeleton.lerp(a.previous,a.x,alpha)*cell,y=laneY(r+.5f,h)+laneHeight*.32f;
             if(a.fallen){
                 float sink=Math.min(1,a.deathAge/.65f);int saved=c.save();c.clipRect(0,laneY(r,h),w,y);c.translate(0,sink*laneHeight*.8f);
-                art.draw(c,a.unit,a.role,x,y,scale*(1-.45f*sink),trial.clock,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
-            }else art.draw(c,a.unit,a.role,x,y,scale,trial.clock,a.motion.clip(),a.motion.progress(),a.damage);
+                art.draw(c,a.unit,a.role,x,y,scale*(1-.45f*sink),a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
+            }else art.draw(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);
             if(a.alive()){
+                if(a.ice>0)environmentArt.ice(c,x,y,scale,a.ice);
                 float half=cell*.31f,yy=y-110*scale;
                 p.setColor(0xff293338);c.drawRoundRect(x-half,yy,x+half,yy+4*scale,2*scale,2*scale,p);
                 p.setColor(a.role==FvsUnit.Role.DEFENSE?0xffa4e0b7:0xffe6bc8d);

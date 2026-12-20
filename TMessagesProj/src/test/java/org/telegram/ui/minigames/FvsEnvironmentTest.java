@@ -2,14 +2,31 @@ package org.telegram.ui.minigames;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class FvsEnvironmentTest {
-    @Test public void snowHoleAffectsBothRoles(){
+    @Test public void weakIceIsNotAutomaticDeathAndBreakResetsCell(){
         FvsTrial f=new FvsTrial();f.environment.configure(FvsEnvironment.Mode.SNOW);
-        for(int i=0;i<FvsTrial.LANES;i++)java.util.Arrays.fill(f.environment.holes[i],false);
-        f.environment.holes[1][3]=true;
         assertTrue(f.spawnAt(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,1,3.5f));
         assertTrue(f.spawnAt(FvsUnit.CENSOR,FvsUnit.Role.ATTACK,1,4.5f));
-        f.environment.holes[1][4]=true;f.step(.05f);
+        f.environment.cracks[1][3]=3;f.step(.05f);
+        assertTrue(f.actors.get(0).alive());
+        f.environment.breakCell(f,1,3);f.environment.breakCell(f,1,4);
         assertFalse(f.actors.get(0).alive());assertFalse(f.actors.get(1).alive());
+        assertEquals(0,f.environment.cracks[1][3]);
+    }
+    @Test public void frozenActorNeedsThreeTaps(){
+        FvsTrial f=new FvsTrial();f.environment.configure(FvsEnvironment.Mode.SNOW);
+        assertTrue(f.spawn(FvsUnit.CENSOR,FvsUnit.Role.ATTACK,0,0));
+        FvsTrial.Actor a=f.actors.get(0);a.ice=3;float x=a.x;f.step(.05f);
+        assertEquals(x,a.x,0);
+        for(int i=0;i<3;i++)assertTrue(f.environment.thaw(f,0,x));
+        assertEquals(0,a.ice);f.step(.05f);assertTrue(a.x<x);
+    }
+    @Test public void chaosChangesEnvironmentWithoutClearingActors(){
+        FvsTrial f=new FvsTrial();f.environment.configure(FvsEnvironment.Mode.CHAOS);
+        assertTrue(f.spawn(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,2,2));
+        FvsTrial.Actor a=f.actors.get(0);
+        for(int i=0;i<410;i++)f.step(.05f);
+        assertNotEquals(FvsEnvironment.Mode.DAY,f.environment.active);
+        assertTrue(f.actors.contains(a));
     }
     @Test public void blizzardSlowsMovement(){
         FvsTrial f=new FvsTrial();f.environment.configure(FvsEnvironment.Mode.SNOW);

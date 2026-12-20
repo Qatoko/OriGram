@@ -10,20 +10,27 @@ final class FvsEnvironmentArt {
     private final Path path=new Path();
     void lane(Canvas c,FvsEnvironment e,int lane,float width,float top,float bottom,float cell,float time){
         float h=bottom-top,y=(top+bottom)*.5f;
-        if(e.mode==FvsEnvironment.Mode.SNOW){
+        if(e.active==FvsEnvironment.Mode.SNOW){
             p.setColor(0xffcedde0);c.drawRect(0,top,width,bottom,p);
             p.setColor(0xffaebfc6);c.drawRect(0,bottom-2,width,bottom,p);
-            for(int i=0;i<FvsTrial.COLS;i++)if(e.holes[lane][i]){
+            for(int i=0;i<FvsTrial.COLS;i++){
                 float x=(i+.5f)*cell;
-                p.setColor(0xff657f8d);c.drawOval(x-cell*.46f,y-h*.39f,x+cell*.46f,y+h*.39f,p);
-                p.setColor(0xff233e50);c.drawOval(x-cell*.36f,y-h*.30f,x+cell*.36f,y+h*.30f,p);
-                p.setColor(0xffeff8f8);p.setStrokeWidth(1.8f);
-                for(int j=0;j<5;j++){
-                    float a=j*6.283185f/5;
-                    c.drawLine(x+(float)Math.cos(a)*cell*.36f,y+(float)Math.sin(a)*h*.30f,x+(float)Math.cos(a)*cell*.48f,y+(float)Math.sin(a)*h*.46f,p);
+                if(e.broken[lane][i]>0){
+                    p.setColor(0xff657f8d);c.drawOval(x-cell*.46f,y-h*.39f,x+cell*.46f,y+h*.39f,p);
+                    p.setColor(0xff233e50);c.drawOval(x-cell*.36f,y-h*.30f,x+cell*.36f,y+h*.30f,p);
+                }
+                int level=e.cracks[lane][i];
+                if(level>0){
+                    p.setColor(level==3?0xff526f80:0xff819da9);p.setStrokeWidth(1.3f+level*.5f);
+                    for(int j=0;j<level+1;j++){
+                        float a=j*6.283185f/4+i*.7f+lane;
+                        float dx=(float)Math.cos(a)*cell*.36f,dy=(float)Math.sin(a)*h*.36f;
+                        c.drawLine(x,y,x+dx*.53f,y+dy*.43f,p);
+                        c.drawLine(x+dx*.53f,y+dy*.43f,x+dx,y+dy,p);
+                    }
                 }
             }
-        }else if(e.mode==FvsEnvironment.Mode.AUTUMN){
+        }else if(e.active==FvsEnvironment.Mode.AUTUMN){
             p.setColor(0x446d4828);c.drawRect(0,top,width,bottom,p);
             for(int i=0;i<FvsTrial.COLS;i++)if(e.leaves[lane][i]){
                 float x=(i+.5f)*cell;
@@ -48,12 +55,12 @@ final class FvsEnvironmentArt {
         p.setColor(0xff754b34);p.setStrokeWidth(Math.max(1,size*.09f));c.drawLine(0,-size*.8f,0,size*.8f,p);c.restoreToCount(save);
     }
     void overlay(Canvas c,FvsEnvironment e,int w,int h,float time){
-        if(e.mode==FvsEnvironment.Mode.NIGHT){p.setColor(0x58324368);c.drawRect(0,0,w,h,p);}
-        if(e.mode==FvsEnvironment.Mode.FOG){
+        if(e.active==FvsEnvironment.Mode.NIGHT){p.setColor(0x58324368);c.drawRect(0,0,w,h,p);}
+        if(e.active==FvsEnvironment.Mode.FOG){
             p.setColor(0x228dabae);
             for(int i=0;i<8;i++){float x=(i*w*.22f+time*8)%(w+w*.4f)-w*.2f;float y=h*(.12f+(i%5)*.19f);c.drawOval(x-w*.25f,y-h*.1f,x+w*.25f,y+h*.1f,p);}
         }
-        if(e.mode==FvsEnvironment.Mode.SNOW){
+        if(e.active==FvsEnvironment.Mode.SNOW){
             boolean storm=e.blizzard>0;int count=storm?90:22;
             p.setColor(storm?0xbdeff7fa:0x99eff7fa);p.setStrokeWidth(storm?1.8f:1.4f);
             for(int i=0;i<count;i++){
@@ -61,7 +68,7 @@ final class FvsEnvironmentArt {
                 if(storm)c.drawLine(x,y,x-13,y-6,p);else c.drawCircle(x,y,1.8f,p);
             }
         }
-        if(e.mode==FvsEnvironment.Mode.AUTUMN){
+        if(e.active==FvsEnvironment.Mode.AUTUMN){
             for(int i=0;i<16;i++){
                 float x=(i*83+time*(e.gust>0?110:12))%w,y=(i*47+time*16)%h;
                 if(e.windDirection<0&&e.gust>0)x=w-x;
@@ -73,5 +80,18 @@ final class FvsEnvironmentArt {
                 c.drawLine(x-dir*22,y,x+dir*22,y,p);c.drawLine(x+dir*22,y,x+dir*12,y-7,p);c.drawLine(x+dir*22,y,x+dir*12,y+7,p);
             }
         }
+    }
+    void ice(Canvas c,float x,float ground,float scale,int hits){
+        int saved=c.save();c.translate(x,ground);c.scale(scale,scale);
+        path.rewind();path.moveTo(-44,0);path.lineTo(-53,-76);path.lineTo(-30,-125);
+        path.lineTo(27,-130);path.lineTo(53,-85);path.lineTo(45,0);path.close();
+        p.setColor(0x7794d8ec);c.drawPath(path,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f);p.setColor(0xffc7edf6);c.drawPath(path,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(0xffc7edf6);p.setStrokeWidth(2);
+        for(int i=0;i<3-hits;i++){
+            float xx=-30+i*40;
+            c.drawLine(xx,-115,xx+9,-71,p);c.drawLine(xx+9,-71,xx-3,-36,p);c.drawLine(xx-3,-36,xx+13,-8,p);
+        }
+        c.restoreToCount(saved);
     }
 }

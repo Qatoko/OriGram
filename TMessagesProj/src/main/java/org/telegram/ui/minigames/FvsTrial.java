@@ -49,7 +49,9 @@ final class FvsTrial {
         final FvsMotion motion=new FvsMotion();
         float x,previous,hp,cooldown,muted,slow,marked,windup=-1,deathAge=-1;
         Actor target;
-        boolean farm,fallen;
+        boolean farm,fallen,frozenThisStorm;
+        int ice;
+        float animationTime;
         float farmTarget,production;
         Actor(FvsUnit unit,FvsUnit.Role role,int lane,float x){
             this.unit=unit;this.role=role;this.lane=lane;this.x=previous=x;stats=stats(unit,role);hp=stats.hp;
@@ -183,7 +185,8 @@ final class FvsTrial {
         }else return false;
         a.cooldown=a.stats.interval;a.motion.play(FvsMotion.Clip.ACTION);return true;
     }
-    private void fall(Actor a){
+    void fall(Actor a){
+        if(!a.alive())return;
         a.hp=0;a.windup=-1;a.target=null;a.deathAge=0;a.fallen=true;a.motion.play(FvsMotion.Clip.DEATH);
         if(a.role==FvsUnit.Role.ATTACK)defeated++;
     }
@@ -193,15 +196,16 @@ final class FvsTrial {
         environment.step(this,dt);
         float actorDt=dt*environment.rate();
         for(Actor a:actors){
-            a.previous=a.x;a.motion.step(actorDt);a.damage.step(actorDt);
-            if(!a.alive()){a.deathAge+=dt;continue;}
-            if(environment.unsafe(a)){fall(a);continue;}
+            a.previous=a.x;
+            if(!a.alive()){a.motion.step(dt);a.damage.step(dt);a.deathAge+=dt;continue;}
+            if(a.ice>0)continue;
+            a.animationTime+=actorDt;a.motion.step(actorDt);a.damage.step(actorDt);
             a.muted=Math.max(0,a.muted-dt);a.slow=Math.max(0,a.slow-dt);a.marked=Math.max(0,a.marked-dt);a.cooldown=Math.max(0,a.cooldown-actorDt);
             if(a.farm){
                 float next=Math.max(a.farmTarget,a.x-3.8f*actorDt);
                 for(Actor other:actors)if(other!=a&&other.alive()&&other.lane==a.lane&&other.x<a.x)
                     next=Math.max(next,Math.min(a.x,other.x+.55f));
-                a.x=next;if(environment.unsafe(a))fall(a);continue;
+                a.x=next;continue;
             }
             if(a.windup>=0){
                 a.windup+=actorDt;
@@ -222,8 +226,7 @@ final class FvsTrial {
                 if(next<a.x&&a.motion.clip()!=FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.MOVE);
                 if(next>=a.x&&a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
                 a.x=next;
-                if(environment.unsafe(a))fall(a);
-                else if(a.x<=0){a.hp=0;a.deathAge=2;breaches++;}
+                if(a.x<=0){a.hp=0;a.deathAge=2;breaches++;}
             }else if(a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
         }
         for(int i=actors.size()-1;i>=0;i--)if(actors.get(i).deathAge>1.5f)actors.remove(i);
