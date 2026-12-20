@@ -259,7 +259,7 @@ public final class OriGramGameActivity extends Activity {
         root.requestApplyInsets();refreshRunning();
         if(mission>progress.completed)picker.post(()->{
             if(!picker.isAttachedToWindow()||screen!=Screen.ROSTER||raidMission!=mission||!validAccount())return;
-            showDialogue(new CvsDialogueScene.Line[]{new CvsDialogueScene.Line(text("pvs_orders_"+mission)),
+            showDialogue(new CvsDialogueScene.Line[]{new CvsDialogueScene.Line(text(mission==1?activeRoute.opening():"pvs_orders_"+mission)),
                     new CvsDialogueScene.Line(text("pvs_raid_hint"))},null);
         });
     }
@@ -444,7 +444,7 @@ public final class OriGramGameActivity extends Activity {
         int count=CvsGuideScript.pageCount(story);
         if(page<0||page>=count)return;
         CvsDialogueScene.Line[] lines=new CvsDialogueScene.Line[count-page];
-        for(int i=page;i<count;i++)lines[i-page]=new CvsDialogueScene.Line(text(CvsGuideScript.page(story,i)));
+        for(int i=page;i<count;i++)lines[i-page]=new CvsDialogueScene.Line(text(story.number==1&&i==0?activeRoute.opening():CvsGuideScript.page(story,i)));
         showDialogue(lines,null);
     }
 

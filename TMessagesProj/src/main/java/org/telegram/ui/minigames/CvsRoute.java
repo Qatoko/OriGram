@@ -19,4 +19,14 @@ enum CvsRoute {
     String role() { return mode==CvsCampaign.CHATS?"fvs_defense":"fvs_attack"; }
     String guide() { return mentor.guide; }
     String dialogueName() { return guide(); }
+    // Story identity follows both axes, never the legacy unit names.
+    String opening() {
+        switch(this){
+            case FREEDOM_DEFENSE: return "fvs_open_freedom_defense";
+            case FREEDOM_ATTACK: return "fvs_open_freedom_attack";
+            case SAFETY_DEFENSE: return "fvs_open_safety_defense";
+            case SAFETY_ATTACK: return "fvs_open_safety_attack";
+            default: throw new AssertionError(this);
+        }
+    }
 }
