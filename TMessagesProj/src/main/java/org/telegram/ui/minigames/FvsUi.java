@@ -31,6 +31,11 @@ final class FvsUi {
         v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setAllCaps(false);
         v.setStateListAnimator(null);v.setGravity(android.view.Gravity.CENTER);
         v.setMinHeight(0);v.setMinWidth(0);v.setMinimumHeight(0);v.setMinimumWidth(0);
+        v.setIncludeFontPadding(false);
+        if(android.os.Build.VERSION.SDK_INT>=26)v.post(()->{
+            int max=Math.max(8,Math.round(v.getTextSize()/v.getResources().getDisplayMetrics().scaledDensity));
+            v.setAutoSizeTextTypeUniformWithConfiguration(8,max,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        });
     }
     static void heading(TextView v){v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setTextColor(TEXT);}
     static void outline(Path q,float l,float t,float r,float b,float cut){

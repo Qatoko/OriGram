@@ -23,7 +23,7 @@ final class FvsCampaignView extends LinearLayout {
     private boolean resultShown;
     private final Button deposit,bankAction;
     private final CvsHudButton pause,erase;
-    private final FvsModeGlow modeGlow=new FvsModeGlow();
+    private final FvsModeGlow modeGlow;
     private final FvsPauseLayer pauseLayer;
     private final CvsWifiReservoirView lever;
     private final FvsModelCard[] cards;
@@ -31,8 +31,8 @@ final class FvsCampaignView extends LinearLayout {
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen,java.util.function.Consumer<Boolean> outcome){
-        super(c);this.togglePause=togglePause;this.outcome=outcome;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setForeground(modeGlow);
+    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen,java.util.function.Consumer<Boolean> outcome,FvsModeGlow modeGlow){
+        super(c);this.modeGlow=modeGlow;this.togglePause=togglePause;this.outcome=outcome;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
         battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route),chosen);
         LinearLayout header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.accent(battle.faction));
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));

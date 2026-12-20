@@ -32,12 +32,12 @@ final class FvsModeGlow extends Drawable {
     }
     @Override protected void onBoundsChange(Rect bounds){rebuild();}
     private void rebuild(){
-        Rect b=getBounds();span=Math.min(b.width(),b.height())*.13f;
+        Rect b=getBounds();span=Math.min(b.width(),b.height())*.075f;
         fill(edges,tint,b);fill(oldEdges,oldTint,b);
     }
     private void fill(Shader[] out,int color,Rect b){
         if(color==0||span<=0){java.util.Arrays.fill(out,null);return;}
-        int solid=(color&0xffffff)|0x40000000,clear=color&0xffffff;
+        int solid=(color&0xffffff)|0x18000000,clear=color&0xffffff;
         out[0]=new LinearGradient(b.left,0,b.left+span,0,solid,clear,Shader.TileMode.CLAMP);
         out[1]=new LinearGradient(b.right,0,b.right-span,0,solid,clear,Shader.TileMode.CLAMP);
         out[2]=new LinearGradient(0,b.top,0,b.top+span,solid,clear,Shader.TileMode.CLAMP);
@@ -48,8 +48,8 @@ final class FvsModeGlow extends Drawable {
         Rect b=getBounds();p.setAlpha(Math.round(alpha*opacity));
         p.setShader(shaders[0]);c.drawRect(b.left,b.top,b.left+span,b.bottom,p);
         p.setShader(shaders[1]);c.drawRect(b.right-span,b.top,b.right,b.bottom,p);
-        p.setShader(shaders[2]);c.drawRect(b.left+span,b.top,b.right-span,b.top+span,p);
-        p.setShader(shaders[3]);c.drawRect(b.left+span,b.bottom-span,b.right-span,b.bottom,p);p.setShader(null);
+        p.setShader(shaders[2]);c.drawRect(b.left,b.top,b.right,b.top+span,p);
+        p.setShader(shaders[3]);c.drawRect(b.left,b.bottom-span,b.right,b.bottom,p);p.setShader(null);
     }
     @Override public void draw(Canvas c){
         float t=progress(),e=t*t*(3-2*t);

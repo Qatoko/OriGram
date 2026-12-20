@@ -103,6 +103,7 @@ public final class OriGramGameActivity extends Activity {
     };
     private boolean realRoster;
     private FrameLayout root;
+    private final FvsModeGlow screenGlow=new FvsModeGlow();
     private CvsStoryProgress storyProgress;
     private CvsRoute activeRoute=CvsRoute.FREEDOM_DEFENSE;
     private CvsStoryLevel activeStory;
@@ -141,6 +142,8 @@ public final class OriGramGameActivity extends Activity {
         // Never restore peer identities or a roster from Bundle/Intent.
         manuallyPaused = false;
         root = new FrameLayout(this);
+        root.setForegroundGravity(android.view.Gravity.FILL);
+        root.setForeground(screenGlow);
         root.setBackgroundColor(0xff14191e);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -187,6 +190,7 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null){audio.stopGuide();audio.setBattleScene(false);}
         gameView=null;pauseButton=null;resultView=null;countdown=null;java.util.Arrays.fill(powers,null);
         dialogue=null;
+        screenGlow.setTint(0);
         root.removeAllViews();
         manuallyPaused=false;finishedBattle=false;
         screen=next;mode=raidMission=0;
@@ -227,7 +231,7 @@ public final class OriGramGameActivity extends Activity {
     private void startTrial(){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.TRIAL);realRoster=false;
-        FvsTrialView view=new FvsTrialView(this,this::showArmy,()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio);
+        FvsTrialView view=new FvsTrialView(this,this::showArmy,()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,screenGlow);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
@@ -247,7 +251,7 @@ public final class OriGramGameActivity extends Activity {
     private void startPilot(FvsUnit[] chosen){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.PILOT);realRoster=false;
-        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen));
+        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen),screenGlow);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
@@ -397,7 +401,7 @@ public final class OriGramGameActivity extends Activity {
         final OriGramGameView raidView=gameView;
         scene.reservoir=new CvsWifiReservoirView(this,raid,raidView::isRunning,scene::drainWifi);
         scene.reservoir.setReadySignal(()->{if(audio!=null)audio.play(CvsSoundCue.STAR_READY);});
-        scene.modeGlow=new FvsModeGlow();shell.setForeground(scene.modeGlow);
+        scene.modeGlow=screenGlow;
         middle.addView(scene.reservoir,new LinearLayout.LayoutParams(dp(96),-1));
         middle.addView(gameView,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout roster=new LinearLayout(this);roster.setOrientation(LinearLayout.VERTICAL);
@@ -696,7 +700,7 @@ public final class OriGramGameActivity extends Activity {
             middle.addView(bank,new LinearLayout.LayoutParams(dp(96),-1));
             if(skills.getChildCount()>0){bottom.addView(skills,new LinearLayout.LayoutParams(-1,dp(40)));shell.addView(bottom,new LinearLayout.LayoutParams(-1,-2));}
         }
-        final FvsModeGlow modeGlow=new FvsModeGlow();shell.setForeground(modeGlow);
+        final FvsModeGlow modeGlow=screenGlow;
         final int[] shown = {-1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;

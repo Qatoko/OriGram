@@ -25,11 +25,11 @@ final class CvsResourceArt {
         starPath(path,x,y,radius);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setStrokeWidth(radius*.90f);
-        paint.setColor(((int)(26*opacity)<<24)|0x00ffd477);
+        paint.setStrokeWidth(radius*.55f);
+        paint.setColor(((int)(20*opacity)<<24)|0x00ffd477);
         c.drawPath(path,paint);
-        paint.setStrokeWidth(radius*.48f);
-        paint.setColor(((int)(72*opacity)<<24)|0x00ffd477);
+        paint.setStrokeWidth(radius*.28f);
+        paint.setColor(((int)(48*opacity)<<24)|0x00ffd477);
         c.drawPath(path,paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(((int)(255*opacity)<<24)|0x00ffe09a);
@@ -44,7 +44,7 @@ final class CvsResourceArt {
         path.close();
     }
     private void canvasTrail(Canvas c,float x,float y) {
-        c.drawRoundRect(x-2,y-39,x+2,y-26,2,2,paint);
+        c.drawRoundRect(x-1.5f,y-26,x+1.5f,y-18,2,2,paint);
     }
     void drawStar(Canvas c,CvsBoardGeometry board,CvsBattleModel.Star resource){
         float x=CvsStarMotion.x(board,resource),y=CvsStarMotion.y(board,resource);
@@ -62,7 +62,7 @@ final class CvsResourceArt {
         float pulse=.5f+.5f*(float)Math.cos(resource.age*9);
         float opacity=1-urgency*(.18f+.36f*pulse);
         if(!landed)c.rotate(CvsStarMotion.rotation(resource),x,y);
-        glowStar(c,paint,path,x,y+bob,23f*entry*(1+.07f*pulse),opacity);
+        glowStar(c,paint,path,x,y+bob,15f*entry*(1+.07f*pulse),opacity);
         c.restoreToCount(save);
     }
 }

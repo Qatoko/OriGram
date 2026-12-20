@@ -30,7 +30,7 @@ final class CvsStarFlightView extends View {
         getLocationInWindow(origin);source.getLocationInWindow(loc);
         int i=cursor;cursor=(cursor+1)%CAPACITY;
         sx[i]=loc[0]-origin[0]+x;sy[i]=loc[1]-origin[1]+y;
-        radius[i]=23*scale;age[i]=0;invalidate();
+        radius[i]=15*scale;age[i]=0;invalidate();
     }
     void step(float dt) {
         boolean redraw=false;

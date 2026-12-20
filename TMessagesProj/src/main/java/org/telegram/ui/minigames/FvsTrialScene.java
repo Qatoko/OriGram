@@ -78,6 +78,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         feedbackLane=lane;feedbackCol=role==FvsUnit.Role.DEFENSE?col:FvsTrial.COLS-1;feedbackTime=.35f;
         feedbackOk=valid(lane,col)&&(campaign==null?trial.spawn(selected,role,lane,col):campaign.buy(selected,lane,col));
         effects.placement((feedbackCol+.5f)/FvsTrial.COLS,lane,FvsUi.accent(selected.faction),feedbackOk);
+        if(feedbackOk){selected=null;clearAim();}
         sound(feedbackOk?CvsSoundCue.PLACE:CvsSoundCue.REJECT);changed.run();
     }
     private boolean collectStar(float x,float y,int w,int h){
@@ -136,7 +137,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 float xx=star.displayX()*w,yy=laneY(star.displayLane(),h);
                 float appear=Math.min(1,star.age*5),fade=star.banked()?1:Math.min(1,star.life*2);
                 float pulse=1+.09f*(float)Math.sin(star.age*6);
-                CvsResourceArt.glowStar(c,p,starPath,xx,yy,Math.min(cell,laneHeight)*.37f*(.72f+.28f*appear)*pulse,fade);
+                CvsResourceArt.glowStar(c,p,starPath,xx,yy,Math.min(cell,laneHeight)*.22f*(.72f+.28f*appear)*pulse,fade);
             }
         }
         if(selected!=null&&aimLane>=0&&aimCol>=0){

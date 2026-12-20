@@ -18,14 +18,14 @@ final class FvsTrialView extends LinearLayout {
     private final TextView status;
     private final Button flip;
     private final CvsHudButton pause,erase;
-    private final FvsModeGlow modeGlow=new FvsModeGlow();
+    private final FvsModeGlow modeGlow;
     private final FvsPauseLayer pauseLayer;
     private final Runnable togglePause;
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsTrialView(Context context,Runnable back,Runnable togglePause,CvsAudio audio){
-        super(context);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setForeground(modeGlow);
+    FvsTrialView(Context context,Runnable back,Runnable togglePause,CvsAudio audio,FvsModeGlow modeGlow){
+        super(context);this.modeGlow=modeGlow;this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
         LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
         CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         status=new TextView(context);status.setTextSize(13);status.setTextColor(0xffe6edf0);status.setGravity(Gravity.CENTER);FvsUi.heading(status);header.addView(status,new LayoutParams(0,-2,1));

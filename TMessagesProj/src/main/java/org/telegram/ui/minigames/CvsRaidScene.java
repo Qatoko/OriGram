@@ -90,7 +90,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         boolean removing=selected==REMOVE;
         boolean ok=removing?raid.remove(CvsRaidGeometry.botAt(raid,x,y,width,height,lastAlpha),raid.ended()):
                 selected>=6?raid.cast(lane,selected==7):raid.deploy(lane,selected);
-        if(ok&&selected>=6)selected=-1;
+        if(ok)selected=-1;
         wifiArt.step(0,raid.wifi);
         audio.play(ok?(removing?CvsSoundCue.REMOVE:CvsSoundCue.PLACE):CvsSoundCue.REJECT);update();
     }
