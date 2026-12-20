@@ -2,6 +2,41 @@ package org.telegram.ui.minigames;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class FvsTrialTest {
+    @Test public void laneIndexDoesNotMixTargetsOrBlockMovementAcrossLanes(){
+        FvsTrial m=new FvsTrial();
+        assertTrue(m.spawnAt(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,0,8.5f));
+        assertTrue(m.spawnAt(FvsUnit.CENSOR,FvsUnit.Role.ATTACK,1,10.75f));
+        FvsTrial.Actor attacker=m.actors.get(1);
+        float before=attacker.x;
+        m.step(.05f);
+        assertTrue(attacker.x<before);
+        assertNull(attacker.target);
+        assertTrue(m.spawnAt(FvsUnit.TROLL,FvsUnit.Role.DEFENSE,1,9.5f));
+        m.step(.05f);
+        assertSame(m.actors.get(2),attacker.target);
+    }
+    @Test public void externalDamageStillUsesCurrentLaneAndLiveShield(){
+        FvsTrial m=new FvsTrial();
+        m.defenders=FvsUnit.Faction.SAFETY;
+        assertTrue(m.spawnAt(FvsUnit.CENSOR,FvsUnit.Role.DEFENSE,2,4.5f));
+        assertTrue(m.spawnAt(FvsUnit.ISOLATOR,FvsUnit.Role.DEFENSE,2,5.5f));
+        FvsTrial.Actor target=m.actors.get(0);
+        m.step(.05f);
+        float before=target.hp;
+        m.hurt(target,20);assertEquals(before-13,target.hp,.001f);
+        assertTrue(m.removeAt(2,5.5f,FvsUnit.Role.DEFENSE));
+        before=target.hp;m.hurt(target,20);assertEquals(before-20,target.hp,.001f);
+    }
+    @Test public void farmPreviewDoesNotMoveExistingFarms(){
+        FvsTrial m=new FvsTrial();m.defenders=FvsUnit.Faction.SAFETY;
+        assertTrue(m.spawnFarm(FvsUnit.CONDUCTOR,0));
+        FvsTrial.Actor first=m.actors.get(0);
+        float before=first.farmTarget;
+        for(int i=0;i<20;i++)assertTrue(m.canSpawnFarm(FvsUnit.CONDUCTOR,0));
+        assertEquals(before,first.farmTarget,0);assertEquals(1,m.actors.size());
+        assertTrue(m.spawnFarm(FvsUnit.CONDUCTOR,0));
+        assertEquals(before-1.05f,first.farmTarget,.001f);
+    }
     @Test public void twoArmiesCanSwitchRoles(){
         FvsTrial m=new FvsTrial();
         assertTrue(m.spawn(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,2,5));

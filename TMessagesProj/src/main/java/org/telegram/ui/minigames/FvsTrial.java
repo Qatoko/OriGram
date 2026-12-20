@@ -66,6 +66,26 @@ final class FvsTrial {
     void setFeedback(Feedback value){feedback=value;}
     private void emit(Event event,Actor source,Actor target,float amount){if(feedback!=null)feedback.emit(event,source,target,amount);}
     final List<Actor> actors=new ArrayList<>();
+    // Only indexed during the actor phase: weather can spawn, move or kill
+    // actors before it. Outside the phase, queries use the authoritative list.
+    private final ArrayList<ArrayList<Actor>> byLane=new ArrayList<>(LANES);
+    private final ArrayList<Actor> farmScratch=new ArrayList<>(MAX);
+    private final float[] farmTargets=new float[MAX];
+    private boolean indexed;
+    FvsTrial(){for(int r=0;r<LANES;r++)byLane.add(new ArrayList<>(MAX/LANES+4));}
+    private void indexLanes(){
+        for(int i=0;i<LANES;i++)byLane.get(i).clear();
+        for(int i=0;i<actors.size();i++){
+            Actor a=actors.get(i);
+            if(a.alive())byLane.get(a.lane).add(a);
+        }
+        indexed=true;
+    }
+    private void clearLaneIndex(){
+        indexed=false;
+        for(int i=0;i<LANES;i++)byLane.get(i).clear();
+    }
+    private List<Actor> candidates(Actor a){return indexed?byLane.get(a.lane):actors;}
     final FvsEnvironment environment=new FvsEnvironment();
     FvsUnit.Faction defenders=FvsUnit.Faction.FREEDOM;
     int breaches,defeated;
@@ -95,24 +115,35 @@ final class FvsTrial {
     private boolean farmPlacement(FvsUnit unit,int lane,boolean commit){
         if(unit==null||unit.faction!=attackers()||lane<0||lane>=LANES||actors.size()>=MAX||
                 (unit!=FvsUnit.CONDUCTOR&&unit!=FvsUnit.RELAY))return false;
-        ArrayList<Actor> farms=new ArrayList<>();
-        for(Actor a:actors)if(a.alive()&&a.lane==lane&&a.role==FvsUnit.Role.ATTACK){
-            if(a.farm)farms.add(a);else if(a.x>COLS-.95f)return false;
-        }
-        farms.sort((a,b)->Float.compare(b.farmTarget,a.farmTarget));
-        float next=COLS-.25f-1.05f;
-        float[] targets=new float[farms.size()];
-        for(int i=0;i<farms.size();i++){
-            Actor a=farms.get(i);float target=Math.min(a.farmTarget,next);
-            if(target<.65f)return false;
-            for(Actor other:actors)if(other.alive()&&other!=a&&other.lane==lane&&!other.farm&&
-                    other.x<=a.x+.25f&&other.x>=target-.55f)return false;
-            targets[i]=target;next=target-1.05f;
-        }
-        if(!commit)return true;
-        for(int i=0;i<farms.size();i++)farms.get(i).farmTarget=targets[i];
-        Actor a=new Actor(unit,FvsUnit.Role.ATTACK,lane,COLS-.25f);
-        a.farm=true;a.farmTarget=a.x;actors.add(a);return true;
+        // Reuse storage for frequent dry-run previews. Stable insertion order
+        // matches the previous stable descending sort, including ties.
+        try{
+            for(int i=0;i<actors.size();i++){
+                Actor a=actors.get(i);
+                if(!a.alive()||a.lane!=lane||a.role!=FvsUnit.Role.ATTACK)continue;
+                if(!a.farm){if(a.x>COLS-.95f)return false;continue;}
+                int pos=farmScratch.size();farmScratch.add(a);
+                while(pos>0&&Float.compare(farmScratch.get(pos-1).farmTarget,a.farmTarget)<0){
+                    farmScratch.set(pos,farmScratch.get(pos-1));pos--;
+                }
+                farmScratch.set(pos,a);
+            }
+            float next=COLS-.25f-1.05f;
+            for(int i=0;i<farmScratch.size();i++){
+                Actor a=farmScratch.get(i);float target=Math.min(a.farmTarget,next);
+                if(target<.65f)return false;
+                for(int j=0;j<actors.size();j++){
+                    Actor other=actors.get(j);
+                    if(other.alive()&&other!=a&&other.lane==lane&&!other.farm&&
+                            other.x<=a.x+.25f&&other.x>=target-.55f)return false;
+                }
+                farmTargets[i]=target;next=target-1.05f;
+            }
+            if(!commit)return true;
+            for(int i=0;i<farmScratch.size();i++)farmScratch.get(i).farmTarget=farmTargets[i];
+            Actor a=new Actor(unit,FvsUnit.Role.ATTACK,lane,COLS-.25f);
+            a.farm=true;a.farmTarget=a.x;actors.add(a);return true;
+        }finally{farmScratch.clear();}
     }
     // Deliberate removal is not a kill or reward and gives no refund.
     Actor removalTarget(int lane,float x,FvsUnit.Role allowed){
@@ -127,7 +158,7 @@ final class FvsTrial {
     private boolean inFront(Actor a,Actor b){return a.role==FvsUnit.Role.DEFENSE?b.x>=a.x-.16f:b.x<=a.x+.16f;}
     private Actor target(Actor a){
         Actor best=null;float score=Float.MAX_VALUE;
-        for(Actor b:actors){
+        for(Actor b:candidates(a)){
             if(!b.alive()||b.role==a.role||b.lane!=a.lane||!inFront(a,b))continue;
             float distance=Math.abs(a.x-b.x);
             if(distance>a.stats.range)continue;
@@ -138,7 +169,7 @@ final class FvsTrial {
         return best;
     }
     private boolean covered(Actor target){
-        for(Actor a:actors)if(a!=target&&a.alive()&&a.role==target.role&&a.unit==FvsUnit.ISOLATOR
+        for(Actor a:candidates(target))if(a!=target&&a.alive()&&a.role==target.role&&a.unit==FvsUnit.ISOLATOR
                 &&a.lane==target.lane&&Math.abs(a.x-target.x)<=1.4f&&inFront(target,a))return true;
         return false;
     }
@@ -170,7 +201,7 @@ final class FvsTrial {
             case SPAMMER:
                 // A short burst damages the main target and the next nearby opponent.
                 hurt(b,power);
-                for(Actor other:actors)if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane
+                for(Actor other:candidates(a))if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane
                         &&inFront(a,other)&&Math.abs(other.x-b.x)<.85f){hurt(other,power*.40f);break;}
                 break;
             case CENSOR:hurt(b,power);if(b.alive()){b.muted=Math.max(b.muted,1.05f*a.damage.action());b.windup=-1;b.target=null;}break;
@@ -181,11 +212,11 @@ final class FvsTrial {
                 if(a.hp>oldHp)emit(Event.HEAL,a,a,a.hp-oldHp);break;
             case MULTIACCOUNT:
                 hurt(b,power);
-                for(Actor other:actors)if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane&&inFront(a,other)&&Math.abs(other.x-b.x)<1.1f){hurt(other,power*.55f);break;}
+                for(Actor other:candidates(a))if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane&&inFront(a,other)&&Math.abs(other.x-b.x)<1.1f){hurt(other,power*.55f);break;}
                 break;
             case SHARD:
                 hurt(b,power);
-                for(Actor other:actors)if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane&&inFront(a,other)&&Math.abs(other.x-b.x)<.7f)hurt(other,power*.32f);
+                for(Actor other:candidates(a))if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane&&inFront(a,other)&&Math.abs(other.x-b.x)<.7f)hurt(other,power*.32f);
                 break;
             case CAPTCHA:case PAPERWORK:
                 hurt(b,power);if(b.alive())b.slow=Math.max(b.slow,1.25f*a.damage.action());break;
@@ -201,7 +232,7 @@ final class FvsTrial {
         if(a.cooldown>0||a.muted>0||a.motion.clip()==FvsMotion.Clip.ACTION||a.motion.clip()==FvsMotion.Clip.HIT)return false;
         if(a.unit==FvsUnit.REPAIR){
             Actor best=null;
-            for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane
+            for(Actor other:candidates(a))if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane
                     &&Math.abs(other.x-a.x)<=1.8f&&other.hp<other.stats.hp&&(best==null||other.ratio()<best.ratio()))best=other;
             if(best==null)return false;
             float before=best.hp;best.hp=Math.min(best.stats.hp,best.hp+18*a.damage.action());
@@ -209,7 +240,7 @@ final class FvsTrial {
         }else if(a.unit==FvsUnit.CONDUCTOR||a.unit==FvsUnit.RELAY){
             // The trial has no wallet: exercise the support animation and ally cooldown instead.
             Actor best=null;
-            for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane
+            for(Actor other:candidates(a))if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane
                     &&other.unit!=FvsUnit.CONDUCTOR&&other.unit!=FvsUnit.RELAY
                     &&Math.abs(other.x-a.x)<=2.2f&&other.cooldown>.35f&&(best==null||other.cooldown>best.cooldown))best=other;
             if(best==null)return false;
@@ -240,6 +271,8 @@ final class FvsTrial {
         for(Actor a:actors){a.previous=a.x;a.windRemaining=Math.max(0,a.windRemaining-dt);}
         environment.step(this,dt);
         float actorDt=dt*environment.rate();
+        indexLanes();
+        try{
         for(Actor a:actors){
             if(!a.alive()){a.motion.step(dt);a.damage.step(dt);a.deathAge+=dt;continue;}
             if(a.ice>0)continue;
@@ -247,7 +280,7 @@ final class FvsTrial {
             a.muted=Math.max(0,a.muted-dt);a.slow=Math.max(0,a.slow-dt);a.marked=Math.max(0,a.marked-dt);a.cooldown=Math.max(0,a.cooldown-actorDt);
             if(a.farm){
                 float next=Math.max(a.farmTarget,a.x-3.8f*actorDt);
-                for(Actor other:actors)if(other!=a&&other.alive()&&other.lane==a.lane&&other.x<a.x)
+                for(Actor other:candidates(a))if(other!=a&&other.alive()&&other.lane==a.lane&&other.x<a.x)
                     next=Math.max(next,Math.min(a.x,other.x+.55f));
                 if(environment.active==FvsEnvironment.Mode.AIR)next=environment.air.move(a,next);
                 a.x=next;continue;
@@ -266,7 +299,7 @@ final class FvsTrial {
             }else if(a.role==FvsUnit.Role.ATTACK){
                 float next=a.x-a.stats.speed*a.damage.movement()*(a.slow>0?.48f:1)*actorDt;
                 // Keep a minimum spacing between same-side walkers.
-                for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane&&other.x<a.x)
+                for(Actor other:candidates(a))if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane&&other.x<a.x)
                     next=Math.max(next,Math.min(a.x,other.x+.48f));
                 if(environment.active==FvsEnvironment.Mode.AIR)next=environment.air.move(a,next);
                 if(next<a.x&&a.motion.clip()!=FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.MOVE);
@@ -275,6 +308,7 @@ final class FvsTrial {
                 if(a.x<=0){a.hp=0;a.deathAge=2;breaches++;}
             }else if(a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
         }
+        }finally{clearLaneIndex();}
         for(int i=actors.size()-1;i>=0;i--)if(actors.get(i).deathAge>1.5f)actors.remove(i);
     }
 }
