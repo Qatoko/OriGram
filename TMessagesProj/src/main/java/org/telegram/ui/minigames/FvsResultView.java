@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,10 +23,10 @@ final class FvsResultView extends FrameLayout {
     private float age,voiceUntil;
     private long previous;
     private boolean revealed,voiced,frameQueued;
-    private final Runnable frame=()->{frameQueued=false;if(canAnimate())invalidate();};
-    private boolean canAnimate(){return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus();}
+    private final Runnable frame=()->{frameQueued=false;if(canRunResultAnimation())invalidate();};
+    private boolean canRunResultAnimation(){return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus();}
     private void stopClock(){if(frame!=null)removeCallbacks(frame);frameQueued=false;previous=0;}
-    private void wake(){stopClock();if(canAnimate())invalidate();}
+    private void wake(){stopClock();if(canRunResultAnimation())invalidate();}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsResultView(Context c,CvsRoute route,boolean won,int wave,int score,Runnable retry,Runnable back,CvsAudio audio){
@@ -68,7 +69,7 @@ final class FvsResultView extends FrameLayout {
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
-        boolean running=canAnimate();long now=android.os.SystemClock.uptimeMillis();
+        boolean running=canRunResultAnimation();long now=android.os.SystemClock.uptimeMillis();
         if(running){if(previous!=0)age+=Math.min(.05f,(now-previous)/1000f);previous=now;}else previous=0;
         float w=getWidth(),h=getHeight(),cx=w*.25f,cy=h*.50f,r=Math.min(w*.18f,h*.39f);
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.09f));c.drawCircle(cx,cy,r,p);
