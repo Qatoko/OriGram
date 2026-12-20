@@ -1,5 +1,11 @@
 {
   "en": {
+    "fvs_trial_title": "Trial",
+    "fvs_trial_flip": "Swap sides",
+    "fvs_trial_reset": "Reset",
+    "fvs_trial_pause": "Pause",
+    "fvs_trial_resume": "Resume",
+    "fvs_trial_defeated": "Defeated",
     "fvs_damage_reset": "Restore",
     "fvs_unit_moth_part0": "Upper wing",
     "fvs_unit_moth_part1": "Lower wing",
@@ -489,6 +495,12 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_trial_title": "Полигон",
+    "fvs_trial_flip": "Сменить стороны",
+    "fvs_trial_reset": "Сброс",
+    "fvs_trial_pause": "Пауза",
+    "fvs_trial_resume": "Продолжить",
+    "fvs_trial_defeated": "Отбито",
     "fvs_damage_reset": "Восстановить",
     "fvs_unit_moth_part0": "Верхнее крыло",
     "fvs_unit_moth_part1": "Нижнее крыло",

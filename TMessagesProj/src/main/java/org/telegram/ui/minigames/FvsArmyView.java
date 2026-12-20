@@ -17,14 +17,14 @@ final class FvsArmyView extends LinearLayout {
     private FvsUnitPreview defensePreview,attackPreview;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsArmyView(Context context,Runnable back){
+    FvsArmyView(Context context,Runnable back,Runnable trial){
         super(context);setOrientation(VERTICAL);setBackgroundColor(0xff14191e);setLayoutDirection(LAYOUT_DIRECTION_LTR);
         LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);
         CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);
         exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());
         header.addView(exit,new LayoutParams(dp(48),dp(44)));
         TextView title=label(text("fvs_army_catalog"),18,0xffe6edf0);header.addView(title,new LayoutParams(0,-2,1));
-        header.addView(new android.view.View(context),new LayoutParams(dp(48),1));
+        Button lab=button(text("fvs_trial_title"));lab.setOnClickListener(v->trial.run());header.addView(lab,new LayoutParams(dp(118),dp(40)));
         addView(header,new LayoutParams(-1,dp(46)));
         LinearLayout tabs=new LinearLayout(context);
         freedom=button(text("fvs_freedom"));safety=button(text("fvs_safety"));

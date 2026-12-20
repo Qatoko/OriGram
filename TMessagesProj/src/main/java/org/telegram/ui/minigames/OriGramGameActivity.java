@@ -106,7 +106,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsStoryLevel activeStory;
     private CvsLoot activeLoot;
     private boolean storyRoster;
-    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE, ARMY }
+    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE, ARMY, TRIAL }
     private int mode,raidMission;
     private CvsCampaign shopSide=CvsCampaign.CHATS;
     private Screen screen=Screen.MENU;
@@ -208,7 +208,15 @@ public final class OriGramGameActivity extends Activity {
     private void showArmy(){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.ARMY);
-        root.addView(new FvsArmyView(this,this::showMenu),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new FvsArmyView(this,this::showMenu,this::showTrial),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();refreshRunning();
+    }
+
+    private void showTrial(){
+        if(!validAccount()){finish();return;}
+        clearScreen(Screen.TRIAL);realRoster=false;
+        FvsTrialView view=new FvsTrialView(this,this::showArmy,()->{manuallyPaused=!manuallyPaused;refreshRunning();});
+        gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();refreshRunning();
     }
 
@@ -529,6 +537,7 @@ public final class OriGramGameActivity extends Activity {
             if(gameView!=null && gameView.cancelDrag()){gameView.invalidate();return;}
             leaveBattle();
         }
+        else if(screen==Screen.TRIAL)showArmy();
         else if(screen==Screen.ARCADE)exitArcade();
         else if(screen==Screen.SHOP)showCampaign(shopSide);
         else if(screen==Screen.ROSTER&&raidMission>0)showCampaign(CvsCampaign.BOTS);

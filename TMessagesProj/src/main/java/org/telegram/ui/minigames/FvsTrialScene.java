@@ -1,0 +1,55 @@
+package org.telegram.ui.minigames;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+
+/** Landscape trial: tap a cell to place, or a lane to launch. */
+final class FvsTrialScene implements OriGramGameView.Scene {
+    final FvsTrial trial=new FvsTrial();
+    private final FvsUnitArt art=new FvsUnitArt();
+    private final CvsCourtyardArt courtyard=new CvsCourtyardArt();
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Runnable changed;
+    private FvsUnit selected;
+    private FvsUnit.Role role;
+    private int tick;
+    FvsTrialScene(Runnable changed){this.changed=changed;}
+    void select(FvsUnit unit,FvsUnit.Role role){this.selected=unit;this.role=role;}
+    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;changed.run();}
+    public boolean cancelDrag(){if(selected==null)return false;selected=null;return true;}
+    public void step(float dt){trial.step(dt);if(++tick%15==0)changed.run();}
+    public void tap(float x,float y,int w,int h){
+        if(selected==null)return;
+        int lane=CvsRaidGeometry.laneAt(x,y,w,h);
+        if(lane<0)return;
+        int col=(int)(x*FvsTrial.COLS/w);
+        trial.spawn(selected,role,lane,col);changed.run();
+    }
+    public void draw(Canvas c,int w,int h,float alpha){
+        if(w<=0||h<=0)return;
+        float top=CvsRaidGeometry.band(h),bottom=h-CvsRaidGeometry.bottomBand(h);
+        float laneHeight=CvsRaidGeometry.laneHeight(h),cell=w/(float)FvsTrial.COLS;
+        courtyard.surroundings(c,w,h,0,w,top,bottom,
+                trial.defenders==FvsUnit.Faction.FREEDOM?CvsRoute.FREEDOM_DEFENSE:CvsRoute.SAFETY_DEFENSE,false);
+        for(int r=0;r<FvsTrial.LANES;r++){
+            float y=CvsRaidGeometry.y(r+.5f,h);
+            courtyard.lane(c,0,w,CvsRaidGeometry.y(r,h),CvsRaidGeometry.y(r+1,h),r,false,true,false);
+            if(selected!=null&&role==FvsUnit.Role.DEFENSE){
+                for(int col=0;col<FvsTrial.COLS-1;col++)courtyard.placement(c,(col+.5f)*cell,y,cell,laneHeight);
+            }else if(selected!=null)courtyard.placement(c,w-cell*.5f,y,cell,laneHeight);
+        }
+        float scale=Math.min(cell/116f,laneHeight/100f)*.92f;
+        for(int r=0;r<FvsTrial.LANES;r++)for(FvsTrial.Actor a:trial.actors){
+            if(a.lane!=r||a.deathAge>1.5f)continue;
+            float x=CvsSkeleton.lerp(a.previous,a.x,alpha)*cell,y=CvsRaidGeometry.y(r+.5f,h)+laneHeight*.32f;
+            art.draw(c,a.unit,a.role,x,y,scale,trial.clock,a.motion.clip(),a.motion.progress(),a.damage);
+            if(a.alive()){
+                float half=cell*.31f,yy=y-110*scale;
+                p.setColor(0xff293338);c.drawRoundRect(x-half,yy,x+half,yy+4*scale,2*scale,2*scale,p);
+                p.setColor(a.role==FvsUnit.Role.DEFENSE?0xffa4e0b7:0xffe6bc8d);
+                c.drawRect(x-half,yy,x-half+2*half*a.ratio(),yy+4*scale,p);
+                if(a.muted>0||a.slow>0){p.setColor(a.muted>0?0xffe2a2a3:0xff99cee2);c.drawCircle(x+half+4*scale,yy+2*scale,3*scale,p);}
+            }
+        }
+    }
+}

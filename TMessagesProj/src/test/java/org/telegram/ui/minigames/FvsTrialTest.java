@@ -1,0 +1,26 @@
+package org.telegram.ui.minigames;
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class FvsTrialTest {
+    @Test public void twoArmiesCanSwitchRoles(){
+        FvsTrial m=new FvsTrial();
+        assertTrue(m.spawn(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,2,5));
+        assertFalse(m.spawn(FvsUnit.CENSOR,FvsUnit.Role.DEFENSE,2,4));
+        assertTrue(m.spawn(FvsUnit.CENSOR,FvsUnit.Role.ATTACK,2,0));
+        m.flip();assertTrue(m.actors.isEmpty());
+        assertTrue(m.spawn(FvsUnit.CENSOR,FvsUnit.Role.DEFENSE,2,5));
+        assertTrue(m.spawn(FvsUnit.SPAMMER,FvsUnit.Role.ATTACK,2,0));
+    }
+    @Test public void damageChangesActualMovementAndAction(){
+        FvsTrial m=new FvsTrial();m.spawn(FvsUnit.REGULATOR,FvsUnit.Role.ATTACK,1,0);
+        FvsTrial.Actor a=m.actors.get(0);m.hurt(a,50);assertTrue(a.damage.lost(0));
+        for(int i=0;i<9;i++)m.step(.05f);float old=a.x;m.step(.05f);assertEquals(a.stats.speed*.48f*.05f,old-a.x,.001f);
+        m.hurt(a,40);assertTrue(a.damage.lost(1));assertEquals(.42f,a.damage.action(),0);
+    }
+    @Test public void contactDealsDamageAfterWindup(){
+        FvsTrial m=new FvsTrial();m.spawn(FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,2,8);
+        m.spawn(FvsUnit.ISOLATOR,FvsUnit.Role.ATTACK,2,0);
+        FvsTrial.Actor b=m.actors.get(1);m.step(.05f);assertEquals(b.stats.hp,b.hp,0);
+        for(int i=0;i<15;i++)m.step(.05f);assertTrue(b.hp<b.stats.hp);
+    }
+}
