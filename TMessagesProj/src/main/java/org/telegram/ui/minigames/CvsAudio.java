@@ -425,10 +425,12 @@ final class CvsAudio {
         }
     }
 
-    boolean speakGuide(Object owner,CvsCampaign mentor,CvsGuideView.Pose pose,boolean loop,int durationMs){
-        return !closed&&requested&&focused&&effectsAllowed&&volume>0&&guideAudio.play(owner,mentor,pose,loop,durationMs);
+    boolean noteGuide(Object owner,CvsCampaign mentor,int vowel,float rate){
+        return !closed&&requested&&focused&&effectsAllowed&&volume>0&&guideAudio.note(owner,mentor,vowel,rate);
     }
-    void pauseGuide(Object owner){guideAudio.pause(owner);}
+    boolean reactGuide(Object owner,CvsCampaign mentor,CvsGuideView.Pose pose,String phrase,int durationMs){
+        return !closed&&requested&&focused&&effectsAllowed&&volume>0&&guideAudio.react(owner,mentor,pose,phrase,durationMs);
+    }
     void stopGuide(Object owner){guideAudio.stop(owner);}
     void stopGuide(){guideAudio.stop();}
     void play(CvsSoundCue cue) { tryPlay(cue); }

@@ -106,7 +106,7 @@ final class CvsResultView extends FrameLayout {
             c.scale(size*entrance,size*entrance);
             if(!voiceAttempted&&age>=.70f&&hasWindowFocus()){
                 voiceAttempted=true;
-                if(audio!=null&&audio.speakGuide(this,mentor,won?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.SERIOUS,false,1400))voiceUntil=age+1.4f;
+                if(audio!=null&&audio.reactGuide(this,mentor,won?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.SERIOUS,OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss")+(won?"!":"..."),1400))voiceUntil=age+1.4f;
             }
             guide.setSpeaking(age<voiceUntil);
             guide.drawModel(c,age,won);c.restoreToCount(save);

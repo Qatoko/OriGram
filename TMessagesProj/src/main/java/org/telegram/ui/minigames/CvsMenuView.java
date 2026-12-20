@@ -28,7 +28,7 @@ final class CvsMenuView extends FrameLayout {
         portrait.setOnClickListener(v->{
             if(speakingGuide!=null)speakingGuide.setSpeaking(false);
             CvsGuideView.Pose pose=mentor==CvsCampaign.CHATS?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.EXPLAIN;
-            boolean playing=guideAudio!=null&&guideAudio.speakGuide(this,mentor,pose,false,1250);
+            boolean playing=guideAudio!=null&&guideAudio.reactGuide(this,mentor,pose,text(mentor.guide)+"!",1250);
             speakingGuide=portrait;portrait.react(pose,playing);
         });
     }

@@ -42,7 +42,8 @@ final class CvsDialogueScene extends FrameLayout {
     private final RectF hole=new RectF();
     private final int[] location=new int[2],origin=new int[2];
     private final int accent,slop;
-    private int index,shown;
+    private int index,shown,speechIndex;
+    private CvsGuideSpeech.Step[] speech;
     private boolean running,closed,down,placed;
     private float downX,downY;
     private long next;
@@ -53,14 +54,11 @@ final class CvsDialogueScene extends FrameLayout {
             long now=SystemClock.uptimeMillis();
             if(shown<value.length()){
                 if(now>=next){
-                    int cp=value.codePointAt(shown);
-                    shown=value.offsetByCodePoints(shown,1);
-                    int delay=cp==','||cp==':'||cp==';'?70:cp=='.'||cp=='!'||cp=='?'||cp=='\n'?125:23;
-                    if(audio!=null){
-                        if(shown>=value.length())audio.stopGuide(CvsDialogueScene.this);
-                        else if(delay>23)audio.pauseGuide(CvsDialogueScene.this);
-                        else if(!Character.isWhitespace(cp))audio.speakGuide(CvsDialogueScene.this,mentor,lines[index].pose,true,0);
-                    }
+                    if(speechIndex>=speech.length){shown=value.length();renderText();return;}
+                    CvsGuideSpeech.Step event=speech[speechIndex++];
+                    shown=event.end;
+                    if(audio!=null&&event.vowel>=0)audio.noteGuide(CvsDialogueScene.this,mentor,event.vowel,event.rate);
+                    int delay=event.delay;
                     next=now+delay;renderText();
                 }
                 postDelayed(this,Math.max(1,next-now));
@@ -102,7 +100,8 @@ final class CvsDialogueScene extends FrameLayout {
     }
     private void showLine(){
         if(audio!=null)audio.stopGuide(this);
-        removeCallbacks(tick);shown=0;next=SystemClock.uptimeMillis()+80;
+        removeCallbacks(tick);shown=0;speechIndex=0;next=SystemClock.uptimeMillis()+80;
+        speech=CvsGuideSpeech.plan(lines[index].text,mentor==CvsCampaign.CHATS,CvsGuideAudio.mood(lines[index].pose));
         portrait.setPose(lines[index].pose);
         setContentDescription(lines[index].text);renderText();
         requestLayout();invalidate();
