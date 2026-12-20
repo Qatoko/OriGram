@@ -23,13 +23,22 @@ final class FvsTrial {
             case CENSOR:return new Stats(165,a?.65f:0,a?1.7f:3.1f,26,1.9f);
             case ISOLATOR:return new Stats(370,a?.48f:0,1.1f,12,1.55f);
             case REGULATOR:return new Stats(120,a?.82f:0,a?2.2f:3.6f,19,1.65f);
-            default:throw new IllegalArgumentException("Unit not in trial");
+            case MOTH:return new Stats(75,a?1.18f:0,a?1.8f:3.2f,14,1.18f);
+            case PARASITE:return new Stats(85,a?1.05f:0,1.02f,19,.98f);
+            case MULTIACCOUNT:return new Stats(145,a?.82f:0,1.8f,16,1.25f);
+            case CONDUCTOR:return new Stats(115,a?.68f:0,3.2f,12,1.45f);
+            case SHARD:return new Stats(110,a?1.05f:0,a?1.25f:3.8f,34,1.45f);
+            case CAPTCHA:return new Stats(130,a?.72f:0,2.4f,17,1.45f);
+            case OBSERVER:return new Stats(80,a?1.15f:0,4.2f,13,1.32f);
+            case PAPERWORK:return new Stats(180,a?.55f:0,2.8f,22,1.65f);
+            case RELAY:return new Stats(110,a?.60f:0,3.4f,10,1.55f);
+            case REPAIR:return new Stats(155,a?.62f:0,1.6f,12,1.45f);
+            default:throw new IllegalArgumentException("Unknown unit");
         }
     }
     static FvsUnit[] roster(FvsUnit.Faction faction){
-        return faction==FvsUnit.Faction.FREEDOM?
-            new FvsUnit[]{FvsUnit.SPAMMER,FvsUnit.TROLL,FvsUnit.GLUTTON}:
-            new FvsUnit[]{FvsUnit.CENSOR,FvsUnit.ISOLATOR,FvsUnit.REGULATOR};
+        java.util.List<FvsUnit> army=FvsUnit.army(faction);
+        return army.toArray(new FvsUnit[0]);
     }
     static final class Actor {
         final FvsUnit unit;
@@ -38,7 +47,7 @@ final class FvsTrial {
         final int lane;
         final FvsDamage damage=new FvsDamage();
         final FvsMotion motion=new FvsMotion();
-        float x,previous,hp,cooldown,muted,slow,windup=-1,deathAge=-1;
+        float x,previous,hp,cooldown,muted,slow,marked,windup=-1,deathAge=-1;
         Actor target;
         Actor(FvsUnit unit,FvsUnit.Role role,int lane,float x){
             this.unit=unit;this.role=role;this.lane=lane;this.x=previous=x;stats=stats(unit,role);hp=stats.hp;
@@ -70,7 +79,7 @@ final class FvsTrial {
             float distance=Math.abs(a.x-b.x);
             if(distance>a.stats.range)continue;
             // Troll attracts attacks in range, not targets across the whole board.
-            float priority=distance-(b.unit==FvsUnit.TROLL?1.2f:0);
+            float priority=distance-(b.unit==FvsUnit.TROLL?1.2f:b.unit==FvsUnit.MOTH?.65f:0);
             if(priority<score){score=priority;best=b;}
         }
         return best;
@@ -83,6 +92,7 @@ final class FvsTrial {
     void hurt(Actor a,float amount){
         if(!a.alive()||amount<=0||!Float.isFinite(amount))return;
         if(covered(a))amount*=.65f;
+        if(a.marked>0)amount*=1.18f;
         a.hp=Math.max(0,a.hp-amount);
         if(a.hp<=0){
             a.windup=-1;a.target=null;a.deathAge=0;a.motion.play(FvsMotion.Clip.DEATH);
@@ -106,8 +116,45 @@ final class FvsTrial {
                 break;
             case CENSOR:hurt(b,power);if(b.alive()){b.muted=Math.max(b.muted,1.05f*a.damage.action());b.windup=-1;b.target=null;}break;
             case REGULATOR:hurt(b,power);if(b.alive())b.slow=Math.max(b.slow,2.1f*a.damage.action());break;
+            case PARASITE:
+                float before=b.hp;hurt(b,power);
+                a.hp=Math.min(a.stats.hp,a.hp+(before-b.hp)*.35f);break;
+            case MULTIACCOUNT:
+                hurt(b,power);
+                for(Actor other:actors)if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane&&inFront(a,other)&&Math.abs(other.x-b.x)<1.1f){hurt(other,power*.55f);break;}
+                break;
+            case SHARD:
+                hurt(b,power);
+                for(Actor other:actors)if(other!=b&&other.alive()&&other.role!=a.role&&other.lane==a.lane&&inFront(a,other)&&Math.abs(other.x-b.x)<.7f)hurt(other,power*.32f);
+                break;
+            case CAPTCHA:case PAPERWORK:
+                hurt(b,power);if(b.alive())b.slow=Math.max(b.slow,1.25f*a.damage.action());break;
+            case OBSERVER:
+                hurt(b,power);if(b.alive())b.marked=Math.max(b.marked,2.5f*a.damage.action());break;
+            case REPAIR:
+                hurt(b,power);break;
             default:hurt(b,power);break;
         }
+    }
+    // Support units operate on nearby allies even without an enemy target.
+    private boolean support(Actor a){
+        if(a.cooldown>0||a.muted>0||a.motion.clip()==FvsMotion.Clip.ACTION||a.motion.clip()==FvsMotion.Clip.HIT)return false;
+        if(a.unit==FvsUnit.REPAIR){
+            Actor best=null;
+            for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane
+                    &&Math.abs(other.x-a.x)<=1.8f&&other.hp<other.stats.hp&&(best==null||other.ratio()<best.ratio()))best=other;
+            if(best==null)return false;
+            best.hp=Math.min(best.stats.hp,best.hp+18*a.damage.action());
+        }else if(a.unit==FvsUnit.CONDUCTOR||a.unit==FvsUnit.RELAY){
+            // The trial has no wallet: exercise the support animation and ally cooldown instead.
+            Actor best=null;
+            for(Actor other:actors)if(other!=a&&other.alive()&&other.role==a.role&&other.lane==a.lane
+                    &&other.unit!=FvsUnit.CONDUCTOR&&other.unit!=FvsUnit.RELAY
+                    &&Math.abs(other.x-a.x)<=2.2f&&other.cooldown>.35f&&(best==null||other.cooldown>best.cooldown))best=other;
+            if(best==null)return false;
+            best.cooldown=Math.max(0,best.cooldown-.35f*a.damage.action());
+        }else return false;
+        a.cooldown=a.stats.interval;a.motion.play(FvsMotion.Clip.ACTION);return true;
     }
     void step(float dt){
         if(!Float.isFinite(dt)||dt<=0||dt>.1f)return;
@@ -115,13 +162,14 @@ final class FvsTrial {
         for(Actor a:actors){
             a.previous=a.x;a.motion.step(dt);a.damage.step(dt);
             if(!a.alive()){a.deathAge+=dt;continue;}
-            a.muted=Math.max(0,a.muted-dt);a.slow=Math.max(0,a.slow-dt);a.cooldown=Math.max(0,a.cooldown-dt);
+            a.muted=Math.max(0,a.muted-dt);a.slow=Math.max(0,a.slow-dt);a.marked=Math.max(0,a.marked-dt);a.cooldown=Math.max(0,a.cooldown-dt);
             if(a.windup>=0){
                 a.windup+=dt;
                 if(a.windup>=CONTACT){strike(a,a.target);a.target=null;a.windup=-1;}
                 continue;
             }
             if(a.motion.clip()==FvsMotion.Clip.ACTION||a.motion.clip()==FvsMotion.Clip.HIT)continue;
+            if(support(a))continue;
             Actor b=target(a);
             if(b!=null){
                 if(a.cooldown<=0&&a.muted<=0){a.target=b;a.windup=0;a.cooldown=a.stats.interval*(a.slow>0?1.6f:1);a.motion.play(FvsMotion.Clip.ACTION);}

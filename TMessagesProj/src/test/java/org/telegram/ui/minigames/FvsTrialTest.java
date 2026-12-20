@@ -23,4 +23,18 @@ public class FvsTrialTest {
         FvsTrial.Actor b=m.actors.get(1);m.step(.05f);assertEquals(b.stats.hp,b.hp,0);
         for(int i=0;i<15;i++)m.step(.05f);assertTrue(b.hp<b.stats.hp);
     }
+    @Test public void allSixteenNewIdentitiesArePlayableInBothRoles(){
+        for(FvsUnit.Faction faction:FvsUnit.Faction.values()){
+            FvsTrial m=new FvsTrial();m.defenders=faction;
+            FvsUnit[] defenders=FvsTrial.roster(faction),attackers=FvsTrial.roster(m.attackers());
+            assertEquals(8,defenders.length);assertEquals(8,attackers.length);
+            for(int i=0;i<8;i++){
+                assertTrue(m.spawn(defenders[i],FvsUnit.Role.DEFENSE,i%5,i/5+2));
+                FvsTrial attackTrial=new FvsTrial();attackTrial.defenders=faction;
+                assertTrue(attackTrial.spawn(attackers[i],FvsUnit.Role.ATTACK,i%5,0));
+                assertTrue(FvsTrial.stats(attackers[i],FvsUnit.Role.ATTACK).speed>0);
+            }
+            for(int i=0;i<80;i++)m.step(.05f);
+        }
+    }
 }

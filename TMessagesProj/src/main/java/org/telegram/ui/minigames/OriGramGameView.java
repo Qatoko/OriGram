@@ -2,6 +2,9 @@ package org.telegram.ui.minigames;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
@@ -33,6 +36,12 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     private boolean tapCandidate, collecting, targetingTouch;
     private float fingerX,fingerY;
     private long downTime;
+    private final Paint cursorPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path cursorPath=new Path();
+    private boolean cursorDown;
+    private float cursorX,cursorY;
+    private long cursorStart,cursorRelease;
+    private static final long CURSOR_HOLD=110,CURSOR_FADE=620;
 
     private void collectTo(float x,float y) {
         if(!collecting || !requested || getWidth()<=0 || getHeight()<=0)return;
@@ -48,6 +57,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         collecting=false;
         if(targetingTouch)scene.clearAim();
         targetingTouch=false;
+        releaseCursor();
     }
 
     OriGramGameView(Context context, Scene scene) {
@@ -80,6 +90,8 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         previousFrame = 0;
         cancelTouch();
         scene.cancelDrag();
+        cursorDown=false;cursorRelease=0;
+        invalidate();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -120,6 +132,37 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         scene.draw(canvas, getWidth(), getHeight(), (float) (accumulator / STEP));
+        drawCursor(canvas);
+    }
+
+    private void releaseCursor(){
+        if(!cursorDown)return;
+        long now=SystemClock.uptimeMillis();
+        cursorRelease=now-cursorStart>=CURSOR_HOLD?now:0;
+        cursorDown=false;invalidate();
+    }
+    private void drawCursor(Canvas c){
+        long now=SystemClock.uptimeMillis();
+        float alpha;
+        if(cursorDown){
+            if(now-cursorStart<CURSOR_HOLD)return;
+            alpha=Math.min(1,(now-cursorStart-CURSOR_HOLD)/80f);
+        }else{
+            if(cursorRelease==0)return;
+            float age=(now-cursorRelease)/(float)CURSOR_FADE;
+            if(age>=1){cursorRelease=0;return;}
+            alpha=(1-age)*(1-age);
+        }
+        float d=getResources().getDisplayMetrics().density;
+        int saved=c.save();c.translate(cursorX,cursorY);c.scale(d,d);
+        cursorPath.rewind();
+        cursorPath.moveTo(0,0);cursorPath.lineTo(1,23);cursorPath.lineTo(7,16);
+        cursorPath.lineTo(12,26);cursorPath.lineTo(17,23);cursorPath.lineTo(12,14);
+        cursorPath.lineTo(23,14);cursorPath.close();
+        cursorPaint.setColor(0xff18252d);cursorPaint.setAlpha((int)(220*alpha));cursorPaint.setStyle(Paint.Style.STROKE);
+        cursorPaint.setStrokeWidth(3);cursorPaint.setStrokeJoin(Paint.Join.ROUND);c.drawPath(cursorPath,cursorPaint);
+        cursorPaint.setStyle(Paint.Style.FILL);cursorPaint.setColor(0xffeff8f5);cursorPaint.setAlpha((int)(235*alpha));c.drawPath(cursorPath,cursorPaint);
+        c.restoreToCount(saved);
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -128,12 +171,14 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
                 downX = fingerX = event.getX();
                 downY = fingerY = event.getY();
                 downTime=event.getEventTime();
+                cursorDown=requested;cursorStart=SystemClock.uptimeMillis();cursorRelease=0;cursorX=fingerX;cursorY=fingerY;
                 targetingTouch=requested&&scene.targeting();
                 tapCandidate = collecting = requested&&!targetingTouch;
                 if(targetingTouch){scene.aim(fingerX,fingerY,getWidth(),getHeight());invalidate();}
                 else collectTo(fingerX,fingerY);
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if(cursorDown&&event.getPointerCount()==1){cursorX=event.getX();cursorY=event.getY();}
                 if(targetingTouch){
                     if(requested&&scene.targeting()&&event.getPointerCount()==1){
                         scene.aim(event.getX(),event.getY(),getWidth(),getHeight());invalidate();
@@ -155,6 +200,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
                 cancelTouch();
                 return true;
             case MotionEvent.ACTION_UP:
+                if(cursorDown){cursorX=event.getX();cursorY=event.getY();}
                 if(targetingTouch){
                     if(requested&&scene.targeting())scene.releaseAim(event.getX(),event.getY(),getWidth(),getHeight());
                     cancelTouch();invalidate();performClick();return true;

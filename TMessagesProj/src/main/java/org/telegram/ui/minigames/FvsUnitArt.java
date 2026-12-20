@@ -168,7 +168,8 @@ final class FvsUnitArt {
             case CENSOR:{
                 box(c,INK,-44,-16,43,1,8);for(int i=0;i<5;i++){int detached=i==0?part(c,damage,0,-32,-8):c.save();if(detached>=0)wheel(c,-32+i*16,-8,8,moving?phase:0,0xff788c91);endPart(c,detached);}
                 box(c,0xff788b91,-36,-53,28,-15,7);box(c,0xff536a75,-22,-66,18,-48,4);
-                box(c,INK,-12,-61,12,-53,2);disc(c,0xffc5d5cf,7,-57,2);
+                polygon(c,0xff40545f,-22,-66,-30,-59,-30,-49,-22,-48);
+                box(c,INK,2,-63,20,-53,2);box(c,0xffb4d2cb,13,-60,21,-56,2);
                 {int detached=part(c,damage,1,42,-46);if(detached>=0){if(attack){box(c,0xff23282e,21,-49,56,-28,3);line(c,0xffa6b6b4,30,-44,48,-44,2);}
                 else {line(c,DARK,22,-32,45,-49,6);box(c,0xff23282e,30,-64,63,-29,3);anchor(c,-28,-14);}}endPart(c,detached);}
                 break;
@@ -187,8 +188,9 @@ final class FvsUnitArt {
             }
             case OBSERVER:{
                 c.translate(0,-(attack?13*mobility:5)-wave*3*mobility);
-                oval(c,0xff4c646e,0,-44,38,38);oval(c,0xff9db9bb,0,-44,32,32);oval(c,INK,0,-44,26,26);
-                {int detached=part(c,damage,1,12,-44);if(detached>=0){disc(c,0xffc0d0cc,6,-44,21);disc(c,0xff76aaa9,12,-44,13);disc(c,INK,16,-44,7);disc(c,LIGHT,19,-48,3);}endPart(c,detached);}
+                oval(c,0xff4c646e,-9,-44,33,36);oval(c,0xff9db9bb,4,-44,31,32);oval(c,INK,18,-44,19,27);
+                box(c,0xff40545f,-37,-59,-29,-29,4);
+                {int detached=part(c,damage,1,12,-44);if(detached>=0){oval(c,0xffc0d0cc,23,-44,14,22);oval(c,0xff76aaa9,27,-44,8,15);oval(c,INK,29,-44,4,9);disc(c,LIGHT,30,-49,2.5f);}endPart(c,detached);}
                 {int detached=part(c,damage,0,0,-80);if(detached>=0){box(c,DARK,-9,-86,9,-75,4);}endPart(c,detached);}box(c,DARK,-9,-13,9,-2,4);
                 if(attack)line(c,0xffe1b870,34,-44,61,-44+wave*7,2);
                 else {line(c,0xff7cb6b4,28,-24,58,0,2);line(c,0xff7cb6b4,28,-64,58,-85,2);}
@@ -209,7 +211,8 @@ final class FvsUnitArt {
                 box(c,0xff667f8b,-spread-9,-84,-spread+8,-21,4);{int detached=part(c,damage,1,spread,-52);if(detached>=0){box(c,0xff9bb0b5,spread-8,-84,spread+9,-21,4);}endPart(c,detached);}
                 for(int i=0;i<5;i++){float yy=-78+i*12;line(c,0xff4a606b,-spread,yy,spread,yy,3);}
                 for(int i=-1;i<=1;i++)line(c,0xffa9c2c2,i*spread*.5f,-79,i*spread*.5f,-24,2);
-                box(c,INK,-14,-92,14,-81,3);disc(c,0xffe1c47d,5,-86,3);
+                polygon(c,0xff425761,-18,-89,-8,-98,21,-98,28,-90,21,-80,-18,-80);
+                box(c,INK,9,-94,28,-84,3);box(c,0xffe1c47d,20,-91,28,-87,2);
                 if(!attack){anchor(c,-spread,-24);anchor(c,spread,-24);}
                 break;
             }
@@ -218,7 +221,8 @@ final class FvsUnitArt {
                 box(c,0xff4b626e,-45,-26,45,-5,9);oval(c,0xffa2b3b0,0,-33,34,14);
                 for(int i=0;i<3;i++){float xx=-26+i*26;int detached=i==0?part(c,damage,0,xx,-24):c.save();if(detached>=0)wheel(c,xx,-24,11,phase*(i%2==0?1:-1),0xff8da4a5);endPart(c,detached);}
                 {int detached=part(c,damage,1,0,-42);if(detached>=0){box(c,0xff687d84,-20,-50,22,-34,4);
-                for(int i=0;i<5;i++)box(c,i<3?0xffdfc783:0xff364b55,-15+i*7,-46,-10+i*7,-39,1);}endPart(c,detached);}
+                for(int i=0;i<4;i++)box(c,i<3?0xffdfc783:0xff364b55,-14+i*6,-46,-10+i*6,-39,1);
+                polygon(c,0xff435a64,22,-50,33,-43,33,-34,22,-34);box(c,0xffdfc783,27,-44,34,-39,2);}endPart(c,detached);}
                 if(!attack){line(c,0x887cb6b4,-35,-13,-62,-1,2);line(c,0x887cb6b4,35,-13,62,-1,2);}
                 else line(c,0xffd6c48f,45,-16,62,-16,2);
                 break;
