@@ -1,5 +1,12 @@
 {
   "en": {
+    "fvs_loadout_title": "Prepare for battle",
+    "fvs_loadout_available": "Available units",
+    "fvs_loadout_order": "Squad order",
+    "fvs_loadout_left": "Move earlier",
+    "fvs_loadout_right": "Move later",
+    "fvs_loadout_hint": "Tap to add/remove · Hold to inspect",
+    "fvs_loadout_all": "Select all",
     "fvs_wave_final": "Final wave",
     "fvs_env_air": "Air",
     "fvs_env_chaos": "Chaos",
@@ -509,6 +516,13 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_loadout_title": "Подготовка к бою",
+    "fvs_loadout_available": "Доступные бойцы",
+    "fvs_loadout_order": "Порядок отряда",
+    "fvs_loadout_left": "Переместить левее",
+    "fvs_loadout_right": "Переместить правее",
+    "fvs_loadout_hint": "Нажатие — выбор · Удержание — осмотр",
+    "fvs_loadout_all": "Выбрать всех",
     "fvs_wave_final": "Последняя волна",
     "fvs_env_air": "Воздух",
     "fvs_env_chaos": "Хаос",

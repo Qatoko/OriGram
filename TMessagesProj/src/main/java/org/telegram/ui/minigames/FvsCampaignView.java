@@ -30,9 +30,9 @@ final class FvsCampaignView extends LinearLayout {
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio){
+    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen){
         super(c);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route));
+        battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route),chosen);
         LinearLayout header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.accent(battle.faction));
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         hud=new FvsBattleHud(c,battle);header.addView(hud,new LayoutParams(0,-1,1));

@@ -21,15 +21,24 @@ final class FvsCampaignBattle {
     boolean drainRemainder,ended,won;
     private float waveAge,spawnAge,incomeAge;
     private int serial,spawned;
-    FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role){
+    FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role){this(faction,role,FvsTrial.roster(faction));}
+    FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role,FvsUnit[] chosen){
         this.faction=faction;this.role=role;
         trial.defenders=role==FvsUnit.Role.DEFENSE?faction:opposite(faction);
-        deck=FvsTrial.roster(faction);enemy=FvsTrial.roster(opposite(faction));
+        deck=validateDeck(faction,chosen);enemy=FvsTrial.roster(opposite(faction));
         wallet=role==FvsUnit.Role.DEFENSE?350:200;
         if(role==FvsUnit.Role.ATTACK){
             for(int lane=0;lane<FvsTrial.LANES;lane++)trial.spawn(enemy[(lane+1)%enemy.length],FvsUnit.Role.DEFENSE,lane,3+lane%2);
         }
     }
+    static FvsUnit[] validateDeck(FvsUnit.Faction faction,FvsUnit[] chosen){
+        if(chosen==null||chosen.length==0||chosen.length>FvsTrial.roster(faction).length)throw new IllegalArgumentException("Invalid deck size");
+        java.util.EnumSet<FvsUnit> seen=java.util.EnumSet.noneOf(FvsUnit.class);
+        for(FvsUnit unit:chosen)if(unit==null||unit.faction!=faction||!seen.add(unit))throw new IllegalArgumentException("Invalid deck member");
+        return chosen.clone();
+    }
+    private boolean inDeck(FvsUnit unit){for(FvsUnit u:deck)if(u==unit)return true;return false;}
+    private int cheapest(){int value=Integer.MAX_VALUE;for(FvsUnit u:deck)value=Math.min(value,cost(u,role));return value;}
     private static FvsUnit.Faction opposite(FvsUnit.Faction faction){
         return faction==FvsUnit.Faction.FREEDOM?FvsUnit.Faction.SAFETY:FvsUnit.Faction.FREEDOM;
     }
@@ -47,7 +56,7 @@ final class FvsCampaignBattle {
         return price;
     }
     boolean isProducer(FvsUnit u){return u==FvsUnit.CONDUCTOR||u==FvsUnit.RELAY;}
-    boolean canBuy(FvsUnit u){return !ended&&u!=null&&u.faction==faction&&wallet>=cost(u,role)&&cooldown[u.ordinal()]<=0;}
+    boolean canBuy(FvsUnit u){return !ended&&u!=null&&u.faction==faction&&inDeck(u)&&wallet>=cost(u,role)&&cooldown[u.ordinal()]<=0;}
     boolean buy(FvsUnit u,int lane,int col){
         if(!canBuy(u))return false;
         boolean placed=role==FvsUnit.Role.ATTACK&&isProducer(u)?trial.spawnFarm(u,lane):trial.spawn(u,role,lane,col);
@@ -118,7 +127,7 @@ final class FvsCampaignBattle {
             else if(wave==WAVES&&spawned>=2+wave&&!living(FvsUnit.Role.ATTACK))finish(true);
         }else{
             if(trial.breaches>=3)finish(true);
-            else if(wave==WAVES&&!living(FvsUnit.Role.ATTACK)&&!livingFarm()&&wallet<50&&(!canDrain()||wallet+reserve<50))finish(false);
+            else if(wave==WAVES&&!living(FvsUnit.Role.ATTACK)&&!livingFarm()&&wallet<cheapest()&&(!canDrain()||wallet+reserve<cheapest()))finish(false);
         }
     }
 }

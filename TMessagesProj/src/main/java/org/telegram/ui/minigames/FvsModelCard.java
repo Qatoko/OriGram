@@ -39,6 +39,11 @@ class FvsModelCard extends View {
         if(pressed!=pressedBefore){pressedBefore=pressed;if(isAttachedToWindow())animate().scaleX(pressed?.94f:1).scaleY(pressed?.94f:1).setDuration(pressed?75:(unit.faction==FvsUnit.Faction.FREEDOM?155:95)).start();}
         invalidate();
     }
+    private void drawLabel(Canvas c,String label,float w,float y,float size){
+        p.setTextSize(size);float measured=p.measureText(label);
+        if(measured>w-5*getResources().getDisplayMetrics().density)p.setTextSize(size*(w-5*getResources().getDisplayMetrics().density)/Math.max(1,measured));
+        c.drawText(label,w*.5f,y-(p.ascent()+p.descent())*.5f,p);
+    }
     @Override protected void onDraw(Canvas c){
         float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;
         if(w<6*d||h<8*d)return;
@@ -46,7 +51,7 @@ class FvsModelCard extends View {
         FvsUi.factionOutline(border,inset,inset,w-inset,h-inset,cut,tint);
         p.setStyle(Paint.Style.FILL);p.setColor(FvsUi.mix(FvsUi.PANEL,tint,isSelected()?.26f:isPressed()?.19f:.06f));c.drawPath(border,p);
         int saved=c.save();c.clipPath(border);
-        float footer=price!=null||showName?Math.min(h*.29f,17*d):3*d;
+        float footer=price!=null&&showName?Math.min(h*.40f,30*d):price!=null||showName?Math.min(h*.29f,17*d):3*d;
         float modelBottom=h-footer-2*d;
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.15f));c.drawOval(w*.12f,h*.17f,w*.88f,modelBottom+2*d,p);
         FvsUi.motif(c,p,0,0,w,modelBottom,tint);
@@ -65,10 +70,10 @@ class FvsModelCard extends View {
             p.setColor(FvsUi.mix(FvsUi.PANEL,tint,.5f));c.drawRect(0,h-footer,w,h-footer+d,p);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextSize(Math.min(11*d,footer*.68f));p.setColor(affordable?tint:FvsUi.MUTED);
-            String label=price!=null?price:name;
-            float measured=p.measureText(label);
-            if(measured>w-5*d)p.setTextSize(p.getTextSize()*(w-5*d)/Math.max(1,measured));
-            c.drawText(label,w*.5f,h-footer*.5f-(p.ascent()+p.descent())*.5f,p);
+            if(price!=null&&showName){
+                drawLabel(c,name,w,h-footer*.73f,Math.min(10*d,footer*.33f));
+                p.setColor(tint);drawLabel(c,price,w,h-footer*.27f,Math.min(11*d,footer*.36f));
+            }else drawLabel(c,price!=null?price:name,w,h-footer*.5f,Math.min(11*d,footer*.68f));
         }
         if(recharge>0){
             p.setColor(0xff42515a);c.drawRect(0,0,w,3*d,p);

@@ -108,7 +108,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsStoryLevel activeStory;
     private CvsLoot activeLoot;
     private boolean storyRoster;
-    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE, ARMY, TRIAL, PILOT }
+    private enum Screen { MENU, CAMPAIGN, ROSTER, COLLECTION, SHOP, ARCADE, BATTLE, ARMY, TRIAL, PILOT_ROSTER, PILOT }
     private int mode,raidMission;
     private CvsCampaign shopSide=CvsCampaign.CHATS;
     private Screen screen=Screen.MENU;
@@ -229,13 +229,20 @@ public final class OriGramGameActivity extends Activity {
 
     private void showPilot(){
         if(!validAccount()){finish();return;}
-        if(audio==null){startPilot();return;}
-        prepareBattle(activeRoute.mode,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],1,this::startPilot);
+        clearScreen(Screen.PILOT_ROSTER);realRoster=false;
+        root.addView(new FvsLoadoutView(this,activeRoute,()->showCampaign(activeRoute.mode),this::preparePilot),new FrameLayout.LayoutParams(-1,-1));
+        root.requestApplyInsets();enterScreen();refreshRunning();
     }
-    private void startPilot(){
+    private void preparePilot(FvsUnit[] chosen){
+        if(!validAccount()){finish();return;}
+        FvsUnit[] deck=FvsCampaignBattle.validateDeck(FvsUnit.faction(activeRoute),chosen);
+        if(audio==null){startPilot(deck);return;}
+        prepareBattle(activeRoute.mode,CvsMusic.Track.BATTLE,null,new CvsBattleModel.Kind[0],1,()->startPilot(deck));
+    }
+    private void startPilot(FvsUnit[] chosen){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.PILOT);realRoster=false;
-        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),this::showPilot,()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio);
+        FvsCampaignView view=new FvsCampaignView(this,activeRoute,()->showCampaign(activeRoute.mode),()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
@@ -561,6 +568,7 @@ public final class OriGramGameActivity extends Activity {
             View child=root.getChildAt(0);if(child instanceof FvsTrialView&&((FvsTrialView)child).dismissPause())return;
             if(gameView!=null&&gameView.cancelDrag()){gameView.invalidate();return;}showArmy();
         }
+        else if(screen==Screen.PILOT_ROSTER)showCampaign(activeRoute.mode);
         else if(screen==Screen.PILOT){
             View child=root.getChildAt(0);if(child instanceof FvsCampaignView&&((FvsCampaignView)child).dismissPause())return;
             if(gameView!=null&&gameView.cancelDrag()){gameView.invalidate();return;}showCampaign(activeRoute.mode);
