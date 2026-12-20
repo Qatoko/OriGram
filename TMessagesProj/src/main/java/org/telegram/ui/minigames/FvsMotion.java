@@ -9,13 +9,22 @@ final class FvsMotion {
         String key(){return "fvs_motion_"+name().toLowerCase(java.util.Locale.ROOT);}
     }
     private Clip clip=Clip.IDLE;
-    private float age;
+    private float age,gaitPhase,gaitWeight;
+    float gaitPhase(){return gaitPhase;}
+    float gaitWeight(){return gaitWeight;}
     Clip clip(){return clip;}
     float progress(){return Math.min(1,age/clip.duration);}
     float age(){return age;}
-    void play(Clip next){clip=next;age=0;}
+    void play(Clip next){
+        if(clip==Clip.DEATH&&next!=Clip.DEATH){gaitPhase=0;gaitWeight=0;}
+        clip=next;age=0;
+    }
     void step(float dt){
         if(!Float.isFinite(dt)||dt<=0)return;
+        float target=clip==Clip.MOVE?1:0;
+        float change=Math.min(1,dt/(target>gaitWeight?.14f:.18f));
+        gaitWeight=target>gaitWeight?Math.min(target,gaitWeight+change):Math.max(target,gaitWeight-change);
+        gaitPhase=(gaitPhase+dt*gaitWeight/Clip.MOVE.duration)%1f;
         age+=dt;
         if(clip.loop){age%=clip.duration;return;}
         if(age>=clip.duration){

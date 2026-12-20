@@ -18,8 +18,8 @@ final class FvsProfilePose {
     }
     static float idle(float time){return (float)Math.sin(time*TAU/1.6f);}
     static float bob(float progress){return (float)Math.cos(progress*TAU*2)*1.5f;}
-    static float bodyBob(FvsUnit unit,boolean moving,float progress,float time){
-        float base=moving?bob(progress):idle(time)*.8f;
+    static float bodyBob(FvsUnit unit,float gait,float progress,float time){
+        float base=idle(time)*.8f*(1-gait)+bob(progress)*gait;
         switch(unit){
             case GLUTTON:return base*1.35f;
             case TROLL:return base*.92f;

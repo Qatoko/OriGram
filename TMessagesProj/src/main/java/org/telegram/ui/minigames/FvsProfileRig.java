@@ -110,27 +110,29 @@ final class FvsProfileRig {
         limb(c,far,-7,hipY,farX,farY,len,len,width);
         int n=detach(c,damage,0,5,hipY);if(n>=0)limb(c,near,5,hipY,nearX,nearY,len,len,width);end(c,n);
     }
-    void draw(Canvas c,FvsUnit unit,boolean attack,boolean moving,float time,float progress,float act,float mobility,FvsDamage damage){
-        float bob=FvsProfilePose.bodyBob(unit,moving,progress,time);
+    void draw(Canvas c,FvsUnit unit,boolean attack,float gait,float time,float progress,float act,float mobility,FvsDamage damage){
+        boolean moving=attack&&gait>0;
+        float stride=mobility*gait;
+        float bob=FvsProfilePose.bodyBob(unit,gait,progress,time);
         float blinkAge=(time+unit.ordinal()*.173f)%4.4f;
         float blink=blinkAge>4.12f?1-.86f*(float)Math.sin(Math.PI*(blinkAge-4.12f)/.28f):1;
         switch(unit){
-            case SPAMMER:spammer(c,attack,moving,progress,act,mobility,damage,bob,blink);break;
-            case TROLL:troll(c,attack,moving,progress,act,mobility,damage,bob,blink);break;
-            case GLUTTON:glutton(c,attack,moving,progress,act,mobility,damage,bob,blink);break;
+            case SPAMMER:spammer(c,attack,moving,progress,act,stride,damage,bob,blink);break;
+            case TROLL:troll(c,attack,moving,progress,act,stride,damage,bob,blink);break;
+            case GLUTTON:glutton(c,attack,moving,progress,act,stride,damage,bob,blink);break;
             case CENSOR:censor(c,attack,moving,progress,act,mobility,damage,bob);break;
             case MOTH:moth(c,attack,time,act,mobility,damage,blink);break;
-            case PARASITE:parasite(c,attack,moving,progress,act,mobility,damage,blink);break;
-            case ISOLATOR:isolator(c,attack,moving,progress,act,mobility,damage,bob);break;
+            case PARASITE:parasite(c,attack,moving,progress,act,stride,damage,blink);break;
+            case ISOLATOR:isolator(c,attack,moving,progress,act,stride,damage,bob);break;
             case REGULATOR:regulator(c,attack,moving,time,act,mobility,damage);break;
-            case MULTIACCOUNT:multiaccount(c,attack,moving,progress,act,mobility,damage,blink);break;
-            case CONDUCTOR:conductor(c,attack,moving,time,act,mobility,damage);break;
-            case SHARD:shard(c,attack,moving,progress,act,mobility,damage);break;
+            case MULTIACCOUNT:multiaccount(c,attack,moving,progress,act,stride,damage,blink);break;
+            case CONDUCTOR:conductor(c,attack,moving,time,progress,act,mobility,damage);break;
+            case SHARD:shard(c,attack,moving,progress,act,stride,damage);break;
             case CAPTCHA:captcha(c,attack,time,act,mobility,damage);break;
             case OBSERVER:observer(c,attack,time,act,mobility,damage);break;
-            case PAPERWORK:paperwork(c,attack,moving,progress,act,mobility,damage,bob);break;
-            case RELAY:relay(c,attack,moving,time,act,mobility,damage);break;
-            case REPAIR:repair(c,attack,moving,time,act,mobility,damage);break;
+            case PAPERWORK:paperwork(c,attack,moving,progress,act,stride,damage,bob);break;
+            case RELAY:relay(c,attack,moving,time,progress,act,mobility,damage);break;
+            case REPAIR:repair(c,attack,moving,time,progress,act,mobility,damage);break;
         }
     }
     private void spammer(Canvas c,boolean attack,boolean moving,float phase,float act,float mobility,FvsDamage damage,float bob,float blink){
@@ -139,6 +141,8 @@ final class FvsProfileRig {
         // Mail sack is behind the spine, with a different resting shape for each role.
         int sack=detach(c,damage,1,-25,-43);
         if(sack>=0){
+            // The bag follows the torso with a small delayed swing at the strap.
+            c.rotate((moving?(float)Math.sin(phase*Math.PI*2-.65f)*5*mobility:0)-act*3,-16,-57);
             oval(c,INK,-24,attack?-42:-34,23,29);oval(c,0xff9c8058,-24,attack?-42:-34,21,27);
             rect(c,0xffceb387,-39,-56,-15,-40,4);line(c,0xff795e41,-38,-41,-13,-35,4);
             for(int i=0;i<3;i++){int x=-39+i*8;rect(c,CREAM,x,-67+i*3,x+11,-50+i*3,1);line(c,0xffb5a078,x+1,-63+i*3,x+8,-60+i*3,1);}
@@ -151,7 +155,7 @@ final class FvsProfileRig {
         oval(c,0xff738d59,-7,-82,8,11);oval(c,0xffc7dca0,4,-97,13,5);
         // Only the near eye is exposed; muzzle and ear clearly indicate the side.
         eye(c,24,-82,blink);line(c,INK,24,-67,32,-69,1.8f);c.restoreToCount(head);
-        int arm=c.save();c.rotate(-act*24+(!attack?10:0)+(moving?(float)Math.sin(phase*Math.PI*2)*7:0),4,-46);
+        int arm=c.save();c.rotate(-act*24+(!attack?10:0)+(moving?(float)Math.sin(phase*Math.PI*2)*7*mobility:0),4,-46);
         line(c,INK,4,-46,18,-34,12);line(c,0xff94ad70,4,-46,18,-34,9);
         line(c,INK,18,-34,36,-42,10);line(c,0xffacc582,18,-34,36,-42,7);
         rect(c,INK,32,-49,51,-35,3);rect(c,CREAM,34,-47,49,-37,2);
@@ -204,7 +208,7 @@ final class FvsProfileRig {
             float x=-32+i*16;int n=i==0?detach(c,damage,0,x,-10):c.save();
             if(n>=0){
                 oval(c,INK,x,-10,8,8);oval(c,0xff899fa3,x,-10,6,6);
-                float a=moving?phase*6.283185f*mobility:0;
+                float a=phase*6.283185f;
                 line(c,0xff3d505b,x-(float)Math.cos(a)*4,-10-(float)Math.sin(a)*4,x+(float)Math.cos(a)*4,-10+(float)Math.sin(a)*4,2);
             }end(c,n);
         }
@@ -412,7 +416,7 @@ final class FvsProfileRig {
             float x=-i*(attack?15:19),y=-i*7;
             int n=i==0?c.save():detach(c,damage,i==2?0:1,x,y-37);
             if(n>=0){
-                c.translate(x,y);c.rotate(-i*(attack?4:9)+act*i*9+(moving?(float)Math.sin(phase*Math.PI*2-i*.4f)*i*3:0),-4,-16);
+                c.translate(x,y);c.rotate(-i*(attack?4:9)+act*i*9+(moving?(float)Math.sin(phase*Math.PI*2-i*.4f)*i*3*mobility:0),-4,-16);
                 c.scale(1-i*.10f,1-i*.07f);
                 shape(c,ACCOUNT,i==0?0xffa999c7:i==1?0xff81759e:0xff605a7c);
                 rect(c,0xff4a485f,-10,-48,23,-23,7);
@@ -424,10 +428,10 @@ final class FvsProfileRig {
         c.restoreToCount(all);
     }
     // Copper winding rotates on its axle; the antenna is a separate working assembly.
-    private void conductor(Canvas c,boolean attack,boolean moving,float time,float act,float mobility,FvsDamage damage){
+    private void conductor(Canvas c,boolean attack,boolean moving,float time,float phase,float act,float mobility,FvsDamage damage){
         int n=detach(c,damage,0,-28,-14);
-        if(n>=0)wheel(c,-28,-14,14,moving?time*6*mobility:0,0xffb99266);end(c,n);
-        wheel(c,27,-14,14,moving?time*6*mobility:0,0xffd0a774);
+        if(n>=0)wheel(c,-28,-14,14,phase*6.283185f,0xffb99266);end(c,n);
+        wheel(c,27,-14,14,phase*6.283185f,0xffd0a774);
         shape(c,SPOOL,0xff526d70);
         oval(c,INK,-5,-42,27,24);oval(c,0xffba9366,-5,-42,24,21);
         int spool=c.save();c.rotate(time*(attack?105:25)+act*30,-5,-42);
@@ -439,7 +443,7 @@ final class FvsProfileRig {
         rect(c,INK,15,-52,37,-31,5);rect(c,0xff91bdb4,28,-47,39,-39,3);
         int mast=detach(c,damage,1,1,-61);
         if(mast>=0){
-            c.rotate(-act*9,1,-61);line(c,INK,1,-61,attack?-5:12,-91,7);
+            c.rotate(-act*9+(float)Math.sin(time*3.1f)*1.6f,1,-61);line(c,INK,1,-61,attack?-5:12,-91,7);
             line(c,0xff94c6bc,1,-61,attack?-5:12,-91,4);
             oval(c,0xffdfbd84,attack?-5:12,-91,7,7);
             if(!attack)for(int i=0;i<3;i++){float x=24+i*12;line(c,0xff90bfb1,18,-28,x,-3,3);oval(c,0xffe6c98a,x,-3,4,4);}
@@ -538,13 +542,13 @@ final class FvsProfileRig {
         c.restoreToCount(all);
     }
     // Relay: telescoping mast on a deployable tripod or moving wheel base.
-    private void relay(Canvas c,boolean attack,boolean moving,float time,float act,float mobility,FvsDamage damage){
+    private void relay(Canvas c,boolean attack,boolean moving,float time,float phase,float act,float mobility,FvsDamage damage){
         int n=detach(c,damage,0,-28,-8);
         if(n>=0){
-            if(attack)wheel(c,-27,-10,10,moving?time*6*mobility:0,0xff8ba3a7);
+            if(attack)wheel(c,-27,-10,10,phase*6.283185f,0xff8ba3a7);
             else {line(c,INK,-23,-28,-43,0,7);line(c,0xff839a9e,-23,-28,-43,0,4);}
         }end(c,n);
-        if(attack)wheel(c,27,-10,10,moving?time*6*mobility:0,0xff8ba3a7);
+        if(attack)wheel(c,27,-10,10,phase*6.283185f,0xff8ba3a7);
         else{line(c,INK,23,-28,43,0,7);line(c,0xff839a9e,23,-28,43,0,4);}
         shape(c,RELAY_BASE,0xff647d88);
         rect(c,INK,-27,-27,28,-13,4);rect(c,0xffa1b7b5,-23,-24,23,-16,3);
@@ -553,7 +557,7 @@ final class FvsProfileRig {
         rect(c,INK,-7,-mast+12,7,-25,3);rect(c,0xff91a9ad,-4,-mast+12,4,-27,2);
         int aerial=detach(c,damage,1,0,-mast+14);
         if(aerial>=0){
-            c.rotate(-act*6,0,-mast+14);
+            c.rotate(-act*6+(float)Math.sin(time*2.8f)*1.2f,0,-mast+14);
             rect(c,0xffb6c8c4,-4,-mast,4,-mast+29,2);
             for(int i=0;i<3;i++){
                 float yy=-mast+7+i*10;
@@ -563,8 +567,8 @@ final class FvsProfileRig {
         }end(c,aerial);
     }
     // Repair rover: visible track and a two-joint tool with opening pincers.
-    private void repair(Canvas c,boolean attack,boolean moving,float time,float act,float mobility,FvsDamage damage){
-        track(c,0,-8,moving?time*7*mobility:0,damage);
+    private void repair(Canvas c,boolean attack,boolean moving,float time,float phase,float act,float mobility,FvsDamage damage){
+        track(c,0,-8,phase*6.283185f,damage);
         shape(c,REPAIR_HULL,0xff728e90);
         rect(c,0xffa9bfb7,-20,-60,18,-43,4);
         rect(c,INK,1,-56,23,-47,3);rect(c,0xffb9e1d1,14,-53,25,-50,1);

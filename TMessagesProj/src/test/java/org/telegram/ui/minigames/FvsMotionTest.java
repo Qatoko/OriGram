@@ -27,6 +27,22 @@ public class FvsMotionTest {
             assertTrue(h>=0&&h<=1.001f);
         }
     }
+    @Test public void gaitRampsAndPhaseSurvivesAStop(){
+        FvsMotion m=new FvsMotion();
+        m.play(FvsMotion.Clip.MOVE);
+        assertEquals(0,m.gaitWeight(),.001f);
+        m.step(.07f);assertEquals(.5f,m.gaitWeight(),.001f);
+        m.step(.07f);assertEquals(1,m.gaitWeight(),.001f);
+        float phase=m.gaitPhase();
+        m.play(FvsMotion.Clip.ACTION);
+        assertEquals(phase,m.gaitPhase(),.001f);
+        m.step(.09f);assertEquals(.5f,m.gaitWeight(),.001f);
+        m.step(.09f);assertEquals(0,m.gaitWeight(),.001f);
+        float stopped=m.gaitPhase();
+        m.step(.1f);assertEquals(stopped,m.gaitPhase(),.001f);
+        m.play(FvsMotion.Clip.MOVE);
+        assertEquals(stopped,m.gaitPhase(),.001f);
+    }
     @Test public void heavyAndLightActorsDoNotShareTheSameRecoil(){
         assertTrue(FvsMotion.recoilTravel(FvsUnit.OBSERVER)>FvsMotion.recoilTravel(FvsUnit.ISOLATOR));
         assertTrue(FvsMotion.actionTravel(FvsUnit.GLUTTON)>FvsMotion.actionTravel(FvsUnit.REPAIR));

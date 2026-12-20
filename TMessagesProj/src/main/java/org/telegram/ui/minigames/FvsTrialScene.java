@@ -133,14 +133,14 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 if(trial.environment.active!=FvsEnvironment.Mode.AIR)c.clipRect(0,laneY(r,h),w,y);
                 else c.clipRect(0,laneY(r,h),w,laneY(r+1,h));
                 c.translate(0,sink*laneHeight*.8f);
-                art.drawBattle(c,a.unit,a.role,x,y,scale*(1-.45f*sink),a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
+                art.drawMotion(c,a.unit,a.role,x,y,scale*(1-.45f*sink),a.animationTime,a.motion,a.damage,false);c.restoreToCount(saved);
             }else{
                 float entry=CvsSkeleton.ease(a.animationTime/.21f);
                 if(a.alive()&&entry<1){
                     int saved=c.save();
                     c.translate(x,y-laneHeight*.12f*(1-entry));c.scale(.88f+.12f*entry,.80f+.20f*entry);c.translate(-x,-y);
-                    art.drawBattle(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);c.restoreToCount(saved);
-                }else art.drawBattle(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);
+                    art.drawMotion(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion,a.damage,false);c.restoreToCount(saved);
+                }else art.drawMotion(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion,a.damage,false);
             }
             if(a.alive()){
                 if(a.ice>0)environmentArt.ice(c,x,y,scale,a.ice);

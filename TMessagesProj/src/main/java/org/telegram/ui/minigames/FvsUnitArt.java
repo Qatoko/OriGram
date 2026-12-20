@@ -38,16 +38,17 @@ final class FvsUnitArt {
         draw(c,unit,role,x,y,scale,time,clip,progress,null);
     }
     void draw(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage){
-        drawInternal(c,unit,role,x,y,scale,time,clip,progress,damage,true);
+        drawInternal(c,unit,role,x,y,scale,time,clip,progress,damage,true,clip==FvsMotion.Clip.MOVE?1:0,clip==FvsMotion.Clip.MOVE?progress:0);
     }
-    void drawBattle(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage){
-        drawInternal(c,unit,role,x,y,scale,time,clip,progress,damage,false);
+    void drawMotion(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion motion,FvsDamage damage,boolean previewEffects){
+        drawInternal(c,unit,role,x,y,scale,time,motion.clip(),motion.progress(),damage,previewEffects,motion.gaitWeight(),motion.gaitPhase());
     }
-    private void drawInternal(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage,boolean previewEffects){
+    private void drawInternal(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage,boolean previewEffects,float gait,float gaitPhase){
         if(scale<=0||!Float.isFinite(scale))return;
         float mobility=damage==null?1:damage.movement(),power=damage==null?1:damage.action();
         boolean attack=role==FvsUnit.Role.ATTACK;
-        boolean moving=attack&&clip==FvsMotion.Clip.MOVE;
+        if(!attack||clip==FvsMotion.Clip.DEATH)gait=0;
+        boolean moving=gait>0;
         float wave=(float)Math.sin(time*6.4f*mobility);
         float act=clip==FvsMotion.Clip.ACTION?FvsMotion.action(progress)*power:0;
         float hit=clip==FvsMotion.Clip.HIT?FvsMotion.hit(progress):0;
@@ -56,7 +57,7 @@ final class FvsUnitArt {
         oval(c,0x55202a2e,0,1,48,5);
         if(attack)c.scale(-1,1);
         // A missing component may affect gait, never the intact body's proportions.
-        if(mobility<1&&moving)c.rotate(wave*3,0,0);
+        if(mobility<1&&moving)c.rotate(wave*3*gait,0,0);
         if(clip==FvsMotion.Clip.ACTION){c.translate(act*FvsMotion.actionTravel(unit),0);c.rotate(act*FvsMotion.actionTilt(unit),-8,-12);}
         if(clip==FvsMotion.Clip.HIT){c.translate(-hit*FvsMotion.recoilTravel(unit),0);c.rotate(-hit*FvsMotion.recoilTilt(unit),0,0);}
         if(clip==FvsMotion.Clip.DEATH){
@@ -68,7 +69,7 @@ final class FvsUnitArt {
             }
         }
         int body=death>0?c.saveLayerAlpha(-100,-155,100,70,Math.round(255*(1-death*(FvsMotion.death(unit)==FvsMotion.Death.SHATTER?1f:.25f)))):c.save();
-        profiles.draw(c,unit,attack,moving,time,progress,act,mobility,damage);
+        profiles.draw(c,unit,attack,gait,time,gaitPhase,act,mobility,damage);
         c.restoreToCount(body);
         if(previewEffects&&clip==FvsMotion.Clip.ACTION)actionEffect(c,unit,progress);
         if(previewEffects&&clip==FvsMotion.Clip.HIT){

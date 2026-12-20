@@ -17,7 +17,7 @@ final class FvsUnitPreview extends View {
     private final FvsDamage damage=new FvsDamage();
     void detach(int part){if(damage.detach(part)){play(FvsMotion.Clip.HIT);}}
     void repair(){damage.reset();play(role==FvsUnit.Role.ATTACK?FvsMotion.Clip.MOVE:FvsMotion.Clip.IDLE);}
-    void play(FvsMotion.Clip clip){motion.play(clip);previous=0;time=0;invalidate();}
+    void play(FvsMotion.Clip clip){motion.play(clip);previous=0;invalidate();}
     FvsUnitPreview(Context context,FvsUnit unit,FvsUnit.Role role){
         super(context);this.unit=unit;this.role=role;
         motion.play(role==FvsUnit.Role.ATTACK?FvsMotion.Clip.MOVE:FvsMotion.Clip.IDLE);
@@ -41,7 +41,7 @@ final class FvsUnitPreview extends View {
         else c.drawRoundRect(x-r,y-r,x+r,y+r,r*.12f,r*.12f,p);
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.32f));p.setStrokeWidth(Math.max(1,s*.65f));
         c.drawLine(w*.19f,ground,w*.81f,ground,p);
-        art.draw(c,unit,role,w*.5f,ground,s,time,motion.clip(),motion.progress(),damage);
+        art.drawMotion(c,unit,role,w*.5f,ground,s,time,motion,damage,true);
         if(hasWindowFocus()&&isShown()&&isAttachedToWindow()&&(motion.clip()!=FvsMotion.Clip.DEATH||motion.progress()<1))postInvalidateDelayed(33);
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}
