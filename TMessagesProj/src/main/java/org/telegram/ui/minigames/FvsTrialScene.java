@@ -111,11 +111,9 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             }else art.draw(c,a.unit,a.role,x,y,scale,a.animationTime,a.motion.clip(),a.motion.progress(),a.damage);
             if(a.alive()){
                 if(a.ice>0)environmentArt.ice(c,x,y,scale,a.ice);
-                float half=cell*.31f,yy=y-110*scale;
-                p.setColor(0xff293338);c.drawRoundRect(x-half,yy,x+half,yy+4*scale,2*scale,2*scale,p);
-                p.setColor(a.role==FvsUnit.Role.DEFENSE?0xffa4e0b7:0xffe6bc8d);
-                c.drawRect(x-half,yy,x-half+2*half*a.ratio(),yy+4*scale,p);
-                if(a.muted>0||a.slow>0||a.marked>0){p.setColor(a.muted>0?0xffe2a2a3:a.marked>0?0xffe6bc8d:0xff99cee2);c.drawCircle(x+half+4*scale,yy+2*scale,3*scale,p);}
+                // Ordinary units communicate health through their damage rig, not a HUD bar.
+                // Keep transient status feedback independent of remaining HP.
+                if(a.muted>0||a.slow>0||a.marked>0){p.setColor(a.muted>0?0xffe2a2a3:a.marked>0?0xffe6bc8d:0xff99cee2);c.drawCircle(x+cell*.31f+4*scale,y-108*scale,3*scale,p);}
             }
         }
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
