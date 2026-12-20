@@ -1,3 +1,3 @@
 # Mentor voice references
 
-The approved samples `pasha_mumble_2.mp3` and `rks_speech.mp3` are references only. The runtime generates a small formant phoneme bank locally and schedules it from the actual localized text. No MP3 assets are required in the APK. Approximate pitch targets: Pasha 155 Hz, RKZ 250 Hz. The initial synthetic timbres must be auditioned on-device; they do not replicate the recordings exactly. Tea, cup and paper prop effects are still separate work.
+Zapretka uses six 144-ms ADPCM speech grains extracted from the approved original `rks_speech.mp3`, normalized and edge-faded at 12 kHz, embedded in `CvsZapretkaVoice.java`. This is concatenative pseudo-speech synthesis: text drives the grain sequence, rhythm, punctuation and restrained pitch variation. No external MP3 installation is needed. Pasha's existing formant voice is unchanged. The source excerpts are not complete utterances; the final synthesized voice still requires an on-device audition.

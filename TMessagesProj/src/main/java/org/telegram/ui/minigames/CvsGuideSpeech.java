@@ -49,7 +49,7 @@ final class CvsGuideSpeech {
         float rate=1+random*(pasha?.46f:.16f)+(float)Math.sin(index*1.6f)*(pasha?.10f:.045f);
         if(mood>0)rate+=.08f;else if(mood<0)rate-=.09f;
         if(following=='?')rate+=.14f;else if(following=='!')rate+=.09f;else if(following=='.'||following==0x2026)rate-=.09f;
-        rate=Math.max(.76f,Math.min(1.33f,rate));
+        rate=pasha?Math.max(.76f,Math.min(1.33f,rate)):Math.max(.91f,Math.min(1.12f,rate));
         // Pasha's rhythm is irregular, RKZ's is more legato. Leave room for
         // each synthesized syllable to end before the next one starts.
         int total=Math.max((int)(158/rate),length*(pasha?29:34))+(pasha?Math.floorMod(h,32):12);

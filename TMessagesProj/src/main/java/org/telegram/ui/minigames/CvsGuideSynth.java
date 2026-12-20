@@ -3,9 +3,8 @@ package org.telegram.ui.minigames;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Small original formant synthesizer: six vowel shapes per mentor. The voice
- * reference recordings informed only the approximate pitch range; the PCM is
- * newly synthesized locally and does not contain portions of those recordings. */
+/** Pasha retains the formant synth. Zapretka uses source-derived speech grains
+ * to preserve the approved voice instead of inventing a different timbre. */
 final class CvsGuideSynth {
     static final int RATE=22050;
     static final int LENGTH=(int)(RATE*.144);
@@ -15,6 +14,7 @@ final class CvsGuideSynth {
     };
     private CvsGuideSynth(){}
     static short[] syllable(boolean pasha,int vowel){
+        if(!pasha)return CvsZapretkaVoice.syllable(vowel,LENGTH);
         double[] f=FORMANTS[Math.floorMod(vowel,FORMANTS.length)];
         short[] pcm=new short[LENGTH];
         double phase=0,low=0;int noise=(pasha?7919:104729)+vowel*17;
