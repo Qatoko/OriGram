@@ -1,5 +1,10 @@
 {
   "en": {
+    "fvs_motion_idle": "Idle",
+    "fvs_motion_move": "Move",
+    "fvs_motion_action": "Action",
+    "fvs_motion_hit": "Hit",
+    "fvs_motion_death": "Death",
     "fvs_army_catalog": "Armies · concepts",
     "fvs_army_draft": "Concept only · not yet playable",
     "fvs_unit_moth_name": "Night moth",
@@ -451,6 +456,11 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_motion_idle": "Покой",
+    "fvs_motion_move": "Ход",
+    "fvs_motion_action": "Действие",
+    "fvs_motion_hit": "Удар",
+    "fvs_motion_death": "Гибель",
     "fvs_army_catalog": "Армии · концепты",
     "fvs_army_draft": "Концепт · пока недоступен в бою",
     "fvs_unit_moth_name": "Ночная бабочка",
