@@ -117,6 +117,7 @@ public final class OriGramGameActivity extends Activity {
     private CvsRoute activeRoute=CvsRoute.FREEDOM_DEFENSE;
     private enum Screen { MENU, ARMY, TRIAL, PILOT_ROSTER, PILOT }
     private Screen screen=Screen.MENU;
+    private FvsWorldCamera.Zone homeZone=FvsWorldCamera.Zone.CENTER;
 
     public static void open(Activity activity, int account) {
         if (!FvsAccount.valid(account)) return;
@@ -206,7 +207,7 @@ public final class OriGramGameActivity extends Activity {
     private void showMenu() {
         if(!validAccount()){finish();return;}
         clearScreen(Screen.MENU);
-        root.addView(new FvsHomeView(this,this::finish,this::showAudioSettings,this::showArmy,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES)),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new FvsSpatialHomeView(this,this::finish,this::showAudioSettings,this::showArmy,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES),homeZone,zone->homeZone=zone),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();enterScreen();refreshRunning();
     }
 
@@ -280,7 +281,11 @@ public final class OriGramGameActivity extends Activity {
                 if(gameView!=null&&gameView.cancelDrag()){gameView.invalidate();return;}
             }
             if(screen==Screen.TRIAL)showArmy();else showPilot();
-        }else if(screen==Screen.MENU)finish();
+        }else if(screen==Screen.MENU){
+            android.view.View child=root.getChildAt(0);
+            if(child instanceof FvsSpatialHomeView&&((FvsSpatialHomeView)child).backToCenter())return;
+            finish();
+        }
         else showMenu();
     }
 

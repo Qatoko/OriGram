@@ -1,5 +1,7 @@
 {
   "en": {
+    "fvs_world_almanac": "Almanac",
+    "fvs_world_courtyard": "Courtyard",
     "fvs_bank_scatter": "Collect stars",
     "fvs_loadout_title": "Prepare for battle",
     "fvs_loadout_available": "Available units",
@@ -542,6 +544,8 @@
     "fvs_loot_save_failed": "Could not save the reward."
   },
   "ru": {
+    "fvs_world_almanac": "Альманах",
+    "fvs_world_courtyard": "Общий двор",
     "fvs_bank_scatter": "Соберите звёзды",
     "fvs_loadout_title": "Подготовка к бою",
     "fvs_loadout_available": "Доступные бойцы",
