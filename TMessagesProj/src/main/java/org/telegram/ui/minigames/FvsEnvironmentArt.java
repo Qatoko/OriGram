@@ -35,17 +35,19 @@ final class FvsEnvironmentArt {
             p.setColor(0x446d4828);c.drawRect(0,top,width,bottom,p);
             for(int i=0;i<FvsTrial.COLS;i++)if(e.leaves[lane][i]){
                 float x=(i+.5f)*cell;
-                for(int j=0;j<9;j++){
+                for(int j=0;j<6;j++){
                     float dx=((j*19)%37-18)/40f*cell,dy=((j*13)%29-14)/34f*h;
                     leaf(c,x+dx,y+dy,cell*.12f,j*37,j%3);
                 }
             }
         }else if(e.water(lane)){
             p.setColor(0xff416e83);c.drawRect(0,top,width,bottom,p);
-            p.setColor(0xff80aab5);p.setStrokeWidth(1.6f);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xff345b70);c.drawRect(0,bottom-h*.07f,width,bottom,p);
+            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(1,h*.018f));
             for(int j=0;j<FvsTrial.COLS*2;j++){
-                float x=(j*.5f+.18f)*cell,y1=top+h*(.22f+(j%3)*.25f)+(float)Math.sin(time*2+j)*h*.05f;
-                c.drawLine(x,y1,x+cell*.28f,y1,p);
+                float x=(j*.5f+.18f)*cell,y1=top+h*(.22f+(j%3)*.25f)+(float)Math.sin(time*1.6f+j)*h*.045f;
+                p.setColor(0x608fb6c1);c.drawLine(x,y1,x+cell*.28f,y1,p);
+                p.setColor(0x304b7187);c.drawLine(x+cell*.07f,y1+h*.065f,x+cell*.34f,y1+h*.065f,p);
             }
         }
     }
@@ -62,11 +64,11 @@ final class FvsEnvironmentArt {
             for(int i=0;i<8;i++){float x=(i*w*.22f+time*8)%(w+w*.4f)-w*.2f;float y=h*(.12f+(i%5)*.19f);c.drawOval(x-w*.25f,y-h*.1f,x+w*.25f,y+h*.1f,p);}
         }
         if(e.active==FvsEnvironment.Mode.SNOW){
-            boolean storm=e.blizzard>0;int count=storm?90:22;
-            p.setColor(storm?0x99eff7fa:0x66eff7fa);p.setStrokeWidth(storm?1.8f:1.4f);
+            boolean storm=e.blizzard>0;int count=storm?64:24;
+            float u=Math.max(.6f,Math.min(w/680f,h/340f));p.setColor(storm?0x80eff7fa:0x66eff7fa);p.setStrokeWidth(storm?1.8f*u:1.4f*u);
             for(int i=0;i<count;i++){
                 float x=(i*67+time*(storm?145:16))%w,y=(i*43+time*(storm?70:24))%h;
-                if(storm)c.drawLine(x,y,x-13,y-6,p);else c.drawCircle(x,y,1.8f,p);
+                if(storm)c.drawLine(x,y,x-13*u,y-6*u,p);else c.drawCircle(x,y,(1.2f+(i%3)*.35f)*u,p);
             }
         }
         if(e.active==FvsEnvironment.Mode.AUTUMN){

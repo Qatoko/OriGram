@@ -70,12 +70,35 @@ final class FvsCombatFx implements FvsTrial.Feedback {
                     if(distance<u*.12f)break;
                     float a=from+direction*Math.min(distance*.30f,u*.36f),b=x-direction*Math.min(distance*.10f,u*.1f);
                     switch(fx.unit){
-                        case GLUTTON:case TROLL:case PARASITE:case ISOLATOR:
+                        case GLUTTON:
+                            // Heavy contact: a short crushing arc instead of a generic ranged trail.
+                            p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(1,u*.08f));p.setColor(color(fx.tint,fade*.9f));
+                            c.drawArc(b-u*.30f,y-u*.34f,b+u*.30f,y+u*.34f,direction>0?-82:98,164,false,p);p.setStyle(Paint.Style.FILL);
+                            break;
+                        case TROLL:case PARASITE:case ISOLATOR:
                             for(int i=0;i<3;i++){float yy=y+(i-1)*u*.17f;line(c,b-direction*u*(.30f+.10f*t),yy-u*.13f,b+direction*u*.10f,yy+u*.08f,u*.035f,fx.tint,fade);}
                             break;
+                        case MOTH:case MULTIACCOUNT:{
+                            int count=fx.unit==FvsUnit.MOTH?2:3;
+                            for(int i=0;i<count;i++){
+                                float at=.50f+.48f*CvsSkeleton.ease(t);
+                                float xx=a+(b-a)*at-direction*i*u*.10f;
+                                float yy=y+(float)Math.sin(t*5+i*2)*u*.13f;
+                                diamond(c,xx,yy,u*.072f,fx.tint,fade*.85f);
+                            }
+                            break;
+                        }
                         case CENSOR:case OBSERVER:case CAPTCHA:case REGULATOR:
                             line(c,a,y,b,y,u*.10f,fx.tint,fade*.20f);line(c,a,y,b,y,u*.032f,fx.tint,fade*.95f);
-                            diamond(c,b,y,u*.10f,0xffe6f4f3,fade);break;
+                            diamond(c,b,y,u*.10f,0xffe6f4f3,fade);
+                            if(fx.unit==FvsUnit.OBSERVER||fx.unit==FvsUnit.CAPTCHA){
+                                float rad=u*(.15f+.15f*t);
+                                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,u*.028f));p.setColor(color(fx.tint,fade*.85f));
+                                if(fx.unit==FvsUnit.OBSERVER)c.drawCircle(b,y,rad,p);
+                                else c.drawRoundRect(b-rad,y-rad,b+rad,y+rad,rad*.18f,rad*.18f,p);
+                                p.setStyle(Paint.Style.FILL);
+                            }
+                            break;
                         case SHARD:case SPAMMER:case PAPERWORK:
                             for(int i=0;i<3;i++){float yy=y+(i-1)*u*.12f,xx=b-direction*(i*.13f+t*.05f)*u;
                                 line(c,a,yy,xx,yy,u*.025f,fx.tint,fade*.65f);
