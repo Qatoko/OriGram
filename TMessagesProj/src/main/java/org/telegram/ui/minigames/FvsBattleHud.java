@@ -92,7 +92,7 @@ final class FvsBattleHud extends View {
             FvsUi.outline(q,-31,-54,31,54,9);p.setColor(0xff384952);c.drawPath(q,p);
             FvsUi.outline(q,-26,-49,26,49,6);p.setColor(0xff132027);c.drawPath(q,p);
             float fill=bank.ready()?bank.payout()/(2f*CvsStarBank.CAPACITY):bank.principal()/(float)CvsStarBank.CAPACITY;
-            int clip=c.save();c.clipPath(q);p.setColor(bank.ready()?0xffd9bc72:0xff9f864d);c.drawRect(-26,49-98*fill,26,49,p);c.restoreToCount(clip);
+            int clip=c.save();c.clipPath(q);p.setColor(bank.burst()>0?0xffffe6a1:bank.ready()?0xffd9bc72:bank.processing()?FvsUi.mix(0xff9f864d,0xffffe6a1,1-bank.remaining()/CvsStarBank.DURATION):0xff9f864d);c.drawRect(-26,49-98*fill,26,49,p);c.restoreToCount(clip);
             p.setStrokeWidth(1);p.setColor(0xffb5aa86);
             for(int i=1;i<5;i++){float y=49-i*19.6f;c.drawLine(18,y,25,y,p);}
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(15);p.setColor(0xfff0dfb0);

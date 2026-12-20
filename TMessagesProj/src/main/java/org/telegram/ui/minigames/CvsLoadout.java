@@ -32,7 +32,7 @@ final class CvsLoadout {
         return effects(level,team,1);
     }
     static EnumSet<CvsSoundCue> effects(CvsLevel level,CvsBattleModel.Kind[] team,int mission){
-        EnumSet<CvsSoundCue> cues=EnumSet.of(SELECT,PLACE,REJECT,COLLECT,WAVE,DEFEAT,COUNTDOWN,BATTLE_START,
+        EnumSet<CvsSoundCue> cues=EnumSet.of(SELECT,PLACE,REJECT,COLLECT,STAR_READY,WAVE,DEFEAT,COUNTDOWN,BATTLE_START,
                 BOT_SPAWN_LIGHT,BOT_SPAWN_MEDIUM,BOT_SPAWN_HEAVY,FIGHTER_HIT,SHIELD_HIT);
         if(level==null){
             cues.addAll(EnumSet.of(EYE,EYE_DROP,WIFI_COLLECT,STAR_READY,WAVE_CLEAR,BOT_DOWN,FIGHTER_DOWN,SHOT,CHANNEL_SUMMON,REMOVE,IMPACT,ARMOR_BREAK,HEAL,REDIRECT,GIANT_STRIKE,SPAM_STRIKE,SILENT_SHOT,PIERCE,MODERATOR_SHOT,STICKER_THROW,VOICE_WAVE));

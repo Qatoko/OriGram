@@ -25,11 +25,11 @@ final class CvsResourceArt {
         starPath(path,x,y,radius);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setStrokeWidth(radius*.48f);
-        paint.setColor(((int)(18*opacity)<<24)|0x00ffd477);
+        paint.setStrokeWidth(radius*.90f);
+        paint.setColor(((int)(26*opacity)<<24)|0x00ffd477);
         c.drawPath(path,paint);
-        paint.setStrokeWidth(radius*.25f);
-        paint.setColor(((int)(36*opacity)<<24)|0x00ffd477);
+        paint.setStrokeWidth(radius*.48f);
+        paint.setColor(((int)(72*opacity)<<24)|0x00ffd477);
         c.drawPath(path,paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(((int)(255*opacity)<<24)|0x00ffe09a);
@@ -57,12 +57,12 @@ final class CvsResourceArt {
             color(0x55f8d77f);
             canvasTrail(c,x,y);
         }
-        float urgency=CvsSkeleton.clamp01((resource.age-10)/3);
+        float urgency=resource.banked?0:CvsSkeleton.clamp01((resource.age-10)/3);
         // A gentle pulse replaces the circular expiration indicator.
         float pulse=.5f+.5f*(float)Math.cos(resource.age*9);
         float opacity=1-urgency*(.18f+.36f*pulse);
         if(!landed)c.rotate(CvsStarMotion.rotation(resource),x,y);
-        glowStar(c,paint,path,x,y+bob,16.5f*entry,opacity);
+        glowStar(c,paint,path,x,y+bob,23f*entry*(1+.07f*pulse),opacity);
         c.restoreToCount(save);
     }
 }

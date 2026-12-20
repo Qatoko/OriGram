@@ -1,5 +1,6 @@
 {
   "en": {
+    "fvs_bank_scatter": "Collect stars",
     "fvs_loadout_title": "Prepare for battle",
     "fvs_loadout_available": "Available units",
     "fvs_loadout_order": "Squad order",
@@ -516,6 +517,7 @@
     "cvs_guide_pasha": "Bezurov"
   },
   "ru": {
+    "fvs_bank_scatter": "Соберите звёзды",
     "fvs_loadout_title": "Подготовка к бою",
     "fvs_loadout_available": "Доступные бойцы",
     "fvs_loadout_order": "Порядок отряда",

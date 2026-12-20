@@ -17,19 +17,21 @@ final class FvsTrialView extends LinearLayout {
     private final LinearLayout defense,attack;
     private final TextView status;
     private final Button flip;
-    private final CvsHudButton pause;
+    private final CvsHudButton pause,erase;
+    private final FvsModeGlow modeGlow=new FvsModeGlow();
     private final FvsPauseLayer pauseLayer;
     private final Runnable togglePause;
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsTrialView(Context context,Runnable back,Runnable togglePause,CvsAudio audio){
-        super(context);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        super(context);this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setForeground(modeGlow);
         LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
         CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         status=new TextView(context);status.setTextSize(13);status.setTextColor(0xffe6edf0);status.setGravity(Gravity.CENTER);FvsUi.heading(status);header.addView(status,new LayoutParams(0,-2,1));
         flip=button(text("fvs_trial_flip"));header.addView(flip,new LayoutParams(dp(98),dp(40)));
         Button reset=button(text("fvs_trial_reset"));header.addView(reset,new LayoutParams(dp(78),dp(40)));
+        erase=new CvsHudButton(context,CvsHudButton.Icon.ERASE);erase.setContentDescription(text("cvs_remove"));header.addView(erase,new LayoutParams(dp(42),dp(40)));
         pause=new CvsHudButton(context,CvsHudButton.Icon.PAUSE);pause.setContentDescription(text("fvs_trial_pause"));header.addView(pause,new LayoutParams(dp(42),dp(40)));addView(header,new LayoutParams(-1,dp(40)));
         scene=new FvsTrialScene(this::refresh);scene.setAudio(audio);
         Button environment=button(text(scene.trial.environment.mode.key()));
@@ -37,6 +39,7 @@ final class FvsTrialView extends LinearLayout {
         LinearLayout middle=new LinearLayout(context);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
         defense=new LinearLayout(context);defense.setOrientation(VERTICAL);middle.addView(defense,new LayoutParams(dp(84),-1));
         game=new OriGramGameView(context,scene);
+        erase.setOnClickListener(v->{if(!paused&&game.isRunning())scene.toggleRemove();});
         android.widget.FrameLayout field=new android.widget.FrameLayout(context);field.addView(game,new android.widget.FrameLayout.LayoutParams(-1,-1));middle.addView(field,new LayoutParams(0,-1,1));
         attack=new LinearLayout(context);attack.setOrientation(VERTICAL);middle.addView(attack,new LayoutParams(dp(84),-1));
         environment.setOnClickListener(v->{
@@ -56,7 +59,7 @@ final class FvsTrialView extends LinearLayout {
         if(paused==value)return;paused=value;togglePause.run();
         pause.setIcon(value?CvsHudButton.Icon.PLAY:CvsHudButton.Icon.PAUSE);
         pause.setContentDescription(text(value?"fvs_trial_resume":"fvs_trial_pause"));
-        if(value)pauseLayer.show();else pauseLayer.hide();
+        if(value)pauseLayer.show();else pauseLayer.hide();modeGlow.setTint(value?0:scene.modeTint());
     }
     private Button button(String value){Button b=new Button(getContext());FvsUi.action(b,FvsUi.FREEDOM);b.setText(value);b.setTextSize(11);b.setPadding(dp(2),0,dp(2),0);b.setMinimumHeight(0);b.setMinHeight(0);return b;}
     private void rosters(){
@@ -91,5 +94,5 @@ final class FvsTrialView extends LinearLayout {
             for(int j=0;j<row.getChildCount();j++){FvsModelCard card=(FvsModelCard)row.getChildAt(j);card.setSelected(scene.isSelected(card.unit,card.role));}
         }
     }
-    private void refresh(){syncSelection(defense);syncSelection(attack);status.setText(text(scene.trial.environment.blizzard>0?"fvs_env_blizzard":"fvs_trial_title")+" · "+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated);}
+    private void refresh(){modeGlow.setTint(paused?0:scene.modeTint());erase.setSelected(scene.isRemoving());syncSelection(defense);syncSelection(attack);status.setText(text(scene.trial.environment.blizzard>0?"fvs_env_blizzard":"fvs_trial_title")+" · "+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated);}
 }

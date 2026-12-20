@@ -44,7 +44,7 @@ final class CvsStarBankView extends LinearLayout {
                 p.setStyle(Paint.Style.FILL);p.setColor(0xff344850);c.drawRoundRect(-32,-55,32,55,9,9,p);
                 p.setColor(0xff131f25);c.drawRoundRect(-28,-51,28,51,6,6,p);
                 int clip=c.save();c.clipRect(-28,51-102*fill,28,51);
-                p.setColor(b.ready()?0xffd6b66c:0xff9d8349);c.drawRoundRect(-28,-51,28,51,6,6,p);
+                p.setColor(b.burst()>0?0xffffe6a1:b.ready()?0xffd6b66c:b.processing()?FvsUi.mix(0xff9d8349,0xffffe6a1,1-b.remaining()/CvsStarBank.DURATION):0xff9d8349);c.drawRoundRect(-28,-51,28,51,6,6,p);
                 c.restoreToCount(clip);
                 p.setColor(0xffd9ba73);p.setStrokeWidth(1.3f);
                 for(int i=1;i<4;i++){float y=51-i*25.5f;c.drawLine(18,y,27,y,p);}
@@ -60,7 +60,7 @@ final class CvsStarBankView extends LinearLayout {
         deposit.setOnClickListener(v->{if(running.getAsBoolean())scene.depositStars();});
         deposit.setOnLongClickListener(v->{repeat.run();return true;});
         action=button(context);addView(action,new LayoutParams(-1,dp(40)));
-        action.setOnClickListener(v->{if(!running.getAsBoolean())return;if(scene.battle.bank.ready())scene.claimBank();else scene.startBank();});
+        action.setOnClickListener(v->{if(!running.getAsBoolean())return;scene.startBank();});
         refresh();
     }
     private TextView label(Context context,int size,int tint){
@@ -73,13 +73,14 @@ final class CvsStarBankView extends LinearLayout {
     void refresh(){
         CvsStarBank b=scene.battle.bank;int seconds=(int)Math.ceil(b.remaining());
         int balance=scene.battle.balance;boolean active=running.getAsBoolean()&&scene.battle.running();
+        vessel.invalidate();amount.setTextColor(b.burst()>0?0xfffff1b1:0xffffd477);
         if(lastPrincipal==b.principal()&&lastPayout==b.payout()&&lastSeconds==seconds&&lastBalance==balance&&lastRunning==active)return;
         lastPrincipal=b.principal();lastPayout=b.payout();lastSeconds=seconds;lastBalance=balance;lastRunning=active;
         amount.setText(b.ready()?b.payout()+" ★":b.principal()+"/"+CvsStarBank.CAPACITY);
-        detail.setText(b.ready()?(balance>=CvsBattleModel.MAX_STARS?text("fvs_wallet_full"):text("fvs_bank_ready")):b.processing()?seconds+" "+text("pvs_seconds"):b.principal()*2+" ★  ×2");
+        detail.setText(b.ready()?text("fvs_bank_scatter"):b.processing()?seconds+" "+text("pvs_seconds"):b.principal()*2+" ★  ×2");
         deposit.setEnabled(active&&b.canDeposit(balance));
-        action.setText(text(b.ready()?"fvs_bank_claim":b.processing()?"fvs_bank_wait":"fvs_bank_start"));
-        action.setEnabled(active&&(b.canClaim(balance)||b.canStart()));
+        action.setText(text(b.ready()?"fvs_bank_scatter":b.processing()?"fvs_bank_wait":"fvs_bank_start"));
+        action.setEnabled(active&&b.canStart());
         vessel.invalidate();
     }
     @Override protected void onDetachedFromWindow(){deposit.removeCallbacks(repeat);super.onDetachedFromWindow();}

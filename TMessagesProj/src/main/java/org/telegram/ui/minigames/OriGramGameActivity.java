@@ -390,6 +390,8 @@ public final class OriGramGameActivity extends Activity {
         shell.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
         final OriGramGameView raidView=gameView;
         scene.reservoir=new CvsWifiReservoirView(this,raid,raidView::isRunning,scene::drainWifi);
+        scene.reservoir.setReadySignal(()->{if(audio!=null)audio.play(CvsSoundCue.STAR_READY);});
+        scene.modeGlow=new FvsModeGlow();shell.setForeground(scene.modeGlow);
         middle.addView(scene.reservoir,new LinearLayout.LayoutParams(dp(96),-1));
         middle.addView(gameView,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout roster=new LinearLayout(this);roster.setOrientation(LinearLayout.VERTICAL);
@@ -688,9 +690,11 @@ public final class OriGramGameActivity extends Activity {
             middle.addView(bank,new LinearLayout.LayoutParams(dp(96),-1));
             if(skills.getChildCount()>0){bottom.addView(skills,new LinearLayout.LayoutParams(-1,dp(40)));shell.addView(bottom,new LinearLayout.LayoutParams(-1,-2));}
         }
+        final FvsModeGlow modeGlow=new FvsModeGlow();shell.setForeground(modeGlow);
         final int[] shown = {-1, -1};
         scene.setOnChanged(() -> {
             CvsBattleModel battle = scene.battle;
+            modeGlow.setTint(!battle.running()?0:scene.isRemoving()?FvsModeGlow.REMOVE:scene.activeFighter()>=0?FvsUi.accent(activeRoute.mentor):0);
             bank.refresh();
             if (shown[0] != battle.balance) {
                 shown[0] = battle.balance;

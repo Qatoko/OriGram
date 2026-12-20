@@ -134,6 +134,7 @@ final class CvsBoardScene implements OriGramGameView.Scene {
         changed();
     }
     boolean isRemoving() { return input.removing(); }
+    int modeTint(){return isRemoving()?FvsModeGlow.REMOVE:activeFighter()>=0?FvsUi.FREEDOM:0;}
     int activeFighter() { return dragSlot>=0?dragSlot:input.fighter(); }
     void setOnChanged(Runnable listener) { onChanged = listener; }
     private void changed() { if (onChanged != null) onChanged.run(); }

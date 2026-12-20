@@ -23,6 +23,8 @@ final class CvsWifiReservoirView extends View {
     private float downY,travel;
     private int pointer=-1;
     private ValueAnimator returnAnimation;
+    private Runnable readySignal;
+    void setReadySignal(Runnable value){readySignal=value;}
     CvsWifiReservoirView(Context context,CvsRaid raid,BooleanSupplier running,BooleanSupplier drain){
         this(context,()->raid.storedWifi,()->raid.wifi,raid::canDrainWifi,running,drain);
     }
@@ -38,7 +40,9 @@ final class CvsWifiReservoirView extends View {
         boolean next=canDrain.getAsBoolean();
         boolean full=wallet.getAsInt()>=CvsRaid.MAX_WIFI;
         if(shown==reserve.getAsInt()&&ready==next&&walletFull==full)return;
+        boolean becameReady=shown>=0&&!ready&&next;
         shown=reserve.getAsInt();ready=next;walletFull=full;
+        if(becameReady&&readySignal!=null&&running.getAsBoolean())readySignal.run();
         amount=shown+" / "+CvsRaid.WIFI_CAPACITY;
         hint=wallet.getAsInt()>=CvsRaid.MAX_WIFI?text("fvs_wallet_full"):ready?text("pvs_wifi_pull"):text("pvs_wifi_minimum")+" "+CvsRaid.WIFI_DRAIN_MIN;
         setContentDescription(label+" "+amount+" · "+hint);
@@ -51,6 +55,9 @@ final class CvsWifiReservoirView extends View {
         super.onDraw(c);
         float s=unit();
         if(s<=0)return;
+        boolean animateReady=ready&&isShown()&&hasWindowFocus()&&running.getAsBoolean();
+        float pulse=animateReady?.5f+.5f*(float)Math.sin(android.os.SystemClock.uptimeMillis()*.009):0;
+        int readyColor=FvsUi.mix(0xff86dcd2,0xffd6ffe0,pulse);
         int save=c.save();
         c.translate(getWidth()*.5f,getHeight()*.5f);c.scale(s,s);
         if(tall()){
@@ -59,12 +66,13 @@ final class CvsWifiReservoirView extends View {
             p.setTextSize(13);p.setColor(0xffdce9e9);c.drawText(amount,0,-67,p);
             p.setColor(0xff344850);c.drawRoundRect(-37,-53,7,70,7,7,p);
             p.setColor(0xff13232a);c.drawRoundRect(-34,-50,4,67,5,5,p);
-            int jar=c.save();float fill=Math.min(1,shown/(float)CvsRaid.WIFI_CAPACITY);c.clipRect(-34,67-117*fill,4,67);p.setColor(ready?0xff86dcd2:0xff4a8888);c.drawRoundRect(-34,-50,4,67,5,5,p);c.restoreToCount(jar);
+            int jar=c.save();float fill=Math.min(1,shown/(float)CvsRaid.WIFI_CAPACITY);c.clipRect(-34,67-117*fill,4,67);p.setColor(ready?readyColor:0xff4a8888);c.drawRoundRect(-34,-50,4,67,5,5,p);c.restoreToCount(jar);
             p.setColor(0xff82a9aa);p.setStrokeWidth(1.2f);float threshold=67-117f*CvsRaid.WIFI_DRAIN_MIN/CvsRaid.WIFI_CAPACITY;c.drawLine(-34,threshold,4,threshold,p);
             p.setColor(0xff334850);c.drawRoundRect(14,-48,42,70,8,8,p);p.setColor(0xff142127);c.drawRoundRect(25,-40,31,55,3,3,p);
-            float y=-34+travel*78;p.setColor(ready?0xff80cbb2:0xff64787e);c.drawRoundRect(13,y-7,43,y+7,5,5,p);
-            p.setTextSize(10);p.setColor(ready?0xff86dcd2:0xffaeb9c4);c.drawText(walletFull?"9999":ready?"↓":String.valueOf(CvsRaid.WIFI_DRAIN_MIN),0,88,p);
-            c.restoreToCount(save);return;
+            float y=-34+travel*78;p.setColor(ready?readyColor:0xff64787e);c.drawRoundRect(13,y-7,43,y+7,5,5,p);
+            p.setTextSize(10);p.setColor(ready?readyColor:0xffaeb9c4);c.drawText(walletFull?"9999":ready?"↓":String.valueOf(CvsRaid.WIFI_DRAIN_MIN),0,88,p);
+            if(ready){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setColor(readyColor);c.drawRoundRect(12,-49,44,71,8,8,p);p.setStyle(Paint.Style.FILL);float arrowY=80+5*pulse;c.drawLine(23,arrowY,28,arrowY+5,p);c.drawLine(28,arrowY+5,33,arrowY,p);}
+            c.restoreToCount(save);if(animateReady)postInvalidateDelayed(33);return;
         }
         p.setStyle(Paint.Style.FILL);p.setColor(0xff19272e);
         c.drawRoundRect(-156,-28,156,28,12,12,p);
@@ -74,23 +82,24 @@ final class CvsWifiReservoirView extends View {
         float fill=Math.min(1,shown/(float)CvsRaid.WIFI_CAPACITY);
         int jar=c.save();
         c.clipRect(-141,17-32*fill,-92,17);
-        p.setColor(ready?0xff86dcd2:0xff4a8888);c.drawRoundRect(-141,-15,-92,17,5,5,p);
+        p.setColor(ready?readyColor:0xff4a8888);c.drawRoundRect(-141,-15,-92,17,5,5,p);
         c.restoreToCount(jar);
         p.setColor(0xff82a9aa);c.drawRoundRect(-136,-22,-97,-16,3,3,p);
         p.setStrokeWidth(1.2f);c.drawLine(-140,17-32f*CvsRaid.WIFI_DRAIN_MIN/CvsRaid.WIFI_CAPACITY,-93,17-32f*CvsRaid.WIFI_DRAIN_MIN/CvsRaid.WIFI_CAPACITY,p);
         p.setTextAlign(Paint.Align.LEFT);p.setTextSize(10);p.setColor(0xffaeb9c4);
         c.drawText(label,-80,-11,p);
         p.setTextSize(18);p.setColor(0xffdce9e9);c.drawText(amount,-80,8,p);
-        p.setTextSize(10);p.setColor(ready?0xff86dcd2:0xffaeb9c4);c.drawText(hint,-80,21,p);
+        p.setTextSize(10);p.setColor(ready?readyColor:0xffaeb9c4);c.drawText(hint,-80,21,p);
         // Mechanical handle travels down a fixed track. It springs back after release.
         p.setColor(0xff334850);c.drawRoundRect(111,-20,142,21,10,10,p);
         p.setColor(0xff142127);c.drawRoundRect(123,-17,130,17,3,3,p);
         float y=-10+travel*19;
-        p.setColor(ready?0xff80cbb2:0xff64787e);c.drawRoundRect(110,y-6,143,y+6,5,5,p);
+        p.setColor(ready?readyColor:0xff64787e);c.drawRoundRect(110,y-6,143,y+6,5,5,p);
         p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);
         p.setColor(ready?0xffd6f3eb:0xffa2b1b3);
         c.drawLine(99,-4,99,7,p);c.drawLine(95,3,99,7,p);c.drawLine(103,3,99,7,p);
-        c.restoreToCount(save);
+        if(ready){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(readyColor);c.drawRoundRect(109,-22,145,23,10,10,p);p.setStyle(Paint.Style.FILL);}
+        c.restoreToCount(save);if(animateReady)postInvalidateDelayed(33);
     }
     @Override public boolean onTouchEvent(MotionEvent event){
         switch(event.getActionMasked()){

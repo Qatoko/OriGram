@@ -15,8 +15,10 @@ final class CvsStarMotion {
         float t=CvsSkeleton.clamp01(s.age/duration(s.row));
         return 360f*(1-(1-t)*(1-t));
     }
-    static float x(CvsBoardGeometry board,CvsBattleModel.Star s) { return board.x(s.x,s.row); }
+    private static float bankFlight(CvsBattleModel.Star s){float t=CvsSkeleton.clamp01(s.age/.55f);return 1-(1-t)*(1-t);}
+    static float x(CvsBoardGeometry board,CvsBattleModel.Star s) { if(s.banked){float f=bankFlight(s);return board.x(CvsSkeleton.lerp(11.15f,s.x,f),CvsSkeleton.lerp(2.5f,s.row,f));}return board.x(s.x,s.row); }
     static float y(CvsBoardGeometry board,CvsBattleModel.Star s) {
+        if(s.banked){float f=bankFlight(s);return board.y(CvsSkeleton.lerp(11.15f,s.x,f),CvsSkeleton.lerp(2.5f,s.row,f))-10*board.starScale()-18*(float)Math.sin(Math.PI*f);}
         float ground=board.y(s.x,s.row)-10*board.starScale();
         if(landed(s)) return ground;
         float t=CvsSkeleton.clamp01(s.age/duration(s.row));
@@ -34,6 +36,6 @@ final class CvsStarMotion {
         float len=vx*vx+vy*vy;
         float t=len>0?CvsSkeleton.clamp01(((cx-ax)*vx+(cy-ay)*vy)/len):0;
         float dx=ax+t*vx-cx,dy=ay+t*vy-cy;
-        float radius=32*board.starScale();return dx*dx+dy*dy<=radius*radius;
+        float radius=39*board.starScale();return dx*dx+dy*dy<=radius*radius;
     }
 }

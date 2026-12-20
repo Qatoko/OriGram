@@ -21,6 +21,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private boolean feedbackOk;
     private final Runnable changed;
     private FvsUnit selected;
+    private boolean removing;
+    boolean isRemoving(){return removing;}
+    int modeTint(){return removing?FvsModeGlow.REMOVE:selected==null?0:FvsUi.accent(selected.faction);}
+    void toggleRemove(){removing=!removing;selected=null;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
     private FvsUnit.Role role;
     private int tick,announcedWave;
     private CvsAudio audio;
@@ -30,18 +34,18 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     FvsTrialScene(Runnable changed){this(null,changed);}
     FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;trial.setFeedback(combat);}
     boolean isSelected(FvsUnit unit,FvsUnit.Role role){return selected==unit&&this.role==role;}
-    void select(FvsUnit unit,FvsUnit.Role role){this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
-    public boolean targeting(){return selected!=null;}
+    void select(FvsUnit unit,FvsUnit.Role role){removing=false;this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
+    public boolean targeting(){return removing||selected!=null;}
     public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimCol=aimLane<0?-1:(int)(x*FvsTrial.COLS/w);}
     public void releaseAim(float x,float y,int w,int h){tap(x,y,w,h);clearAim();}
     public void clearAim(){aimLane=aimCol=-1;}
-    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;clearAim();feedbackTime=0;effects.reset();combat.reset();changed.run();}
-    public boolean cancelDrag(){if(selected==null)return false;selected=null;clearAim();changed.run();return true;}
+    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;removing=false;clearAim();feedbackTime=0;effects.reset();combat.reset();changed.run();}
+    public boolean cancelDrag(){if(selected==null&&!removing)return false;selected=null;removing=false;clearAim();changed.run();return true;}
     public void step(float dt){
         feedbackTime=Math.max(0,feedbackTime-dt);waveNotice.step(dt);effects.step(dt);combat.step(dt);
         if(campaign==null)trial.step(dt);else{
-            boolean bankReady=campaign.bank.ready();campaign.step(dt);
-            if(!bankReady&&campaign.bank.ready())sound(CvsSoundCue.STAR_READY);
+            float bankBurst=campaign.bank.burst();campaign.step(dt);
+            if(campaign.bank.burst()>bankBurst)sound(CvsSoundCue.STAR_READY);
             if(!campaign.ended&&announcedWave!=campaign.wave){announcedWave=campaign.wave;waveNotice.show(campaign.wave,FvsCampaignBattle.WAVES);if(audio!=null)audio.play(CvsSoundCue.WAVE);}
         }
         if(audio!=null)audio.playEvents(combat.sounds);else combat.sounds.drain();
@@ -67,6 +71,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(collectStar(x,y,w,h)){changed.run();return;}
         int lane=laneAt(x,y,w,h);
         if(lane<0)return;
+        if(removing){boolean ok=trial.removeAt(lane,x*FvsTrial.COLS/w,campaign==null?null:campaign.role);sound(ok?CvsSoundCue.REMOVE:CvsSoundCue.REJECT);changed.run();return;}
         if(trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){effects.thaw(x/w,lane);sound(CvsSoundCue.REMOVE);changed.run();return;}
         if(selected==null)return;
         int col=(int)(x*FvsTrial.COLS/w);
@@ -118,9 +123,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         }
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
             for(FvsCampaignBattle.Star star:campaign.stars){
-                float xx=star.x*w,yy=laneY(star.lane+.5f,h);
-                float appear=Math.min(1,(12-star.life)*5),fade=Math.min(1,star.life*2);
-                CvsResourceArt.glowStar(c,p,starPath,xx,yy,cell*.27f*(.65f+.35f*appear),fade);
+                float xx=star.displayX()*w,yy=laneY(star.displayLane(),h);
+                float appear=Math.min(1,star.age*5),fade=star.banked()?1:Math.min(1,star.life*2);
+                float pulse=1+.09f*(float)Math.sin(star.age*6);
+                CvsResourceArt.glowStar(c,p,starPath,xx,yy,Math.min(cell,laneHeight)*.37f*(.72f+.28f*appear)*pulse,fade);
             }
         }
         if(selected!=null&&aimLane>=0&&aimCol>=0){

@@ -6,9 +6,15 @@ import java.util.ArrayList;
 final class FvsCampaignBattle {
     static final int CAP=9999,RESERVE=1000,MIN_DRAIN=100,WAVES=3;
     static final float WAVE_TIME=22f;
+    static final int BANK_SLOTS=10;
     static final class Star {
-        final float x;final int lane;float life=12;
-        Star(float x,int lane){this.x=x;this.lane=lane;}
+        final float x;final int lane,bankSlot;float life=12,age;
+        Star(float x,int lane){this(x,lane,-1);}
+        Star(float x,int lane,int bankSlot){this.x=x;this.lane=lane;this.bankSlot=bankSlot;}
+        boolean banked(){return bankSlot>=0;}
+        float flight(){float t=Math.min(1,age/.55f);return 1-(1-t)*(1-t);}
+        float displayX(){return banked()?1.02f+(x-1.02f)*flight():x;}
+        float displayLane(){return banked()?2.5f+(lane+.5f-2.5f)*flight()-(float)Math.sin(Math.PI*flight())*.35f:lane+.5f;}
     }
     final FvsTrial trial=new FvsTrial();
     final FvsUnit.Faction faction;
@@ -72,7 +78,6 @@ final class FvsCampaignBattle {
     boolean deposit(){if(ended||role!=FvsUnit.Role.DEFENSE)return false;int n=bank.deposit(wallet);wallet-=n;return n>0;}
     boolean bankAction(){
         if(ended||role!=FvsUnit.Role.DEFENSE)return false;
-        if(bank.ready()){int n=bank.claim(wallet);wallet+=n;return n>0;}
         return bank.start();
     }
     boolean collectAt(float nx,float lane){return takeStarAt(nx,lane)!=null;}
@@ -80,13 +85,18 @@ final class FvsCampaignBattle {
         if(ended||role!=FvsUnit.Role.DEFENSE||!Float.isFinite(nx)||!Float.isFinite(lane))return null;
         for(int i=stars.size()-1;i>=0;i--){
             Star star=stars.get(i);
-            if(Math.abs(star.x-nx)<.055f&&Math.abs(star.lane+.5f-lane)<.55f&&wallet<=CAP-25){
+            if(Math.abs(star.displayX()-nx)<.065f&&Math.abs(star.displayLane()-lane)<.62f&&wallet<=CAP-25){
                 stars.remove(i);wallet+=25;return star;
             }
         }
         return null;
     }
-    private void star(float x,int lane){if(stars.size()<24)stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));}
+    private void star(float x,int lane){int regular=0;for(Star s:stars)if(!s.banked())regular++;if(regular<24)stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));}
+    void emitBankStars(){
+        if(!bank.ready())return;
+        int occupied=0;for(Star s:stars)if(s.banked())occupied|=1<<s.bankSlot;
+        for(int i=0;i<BANK_SLOTS&&bank.ready();i++)if((occupied&(1<<i))==0&&bank.releaseStar())stars.add(new Star(.91f-(i/5)*.12f,i%5,i));
+    }
     private boolean living(FvsUnit.Role r){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.role==r)return true;return false;}
     private boolean livingFarm(){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.farm)return true;return false;}
     float waveProgress(){return ended&&won?1:Math.max(0,Math.min(1,wave==WAVES?spawned/(float)(2+wave):waveAge/WAVE_TIME));}
@@ -96,7 +106,8 @@ final class FvsCampaignBattle {
         trial.step(dt);
         for(int i=0;i<cooldown.length;i++)cooldown[i]=Math.max(0,cooldown[i]-dt);
         if(role==FvsUnit.Role.DEFENSE)bank.step(dt);
-        for(int i=stars.size()-1;i>=0;i--)if((stars.get(i).life-=dt)<=0)stars.remove(i);
+        for(int i=stars.size()-1;i>=0;i--){Star s=stars.get(i);s.age+=dt;if(!s.banked()&&(s.life-=dt)<=0)stars.remove(i);}
+        if(role==FvsUnit.Role.DEFENSE)emitBankStars();
         waveAge+=dt;spawnAge+=dt;incomeAge+=dt;
         if(wave<WAVES&&waveAge>=WAVE_TIME){wave++;waveAge-=WAVE_TIME;spawned=0;}
         if(incomeAge>=4){

@@ -101,7 +101,7 @@ final class CvsBattleModel {
         float x, previousX;
     }
     static final class Star {
-        boolean active, sky;
+        boolean active, sky, banked;
         float x, row, age;
     }
     final Defender[][] defenders = new Defender[ROWS][COLS];
@@ -143,14 +143,22 @@ final class CvsBattleModel {
     final float[] spawnTimers = new float[ROWS];
     final int[] spawnCounts = new int[ROWS];
     final Shot[] shots = new Shot[128];
-    final Star[] stars = new Star[24];
+    private static final int REGULAR_STARS=24,BANK_STARS=10;
+    final Star[] stars = new Star[REGULAR_STARS+BANK_STARS];
     final Kind[] team;
     final float[] cooldowns;
     int balance = START_STARS, kills, breaches;
     final CvsStarBank bank=new CvsStarBank();
     boolean depositStars(){if(!running())return false;int amount=bank.deposit(balance);balance-=amount;return amount>0;}
     boolean startBank(){return running()&&bank.start();}
-    boolean claimBank(){if(!running())return false;int amount=bank.claim(balance);balance+=amount;return amount>0;}
+    boolean claimBank(){return false;} // Payout is collected on the field only.
+    private void emitBankStars(){
+        for(int i=REGULAR_STARS;i<stars.length&&bank.ready();i++){
+            Star s=stars[i];if(s.active||!bank.releaseStar())continue;
+            int slot=i-REGULAR_STARS,lanes=Math.max(1,Integer.bitCount(activeMask()));
+            s.active=true;s.banked=true;s.sky=false;s.age=0;s.x=9.95f-(slot/lanes)*.88f;s.row=skyLane(slot)+.5f;
+        }
+    }
     EnemyKind breachKind;
     private CvsBattleUpgrades upgrades=CvsBattleUpgrades.NONE;
     private CvsRoute route;
@@ -336,6 +344,7 @@ final class CvsBattleModel {
 
     boolean collect(int index) {
         if (!running() || index < 0 || index >= stars.length || !stars[index].active) return false;
+        if(stars[index].banked&&balance>MAX_STARS-STAR_VALUE)return false;
         stars[index].active = false;
         balance = Math.min(MAX_STARS, balance + STAR_VALUE);
         return true;
@@ -345,9 +354,9 @@ final class CvsBattleModel {
         for (Star star : stars) {
             if (star.active && Math.abs(star.x - x) < .24f && Math.abs(star.row - row) < .24f) return false;
         }
-        for (Star star : stars) if (!star.active) {
-            star.active = true; star.sky = sky; star.x = x; star.row = row; star.age = 0; return true;
-        }
+        for (int i=0;i<REGULAR_STARS;i++) {Star star=stars[i];if(!star.active){
+            star.active = true; star.banked=false; star.sky = sky; star.x = x; star.row = row; star.age = 0; return true;
+        }}
         return false;
     }
 
@@ -469,7 +478,9 @@ final class CvsBattleModel {
 
     void step(float dt) {
         if (!running() || !(dt > 0) || dt > .1f) return;
-        bank.step(dt);
+        float beforeBank=bank.burst();bank.step(dt);
+        if(bank.burst()>beforeBank)sounds.emit(CvsSoundCue.STAR_READY);
+        emitBankStars();
         if(blackout&&(vpnPulse-=dt)<=0){
             vpnPulse=42;
             for(Defender[] lane:defenders)for(Defender d:lane)if(d.slot>=0&&!d.asleep&&team[d.slot]==Kind.BLOGGER){
@@ -485,7 +496,7 @@ final class CvsBattleModel {
         for (int i = 0; i < cooldowns.length; i++) cooldowns[i] = Math.max(0, cooldowns[i] - dt);
         for (Star star : stars) if (star.active) {
             star.age += dt;
-            if (star.age >= 13f) star.active = false;
+            if (!star.banked&&star.age >= 13f) star.active = false;
         }
         skyTimer -= dt;
         if (skyTimer <= 0) {
@@ -1050,7 +1061,7 @@ final class CvsBattleModel {
     private void stealStar(int row, Enemy e) {
         if (e.abilityTimer > 0) return;
         for (Star star : stars) {
-            if (star.active && CvsStarMotion.landed(star) && (int) star.row == row && Math.abs(star.x - e.x) < .5f) {
+            if (star.active && !star.banked && CvsStarMotion.landed(star) && (int) star.row == row && Math.abs(star.x - e.x) < .5f) {
                 star.active = false;
                 e.abilityAge = 0;
                 e.abilityTimer = 2f;

@@ -19,6 +19,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
     final CvsRaid raid;
     private final CvsRoster.Fighter[] allies;
     CvsHudButton removeButton;
+    FvsModeGlow modeGlow;
     CvsWifiReservoirView reservoir;
     private float lastAlpha;
     private final TextView status;
@@ -45,6 +46,7 @@ final class CvsRaidScene implements OriGramGameView.Scene {
         audio.play(CvsSoundCue.WIFI_COLLECT);update();return true;
     }
     void update(){
+        if(modeGlow!=null)modeGlow.setTint(raid.ended()?0:selected==REMOVE?FvsModeGlow.REMOVE:selected>=0&&selected<6?FvsUi.accent(raid.route.mentor):0);
         if(reservoir!=null)reservoir.refresh();
         if(removeButton!=null)removeButton.setSelected(selected==REMOVE);
         status.setText(raid.wave+"/"+raid.waves+
