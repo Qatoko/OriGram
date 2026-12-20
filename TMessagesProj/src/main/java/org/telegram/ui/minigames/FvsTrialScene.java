@@ -47,7 +47,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     }
     @Override public boolean supportsCollection(){return campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE;}
     public boolean targeting(){return removing||selected!=null;}
-    public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimX=aimLane<0?-1:x*FvsTrial.COLS/w;aimCol=aimLane<0?-1:(int)aimX;}
+    public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimX=aimLane<0?-1:x*FvsTrial.COLS/w;aimCol=aimLane<0?-1:Math.min(FvsTrial.COLS-1,(int)aimX);}
     public void releaseAim(float x,float y,int w,int h){tap(x,y,w,h);clearAim();}
     public void clearAim(){aimLane=aimCol=-1;aimX=-1;}
     void reset(boolean flip){placementDirty=true;if(flip)trial.flip();else trial.reset();selected=null;removing=false;clearAim();effects.reset();combat.reset();changed.run();}

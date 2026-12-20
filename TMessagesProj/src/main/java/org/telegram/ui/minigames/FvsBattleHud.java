@@ -35,7 +35,7 @@ final class FvsBattleHud extends View {
     }
     @Override protected void onDraw(Canvas c){
         float w=getWidth(),h=getHeight(),d=getResources().getDisplayMetrics().density;if(w<1||h<1)return;
-        float unit=Math.min(d,h/38f),walletW=w*.25f,scoreW=w*.25f;
+        float unit=Math.min(Math.min(d,h/38f),w/180f),walletW=w*.25f,scoreW=w*.25f;
         boolean defense=battle.role==FvsUnit.Role.DEFENSE;
         float walletX=defense?walletW*.5f:w-walletW*.5f;
         float scoreX=defense?w-scoreW*.5f:scoreW*.5f;

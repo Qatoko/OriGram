@@ -15,12 +15,14 @@ import org.telegram.messenger.OriGramSettingsStrings;
 final class FvsHomeView extends LinearLayout {
     private final CvsAudio audio;
     private CvsGuideView speaking;
+    private LinearLayout headerBar,footerBar;
+    private final java.util.ArrayList<LinearLayout> identities=new java.util.ArrayList<>(),routeRows=new java.util.ArrayList<>();
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     FvsHomeView(Context c,Runnable back,Runnable settings,Runnable army,java.util.function.Consumer<CvsRoute> route,CvsAudio audio){
         super(c);this.audio=audio;setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_LTR);setBackgroundColor(FvsUi.BG);
         setPadding(dp(9),dp(4),dp(9),dp(5));
-        LinearLayout header=row(c);addView(header,new LayoutParams(-1,dp(43)));
+        LinearLayout header=row(c);headerBar=header;addView(header,new LayoutParams(-1,dp(43)));
         icon(header,CvsHudButton.Icon.BACK,text("minigames_exit"),back);
         TextView title=label(c,text("fvs_title"),21,FvsUi.TEXT);FvsUi.heading(title);fit(title,13,21);header.addView(title,new LayoutParams(0,-1,1));
         icon(header,CvsHudButton.Icon.SETTINGS,text("cvs_audio_settings"),settings);
@@ -33,7 +35,7 @@ final class FvsHomeView extends LinearLayout {
             panel.setPadding(dp(8),dp(5),dp(8),dp(5));
             panel.setBackground(CvsGameUi.shape(c,FvsUi.mix(FvsUi.BG,tint,.065f),FvsUi.mix(FvsUi.BG,tint,.16f),13));
             LayoutParams pp=new LayoutParams(0,-1,1);pp.setMargins(dp(3),0,dp(3),0);body.addView(panel,pp);
-            LinearLayout identity=row(c);identity.setGravity(Gravity.CENTER);
+            LinearLayout identity=row(c);identities.add(identity);identity.setGravity(Gravity.CENTER);
             identity.addView(new FvsUi.Mark(c,tint),new LayoutParams(dp(26),-1));
             TextView faction=label(c,text(freedom?"fvs_freedom":"fvs_safety"),20,tint);
             faction.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);fit(faction,12,20);identity.addView(faction,new LayoutParams(0,-1,1));
@@ -55,16 +57,27 @@ final class FvsHomeView extends LinearLayout {
             });
             TextView hero=label(c,text(mentor.guide),14,FvsUi.TEXT);hero.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
             panel.addView(hero,new LayoutParams(-1,dp(22)));
-            LinearLayout actions=row(c);panel.addView(actions,new LayoutParams(-1,dp(49)));
+            LinearLayout actions=row(c);routeRows.add(actions);panel.addView(actions,new LayoutParams(-1,dp(49)));
             for(CvsRoute r:CvsRoute.values())if(r.mentor==mentor){
                 RouteButton action=new RouteButton(c,r,tint);
                 action.setOnClickListener(v->route.accept(r));
                 LayoutParams ap=new LayoutParams(0,-1,1);ap.setMargins(dp(2),dp(2),dp(2),0);actions.addView(action,ap);
             }
         }
-        LinearLayout footer=row(c);footer.setGravity(Gravity.CENTER);
+        LinearLayout footer=row(c);footerBar=footer;footer.setGravity(Gravity.CENTER);
         TextView catalog=label(c,text("fvs_army_catalog"),13,FvsUi.TEXT);FvsUi.action(catalog,FvsUi.FREEDOM);catalog.setOnClickListener(v->army.run());
         footer.addView(catalog,new LayoutParams(dp(208),-1));addView(footer,new LayoutParams(-1,dp(36)));
+    }
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+        if(headerBar!=null&&footerBar!=null){
+            float h=MeasureSpec.getSize(heightSpec)/getResources().getDisplayMetrics().density;
+            boolean compact=FvsLayoutMetrics.compact(h);
+            headerBar.getLayoutParams().height=dp(compact?36:43);
+            footerBar.getLayoutParams().height=dp(compact?31:36);
+            for(LinearLayout identity:identities)identity.getLayoutParams().height=dp(compact?24:29);
+            for(LinearLayout routes:routeRows)routes.getLayoutParams().height=dp(compact?42:49);
+        }
+        super.onMeasure(widthSpec,heightSpec);
     }
     private LinearLayout row(Context c){LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
     private TextView label(Context c,String value,int size,int tint){

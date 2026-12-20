@@ -23,14 +23,15 @@ final class FvsTrialView extends LinearLayout {
     private final FvsPauseLayer pauseLayer;
     private final Runnable togglePause;
     private boolean paused;
+    private LinearLayout headerBar,footerBar;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsTrialView(Context context,Runnable back,Runnable togglePause,CvsAudio audio,FvsModeGlow modeGlow){
         super(context);this.modeGlow=modeGlow;this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(4),dp(3),dp(4),dp(3));
-        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
+        LinearLayout header=new LinearLayout(context);headerBar=header;header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
         CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         erase=new CvsHudButton(context,CvsHudButton.Icon.ERASE);erase.setContentDescription(text("cvs_remove"));header.addView(erase,new LayoutParams(dp(42),dp(40)));
-        status=new TextView(context);status.setTextSize(13);status.setTextColor(FvsUi.TEXT);status.setGravity(Gravity.CENTER);status.setIncludeFontPadding(false);status.setMaxLines(2);FvsUi.heading(status);header.addView(status,new LayoutParams(0,-1,1));
+        status=new TextView(context);status.setTextSize(13);status.setTextColor(FvsUi.TEXT);status.setGravity(Gravity.CENTER);status.setIncludeFontPadding(false);status.setMaxLines(2);FvsUi.heading(status);FvsUi.fit(status,9,13,2);header.addView(status,new LayoutParams(0,-1,1));
         reset=new CvsHudButton(context,CvsHudButton.Icon.REROLL);reset.setContentDescription(text("fvs_trial_reset"));header.addView(reset,new LayoutParams(dp(42),dp(40)));
         pause=new CvsHudButton(context,CvsHudButton.Icon.PAUSE);pause.setContentDescription(text("fvs_trial_pause"));header.addView(pause,new LayoutParams(dp(42),dp(40)));addView(header,new LayoutParams(-1,dp(44)));
         scene=new FvsTrialScene(this::refresh);scene.setAudio(audio);
@@ -42,7 +43,7 @@ final class FvsTrialView extends LinearLayout {
         erase.setOnClickListener(v->{if(!paused&&game.isRunning())scene.toggleRemove();});
         android.widget.FrameLayout field=new android.widget.FrameLayout(context);field.addView(game,new android.widget.FrameLayout.LayoutParams(-1,-1));LayoutParams fp=new LayoutParams(0,-1,1);fp.setMargins(dp(3),0,dp(3),0);middle.addView(field,fp);
         attack=new LinearLayout(context);attack.setOrientation(VERTICAL);middle.addView(attack,new LayoutParams(dp(104),-1));
-        LinearLayout footer=new LinearLayout(context);footer.setGravity(Gravity.CENTER);
+        LinearLayout footer=new LinearLayout(context);footerBar=footer;footer.setGravity(Gravity.CENTER);
         LayoutParams ep=new LayoutParams(0,-1,1);ep.setMargins(dp(2),dp(2),dp(2),0);
         footer.addView(environment,ep);
         TextView hint=new TextView(context);hint.setGravity(Gravity.CENTER);hint.setTextSize(11);hint.setTextColor(FvsUi.MUTED);hint.setText(text("fvs_trial_hint"));
@@ -56,6 +57,22 @@ final class FvsTrialView extends LinearLayout {
         field.addView(pauseLayer,new android.widget.FrameLayout.LayoutParams(-1,-1));
         pause.setOnClickListener(v->setPaused(!paused));
         rosters();refresh();
+    }
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+        if(headerBar!=null&&footerBar!=null){
+            float d=getResources().getDisplayMetrics().density;
+            float w=Math.max(0,MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight())/d;
+            float h=Math.max(0,MeasureSpec.getSize(heightSpec)-getPaddingTop()-getPaddingBottom())/d;
+            int side=dp(FvsLayoutMetrics.sideWidth(w,h)),head=FvsLayoutMetrics.header(h);
+            defense.getLayoutParams().width=side;attack.getLayoutParams().width=side;
+            headerBar.getLayoutParams().height=dp(head);
+            footerBar.getLayoutParams().height=dp(FvsLayoutMetrics.footer(h));
+            for(int i=0;i<headerBar.getChildCount();i++)if(headerBar.getChildAt(i)!=status)
+                headerBar.getChildAt(i).getLayoutParams().height=dp(head-4);
+            if(defense.getChildCount()>0)defense.getChildAt(0).getLayoutParams().height=dp(FvsLayoutMetrics.compact(h)?24:32);
+            if(attack.getChildCount()>0)attack.getChildAt(0).getLayoutParams().height=dp(FvsLayoutMetrics.compact(h)?24:32);
+        }
+        super.onMeasure(widthSpec,heightSpec);
     }
     private void chooseEnvironment(){
         if(!(getContext() instanceof android.app.Activity))return;
@@ -91,7 +108,7 @@ final class FvsTrialView extends LinearLayout {
     private void populate(LinearLayout panel,FvsUnit.Faction faction,FvsUnit.Role role){
         panel.removeAllViews();FvsUi.panel(panel,FvsUi.accent(faction));panel.setPadding(dp(3),dp(3),dp(3),dp(3));
         TextView heading=new TextView(getContext());heading.setTextColor(FvsUi.accent(faction));heading.setTextSize(12);heading.setIncludeFontPadding(false);heading.setGravity(Gravity.CENTER);
-        heading.setText(text(faction==FvsUnit.Faction.FREEDOM?"fvs_freedom":"fvs_safety")+"\n"+text(role==FvsUnit.Role.DEFENSE?"fvs_defense":"fvs_attack"));panel.addView(heading,new LayoutParams(-1,dp(32)));
+        FvsUi.fit(heading,9,12,2);heading.setText(text(faction==FvsUnit.Faction.FREEDOM?"fvs_freedom":"fvs_safety")+"\n"+text(role==FvsUnit.Role.DEFENSE?"fvs_defense":"fvs_attack"));panel.addView(heading,new LayoutParams(-1,dp(32)));
         FvsUnit[] roster=FvsTrial.roster(faction);
         for(int i=0;i<roster.length;i+=2){
             LinearLayout row=new LinearLayout(getContext());row.setBaselineAligned(false);

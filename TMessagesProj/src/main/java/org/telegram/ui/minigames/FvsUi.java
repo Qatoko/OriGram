@@ -40,6 +40,10 @@ final class FvsUi {
             v.setAutoSizeTextTypeUniformWithConfiguration(8,max,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         });
     }
+    static void fit(TextView v,int min,int max,int lines){
+        v.setMaxLines(lines);
+        if(android.os.Build.VERSION.SDK_INT>=26)v.setAutoSizeTextTypeUniformWithConfiguration(min,max,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+    }
     static void heading(TextView v){v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setTextColor(TEXT);}
     static void outline(Path q,float l,float t,float r,float b,float cut){
         q.rewind();q.moveTo(l+cut,t);q.lineTo(r-cut,t);q.lineTo(r,t+cut);q.lineTo(r,b-cut);

@@ -29,12 +29,13 @@ final class FvsCampaignView extends LinearLayout {
     private final FvsModelCard[] cards;
     private final Runnable togglePause;
     private boolean paused;
+    private LinearLayout headerBar,bodyRow;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen,java.util.function.Consumer<Boolean> outcome,FvsModeGlow modeGlow){
         super(c);this.modeGlow=modeGlow;this.togglePause=togglePause;this.outcome=outcome;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(4),dp(3),dp(4),dp(3));
         battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route),chosen);
-        LinearLayout header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.accent(battle.faction));
+        LinearLayout header=new LinearLayout(c);headerBar=header;header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.accent(battle.faction));
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         hud=new FvsBattleHud(c,battle);
         CvsHudButton reset=new CvsHudButton(c,CvsHudButton.Icon.REROLL);reset.setContentDescription(text("fvs_trial_reset"));reset.setOnClickListener(v->restart.run());
@@ -42,13 +43,13 @@ final class FvsCampaignView extends LinearLayout {
         pause=new CvsHudButton(c,CvsHudButton.Icon.PAUSE);pause.setContentDescription(text("fvs_trial_pause"));
         pause.setOnClickListener(v->{if(!battle.ended)setPaused(!paused);});
         header.addView(pause,new LayoutParams(dp(42),dp(38)));addView(header,new LayoutParams(-1,dp(44)));
-        LinearLayout middle=new LinearLayout(c);middle.setBaselineAligned(false);LayoutParams mp=new LayoutParams(-1,0,1);mp.topMargin=dp(3);addView(middle,mp);
+        LinearLayout middle=new LinearLayout(c);bodyRow=middle;middle.setBaselineAligned(false);LayoutParams mp=new LayoutParams(-1,0,1);mp.topMargin=dp(3);addView(middle,mp);
         scene=new FvsTrialScene(battle,this::refresh);scene.setAudio(audio);game=new OriGramGameView(c,scene);
         erase.setOnClickListener(v->{if(!paused&&!battle.ended&&game.isRunning())scene.toggleRemove();});
         LinearLayout roster=new LinearLayout(c);roster.setOrientation(VERTICAL);FvsUi.panel(roster,FvsUi.accent(battle.faction));roster.setPadding(dp(3),dp(3),dp(3),dp(3));
         cards=new FvsModelCard[battle.deck.length];
         for(int i=0;i<cards.length;i+=2){
-            LinearLayout row=new LinearLayout(c);roster.addView(row,new LayoutParams(-1,0,1));
+            LinearLayout row=new LinearLayout(c);row.setBaselineAligned(false);roster.addView(row,new LayoutParams(-1,0,1));
             for(int j=i;j<Math.min(i+2,cards.length);j++){
                 FvsModelCard card=new FvsModelCard(c,battle.deck[j],battle.role,FvsCampaignBattle.cost(battle.deck[j],battle.role),false);cards[j]=card;
                 LayoutParams cp=new LayoutParams(0,-1,1);cp.setMargins(dp(1),dp(1),dp(1),dp(1));row.addView(card,cp);
@@ -78,6 +79,25 @@ final class FvsCampaignView extends LinearLayout {
         LayoutParams fp=new LayoutParams(0,-1,1);fp.setMargins(dp(3),0,dp(3),0);middle.addView(field,fp);
         middle.addView(defense?economy:roster,new LayoutParams(dp(104),-1));
         refresh();
+    }
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+        if(headerBar!=null&&bodyRow!=null&&bodyRow.getChildCount()==3){
+            float d=getResources().getDisplayMetrics().density;
+            float w=Math.max(0,MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight())/d;
+            float h=Math.max(0,MeasureSpec.getSize(heightSpec)-getPaddingTop()-getPaddingBottom())/d;
+            int side=dp(FvsLayoutMetrics.sideWidth(w,h));
+            bodyRow.getChildAt(0).getLayoutParams().width=side;
+            bodyRow.getChildAt(2).getLayoutParams().width=side;
+            int head=FvsLayoutMetrics.header(h);
+            headerBar.getLayoutParams().height=dp(head);
+            for(int i=0;i<headerBar.getChildCount();i++)if(headerBar.getChildAt(i)!=hud)
+                headerBar.getChildAt(i).getLayoutParams().height=dp(head-4);
+            if(deposit!=null){
+                deposit.getLayoutParams().height=dp(FvsLayoutMetrics.bankButton(h,false));
+                bankAction.getLayoutParams().height=dp(FvsLayoutMetrics.bankButton(h,true));
+            }
+        }
+        super.onMeasure(widthSpec,heightSpec);
     }
     FvsCampaignBattle battleState(){return battle;}
     boolean dismissPause(){if(!paused)return false;setPaused(false);return true;}
