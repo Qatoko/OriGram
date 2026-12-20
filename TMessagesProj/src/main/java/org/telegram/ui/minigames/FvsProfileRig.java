@@ -10,6 +10,7 @@ final class FvsProfileRig {
     private static final int INK=0xff252d35,CREAM=0xfff1e4c8;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path scratch=new Path();
+    private FvsUnit drawingUnit;
     private static final Path SPAM_COAT=spamCoat(),SPAM_HEAD=spamHead(),TROLL_BODY=trollBody(),TROLL_HEAD=trollHead(),GLUTTON_BODY=gluttonBody(),GLUTTON_MOUTH=gluttonMouth(),CENSOR_HULL=censorHull();
     private static final Path MOTH_WING=mothWing(),MOTH_BODY=mothBody(),PARASITE_SHELL=parasiteShell(),
             ISOLATOR_HULL=isolatorHull(),ISOLATOR_SHIELD=isolatorShield(),REGULATOR_HULL=regulatorHull();
@@ -86,9 +87,9 @@ final class FvsProfileRig {
         if(damage!=null&&damage.lost(index)&&damage.detachProgress(index)>=1)return -1;
         int n=c.save();
         if(damage!=null&&damage.lost(index)){
-            float t=damage.detachProgress(index),side=index==0?-1:1;
-            c.translate(side*34*t,Math.max(0,-y-8)*t*t-16*(float)Math.sin(Math.PI*t));
-            c.rotate(side*155*t,x,y);
+            float t=damage.detachProgress(index);
+            c.translate(FvsDamageMotion.detachX(drawingUnit,index,t),FvsDamageMotion.detachY(drawingUnit,index,t,y));
+            c.rotate(FvsDamageMotion.detachAngle(drawingUnit,index,t),x,y);
         }
         return n;
     }
@@ -111,6 +112,7 @@ final class FvsProfileRig {
         int n=detach(c,damage,0,5,hipY);if(n>=0)limb(c,near,5,hipY,nearX,nearY,len,len,width);end(c,n);
     }
     void draw(Canvas c,FvsUnit unit,boolean attack,float gait,float time,float progress,float act,float mobility,FvsDamage damage){
+        drawingUnit=unit;
         boolean moving=attack&&gait>0;
         float stride=mobility*gait;
         float bob=FvsProfilePose.bodyBob(unit,gait,progress,time);

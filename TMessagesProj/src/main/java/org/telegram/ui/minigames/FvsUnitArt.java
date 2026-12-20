@@ -52,25 +52,42 @@ final class FvsUnitArt {
         float wave=(float)Math.sin(time*6.4f*mobility);
         float act=clip==FvsMotion.Clip.ACTION?FvsMotion.action(progress)*power:0;
         float hit=clip==FvsMotion.Clip.HIT?FvsMotion.hit(progress):0;
-        float death=clip==FvsMotion.Clip.DEATH?CvsSkeleton.ease(progress):0;
+        float death=clip==FvsMotion.Clip.DEATH?Math.max(0,Math.min(1,progress)):0;
+        FvsMotion.Death deathType=FvsMotion.death(unit);
         int save=c.save();c.translate(x,y);c.scale(scale,scale);
-        oval(c,0x55202a2e,0,1,48,5);
+        int shadowAlpha=Math.round(85*(1-FvsDamageMotion.smooth((death-.72f)/.28f)));
+        oval(c,(shadowAlpha<<24)|0x00202a2e,0,1,48,5);
         if(attack)c.scale(-1,1);
         // A missing component may affect gait, never the intact body's proportions.
         if(mobility<1&&moving)c.rotate(wave*3*gait,0,0);
         if(clip==FvsMotion.Clip.ACTION){c.translate(act*FvsMotion.actionTravel(unit),0);c.rotate(act*FvsMotion.actionTilt(unit),-8,-12);}
         if(clip==FvsMotion.Clip.HIT){c.translate(-hit*FvsMotion.recoilTravel(unit),0);c.rotate(-hit*FvsMotion.recoilTilt(unit),0,0);}
+        int pose=c.save();
         if(clip==FvsMotion.Clip.DEATH){
-            switch(FvsMotion.death(unit)){
-                case COLLAPSE:c.scale(1+death*.20f,1-death*.82f);c.rotate(-death*10);break;
-                case FALL:c.translate(0,death*11);c.scale(1,1-death*.65f);c.rotate(-death*16);break;
-                case SHUTDOWN:c.scale(1,1-death*.48f);c.rotate(-death*7);break;
+            switch(deathType){
+                case COLLAPSE:{
+                    float t=FvsDamageMotion.collapse(death);
+                    // A falling body pivots around the feet instead of being flattened.
+                    c.translate(-9*t,0);c.rotate(-72*t,0,0);break;
+                }
+                case FALL:{
+                    float t=FvsDamageMotion.landing(death);
+                    c.translate(-8*t,10*t);c.rotate(-24*t,0,0);break;
+                }
+                case SHUTDOWN:{
+                    float t=FvsDamageMotion.shutdown(death);
+                    c.translate(0,5*t);c.rotate(-8*t,0,0);break;
+                }
                 case SHATTER:break;
             }
         }
-        int body=death>0?c.saveLayerAlpha(-100,-155,100,70,Math.round(255*(1-death*(FvsMotion.death(unit)==FvsMotion.Death.SHATTER?1f:.25f)))):c.save();
-        profiles.draw(c,unit,attack,gait,time,gaitPhase,act,mobility,damage);
-        c.restoreToCount(body);
+        float opacity=FvsDamageMotion.bodyOpacity(deathType,death);
+        if(opacity>0){
+            int body=opacity<.999f?c.saveLayerAlpha(-120,-160,120,100,Math.round(255*opacity)):c.save();
+            profiles.draw(c,unit,attack,gait,time,gaitPhase,act,mobility,damage);
+            c.restoreToCount(body);
+        }
+        c.restoreToCount(pose);
         if(previewEffects&&clip==FvsMotion.Clip.ACTION)actionEffect(c,unit,progress);
         if(previewEffects&&clip==FvsMotion.Clip.HIT){
             for(int i=0;i<3;i++){float xx=-12-i*9-hit*13,yy=-58+i*12;line(c,0xffe6c6a5,xx,yy,xx-5*hit,yy-5*hit,2);}
@@ -103,13 +120,22 @@ final class FvsUnitArt {
     private void deathEffect(Canvas c,FvsUnit unit,float death){
         if(death<=0||death>=1)return;
         int tint=(Math.round(220*(1-death))<<24)|(unit.faction==FvsUnit.Faction.SAFETY?0x00a8c9ca:0x00c3a2c2);
-        if(FvsMotion.death(unit)==FvsMotion.Death.SHATTER){
+        FvsMotion.Death type=FvsMotion.death(unit);
+        if(type==FvsMotion.Death.SHATTER){
             for(int i=0;i<7;i++){
                 float xx=(i-3)*13*(.5f+death),yy=-45+(i%3)*10+death*death*42-death*12;
-                polygon(c,tint,xx,yy-7,xx+6,yy+4,xx-4,yy+6);
+                int n=c.save();c.rotate((i-3)*48*death,xx,yy);
+                if(unit==FvsUnit.MULTIACCOUNT)box(c,tint,xx-5,yy-7,xx+5,yy+7,2);
+                else if(unit==FvsUnit.CAPTCHA)box(c,tint,xx-6,yy-4,xx+6,yy+4,1);
+                else polygon(c,tint,xx,yy-7,xx+6,yy+4,xx-4,yy+6);
+                c.restoreToCount(n);
             }
-        }else if(FvsMotion.death(unit)==FvsMotion.Death.SHUTDOWN){
-            for(int i=0;i<4;i++){float xx=(i-1.5f)*13,yy=-26-death*25-i*4;line(c,tint,xx,yy,xx+4,yy-5,2);}
+        }else if(type==FvsMotion.Death.SHUTDOWN){
+            for(int i=0;i<3;i++){float xx=(i-1)*15,yy=-26-death*25-i*4;line(c,tint,xx,yy,xx+4,yy-5,2);}
+        }else if(type==FvsMotion.Death.FALL&&death>.35f){
+            float f=1-FvsDamageMotion.smooth((death-.35f)/.65f);
+            color((Math.round(110*f)<<24)|0x00b8d4d7);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);
+            float r=10+40*death;c.drawOval(-r,-r*.17f,r,r*.17f,p);p.setStyle(Paint.Style.FILL);
         }
     }
 }
