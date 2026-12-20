@@ -13,6 +13,7 @@ class FvsModelCard extends View {
     final FvsUnit unit;
     final FvsUnit.Role role;
     private final FvsUnitArt art=new FvsUnitArt();
+    private final FvsVectorCache modelCache=new FvsVectorCache();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path border=new Path();
     private final int tint;
@@ -39,6 +40,9 @@ class FvsModelCard extends View {
         boolean flash=clock-readyAt<.5f||now-readyAt<.5f;
         clock=now;
         if(affordable!=canBuy||recharge!=fraction||remaining!=seconds||flash){affordable=canBuy;recharge=fraction;remaining=seconds;invalidate();}
+    }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
+        super.onSizeChanged(w,h,oldw,oldh);modelCache.clear();
     }
     @Override protected void drawableStateChanged(){
         super.drawableStateChanged();
@@ -78,7 +82,12 @@ class FvsModelCard extends View {
         p.setColor(FvsUi.mix(FvsUi.BG,tint,.31f));p.setStrokeWidth(d);
         c.drawLine(w*.13f,modelBottom,w*.87f,modelBottom,p);
         float scale=Math.min((w-5*d)/146f,(modelBottom-3*d)/142f);
-        art.draw(c,unit,role,w*.5f,modelBottom,scale,0,FvsMotion.Clip.IDLE,0);
+        if(android.os.Build.VERSION.SDK_INT>=23||!c.isHardwareAccelerated()){
+            int width=getWidth(),height=getHeight();
+            if(!modelCache.matches(width,height,0))modelCache.record(width,height,0,
+                    layer->art.draw(layer,unit,role,w*.5f,modelBottom,scale,0,FvsMotion.Clip.IDLE,0));
+            modelCache.draw(c);
+        }else art.draw(c,unit,role,w*.5f,modelBottom,scale,0,FvsMotion.Clip.IDLE,0);
         if(!affordable&&recharge<=0){p.setColor(0x4a101820);c.drawRect(0,0,w,modelBottom,p);}
         if(isSelected()){
             p.setColor(tint);float mark=Math.min(5*d,w*.12f);

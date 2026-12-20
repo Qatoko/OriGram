@@ -9,6 +9,9 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     final FvsCampaignBattle campaign;
     private final FvsUnitArt art=new FvsUnitArt();
     private final FvsBattlefieldArt battlefield=new FvsBattlefieldArt();
+    private final FvsVectorCache groundCache=new FvsVectorCache(),edgeCache=new FvsVectorCache();
+    private final boolean[][] placement=new boolean[FvsTrial.LANES][FvsTrial.COLS];
+    private boolean placementDirty=true;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FvsEnvironmentArt environmentArt=new FvsEnvironmentArt();
     private final FvsFieldUi fieldUi=new FvsFieldUi();
@@ -23,7 +26,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private boolean removing;
     boolean isRemoving(){return removing;}
     int modeTint(){return removing?FvsModeGlow.REMOVE:selected==null?0:FvsUi.accent(selected.faction);}
-    void toggleRemove(){removing=!removing;selected=null;clearAim();sound(CvsSoundCue.SELECT);tactile(FvsHaptics.Kind.SELECT);changed.run();}
+    void toggleRemove(){placementDirty=true;removing=!removing;selected=null;clearAim();sound(CvsSoundCue.SELECT);tactile(FvsHaptics.Kind.SELECT);changed.run();}
     private FvsUnit.Role role;
     private int tick,announcedWave;
     private float musicSample;
@@ -40,16 +43,17 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     boolean isSelected(FvsUnit unit,FvsUnit.Role role){return selected==unit&&this.role==role;}
     void select(FvsUnit unit,FvsUnit.Role role){
         if(!isSelected(unit,role)&&campaign!=null&&!campaign.canBuy(unit)){respond(false,CvsSoundCue.SELECT,0);return;}
-        removing=false;this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);tactile(FvsHaptics.Kind.SELECT);changed.run();
+        placementDirty=true;removing=false;this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);tactile(FvsHaptics.Kind.SELECT);changed.run();
     }
     @Override public boolean supportsCollection(){return campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE;}
     public boolean targeting(){return removing||selected!=null;}
     public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimX=aimLane<0?-1:x*FvsTrial.COLS/w;aimCol=aimLane<0?-1:(int)aimX;}
     public void releaseAim(float x,float y,int w,int h){tap(x,y,w,h);clearAim();}
     public void clearAim(){aimLane=aimCol=-1;aimX=-1;}
-    void reset(boolean flip){if(flip)trial.flip();else trial.reset();selected=null;removing=false;clearAim();effects.reset();combat.reset();changed.run();}
+    void reset(boolean flip){placementDirty=true;if(flip)trial.flip();else trial.reset();selected=null;removing=false;clearAim();effects.reset();combat.reset();changed.run();}
     public boolean cancelDrag(){if(selected==null&&!removing)return false;selected=null;removing=false;clearAim();changed.run();return true;}
     public void step(float dt){
+        placementDirty=true;
         waveNotice.step(dt);effects.step(dt);combat.step(dt);
         if(campaign==null)trial.step(dt);else{
             float bankBurst=campaign.bank.burst();campaign.step(dt);
@@ -78,6 +82,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     }
     public void tap(float x,float y,int w,int h){
         if(w<=0||h<=0||campaign!=null&&campaign.ended)return;
+        placementDirty=true;
         if(collectStar(x,y,w,h))return;
         int lane=laneAt(x,y,w,h);
         if(lane<0)return;
@@ -111,26 +116,47 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         }
         if(count==0)return false;
         if(audio!=null)audio.play(CvsSoundCue.COLLECT,pan/count);
-        tactile(FvsHaptics.Kind.COLLECT);changed.run();return true;
+        placementDirty=true;tactile(FvsHaptics.Kind.COLLECT);changed.run();return true;
+    }
+    private void refreshPlacement(){
+        if(!placementDirty||selected==null)return;
+        placementDirty=false;
+        int first=role==FvsUnit.Role.DEFENSE?0:FvsTrial.COLS-1;
+        int last=role==FvsUnit.Role.DEFENSE?FvsTrial.COLS-1:FvsTrial.COLS;
+        for(int r=0;r<FvsTrial.LANES;r++)for(int col=first;col<last;col++)placement[r][col]=valid(r,col);
+        if(role==FvsUnit.Role.DEFENSE)for(int r=0;r<FvsTrial.LANES;r++)placement[r][FvsTrial.COLS-1]=false;
+    }
+    private void drawGround(Canvas c,int w,int h,float top,float bottom){
+        battlefield.surroundings(c,trial,w,h,top,bottom);
+        for(int r=0;r<FvsTrial.LANES;r++)battlefield.lane(c,trial,w,laneY(r,h),laneY(r+1,h),r);
+    }
+    private void drawScenery(Canvas c,int w,int h,float top,float bottom,float cell){
+        // Picture records the static vector paths once, while moving weather stays live.
+        int key=trial.environment.active.ordinal()*2+trial.defenders.ordinal();
+        boolean cache=android.os.Build.VERSION.SDK_INT>=23||!c.isHardwareAccelerated();
+        if(cache){
+            if(!groundCache.matches(w,h,key))groundCache.record(w,h,key,layer->drawGround(layer,w,h,top,bottom));
+            groundCache.draw(c);
+        }else drawGround(c,w,h,top,bottom);
+        for(int r=0;r<FvsTrial.LANES;r++)environmentArt.lane(c,trial.environment,r,w,laneY(r,h),laneY(r+1,h),cell,trial.clock);
+        if(cache){
+            if(!edgeCache.matches(w,h,key))edgeCache.record(w,h,key,layer->battlefield.endpoints(layer,trial,w,top,bottom,cell));
+            edgeCache.draw(c);
+        }else battlefield.endpoints(c,trial,w,top,bottom,cell);
     }
     public void draw(Canvas c,int w,int h,float alpha){
         if(w<=0||h<=0)return;
         float top=top(h),bottom=bottom(h);
         float laneHeight=laneHeight(h),cell=w/(float)FvsTrial.COLS;
-        battlefield.surroundings(c,trial,w,h,top,bottom);
-        for(int r=0;r<FvsTrial.LANES;r++){
-            float y=laneY(r+.5f,h);
-            battlefield.lane(c,trial,w,laneY(r,h),laneY(r+1,h),r);
-            environmentArt.lane(c,trial.environment,r,w,laneY(r,h),laneY(r+1,h),cell,trial.clock);
-        }
-        battlefield.endpoints(c,trial,w,top,bottom,cell);
+        drawScenery(c,w,h,top,bottom,cell);
+        refreshPlacement();
         for(int r=0;r<FvsTrial.LANES;r++){
             float y=laneY(r+.5f,h);
             if(selected!=null){
                 int tint=FvsUi.accent(selected.faction);
                 if(role==FvsUnit.Role.DEFENSE){
-                    for(int col=0;col<FvsTrial.COLS-1;col++)if(valid(r,col))fieldUi.cell(c,(col+.5f)*cell,y,cell,laneHeight,tint,false);
-                }else if(valid(r,FvsTrial.COLS-1))fieldUi.lane(c,y,w,laneHeight,tint,r==aimLane);
+                    for(int col=0;col<FvsTrial.COLS-1;col++)if(placement[r][col])fieldUi.cell(c,(col+.5f)*cell,y,cell,laneHeight,tint,false);
+                }else if(placement[r][FvsTrial.COLS-1])fieldUi.lane(c,y,w,laneHeight,tint,r==aimLane);
             }
         }
         float scale=Math.min(cell/108f,laneHeight/130f);
@@ -186,7 +212,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             }
         }
         if(selected!=null&&aimLane>=0&&aimCol>=0){
-            boolean ok=valid(aimLane,aimCol);int tint=ok?FvsUi.accent(selected.faction):0xffe6958b;
+            boolean ok=placement[aimLane][role==FvsUnit.Role.DEFENSE?aimCol:FvsTrial.COLS-1];int tint=ok?FvsUi.accent(selected.faction):0xffe6958b;
             float x=(role==FvsUnit.Role.DEFENSE?aimCol+.5f:FvsTrial.COLS-.25f)*cell,y=laneY(aimLane+.5f,h);
             if(role==FvsUnit.Role.DEFENSE||!ok)fieldUi.cell(c,x,y,cell,laneHeight,tint,true);
             if(ok){
