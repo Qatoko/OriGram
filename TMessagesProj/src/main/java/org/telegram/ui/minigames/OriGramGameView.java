@@ -18,6 +18,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
         default boolean collectAlong(float x0,float y0,float x1,float y1,int width,int height) { return false; }
         default boolean cancelDrag() { return false; }
         default boolean targeting(){return false;}
+        default boolean supportsCollection(){return false;}
         default void aim(float x,float y,int width,int height){}
         default void releaseAim(float x,float y,int width,int height){}
         default void clearAim(){}
@@ -26,6 +27,8 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     private static final double STEP = 1.0 / 60.0;
     private static final int MAX_STEPS = 5;
     private final Scene scene;
+    private final FvsHaptics haptics=new FvsHaptics();
+    void feedback(FvsHaptics.Kind kind){if(requested)haptics.play(this,kind);}
     private boolean requested;
     private boolean scheduled;
     private long previousFrame;
@@ -61,6 +64,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
     OriGramGameView(Context context, Scene scene) {
         super(context);
         this.scene = scene;
+        if(scene instanceof FvsTrialScene)((FvsTrialScene)scene).setHaptics(this::feedback);
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         setClickable(true);
         setFocusable(true);
@@ -167,8 +171,9 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
                 downY = fingerY = event.getY();
                 downTime=event.getEventTime();
                 targetingTouch=requested&&scene.targeting();
-                cursorDown=requested&&!targetingTouch;cursorStart=SystemClock.uptimeMillis();cursorRelease=0;cursorX=fingerX;cursorY=fingerY;
-                tapCandidate = collecting = requested&&!targetingTouch;
+                cursorDown=requested&&!targetingTouch&&scene.supportsCollection();cursorStart=SystemClock.uptimeMillis();cursorRelease=0;cursorX=fingerX;cursorY=fingerY;
+                tapCandidate=requested&&!targetingTouch;
+                collecting=tapCandidate&&scene.supportsCollection();
                 if(targetingTouch){scene.aim(fingerX,fingerY,getWidth(),getHeight());invalidate();}
                 else collectTo(fingerX,fingerY);
                 return true;
@@ -180,7 +185,7 @@ final class OriGramGameView extends View implements Choreographer.FrameCallback 
                     }
                     return true;
                 }
-                if(!collecting || event.getPointerCount()!=1)return true;
+                if(event.getPointerCount()!=1)return true;
                 for(int i=0;i<event.getHistorySize();i++) {
                     float x=event.getHistoricalX(i),y=event.getHistoricalY(i);
                     if(Math.abs(x-downX)>touchSlop || Math.abs(y-downY)>touchSlop)tapCandidate=false;

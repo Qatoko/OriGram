@@ -23,18 +23,26 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     private boolean removing;
     boolean isRemoving(){return removing;}
     int modeTint(){return removing?FvsModeGlow.REMOVE:selected==null?0:FvsUi.accent(selected.faction);}
-    void toggleRemove(){removing=!removing;selected=null;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
+    void toggleRemove(){removing=!removing;selected=null;clearAim();sound(CvsSoundCue.SELECT);tactile(FvsHaptics.Kind.SELECT);changed.run();}
     private FvsUnit.Role role;
     private int tick,announcedWave;
     private float musicSample;
     private CvsAudio audio;
+    private java.util.function.Consumer<FvsHaptics.Kind> haptics;
+    void setHaptics(java.util.function.Consumer<FvsHaptics.Kind> value){haptics=value;}
+    private void tactile(FvsHaptics.Kind kind){if(haptics!=null)haptics.accept(kind);}
+    private void respond(boolean ok,CvsSoundCue cue,float pan){if(audio!=null)audio.play(ok?cue:CvsSoundCue.REJECT,pan);tactile(ok?FvsHaptics.Kind.ACCEPT:FvsHaptics.Kind.REJECT);}
     private final FvsWaveNotice waveNotice=new FvsWaveNotice();
     void setAudio(CvsAudio value){audio=value;}
     private void sound(CvsSoundCue cue){if(audio!=null)audio.play(cue);}
     FvsTrialScene(Runnable changed){this(null,changed);}
     FvsTrialScene(FvsCampaignBattle campaign,Runnable changed){this.campaign=campaign;this.changed=changed;trial=campaign==null?new FvsTrial():campaign.trial;trial.setFeedback(combat);if(campaign!=null)campaign.setProductionFeedback((a,amount)->effects.production(a.x/FvsTrial.COLS,a.lane,amount,campaign.role==FvsUnit.Role.ATTACK));}
     boolean isSelected(FvsUnit unit,FvsUnit.Role role){return selected==unit&&this.role==role;}
-    void select(FvsUnit unit,FvsUnit.Role role){removing=false;this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
+    void select(FvsUnit unit,FvsUnit.Role role){
+        if(!isSelected(unit,role)&&campaign!=null&&!campaign.canBuy(unit)){respond(false,CvsSoundCue.SELECT,0);return;}
+        removing=false;this.selected=isSelected(unit,role)?null:unit;this.role=role;clearAim();sound(CvsSoundCue.SELECT);tactile(FvsHaptics.Kind.SELECT);changed.run();
+    }
+    @Override public boolean supportsCollection(){return campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE;}
     public boolean targeting(){return removing||selected!=null;}
     public void aim(float x,float y,int w,int h){aimLane=laneAt(x,y,w,h);aimX=aimLane<0?-1:x*FvsTrial.COLS/w;aimCol=aimLane<0?-1:(int)aimX;}
     public void releaseAim(float x,float y,int w,int h){tap(x,y,w,h);clearAim();}
@@ -78,16 +86,16 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             FvsTrial.Actor target=trial.removalTarget(lane,pos,campaign==null?null:campaign.role);
             boolean ok=target!=null&&trial.removeAt(lane,pos,campaign==null?null:campaign.role);
             if(ok)effects.removed(target.x/FvsTrial.COLS,lane);else effects.placement(x/w,lane,FvsModeGlow.REMOVE,false);
-            sound(ok?CvsSoundCue.REMOVE:CvsSoundCue.REJECT);changed.run();return;
+            respond(ok,CvsSoundCue.REMOVE,CvsSoundEvents.fieldPan(pos));changed.run();return;
         }
-        if(trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){effects.thaw(x/w,lane);sound(CvsSoundCue.REMOVE);changed.run();return;}
+        if(trial.environment.thaw(trial,lane,x*FvsTrial.COLS/w)){effects.thaw(x/w,lane);respond(true,CvsSoundCue.REMOVE,2*x/w-1);changed.run();return;}
         if(selected==null)return;
         int col=(int)(x*FvsTrial.COLS/w);
         float position=role==FvsUnit.Role.DEFENSE?col+.5f:FvsTrial.COLS-.25f;
         boolean ok=valid(lane,col)&&(campaign==null?trial.spawn(selected,role,lane,col):campaign.buy(selected,lane,col));
         effects.placement(position/FvsTrial.COLS,lane,FvsUi.accent(selected.faction),ok);
         if(ok){selected=null;clearAim();}
-        sound(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);changed.run();
+        respond(ok,CvsSoundCue.PLACE,CvsSoundEvents.fieldPan(position));changed.run();
     }
     private boolean collectStar(float x,float y,int w,int h){
         return collectAlong(x,y,x,y,w,h);
@@ -103,7 +111,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         }
         if(count==0)return false;
         if(audio!=null)audio.play(CvsSoundCue.COLLECT,pan/count);
-        changed.run();return true;
+        tactile(FvsHaptics.Kind.COLLECT);changed.run();return true;
     }
     public void draw(Canvas c,int w,int h,float alpha){
         if(w<=0||h<=0)return;

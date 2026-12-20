@@ -61,12 +61,12 @@ final class FvsCampaignView extends LinearLayout {
             vessel=new FvsBattleHud.Bank(c,battle.bank);economy.addView(vessel,new LayoutParams(-1,0,1));
             deposit=button(c,"+25 ★");deposit.setContentDescription(text("fvs_bank_deposit"));economy.addView(deposit,new LayoutParams(-1,dp(38)));
             bankAction=button(c,"×2");FvsUi.primary(bankAction,FvsUi.accent(battle.faction));economy.addView(bankAction,new LayoutParams(-1,dp(48)));
-            deposit.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.deposit();if(audio!=null)audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);refresh();}});
-            bankAction.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.bankAction();if(audio!=null)audio.play(ok?CvsSoundCue.SELECT:CvsSoundCue.REJECT);refresh();}});
+            deposit.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.deposit();if(audio!=null)audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT,1);game.feedback(ok?FvsHaptics.Kind.ACCEPT:FvsHaptics.Kind.REJECT);refresh();}});
+            bankAction.setOnClickListener(v->{if(game.isRunning()){boolean ok=battle.bankAction();if(audio!=null)audio.play(ok?CvsSoundCue.SELECT:CvsSoundCue.REJECT,1);game.feedback(ok?FvsHaptics.Kind.ACCEPT:FvsHaptics.Kind.REJECT);refresh();}});
             lever=null;
         }else{
             bankInfo=null;deposit=null;bankAction=null;vessel=null;
-            lever=new CvsWifiReservoirView(c,()->battle.reserve,()->battle.wallet,battle::canDrain,()->game.isRunning(),()->{boolean ok=battle.drain();if(audio!=null)audio.play(ok?CvsSoundCue.WIFI_COLLECT:CvsSoundCue.REJECT);refresh();return ok;});
+            lever=new CvsWifiReservoirView(c,()->battle.reserve,()->battle.wallet,battle::canDrain,()->game.isRunning(),()->{boolean ok=battle.drain();if(audio!=null)audio.play(ok?CvsSoundCue.WIFI_COLLECT:CvsSoundCue.REJECT,-1);game.feedback(ok?FvsHaptics.Kind.ACCEPT:FvsHaptics.Kind.REJECT);refresh();return ok;});
             lever.setReadySignal(()->{if(audio!=null)audio.play(CvsSoundCue.STAR_READY);});
             economy.addView(lever,new LayoutParams(-1,-1));
         }
