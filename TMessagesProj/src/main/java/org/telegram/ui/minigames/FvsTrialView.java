@@ -16,7 +16,9 @@ final class FvsTrialView extends LinearLayout {
     private final FvsTrialScene scene;
     private final LinearLayout defense,attack;
     private final TextView status;
-    private final Button flip,pause;
+    private final Button flip;
+    private final CvsHudButton pause;
+    private final FvsPauseLayer pauseLayer;
     private final Runnable togglePause;
     private boolean paused;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
@@ -28,13 +30,14 @@ final class FvsTrialView extends LinearLayout {
         status=new TextView(context);status.setTextSize(13);status.setTextColor(0xffe6edf0);status.setGravity(Gravity.CENTER);FvsUi.heading(status);header.addView(status,new LayoutParams(0,-2,1));
         flip=button(text("fvs_trial_flip"));header.addView(flip,new LayoutParams(dp(98),dp(40)));
         Button reset=button(text("fvs_trial_reset"));header.addView(reset,new LayoutParams(dp(78),dp(40)));
-        pause=button(text("fvs_trial_pause"));header.addView(pause,new LayoutParams(dp(78),dp(40)));addView(header,new LayoutParams(-1,dp(40)));
+        pause=new CvsHudButton(context,CvsHudButton.Icon.PAUSE);pause.setContentDescription(text("fvs_trial_pause"));header.addView(pause,new LayoutParams(dp(42),dp(40)));addView(header,new LayoutParams(-1,dp(40)));
         scene=new FvsTrialScene(this::refresh);
         Button environment=button(text(scene.trial.environment.mode.key()));
         header.addView(environment,1,new LayoutParams(dp(82),dp(38)));
         LinearLayout middle=new LinearLayout(context);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
         defense=new LinearLayout(context);defense.setOrientation(VERTICAL);middle.addView(defense,new LayoutParams(dp(84),-1));
-        game=new OriGramGameView(context,scene);middle.addView(game,new LayoutParams(0,-1,1));
+        game=new OriGramGameView(context,scene);
+        android.widget.FrameLayout field=new android.widget.FrameLayout(context);field.addView(game,new android.widget.FrameLayout.LayoutParams(-1,-1));middle.addView(field,new LayoutParams(0,-1,1));
         attack=new LinearLayout(context);attack.setOrientation(VERTICAL);middle.addView(attack,new LayoutParams(dp(84),-1));
         environment.setOnClickListener(v->{
             FvsEnvironment.Mode[] modes=FvsEnvironment.Mode.values();
@@ -43,8 +46,17 @@ final class FvsTrialView extends LinearLayout {
         });
         flip.setOnClickListener(v->{scene.reset(true);rosters();game.invalidate();});
         reset.setOnClickListener(v->{scene.reset(false);rosters();game.invalidate();});
-        pause.setOnClickListener(v->{paused=!paused;pause.setText(text(paused?"fvs_trial_resume":"fvs_trial_pause"));togglePause.run();});
+        pauseLayer=new FvsPauseLayer(context,FvsUi.FREEDOM,()->setPaused(false),()->{scene.reset(false);rosters();setPaused(false);},back);
+        field.addView(pauseLayer,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        pause.setOnClickListener(v->setPaused(!paused));
         rosters();refresh();
+    }
+    boolean dismissPause(){if(!paused)return false;setPaused(false);return true;}
+    private void setPaused(boolean value){
+        if(paused==value)return;paused=value;togglePause.run();
+        pause.setIcon(value?CvsHudButton.Icon.PLAY:CvsHudButton.Icon.PAUSE);
+        pause.setContentDescription(text(value?"fvs_trial_resume":"fvs_trial_pause"));
+        if(value)pauseLayer.show();else pauseLayer.hide();
     }
     private Button button(String value){Button b=new Button(getContext());FvsUi.action(b,FvsUi.FREEDOM);b.setText(value);b.setTextSize(11);b.setPadding(dp(2),0,dp(2),0);b.setMinimumHeight(0);b.setMinHeight(0);return b;}
     private void rosters(){

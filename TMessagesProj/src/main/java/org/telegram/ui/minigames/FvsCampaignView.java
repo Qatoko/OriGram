@@ -21,7 +21,9 @@ final class FvsCampaignView extends LinearLayout {
     private final android.widget.FrameLayout field;
     private final LinearLayout result;
     private final TextView resultTitle;
-    private final Button deposit,bankAction,pause;
+    private final Button deposit,bankAction;
+    private final CvsHudButton pause;
+    private final FvsPauseLayer pauseLayer;
     private final CvsWifiReservoirView lever;
     private final FvsModelCard[] cards;
     private final Runnable togglePause;
@@ -35,8 +37,8 @@ final class FvsCampaignView extends LinearLayout {
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         hud=new FvsBattleHud(c,battle);header.addView(hud,new LayoutParams(0,-1,1));
         CvsHudButton reset=new CvsHudButton(c,CvsHudButton.Icon.REROLL);reset.setContentDescription(text("fvs_trial_reset"));reset.setOnClickListener(v->restart.run());header.addView(reset,new LayoutParams(dp(42),dp(40)));
-        pause=new Button(c);FvsUi.action(pause,FvsUi.accent(battle.faction));pause.setText("Ⅱ");pause.setTextSize(19);pause.setContentDescription(text("fvs_trial_pause"));
-        pause.setOnClickListener(v->{paused=!paused;pause.setText(paused?"▶":"Ⅱ");pause.setContentDescription(text(paused?"fvs_trial_resume":"fvs_trial_pause"));togglePause.run();});
+        pause=new CvsHudButton(c,CvsHudButton.Icon.PAUSE);pause.setContentDescription(text("fvs_trial_pause"));
+        pause.setOnClickListener(v->{if(!battle.ended)setPaused(!paused);});
         header.addView(pause,new LayoutParams(dp(42),dp(38)));addView(header,new LayoutParams(-1,dp(42)));
         LinearLayout middle=new LinearLayout(c);middle.setBaselineAligned(false);addView(middle,new LayoutParams(-1,0,1));
         scene=new FvsTrialScene(battle,this::refresh);game=new OriGramGameView(c,scene);
@@ -74,9 +76,18 @@ final class FvsCampaignView extends LinearLayout {
         Button leave=button(c,text("cvs_menu_back"));leave.setOnClickListener(v->back.run());choices.addView(leave,new LayoutParams(0,dp(44),1));
         result.addView(choices,new LayoutParams(-1,-2));result.setVisibility(GONE);result.setClickable(true);
         android.widget.FrameLayout.LayoutParams resultParams=new android.widget.FrameLayout.LayoutParams(dp(232),-2,Gravity.CENTER);field.addView(result,resultParams);
+        pauseLayer=new FvsPauseLayer(c,FvsUi.accent(battle.faction),()->setPaused(false),restart,back);
+        field.addView(pauseLayer,new android.widget.FrameLayout.LayoutParams(-1,-1));
         middle.addView(field,new LayoutParams(0,-1,1));
         middle.addView(defense?economy:roster,new LayoutParams(dp(defense?75:100),-1));
         refresh();
+    }
+    boolean dismissPause(){if(!paused)return false;setPaused(false);return true;}
+    private void setPaused(boolean value){
+        if(paused==value)return;paused=value;togglePause.run();
+        pause.setIcon(value?CvsHudButton.Icon.PLAY:CvsHudButton.Icon.PAUSE);
+        pause.setContentDescription(text(value?"fvs_trial_resume":"fvs_trial_pause"));
+        if(value)pauseLayer.show();else pauseLayer.hide();
     }
     private Button button(Context c,String title){Button b=new Button(c);FvsUi.action(b,FvsUi.accent(battle.faction));b.setText(title);b.setTextSize(11);b.setPadding(dp(2),0,dp(2),0);b.setMinHeight(0);b.setMinimumHeight(0);return b;}
     private TextView label(Context c,int size,int tint){TextView v=new TextView(c);v.setTextSize(size);v.setTextColor(tint);v.setGravity(Gravity.CENTER);return v;}

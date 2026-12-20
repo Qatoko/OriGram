@@ -33,7 +33,7 @@ final class CvsResultView extends FrameLayout {
         guide=won&&side!=null?new CvsGuideView(c,side):null;
         panel=new LinearLayout(c);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
         panel.setPadding(dp(18),dp(14),dp(18),dp(16));
-        panel.setBackground(CvsGameUi.shape(c,won?0xff263d35:0xff3d2930,won?0xff80cbb2:0xffbc7776,20));
+        FvsUi.panel(panel,won?FvsUi.FREEDOM:0xffbc7776);
         TextView title=label(OriGramSettingsStrings.ogText(won?"cvs_win":"cvs_loss"),28,won?0xffa5e5ce:0xffffb1a3);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);panel.addView(title,new LinearLayout.LayoutParams(-1,-2));
         if(message!=null&&!message.isEmpty()){
@@ -54,7 +54,7 @@ final class CvsResultView extends FrameLayout {
         TextView t=new TextView(getContext());t.setGravity(Gravity.CENTER);t.setTextColor(tint);t.setTextSize(sp);t.setText(value);return t;
     }
     private void action(Context c,String title,Runnable run){
-        Button b=new Button(c);CvsHudButton.styleText(b);b.setText(title);b.setOnClickListener(v->{if(revealed&&isAttachedToWindow())run.run();});
+        Button b=new Button(c);FvsUi.action(b,won?FvsUi.FREEDOM:0xffbc7776);b.setText(title);b.setOnClickListener(v->{if(revealed&&isAttachedToWindow())run.run();});
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(6);panel.addView(b,lp);
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);previous=0;if(focused)invalidate();}

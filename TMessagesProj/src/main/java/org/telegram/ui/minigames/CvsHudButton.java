@@ -24,7 +24,7 @@ final class CvsHudButton extends Button {
     }
     void setIcon(Icon value){if(icon!=value){icon=value;invalidate();}}
     static void styleText(Button button){
-        button.setBackground(CvsGameUi.surface(button.getContext(),0xff26373b,0xff3d5357,12,true));
+        FvsUi.action(button,FvsUi.FREEDOM);
         button.setAllCaps(false);button.setTextColor(0xffe6edf0);
         button.setStateListAnimator(null);button.setGravity(Gravity.CENTER);
     }
@@ -42,9 +42,9 @@ final class CvsHudButton extends Button {
         float radius=Math.min(11*d,(h-2*inset)*.5f);
         boolean active=isSelected(),pressed=isPressed();
         p.setStyle(Paint.Style.FILL);p.setColor(pressed?0xff34494c:active?0xff2e4943:0xff253439);
-        c.drawRoundRect(inset,inset,w-inset,h-inset,radius,radius,p);
+        FvsUi.outline(path,inset,inset,w-inset,h-inset,Math.min(7*d,(h-2*inset)*.18f));c.drawPath(path,p);
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);p.setColor(active?0xff80cbb2:0xff3c5156);
-        c.drawRoundRect(inset+.5f*d,inset+.5f*d,w-inset-.5f*d,h-inset-.5f*d,radius,radius,p);
+        c.drawPath(path,p);
         if(isFocused()){p.setColor(0xff80cbb2);c.drawRoundRect(inset+2*d,inset+2*d,w-inset-2*d,h-inset-2*d,radius,radius,p);}
         float s=Math.min(22*d,Math.min(w,h)-10*d)/24f;
         if(s<=0)return;
