@@ -64,6 +64,14 @@ final class FvsArmyView extends LinearLayout {
             Button b=button(text(clip.key()));b.setTextSize(10);controls.addView(b,new LayoutParams(0,dp(38),1));
             b.setOnClickListener(v->{if(defensePreview!=null)defensePreview.play(clip==FvsMotion.Clip.MOVE?FvsMotion.Clip.IDLE:clip);if(attackPreview!=null)attackPreview.play(clip);});
         }
+        LinearLayout damageControls=new LinearLayout(getContext());detail.addView(damageControls,new LayoutParams(-1,-2));
+        for(int part=0;part<FvsDamage.PARTS;part++){
+            final int index=part;
+            Button b=button(text(selected.key("part"+part)));b.setTextSize(11);damageControls.addView(b,new LayoutParams(0,dp(40),1));
+            b.setOnClickListener(v->{defensePreview.detach(index);attackPreview.detach(index);b.setEnabled(false);});
+        }
+        Button repair=button(text("fvs_damage_reset"));repair.setTextSize(11);damageControls.addView(repair,new LayoutParams(0,dp(40),1));
+        repair.setOnClickListener(v->{defensePreview.repair();attackPreview.repair();for(int i=0;i<FvsDamage.PARTS;i++)damageControls.getChildAt(i).setEnabled(true);});
         LinearLayout forms=new LinearLayout(getContext());forms.setBaselineAligned(false);
         detail.addView(forms,new LayoutParams(-1,-2));
         addForm(forms,"fvs_defense",selected.key("defense"),0xff80cbb2,FvsUnit.Role.DEFENSE);
