@@ -27,6 +27,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     void toggleRemove(){removing=!removing;selected=null;clearAim();sound(CvsSoundCue.SELECT);changed.run();}
     private FvsUnit.Role role;
     private int tick,announcedWave;
+    private float musicSample;
     private CvsAudio audio;
     private final FvsWaveNotice waveNotice=new FvsWaveNotice();
     void setAudio(CvsAudio value){audio=value;}
@@ -46,6 +47,8 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(campaign==null)trial.step(dt);else{
             float bankBurst=campaign.bank.burst();campaign.step(dt);
             if(campaign.bank.burst()>bankBurst)sound(CvsSoundCue.STAR_READY);
+            musicSample+=dt;
+            if(musicSample>=.5f){musicSample=0;if(audio!=null&&!campaign.ended)audio.battleScore(FvsMusicPolicy.pressure(campaign));}
             if(!campaign.ended&&!campaign.concluding()&&announcedWave!=campaign.wave){announcedWave=campaign.wave;waveNotice.show(campaign.wave,FvsCampaignBattle.WAVES);if(audio!=null)audio.play(CvsSoundCue.WAVE);}
         }
         if(audio!=null)audio.playEvents(combat.sounds);else combat.sounds.drain();

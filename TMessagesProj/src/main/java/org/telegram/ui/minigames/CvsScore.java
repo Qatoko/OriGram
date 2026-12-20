@@ -15,11 +15,6 @@ final class CvsScore {
         if(count>=8)return 2;
         return count>=4||b.level.wave>=b.level.waveCount()?1:0;
     }
-    static int rank(Song s,String list,int energy,Song previous){
-        int score=s.in(list)?0:s.in("battle")?20:30;
-        if(s==previous)return 50;
-        if(previous!=null&&!s.family.isEmpty()&&s.family.equals(previous.family)&&s.energy==energy)return score-1;
-        return score+Math.abs(s.energy-energy);
-    }
+    static int rank(Song s,String list,int energy,Song previous){return FvsMusicPolicy.rank(s,list,energy,previous);}
     private CvsScore(){}
 }

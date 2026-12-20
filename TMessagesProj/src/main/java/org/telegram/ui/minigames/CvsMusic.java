@@ -124,8 +124,8 @@ final class CvsMusic {
             if(installed!=null&&desired!=null)for(Song song:installed)
                 if(song.in(desired.file))choices.add(song);
             Collections.shuffle(choices);
-            choices.sort((a,b)->Integer.compare(CvsScore.rank(a,desired.file,energy,current),
-                    CvsScore.rank(b,desired.file,energy,current)));
+            choices.sort((a,b)->Integer.compare(FvsMusicPolicy.rank(a,desired.file,energy,current),
+                    FvsMusicPolicy.rank(b,desired.file,energy,current)));
         }
         if(choices.isEmpty()){current=null;lastError=desired==null?"No scene selected":"No downloaded music for "+desired.file;return;}
         attempt();

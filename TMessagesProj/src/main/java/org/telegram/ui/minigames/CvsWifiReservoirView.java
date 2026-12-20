@@ -25,9 +25,6 @@ final class CvsWifiReservoirView extends View {
     private ValueAnimator returnAnimation;
     private Runnable readySignal;
     void setReadySignal(Runnable value){readySignal=value;}
-    CvsWifiReservoirView(Context context,CvsRaid raid,BooleanSupplier running,BooleanSupplier drain){
-        this(context,()->raid.storedWifi,()->raid.wifi,raid::canDrainWifi,running,drain);
-    }
     CvsWifiReservoirView(Context context,java.util.function.IntSupplier reserve,java.util.function.IntSupplier wallet,BooleanSupplier canDrain,BooleanSupplier running,BooleanSupplier drain){
         super(context);
         this.reserve=reserve;this.wallet=wallet;this.canDrain=canDrain;this.running=running;this.drain=drain;

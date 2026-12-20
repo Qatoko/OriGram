@@ -43,7 +43,7 @@ final class FvsHomeView extends LinearLayout {
             panel.addView(label(c,text(mentor.guide),13,FvsUi.MUTED),new LayoutParams(-1,dp(22)));
             LinearLayout actions=row(c);panel.addView(actions,new LayoutParams(-1,dp(48)));
             for(CvsRoute r:CvsRoute.values())if(r.mentor==mentor){
-                TextView action=label(c,text(r.role()),14,FvsUi.TEXT);
+                TextView action=label(c,text(r.role())+"\n"+text(r.mode==CvsCampaign.CHATS?"fvs_route_stars":"fvs_route_wifi"),14,FvsUi.TEXT);
                 FvsUi.primary(action,tint);action.setOnClickListener(v->route.accept(r));
                 action.setContentDescription(text(r.ideology())+" · "+text(r.role())+" · "+text(r.mode==CvsCampaign.CHATS?"fvs_defense_desc":"fvs_attack_desc"));
                 LayoutParams ap=new LayoutParams(0,-1,1);ap.setMargins(dp(3),0,dp(3),0);actions.addView(action,ap);
