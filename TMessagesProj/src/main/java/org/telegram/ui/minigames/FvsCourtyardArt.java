@@ -274,16 +274,16 @@ final class FvsCourtyardArt {
         int front=freedom?0xffcbd0b5:0xffc1c5ba;
         int side=freedom?0xff9eaa92:0xff919d9a;
         // One continuous pavilion, with its two playable doors in the front wall.
-        poly(c,0x32565e55,268,345,731,345,790,313,322,313);
-        poly(c,side,731,108,786,80,786,315,731,346);
+        poly(c,0x32565e55,268,345,731,345,775,313,312,313);
+        poly(c,side,731,108,770,80,770,322,731,346);
         rect(c,269,108,731,346,front);
         rect(c,269,337,731,346,0xff9e9783);
         if(freedom){
             poly(c,0xff6d8b76,253,110,299,58,715,58,752,110);
             poly(c,0xff527663,715,58,782,39,802,80,752,110);
             poly(c,0xff587b69,253,110,752,110,802,80,802,88,752,119,253,119);
-            for(int i=0;i<4;i++){
-                float x=287+i*142;
+            for(int i=0;i<2;i++){
+                float x=315+i*370;
                 line(c,x,120,x,137,2,0xff8ca18a);
                 oval(c,x-7,133,x+7,146,0xff8fa987);
             }
