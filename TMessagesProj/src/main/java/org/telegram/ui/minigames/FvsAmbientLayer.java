@@ -31,23 +31,22 @@ final class FvsAmbientLayer extends View {
         if(getWidth()<=0||getHeight()<=0)return;
         int saved=c.save();c.scale(getWidth()/1000f,getHeight()/500f);c.clipRect(0,0,1000,500);
         float t=motion.time();
-        boolean center=zone==FvsWorldCamera.Zone.CENTER;
-        boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
-        boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
-        if(center){
+        if(zone==FvsWorldCamera.Zone.CENTER){
             lantern(c,335,83,t,0);lantern(c,665,83,t,1.8f);
-            c.restoreToCount(saved);return;
+        }else if(zone==FvsWorldCamera.Zone.FREEDOM||zone==FvsWorldCamera.Zone.SAFETY){
+            boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
+            canopy(c,270,274,.68f,freedom,t,.3f);
+            canopy(c,730,274,.68f,freedom,t,2.1f);
+            lantern(c,350,173,t,0);lantern(c,650,173,t,1.8f);
+            fallingLeaves(c,t,freedom);
+            if(!freedom){
+                // Small status lamps on the metal roof's mounted panel.
+                for(int i=0;i<3;i++){
+                    int alpha=150+(int)(70*(.5f+.5f*FvsAmbientMotion.sway(t,i*1.1f)));
+                    oval(c,481+i*19,78,487+i*19,84,(alpha<<24)|0x00b8d7a2);
+                }
+            }
         }
-        canopy(c,270,274,.68f,freedom,t,.3f);
-        canopy(c,730,274,.68f,freedom,t,2.1f);
-        if(center){
-            canopy(c,368,274,.60f,true,t,1.8f);canopy(c,632,274,.60f,false,t,2.8f);
-            fountain(c,500,242,t);
-        }
-        float lx=center?280:library?332:245;
-        float ly=center?342:library?340:343;
-        lantern(c,350,173,t,0);lantern(c,650,173,t,1.8f);
-        fallingLeaves(c,t,center||freedom?3:2,center||freedom);
         c.restoreToCount(saved);
     }
     private void canopy(Canvas c,float x,float y,float scale,boolean organic,float t,float offset){
@@ -93,14 +92,16 @@ final class FvsAmbientLayer extends View {
         c.drawCircle(0,0,20,p);p.setShader(null);p.setAlpha(255);
         c.restoreToCount(saved);
     }
-    private void fallingLeaves(Canvas c,float t,int count,boolean organic){
-        for(int i=0;i<count;i++){
-            // Each particle rests invisibly for most of its 10-second cycle.
-            float f=FvsAmbientMotion.phase(t,10f,i*.37f+zone.ordinal()*.11f);
+    private void fallingLeaves(Canvas c,float t,boolean organic){
+        for(int i=0;i<(organic?4:2);i++){
+            int side=i&1;
+            float f=FvsAmbientMotion.phase(t,10f,i*.23f+zone.ordinal()*.11f);
             if(f>.43f)continue;
             f/=.43f;
-            float x=210+i*280+52*f+12*FvsAmbientMotion.sway(t,i+zone.ordinal());
-            float y=135+i*15+194*f;
+            // Each leaf comes from an actual canopy and falls to its
+            // own tree's ground, not from an arbitrary point in the sky.
+            float x=(side==0?270:730)+(i<2?-10:11)+10*f+5*FvsAmbientMotion.sway(t,i);
+            float y=174+102*f;
             int saved=c.save();c.translate(x,y);c.rotate(20+f*145+20*FvsAmbientMotion.sway(t,i));
             p.setColor(organic?0xff9aaa73:0xffb5a477);
             p.setAlpha((int)(175*FvsAmbientMotion.fade(f)));
