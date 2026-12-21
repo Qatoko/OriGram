@@ -20,6 +20,12 @@ final class FvsWorldCamera {
         if(horizontal){x=clamp(startX-dx,-1,1);y=0;}
         else{x=0;y=clamp(startY-dy,-1,1);}
     }
+    // Library exit is restricted to the edge connecting it with the home.
+    // Positive travel always means toward home, independent of finger direction.
+    void dragLibraryExit(float travel){x=0;y=clamp(-1+travel,-1,0);}
+    Zone releaseLibraryExit(float velocityTowardHome){
+        return FvsRoomPassage.projection(y,-velocityTowardHome)>-.5f?Zone.CENTER:Zone.ALMANAC;
+    }
     Zone release(float vx,float vy){
         if(horizontal){
             float projected=FvsRoomPassage.projection(x,vx);
