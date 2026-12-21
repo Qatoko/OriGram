@@ -89,7 +89,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         if(removing){
             float pos=x*FvsTrial.COLS/w;
             FvsTrial.Actor target=trial.removalTarget(lane,pos,campaign==null?null:campaign.role);
-            boolean ok=target!=null&&trial.removeAt(lane,pos,campaign==null?null:campaign.role);
+            boolean ok=target!=null&&(campaign==null?trial.removeAt(lane,pos,null):campaign.removeAt(lane,pos));
             if(ok)effects.removed(target.x/FvsTrial.COLS,lane);else effects.placement(x/w,lane,FvsModeGlow.REMOVE,false);
             respond(ok,CvsSoundCue.REMOVE,CvsSoundEvents.fieldPan(pos));changed.run();return;
         }

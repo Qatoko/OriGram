@@ -24,6 +24,7 @@ final class FvsCampaignBattle {
     private LootFeedback lootFeedback;
     private FvsTrial.Feedback combatFeedback;
     final FvsLoot loot=new FvsLoot();
+    final FvsBattleProgress progress=new FvsBattleProgress();
     void setLootFeedback(LootFeedback value){lootFeedback=value;}
     void setCombatFeedback(FvsTrial.Feedback value){combatFeedback=value;}
     final FvsTrial trial=new FvsTrial();
@@ -44,7 +45,10 @@ final class FvsCampaignBattle {
     FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role,FvsUnit[] chosen){
         this.faction=faction;this.role=role;
         trial.setFeedback((event,source,target,amount)->{
-            if(event==FvsTrial.Event.DEATH&&!concluding&&!ended&&target.unit.faction!=faction){
+            if(event==FvsTrial.Event.DEATH&&!concluding&&!ended&&target!=null){
+                progress.record(target.unit.faction==faction?FvsBattleProgress.Event.ALLY_LOST:FvsBattleProgress.Event.ENEMY_LOST,1);
+            }
+            if(event==FvsTrial.Event.DEATH&&!concluding&&!ended&&target!=null&&target.unit.faction!=faction){
                 int dropped=loot.defeat(target.stats.hp);
                 if(dropped>0&&lootFeedback!=null)lootFeedback.dropped(target,dropped);
             }
@@ -87,18 +91,26 @@ final class FvsCampaignBattle {
         if(!canBuy(u))return false;
         boolean placed=role==FvsUnit.Role.ATTACK&&isProducer(u)?trial.spawnFarm(u,lane):trial.spawn(u,role,lane,col);
         if(!placed)return false;
-        wallet-=cost(u,role);cooldown[u.ordinal()]=isProducer(u)?2:3.5f;return true;
+        int price=cost(u,role);wallet-=price;cooldown[u.ordinal()]=isProducer(u)?2:3.5f;
+        progress.purchase(u,price);return true;
+    }
+    boolean removeAt(int lane,float x){
+        if(ended)return false;
+        boolean removed=trial.removeAt(lane,x,role);
+        if(removed)progress.record(FvsBattleProgress.Event.ALLY_REMOVED,1);
+        return removed;
     }
     void addReserve(int amount){if(amount>0)reserve=Math.min(RESERVE,reserve+amount);}
     boolean canDrain(){return !ended&&role==FvsUnit.Role.ATTACK&&wallet<CAP&&(reserve>=MIN_DRAIN||drainRemainder&&reserve>0);}
     boolean drain(){
         if(!canDrain())return false;
-        int n=Math.min(reserve,CAP-wallet);reserve-=n;wallet+=n;drainRemainder=reserve>0;return true;
+        int n=Math.min(reserve,CAP-wallet);reserve-=n;wallet+=n;drainRemainder=reserve>0;
+        progress.record(FvsBattleProgress.Event.WIFI_DRAINED,n);return true;
     }
-    boolean deposit(){if(ended||role!=FvsUnit.Role.DEFENSE)return false;int n=bank.deposit(wallet);wallet-=n;return n>0;}
+    boolean deposit(){if(ended||role!=FvsUnit.Role.DEFENSE)return false;int n=bank.deposit(wallet);wallet-=n;if(n>0)progress.record(FvsBattleProgress.Event.BANK_DEPOSIT,n);return n>0;}
     boolean bankAction(){
         if(ended||role!=FvsUnit.Role.DEFENSE)return false;
-        return bank.start();
+        boolean started=bank.start();if(started)progress.record(FvsBattleProgress.Event.BANK_STARTED,bank.principal());return started;
     }
     boolean collectAt(float nx,float lane){return takeStarAt(nx,lane)!=null;}
     Star takeStarAt(float nx,float lane){return takeStarAlong(nx,lane,nx,lane);}
@@ -121,7 +133,7 @@ final class FvsCampaignBattle {
             if(score<best){best=score;index=i;}
         }
         if(index<0)return null;
-        Star star=stars.remove(index);wallet+=25;return star;
+        Star star=stars.remove(index);wallet+=25;progress.record(FvsBattleProgress.Event.STAR_COLLECTED,25);return star;
     }
     private boolean star(float x,int lane){int regular=0;for(Star s:stars)if(!s.banked())regular++;if(regular>=24)return false;stars.add(new Star(Math.max(.04f,Math.min(.96f,x)),lane));return true;}
     int produce(FvsTrial.Actor actor){
@@ -136,21 +148,25 @@ final class FvsCampaignBattle {
     private boolean living(FvsUnit.Role r){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.role==r)return true;return false;}
     private boolean livingFarm(){for(FvsTrial.Actor a:trial.actors)if(a.alive()&&a.farm)return true;return false;}
     float waveProgress(){return ended&&won?1:Math.max(0,Math.min(1,wave==WAVES?spawned/(float)(2+wave):waveAge/WAVE_TIME));}
-    private void finish(boolean win){if(!concluding){concluding=true;won=win;}}
+    private void finish(boolean win){if(!concluding){concluding=true;won=win;progress.record(win?FvsBattleProgress.Event.WIN:FvsBattleProgress.Event.LOSS,1);}}
     void step(float dt){
         if(ended||!Float.isFinite(dt)||dt<=0||dt>.1f)return;
-        if(concluding)trial.settle(dt);else trial.step(dt);
+        if(concluding)trial.settle(dt);else{
+            progress.advance(dt);int before=trial.breaches;trial.step(dt);
+            int breached=trial.breaches-before;
+            if(breached>0)progress.record(FvsBattleProgress.Event.BREACH,breached);
+        }
         for(int i=0;i<cooldown.length;i++)cooldown[i]=Math.max(0,cooldown[i]-dt);
         if(role==FvsUnit.Role.DEFENSE)bank.step(dt);
         for(int i=stars.size()-1;i>=0;i--){Star s=stars.get(i);s.age+=dt;if(!s.banked()&&(s.life-=dt)<=0)stars.remove(i);}
         if(role==FvsUnit.Role.DEFENSE)emitBankStars();
         if(concluding){finishDelay.step(dt);if(finishDelay.ready())ended=true;return;}
         waveAge+=dt;spawnAge+=dt;incomeAge+=dt;
-        if(wave<WAVES&&waveAge>=WAVE_TIME){wave++;waveAge-=WAVE_TIME;spawned=0;}
+        if(wave<WAVES&&waveAge>=WAVE_TIME){wave++;waveAge-=WAVE_TIME;spawned=0;progress.record(FvsBattleProgress.Event.WAVE,wave);}
         if(incomeAge>=4){
             incomeAge-=4;
-            if(role==FvsUnit.Role.DEFENSE)star(.15f+(serial%7)*.105f,serial++%5);
-            else if(wave<WAVES)addReserve(50);
+            if(role==FvsUnit.Role.DEFENSE){if(star(.15f+(serial%7)*.105f,serial++%5))progress.record(FvsBattleProgress.Event.PASSIVE_INCOME,25);}
+            else if(wave<WAVES){int before=reserve;addReserve(50);if(reserve>before)progress.record(FvsBattleProgress.Event.PASSIVE_INCOME,reserve-before);}
         }
         for(FvsTrial.Actor a:trial.actors){
             if(!a.alive()||a.unit.faction!=faction||!isProducer(a.unit))continue;
@@ -159,7 +175,7 @@ final class FvsCampaignBattle {
             if(a.production>=PRODUCTION_PERIOD){
                 a.production-=PRODUCTION_PERIOD;
                 int amount=produce(a);
-                if(amount>0&&productionFeedback!=null)productionFeedback.produced(a,amount);
+                if(amount>0){progress.record(FvsBattleProgress.Event.PRODUCED,amount);if(productionFeedback!=null)productionFeedback.produced(a,amount);}
             }
         }
         // Scheduled enemies only spawn on legal cells. A blocked launch is retried.
