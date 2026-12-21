@@ -13,14 +13,15 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
     static final float RELEASE_X=62.5f, RELEASE_Y=-29.5f;
     static float formX(boolean attack){return attack?1.08f:.88f;}
     static float formY(boolean attack){return attack?.88f:1.12f;}
-    private float rearWave,crestWave,frontWave,frontBulge;
+    private float rearWave,crestWave,frontWave,frontBulge,middleWave;
     private float px(float x,float y){
         float rear=clamp(-x/48f),front=clamp(x/50f);
         return x+rear*rearWave+front*frontWave;
     }
     private float py(float x,float y){
         float height=clamp(-y/55f),rear=clamp(-x/40f),front=clamp(x/50f);
-        return y+height*(rear*crestWave-front*frontBulge);
+        float middle=1-clamp(Math.abs(x)/43f);
+        return y+height*(rear*crestWave-front*frontBulge+middle*middleWave);
     }
     private void m(Path q,float x,float y){q.moveTo(px(x,y),py(x,y));}
     private void b(Path q,float x1,float y1,float x2,float y2,float x3,float y3){
@@ -95,19 +96,20 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
     private void shading(Canvas c){
         int n=c.save();c.clipPath(body);
         // Colored layers follow the continuous body, rather than looking like limbs.
-        shape.rewind();shape.moveTo(-67,-19);
-        shape.cubicTo(-33,-9,-18,-21,5,-11);shape.cubicTo(24,-6,42,-8,64,-20);
+        shape.rewind();m(shape,-67,-19);
+        b(shape,-33,-9,-18,-21,5,-11);b(shape,24,-6,42,-8,64,-20);
         shape.lineTo(69,9);shape.lineTo(-69,9);shape.close();fill(SHADE);c.drawPath(shape,p);
-        shape.rewind();shape.moveTo(-42,-39);shape.cubicTo(-24,-43,-12,-67,1,-72);
-        shape.cubicTo(-3,-59,-18,-46,-22,-40);shape.cubicTo(-31,-37,-39,-34,-42,-39);
+        shape.rewind();m(shape,-42,-39);b(shape,-24,-43,-12,-67,1,-72);
+        b(shape,-3,-59,-18,-46,-22,-40);b(shape,-31,-37,-39,-34,-42,-39);
         shape.close();fill(LIGHT);c.drawPath(shape,p);
-        shape.rewind();shape.moveTo(6,-64);shape.quadTo(13,-70,19,-64);
-        shape.quadTo(12,-65,8,-61);shape.close();fill(GLINT);c.drawPath(shape,p);
-        oval(c,-14,-19,7,3.8f,0x3371d7b3);oval(c,-3,-12,3,2,0x3371d7b3);
+        shape.rewind();m(shape,6,-64);quad(shape,13,-70,19,-64);
+        quad(shape,12,-65,8,-61);shape.close();fill(GLINT);c.drawPath(shape,p);
+        oval(c,px(-14,-19),py(-14,-19),7,3.8f,0x3371d7b3);oval(c,px(-3,-12),py(-3,-12),3,2,0x3371d7b3);
         c.restoreToCount(n);
     }
     private void face(Canvas c,float blink,float open,boolean dead){
-        int n=c.save();c.translate(frontWave,-frontBulge*.65f);
+        int n=c.save();
+        c.translate(px(39,-44)-39,py(39,-44)+44);
         float eyeY=-44;
         if(!dead&&blink>.14f){
             oval(c,26,eyeY,7,9*blink,EYE);oval(c,43,eyeY+3,4.7f,6.8f*blink,EYE);
@@ -162,16 +164,21 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
     void drawPose(Canvas c,float x,float y,float scale,boolean left,boolean attackForm,int clip,float phase,
                   float gaitWeight,int lost,float detach0,float detach1,boolean previewEffects){
         if(!Float.isFinite(scale)||scale<=0)return;
-        rearWave=crestWave=frontWave=frontBulge=0;
+        rearWave=crestWave=frontWave=frontBulge=middleWave=0;
         float t=clamp(phase),gait=clamp(gaitWeight),dx=0,lift=0,sx=1,sy=1,open=0,blink=1,alpha=1;
         switch(clip){
             case 1:{
-                float w=(float)Math.sin(t*Math.PI*2),hop=(float)Math.sin(t*Math.PI);
-                // The front reaches and anchors, then the rear mass catches up.
-                float follow=(float)Math.sin(t*Math.PI*2-1.6f);
-                frontWave=10*w*gait;rearWave=12*follow*gait;
-                crestWave=11*follow*gait;frontBulge=6*w*gait;
-                lift=0;sx=1+.025f*w*gait;sy=1-.035f*w*gait;break;
+                // Four continuous phases: extend the nose, anchor it, pull the
+                // rear mass up, then settle. Different points deform independently.
+                float reach=pulse(t,0,.32f,.78f);
+                float gather=pulse(t,.28f,.68f,1);
+                float roll=pulse(t,.08f,.50f,.94f);
+                frontWave=(19*reach-5*gather)*gait;
+                rearWave=(-8*reach+25*gather)*gait;
+                crestWave=(9*reach-13*gather)*gait;
+                frontBulge=(-9*reach+8*gather)*gait;
+                middleWave=(12*reach-15*roll)*gait;
+                lift=0;break;
             }
             case 2:{
                 float wind=pulse(t,0,.24f,.42f),release=pulse(t,.24f,.42f,.66f);
