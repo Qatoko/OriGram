@@ -19,6 +19,9 @@ final class FvsBookEntry {
             default:return "fvs_book_class_ranged";
         }
     }
+    static boolean showsDamage(FvsUnit unit,FvsUnit.Role role){
+        return role!=FvsUnit.Role.ATTACK||(unit!=FvsUnit.CONDUCTOR&&unit!=FvsUnit.RELAY);
+    }
     static Symbol[] abilities(FvsUnit unit,FvsUnit.Role role){
         switch(unit){
             case MOTH:return role==FvsUnit.Role.ATTACK?new Symbol[]{Symbol.LURE,Symbol.FLIGHT}:new Symbol[]{Symbol.LURE};
