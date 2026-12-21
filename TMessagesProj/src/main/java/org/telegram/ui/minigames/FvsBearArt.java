@@ -135,7 +135,14 @@ final class FvsBearArt implements FvsCharacterBackend {
                 oval(c,wheelX-7,wheelY+9,5,5,FUR);
                 if(previewEffects&&action&&t>=.42f){
                     float q=clamp((t-.42f)/.58f);
-                    wheel(c,THROW_X+q*65,-17+(THROW_Y+17)*(1-q)*(1-q),17,q*260);
+                    float xx=THROW_X+q*65,yy=-17+(THROW_Y+17)*(1-q)*(1-q);
+                    float fade=1-smooth((q-.66f)/.34f);
+                    if(fade>0){
+                        int effect=c.saveLayerAlpha(xx-21,yy-21,xx+21,5,Math.round(255*fade));
+                        oval(c,xx,1,14,3,0x50202a2e);
+                        wheel(c,xx,yy,17,q*260);
+                        c.restoreToCount(effect);
+                    }
                 }
             }
             if((lostParts&1)!=0)loosePart(c,0,detach0);
