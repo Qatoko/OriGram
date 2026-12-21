@@ -136,6 +136,9 @@ final class FvsArmyView extends LinearLayout {
         tools.setSelected(showTests);tools.setText(text(showTests?"fvs_army_hide_tools":"fvs_army_tools"));
         tests.removeAllViews();tests.setVisibility(showTests&&!exchangeOpen?VISIBLE:GONE);if(!showTests)return;
         int tint=FvsUi.accent(faction);
+        Button model=button(text("fvs_model_lab"),FvsUi.FREEDOM);
+        tests.addView(model,new LayoutParams(-1,dp(34)));
+        model.setOnClickListener(v->{if(getContext() instanceof android.app.Activity)FvsModelLab.open((android.app.Activity)getContext());});
         tests.addView(label(text("fvs_army_motion"),11,FvsAlmanacArt.INK));
         LinearLayout controls=null;int n=0;
         for(FvsMotion.Clip clip:FvsMotion.Clip.values()){
