@@ -210,15 +210,59 @@ final class FvsCourtyardArt {
         rect(c,l-7,b-4,r+7,b+2,0xffa6987e);
         c.restoreToCount(saved);
     }
+    private void campBackdrop(Canvas c,boolean freedom){
+        // Each side has its own skyline rather than repeating the same tile.
+        rect(c,0,0,1000,500,freedom?0xffb3cbc0:0xff9faeb9);
+        if(freedom){
+            oval(c,130,35,221,126,0xffe6dfbb);
+            poly(c,0xffa4b9a2,0,180,112,108,223,174,335,116,458,198,590,129,730,199,872,135,1000,192,1000,310,0,310);
+            poly(c,0xff879f86,0,217,144,167,281,222,427,168,594,226,765,180,1000,217,1000,310,0,310);
+            for(int i=0;i<8;i++){
+                float x=i*139-20,y=229+(i%3)*8;
+                rect(c,x+39,y-47,x+44,y+32,0xff7b8f79);
+                oval(c,x,y-80,x+82,y+6,0xff8eab87);
+                oval(c,x+17,y-85,x+72,y-19,0xff9db892);
+            }
+            rect(c,0,260,1000,500,0xffa0ab89);
+        }else{
+            for(int i=0;i<10;i++){
+                float x=i*113-19,y=82+(i*43%106);
+                rect(c,x,y,x+87,290,0xff899da7);
+                poly(c,0xffb9c3c4,x,y,x+22,y-15,x+103,y-15,x+87,y);
+                poly(c,0xff788d99,x+87,y,x+103,y-15,x+103,274,x+87,290);
+                for(int row=0;row<5;row++){
+                    float yy=y+22+row*27;
+                    if(yy<269)rect(c,x+13,yy,x+73,yy+9,0xffb8c5c6);
+                }
+            }
+            rect(c,0,260,1000,500,0xff9baba7);
+        }
+        street(c);
+    }
+    private void campGround(Canvas c,boolean freedom){
+        // Projected foundations: all building fronts meet a ground plane.
+        int n=c.save();
+        if(!freedom){c.translate(1000,0);c.scale(-1,1);}
+        poly(c,freedom?0xffbfb89b:0xffa8aba2,23,304,207,304,237,280,53,280);
+        poly(c,0xff918d7a,23,304,207,304,207,311,23,311);
+        poly(c,freedom?0xffc7ba9c:0xffb9beb5,35,311,196,311,229,356,12,356);
+        // A service bay, separate from the pedestrians' pavement.
+        poly(c,freedom?0xffb7ad92:0xffa0a9aa,22,409,215,409,242,380,49,380);
+        line(c,22,409,215,409,2,0xff918c78);
+        c.restoreToCount(n);
+        poly(c,freedom?0xffc9bda1:0xffb9bdb4,270,346,730,346,802,409,201,409);
+        // Oblique tile seams establish depth without rotating the entire UI.
+        for(int i=0;i<6;i++)line(c,290+i*84,347,221+i*110,408,1.3f,0xffa9a18b);
+        line(c,246,368,754,368,1.3f,0xffa9a18b);
+        line(c,220,391,779,391,1.3f,0xffa9a18b);
+    }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
         if(zone==FvsWorldCamera.Zone.CENTER){accountHome(c);return;}
         if(zone==FvsWorldCamera.Zone.ALMANAC){interior(c,true);return;}
         if(zone==FvsWorldCamera.Zone.ROOTS){underground(c);return;}
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
-        int roof=freedom?GREEN:WARM;
-        street(c);
-        // The side of the account house is always on the inward boundary.
-        // Leave the doorway and its approach completely clear.
+        campBackdrop(c,freedom);campGround(c,freedom);
+        // The account house remains on the inward edge of each camp.
         int house=c.save();
         if(!freedom){c.translate(1000,0);c.scale(-1,1);}
         rect(c,856,76,1000,354,0xffab9274);
@@ -227,34 +271,38 @@ final class FvsCourtyardArt {
         rect(c,856,344,1000,354,0xff806c54);
         poly(c,0xffc7b99e,866,354,994,354,1000,388,844,388);
         c.restoreToCount(house);
-        // Both camps are outdoors, but their construction language differs.
-        // Objects in the foreground have their own ground contact and hit bounds.
         tree(c,270,274,.68f,freedom);tree(c,730,274,.68f,freedom);
-        rect(c,322,88,678,239,freedom?0xffcbd0b5:0xffd5c0a3);
-        rect(c,319,233,681,244,SHADE);
+        int front=freedom?0xffcbd0b5:0xffc1c5ba;
+        int side=freedom?0xff9eaa92:0xff919d9a;
+        // One continuous pavilion, with its two playable doors in the front wall.
+        poly(c,0x32565e55,268,345,731,345,790,313,322,313);
+        poly(c,side,731,108,786,80,786,315,731,346);
+        rect(c,269,108,731,346,front);
+        rect(c,269,337,731,346,0xff9e9783);
         if(freedom){
-            poly(c,0xff668875,308,96,362,59,638,59,692,96);
-            rect(c,314,91,686,99,0xff587b69);
-            for(int i=0;i<5;i++){
-                float x=335+i*82;
-                line(c,x,99,x,119,2,0xff8ca18a);
-                oval(c,x-7,112,x+7,125,0xff8fa987);
+            poly(c,0xff6d8b76,253,110,299,58,715,58,752,110);
+            poly(c,0xff527663,715,58,782,39,802,80,752,110);
+            poly(c,0xff587b69,253,110,752,110,802,80,802,88,752,119,253,119);
+            for(int i=0;i<4;i++){
+                float x=287+i*142;
+                line(c,x,120,x,137,2,0xff8ca18a);
+                oval(c,x-7,133,x+7,146,0xff8fa987);
             }
-            rect(c,328,99,339,239,0xffa2977b);rect(c,661,99,672,239,0xffa2977b);
+            rect(c,274,119,286,337,0xff9c937b);rect(c,714,119,726,337,0xff9c937b);
         }else{
-            rect(c,314,66,686,96,0xff796f60);
-            rect(c,314,66,686,71,0xffb5aa94);
-            round(c,472,73,535,89,3,0xff505c55);
-            for(int i=0;i<3;i++)oval(c,480+i*19,77,488+i*19,85,0xff737f6c);
-            for(int i=0;i<7;i++)if(i!=3&&i!=4)rect(c,330+i*49,76,361+i*49,85,0xffa59a86);
+            poly(c,0xff9aa9ab,258,109,312,77,788,77,742,109);
+            rect(c,258,91,742,110,0xff64787c);
+            poly(c,0xff586c72,742,91,788,62,788,77,742,110);
+            rect(c,258,91,742,95,0xffb5c3c1);
+            round(c,472,99,535,115,3,0xff505c55);
+            for(int i=0;i<3;i++)oval(c,480+i*19,103,488+i*19,111,0xff737f6c);
             for(int i=0;i<2;i++){
-                float x=i==0?328:661;
-                rect(c,x,96,x+11,239,0xff9c9585);
-                rect(c,x+3,104,x+8,232,0xffc1b6a1);
+                float x=i==0?274:714;
+                rect(c,x,110,x+12,337,0xff929f9c);
+                rect(c,x+3,119,x+8,332,0xffb1bdb5);
             }
+            for(int i=0;i<4;i++)rect(c,289+i*113,196,363+i*113,199,0xff9ca7a1);
         }
-        // Grounded approaches to the operations pavilion.
-        poly(c,STONE,275,244,725,244,745,354,255,354);
         for(int i=0;i<2;i++){
             float x=i==0?350:650;
             round(c,x-7,164,x+7,182,3,0xff736752);
