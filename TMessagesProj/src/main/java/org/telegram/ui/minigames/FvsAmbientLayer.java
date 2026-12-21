@@ -47,7 +47,7 @@ final class FvsAmbientLayer extends View {
         }
         float lx=center?280:library?332:245;
         float ly=center?342:library?340:343;
-        lantern(c,350,113,t,0);lantern(c,650,113,t,1.8f);
+        lantern(c,350,173,t,0);lantern(c,650,173,t,1.8f);
         fallingLeaves(c,t,center||freedom?3:2,center||freedom);
         c.restoreToCount(saved);
     }
