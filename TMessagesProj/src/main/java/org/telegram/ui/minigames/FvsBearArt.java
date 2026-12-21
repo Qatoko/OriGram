@@ -91,7 +91,7 @@ final class FvsBearArt implements FvsCharacterBackend {
         line(c,27,-66,40,-44,2.8f,wreck?DARK:BODY);
         line(c,-11,-42,42,-42,3.5f,wreck?DARK:BODY);
     }
-    private void chassis(Canvas c,boolean driver,boolean wreck,float roll,int lost,float time,float movement,float suspension,float pitch){
+    private void chassis(Canvas c,boolean driver,boolean wreck,float roll,FvsDamage damage,float time,float movement,float suspension,float pitch){
         // The chassis oscillates on its suspension, but the tires remain on the ground.
         int shell=c.save();c.translate(0,suspension);c.rotate(pitch,0,-15);
         rounded(c,-64,-35,63,-12,6,wreck?DARK:BODY);
@@ -108,13 +108,14 @@ final class FvsBearArt implements FvsCharacterBackend {
         rounded(c,9,-29,17,-26,1,0xff82634a);
         line(c,-50,-25,55,-25,2.4f,0xff97704d);
         rounded(c,45,-34,61,-22,2,wreck?DARK:BODY);
-        rounded(c,57,-33,64,-25,2,wreck?0xff7f796a:0xfff4dfa4);
+        if(!lost(damage,2))rounded(c,57,-33,64,-25,2,wreck?0xff7f796a:0xfff4dfa4);
+        else rounded(c,57,-33,64,-25,2,0xff585750);
         rounded(c,57,-19,69,-12,2,0xff858c86);
         rounded(c,59,-31,65,-21,2,0xff555b54);
         for(int i=0;i<3;i++)line(c,60,-29+i*3,64,-29+i*3,1,0xffaeb2a6);
-        if(!wreck){oval(c,-57,-30,3,4,0xffb87354);line(c,31,-68,37,-59,1.4f,0xffd9e8d2);}
-        if((lost&1)==0)rounded(c,-68,-20,-55,-13,2,0xff858c86);
-        if((lost&2)==0&&!wreck){rounded(c,-61,-55,-43,-49,2,0xff738b80);}
+        if(!wreck){if(!lost(damage,3))oval(c,-57,-30,3,4,0xffb87354);line(c,31,-68,37,-59,1.4f,0xffd9e8d2);}
+        if(!wreck&&!lost(damage,0))rounded(c,-68,-20,-55,-13,2,0xff858c86);
+        if(!wreck&&!lost(damage,1)){rounded(c,-61,-55,-43,-49,2,0xff738b80);}
         c.restoreToCount(shell);
         wheel(c,-43,-15,15,roll);wheel(c,43,-15,15,roll);
     }
@@ -124,7 +125,7 @@ final class FvsBearArt implements FvsCharacterBackend {
         int n=c.save();c.translate(x,y);c.scale(attack?-scale:scale,scale);
         oval(c,0,2,62,5,0x50202a2e);
         float shake=(float)Math.sin(age*20)*(1+2*danger);
-        chassis(c,attack,true,attack?-rotation:0,3,age,0,shake*.6f,shake);
+        chassis(c,attack,true,attack?-rotation:0,null,age,0,shake*.6f,shake);
         if(!attack){
             int body=c.save();c.translate(7,-82+shake*.6f);c.rotate(55+15*danger);
             oval(c,-10,0,15,12,FUR);head(c,5,-4,.71f,true);
@@ -166,14 +167,21 @@ final class FvsBearArt implements FvsCharacterBackend {
         }
         c.restoreToCount(n);
     }
+    private static boolean lost(FvsDamage damage,int part){return damage!=null&&damage.lost(part);}
     private void loosePart(Canvas c,int i,float phase){
         float t=clamp(phase);if(t>=1)return;
-        int n=c.save();c.translate((i==0?-58:-51)-24*t,-28-20*t+62*t*t);c.rotate(100*t);
-        rounded(c,-7,-4,7,4,2,i==0?0xff858c86:0xff738b80);c.restoreToCount(n);
+        float px=i==0?-61.5f:i==1?-52:i==2?60.5f:-57;
+        float py=i==0?-16.5f:i==1?-52:i==2?-29:-30;
+        float side=i==2?1:-1;
+        int n=c.save();c.translate(px+side*24*t,py-20*t+62*t*t);c.rotate(side*100*t);
+        if(i==0)rounded(c,-6.5f,-3.5f,6.5f,3.5f,2,0xff858c86);
+        else if(i==1)rounded(c,-9,-3,9,3,2,0xff738b80);
+        else if(i==2)rounded(c,-3.5f,-4,3.5f,4,2,0xfff4dfa4);
+        else oval(c,0,0,3,4,0xffb87354);
+        c.restoreToCount(n);
     }
     @Override public boolean draw(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,
-            float time,FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,int lostParts,
-            float detach0,float detach1,boolean previewEffects){
+            float time,FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,FvsDamage damage,boolean previewEffects){
         if(unit!=FvsUnit.GLUTTON)return false;
         if(scale<=0||!Float.isFinite(scale))return true;
         boolean attack=role==FvsUnit.Role.ATTACK,dead=clip==FvsMotion.Clip.DEATH;
@@ -196,7 +204,7 @@ final class FvsBearArt implements FvsCharacterBackend {
             float bob=(float)Math.sin(time*12)*2.1f*movement+shock*2;
             float pitch=(float)Math.sin(time*12-.85f)*1.6f*movement-shock*3;
             float roll=attack?gaitPhase*360:0;
-            chassis(c,attack,false,roll,lostParts,time,movement,bob,pitch);
+            chassis(c,attack,false,roll,damage,time,movement,bob,pitch);
             if(!attack){
                 boolean action=clip==FvsMotion.Clip.ACTION;
                 float pull=action?(t<.24f?smooth(t/.24f):1-smooth((t-.24f)/.18f)):0;
@@ -227,8 +235,7 @@ final class FvsBearArt implements FvsCharacterBackend {
                     }
                 }
             }
-            if((lostParts&1)!=0)loosePart(c,0,detach0);
-            if((lostParts&2)!=0)loosePart(c,1,detach1);
+            if(damage!=null)for(int i=0;i<damage.count();i++)if(damage.lost(i))loosePart(c,i,damage.detachProgress(i));
         }
         c.restoreToCount(n);return true;
     }
