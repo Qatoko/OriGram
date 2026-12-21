@@ -104,8 +104,8 @@ final class FvsCombatFx implements FvsTrial.Feedback {
                             break;
                         case SPAMMER:{
                             float scale=Math.min(cell/108f,lane/130f),dir=fx.left?-1:1;
-                            float mx=from+dir*FvsPlukhBattleArt.RELEASE_X*scale*FvsPlukhBattleArt.formX(fx.attackForm);
-                            float my=FvsTrialScene.laneY(fx.lane+.5f,h)+lane*.32f+FvsPlukhBattleArt.RELEASE_Y*scale*FvsPlukhBattleArt.formY(fx.attackForm);
+                            float mx=from+dir*FvsPlukhBattleArt.releaseX(fx.attackForm)*scale;
+                            float my=FvsTrialScene.laneY(fx.lane+.5f,h)+lane*.32f+FvsPlukhBattleArt.releaseY(fx.attackForm)*scale;
                             // Overlap can put the target center inside the body. Never draw a backward ray.
                             float reach=Math.max(u*.12f,dir*(x-mx));
                             float travel=reach*CvsSkeleton.ease(t);
