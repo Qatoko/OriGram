@@ -3,7 +3,6 @@ package org.telegram.ui.minigames;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
@@ -42,7 +41,7 @@ final class FvsModelLab {
     private static final class Preview extends View {
         private static final float[] DURATION={1.8f,.9f,.9f,.38f,1.25f,1.8f};
         private final FvsPlukhBattleArt art=new FvsPlukhBattleArt();
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final FvsBookIllustration illustration=new FvsBookIllustration();
         private int clip;
         private float time;
         private long previous;
@@ -56,15 +55,17 @@ final class FvsModelLab {
         private void stop(){if(tick!=null)removeCallbacks(tick);queued=false;previous=0;}
         private void wake(){stop();invalidate();}
         @Override protected void onDraw(Canvas c){
-            float w=getWidth(),h=getHeight(),ground=h*.82f;
-            p.setColor(FvsUi.PANEL);c.drawRoundRect(0,0,w,h,dp(getContext(),8),dp(getContext(),8),p);
+            float w=getWidth(),h=getHeight();
+            if(w<12||h<12)return;
             
             long now=SystemClock.uptimeMillis();boolean run=active();
             if(run){if(previous!=0)time+=Math.min(.05f,(now-previous)/1000f);previous=now;}else previous=0;
             float duration=DURATION[clip];
             if(looping())time%=duration;else time=Math.min(duration,time);
-            float scale=Math.min(w/200f,h/105f);
-            art.drawPose(c,w*.5f,ground,scale,false,clip,time/duration,1,0,0,0,true);
+            int saved=illustration.begin(c,w,h,FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,true);
+            try{
+                if(illustration.scale>0)art.drawPose(c,illustration.x,illustration.ground,illustration.scale,false,clip,time/duration,1,0,0,0,true);
+            }finally{illustration.end(c,saved);}
             if(run&&(looping()||time<duration)&&!queued){queued=true;postOnAnimation(tick);}
         }
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();wake();}
