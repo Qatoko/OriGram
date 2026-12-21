@@ -116,7 +116,8 @@ final class CvsAudio {
                     break;
                 }
             });
-            prepareAsync(prepared.isEmpty()?java.util.EnumSet.of(CvsSoundCue.SELECT,CvsSoundCue.COLLECT):prepared.clone(),generation);
+            prepareAsync(prepared.isEmpty()?java.util.EnumSet.of(CvsSoundCue.SELECT,CvsSoundCue.COLLECT,
+                    CvsSoundCue.PREMIUM_STRIKE,CvsSoundCue.STICKER_LAND,CvsSoundCue.STICKER_THROW):prepared.clone(),generation);
         } catch(RuntimeException error) {
             if(pool!=null) pool.release();
             pool=null;preparingBank=false;effectsError=error.getClass().getSimpleName();
@@ -435,6 +436,31 @@ final class CvsAudio {
     void stopGuide(){guideAudio.stop();}
     void play(CvsSoundCue cue) { tryPlay(cue); }
     void play(CvsSoundCue cue,float pan){tryPlay(cue,false,pan);}
+    /** Quiet material feedback from already authenticated recordings.
+     * Never substitute combat synthesis for an unavailable object recording. */
+    void playWorldObject(FvsWorldProps.Kind kind,float worldX){
+        float pan=CvsSoundEvents.clampPan(2*worldX/1000f-1);
+        CvsSoundCue cue;
+        switch(kind){
+            case BIN:case CHIME:cue=CvsSoundCue.PREMIUM_STRIKE;break;
+            case BENCH:case CRATE:cue=CvsSoundCue.STICKER_LAND;break;
+            case BOOK:cue=CvsSoundCue.STICKER_THROW;break;
+            default:play(CvsSoundCue.SELECT,pan);return;
+        }
+        if(closed||!requested||!effectsAllowed||!focused||pool==null||volume<=0)return;
+        int sample=chooseSample(cue.ordinal());
+        if(sample<0||!externalSample[sample]){
+            play(CvsSoundCue.SELECT,pan);return;
+        }
+        long now=SystemClock.elapsedRealtime();
+        if(!gate.allow(cue,now))return;
+        try{
+            float gain=Math.min(1,volume*CvsAudioBalance.EFFECTS_BUS*.42f*sampleGain[sample]);
+            int id=pool.play(samples[sample],gain*CvsSoundEvents.left(pan),gain*CvsSoundEvents.right(pan),
+                    1,0,.98f+.04f*variation.nextFloat());
+            if(id!=0){rememberStream(id);played++;}
+        }catch(RuntimeException error){playErrors++;effectsError=error.getClass().getSimpleName();}
+    }
 
     void playEvents(CvsSoundEvents events){
         long mask=events.drain();
