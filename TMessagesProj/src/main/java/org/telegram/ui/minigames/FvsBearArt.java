@@ -188,9 +188,7 @@ final class FvsBearArt implements FvsCharacterBackend {
             }
             return true;
         }
-        float fade=1;
         int n=c.save();c.translate(x,y);c.scale(attack?-scale:scale,scale);
-        int layer=fade<1?c.saveLayerAlpha(-115,-160,140,75,Math.round(255*fade)):c.save();
         oval(c,0,2,62,5,0x50202a2e);
         {
             float movement=attack?clamp(gaitWeight):0;
@@ -232,6 +230,6 @@ final class FvsBearArt implements FvsCharacterBackend {
             if((lostParts&1)!=0)loosePart(c,0,detach0);
             if((lostParts&2)!=0)loosePart(c,1,detach1);
         }
-        c.restoreToCount(layer);c.restoreToCount(n);return true;
+        c.restoreToCount(n);return true;
     }
 }
