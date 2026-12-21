@@ -209,8 +209,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             if(r.wreck)bearArt.wreck(c,xx,foot,scale,r.rotation,r.age);
             else{
                 float radius=17*scale;
-                float drop=1-Math.min(1,r.age/.16f);
-                bearArt.wheel(c,xx,foot-radius-56*scale*drop*drop,radius,r.rotation);
+                float drop=1-Math.min(1,r.age/FvsBearPhysics.DROP_TIME);
+                float handX=r.origin*cell+FvsBearArt.THROW_X*scale;
+                float yy=foot-radius+(FvsBearArt.THROW_Y*scale+radius)*drop*drop;
+                bearArt.wheel(c,CvsSkeleton.lerp(xx,handX,drop),yy,radius,r.rotation);
             }
         }
         environmentArt.overlay(c,trial.environment,w,h,trial.clock);
