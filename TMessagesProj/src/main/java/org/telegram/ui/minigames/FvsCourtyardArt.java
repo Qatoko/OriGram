@@ -1,24 +1,40 @@
 package org.telegram.ui.minigames;
 
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Picture;
+import android.graphics.Shader;
 
-/** Cached, replaceable layered environment sketch; no gameplay or input state. */
+/** Environment only: a continuous parallax skyline and cached, separately authored plazas.
+ * Navigation and resident hit targets live in independent layers at the same scene coordinates. */
 final class FvsCourtyardArt {
+    private static final int CREAM=0xffe6d9bb, STONE=0xffc7b99e, SHADE=0xff9f967f;
+    private static final int GREEN=0xff507969, WARM=0xff97715d, BLUE=0xff67838a;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
-    private final android.graphics.LinearGradient territory=new android.graphics.LinearGradient(0,0,1000,0,
-            new int[]{0x70509568,0x00509568,0x00b27f65,0x70b27f65},new float[]{0,.44f,.56f,1},android.graphics.Shader.TileMode.CLAMP);
+    private final LinearGradient sky=new LinearGradient(0,0,0,500,0xff9bbdcb,0xffe9d8af,Shader.TileMode.CLAMP);
+    private final LinearGradient territory=new LinearGradient(0,0,1000,0,
+            new int[]{0x48539d69,0x00539d69,0x00b47762,0x48b47762},new float[]{0,.44f,.56f,1},Shader.TileMode.CLAMP);
     private Picture skyline;
     private final Picture[] pictures=new Picture[FvsWorldCamera.Zone.values().length];
     private void rect(Canvas c,float l,float t,float r,float b,int color){p.setColor(color);c.drawRect(l,t,r,b,p);}
+    private void round(Canvas c,float l,float t,float r,float b,float rad,int color){p.setColor(color);c.drawRoundRect(l,t,r,b,rad,rad,p);}
     private void oval(Canvas c,float l,float t,float r,float b,int color){p.setColor(color);c.drawOval(l,t,r,b,p);}
-    private void poly(Canvas c,int color,float... points){
-        path.rewind();path.moveTo(points[0],points[1]);
-        for(int i=2;i<points.length;i+=2)path.lineTo(points[i],points[i+1]);
+    private void line(Canvas c,float x,float y,float a,float b,float width,int color){
+        p.setColor(color);p.setStrokeWidth(width);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,a,b,p);
+    }
+    private void poly(Canvas c,int color,float... xy){
+        path.rewind();path.moveTo(xy[0],xy[1]);
+        for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);
         path.close();p.setColor(color);c.drawPath(path,p);
+    }
+    private void arch(Canvas c,float l,float t,float r,float b,int color){
+        float rad=(r-l)*.5f;
+        path.rewind();path.moveTo(l,b);path.lineTo(l,t+rad);
+        path.quadTo(l,t,(l+r)*.5f,t);path.quadTo(r,t,r,t+rad);
+        path.lineTo(r,b);path.close();p.setColor(color);c.drawPath(path,p);
     }
     void draw(Canvas c,FvsWorldCamera.Zone zone,int w,int h){
         int saved=c.save();c.scale(w/1000f,h/500f);c.clipRect(0,0,1000,500);
@@ -32,9 +48,8 @@ final class FvsCourtyardArt {
     void drawSky(Canvas c,int w,int h,float cameraX,float cameraY){
         c.drawColor(0xffa4b9ba);
         int save=c.save();c.scale(w/1000f,h/500f);
-        // Repeating skyline: distant objects travel at only 28% of the camera speed.
-        float shift=-cameraX*280,vertical=-cameraY*35;
-        c.translate(shift,vertical);
+        p.setShader(sky);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);
+        c.translate(-cameraX*280,-cameraY*35);
         boolean cached=android.os.Build.VERSION.SDK_INT>=23||!c.isHardwareAccelerated();
         if(cached&&skyline==null){skyline=new Picture();drawSkyline(skyline.beginRecording(1000,500));skyline.endRecording();}
         for(int i=-1;i<=1;i++){
@@ -45,54 +60,190 @@ final class FvsCourtyardArt {
         c.restoreToCount(save);
     }
     private void drawSkyline(Canvas c){
-        for(int i=0;i<8;i++){
-            float x=i*125+7,top=54+(i*47%96);
-            rect(c,x,top,x+111,310,0xff8da4a6);
-            for(int k=0;k<3;k++)for(int row=0;row<3;row++)
-                rect(c,x+12+k*30,top+18+row*36,x+26+k*30,top+34+row*36,0xffaabdbb);
+        // Three overlapping silhouettes, not a row of identical blocks.
+        for(int i=0;i<5;i++){
+            float x=90+i*204;
+            oval(c,x-64,35+(i%2)*18,x+48,61+(i%2)*18,0x80f4edd8);
+            oval(c,x-21,25+(i%2)*18,x+77,64+(i%2)*18,0x80f4edd8);
         }
+        for(int i=0;i<9;i++){
+            float x=i*112-18,top=112+(i*37%85);
+            rect(c,x,top,x+98,310,0xffa7babb);
+            rect(c,x+12,top-12,x+85,top,0xffb6c6c3);
+            if(i%3==0)rect(c,x+40,top-27,x+45,top,0xff93aaaa);
+        }
+        for(int i=0;i<8;i++){
+            float x=i*125+7,top=158+(i*43%78),r=x+104;
+            rect(c,x,top,r,310,0xff899fa3);
+            poly(c,0xff789297,x-3,top,r+3,top,r-9,top-10,x+9,top-10);
+            rect(c,r-12,top,r,310,0xff7f979a);
+            for(int k=0;k<3;k++)for(int row=0;row<3;row++){
+                float xx=x+11+k*27,yy=top+18+row*34;
+                if(yy+20<310)round(c,xx,yy,xx+14,yy+20,2,0xffb6c9c4);
+            }
+        }
+        for(int i=0;i<13;i++)oval(c,i*82-22,252-(i%3)*8,i*82+83,312,0xff829d8b);
     }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
         boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
-        int roof=zone==FvsWorldCamera.Zone.FREEDOM?0xff537d72:zone==FvsWorldCamera.Zone.SAFETY?0xff8c7764:0xff657b83;
-        rect(c,0,276,1000,500,0xff899d80);
-        if(library){
-            rect(c,230,92,770,312,0xffb5ada0);
-            poly(c,roof,200,94,500,24,800,94);
-            for(int i=0;i<5;i++)rect(c,270+i*110,112,292+i*110,310,0xffe1d6be);
-            rect(c,457,173,543,312,0xff4b6269);
-        }else{
-            house(c,30,128,245,306,zone==FvsWorldCamera.Zone.CENTER?0xff537d72:roof);house(c,755,128,970,306,zone==FvsWorldCamera.Zone.CENTER?0xff8c7764:roof);
-            for(int i=0;i<3;i++)tree(c,275+i*225,285);
-        }
-        poly(c,0xffc7ba9b,0,420,340,290,660,290,1000,420,1000,500,0,500);
-        rect(c,0,472,1000,500,0xffb5aa92);
-        rect(c,0,370,1000,414,0xffc7ba9b);
-        if(zone==FvsWorldCamera.Zone.CENTER){
-            // Stone paths, fountain and shrubs are separate depth cues behind the landmarks.
-            poly(c,0xffb5aa90,438,276,562,276,628,367,372,367);
-            for(int i=0;i<5;i++)rect(c,430-i*8,278+i*11,570+i*8,281+i*11,0xffd9ccb0);
-            oval(c,359,299,641,400,0xff9b9b81);oval(c,373,299,627,388,0xffd8cbb1);
-            oval(c,393,307,607,377,0xff698f94);oval(c,423,317,577,365,0xff8bb7b5);
-            oval(c,490,318,510,350,0xffc6d9cd);
-            for(int i=0;i<5;i++){
-                oval(c,35+i*32,300-(i%2)*9,85+i*32,329,0xff688967);
-                oval(c,805+i*32,300-(i%2)*9,855+i*32,329,0xff81906c);
+        boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
+        boolean center=zone==FvsWorldCamera.Zone.CENTER;
+        int roof=freedom?GREEN:zone==FvsWorldCamera.Zone.SAFETY?WARM:BLUE;
+        int lawn=library?0xff94a496:freedom?0xff8eaa85:zone==FvsWorldCamera.Zone.SAFETY?0xffa5aa85:0xff91a587;
+        rect(c,0,276,1000,500,lawn);
+        // Keep the side annexes aligned with the actual exit and settings plaques.
+        tree(c,275,288,.91f,freedom||center);
+        tree(c,725,288,.91f,freedom);
+        if(!library&&!center)tree(c,500,253,.74f,freedom);
+        facade(c,25,123,249,305,center?GREEN:roof,freedom||center,false);
+        facade(c,751,123,975,305,center?WARM:roof,freedom,true);
+        if(library)library(c);
+        if(center){
+            // Staircase ends at the arch's anchor (500,218).
+            poly(c,SHADE,450,214,550,214,610,290,390,290);
+            for(int i=0;i<7;i++){
+                float d=i*8,y=216+i*10;
+                rect(c,449-d,y,551+d,y+8,STONE);
+                rect(c,449-d,y,551+d,y+2,CREAM);
             }
-            p.setShader(territory);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);
+            tree(c,368,274,.60f,true);tree(c,632,274,.60f,false);
+        }
+        pave(c);
+        if(center){
+            fountain(c,500,285);
+            for(int i=0;i<4;i++){flowers(c,43+i*44,326,freedom||center);flowers(c,825+i*42,326,false);}
+            lamp(c,280,342);lamp(c,720,342);
         }else if(!library){
-            // Low platform behind the two campaign entrances; the entrances themselves are interactive.
-            oval(c,250,316,750,381,0xffa49a80);
-            oval(c,267,316,733,369,0xffd5c6a9);
+            oval(c,249,319,751,379,SHADE);oval(c,260,313,740,369,CREAM);
+            lamp(c,245,343);lamp(c,755,343);
+            if(freedom){flowers(c,300,390,true);flowers(c,700,390,true);}
+            else{hedge(c,283,373,90);hedge(c,629,373,90);}
+        }else{
+            lamp(c,332,340);lamp(c,668,340);
+            flowers(c,302,379,false);flowers(c,698,379,false);
+        }
+        // Low foliage frames the scene without covering the foreground hit targets.
+        for(int i=0;i<4;i++){
+            float x=i*31;
+            oval(c,x-24,474-(i%2)*5,x+39,516,0xff65846a);
+            oval(c,1000-x-39,474-(i%2)*5,1024-x,516,0xff738565);
+        }
+        if(center){p.setShader(territory);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);}
+    }
+    private void pave(Canvas c){
+        poly(c,SHADE,0,426,345,284,655,284,1000,426,1000,500,0,500);
+        poly(c,STONE,0,437,348,294,652,294,1000,437,1000,500,0,500);
+        rect(c,0,370,1000,414,STONE);
+        // Perspective joints are clipped to the paving; no lines through the grass.
+        int saved=c.save();
+        path.rewind();path.moveTo(0,437);path.lineTo(348,294);path.lineTo(652,294);
+        path.lineTo(1000,437);path.lineTo(1000,500);path.lineTo(0,500);path.close();c.clipPath(path);
+        for(int i=0;i<=12;i++)line(c,500+(i-6)*25,294,(i-1)*100,500,1.3f,0xffb3a78e);
+        for(int i=0;i<7;i++){
+            float y=306+i*i*5;
+            if(y<500)line(c,0,y,1000,y,1.2f,0xffb3a78e);
+        }
+        c.restoreToCount(saved);
+        rect(c,0,413,1000,416,0xffbaa98b);
+    }
+    private void facade(Canvas c,float l,float t,float r,float b,int roof,boolean organic,boolean right){
+        oval(c,l-7,b-8,r+9,b+14,0x36616f60);
+        rect(c,l,t,r,b,organic?0xffc9c7aa:0xffcfb69b);
+        rect(c,r-20,t,r,b,organic?0xffa4b097:0xffb49980);
+        rect(c,l,t,l+10,b,CREAM);rect(c,l,b-14,r,b,SHADE);
+        poly(c,roof,l-14,t+5,(l+r)*.5f,t-48,r+14,t+5);
+        poly(c,0x26ffffff,l-14,t+5,(l+r)*.5f,t-48,(l+r)*.5f,t+5);
+        rect(c,l-10,t+5,r+10,t+11,0xff536c64);
+        float mid=(l+r)*.5f;
+        window(c,l+22,t+28,l+62,t+72,roof);
+        window(c,r-72,t+28,r-32,t+72,roof);
+        arch(c,mid-33,b-80,mid+33,b,CREAM);
+        arch(c,mid-25,b-70,mid+25,b,0xff526d68);
+        line(c,mid,b-63,mid,b-4,2,0xff82968a);
+        oval(c,mid+13,b-35,mid+17,b-31,0xffd5bd85);
+        for(int i=0;i<2;i++)rect(c,l-4,b+i*4,r+4,b+4+i*4,STONE);
+        // Small fabric emblem, clear of the wall-mounted interactive plaque.
+        float flag=right?r-24:l+18;
+        poly(c,roof,flag-9,t+88,flag+9,t+88,flag+9,t+128,flag,t+135,flag-9,t+128);
+        line(c,flag-4,t+106,flag+4,t+106,2,CREAM);
+        line(c,flag,t+102,flag,t+111,2,CREAM);
+        if(organic){
+            for(int i=0;i<8;i++){
+                float x=l+8+(float)Math.sin(i*1.6f)*8,y=t+13+i*19;
+                oval(c,x-10,y-6,x+12,y+7,0xff71936e);
+            }
+        }else{
+            for(int i=0;i<4;i++)rect(c,l+76,t+105+i*14,r-76,t+107+i*14,0xffb39d85);
         }
     }
-    private void house(Canvas c,float l,float t,float r,float b,int roof){
-        rect(c,l,t,r,b,0xffc4b8a2);poly(c,roof,l-12,t,r+12,t,(l+r)*.5f,t-48);
-        for(int i=0;i<2;i++)rect(c,l+28+i*97,t+31,l+70+i*97,t+79,0xff779496);
-        rect(c,(l+r)*.5f-22,b-72,(l+r)*.5f+22,b,0xff6e7774);
+    private void window(Canvas c,float l,float t,float r,float b,int roof){
+        rect(c,l-4,t-4,r+4,b+4,CREAM);rect(c,l,t,r,b,0xff75979b);
+        poly(c,0x32ffffff,l,t,r,t,l,b);
+        float mid=(l+r)*.5f;
+        line(c,mid,t,mid,b,2.4f,roof);line(c,l,(t+b)*.5f,r,(t+b)*.5f,2.4f,roof);
+        rect(c,l-6,b,r+6,b+4,SHADE);
     }
-    private void tree(Canvas c,float x,float y){
-        rect(c,x-5,y-65,x+5,y,0xff82705e);oval(c,x-37,y-115,x+37,y-40,0xff6e8b77);
-        oval(c,x-22,y-126,x+30,y-66,0xff829d82);
+    private void library(Canvas c){
+        rect(c,320,99,680,307,0xffc2b9a2);
+        poly(c,BLUE,301,100,500,49,699,100);
+        rect(c,313,101,687,112,CREAM);
+        for(int i=0;i<4;i++){
+            float x=333+i*105;
+            rect(c,x,113,x+16,307,CREAM);rect(c,x+12,113,x+17,307,STONE);
+        }
+        arch(c,420,151,580,307,0xff647d7d);
+        rect(c,309,304,691,313,SHADE);
+    }
+    private void tree(Canvas c,float x,float y,float scale,boolean organic){
+        int saved=c.save();c.translate(x,y);c.scale(scale,scale);
+        oval(c,-43,-6,51,13,0x30617159);
+        round(c,-9,-92,9,0,5,0xff8d775f);
+        line(c,0,-58,-23,-87,6,0xff8d775f);line(c,1,-57,20,-90,6,0xff8d775f);
+        if(organic){
+            oval(c,-58,-154,12,-70,0xff6d8d71);
+            oval(c,-12,-166,57,-79,0xff6d8d71);
+            oval(c,-46,-158,29,-91,0xff91ad7c);
+            oval(c,-6,-159,43,-109,0xffa0b88b);
+        }else{
+            round(c,-47,-146,47,-77,23,0xff789270);
+            round(c,-36,-153,33,-99,19,0xff94aa7e);
+        }
+        c.restoreToCount(saved);
+    }
+    private void flowers(Canvas c,float x,float y,boolean organic){
+        int tint=organic?0xff75916d:0xff89956f;
+        oval(c,x-22,y-20,x+25,y+4,tint);
+        oval(c,x-8,y-28,x+17,y-5,0xff8ca47c);
+        for(int i=0;i<3;i++){
+            float a=x-12+i*11,b=y-10-(i%2)*8;
+            oval(c,a-3,b-3,a+3,b+3,0xfff1e6d0);
+            oval(c,a-1,b-1,a+1,b+1,0xffd5ad61);
+        }
+    }
+    private void hedge(Canvas c,float x,float y,float w){
+        round(c,x,y-35,x+w,y,9,0xff71876b);
+        round(c,x+4,y-35,x+w-4,y-17,8,0xff8da07a);
+        rect(c,x-3,y,x+w+3,y+4,STONE);
+    }
+    private void lamp(Canvas c,float x,float y){
+        oval(c,x-12,y-2,x+16,y+5,0x38616f60);
+        round(c,x-4,y-77,x+4,y,2,0xff626d60);
+        round(c,x-12,y-91,x+12,y-66,4,0xff626d60);
+        round(c,x-8,y-87,x+8,y-70,3,0xfff2d69a);
+        poly(c,0xff626d60,x-15,y-91,x,y-103,x+15,y-91);
+    }
+    private void fountain(Canvas c,float x,float y){
+        oval(c,x-142,y-17,x+142,y+56,0x40647163);
+        oval(c,x-132,y-27,x+132,y+45,SHADE);
+        oval(c,x-132,y-36,x+132,y+32,CREAM);
+        oval(c,x-115,y-27,x+115,y+23,0xff6a9699);
+        oval(c,x-90,y-20,x+90,y+15,0xff91c0bc);
+        oval(c,x-38,y-8,x+38,y+7,0xffa9d0c8);
+        oval(c,x-13,y-17,x+13,y+1,STONE);
+        p.setColor(0xffd9e8dd);p.setStrokeWidth(3.2f);p.setStrokeCap(Paint.Cap.ROUND);p.setStyle(Paint.Style.STROKE);
+        path.rewind();path.moveTo(x,y-8);path.quadTo(x-25,y-72,x-47,y-8);
+        path.moveTo(x,y-8);path.quadTo(x+25,y-72,x+47,y-8);
+        path.moveTo(x,y-8);path.quadTo(x+3,y-66,x,y-24);
+        c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
     }
 }
