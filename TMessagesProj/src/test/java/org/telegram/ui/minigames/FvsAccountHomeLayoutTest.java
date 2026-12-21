@@ -44,9 +44,34 @@ public class FvsAccountHomeLayoutTest {
     }
     @Test public void entranceHitAreaContainsDoor(){
         float[] a=FvsAccountHomeLayout.ANCHORS[0];
-        assertTrue(a[0]-a[2]/2<=FvsAccountHomeLayout.DOOR_LEFT);
-        assertTrue(a[0]+a[2]/2>=FvsAccountHomeLayout.DOOR_RIGHT);
-        assertTrue(a[1]-a[3]<=FvsAccountHomeLayout.DOOR_TOP);
-        assertEquals(FvsAccountHomeLayout.HOUSE_FOOT,a[1],0);
+        assertTrue(a[0]-a[2]/2<=FvsAccountHomeLayout.LIBRARY_LEFT);
+        assertTrue(a[0]+a[2]/2>=FvsAccountHomeLayout.LIBRARY_RIGHT);
+        assertTrue(a[1]-a[3]<=FvsAccountHomeLayout.LIBRARY_TOP);
+        assertEquals(FvsAccountHomeLayout.LIBRARY_BOTTOM,a[1],0);
+    }
+    @Test public void onlyDoorInDirectionOfTravelOpensAndReverses(){
+        assertEquals(0,FvsAccountHomeLayout.opening(0,false),0);
+        assertEquals(0,FvsAccountHomeLayout.opening(0,true),0);
+        float previous=0;
+        for(int i=1;i<=100;i++){
+            float x=i/100f;
+            float open=FvsAccountHomeLayout.opening(x,true);
+            assertTrue(open>=previous&&open<=1);
+            assertEquals(0,FvsAccountHomeLayout.opening(x,false),0);
+            assertEquals(open,FvsAccountHomeLayout.opening(-x,false),0);
+            assertEquals(0,FvsAccountHomeLayout.opening(-x,true),0);
+            previous=open;
+        }
+        assertEquals(1,previous,0);
+        assertTrue(FvsAccountHomeLayout.opening(.2f,true)<FvsAccountHomeLayout.opening(.4f,true));
+        assertEquals(0,FvsAccountHomeLayout.opening(0,true),0);
+    }
+    @Test public void sideDoorHitAreasContainTheFrames(){
+        float[] left=FvsAccountHomeLayout.ANCHORS[1],right=FvsAccountHomeLayout.ANCHORS[2];
+        assertTrue(left[0]-left[2]/2<=FvsAccountHomeLayout.SIDE_OUTER-7);
+        assertTrue(left[0]+left[2]/2>=FvsAccountHomeLayout.SIDE_INNER+7);
+        assertTrue(left[1]-left[3]<=FvsAccountHomeLayout.SIDE_TOP_OUTER-8);
+        assertTrue(left[1]>=FvsAccountHomeLayout.SIDE_BOTTOM_OUTER+7);
+        assertEquals(1000-left[0],right[0],0);
     }
 }
