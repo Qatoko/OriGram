@@ -25,6 +25,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     private FvsArmyView almanac;
     private FvsFactionDesk desk;
     private FrameLayout deskPage;
+    private int safeLeft,safeTop,safeRight,safeBottom;
     private FvsCourtyardLandmarks landmarks;
     private final FvsWorldStations[] stations=new FvsWorldStations[FvsWorldCamera.Zone.values().length];
     private final FvsHaptics objectHaptics=new FvsHaptics();
@@ -124,10 +125,12 @@ final class FvsSpatialHomeView extends FrameLayout {
     }
     void setSafeInsets(int left,int top,int right,int bottom){
         // Paint the whole world behind system areas; only controls are inset.
-        for(FrameLayout page:pages){
-            if(page.getPaddingLeft()!=left||page.getPaddingTop()!=top||page.getPaddingRight()!=right||page.getPaddingBottom()!=bottom)
-                page.setPadding(left,top,right,bottom);
-        }
+        safeLeft=left;safeTop=top;safeRight=right;safeBottom=bottom;
+        // The anchored props and painted environment must use the SAME viewport.
+        // Only ordinary content panels take a safe-area inset.
+        page(FvsWorldCamera.Zone.ALMANAC).setPadding(left,top,right,bottom);
+        page(FvsWorldCamera.Zone.ROOTS).setPadding(left,top,right,bottom);
+        if(desk!=null)desk.setPadding(left,top,right,bottom);
     }
     private FrameLayout page(FvsWorldCamera.Zone zone){return pages[zone.ordinal()];}
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);updatePages();}
@@ -190,6 +193,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         deskPage=page(zone);
         desk=new FvsFactionDesk(getContext(),zone,wallet,selected,kind,()->closeDesk(),r->{closeDesk();route.accept(r);});
         deskPage.addView(desk,new FrameLayout.LayoutParams(-1,-1));
+        desk.setPadding(safeLeft,safeTop,safeRight,safeBottom);
     }
     private boolean closeDesk(){
         if(desk==null)return false;
