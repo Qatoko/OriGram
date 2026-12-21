@@ -21,13 +21,13 @@ final class FvsWorldProps {
         p(Kind.DUCK,805,486,68,50,0xffe6bc62)
     };
     private static final Placement[] FREEDOM={
-        p(Kind.CHIME,352,482,52,68,0xff7c9f8d),
-        p(Kind.CRATE,142,482,82,57,0xffa4876d),
-        p(Kind.DUCK,882,482,64,50,0xffe6bc62)
+        p(Kind.CHIME,250,388,44,68,0xff7c9f8d),
+        p(Kind.CRATE,142,470,82,57,0xffa4876d),
+        p(Kind.DUCK,882,475,64,50,0xffe6bc62)
     };
     private static final Placement[] SAFETY={
-        p(Kind.CRATE,858,482,82,57,0xffa4876d),
-        p(Kind.BIN,118,482,58,62,0xff73837f)
+        p(Kind.CRATE,858,472,82,57,0xffa4876d),
+        p(Kind.BIN,118,475,58,62,0xff73837f)
     };
     private static final Placement[] ALMANAC={
         p(Kind.BENCH,156,432,150,78,0xff96775f),
