@@ -104,45 +104,78 @@ final class FvsCourtyardArt {
         }
     }
     private void accountHome(Canvas c){
-        street(c);
-        float l=FvsAccountHomeLayout.HOUSE_LEFT,r=FvsAccountHomeLayout.HOUSE_RIGHT;
-        float t=FvsAccountHomeLayout.HOUSE_TOP,b=FvsAccountHomeLayout.HOUSE_FOOT;
-        // A single recognisable house, with a continuous foundation.
-        oval(c,l-20,b-9,r+20,b+18,0x325e6958);
-        rect(c,l,t,r,b,0xffdecfb0);
-        rect(c,l,t,l+13,b,0xffb6a78b);rect(c,r-13,t,r,b,0xffb6a78b);
-        rect(c,l,b-12,r,b,0xff9f947c);
-        poly(c,0xff596f68,l-27,t+5,500,39,r+27,t+5);
-        poly(c,0xff71877a,l-27,t+5,500,39,500,t+5);
-        rect(c,l-25,t+3,r+25,t+11,0xff455e55);
-        rect(c,384,100,616,119,0xffe4d7ba);
-        // An account-like emblem above the entrance, built into the roof fascia.
-        oval(c,484,67,516,99,0xffe4d7ba);
-        oval(c,495,72,505,82,0xff627d74);
-        round(c,491,83,509,93,4,0xff627d74);
-        float dl=FvsAccountHomeLayout.DOOR_LEFT,dr=FvsAccountHomeLayout.DOOR_RIGHT;
-        arch(c,dl-7,FvsAccountHomeLayout.DOOR_TOP-6,dr+7,b,0xff8a7156);
-        arch(c,dl,FvsAccountHomeLayout.DOOR_TOP,dr,b,0xff58776f);
-        arch(c,dl+9,FvsAccountHomeLayout.DOOR_TOP+12,dr-9,b-5,0xffa7bcaa);
-        rect(c,dl+10,248,dr-10,b-5,0xff759087);
-        line(c,500,249,500,b-5,2.2f,0xff546f66);
-        oval(c,509,270,515,276,0xffe1c68d);
-        rect(c,dl-11,b-2,dr+11,b+6,STONE);
-        rect(c,dl-17,b+6,dr+17,b+12,0xffb5a589);
-        // Dedicated path from the actual door to the shared street.
-        poly(c,0xffb0a387,dl-17,b+12,dr+17,b+12,580,354,420,354);
-        line(c,449,333,551,333,1.4f,0xff9e9179);
-        // One window on the right wing; the controls are mounted beneath it.
-        window(c,578,150,737,208,0xff637b73);
-        // No doors at the lateral borders: the camps are down this same street.
-        tree(c,95,278,.76f,true);
-        tree(c,905,278,.76f,false);
-        flowers(c,350,330,true);hedge(c,770,332,45);
+        // Interior viewed from the open front of the house. The side walls
+        // recede in perspective; the faction exits are cut INTO those walls.
+        rect(c,0,0,1000,500,0xff867762);
+        poly(c,0xff756451,0,0,1000,0,840,70,160,70);
+        rect(c,160,70,840,330,0xffdfd2b2);
+        rect(c,160,290,840,330,0xffa88e70);
+        rect(c,160,286,840,291,0xff806c54);
+        poly(c,0xffab9274,0,0,160,70,160,330,0,380);
+        poly(c,0xffab9274,1000,0,840,70,840,330,1000,380);
+        poly(c,0xffbfb095,0,380,160,330,840,330,1000,380,1000,500,0,500);
+        for(int i=0;i<9;i++)line(c,160+i*85,330,(i-1)*142,500,1.1f,0xffa6987e);
+        for(int i=1;i<=5;i++){float y=330+i*i*6;line(c,Math.max(0,160-(y-330)*3.2f),y,Math.min(1000,840+(y-330)*3.2f),y,1.1f,0xffa6987e);}
+        // A rug stays clear of the hatch and the two side thresholds.
+        oval(c,319,423,681,492,0xff9a9074);oval(c,331,430,669,484,0xffb3a584);
+        // Actual rear entrance to the library, with its sign attached above it.
+        float l=FvsAccountHomeLayout.LIBRARY_LEFT,r=FvsAccountHomeLayout.LIBRARY_RIGHT;
+        arch(c,l-7,126,r+7,330,0xff80674e);
+        arch(c,l,133,r,330,0xff627e76);
+        arch(c,l+11,145,r-11,324,0xff92aca3);
+        rect(c,l+12,223,r-12,324,0xff718c82);
+        line(c,250,224,250,324,2.4f,0xff4f6c64);
+        oval(c,262,272,268,278,0xffe6c993);
+        rect(c,l-9,325,r+9,332,0xff78654f);
+        window(c,679,94,811,188,0xff647c72);
         for(int i=0;i<2;i++){
-            float x=i==0?280:720;
-            round(c,x-7,128,x+7,146,3,0xff736752);
-            round(c,x-4,131,x+4,142,2,0xffe6c993);
+            float x=i==0?335:665;
+            round(c,x-7,74,x+7,91,3,0xff736752);
+            round(c,x-4,77,x+4,87,2,0xffe6c993);
         }
+    }
+    /** The door is hinged to the inner jamb. The projected leaf folds toward
+     * that jamb as the camera travels through it, revealing the yard behind. */
+    void drawSideDoors(Canvas c,int w,int h,float cameraX){
+        int saved=c.save();c.scale(w/1000f,h/500f);
+        sideDoor(c,false,FvsAccountHomeLayout.opening(cameraX,false));
+        sideDoor(c,true,FvsAccountHomeLayout.opening(cameraX,true));
+        c.restoreToCount(saved);
+    }
+    private void sideDoor(Canvas c,boolean right,float open){
+        int saved=c.save();if(right){c.translate(1000,0);c.scale(-1,1);}
+        float x0=FvsAccountHomeLayout.SIDE_OUTER,x1=FvsAccountHomeLayout.SIDE_INNER;
+        float t0=FvsAccountHomeLayout.SIDE_TOP_OUTER,t1=FvsAccountHomeLayout.SIDE_TOP_INNER;
+        float b0=FvsAccountHomeLayout.SIDE_BOTTOM_OUTER,b1=FvsAccountHomeLayout.SIDE_BOTTOM_INNER;
+        poly(c,0xff715e49,x0-7,t0-8,x1+7,t1-6,x1+7,b1+5,x0-7,b0+7);
+        // The small exterior vista belongs to the opening, not to the wall.
+        int gap=c.save();path.rewind();path.moveTo(x0,t0);path.lineTo(x1,t1);
+        path.lineTo(x1,b1);path.lineTo(x0,b0);path.close();c.clipPath(path);
+        rect(c,x0,t0,x1,b0,0xffb4c6bc);
+        rect(c,x0,240,x1,b0,0xff9aaa86);
+        poly(c,0xffc7b99e,x0,310,x1,314,x1,b0,x0,b0);
+        line(c,x0,318,x1,318,2,0xffe2d4b8);
+        c.restoreToCount(gap);
+        float projection=(float)Math.cos(open*Math.PI*.48);
+        float freeX=x1-(x1-x0)*projection;
+        float freeTop=t1+(t0-t1)*projection,freeBottom=b1+(b0-b1)*projection;
+        // A rigid quadrilateral, with all panel details and handle in leaf
+        // coordinates. No separate objects left floating in the doorway.
+        int leaf=c.save();
+        path.rewind();path.moveTo(freeX,freeTop);path.lineTo(x1,t1);
+        path.lineTo(x1,b1);path.lineTo(freeX,freeBottom);path.close();c.clipPath(path);
+        poly(c,0xff8a7057,freeX,freeTop,x1,t1,x1,b1,freeX,freeBottom);
+        for(int i=1;i<5;i++){
+            float u=i/5f,xx=freeX+(x1-freeX)*u;
+            line(c,xx,freeTop+(t1-freeTop)*u,xx,freeBottom+(b1-freeBottom)*u,1.6f,0xff705b48);
+        }
+        float handleX=freeX+(x1-freeX)*.17f;
+        float handleY=freeTop+(freeBottom-freeTop)*.54f;
+        oval(c,handleX-3*projection,handleY-4,handleX+3*projection,handleY+4,0xffe0c58e);
+        c.restoreToCount(leaf);
+        line(c,x1,t1,x1,b1,4,0xff66523e);
+        line(c,x0,b0,x1,b1,4,0xff806e56);
+        c.restoreToCount(saved);
     }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
         if(zone==FvsWorldCamera.Zone.CENTER){accountHome(c);return;}
