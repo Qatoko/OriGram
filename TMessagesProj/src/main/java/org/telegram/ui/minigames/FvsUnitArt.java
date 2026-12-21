@@ -11,7 +11,12 @@ final class FvsUnitArt {
     private final Path path=new Path();
     private final FvsProfileRig profiles=new FvsProfileRig();
     private final FvsCharacterBackend backend;
-    FvsUnitArt(){this(new FvsPlukhBattleArt());}
+    FvsUnitArt(){this(defaultBackend());}
+    private static FvsCharacterBackend defaultBackend(){
+        FvsPlukhBattleArt plukh=new FvsPlukhBattleArt();FvsBearArt bear=new FvsBearArt();
+        return (c,u,r,x,y,s,t,clip,p,g,gp,l,d0,d1,fx)->
+                plukh.draw(c,u,r,x,y,s,t,clip,p,g,gp,l,d0,d1,fx)||bear.draw(c,u,r,x,y,s,t,clip,p,g,gp,l,d0,d1,fx);
+    }
     FvsUnitArt(FvsCharacterBackend backend){this.backend=backend;}
     private void color(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
     private void oval(Canvas c,int tint,float x,float y,float rx,float ry){
