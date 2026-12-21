@@ -45,6 +45,11 @@ final class FvsBookIcon extends View {
                 for(int i=0;i<10;i++){double a=i*Math.PI/5-Math.PI/2;float r=i%2==0?11:4.7f;
                     if(i==0){q.rewind();q.moveTo(0,-11);}else q.lineTo((float)Math.cos(a)*r,(float)Math.sin(a)*r);}
                 q.close();c.drawPath(q,p);break;
+            case WIFI:
+                c.drawArc(-12,-7,12,17,220,100,false,p);c.drawArc(-8,-3,8,13,220,100,false,p);
+                c.drawArc(-4,1,4,9,220,100,false,p);p.setStyle(Paint.Style.FILL);c.drawCircle(0,7,1.8f,p);break;
+            case HASTE:
+                poly(c,-10,-6,-3,0,-10,6);poly(c,-2,-6,5,0,-2,6);poly(c,6,-6,12,0,6,6);break;
             case WHEEL:c.drawCircle(0,0,10,p);c.drawCircle(0,0,4,p);
                 for(int i=0;i<6;i++){double a=i*Math.PI/3;c.drawLine((float)Math.cos(a)*4,(float)Math.sin(a)*4,(float)Math.cos(a)*9,(float)Math.sin(a)*9,p);}break;
             case CRUSH:poly(c,-10,-7,10,-7,10,1,-10,1,-10,-7);c.drawCircle(-5,5,3,p);c.drawCircle(5,5,3,p);c.drawLine(-11,11,11,11,p);break;
