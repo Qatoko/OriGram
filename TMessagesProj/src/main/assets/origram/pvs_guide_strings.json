@@ -678,7 +678,12 @@
     "fvs_room_max": "Max level",
     "fvs_room_short": "Not enough",
     "fvs_room_buy": "Buy",
-    "fvs_room_upgrade": "Upgrade"
+    "fvs_room_upgrade": "Upgrade",
+    "fvs_room_current": "Current",
+    "fvs_room_next": "Next",
+    "fvs_room_bez_installed": "All done. It'll come in handy next battle!",
+    "fvs_room_zap_installed": "Upgrade complete. Equipment is ready for the next operation.",
+    "fvs_room_purchase_failed": "Could not save the purchase. Check your balance and try again."
   },
   "ru": {
     "fvs_model_lab": "Лаборатория моделей · Плюх",
@@ -1359,6 +1364,11 @@
     "fvs_room_max": "Максимум",
     "fvs_room_short": "Не хватает",
     "fvs_room_buy": "Купить",
-    "fvs_room_upgrade": "Улучшить"
+    "fvs_room_upgrade": "Улучшить",
+    "fvs_room_current": "Сейчас",
+    "fvs_room_next": "Далее",
+    "fvs_room_bez_installed": "Вот и готово. В следующем бою пригодится!",
+    "fvs_room_zap_installed": "Модернизация завершена. Оборудование готово к следующей операции.",
+    "fvs_room_purchase_failed": "Не удалось сохранить покупку. Проверь баланс и попробуй снова."
   }
 }
