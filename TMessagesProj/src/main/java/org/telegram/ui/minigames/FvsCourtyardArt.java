@@ -151,10 +151,8 @@ final class FvsCourtyardArt {
         // The small exterior vista belongs to the opening, not to the wall.
         int gap=c.save();path.rewind();path.moveTo(x0,t0);path.lineTo(x1,t1);
         path.lineTo(x1,b1);path.lineTo(x0,b0);path.close();c.clipPath(path);
-        rect(c,x0,t0,x1,b0,0xffb4c6bc);
-        rect(c,x0,240,x1,b0,0xff9aaa86);
-        poly(c,0xffc7b99e,x0,310,x1,314,x1,b0,x0,b0);
-        line(c,x0,318,x1,318,2,0xffe2d4b8);
+        if(open>0)doorVista(c,right?FvsWorldCamera.Zone.SAFETY:FvsWorldCamera.Zone.FREEDOM,x0,t0,x1,b0,right);
+        else rect(c,x0,t0,x1,b0,0xffb4c6bc);
         c.restoreToCount(gap);
         float projection=(float)Math.cos(open*Math.PI*.48);
         float freeX=x1-(x1-x0)*projection;
@@ -177,6 +175,35 @@ final class FvsCourtyardArt {
         line(c,x0,b0,x1,b1,4,0xff806e56);
         c.restoreToCount(saved);
     }
+    /** A clipped view of the same cached environment, not a second live scene. */
+    private void doorVista(Canvas c,FvsWorldCamera.Zone zone,float l,float t,float r,float b,boolean mirror){
+        int saved=c.save();c.translate(l,t);
+        c.scale((r-l)/350f,(b-t)/500f);
+        if(mirror){c.translate(350,0);c.scale(-1,1);}
+        c.translate(-325,0);
+        drawSky(c,1000,500,zone.x,zone.y);draw(c,zone,1000,500);
+        c.restoreToCount(saved);
+    }
+    void drawCampDoor(Canvas c,int w,int h,boolean freedom,float cameraX){
+        int saved=c.save();c.scale(w/1000f,h/500f);
+        if(!freedom){c.translate(1000,0);c.scale(-1,1);}
+        float x=FvsAccountHomeLayout.CAMP_DOOR_X;
+        float l=x-FvsAccountHomeLayout.CAMP_DOOR_W*.5f,r=x+FvsAccountHomeLayout.CAMP_DOOR_W*.5f;
+        float b=FvsAccountHomeLayout.CAMP_DOOR_BOTTOM,t=b-FvsAccountHomeLayout.CAMP_DOOR_H;
+        float open=FvsAccountHomeLayout.outsideOpening(cameraX,freedom);
+        rect(c,l,t,r,b,0xff574d40);
+        int inside=c.save();c.clipRect(l+8,t+8,r-8,b-4);
+        if(open>0)doorVista(c,FvsWorldCamera.Zone.CENTER,l+8,t+8,r-8,b-4,!freedom);
+        float edge=r-8-(r-l-16)*(float)Math.cos(open*Math.PI*.48);
+        rect(c,edge,t+8,r-8,b-4,0xff8a7057);
+        float width=r-8-edge;
+        for(int i=1;i<4;i++){float u=edge+width*i/4;line(c,u,t+12,u,b-8,1.7f,0xff705b48);}
+        if(width>3)oval(c,edge+width*.18f-2,t+(b-t)*.55f-3,edge+width*.18f+2,t+(b-t)*.55f+3,0xffe0c58e);
+        c.restoreToCount(inside);
+        rect(c,l,t,l+8,b,0xff715e49);rect(c,r-8,t,r,b,0xff715e49);rect(c,l,t,r,t+8,0xff715e49);
+        rect(c,l-7,b-4,r+7,b+2,0xffa6987e);
+        c.restoreToCount(saved);
+    }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
         if(zone==FvsWorldCamera.Zone.CENTER){accountHome(c);return;}
         if(zone==FvsWorldCamera.Zone.ALMANAC){interior(c,true);return;}
@@ -184,24 +211,41 @@ final class FvsCourtyardArt {
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
         int roof=freedom?GREEN:WARM;
         street(c);
-        // A shared camp fence, with solid wall sections wherever a plaque
-        // is fixed. No phantom signs floating in front of trees.
+        // The side of the account house is always on the inward boundary.
+        // Leave the doorway and its approach completely clear.
+        int house=c.save();
+        if(!freedom){c.translate(1000,0);c.scale(-1,1);}
+        rect(c,856,76,1000,354,0xffab9274);
+        rect(c,856,76,868,354,0xff806c54);
+        rect(c,856,68,1000,82,0xff756451);
+        rect(c,856,344,1000,354,0xff806c54);
+        poly(c,0xffc7b99e,866,354,994,354,1000,388,844,388);
+        c.restoreToCount(house);
+        // Both camps are outdoors, but their construction language differs.
+        // Objects in the foreground have their own ground contact and hit bounds.
         tree(c,270,274,.68f,freedom);tree(c,730,274,.68f,freedom);
-        for(int i=0;i<2;i++){
-            float x=i==0?27:753;
-            rect(c,x,127,x+220,274,freedom?0xffc1c6a9:0xffcdb79c);
-            rect(c,x-6,124,x+226,134,roof);
-            rect(c,x,264,x+220,274,SHADE);
-            rect(c,x+3,134,x+12,264,STONE);rect(c,x+208,134,x+217,264,STONE);
-        }
         rect(c,322,88,678,239,freedom?0xffcbd0b5:0xffd5c0a3);
-        rect(c,314,85,686,96,roof);
-        rect(c,328,96,339,239,STONE);rect(c,661,96,672,239,STONE);
         rect(c,319,233,681,244,SHADE);
-        // Keep the entire front of the two campaign gates and the shop
-        // approaches free; street props remain on the far foreground edge.
-        poly(c,STONE,80,274,195,274,221,354,54,354);
-        poly(c,STONE,805,274,920,274,946,354,779,354);
+        if(freedom){
+            poly(c,0xff668875,308,96,362,59,638,59,692,96);
+            rect(c,314,91,686,99,0xff587b69);
+            for(int i=0;i<5;i++){
+                float x=335+i*82;
+                line(c,x,99,x,119,2,0xff8ca18a);
+                oval(c,x-7,112,x+7,125,0xff8fa987);
+            }
+            rect(c,328,99,339,239,0xffa2977b);rect(c,661,99,672,239,0xffa2977b);
+        }else{
+            rect(c,314,66,686,96,0xff796f60);
+            rect(c,314,66,686,71,0xffb5aa94);
+            for(int i=0;i<7;i++)rect(c,330+i*49,76,361+i*49,85,0xffa59a86);
+            for(int i=0;i<2;i++){
+                float x=i==0?328:661;
+                rect(c,x,96,x+11,239,0xff9c9585);
+                rect(c,x+3,104,x+8,232,0xffc1b6a1);
+            }
+        }
+        // Grounded approaches to the operations pavilion.
         poly(c,STONE,275,244,725,244,745,354,255,354);
         for(int i=0;i<2;i++){
             float x=i==0?350:650;
