@@ -80,15 +80,16 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
         cut.close();painted(c,cut,SKIN);c.restoreToCount(layer);c.restoreToCount(n);
     }
     @Override public boolean draw(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,
-            float time,FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,int lostParts,
-            float detach0,float detach1,boolean previewEffects){
+            float time,FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,FvsDamage damage,boolean previewEffects){
         if(unit!=FvsUnit.SPAMMER)return false;
-        drawFacing(c,role,role==FvsUnit.Role.ATTACK,x,y,scale,time,clip,progress,gaitWeight,gaitPhase,lostParts,detach0,detach1,previewEffects);
+        drawFacing(c,role,role==FvsUnit.Role.ATTACK,x,y,scale,time,clip,progress,gaitWeight,gaitPhase,damage,previewEffects);
         return true;
     }
     void drawFacing(Canvas c,FvsUnit.Role role,boolean left,float x,float y,float scale,float time,
             FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,int lostParts,
             float detach0,float detach1,boolean previewEffects){
+        int lostParts=damage==null?0:(damage.lost(0)?1:0)|(damage.lost(1)?2:0);
+        float detach0=damage==null?0:damage.detachProgress(0),detach1=damage==null?0:damage.detachProgress(1);
         int index=clip==FvsMotion.Clip.MOVE?1:clip==FvsMotion.Clip.ACTION?2:clip==FvsMotion.Clip.HIT?3:clip==FvsMotion.Clip.DEATH?4:0;
         float phase=index==1?gaitPhase:index==0?(time/2.1f)%1f:progress;
         drawPose(c,x,y,scale,left,role==FvsUnit.Role.ATTACK,index,phase,gaitWeight,lostParts,detach0,detach1,previewEffects);
