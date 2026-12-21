@@ -32,6 +32,7 @@ final class FvsUpgradeRoom extends LinearLayout {
     private FvsUnit.Role selected;
     private int quotedLevel;
     private boolean ready;
+    private long nextPurchase;
     private final int tint,wall,wood;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
@@ -56,7 +57,7 @@ final class FvsUpgradeRoom extends LinearLayout {
         addView(stage,new LayoutParams(-1,0,1));
         LinearLayout mentor=new LinearLayout(c);mentor.setOrientation(VERTICAL);mentor.setGravity(Gravity.CENTER);
         stage.addView(mentor,new LayoutParams(0,-1,.88f));
-        guide=new CvsGuideView(c,freedom?CvsCampaign.CHATS:CvsCampaign.BOTS);
+        guide=new CvsGuideView(c,freedom?CvsCampaign.CHATS:CvsCampaign.BOTS,true);
         mentor.addView(guide,new LayoutParams(-1,0,1));
         TextView name=label(text(freedom?"cvs_guide_pasha":"cvs_guide_rkz"),12,0xff4b5148);
         mentor.addView(name,new LayoutParams(-1,dp(18)));
@@ -137,6 +138,8 @@ final class FvsUpgradeRoom extends LinearLayout {
     }
     private void buy(){
         if(!ready||selected==null)return;
+        if(android.os.SystemClock.uptimeMillis()<nextPurchase)return;
+        nextPurchase=android.os.SystemClock.uptimeMillis()+350;
         boolean ok=store.upgrade(currency,selected,kind,quotedLevel);
         if(audio!=null)audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);
         refresh();if(ok){changed.run();guide.react(CvsGuideView.Pose.HAPPY);}
@@ -223,7 +226,7 @@ final class FvsUpgradeRoom extends LinearLayout {
                 if(demo){float f=time%1.6f/1.6f;glyph(c,90,44-24*f,10);}
             }else{
                 box(c,47,45,133,109,7,base);box(c,52,50,128,100,4,0xff415751);
-                float cycle=demo?FvsRoomUpgrade.reload(3.5f,level):3.5f;
+                float cycle=FvsRoomUpgrade.reload(3.5f,level);
                 float f=(time%cycle)/cycle;
                 box(c,60,78,120,87,3,0xff718278);
                 box(c,60,78,60+60*f,87,3,0xffa7d5a5);
