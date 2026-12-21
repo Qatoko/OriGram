@@ -17,6 +17,12 @@ final class FvsWorldPropLayer extends ViewGroup {
         setClipChildren(false);setClipToPadding(false);
         for(FvsWorldProps.Placement placement:placements)addView(new Prop(c,placement,audio,haptics),new LayoutParams(0,0));
     }
+    /** Autonomous interactions use the same visual spring, never player feedback. */
+    void touchFromResident(int index){
+        if(index>=0&&index<getChildCount()&&isShown()&&hasWindowFocus()){
+            ((Prop)getChildAt(index)).kick(false);
+        }
+    }
     @Override protected void onMeasure(int ws,int hs){
         int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);setMeasuredDimension(w,h);
         for(int i=0;i<placements.length;i++){
@@ -39,18 +45,25 @@ final class FvsWorldPropLayer extends ViewGroup {
         private final FvsWorldProps.Spring spring=new FvsWorldProps.Spring();
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path=new Path();
-        private long previous;
+        private long previous,lastManual=-10000;
         Prop(Context c,FvsWorldProps.Placement placement,CvsAudio audio,FvsHaptics haptics){
             super(c);this.placement=placement;
             setFocusable(true);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             setContentDescription(OriGramSettingsStrings.ogText("fvs_prop_"+placement.kind.name().toLowerCase(java.util.Locale.ROOT)));
             setOnClickListener(v->{
-                spring.kick(placement.kind==FvsWorldProps.Kind.DUCK?17:12);
-                previous=SystemClock.uptimeMillis();
+                kick(true);
                 if(audio!=null)audio.play(CvsSoundCue.SELECT);
                 haptics.play(this,FvsHaptics.Kind.SELECT);
                 invalidate();
             });
+        }
+        void kick(boolean manual){
+            long now=SystemClock.uptimeMillis();
+            // The player's impulse takes precedence over nearby background activity.
+            if(!manual&&now-lastManual<900)return;
+            if(manual)lastManual=now;
+            spring.kick(placement.kind==FvsWorldProps.Kind.DUCK?17:12);
+            previous=now;invalidate();
         }
         private void box(Canvas c,float l,float t,float r,float b,float radius,int color){
             p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);

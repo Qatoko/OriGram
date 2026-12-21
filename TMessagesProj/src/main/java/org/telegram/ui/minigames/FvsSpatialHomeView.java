@@ -18,6 +18,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final FvsWorldCamera camera;
     private final FvsCourtyardArt art=new FvsCourtyardArt();
     private final FrameLayout[] pages=new FrameLayout[FvsWorldCamera.Zone.values().length];
+    private final FvsWorldPropLayer[] propLayers=new FvsWorldPropLayer[FvsWorldCamera.Zone.values().length];
     private final java.util.function.Consumer<FvsWorldCamera.Zone> changed;
     private final CvsAudio audio;
     private final FvsHaptics objectHaptics=new FvsHaptics();
@@ -40,7 +41,9 @@ final class FvsSpatialHomeView extends FrameLayout {
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             FrameLayout page=new FrameLayout(context);pages[zone.ordinal()]=page;
             addView(page,new FrameLayout.LayoutParams(-1,-1));
-            page.addView(new FvsWorldPropLayer(context,zone,audio,objectHaptics),new FrameLayout.LayoutParams(-1,-1));
+            FvsWorldPropLayer props=new FvsWorldPropLayer(context,zone,audio,objectHaptics);
+            propLayers[zone.ordinal()]=props;
+            page.addView(props,new FrameLayout.LayoutParams(-1,-1));
         }
         FrameLayout center=page(FvsWorldCamera.Zone.CENTER);
         header(center,text("fvs_title"),exit,settings,true);
@@ -68,7 +71,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         // Foreground residents sit above the temporary portrait/control layer, with
         // small independent hit targets; their container itself does not consume taps.
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
-            page(zone).addView(new FvsResidentLayer(context,zone,audio,objectHaptics),new FrameLayout.LayoutParams(-1,-1));
+            page(zone).addView(new FvsResidentLayer(context,zone,audio,objectHaptics,propLayers[zone.ordinal()]),new FrameLayout.LayoutParams(-1,-1));
         }
         updatePages();
     }

@@ -15,8 +15,8 @@ final class FvsResidentLayer extends ViewGroup {
     private boolean queued;
     private long previous;
     private final Runnable frame=this::tick;
-    FvsResidentLayer(Context c,FvsWorldCamera.Zone zone,CvsAudio audio,FvsHaptics haptics){
-        super(c);model=new FvsWorldResidents(zone);
+    FvsResidentLayer(Context c,FvsWorldCamera.Zone zone,CvsAudio audio,FvsHaptics haptics,FvsWorldPropLayer props){
+        super(c);model=new FvsWorldResidents(zone);model.setPropEvent(props::touchFromResident);
         setClipChildren(false);setClipToPadding(false);
         residents=new ResidentView[model.people.length];
         for(int i=0;i<residents.length;i++){
@@ -93,14 +93,25 @@ final class FvsResidentLayer extends ViewGroup {
             boolean walk=state==FvsWorldResidents.State.WALK;
             float stride=walk?(float)Math.sin(resident.phase*2*Math.PI):0;
             float lift=state==FvsWorldResidents.State.REACT?4*(float)Math.sin(Math.PI*Math.max(0,Math.min(1,resident.timer/1.15f))):Math.abs(stride)*2;
+            boolean inspecting=state==FvsWorldResidents.State.INSPECT;
+            boolean interacting=state==FvsWorldResidents.State.INTERACT;
+            boolean startled=interacting&&resident.activity==FvsWorldProps.Kind.DUCK;
+            if(startled){float t=Math.max(0,Math.min(1,1-resident.timer/1.2f));lift=10*(float)Math.sin(Math.PI*t);}
+            if(interacting&&resident.activity==FvsWorldProps.Kind.BENCH)lift=-5;
             int ink=0xff4a5354,tint=resident.tint;
             oval(c,17,88,63,97,0x36616c62);
             c.translate(0,-lift);
             line(c,34,73,30+stride*9,88,6,ink);line(c,46,73,50-stride*9,88,6,ink);
             p.setColor(tint);c.drawRoundRect(26,52,54,76,9,9,p);
-            line(c,28,58,18,65+stride*5,5,tint);
-            if(state==FvsWorldResidents.State.REACT)line(c,52,57,65,41,5,tint);
-            else line(c,52,58,61,65-stride*5,5,tint);
+            if(startled){line(c,28,58,15,40,5,tint);line(c,52,57,65,40,5,tint);}
+            else if(interacting&&resident.activity!=FvsWorldProps.Kind.BENCH){
+                if(resident.direction>0){line(c,28,58,18,65,5,tint);line(c,52,58,73,53,5,tint);}
+                else{line(c,28,58,7,53,5,tint);line(c,52,58,62,65,5,tint);}
+            }else{
+                line(c,28,58,18,65+stride*5,5,tint);
+                if(state==FvsWorldResidents.State.REACT)line(c,52,57,65,41,5,tint);
+                else line(c,52,58,61,65-stride*5,5,tint);
+            }
             // Round illustrated avatar, intentionally unrelated to real users.
             oval(c,13,16,67,70,0xffeee8d8);oval(c,16,19,64,67,tint);
             oval(c,23,26,57,59,0xffecd4b8);
@@ -108,9 +119,9 @@ final class FvsResidentLayer extends ViewGroup {
             float eye=resident.direction*3;
             oval(c,29+eye,39,33+eye,44,ink);oval(c,44+eye,39,48+eye,44,ink);
             line(c,36+eye,50,43+eye,50,2,ink);
-            if(state==FvsWorldResidents.State.CHAT||state==FvsWorldResidents.State.REACT){
+            if(state==FvsWorldResidents.State.CHAT||state==FvsWorldResidents.State.REACT||inspecting||startled){
                 p.setColor(0xfff5e9d1);c.drawRoundRect(25,1,55,18,7,7,p);
-                if(state==FvsWorldResidents.State.CHAT){
+                if(state==FvsWorldResidents.State.CHAT||inspecting){
                     for(int i=0;i<3;i++)oval(c,30+i*7,8,34+i*7,12,ink);
                 }else{line(c,40,5,40,10,2,ink);oval(c,39,12,41,14,ink);}
             }
