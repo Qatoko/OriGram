@@ -37,7 +37,7 @@ final class FvsBookIllustration {
         if(role==FvsUnit.Role.ATTACK)offset=-offset;
         scale=Math.max(0,Math.min(contentW/logicalW,contentH/logicalH));
         x=inside.centerX()-offset*scale;
-        ground=inside.bottom-inset-23*scale;
+        ground=inside.centerY()+logicalH*scale*.5f-23*scale;
         int n=c.save();
         window.rewind();window.addRoundRect(inside,radius,radius,Path.Direction.CW);
         c.clipPath(window);
