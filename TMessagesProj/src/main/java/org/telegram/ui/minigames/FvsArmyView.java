@@ -146,15 +146,27 @@ final class FvsArmyView extends LinearLayout {
             Button b=button(text(clip.key()),tint);controls.addView(b,new LayoutParams(0,-1,1));
             b.setOnClickListener(v->{defensePreview.play(clip==FvsMotion.Clip.MOVE?FvsMotion.Clip.IDLE:clip);attackPreview.play(clip);});
         }
-        tests.addView(label(text("fvs_army_damage"),11,FvsAlmanacArt.INK));
-        for(int part=0;part<FvsDamage.PARTS;part++){
-            final int index=part;
-            Button b=button(text(selected.key("part"+part)),tint);tests.addView(b,new LayoutParams(-1,dp(34)));
-            b.setEnabled(!defensePreview.isPartLost(index)||!attackPreview.isPartLost(index));
-            b.setOnClickListener(v->{defensePreview.detach(index);attackPreview.detach(index);b.setEnabled(false);});
+        if(defensePreview.partCount()+attackPreview.partCount()>0){
+            tests.addView(label(text("fvs_army_damage"),11,FvsAlmanacArt.INK));
+            LinearLayout forms=row(getContext());
+            forms.setGravity(Gravity.TOP);
+            tests.addView(forms,new LayoutParams(-1,-2));
+            damageControls(forms,defensePreview,"fvs_defense",tint);
+            damageControls(forms,attackPreview,"fvs_attack",tint);
+            Button repair=button(text("fvs_damage_reset"),tint);tests.addView(repair,new LayoutParams(-1,dp(34)));
+            repair.setOnClickListener(v->{defensePreview.repair();attackPreview.repair();refreshTools();});
         }
-        Button repair=button(text("fvs_damage_reset"),tint);tests.addView(repair,new LayoutParams(-1,dp(34)));
-        repair.setOnClickListener(v->{defensePreview.repair();attackPreview.repair();refreshTools();});
+    }
+    private void damageControls(LinearLayout forms,FvsUnitPreview preview,String title,int tint){
+        LinearLayout column=new LinearLayout(getContext());column.setOrientation(VERTICAL);
+        forms.addView(column,new LayoutParams(0,-2,1));
+        column.addView(label(text(title),11,FvsAlmanacArt.INK),new LayoutParams(-1,-2));
+        for(int part=0;part<preview.partCount();part++){
+            final int index=part;
+            Button b=button(text(preview.partKey(part)),tint);column.addView(b,new LayoutParams(-1,dp(34)));
+            b.setEnabled(!preview.isPartLost(part));
+            b.setOnClickListener(v->{preview.detach(index);b.setEnabled(false);});
+        }
     }
     private void addForm(FvsUnit.Role role,String title,String desc,int tint){
         LinearLayout exhibit=new LinearLayout(getContext());exhibit.setOrientation(VERTICAL);exhibit.setPadding(dp(2),dp(2),dp(2),dp(4));
