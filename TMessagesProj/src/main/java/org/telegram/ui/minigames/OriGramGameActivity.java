@@ -132,6 +132,24 @@ public final class OriGramGameActivity extends Activity {
         return OriGramSettingsStrings.ogText(key);
     }
 
+    /** Immersive mode is confined to this Activity; system gestures remain available. */
+    private void enterImmersiveMode(){
+        android.view.Window window=getWindow();
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            window.setDecorFitsSystemWindows(false);
+            android.view.WindowInsetsController controller=window.getInsetsController();
+            if(controller!=null){
+                controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(android.view.WindowInsets.Type.systemBars());
+            }
+        }else{
+            window.getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN|
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -149,8 +167,21 @@ public final class OriGramGameActivity extends Activity {
         root.setForeground(screenGlow);
         root.setBackgroundColor(0xff14191e);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            // Transient system bars overlay the scene, without shrinking or moving it.
+            // Keep hardware cutouts safe, including after landscape rotation.
+            int left=0,top=0,right=0,bottom=0;
+            if(android.os.Build.VERSION.SDK_INT>=28){
+                android.view.DisplayCutout cutout=insets.getDisplayCutout();
+                if(cutout!=null){
+                    left=cutout.getSafeInsetLeft();top=cutout.getSafeInsetTop();
+                    right=cutout.getSafeInsetRight();bottom=cutout.getSafeInsetBottom();
+                }
+            }
+            if(view.getPaddingLeft()!=left||view.getPaddingTop()!=top||
+                    view.getPaddingRight()!=right||view.getPaddingBottom()!=bottom){
+                view.setPadding(left,top,right,bottom);
+            }
+            if(android.os.Build.VERSION.SDK_INT>=30)return android.view.WindowInsets.CONSUMED;
             return insets.consumeSystemWindowInsets();
         });
         wallets=new FvsWalletStore(this,account);
@@ -169,6 +200,7 @@ public final class OriGramGameActivity extends Activity {
         audio.selectMusic(CvsMusic.Track.MENU);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         setContentView(root);
+        enterImmersiveMode();
         if(android.os.Build.VERSION.SDK_INT>=33){
             // Keep the system gesture inside the game's own screen stack.
             android.window.OnBackInvokedCallback callback=this::onBackPressed;
@@ -482,6 +514,7 @@ public final class OriGramGameActivity extends Activity {
             return;
         }
         resumed = true;
+        enterImmersiveMode();
         refreshRunning();resumePreparationCheck();
     }
 
@@ -491,6 +524,7 @@ public final class OriGramGameActivity extends Activity {
             finish();
             return;
         }
+        if(hasFocus&&resumed&&!isFinishing())enterImmersiveMode();
         refreshRunning();
         if(hasFocus && audio!=null)audio.retryFocusIfNeeded();
     }
