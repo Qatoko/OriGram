@@ -10,6 +10,9 @@ final class FvsUnitArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
     private final FvsProfileRig profiles=new FvsProfileRig();
+    private final FvsCharacterBackend backend;
+    FvsUnitArt(){this(null);}
+    FvsUnitArt(FvsCharacterBackend backend){this.backend=backend;}
     private void color(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
     private void oval(Canvas c,int tint,float x,float y,float rx,float ry){
         color(tint);c.drawOval(x-rx,y-ry,x+rx,y+ry,p);
@@ -45,6 +48,15 @@ final class FvsUnitArt {
     }
     private void drawInternal(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage,boolean previewEffects,float gait,float gaitPhase){
         if(scale<=0||!Float.isFinite(scale))return;
+        if(backend!=null){
+            int lost=damage==null?0:(damage.lost(0)?1:0)|(damage.lost(1)?2:0);
+            int saved=c.save();boolean drawn;
+            try{
+                drawn=backend.draw(c,unit,role,x,y,scale,time,clip,progress,gait,gaitPhase,lost,
+                        damage==null?0:damage.detachProgress(0),damage==null?0:damage.detachProgress(1),previewEffects);
+            }finally{c.restoreToCount(saved);}
+            if(drawn)return;
+        }
         float mobility=damage==null?1:damage.movement(),power=damage==null?1:damage.action();
         boolean attack=role==FvsUnit.Role.ATTACK;
         if(!attack||clip==FvsMotion.Clip.DEATH)gait=0;
