@@ -18,7 +18,7 @@ final class FvsWorldProps {
     private static final Placement[] CENTER={
         p(Kind.BENCH,250,407,122,68,0xff96775f),
         p(Kind.BIN,780,408,58,65,0xff64847e),
-        p(Kind.DUCK,820,486,68,50,0xffe6bc62)
+        p(Kind.DUCK,805,486,68,50,0xffe6bc62)
     };
     private static final Placement[] FREEDOM={
         p(Kind.CHIME,352,482,52,68,0xff7c9f8d),
