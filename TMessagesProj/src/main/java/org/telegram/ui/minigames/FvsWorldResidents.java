@@ -38,7 +38,9 @@ final class FvsWorldResidents {
             people=new Resident[]{person(0,205,370,480,1),person(1,205,370,480,-1)};
         }else{
             // The route controls occupy the center; the outer walk ends near a prop.
-            people=new Resident[]{person(0,650,812,480,1),person(1,650,812,480,-1)};
+            boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
+            float l=freedom?650:188,r=freedom?812:350;
+            people=new Resident[]{person(0,l,r,480,1),person(1,l,r,480,-1)};
         }
     }
     void setPropEvent(PropEvent value){event=value;}
