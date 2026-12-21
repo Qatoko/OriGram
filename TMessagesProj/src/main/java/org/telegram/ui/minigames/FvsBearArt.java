@@ -70,7 +70,7 @@ final class FvsBearArt implements FvsCharacterBackend {
             float steer=(float)Math.sin(time*3.2f)*movement;
             oval(c,4,-43,11,13,FUR);
             int h=c.save();c.rotate(nod*3,3,-58);
-            head(c,3,-59+nod*.75f,.63f,time%4.3f>4.18f);
+            head(c,wreck?9:3,wreck?-49:-59+nod*.75f,.63f,wreck||time%4.3f>4.18f);
             c.restoreToCount(h);
             line(c,9,-45,17,-48,5.4f,DARK);
             line(c,30,-41,24,-47,2.4f,INK);
@@ -118,11 +118,53 @@ final class FvsBearArt implements FvsCharacterBackend {
         c.restoreToCount(shell);
         wheel(c,-43,-15,15,roll);wheel(c,43,-15,15,roll);
     }
-    void wreck(Canvas c,float x,float y,float scale,float rotation,float age){
+    void wreck(Canvas c,float x,float y,float scale,float rotation,float age,boolean attack,float fuse){
         if(scale<=0)return;
-        int n=c.save();c.translate(x,y);c.scale(-scale,scale);
+        float danger=clamp(age/fuse);
+        int n=c.save();c.translate(x,y);c.scale(attack?-scale:scale,scale);
         oval(c,0,2,62,5,0x50202a2e);
-        chassis(c,false,true,-rotation,3,age,0,(float)Math.sin(age*12)*1.5f,(float)Math.sin(age*15)*2);c.restoreToCount(n);
+        float shake=(float)Math.sin(age*20)*(1+2*danger);
+        chassis(c,attack,true,attack?-rotation:0,3,age,0,shake*.6f,shake);
+        if(!attack){
+            int body=c.save();c.translate(7,-82+shake*.6f);c.rotate(55+15*danger);
+            oval(c,-10,0,15,12,FUR);head(c,5,-4,.71f,true);
+            c.restoreToCount(body);
+        }
+        for(int i=0;i<5;i++){
+            float q=(age*.95f+i*.21f)%1f;
+            float sx=48-q*20+(float)Math.sin(q*5+i)*4,sy=-45-q*49;
+            int opacity=Math.round(130*(1-q)*(.35f+.65f*danger));
+            oval(c,sx,sy,5+7*q,4+6*q,(opacity<<24)|0x00515a55);
+        }
+        oval(c,50,-37,4+5*danger,3+3*danger,0xffbd7950);
+        c.restoreToCount(n);
+    }
+    void blast(Canvas c,float x,float y,float rx,float ry,float progress){
+        float t=clamp(progress);
+        if(t>=1||rx<=0||ry<=0)return;
+        float spread=.14f+.86f*smooth(t/.65f),fade=1-smooth(t);
+        int n=c.save();c.translate(x,y);
+        int alpha=Math.round(180*fade);
+        oval(c,0,0,rx*spread,ry*spread,(Math.round(45*fade)<<24)|0x00d39156);
+        stroke((alpha<<24)|0x00e5b678,Math.max(1,Math.min(rx,ry)*.035f));
+        c.drawOval(-rx*spread,-ry*spread,rx*spread,ry*spread,p);
+        for(int i=0;i<9;i++){
+            double angle=i*Math.PI*2/9+.28;
+            float q=.18f+.70f*smooth(t),dx=(float)Math.cos(angle)*rx*q,dy=(float)Math.sin(angle)*ry*q;
+            float size=Math.min(rx,ry)*(.15f+.11f*t)*(1-.45f*t);
+            oval(c,dx,dy-size*.42f,size,size*.77f,(Math.round(205*fade)<<24)|(i%3==0?0x00b47750:0x00df9a56));
+        }
+        float core=(1-smooth(t/.55f))*Math.min(rx,ry);
+        if(core>0)oval(c,0,-core*.18f,core*.60f,core*.43f,(Math.round(235*fade)<<24)|0x00f6d79d);
+        for(int i=0;i<5;i++){
+            double angle=i*Math.PI*2/5+.42;
+            float dx=(float)Math.cos(angle)*rx*spread*.72f,dy=(float)Math.sin(angle)*ry*spread*.72f;
+            int pSave=c.save();c.translate(dx,dy);c.rotate(i*47+t*150);
+            fill((Math.round(180*fade)<<24)|0x00696052);
+            float size=Math.min(rx,ry)*.07f;c.drawRoundRect(-size,-size*.5f,size,size*.5f,1,1,p);
+            c.restoreToCount(pSave);
+        }
+        c.restoreToCount(n);
     }
     private void loosePart(Canvas c,int i,float phase){
         float t=clamp(phase);if(t>=1)return;
@@ -136,16 +178,21 @@ final class FvsBearArt implements FvsCharacterBackend {
         if(scale<=0||!Float.isFinite(scale))return true;
         boolean attack=role==FvsUnit.Role.ATTACK,dead=clip==FvsMotion.Clip.DEATH;
         float t=clamp(progress);
-        if(dead&&t>=1)return true;
-        float fade=dead?1-clamp((t-.55f)/.45f):1;
+        if(dead){
+            // Actual battle death is owned by the independent wreck/area effect.
+            // In the book, play the same visual sequence compressed into one clip.
+            if(previewEffects&&t<1){
+                float drift=attack?32*scale*smooth(t/.60f):0;
+                if(t<.60f)wreck(c,x-drift,y,scale,-t*160,t/.60f,attack,1);
+                else blast(c,x-drift,y-45*scale,86*scale,44*scale,(t-.60f)/.40f);
+            }
+            return true;
+        }
+        float fade=1;
         int n=c.save();c.translate(x,y);c.scale(attack?-scale:scale,scale);
         int layer=fade<1?c.saveLayerAlpha(-115,-160,140,75,Math.round(255*fade)):c.save();
         oval(c,0,2,62,5,0x50202a2e);
-        if(dead&&attack){
-            // The wreck is an independent simulation object. Only the ejected bear remains here.
-            c.translate(-25*t,-55-42*(float)Math.sin(Math.PI*t)+62*t*t);
-            c.rotate(-110*t);oval(c,0,0,15,18,FUR);head(c,5,-18,.9f,true);
-        }else{
+        {
             float movement=attack?clamp(gaitWeight):0;
             float shock=clip==FvsMotion.Clip.HIT?FvsMotion.hit(t):0;
             float bob=(float)Math.sin(time*12)*2.1f*movement+shock*2;
