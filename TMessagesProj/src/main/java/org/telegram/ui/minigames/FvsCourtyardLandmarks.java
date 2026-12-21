@@ -77,12 +77,14 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             super.onDraw(c);int s=begin(c,220,140);
             if(direction==0){
                 c.restoreToCount(s);
-                s=begin(c,146,40);
+                // The hit target includes the actual doorway, not just its sign.
+                s=c.save();c.scale(getWidth()/146f,getHeight()/165f);
                 rect(c,2,4,144,39,5,0xffa99a7c);
                 rect(c,2,1,144,36,5,0xff715d49);
                 rect(c,6,5,140,32,3,isPressed()?0xffd4bd94:0xffe6d6b7);
                 oval(c,9,16,13,20,0xff967f60);oval(c,133,16,137,20,0xff967f60);
                 label(c,name,73,23,14,114,0xff4c4a3e,Paint.Align.CENTER,true);
+                if(isPressed())rect(c,17,50,129,160,8,0x22ffffff);
             }else{
                 oval(c,82,126,139,139,0x37616c59);
                 rect(c,103,54,117,131,3,0xff78654c);rect(c,100,59,107,128,2,0xffa78c67);
