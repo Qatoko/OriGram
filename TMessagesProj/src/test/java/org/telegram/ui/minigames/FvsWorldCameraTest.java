@@ -22,4 +22,17 @@ public class FvsWorldCameraTest {
         c.interpolate(-1,0,FvsWorldCamera.Zone.ALMANAC,.25f);assertEquals(-.5f,c.x,.001f);assertEquals(0,c.y,.001f);
         c.interpolate(-1,0,FvsWorldCamera.Zone.ALMANAC,.75f);assertEquals(0,c.x,.001f);assertEquals(-.5f,c.y,.001f);
     }
+    @Test public void cornerTransitionPassesThroughHomeWithoutDiagonalMotion(){
+        FvsWorldCamera c=new FvsWorldCamera(FvsWorldCamera.Zone.SAFETY);
+        for(int i=0;i<=100;i++){
+            float t=i/100f;
+            c.interpolate(1,0,FvsWorldCamera.Zone.ALMANAC,t);
+            assertEquals(0,c.x*c.y,.0001f);
+            if(i==50){assertEquals(0,c.x,.0001f);assertEquals(0,c.y,.0001f);}
+        }
+        c.interpolate(1,0,FvsWorldCamera.Zone.ALMANAC,.499f);
+        assertTrue(Math.abs(c.x)<.001f);
+        c.interpolate(1,0,FvsWorldCamera.Zone.ALMANAC,.501f);
+        assertTrue(Math.abs(c.y)<.001f);
+    }
 }
