@@ -1,22 +1,27 @@
 package org.telegram.ui.minigames;
 
-/** Canonical account-home composition in the same 1000 x 500 world as the camera.
- * Every anchor is a bottom-centre attachment or ground contact, not a free overlay. */
+/** The account's interior and its door openings share one 1000 x 500 coordinate space. */
 final class FvsAccountHomeLayout {
-    static final float HOUSE_LEFT=230,HOUSE_RIGHT=770,HOUSE_TOP=122,HOUSE_FOOT=305;
-    static final float DOOR_LEFT=450,DOOR_RIGHT=550,DOOR_TOP=182;
     static final float STREET_TOP=354;
+    static final float SIDE_OUTER=24,SIDE_INNER=136;
+    static final float SIDE_TOP_OUTER=105,SIDE_TOP_INNER=140;
+    static final float SIDE_BOTTOM_OUTER=372,SIDE_BOTTOM_INNER=338;
+    static final float LIBRARY_LEFT=187,LIBRARY_RIGHT=313,LIBRARY_TOP=133,LIBRARY_BOTTOM=330;
     static final float[][] ANCHORS={
-        {500,305,120,165},  // whole library entrance, including its fixed plaque
-        {110,325,170,104},  // left roadside sign on a post
-        {890,325,170,104},  // right roadside sign on a post
-        {341,287,192,140},  // statistics on the left wing of the facade
-        {608,280,76,58},    // mounted exit
-        {704,280,76,58},    // mounted settings
-        {680,395,192,60},   // hatch beside the main approach
-        {500,119,232,19}    // house name on the roof fascia
+        {250,330,134,239}, // library entrance
+        {72,380,144,285},  // left door, no sign
+        {928,380,144,285}, // right door, no sign
+        {500,295,300,202}, // wall-mounted statistics
+        {700,280,68,66},   // exit
+        {785,280,68,66},   // settings
+        {500,407,180,65}   // floor hatch
     };
     static final float WALK_Y=490;
-    static final float LEFT_WALK_MIN=108,LEFT_WALK_MAX=420,RIGHT_WALK_MIN=575,RIGHT_WALK_MAX=735;
+    static final float LEFT_WALK_MIN=180,LEFT_WALK_MAX=410,RIGHT_WALK_MIN=590,RIGHT_WALK_MAX=735;
+    /** Opening follows the actual camera, including cancelled/reversed gestures. */
+    static float opening(float cameraX,boolean right){
+        float t=Math.max(0,Math.min(1,(right?cameraX:-cameraX)/.55f));
+        return t*t*(3-2*t);
+    }
     private FvsAccountHomeLayout(){}
 }
