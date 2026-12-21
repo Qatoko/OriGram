@@ -20,4 +20,15 @@ final class FvsCurrencyArt {
         }
         p.setStyle(Paint.Style.FILL);p.setAlpha(255);c.restoreToCount(saved);
     }
+    static void seed(Canvas c,Paint p,Path q,float x,float y,float radius,float opacity){
+        int saved=c.save();c.translate(x,y);c.scale(radius/12,radius/12);
+        p.setColor(0xffb8d993);p.setAlpha(Math.round(255*Math.max(0,Math.min(1,opacity))));
+        p.setStyle(Paint.Style.FILL);
+        q.rewind();q.moveTo(-8,8);q.cubicTo(-14,-3,-3,-11,10,-10);
+        q.cubicTo(12,2,4,12,-8,8);q.close();c.drawPath(q,p);
+        p.setColor(0xff658953);p.setAlpha(Math.round(255*Math.max(0,Math.min(1,opacity))));
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);
+        q.rewind();q.moveTo(-7,7);q.quadTo(0,2,7,-6);c.drawPath(q,p);
+        p.setStyle(Paint.Style.FILL);p.setAlpha(255);c.restoreToCount(saved);
+    }
 }
