@@ -137,8 +137,12 @@ final class FvsCourtyardArt {
         // No doors at the lateral borders: the camps are down this same street.
         tree(c,95,278,.76f,true);
         tree(c,905,278,.76f,false);
-        flowers(c,204,330,true);hedge(c,770,332,45);
-        lamp(c,212,345);lamp(c,788,345);
+        flowers(c,350,330,true);hedge(c,770,332,45);
+        for(int i=0;i<2;i++){
+            float x=i==0?280:720;
+            round(c,x-7,128,x+7,146,3,0xff736752);
+            round(c,x-4,131,x+4,142,2,0xffe6c993);
+        }
     }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
         if(zone==FvsWorldCamera.Zone.CENTER){accountHome(c);return;}
@@ -147,16 +151,30 @@ final class FvsCourtyardArt {
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
         int roof=freedom?GREEN:WARM;
         street(c);
-        tree(c,275,288,.91f,freedom);tree(c,725,288,.91f,freedom);
-        tree(c,500,253,.74f,freedom);
-        facade(c,25,123,249,305,roof,freedom,false);
-        facade(c,751,123,975,305,roof,freedom,true);
-        // Compact forecourt paths connect the camp structures to the street.
-        poly(c,STONE,85,313,189,313,211,354,63,354);
-        poly(c,STONE,811,313,915,313,937,354,789,354);
-        lamp(c,245,343);lamp(c,755,343);
-        if(freedom){flowers(c,300,390,true);flowers(c,700,390,true);}
-        else{hedge(c,283,373,90);hedge(c,629,373,90);}
+        // A shared camp fence, with solid wall sections wherever a plaque
+        // is fixed. No phantom signs floating in front of trees.
+        tree(c,270,274,.68f,freedom);tree(c,730,274,.68f,freedom);
+        for(int i=0;i<2;i++){
+            float x=i==0?27:753;
+            rect(c,x,127,x+220,274,freedom?0xffc1c6a9:0xffcdb79c);
+            rect(c,x-6,124,x+226,134,roof);
+            rect(c,x,264,x+220,274,SHADE);
+            rect(c,x+3,134,x+12,264,STONE);rect(c,x+208,134,x+217,264,STONE);
+        }
+        rect(c,322,88,678,239,freedom?0xffcbd0b5:0xffd5c0a3);
+        rect(c,314,85,686,96,roof);
+        rect(c,328,96,339,239,STONE);rect(c,661,96,672,239,STONE);
+        rect(c,319,233,681,244,SHADE);
+        // Keep the entire front of the two campaign gates and the shop
+        // approaches free; street props remain on the far foreground edge.
+        poly(c,STONE,80,274,195,274,221,354,54,354);
+        poly(c,STONE,805,274,920,274,946,354,779,354);
+        poly(c,STONE,275,244,725,244,745,354,255,354);
+        for(int i=0;i<2;i++){
+            float x=i==0?350:650;
+            round(c,x-7,104,x+7,122,3,0xff736752);
+            round(c,x-4,107,x+4,118,2,0xffe6c993);
+        }
     }
     /** A cutaway room, with solid wall jambs at the page boundaries. */
     private void interior(Canvas c,boolean library){
