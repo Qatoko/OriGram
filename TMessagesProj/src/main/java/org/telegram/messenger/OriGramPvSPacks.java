@@ -13,7 +13,8 @@ import java.util.zip.ZipInputStream;
 public final class OriGramPvSPacks {
     public enum Pack {
         EFFECTS(13,2,30318861L,30537841L,879,"b844dc7d86b4d946b7aed5e4469c26f40387527c48373cacc75af7ca7454dfc2"),
-        MUSIC(15,1,159508296L,159498922L,59,"43e2f4e569993ffc991a2bc9c4b8e77f2b42940fb81ca5e7c96e15dd8286fa57");
+        MUSIC(15,1,159508296L,159498922L,59,"43e2f4e569993ffc991a2bc9c4b8e77f2b42940fb81ca5e7c96e15dd8286fa57"),
+        MODELS(17,1,14607L,30914L,2,"b76efb119110b565306249bf384f67d95f11b2a63bed83a3fa2c3f40c84af553");
         public final int messageId,version,entries;
         public final long bytes,unpackedBytes;
         public final String sha256;
@@ -67,6 +68,7 @@ public final class OriGramPvSPacks {
     private static boolean allowed(Pack pack,String name){
         if(name.startsWith("/")||name.indexOf('\\')>=0||name.indexOf(':')>=0)return false;
         for(String part:name.split("/",-1))if(part.isEmpty()||part.equals(".")||part.equals(".."))return false;
+        if(pack==Pack.MODELS)return name.equals("manifest.json")||name.equals("models/plukh.fvp");
         if(name.equals("manifest.json")||name.equals("README.txt"))return true;
         if(name.startsWith("licenses/")&&name.endsWith(".txt"))return true;
         if(pack==Pack.MUSIC)return name.startsWith("music/")&&name.endsWith(".ogg");
