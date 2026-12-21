@@ -41,6 +41,7 @@ final class FvsCampaignBattle {
     boolean concluding(){return concluding&&!ended;}
     private float waveAge,spawnAge,incomeAge;
     private int serial,spawned;
+    private int reloadLevel;
     FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role){this(faction,role,FvsTrial.roster(faction));}
     FvsCampaignBattle(FvsUnit.Faction faction,FvsUnit.Role role,FvsUnit[] chosen){
         this.faction=faction;this.role=role;
@@ -60,6 +61,11 @@ final class FvsCampaignBattle {
         if(role==FvsUnit.Role.ATTACK){
             for(int lane=0;lane<FvsTrial.LANES;lane++)trial.spawn(enemy[(lane+1)%enemy.length],FvsUnit.Role.DEFENSE,lane,3+lane%2);
         }
+    }
+    /** Set before the battle view is attached; no enemy or sandbox modifiers. */
+    void applyRoomUpgrades(int supply,int reload){
+        wallet=(role==FvsUnit.Role.DEFENSE?350:200)+FvsRoomUpgrade.supply(supply);
+        reloadLevel=FvsRoomUpgrade.level(reload);
     }
     static FvsUnit[] validateDeck(FvsUnit.Faction faction,FvsUnit[] chosen){
         if(chosen==null||chosen.length==0||chosen.length>FvsTrial.roster(faction).length)throw new IllegalArgumentException("Invalid deck size");
@@ -91,7 +97,7 @@ final class FvsCampaignBattle {
         if(!canBuy(u))return false;
         boolean placed=role==FvsUnit.Role.ATTACK&&isProducer(u)?trial.spawnFarm(u,lane):trial.spawn(u,role,lane,col);
         if(!placed)return false;
-        int price=cost(u,role);wallet-=price;cooldown[u.ordinal()]=isProducer(u)?2:3.5f;
+        int price=cost(u,role);wallet-=price;cooldown[u.ordinal()]=FvsRoomUpgrade.reload(isProducer(u)?2:3.5f,reloadLevel);
         progress.purchase(u,price);return true;
     }
     boolean removeAt(int lane,float x){
