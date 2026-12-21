@@ -46,16 +46,15 @@ final class FvsWorldStations extends ViewGroup {
             add(Kind.RETURN,FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.CAMP_DOOR_X),
                     FvsAccountHomeLayout.CAMP_DOOR_BOTTOM,FvsAccountHomeLayout.CAMP_DOOR_W,
                     FvsAccountHomeLayout.CAMP_DOOR_H,text("fvs_world_return_home"),tint,back);
-            add(Kind.WORKSHOP,430,190,120,54,text("fvs_world_settings"),tint,settings);
-            add(Kind.ALMANAC,570,190,120,54,text("fvs_world_almanac"),STONE,almanac);
-            add(Kind.SHOP,FvsAccountHomeLayout.campX(freedom,125),395,210,145,text("fvs_faction_shop"),tint,shop);
-            add(Kind.HOME,FvsAccountHomeLayout.campX(freedom,125),230,200,140,text("fvs_faction_home"),tint,residence);
-            add(Kind.DUAL,500,414,140,58,text("fvs_faction_dual"),tint,dual);
-            add(Kind.WALLET,500,482,210,56,text(freedom?"pvs_keys":"pvs_eyes")+"  "+balance,tint,null);
+            add(Kind.SHOP,FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.SHOP_X),
+                    FvsAccountHomeLayout.SHOP_Y,FvsAccountHomeLayout.SHOP_W,FvsAccountHomeLayout.SHOP_H,text("fvs_faction_shop"),tint,shop);
+            add(Kind.HOME,FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.RESIDENCE_X),
+                    FvsAccountHomeLayout.RESIDENCE_Y,FvsAccountHomeLayout.RESIDENCE_W,FvsAccountHomeLayout.RESIDENCE_H,text("fvs_faction_home"),tint,residence);
+            add(Kind.DUAL,500,190,180,60,text("fvs_faction_dual"),tint,dual);
             CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
             for(CvsRoute r:CvsRoute.values())if(r.mentor==faction){
                 boolean defense=r.mode==CvsCampaign.CHATS;
-                add(defense?Kind.DEFENSE:Kind.ATTACK,FvsPortalGeometry.routeX(r)*1000,346,212,137,
+                add(defense?Kind.DEFENSE:Kind.ATTACK,FvsPortalGeometry.routeX(r)*1000,FvsAccountHomeLayout.ROUTE_Y,FvsAccountHomeLayout.ROUTE_W,FvsAccountHomeLayout.ROUTE_H,
                         text(r.role()),tint,()->route.accept(r));
             }
         }
@@ -130,20 +129,24 @@ final class FvsWorldStations extends ViewGroup {
             c.translate((getWidth()-w*scale)*.5f,getHeight()-h*scale);c.scale(scale,scale);
             int ink=0xff554b3c,cream=0xffeee0c2,tint=slot.tint;
             if(residence){
-                // A separate home, not another vendor or route door.
-                oval(c,6,131,194,149,0x35616d5d);
-                box(c,15,44,185,139,6,0xff735941);
-                box(c,21,49,179,134,3,0xffd5c6a4);
-                polygon(c,tint,6,48,100,6,194,48);
-                box(c,151,12,168,34,2,0xff82634a);
-                box(c,8,45,192,52,2,0xff584a3a);
-                box(c,31,66,65,99,3,ink);box(c,35,70,61,95,2,0xff8caeaa);
-                box(c,135,66,169,99,3,ink);box(c,139,70,165,95,2,0xff8caeaa);
-                for(int x:new int[]{48,152})line(c,x,70,x,95,2,cream);
-                box(c,79,79,121,135,3,ink);box(c,84,83,116,132,2,tint);
-                oval(c,105,107,111,113,cream);
-                box(c,58,51,142,73,3,0xffe6d4ad);label(c,100,66,15,77,ink);
-                box(c,68,132,132,138,2,0xffb49b77);
+                // Three visible planes, with the foundation touching the
+                // authored ground pad. The rear corner rises with the roof.
+                oval(c,4,132,197,149,0x35616d5d);
+                polygon(c,0xff8b795f,152,49,193,32,193,116,152,140);
+                box(c,15,50,154,139,3,0xff735941);
+                box(c,21,55,150,134,2,0xffd5c6a4);
+                polygon(c,0xffab9b80,152,125,193,104,193,116,152,140);
+                polygon(c,0xff688272,9,51,80,10,121,0,193,34,154,51);
+                polygon(c,tint,80,10,121,0,193,34,154,51);
+                polygon(c,0xff486155,9,51,154,51,193,34,193,40,154,57,9,57);
+                box(c,27,79,57,109,3,ink);box(c,31,83,53,105,2,0xff8caeaa);
+                line(c,42,83,42,105,2,cream);
+                box(c,85,81,126,135,3,ink);box(c,90,85,121,132,2,tint);
+                oval(c,109,107,115,113,cream);
+                polygon(c,0xff647d76,164,68,183,59,183,89,164,99);
+                line(c,173,64,173,94,1.8f,cream);
+                box(c,50,54,132,74,3,0xffe6d4ad);label(c,91,68,15,77,ink);
+                box(c,77,132,133,140,2,0xffb49b77);
             }else if(shop){
                 // A parked service van, the physical entrance to the faction shop.
                 oval(c,4,126,196,148,0x35616d5d);
@@ -160,14 +163,23 @@ final class FvsWorldStations extends ViewGroup {
                 oval(c,26,111,60,145,ink);oval(c,34,119,52,137,0xffb6a48b);
                 oval(c,148,111,182,145,ink);oval(c,156,119,174,137,0xffb6a48b);
             }else if(door){
-                oval(c,9,134,191,150,0x36616d5d);
-                box(c,15,34,185,142,8,0xff9f937a);
-                box(c,23,41,177,142,6,0xffc7b89a);
+                // Campaign doors are cut into the shared pavilion facade.
+                // The catalog retains its separate interior exhibit frame.
+                if(slot.kind==Kind.CATALOG){
+                    oval(c,9,134,191,150,0x36616d5d);
+                    box(c,15,34,185,142,8,0xff9f937a);
+                    box(c,23,41,177,142,6,0xffc7b89a);
+                }else{
+                    box(c,28,26,172,146,3,0xffa79c83);
+                    box(c,31,31,169,143,3,0xff7c705d);
+                    box(c,36,37,164,144,3,0xffb5aa90);
+                    box(c,24,142,176,149,1,0xff8c806c);
+                }
                 box(c,43,50,157,138,7,ink);
                 box(c,49,56,151,134,5,tint);
                 for(int i=0;i<3;i++)line(c,70+i*30,59,70+i*30,129,1.8f,ink);
                 oval(c,133,98,141,106,cream);
-                polygon(c,0xff746550,6,38,100,2,194,38);
+                if(slot.kind==Kind.CATALOG)polygon(c,0xff746550,6,38,100,2,194,38);
                 box(c,21,24,179,51,4,0xffe6d4ad);
                 label(c,100,42,16,146,ink);
                 if(slot.kind==Kind.DEFENSE){
@@ -186,11 +198,6 @@ final class FvsWorldStations extends ViewGroup {
             }else{
                 // The exchange sign stands on two feet; the other signs are
                 // mounted to the actual rear wall.
-                if(slot.kind==Kind.DUAL){
-                    oval(c,32,72,168,84,0x30616c59);
-                    box(c,34,48,44,80,2,0xff73563e);
-                    box(c,156,48,166,80,2,0xff73563e);
-                }
                 box(c,10,12,190,76,8,0x32616c59);
                 box(c,8,8,192,72,7,0xff695440);
                 box(c,14,14,186,66,5,slot.kind==Kind.SIGN?cream:tint);
