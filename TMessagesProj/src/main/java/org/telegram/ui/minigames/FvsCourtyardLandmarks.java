@@ -12,14 +12,16 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** The central hub's signs and statistics are world-anchored, not floating menu panels. */
 final class FvsCourtyardLandmarks extends ViewGroup {
     // x, ground y, width, height in scene coordinates, back to front.
-    private static final float[][] ANCHORS={{500,218,285,150},{150,335,220,112},{850,335,220,112},{500,457,360,219}};
+    private static final float[][] ANCHORS={{500,190,250,134},{150,320,220,112},{850,320,220,112},{500,430,430,260},{0,0,80,77},{0,0,80,77}};
     FvsCourtyardLandmarks(Context c,int wins,int losses,int keys,int eyes,
-            Runnable freedom,Runnable safety,Runnable almanac){
+            Runnable freedom,Runnable safety,Runnable almanac,Runnable exit,Runnable settings){
         super(c);setClipChildren(false);setClipToPadding(false);
         addView(new Sign(c,0,text("fvs_world_almanac"),0xff718b91,almanac),new LayoutParams(0,0));
         addView(new Sign(c,-1,text("fvs_freedom"),0xff497a65,freedom),new LayoutParams(0,0));
         addView(new Sign(c,1,text("fvs_safety"),0xff9a735b,safety),new LayoutParams(0,0));
         addView(new Board(c,wins,losses,keys,eyes),new LayoutParams(0,0));
+        addView(new HangingTag(c,false,text("minigames_exit"),exit),new LayoutParams(0,0));
+        addView(new HangingTag(c,true,text("fvs_world_settings"),settings),new LayoutParams(0,0));
     }
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     @Override protected void onMeasure(int ws,int hs){
@@ -35,6 +37,14 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             float[] a=ANCHORS[i];View child=getChildAt(i);
             int w=child.getMeasuredWidth(),h=child.getMeasuredHeight();
             int x=Math.round(a[0]*(r-l)/1000f-w*.5f),y=Math.round(a[1]*(b-t)/500f-h);
+            if(i>=4){
+                View board=getChildAt(3);
+                float scale=Math.min(board.getWidth()/340f,board.getHeight()/220f);
+                float middle=board.getLeft()+board.getWidth()*.5f;
+                float top=board.getBottom()-220*scale;
+                x=Math.round(middle+(i==4?-184:184)*scale-w*.5f);
+                y=Math.round(top+5*scale);
+            }
             child.layout(x,y,x+w,y+h);
         }
     }
@@ -85,6 +95,36 @@ final class FvsCourtyardLandmarks extends ViewGroup {
                 poly(c,tint,23,23,172,23,201,47,172,72,23,72);
                 c.restoreToCount(save);
                 label(c,name,110,54,18,146,0xfff4e9d1,Paint.Align.CENTER,true);
+            }
+            c.restoreToCount(s);
+        }
+    }
+    private static final class HangingTag extends ArtView {
+        final boolean gear;
+        HangingTag(Context c,boolean gear,String name,Runnable action){
+            super(c);this.gear=gear;setFocusable(true);setContentDescription(name);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setOnClickListener(v->action.run());
+        }
+        @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
+        @Override protected void onDraw(Canvas c){
+            int s=begin(c,80,77);
+            int ink=0xfff0dfb8;
+            p.setColor(0xff67503d);p.setStrokeWidth(3);
+            c.drawLine(18,3,18,22,p);c.drawLine(62,3,62,22,p);
+            rect(c,7,18,73,71,8,0xff72533e);
+            rect(c,11,22,69,67,6,isPressed()?0xff947653:0xff816348);
+            if(gear){
+                for(int i=0;i<8;i++){
+                    float a=(float)(i*Math.PI/4);
+                    p.setColor(ink);p.setStrokeWidth(3.2f);p.setStrokeCap(Paint.Cap.ROUND);
+                    c.drawLine(40+12*(float)Math.cos(a),44+12*(float)Math.sin(a),
+                            40+16*(float)Math.cos(a),44+16*(float)Math.sin(a),p);
+                }
+                oval(c,27,31,53,57,ink);oval(c,34,38,46,50,0xff816348);
+            }else{
+                p.setColor(ink);p.setStrokeWidth(4);p.setStrokeCap(Paint.Cap.ROUND);
+                c.drawLine(25,44,55,44,p);c.drawLine(25,44,36,33,p);c.drawLine(25,44,36,55,p);
             }
             c.restoreToCount(s);
         }

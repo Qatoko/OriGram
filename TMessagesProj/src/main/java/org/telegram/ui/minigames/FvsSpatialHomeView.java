@@ -38,6 +38,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             FrameLayout page=new FrameLayout(context);pages[zone.ordinal()]=page;
             addView(page,new FrameLayout.LayoutParams(-1,-1));
+            if(zone==FvsWorldCamera.Zone.ALMANAC)continue;
             FvsAmbientLayer ambient=new FvsAmbientLayer(context,zone);
             ambientLayers[zone.ordinal()]=ambient;
             page.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
@@ -48,17 +49,22 @@ final class FvsSpatialHomeView extends FrameLayout {
         FrameLayout center=page(FvsWorldCamera.Zone.CENTER);
         center.addView(new FvsCourtyardLandmarks(context,wins,losses,keys,eyes,
                 ()->go(FvsWorldCamera.Zone.FREEDOM),()->go(FvsWorldCamera.Zone.SAFETY),
-                ()->go(FvsWorldCamera.Zone.ALMANAC)),new FrameLayout.LayoutParams(-1,-1));
+                ()->go(FvsWorldCamera.Zone.ALMANAC),exit,settings),new FrameLayout.LayoutParams(-1,-1));
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
-            boolean central=zone==FvsWorldCamera.Zone.CENTER;
+            if(zone==FvsWorldCamera.Zone.CENTER)continue;
+            if(zone==FvsWorldCamera.Zone.ALMANAC){
+                page(zone).addView(new FvsArmyView(context,()->go(FvsWorldCamera.Zone.CENTER),army,true),new FrameLayout.LayoutParams(-1,-1));
+                continue;
+            }
             int balance=zone==FvsWorldCamera.Zone.FREEDOM?keys:eyes;
             page(zone).addView(new FvsWorldStations(context,zone,balance,
-                    central?exit:()->go(FvsWorldCamera.Zone.CENTER),settings,army,
+                    ()->go(FvsWorldCamera.Zone.CENTER),settings,army,
                     ()->go(FvsWorldCamera.Zone.ALMANAC),route),new FrameLayout.LayoutParams(-1,-1));
         }
         // Foreground residents sit above the temporary portrait/control layer, with
         // small independent hit targets; their container itself does not consume taps.
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
+            if(zone==FvsWorldCamera.Zone.ALMANAC)continue;
             page(zone).addView(new FvsResidentLayer(context,zone,audio,objectHaptics,propLayers[zone.ordinal()]),new FrameLayout.LayoutParams(-1,-1));
         }
         updatePages();
@@ -82,7 +88,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         if(dt>0){
             for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
                 // No clock advancement for a completely offscreen zone.
-                if(Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f)
+                if(ambientLayers[z.ordinal()]!=null&&Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f)
                     ambientLayers[z.ordinal()].advance(dt);
             }
         }
@@ -162,6 +168,8 @@ final class FvsSpatialHomeView extends FrameLayout {
         if(settle)go(camera.nearest());
     }
     @Override public boolean onInterceptTouchEvent(MotionEvent e){
+        // The library owns scrolling and card selection; use its exit to return.
+        if(target==FvsWorldCamera.Zone.ALMANAC&&animator==null&&camera.nearest()==target)return false;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:begin(e);return false;
             case MotionEvent.ACTION_MOVE:

@@ -2,12 +2,13 @@ package org.telegram.ui.minigames;
 
 /** Fictional local residents. No chat, account, network or real presence data. */
 final class FvsWorldResidents {
-    enum State { WALK, REST, CHAT, REACT, INSPECT, INTERACT }
+    enum State { WALK, REST, CHAT, REACT, INSPECT, INTERACT, CLEAN }
     interface PropEvent { void touch(int index); }
     static final class Resident {
         final int id,tint;
         final float left,right,y,speed;
         float x,phase,timer,cooldown,visitCooldown;
+        boolean cleaner;
         int direction,prop=-1;
         FvsWorldProps.Kind activity;
         State state=State.WALK;
@@ -28,6 +29,7 @@ final class FvsWorldResidents {
         if(zone==FvsWorldCamera.Zone.CENTER){
             people=new Resident[]{person(0,218,470,484,1),person(1,218,470,484,-1),
                     person(2,530,755,484,1),person(3,530,755,484,-1)};
+            for(Resident r:people)r.cleaner=true;
         }else if(zone==FvsWorldCamera.Zone.ALMANAC){
             people=new Resident[]{person(0,205,370,480,1),person(1,205,370,480,-1)};
         }else{
@@ -81,6 +83,7 @@ final class FvsWorldResidents {
         }
         if(r.state==State.INTERACT){r.direction=-r.direction;leaveProp(r);r.cooldown=3;}
         if(r.state==State.CHAT){r.direction=-r.direction;r.cooldown=4;}
+        if(r.state==State.CLEAN){r.direction=-r.direction;r.cooldown=2;}
         r.state=State.WALK;r.timer=0;
     }
     void step(float dt){
@@ -98,7 +101,10 @@ final class FvsWorldResidents {
             r.x=Math.max(r.left,Math.min(r.right,next));
             r.phase=(r.phase+dt*2.7f)%1f;
             if(next<=r.left||next>=r.right){
-                if(!tryVisit(r)){r.direction=-r.direction;rest(r,.65f+random.nextFloat()*1.1f);}
+                if(!tryVisit(r)){
+                    if(r.cleaner&&random.nextFloat()<.72f){r.state=State.CLEAN;r.timer=1.6f+random.nextFloat()*.8f;}
+                    else{r.direction=-r.direction;rest(r,.65f+random.nextFloat()*1.1f);}
+                }
             }
         }
         for(int i=0;i<people.length;i+=2){

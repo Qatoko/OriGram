@@ -22,13 +22,14 @@ final class FvsArmyView extends LinearLayout {
     private boolean showTests;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
-    FvsArmyView(Context c,Runnable back,Runnable trial){
-        super(c);setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(6),dp(4),dp(6),dp(4));
-        LinearLayout header=row(c);addView(header,new LayoutParams(-1,dp(44)));
+    FvsArmyView(Context c,Runnable back,Runnable trial){this(c,back,trial,false);}
+    FvsArmyView(Context c,Runnable back,Runnable trial,boolean interior){
+        super(c);setOrientation(VERTICAL);setBackgroundColor(interior?0x00000000:FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(6),dp(4),dp(6),dp(4));
+        LinearLayout header=row(c);if(interior)header.setBackgroundColor(0xb05d4c3d);addView(header,new LayoutParams(-1,dp(44)));
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(44),-1));
-        TextView title=label(text("fvs_army_title"),19,FvsUi.TEXT);FvsUi.heading(title);header.addView(title,new LayoutParams(0,-1,1));
+        TextView title=label(text(interior?"fvs_world_almanac":"fvs_army_title"),19,FvsUi.TEXT);FvsUi.heading(title);header.addView(title,new LayoutParams(0,-1,1));
         header.addView(new View(c),new LayoutParams(dp(44),-1));
-        LinearLayout tabs=row(c);addView(tabs,new LayoutParams(-1,dp(38)));
+        LinearLayout tabs=row(c);if(interior)tabs.setBackgroundColor(0x885d4c3d);addView(tabs,new LayoutParams(-1,dp(38)));
         freedom=button(text("fvs_freedom"),FvsUi.FREEDOM);safety=button(text("fvs_safety"),FvsUi.SAFETY);
         tabs.addView(freedom,new LayoutParams(0,-1,1));tabs.addView(safety,new LayoutParams(0,-1,1));
         freedom.setOnClickListener(v->chooseFaction(FvsUnit.Faction.FREEDOM));safety.setOnClickListener(v->chooseFaction(FvsUnit.Faction.SAFETY));

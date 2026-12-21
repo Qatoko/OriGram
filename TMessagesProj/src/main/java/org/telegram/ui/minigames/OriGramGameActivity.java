@@ -303,7 +303,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         boolean returning=screen==Screen.PILOT_ROSTER&&homeZone==FvsPortalGeometry.routeZone(activeRoute);
         clearScreen(Screen.MENU);
-        root.addView(new FvsSpatialHomeView(this,this::finish,this::showAudioSettings,this::showArmy,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES),wallets.wins(),wallets.losses(),homeZone,zone->homeZone=zone),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new FvsSpatialHomeView(this,this::finish,this::showAudioSettings,this::showTrial,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES),wallets.wins(),wallets.losses(),homeZone,zone->homeZone=zone),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();
         if(returning)revealPortal(FvsPortalGeometry.routeX(activeRoute),FvsPortalGeometry.routeY(),2.15f);
         else enterScreen();
@@ -311,10 +311,8 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void showArmy(){
-        if(!validAccount()){finish();return;}
-        clearScreen(Screen.ARMY);
-        root.addView(new FvsArmyView(this,this::showMenu,this::showTrial),new FrameLayout.LayoutParams(-1,-1));
-        root.requestApplyInsets();enterScreen();refreshRunning();
+        homeZone=FvsWorldCamera.Zone.ALMANAC;
+        showMenu();
     }
 
     private void showTrial(){

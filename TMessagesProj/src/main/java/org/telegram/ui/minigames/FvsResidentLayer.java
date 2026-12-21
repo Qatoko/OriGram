@@ -24,7 +24,7 @@ final class FvsResidentLayer extends ViewGroup {
             ResidentView view=new ResidentView(c,model.people[i]);
             residents[i]=view;
             view.setFocusable(true);view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-            view.setContentDescription(OriGramSettingsStrings.ogText("fvs_world_resident")+" "+(i+1));
+            view.setContentDescription(OriGramSettingsStrings.ogText(model.people[i].cleaner?"fvs_world_cleaner":"fvs_world_resident")+" "+(i+1));
             view.setOnClickListener(v->{
                 model.react(index);
                 if(audio!=null)audio.play(CvsSoundCue.SELECT);
@@ -111,6 +111,19 @@ final class FvsResidentLayer extends ViewGroup {
                 line(c,28,58,18,65+stride*5,5,tint);
                 if(state==FvsWorldResidents.State.REACT)line(c,52,57,65,41,5,tint);
                 else line(c,52,58,61,65-stride*5,5,tint);
+            }
+            if(resident.cleaner){
+                // Small broom follows the worker's hand; sweeping is an autonomous pose.
+                float dir=resident.direction;
+                float swing=state==FvsWorldResidents.State.CLEAN?7*(float)Math.sin(resident.timer*11):stride*2;
+                float handle=40+dir*24,end=handle+dir*5+swing;
+                line(c,handle,54,end,86,3,0xff9f815c);
+                line(c,end-6,86,end+6,86,8,0xffd0b17a);
+                line(c,40+dir*12,60,handle,59,5,tint);
+                if(state==FvsWorldResidents.State.CLEAN){
+                    float f=(resident.timer*.9f)%1f;
+                    oval(c,end+dir*(9+8*f)-2,87-6*f,end+dir*(9+8*f)+2,91-6*f,0x55e6d3ad);
+                }
             }
             // Round illustrated avatar, intentionally unrelated to real users.
             oval(c,13,16,67,70,0xffeee8d8);oval(c,16,19,64,67,tint);

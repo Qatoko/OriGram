@@ -85,6 +85,8 @@ final class FvsCourtyardArt {
         for(int i=0;i<13;i++)oval(c,i*82-22,252-(i%3)*8,i*82+83,312,0xff829d8b);
     }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
+        if(zone==FvsWorldCamera.Zone.CENTER){interior(c,false);return;}
+        if(zone==FvsWorldCamera.Zone.ALMANAC){interior(c,true);return;}
         boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
         boolean center=zone==FvsWorldCamera.Zone.CENTER;
@@ -130,6 +132,77 @@ final class FvsCourtyardArt {
         }
         if(center){p.setShader(territory);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);}
     }
+    /** A cutaway room, with solid wall jambs at the page boundaries. */
+    private void interior(Canvas c,boolean library){
+        int wall=library?0xff3d4d4a:0xffc7bca2;
+        int inset=library?0xff455953:0xffdfd2b2;
+        int wood=library?0xff5d4c3d:0xff9a7757;
+        int dark=library?0xff293735:0xff735b47;
+        rect(c,wall,0,0,1000,500);
+        poly(c,dark,0,0,1000,0,918,58,82,58);
+        rect(c,inset,80,58,920,335);
+        rect(c,wood,80,274,920,335);
+        rect(c,dark,80,271,920,277);
+        for(int i=0;i<10;i++)rect(c,86+i*84,281,88+i*84,331,dark);
+        poly(c,library?0xff4a4b41:0xffbaa786,0,500,0,372,80,335,920,335,1000,372,1000,500);
+        for(int i=0;i<11;i++)line(c,450+(i-5)*43,335,(i-1)*110,500,1.3f,library?0xff5b5a4b:0xffa49173);
+        for(int i=0;i<5;i++){
+            float y=339+i*i*10;
+            if(y<500)line(c,0,y,1000,y,1.4f,library?0xff5b5a4b:0xffa49173);
+        }
+        // Cutaway side walls make the boundary an architectural edge, not a split sky.
+        poly(c,dark,0,0,80,58,80,335,0,372);
+        poly(c,dark,1000,0,920,58,920,335,1000,372);
+        rect(c,wood,0,0,15,500);rect(c,wood,985,0,1000,500);
+        if(library){
+            for(int side=0;side<2;side++){
+                float x=side==0?82:730;
+                round(c,dark,x,65,x+188,317,5);
+                rect(c,wood,x+5,70,x+183,312);
+                for(int shelf=0;shelf<4;shelf++){
+                    float y=125+shelf*54;
+                    rect(c,dark,x+10,y-45,x+178,y);
+                    for(int i=0;i<12;i++){
+                        float xx=x+14+i*13,hh=23+(i*7+shelf*3)%17;
+                        int color=new int[]{0xff8e7054,0xff658479,0xffa08d61,0xff78665c}[i%4];
+                        rect(c,color,xx,y-hh,xx+9,y-2);
+                    }
+                    rect(c,wood,x+5,y,x+183,y+5);
+                }
+            }
+            oval(c,275,355,725,495,0xff384b46);
+            oval(c,290,365,710,485,0xff60766b);
+        }else{
+            // The navigation signs occupy the actual openings on the wall.
+            for(int side=0;side<2;side++){
+                float x=side==0?150:850;
+                arch(c,x-83,94,x+83,336,wood);
+                arch(c,x-73,106,x+73,334,side==0?0xff58776a:0xff886e5e);
+                arch(c,x-58,121,x+58,332,side==0?0xff91a98c:0xffb99c80);
+                rect(c,side==0?0xff63897a:0xff9a7962,x-53,228,x+53,332);
+                line(c,x,228,x,332,3,dark);
+                rect(c,dark,x-88,330,x+88,340);
+                rect(c,STONE,x-92,340,x+92,348);
+            }
+            arch(c,404,58,596,240,wood);
+            arch(c,416,70,584,238,0xff6a8684);
+            arch(c,428,82,572,236,0xffaec2b4);
+            rect(c,0xff7c9485,432,156,568,236);
+            line(c,500,157,500,235,2,dark);
+            // Wall lamps and simple timber beams.
+            for(int i=0;i<2;i++){
+                float x=i==0?305:695;
+                round(c,dark,x-13,133,x+13,177,6);
+                round(c,0xffefd7a1,x-9,137,x+9,170,4);
+                rect(c,wood,x-15,176,x+15,182);
+            }
+            oval(c,260,365,740,490,0x33735b47);
+            oval(c,275,370,725,480,0xff97896d);
+            oval(c,286,375,714,475,0xffac9d80);
+            p.setShader(territory);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);
+        }
+    }
+
     private void pave(Canvas c){
         poly(c,SHADE,0,426,345,284,655,284,1000,426,1000,500,0,500);
         poly(c,STONE,0,437,348,294,652,294,1000,437,1000,500,0,500);
