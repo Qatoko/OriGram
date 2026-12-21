@@ -27,6 +27,9 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
     private volatile int generation;
     private int request,done,failed;
     private long channelId;
+    private long downloadedBytes;
+    /** Actual bytes reported by Telegram for the current attachment; main thread. */
+    public long downloadedBytes(){return downloadedBytes;}
     private Entry active;
     private String attach;
     private Listener listener;
@@ -85,7 +88,7 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
     public void startPack(Pack pack,Listener callback){start(null,null,pack,callback);}
     private void start(String list,Set<Song> selected,Pack pack,Listener callback){
         if(running||list!=null&&!OriGramMusicCatalog.LISTS.contains(list))return;
-        listener=callback;done=failed=0;queue.clear();generation++;running=true;
+        listener=callback;done=failed=0;downloadedBytes=0;queue.clear();generation++;running=true;
         if(!valid()){finish("ACCOUNT_UNAVAILABLE");return;}
         if(pack!=null&&OriGramPvSPacks.installed(app,pack)){finish("UP_TO_DATE");return;}
         report("RESOLVING @"+CHANNEL);arm(30000);
@@ -153,7 +156,7 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
         active=null;attach=null;
         if(!valid()){finish("ACCOUNT_UNAVAILABLE");return;}
         if(queue.isEmpty()){finish("UPDATED "+done+" / FAILED "+failed);return;}
-        active=queue.remove(0);
+        active=queue.remove(0);downloadedBytes=0;
         attach=FileLoader.getAttachFileName(active.doc);
         if(attach==null||attach.isEmpty()){failed++;next();return;}
         report("DOWNLOAD "+active.title());arm(120000);
@@ -171,6 +174,7 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
         else if(id==NotificationCenter.fileLoadProgressChanged&&args.length>=3&&args[1] instanceof Number&&args[2] instanceof Number){
             long total=((Number)args[2]).longValue();
             if(total>0){
+                downloadedBytes=Math.max(0,Math.min(active.doc.size,((Number)args[1]).longValue()));
                 arm(120000);
                 report("DOWNLOAD "+active.title()+" "+Math.max(0,Math.min(100,100*((Number)args[1]).longValue()/total))+"%");
             }
@@ -178,6 +182,7 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
     }
     private void copy(File source){
         final Entry e=active;final int ticket=generation;
+        if(source!=null&&source.isFile()&&source.length()==e.doc.size)downloadedBytes=e.doc.size;
         attach=null;arm(e.pack==null?30000:180000);report("VERIFY "+e.title());
         if(e.pack!=null){
             new Thread(()->{
@@ -239,6 +244,12 @@ public final class OriGramResourceManager implements NotificationCenter.Notifica
         if(result==null)return;
         if(e.pack==null)result.delete();
         else Utilities.globalQueue.postRunnable(()->OriGramPvSPacks.delete(result));
+    }
+    /** Call on a worker with no active game or installer. Does not remove shared Telegram cache. */
+    public static boolean clearLocalGameResources(Context context){
+        boolean ok=OriGramPvSPacks.clearInstalled(context);
+        File music=root(context);OriGramPvSPacks.delete(music);
+        return ok&&!music.exists();
     }
     public boolean running(){return running;}
     public void cancel(){if(running)finish("CANCELLED");}

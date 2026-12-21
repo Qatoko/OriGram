@@ -185,12 +185,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 games.addView(gameInfo, new LinearLayout.LayoutParams(-1, -2));
                 games.setClickable(true);
                 games.setFocusable(true);
-                games.setContentDescription(text("minigames_title") + ": " + text("cvs_title") + ". " + text("cvs_prototype_info"));
-                games.setOnClickListener(v -> {
-                    if (getParentActivity() != null) {
-                        org.telegram.ui.minigames.OriGramGameActivity.open(getParentActivity(), currentAccount);
-                    }
-                });
+                org.telegram.ui.minigames.FvsResourceCard.bind(games, OriGramSnowSettingsActivity.this::getParentActivity, currentAccount,
+                        getThemedColor(Theme.key_windowBackgroundWhiteGrayText),
+                        getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader));
                 LinearLayout.LayoutParams gamesParams = new LinearLayout.LayoutParams(-1, -2);
                 gamesParams.topMargin = dp(12);
                 group.addView(games, gamesParams);

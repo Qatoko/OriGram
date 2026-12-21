@@ -42,6 +42,17 @@ public final class OriGramPvSPacks {
         }catch(IOException e){return null;}
         return file.isFile()?file:null;
     }
+    /** Remove committed data versions only; never touch another installer's temporary stage. */
+    static synchronized boolean clearInstalled(Context c){
+        File dir=root(c);File[] children=dir.listFiles();if(children==null)return !dir.exists();
+        boolean ok=true;
+        for(File child:children){
+            String name=child.getName();
+            if(!name.matches("[a-z_]+_[0-9]+_[a-f0-9]{64}"))continue;
+            delete(child);if(child.exists())ok=false;
+        }
+        return ok;
+    }
     static void delete(File file){
         if(file==null)return;
         if(file.isDirectory()){
