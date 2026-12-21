@@ -168,7 +168,7 @@ final class FvsArmyView extends LinearLayout {
         page.addView(heading,new LayoutParams(-1,-2));
         FvsTrial.Stats stats=FvsTrial.stats(selected,role);
         LinearLayout values=row(getContext());values.setBaselineAligned(false);page.addView(values,new LayoutParams(-1,-2));
-        boolean producer=selected==FvsUnit.CONDUCTOR||selected==FvsUnit.RELAY;
+        boolean producer=role==FvsUnit.Role.ATTACK&&(selected==FvsUnit.CONDUCTOR||selected==FvsUnit.RELAY);
         stat(values,FvsBookEntry.Symbol.HP,text("fvs_book_hp"),Integer.toString((int)stats.hp),DEFENSE_INK);
         stat(values,FvsBookEntry.Symbol.DAMAGE,text("fvs_book_damage"),Integer.toString(producer?0:(int)stats.damage),ATTACK_INK);
         FvsBookEntry.Symbol[] abilities=FvsBookEntry.abilities(selected,role);
