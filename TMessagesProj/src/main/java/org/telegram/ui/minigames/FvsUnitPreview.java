@@ -2,13 +2,12 @@ package org.telegram.ui.minigames;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.view.View;
 
 /** Independent, non-interactive preview. No simulation or progression mutation. */
 final class FvsUnitPreview extends View {
     private final FvsUnitArt art=new FvsUnitArt();
-    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final FvsBookIllustration illustration=new FvsBookIllustration();
     private final FvsUnit unit;
     private final FvsUnit.Role role;
     private final boolean exhibit;
@@ -33,25 +32,18 @@ final class FvsUnitPreview extends View {
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
-        float w=getWidth(),h=getHeight(),s=Math.min(w/174f,h/150f);
-        if(s<=0)return;
+        float w=getWidth(),h=getHeight();
+        if(w<12||h<12)return;
         long now=android.os.SystemClock.uptimeMillis();
         if(canAnimate()){
             if(previous!=0){float dt=Math.min(.05f,(now-previous)/1000f);time+=dt;motion.step(dt);damage.step(dt);}
             previous=now;
         }else previous=0;
-        float ground=exhibit?h*.97f:h*.92f;
-        int tint=FvsUi.accent(unit.faction);if(!exhibit){p.setColor(FvsUi.BG);c.drawRoundRect(0,0,w,h,8*s,8*s,p);}
-        p.setColor(exhibit?0x60504031:FvsUi.mix(FvsUi.BG,tint,.16f));c.drawOval(w*.12f,ground-13*s,w*.88f,ground+6*s,p);
-        float r=Math.min(w*.37f,h*.42f),x=w*.5f,y=h*.48f;
-        if(!exhibit){
-            p.setColor(FvsUi.mix(FvsUi.BG,tint,.09f));
-            if(unit.faction==FvsUnit.Faction.FREEDOM)c.drawCircle(x,y,r,p);
-            else c.drawRoundRect(x-r,y-r,x+r,y+r,r*.12f,r*.12f,p);
-        }
-        p.setColor(FvsUi.mix(FvsUi.BG,tint,.32f));p.setStrokeWidth(Math.max(1,s*.65f));
-        c.drawLine(w*.19f,ground,w*.81f,ground,p);
-        art.drawMotion(c,unit,role,w*.5f,ground,s,time,motion,damage,true);
+        int saved=illustration.begin(c,w,h,unit,role,exhibit);
+        try{
+            if(illustration.scale>0)art.drawMotion(c,unit,role,illustration.x,illustration.ground,
+                    illustration.scale,time,motion,damage,true);
+        }finally{illustration.end(c,saved);}
         if(canAnimate()&&!frameQueued){frameQueued=true;postDelayed(frame,33);}
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();wake();}
