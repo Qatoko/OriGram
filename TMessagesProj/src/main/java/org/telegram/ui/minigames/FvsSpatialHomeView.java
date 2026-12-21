@@ -140,7 +140,9 @@ final class FvsSpatialHomeView extends FrameLayout {
         for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
             float x=(z.x-camera.x)*w,y=(z.y-camera.y)*h;
             if(x>=w||x<=-w||y>=h||y<=-h)continue;
-            int saved=c.save();c.translate(x,y);art.draw(c,z,w,h);c.restoreToCount(saved);
+            int saved=c.save();c.translate(x,y);art.draw(c,z,w,h);
+            if(z==FvsWorldCamera.Zone.CENTER)art.drawSideDoors(c,w,h,camera.x);
+            c.restoreToCount(saved);
         }
     }
     @Override protected void dispatchDraw(Canvas c){
