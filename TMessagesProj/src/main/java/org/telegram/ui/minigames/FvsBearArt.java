@@ -9,6 +9,9 @@ final class FvsBearArt implements FvsCharacterBackend {
     private static final int INK=0xff333939, RUBBER=0xff343b40, RIM=0xffa4aaa2,
             BODY=0xffcc9960, DARK=0xff8a6045, LIGHT=0xffe6bb86,
             FUR=0xff956b50, MUZZLE=0xffd5aa80, GLASS=0xff9ec8c2;
+    static final float THROW_X=48, THROW_Y=-91;
+    private static float smooth(float t){t=clamp(t);return t*t*(3-2*t);}
+    private static float lerp(float a,float b,float t){return a+(b-a)*t;}
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path q=new Path();
     FvsBearArt(){p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);}
@@ -52,22 +55,30 @@ final class FvsBearArt implements FvsCharacterBackend {
     private void chassis(Canvas c,boolean driver,boolean wreck,float roll,int lost){
         // Low pickup, forward is +X. The bear in the cab is drawn before the sill.
         rounded(c,-64,-35,63,-12,6,wreck?DARK:BODY);
+        rounded(c,-53,-19,52,-10,3,0xff555a52);
         rounded(c,-63,-51,-17,-32,4,wreck?DARK:BODY);
         line(c,-58,-47,-21,-47,2,LIGHT);
+        line(c,-58,-42,-23,-42,2,DARK);line(c,-58,-38,-23,-38,1.3f,LIGHT);
         q.rewind();q.moveTo(-14,-36);q.lineTo(-8,-65);q.quadTo(-6,-71,2,-71);
         q.lineTo(26,-71);q.lineTo(47,-43);q.lineTo(62,-39);q.lineTo(62,-29);q.lineTo(-14,-29);q.close();
         path(c,wreck?DARK:BODY);
         q.rewind();q.moveTo(-3,-62);q.lineTo(13,-62);q.lineTo(13,-43);q.lineTo(-8,-43);q.close();path(c,GLASS);
         q.rewind();q.moveTo(18,-62);q.lineTo(25,-62);q.lineTo(39,-43);q.lineTo(18,-43);q.close();path(c,GLASS);
         if(driver){
-            oval(c,3,-44,12,13,FUR);head(c,4,-56,.57f,false);
-            line(c,14,-45,22,-40,5,FUR);oval(c,23,-40,3,4,INK);
+            oval(c,5,-45,13,13,FUR);head(c,6,-59,.71f,false);
+            line(c,12,-47,25,-40,5.8f,FUR);
+            stroke(INK,2.4f);c.drawOval(21,-47,32,-35,p);oval(c,24,-43,3.7f,3.6f,FUR);
         }
         rounded(c,-13,-38,43,-17,3,wreck?DARK:BODY);
         line(c,-8,-32,37,-32,1.5f,LIGHT);line(c,21,-36,21,-20,1.6f,DARK);
+        rounded(c,9,-29,17,-26,1,0xff82634a);
+        line(c,-50,-25,55,-25,2.4f,0xff97704d);
         rounded(c,45,-34,61,-22,2,wreck?DARK:BODY);
         rounded(c,57,-33,64,-25,2,wreck?0xff7f796a:0xfff4dfa4);
         rounded(c,57,-19,69,-12,2,0xff858c86);
+        rounded(c,59,-31,65,-21,2,0xff555b54);
+        for(int i=0;i<3;i++)line(c,60,-29+i*3,64,-29+i*3,1,0xffaeb2a6);
+        if(!wreck){oval(c,-57,-30,3,4,0xffb87354);line(c,29,-67,36,-56,1.6f,0xffd9e8d2);}
         if((lost&1)==0)rounded(c,-68,-20,-55,-13,2,0xff858c86);
         wheel(c,-43,-15,15,roll);wheel(c,43,-15,15,roll);
         if((lost&2)==0&&!wreck){rounded(c,-61,-55,-43,-49,2,0xff738b80);}
@@ -94,32 +105,37 @@ final class FvsBearArt implements FvsCharacterBackend {
         if(dead&&t>=1)return true;
         float fade=dead?1-clamp((t-.55f)/.45f):1;
         int n=c.save();c.translate(x,y);c.scale(attack?-scale:scale,scale);
-        int layer=fade<1?c.saveLayerAlpha(-115,-155,140,75,Math.round(255*fade)):c.save();
+        int layer=fade<1?c.saveLayerAlpha(-115,-160,140,75,Math.round(255*fade)):c.save();
         oval(c,0,2,62,5,0x50202a2e);
         if(dead&&attack){
             // The wreck is an independent simulation object. Only the ejected bear remains here.
             c.translate(-25*t,-55-42*(float)Math.sin(Math.PI*t)+62*t*t);
             c.rotate(-110*t);oval(c,0,0,15,18,FUR);head(c,5,-18,.9f,true);
         }else{
-            float bob=attack&&gaitWeight>0?(float)Math.sin(time*16)*1.3f*gaitWeight:0;
+            float bob=attack&&gaitWeight>0?(float)Math.sin(time*12)*2.1f*gaitWeight:0;
             if(clip==FvsMotion.Clip.HIT)c.rotate(-3*FvsMotion.hit(t),0,0);
             c.translate(0,bob);
             float roll=attack?gaitPhase*360:0;
             chassis(c,attack,false,roll,lostParts);
             if(!attack){
-                float action=clip==FvsMotion.Clip.ACTION?FvsMotion.action(t):0;
-                float arm=clip==FvsMotion.Clip.ACTION?Math.max(0,action):0;
-                int a=c.save();c.translate(3,-70);c.rotate(action*8,0,12);
-                oval(c,-6,-5,19,23,FUR);oval(c,-3,9,12,11,MUZZLE);
-                rounded(c,-21,10,-4,16,5,FUR);rounded(c,0,10,17,16,5,FUR);
-                head(c,1,-29,.93f,(time%3.8f)>.0f&&(time%3.8f)<.11f);
-                line(c,9,-11,25+arm*9,-3-arm*7,10,FUR);
-                oval(c,25+arm*9,-3-arm*7,5.5f,5.5f,FUR);
-                c.restoreToCount(a);
-                if(clip!=FvsMotion.Clip.ACTION||t<.42f)wheel(c,29+arm*14,-76-arm*7,17,arm*35);
-                if(previewEffects&&clip==FvsMotion.Clip.ACTION&&t>=.42f){
+                boolean action=clip==FvsMotion.Clip.ACTION;
+                float pull=action?(t<.24f?smooth(t/.24f):1-smooth((t-.24f)/.18f)):0;
+                float push=action?(t<.42f?smooth((t-.24f)/.18f):1-smooth((t-.42f)/.48f)):0;
+                float lean=-7*pull+8*push;
+                float torsoX=4+lean,torsoY=-94+4*pull;
+                float wheelX=lerp(32,THROW_X,push)-15*pull;
+                float wheelY=lerp(-92,THROW_Y,push)-13*pull;
+                // Both feet remain planted on the cab roof, the torso shifts above them.
+                rounded(c,-15,-77,2,-70,5,FUR);rounded(c,7,-77,23,-70,5,FUR);
+                oval(c,torsoX-7,torsoY+4,18,19,FUR);oval(c,torsoX-3,torsoY+10,11,10,MUZZLE);
+                head(c,torsoX,torsoY-17,.88f,(time%3.8f)>.0f&&(time%3.8f)<.11f);
+                line(c,torsoX+3,torsoY-5,wheelX-10,wheelY-8,8.5f,DARK);
+                if(!action||t<.42f)wheel(c,wheelX,wheelY,17,40*pull-45*push);
+                line(c,torsoX+9,torsoY+5,wheelX-7,wheelY+9,9,FUR);
+                oval(c,wheelX-7,wheelY+9,5,5,FUR);
+                if(previewEffects&&action&&t>=.42f){
                     float q=clamp((t-.42f)/.58f);
-                    wheel(c,55+q*65,-17-44*(1-q)*(1-q),17,q*260);
+                    wheel(c,THROW_X+q*65,-17+(THROW_Y+17)*(1-q)*(1-q),17,q*260);
                 }
             }
             if((lostParts&1)!=0)loosePart(c,0,detach0);
