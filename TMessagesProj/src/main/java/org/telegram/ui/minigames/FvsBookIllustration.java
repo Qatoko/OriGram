@@ -32,7 +32,7 @@ final class FvsBookIllustration {
         boolean bear=unit==FvsUnit.GLUTTON,plukh=unit==FvsUnit.SPAMMER;
         // Allow both flying attack objects and detached pieces in the composition.
         float logicalW=bear?260:plukh?254:264;
-        float logicalH=bear?181:plukh?134:176;
+        float logicalH=bear?181:plukh?(role==FvsUnit.Role.DEFENSE?155:134):176;
         float offset=bear&&role==FvsUnit.Role.DEFENSE?27:plukh?12:0;
         if(role==FvsUnit.Role.ATTACK)offset=-offset;
         scale=Math.max(0,Math.min(contentW/logicalW,contentH/logicalH));
