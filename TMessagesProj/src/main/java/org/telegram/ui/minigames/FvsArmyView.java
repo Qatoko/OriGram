@@ -192,6 +192,7 @@ final class FvsArmyView extends LinearLayout {
         item.addView(icon,new LayoutParams(dp(19),dp(23)));
         TextView amount=label(number,19,color);amount.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         amount.setContentDescription(title+": "+number);amount.setSingleLine(true);
-        amount.setPadding(dp(2),0,0,0);item.addView(amount,new LayoutParams(-2,-2));
+        amount.setPadding(dp(2),0,0,0);FvsUi.fit(amount,11,19,1);
+        item.addView(amount,new LayoutParams(0,dp(26),1));
     }
 }
