@@ -204,7 +204,7 @@ final class FvsTrial {
             a.windup=-1;a.target=null;a.deathAge=0;a.motion.play(FvsMotion.Clip.DEATH);
             if(a.role==FvsUnit.Role.ATTACK)defeated++;
             emit(Event.DEATH,null,a,0);
-            if(a.unit==FvsUnit.GLUTTON&&a.role==FvsUnit.Role.ATTACK)bearPhysics.wreck(a);
+            if(a.unit==FvsUnit.GLUTTON)bearPhysics.wreck(a);
         }else{
             boolean detached=false;
             if(a.ratio()<=.65f)detached=a.damage.detach(0);
@@ -283,7 +283,7 @@ final class FvsTrial {
     /** Keep poses, detachments and deaths moving after the outcome is fixed;
      * do not start attacks, move actors, generate breaches or change scores. */
     void settle(float dt){
-        bearPhysics.clear();
+        bearPhysics.settle(dt);
         clock+=dt;
         for(Actor a:actors){a.previous=a.x;a.animationTime+=dt;a.motion.step(dt);a.damage.step(dt);a.windRemaining=Math.max(0,a.windRemaining-dt);
             if(a.alive()){a.windup=-1;a.target=null;if(a.motion.clip()==FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.IDLE);}
