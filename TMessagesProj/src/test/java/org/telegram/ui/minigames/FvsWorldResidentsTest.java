@@ -37,4 +37,36 @@ public class FvsWorldResidentsTest {
             }
         }
     }
+    @Test public void residentsKeepTheirPersonalSpaceEvenWhenInterrupted(){
+        for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
+            FvsWorldResidents m=new FvsWorldResidents(zone);
+            for(int frame=0;frame<7200;frame++){
+                if(m.people.length>0&&frame%137==0)m.react((frame/137)%m.people.length);
+                m.step(1f/60);
+                for(int i=0;i<m.people.length;i+=2){
+                    assertTrue(m.people[i+1].x-m.people[i].x>=FvsWorldResidents.MIN_GAP-.01f);
+                }
+            }
+        }
+    }
+    @Test public void objectInteractionsOnlyOccurWithinReach(){
+        for(FvsWorldCamera.Zone zone:new FvsWorldCamera.Zone[]{FvsWorldCamera.Zone.FREEDOM,FvsWorldCamera.Zone.SAFETY}){
+            FvsWorldResidents m=new FvsWorldResidents(zone);
+            FvsWorldProps.Placement[] props=FvsWorldProps.forZone(zone);
+            final int[] visits={0};
+            m.setPropEvent(index->{
+                FvsWorldProps.Placement p=props[index];
+                boolean found=false;
+                for(FvsWorldResidents.Resident r:m.people)if(r.prop==index){
+                    assertEquals(FvsWorldResidents.State.INTERACT,r.state);
+                    assertTrue(Math.abs(p.x-r.x)<=p.width*.5f+44+.01f);
+                    assertTrue(Math.abs(p.y-r.y)<=14);
+                    found=true;
+                }
+                assertTrue(found);visits[0]++;
+            });
+            for(int frame=0;frame<7200;frame++)m.step(1f/60);
+            assertTrue(visits[0]>0);
+        }
+    }
 }
