@@ -1,5 +1,12 @@
 {
   "en": {
+    "fvs_prop_sign": "Sign",
+    "fvs_prop_bench": "Bench",
+    "fvs_prop_duck": "Rubber duck",
+    "fvs_prop_bin": "Bin",
+    "fvs_prop_crate": "Crate",
+    "fvs_prop_chime": "Wind chime",
+    "fvs_prop_book": "Book",
     "fvs_world_almanac": "Almanac",
     "fvs_world_courtyard": "Courtyard",
     "fvs_bank_scatter": "Collect stars",
@@ -544,6 +551,13 @@
     "fvs_loot_save_failed": "Could not save the reward."
   },
   "ru": {
+    "fvs_prop_sign": "Вывеска",
+    "fvs_prop_bench": "Скамейка",
+    "fvs_prop_duck": "Резиновая уточка",
+    "fvs_prop_bin": "Урна",
+    "fvs_prop_crate": "Ящик",
+    "fvs_prop_chime": "Музыка ветра",
+    "fvs_prop_book": "Книга",
     "fvs_world_almanac": "Альманах",
     "fvs_world_courtyard": "Общий двор",
     "fvs_bank_scatter": "Соберите звёзды",

@@ -20,6 +20,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final FrameLayout[] pages=new FrameLayout[FvsWorldCamera.Zone.values().length];
     private final java.util.function.Consumer<FvsWorldCamera.Zone> changed;
     private final CvsAudio audio;
+    private final FvsHaptics objectHaptics=new FvsHaptics();
     private CvsGuideView speaking;
     private FvsWorldCamera.Zone target;
     private ValueAnimator animator;
@@ -39,11 +40,12 @@ final class FvsSpatialHomeView extends FrameLayout {
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             FrameLayout page=new FrameLayout(context);pages[zone.ordinal()]=page;
             addView(page,new FrameLayout.LayoutParams(-1,-1));
+            page.addView(new FvsWorldPropLayer(context,zone,audio,objectHaptics),new FrameLayout.LayoutParams(-1,-1));
         }
         FrameLayout center=page(FvsWorldCamera.Zone.CENTER);
         header(center,text("fvs_title"),exit,settings,true);
         LinearLayout middle=new LinearLayout(context);middle.setGravity(Gravity.CENTER);middle.setOrientation(LinearLayout.HORIZONTAL);
-        FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-1,-1);mp.topMargin=dp(49);mp.bottomMargin=dp(46);center.addView(middle,mp);
+        FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-1,-1);mp.topMargin=dp(92);mp.bottomMargin=dp(12);center.addView(middle,mp);
         LinearLayout left=column(middle,.23f);
         addAction(left,"‹  "+text("fvs_freedom"),FvsUi.FREEDOM,()->go(FvsWorldCamera.Zone.FREEDOM));
         LinearLayout residents=column(middle,.54f);
@@ -53,8 +55,8 @@ final class FvsSpatialHomeView extends FrameLayout {
         LinearLayout right=column(middle,.23f);
         addAction(right,text("fvs_safety")+"  ›",FvsUi.accent(CvsCampaign.BOTS),()->go(FvsWorldCamera.Zone.SAFETY));
         TextView almanac=action("↑  "+text("fvs_world_almanac"),FvsUi.FREEDOM,()->go(FvsWorldCamera.Zone.ALMANAC));
-        FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(dp(152),dp(40),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-        ap.bottomMargin=dp(4);center.addView(almanac,ap);
+        FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(dp(152),dp(40),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        ap.topMargin=dp(48);center.addView(almanac,ap);
         buildSide(FvsWorldCamera.Zone.FREEDOM,CvsCampaign.CHATS,route,keys,settings);
         buildSide(FvsWorldCamera.Zone.SAFETY,CvsCampaign.BOTS,route,eyes,settings);
         FrameLayout upper=page(FvsWorldCamera.Zone.ALMANAC);
@@ -119,7 +121,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);updatePages();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
-        c.drawColor(0xffa4b9ba);
+        art.drawSky(c,w,h,camera.x,camera.y);
         for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
             float x=(z.x-camera.x)*w,y=(z.y-camera.y)*h;
             if(x>=w||x<=-w||y>=h||y<=-h)continue;
@@ -173,11 +175,17 @@ final class FvsSpatialHomeView extends FrameLayout {
                 if(!tracking||e.getPointerCount()!=1)return false;
                 float dx=e.getX()-downX,dy=e.getY()-downY;
                 if(Math.max(Math.abs(dx),Math.abs(dy))>slop){
-                    dragging=true;camera.begin(dx,dy);return true;
+                    dragging=true;camera.begin(dx,dy);
+                    if(velocity!=null)velocity.addMovement(e);
+                    camera.drag(dx/Math.max(1,getWidth()),dy/Math.max(1,getHeight()));updatePages();return true;
                 }
                 return false;
-            case MotionEvent.ACTION_POINTER_DOWN:case MotionEvent.ACTION_CANCEL:case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_DOWN:case MotionEvent.ACTION_CANCEL:
                 endTracking(true);return false;
+            case MotionEvent.ACTION_UP:
+                endTracking(false);
+                if(animator==null&&Math.abs(camera.x-target.x)+Math.abs(camera.y-target.y)>.001f)go(camera.nearest());
+                return false;
             default:return false;
         }
     }

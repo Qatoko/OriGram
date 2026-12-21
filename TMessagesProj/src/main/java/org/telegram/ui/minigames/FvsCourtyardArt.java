@@ -9,6 +9,7 @@ import android.graphics.Picture;
 final class FvsCourtyardArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
+    private Picture skyline;
     private final Picture[] pictures=new Picture[FvsWorldCamera.Zone.values().length];
     private void rect(Canvas c,float l,float t,float r,float b,int color){p.setColor(color);c.drawRect(l,t,r,b,p);}
     private void oval(Canvas c,float l,float t,float r,float b,int color){p.setColor(color);c.drawOval(l,t,r,b,p);}
@@ -26,16 +27,32 @@ final class FvsCourtyardArt {
         }else drawLayers(c,zone);
         c.restoreToCount(saved);
     }
+    void drawSky(Canvas c,int w,int h,float cameraX,float cameraY){
+        c.drawColor(0xffa4b9ba);
+        int save=c.save();c.scale(w/1000f,h/500f);
+        // Repeating skyline: distant objects travel at only 28% of the camera speed.
+        float shift=-cameraX*280,vertical=-cameraY*35;
+        c.translate(shift,vertical);
+        boolean cached=android.os.Build.VERSION.SDK_INT>=23||!c.isHardwareAccelerated();
+        if(cached&&skyline==null){skyline=new Picture();drawSkyline(skyline.beginRecording(1000,500));skyline.endRecording();}
+        for(int i=-1;i<=1;i++){
+            int tile=c.save();c.translate(i*1000,0);
+            if(cached)c.drawPicture(skyline);else drawSkyline(c);
+            c.restoreToCount(tile);
+        }
+        c.restoreToCount(save);
+    }
+    private void drawSkyline(Canvas c){
+        for(int i=0;i<8;i++){
+            float x=i*125+7,top=54+(i*47%96);
+            rect(c,x,top,x+111,310,0xff8da4a6);
+            for(int k=0;k<3;k++)for(int row=0;row<3;row++)
+                rect(c,x+12+k*30,top+18+row*36,x+26+k*30,top+34+row*36,0xffaabdbb);
+        }
+    }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
         boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
         int roof=zone==FvsWorldCamera.Zone.FREEDOM?0xff537d72:zone==FvsWorldCamera.Zone.SAFETY?0xff8c7764:0xff657b83;
-        rect(c,0,0,1000,500,0xffa4b9ba);
-        for(int i=0;i<8;i++){
-            float x=i*145-20,top=54+(i*47%96);
-            rect(c,x,top,x+118,300,0xff8da4a6);
-            for(int k=0;k<3;k++)for(int row=0;row<3;row++)
-                rect(c,x+14+k*30,top+18+row*36,x+28+k*30,top+34+row*36,0xffaabdbb);
-        }
         rect(c,0,276,1000,500,0xff899d80);
         if(library){
             rect(c,230,92,770,312,0xffb5ada0);
