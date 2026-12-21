@@ -13,7 +13,7 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** The accessible catalog itself is the library: books, exhibit stands and a reading desk. */
 final class FvsArmyView extends LinearLayout {
     private final LinearLayout list,stage,details,header,bookPages,spread,overview;
-    private final TextView name,identity;
+    private final TextView name,unitClass,identity;
     private final Button freedom,safety;
     private final HorizontalScrollView shelfScroll;
     private final ScrollView reading;
@@ -55,12 +55,13 @@ final class FvsArmyView extends LinearLayout {
         details.addView(spread,new LayoutParams(-1,-2));
         overview=new LinearLayout(c);overview.setOrientation(VERTICAL);
         overview.setPadding(0,0,dp(9),0);spread.addView(overview,new LayoutParams(0,-2,1));
-        name=label("",17,FvsAlmanacArt.INK);name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        name=label("",19,FvsAlmanacArt.INK);name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);name.setGravity(Gravity.START);
         overview.addView(name,new LayoutParams(-1,-2));
-        identity=label("",11,FvsAlmanacArt.INK);identity.setGravity(Gravity.START);
+        unitClass=label("",11,FvsAlmanacArt.MUTED_INK);unitClass.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);unitClass.setGravity(Gravity.START);
+        overview.addView(unitClass,new LayoutParams(-1,-2));
+        identity=label("",12,FvsAlmanacArt.INK);identity.setGravity(Gravity.START);identity.setLineSpacing(dp(2),1);
         overview.addView(identity,new LayoutParams(-1,-2));
-        TextView hint=label(text("fvs_book_touch_hint"),10,FvsAlmanacArt.MUTED_INK);
-        overview.addView(hint,new LayoutParams(-1,-2));
+        stage.setContentDescription(text("fvs_book_touch_hint"));
         bookPages=new LinearLayout(c);bookPages.setOrientation(VERTICAL);
         bookPages.setPadding(dp(9),0,0,0);spread.addView(bookPages,new LayoutParams(0,-2,1));
 
@@ -123,7 +124,6 @@ final class FvsArmyView extends LinearLayout {
     }
     private void refresh(){
         freedom.setSelected(faction==FvsUnit.Faction.FREEDOM);safety.setSelected(faction==FvsUnit.Faction.SAFETY);
-        int tint=FvsUi.accent(faction);
         if(listedFaction!=faction){
             listedFaction=faction;list.removeAllViews();
             for(FvsUnit unit:FvsUnit.army(faction)){
@@ -137,13 +137,14 @@ final class FvsArmyView extends LinearLayout {
         }
         if(previewed==selected)return;
         previewed=selected;
-        name.setText(text(selected.key("name")));identity.setText(text(selected.key("identity")));
+        name.setText(text(selected.key("name")));unitClass.setText(text(selected.key("class")));
+        identity.setText(text(selected.key("book")));
         stage.removeAllViews();bookPages.removeAllViews();
-        addForm(FvsUnit.Role.DEFENSE,"fvs_defense","defense",tint);
-        addForm(FvsUnit.Role.ATTACK,"fvs_attack","attack",tint);
+        addForm(FvsUnit.Role.DEFENSE,"fvs_defense",0xff41776f);
+        addForm(FvsUnit.Role.ATTACK,"fvs_attack",0xffa05d43);
         reading.scrollTo(0,0);
     }
-    private void addForm(FvsUnit.Role role,String title,String desc,int tint){
+    private void addForm(FvsUnit.Role role,String title,int tint){
         LinearLayout exhibit=new LinearLayout(getContext());exhibit.setOrientation(VERTICAL);exhibit.setPadding(dp(2),dp(2),dp(2),dp(4));
         LayoutParams lp=new LayoutParams(0,-1,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));stage.addView(exhibit,lp);
         TextView tag=label(text(title),12,FvsAlmanacArt.PAPER);FvsAlmanacArt.plaque(tag,tint);
@@ -155,14 +156,41 @@ final class FvsArmyView extends LinearLayout {
         exhibit.addView(stand,new LayoutParams(-1,dp(22)));
 
         LinearLayout page=new LinearLayout(getContext());page.setOrientation(VERTICAL);
-        page.setPadding(dp(4),0,dp(4),dp(4));bookPages.addView(page,new LayoutParams(-1,-2));
-        TextView heading=label(text(title),12,FvsAlmanacArt.INK);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        page.addView(heading,new LayoutParams(-1,-2));
-        TextView info=label(text(selected.key(desc)),10,FvsAlmanacArt.INK);info.setGravity(Gravity.START);
-        page.addView(info,new LayoutParams(-1,-2));
+        page.setPadding(dp(4),dp(2),dp(4),dp(3));
+        android.graphics.drawable.GradientDrawable surface=new android.graphics.drawable.GradientDrawable();
+        surface.setColor(FvsUi.mix(FvsAlmanacArt.PAPER,tint,.10f));surface.setCornerRadius(dp(5));
+        page.setBackground(surface);
+        LayoutParams block=new LayoutParams(-1,-2);block.bottomMargin=dp(5);bookPages.addView(page,block);
+        TextView heading=label(text(title),12,tint);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        heading.setGravity(Gravity.START);page.addView(heading,new LayoutParams(-1,-2));
         FvsTrial.Stats stats=FvsTrial.stats(selected,role);
-        String data=text("fvs_book_hp")+" "+(int)stats.hp+" · "+text("fvs_book_damage")+" "+(int)stats.damage;
-        TextView numbers=label(data,10,FvsAlmanacArt.MUTED_INK);numbers.setGravity(Gravity.START);
-        page.addView(numbers,new LayoutParams(-1,-2));
+        stat(page,true,(int)stats.hp,tint);
+        if(FvsBookProfile.showsDamage(selected,role))stat(page,false,(int)stats.damage,tint);
+        FvsBookProfile.Feature[] features=FvsBookProfile.features(selected,role);
+        if(features.length>0){
+            LinearLayout icons=row(getContext());icons.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            page.addView(icons,new LayoutParams(-1,dp(25)));
+            for(FvsBookProfile.Feature feature:features){
+                FvsBookGlyph glyph=new FvsBookGlyph(getContext(),feature,tint);
+                String titleText=text(feature.key());
+                glyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+                glyph.setContentDescription(titleText);
+                glyph.setOnClickListener(v->android.widget.Toast.makeText(getContext(),titleText,android.widget.Toast.LENGTH_SHORT).show());
+                if(android.os.Build.VERSION.SDK_INT>=26)glyph.setTooltipText(titleText);
+                LayoutParams glp=new LayoutParams(dp(25),-1);glp.rightMargin=dp(3);icons.addView(glyph,glp);
+            }
+        }
+    }
+    private void stat(LinearLayout page,boolean health,int value,int tint){
+        LinearLayout line=row(getContext());line.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        page.addView(line,new LayoutParams(-1,dp(26)));
+        int ink=health?0xff397268:0xff9b573d;
+        FvsBookGlyph glyph=new FvsBookGlyph(getContext(),health,ink);
+        line.addView(glyph,new LayoutParams(dp(23),-1));
+        TextView number=label(Integer.toString(value),19,ink);
+        number.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);number.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        number.setSingleLine(true);FvsUi.fit(number,10,19,1);
+        number.setContentDescription(text(health?"fvs_book_hp":"fvs_book_damage")+" "+value);
+        line.addView(number,new LayoutParams(0,-1,1));
     }
 }
