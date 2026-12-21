@@ -15,8 +15,8 @@ final class FvsUnitArt {
     FvsUnitArt(){this(defaultBackend());}
     private static FvsCharacterBackend defaultBackend(){
         FvsPlukhBattleArt plukh=new FvsPlukhBattleArt();FvsBearArt bear=new FvsBearArt();
-        return (c,u,r,x,y,s,t,clip,p,g,gp,l,d0,d1,fx)->
-                plukh.draw(c,u,r,x,y,s,t,clip,p,g,gp,l,d0,d1,fx)||bear.draw(c,u,r,x,y,s,t,clip,p,g,gp,l,d0,d1,fx);
+        return (c,u,r,x,y,s,t,clip,p,g,gp,damage,fx)->
+                plukh.draw(c,u,r,x,y,s,t,clip,p,g,gp,damage,fx)||bear.draw(c,u,r,x,y,s,t,clip,p,g,gp,damage,fx);
     }
     FvsUnitArt(FvsCharacterBackend backend){this.backend=backend;}
     private void color(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
@@ -57,18 +57,15 @@ final class FvsUnitArt {
             drawMotion(c,actor.unit,actor.role,x,y,scale,actor.animationTime,actor.motion,actor.damage,false);return;
         }
         FvsDamage damage=actor.damage;FvsMotion motion=actor.motion;
-        int lost=(damage.lost(0)?1:0)|(damage.lost(1)?2:0);
         battlePlukh.drawFacing(c,actor.role,actor.visualRole()==FvsUnit.Role.ATTACK,x,y,scale,actor.animationTime,
-                motion.clip(),motion.progress(),motion.gaitWeight(),motion.gaitPhase(),lost,damage.detachProgress(0),damage.detachProgress(1),false);
+                motion.clip(),motion.progress(),motion.gaitWeight(),motion.gaitPhase(),damage,false);
     }
     private void drawInternal(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage,boolean previewEffects,float gait,float gaitPhase){
         if(scale<=0||!Float.isFinite(scale))return;
         if(backend!=null){
-            int lost=damage==null?0:(damage.lost(0)?1:0)|(damage.lost(1)?2:0);
             int saved=c.save();boolean drawn;
             try{
-                drawn=backend.draw(c,unit,role,x,y,scale,time,clip,progress,gait,gaitPhase,lost,
-                        damage==null?0:damage.detachProgress(0),damage==null?0:damage.detachProgress(1),previewEffects);
+                drawn=backend.draw(c,unit,role,x,y,scale,time,clip,progress,gait,gaitPhase,damage,previewEffects);
             }finally{c.restoreToCount(saved);}
             if(drawn)return;
         }
