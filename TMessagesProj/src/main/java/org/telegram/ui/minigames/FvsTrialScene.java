@@ -63,6 +63,10 @@ final class FvsTrialScene implements OriGramGameView.Scene {
             if(musicSample>=.5f){musicSample=0;if(audio!=null&&!campaign.ended)audio.battleScore(FvsMusicPolicy.pressure(campaign));}
             if(!campaign.ended&&!campaign.concluding()&&announcedWave!=campaign.wave){announcedWave=campaign.wave;waveNotice.show(campaign.wave,FvsCampaignBattle.WAVES);if(audio!=null)audio.play(CvsSoundCue.WAVE);}
         }
+        for(FvsBearPhysics.Blast blast:trial.bearPhysics.blasts)if(blast.soundPending){
+            blast.soundPending=false;
+            if(audio!=null)audio.play(CvsSoundCue.BLAST,Math.max(-1,Math.min(1,2*blast.x/FvsTrial.COLS-1)));
+        }
         if(audio!=null)audio.playEvents(combat.sounds);else combat.sounds.drain();
         if(++tick%12==0||campaign!=null&&campaign.ended)changed.run();
     }
@@ -206,7 +210,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
         for(FvsBearPhysics.Roller r:trial.bearPhysics.rollers){
             float xx=CvsSkeleton.lerp(r.previous,r.x,alpha)*cell;
             float foot=laneY(r.lane+.5f,h)+laneHeight*.32f;
-            if(r.wreck)bearArt.wreck(c,xx,foot,scale,r.rotation,r.age);
+            if(r.wreck)bearArt.wreck(c,xx,foot,scale,r.rotation,r.age,r.movingWreck,r.fuse());
             else{
                 float radius=17*scale;
                 float drop=1-Math.min(1,r.age/FvsBearPhysics.DROP_TIME);
@@ -215,6 +219,9 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 bearArt.wheel(c,CvsSkeleton.lerp(xx,handX,drop),yy,radius,r.rotation);
             }
         }
+        for(FvsBearPhysics.Blast blast:trial.bearPhysics.blasts)
+            bearArt.blast(c,blast.x*cell,laneY(blast.lane+.5f,h),FvsBearPhysics.BLAST_X*cell,
+                    FvsBearPhysics.BLAST_LANES*laneHeight,blast.age/FvsBearPhysics.BLAST_LIFE);
         environmentArt.overlay(c,trial.environment,w,h,trial.clock);
         if(campaign!=null&&campaign.role==FvsUnit.Role.DEFENSE){
             for(FvsCampaignBattle.Star star:campaign.stars){
