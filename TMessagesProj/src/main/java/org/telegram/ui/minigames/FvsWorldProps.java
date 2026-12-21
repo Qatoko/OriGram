@@ -16,18 +16,18 @@ final class FvsWorldProps {
     }
     // Back-to-front; coordinates denote the ground anchor, not the top-left.
     private static final Placement[] CENTER={
-        p(Kind.BENCH,250,407,122,68,0xff96775f),
-        p(Kind.BIN,780,408,58,65,0xff64847e),
-        p(Kind.DUCK,805,486,68,50,0xffe6bc62)
+        p(Kind.BENCH,260,403,122,54,0xff96775f),
+        p(Kind.BIN,806,435,58,65,0xff64847e),
+        p(Kind.DUCK,870,490,68,50,0xffe6bc62)
     };
     private static final Placement[] FREEDOM={
-        p(Kind.CHIME,250,388,44,68,0xff7c9f8d),
-        p(Kind.CRATE,142,470,82,57,0xffa4876d),
-        p(Kind.DUCK,882,475,64,50,0xffe6bc62)
+        p(Kind.CHIME,250,388,30,55,0xff7c9f8d),
+        p(Kind.CRATE,142,476,82,57,0xffa4876d),
+        p(Kind.DUCK,882,480,64,50,0xffe6bc62)
     };
     private static final Placement[] SAFETY={
-        p(Kind.CRATE,858,472,82,57,0xffa4876d),
-        p(Kind.BIN,118,475,58,62,0xff73837f)
+        p(Kind.BIN,118,475,58,62,0xff73837f),
+        p(Kind.CRATE,858,493,82,57,0xffa4876d)
     };
     private static final Placement[] ALMANAC={
         p(Kind.BENCH,156,432,150,78,0xff96775f),
