@@ -13,7 +13,6 @@ final class FvsAccountHomeLayout {
         {928,380,144,285}, // right door, no sign
         {500,295,300,202}, // wall-mounted statistics
         {700,280,68,66},   // exit
-        {785,280,68,66},   // settings
         {500,407,180,65}   // floor hatch
     };
     static final float WALK_Y=490;
@@ -25,6 +24,10 @@ final class FvsAccountHomeLayout {
     }
     // Each outside camp has the same house on its inward edge. Only the
     // building and functional anchors are mirrored; artwork is independent.
+    // Shared outdoor stations: facade openings and ground contact points.
+    static final float RESIDENCE_X=125,RESIDENCE_Y=304,RESIDENCE_W=196,RESIDENCE_H=128;
+    static final float SHOP_X=125,SHOP_Y=408,SHOP_W=180,SHOP_H=94;
+    static final float ROUTE_Y=346,ROUTE_W=212,ROUTE_H=137;
     static final float CAMP_DOOR_X=930,CAMP_DOOR_W=120,CAMP_DOOR_BOTTOM=354,CAMP_DOOR_H=236;
     static float campX(boolean freedom,float freedomX){return freedom?freedomX:1000-freedomX;}
     static float outsideOpening(float cameraX,boolean freedom){
