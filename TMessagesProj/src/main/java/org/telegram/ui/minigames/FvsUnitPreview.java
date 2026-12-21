@@ -20,13 +20,15 @@ final class FvsUnitPreview extends View {
     private void stopClock(){if(frame!=null)removeCallbacks(frame);frameQueued=false;previous=0;}
     private void wake(){stopClock();if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE)invalidate();}
     private final FvsMotion motion=new FvsMotion();
-    private final FvsDamage damage=new FvsDamage();
+    private final FvsDamage damage;
+    int partCount(){return damage.count();}
+    String partKey(int part){return unit.key(damage.stage(part).suffix);}
     void detach(int part){if(damage.detach(part)){play(FvsMotion.Clip.HIT);}}
     void repair(){damage.reset();play(role==FvsUnit.Role.ATTACK?FvsMotion.Clip.MOVE:FvsMotion.Clip.IDLE);}
     void play(FvsMotion.Clip clip){motion.play(clip);wake();}
     FvsUnitPreview(Context context,FvsUnit unit,FvsUnit.Role role){this(context,unit,role,false);}
     FvsUnitPreview(Context context,FvsUnit unit,FvsUnit.Role role,boolean exhibit){
-        super(context);this.unit=unit;this.role=role;this.exhibit=exhibit;
+        super(context);this.unit=unit;this.role=role;this.exhibit=exhibit;damage=new FvsDamage(unit,role);
         motion.play(role==FvsUnit.Role.ATTACK?FvsMotion.Clip.MOVE:FvsMotion.Clip.IDLE);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
