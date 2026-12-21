@@ -170,12 +170,12 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                     float fall=FvsSurfaceMotion.airFall(a.deathAge);
                     c.clipRect(0,laneY(r,h),w,laneY(r+1,h));
                     c.translate(0,fall*laneHeight*1.35f);
-                    art.drawMotion(c,a.unit,a.visualRole(),x,y,scale*(1-.18f*fall),a.animationTime,a.motion,a.damage,false);
+                    art.drawActor(c,a,x,y,scale*(1-.18f*fall));
                 }else{
                     float sink=FvsSurfaceMotion.iceSink(a.deathAge);
                     c.clipRect(0,laneY(r,h),w,y);
                     c.translate(0,sink*laneHeight*1.12f);
-                    art.drawMotion(c,a.unit,a.visualRole(),x,y,scale,a.animationTime,a.motion,a.damage,false);
+                    art.drawActor(c,a,x,y,scale);
                 }
                 c.restoreToCount(saved);
                 if(!a.fallenAir)environmentArt.iceFall(c,x,y,Math.min(cell,laneHeight),a.deathAge);
@@ -188,8 +188,8 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 if(a.alive()&&entry<1){
                     int saved=c.save();
                     c.translate(x,y-laneHeight*.12f*(1-entry));c.scale(.88f+.12f*entry,.80f+.20f*entry);c.translate(-x,-y);
-                    art.drawMotion(c,a.unit,a.visualRole(),x,y,scale,a.animationTime,a.motion,a.damage,false);c.restoreToCount(saved);
-                }else art.drawMotion(c,a.unit,a.visualRole(),x,y,scale,a.animationTime,a.motion,a.damage,false);
+                    art.drawActor(c,a,x,y,scale);c.restoreToCount(saved);
+                }else art.drawActor(c,a,x,y,scale);
                 c.restoreToCount(surface);
                 if(a.alive()&&onWater)environmentArt.waterFront(c,x,y,scale,a.motion.gaitWeight(),a.animationTime,a.ice>0);
                 if(a.alive()&&trial.environment.active==FvsEnvironment.Mode.SNOW&&a.ice==0&&!FvsAirField.flies(a))
