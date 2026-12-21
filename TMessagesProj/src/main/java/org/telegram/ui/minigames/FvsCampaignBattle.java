@@ -190,10 +190,10 @@ final class FvsCampaignBattle {
         }
         if(role==FvsUnit.Role.DEFENSE){
             if(trial.breaches>0)finish(false);
-            else if(wave==WAVES&&spawned>=2+wave&&!living(FvsUnit.Role.ATTACK))finish(true);
+            else if(wave==WAVES&&spawned>=2+wave&&!living(FvsUnit.Role.ATTACK)&&!trial.bearHazards())finish(true);
         }else{
             if(trial.breaches>=3)finish(true);
-            else if(wave==WAVES&&!living(FvsUnit.Role.ATTACK)&&!livingFarm()&&wallet<cheapest()&&(!canDrain()||wallet+reserve<cheapest()))finish(false);
+            else if(wave==WAVES&&!living(FvsUnit.Role.ATTACK)&&!trial.bearHazards()&&!livingFarm()&&wallet<cheapest()&&(!canDrain()||wallet+reserve<cheapest()))finish(false);
         }
     }
 }
