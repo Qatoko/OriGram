@@ -219,7 +219,14 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
         // The visible launch begins at the exact same forward socket as battle FX.
         if(previewEffects&&clip==2&&t>=.42f&&t<.84f){
             float q=(t-.42f)/.42f;
-            oval(c,RELEASE_X+q*48,RELEASE_Y-q*(1-q)*12,5*(1-.35f*q),4*(1-.35f*q),0xffd5e9a1);
+            float xx=RELEASE_X+q*48,yy=RELEASE_Y-q*(1-q)*12;
+            int opacity=Math.round(255*(1-ease((q-.64f)/.36f)));
+            int tint=(opacity<<24)|0x00d5e9a1;
+            oval(c,xx,yy,5*(1-.35f*q),4*(1-.35f*q),tint);
+            if(q>.08f){
+                oval(c,xx-7,yy+1,2.7f*(1-q),1.9f*(1-q),(Math.round(opacity*.65f)<<24)|0x00a4d8b3);
+                oval(c,xx-12,yy+2,1.8f*(1-q),1.2f*(1-q),(Math.round(opacity*.35f)<<24)|0x00a4d8b3);
+            }
         }
         c.restoreToCount(outer);
     }
