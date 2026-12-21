@@ -26,6 +26,9 @@ final class FvsSpatialHomeView extends FrameLayout {
     private FvsWorldChrome chrome;
     private FvsWorldCamera.Zone chromeZone;
     private FvsFactionDesk desk;
+    private FvsUpgradeRoom room;
+    private ValueAnimator roomAnimator;
+    private float roomZoom,roomAnchorX=.5f,roomAnchorY=.5f;
     private FrameLayout deskPage;
     private int safeLeft,safeTop,safeRight,safeBottom;
     private FvsCourtyardLandmarks landmarks;
@@ -95,7 +98,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         updatePages();
     }
     private boolean ambientActive(){
-        if(!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE||!hasWindowFocus()||camera==null)return false;
+        if(!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE||!hasWindowFocus()||camera==null||room!=null&&roomZoom>=.999f)return false;
         for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
             if(ambientLayers[z.ordinal()]!=null&&Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f)return true;
         }
@@ -141,11 +144,14 @@ final class FvsSpatialHomeView extends FrameLayout {
         page(FvsWorldCamera.Zone.ALMANAC).setPadding(left,contentTop,right,bottom);
         page(FvsWorldCamera.Zone.ROOTS).setPadding(left,contentTop,right,bottom);
         if(desk!=null)desk.setPadding(left,top,right,bottom);
+        if(room!=null)room.setPadding(left,top,right,bottom);
     }
     private FrameLayout page(FvsWorldCamera.Zone zone){return pages[zone.ordinal()];}
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);updatePages();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
+        if(room!=null&&roomZoom>=.999f)return;
+        int zoomSave=c.save();c.translate(roomOffsetX(w),roomOffsetY(h));c.scale(roomScale(),roomScale());
         art.drawSky(c,w,h,camera.x,camera.y);
         for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
             float x=(z.x-camera.x)*w,y=(z.y-camera.y)*h;
@@ -156,20 +162,22 @@ final class FvsSpatialHomeView extends FrameLayout {
                 art.drawCampDoor(c,w,h,z==FvsWorldCamera.Zone.FREEDOM,camera.x);
             c.restoreToCount(saved);
         }
+        c.restoreToCount(zoomSave);
     }
     @Override protected boolean drawChild(Canvas c,android.view.View child,long drawingTime){
         // Keep the passage between the translated scenery and the fixed tabs.
-        if(child==chrome)passageArt.draw(c,getWidth(),getHeight(),camera.x,camera.y);
+        if(child==chrome&&room==null)passageArt.draw(c,getWidth(),getHeight(),camera.x,camera.y);
         return super.drawChild(c,child,drawingTime);
     }
     private void updatePages(){
         int w=getWidth(),h=getHeight();
         for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
             FrameLayout p=page(z);float x=(z.x-camera.x)*w,y=(z.y-camera.y)*h;
-            p.setTranslationX(x);p.setTranslationY(y);
-            boolean visible=Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f;
+            p.setPivotX(0);p.setPivotY(0);p.setScaleX(roomScale());p.setScaleY(roomScale());
+            p.setTranslationX(x*roomScale()+roomOffsetX(w));p.setTranslationY(y*roomScale()+roomOffsetY(h));
+            boolean visible=(room==null||roomZoom<.999f)&&Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f;
             int visibility=visible?VISIBLE:INVISIBLE;if(p.getVisibility()!=visibility)p.setVisibility(visibility);
-            int importance=visible&&z==target&&!dragging&&animator==null?
+            int importance=visible&&room==null&&z==target&&!dragging&&animator==null?
                     IMPORTANT_FOR_ACCESSIBILITY_AUTO:IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS;
             if(p.getImportantForAccessibility()!=importance)p.setImportantForAccessibility(importance);
         }
@@ -207,6 +215,9 @@ final class FvsSpatialHomeView extends FrameLayout {
     }
     private void openDesk(FvsWorldCamera.Zone zone,FvsWalletStore wallet,CvsRoute selected,FvsFactionDesk.Kind kind,java.util.function.Consumer<CvsRoute> route){
         closeDesk();
+        if(kind==FvsFactionDesk.Kind.SHOP||kind==FvsFactionDesk.Kind.HOME){
+            openRoom(zone,wallet,kind==FvsFactionDesk.Kind.SHOP);return;
+        }
         deskPage=page(zone);
         desk=new FvsFactionDesk(getContext(),zone,wallet,selected,kind,()->closeDesk(),r->{closeDesk();route.accept(r);});
         deskPage.addView(desk,new FrameLayout.LayoutParams(-1,-1));
@@ -214,14 +225,62 @@ final class FvsSpatialHomeView extends FrameLayout {
         desk.setPadding(safeLeft,safeTop,safeRight,safeBottom);
     }
     private boolean closeDesk(){
+        if(room!=null){removeRoom();return true;}
         if(desk==null)return false;
         deskPage.removeView(desk);desk=null;deskPage=null;
         if(chrome!=null){chrome.update(camera.nearest());chrome.setVisibility(VISIBLE);}return true;
+    }
+    private float roomScale(){return 1+1.85f*roomZoom;}
+    private float roomOffsetX(int w){return w*((.5f-roomAnchorX)*roomZoom+roomAnchorX*(1-roomScale()));}
+    private float roomOffsetY(int h){return h*((.5f-roomAnchorY)*roomZoom+roomAnchorY*(1-roomScale()));}
+    private void openRoom(FvsWorldCamera.Zone zone,FvsWalletStore wallet,boolean shop){
+        stopAnimation();endTracking(false);camera.set(zone);target=zone;
+        boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
+        roomAnchorX=FvsAccountHomeLayout.campX(freedom,shop?FvsAccountHomeLayout.SHOP_X:FvsAccountHomeLayout.RESIDENCE_X)/1000f;
+        roomAnchorY=(shop?FvsAccountHomeLayout.shopY(freedom)-FvsAccountHomeLayout.SHOP_H*.5f:
+                FvsAccountHomeLayout.residenceY(freedom)-FvsAccountHomeLayout.RESIDENCE_H*.5f)/500f;
+        roomZoom=0;
+        room=new FvsUpgradeRoom(getContext(),zone,shop,wallet,audio,()->animateRoom(false),()->refreshWallet(wallet));
+        room.setPadding(safeLeft,safeTop,safeRight,safeBottom);room.setAlpha(0);room.setReady(false);
+        addView(room,new FrameLayout.LayoutParams(-1,-1));
+        if(chrome!=null)chrome.setVisibility(INVISIBLE);
+        animateRoom(true);
+    }
+    private void cancelRoomAnimation(){
+        if(roomAnimator!=null){ValueAnimator a=roomAnimator;roomAnimator=null;a.removeAllListeners();a.cancel();}
+    }
+    private void animateRoom(boolean open){
+        if(room==null)return;
+        cancelRoomAnimation();room.setReady(false);
+        ValueAnimator a=ValueAnimator.ofFloat(roomZoom,open?1:0);roomAnimator=a;
+        a.setDuration(Math.max(100,Math.round(460*Math.abs((open?1:0)-roomZoom))));
+        a.setInterpolator(new DecelerateInterpolator(1.3f));
+        a.addUpdateListener(v->{
+            if(room==null)return;
+            roomZoom=(float)v.getAnimatedValue();
+            room.setAlpha(Math.max(0,Math.min(1,(roomZoom-.48f)/.52f)));
+            updatePages();
+        });
+        a.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator animation){
+                if(roomAnimator!=a)return;roomAnimator=null;
+                if(open&&room!=null){roomZoom=1;room.setAlpha(1);room.setReady(true);updatePages();}
+                else removeRoom();
+            }
+        });
+        a.start();
+    }
+    private void removeRoom(){
+        cancelRoomAnimation();if(room!=null){removeView(room);room=null;}
+        roomZoom=0;
+        if(chrome!=null){chrome.update(camera.nearest());chrome.setVisibility(VISIBLE);}
+        updatePages();
     }
     private void refreshWallet(FvsWalletStore wallet){
         if(chrome!=null)chrome.update(camera.nearest());
     }
     boolean backToCenter(){
+        if(room!=null){if(!room.dismissPanel())animateRoom(false);return true;}
         if(closeDesk())return true;
         if(settledLibrary()&&almanac!=null&&almanac.closeExchange())return true;
         if(target==FvsWorldCamera.Zone.CENTER&&Math.abs(camera.x)+Math.abs(camera.y)<.001f)return false;
@@ -257,6 +316,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         updatePages();
     }
     @Override public boolean onInterceptTouchEvent(MotionEvent e){
+        if(room!=null)return roomAnimator!=null;
         if(desk!=null)return false;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:{
@@ -285,7 +345,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         }
     }
     @Override public boolean onTouchEvent(MotionEvent e){
-        if(desk!=null)return true;
+        if(desk!=null||room!=null)return true;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:if(!tracking)begin(e);return true;
             case MotionEvent.ACTION_MOVE:
@@ -310,10 +370,12 @@ final class FvsSpatialHomeView extends FrameLayout {
     @Override public boolean performClick(){super.performClick();return true;}
     @Override protected void onWindowVisibilityChanged(int visibility){
         super.onWindowVisibilityChanged(visibility);
-        if(visibility!=VISIBLE){stopAmbient();if(camera!=null){stopAnimation();endTracking(false);camera.set(target);updatePages();}}
+        if(visibility!=VISIBLE){stopAmbient();if(camera!=null){stopAnimation();endTracking(false);camera.set(target);
+            if(room!=null&&roomAnimator!=null){cancelRoomAnimation();roomZoom=1;room.setAlpha(1);room.setReady(true);}
+            updatePages();}}
         else scheduleAmbient();
     }
     @Override protected void onDetachedFromWindow(){
-        stopAmbient();stopAnimation();endTracking(false);if(audio!=null)audio.stopGuide(this);super.onDetachedFromWindow();
+        stopAmbient();stopAnimation();cancelRoomAnimation();endTracking(false);if(audio!=null)audio.stopGuide(this);super.onDetachedFromWindow();
     }
 }
