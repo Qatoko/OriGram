@@ -172,8 +172,8 @@ final class FvsCourtyardArt {
         poly(c,STONE,275,244,725,244,745,354,255,354);
         for(int i=0;i<2;i++){
             float x=i==0?350:650;
-            round(c,x-7,104,x+7,122,3,0xff736752);
-            round(c,x-4,107,x+4,118,2,0xffe6c993);
+            round(c,x-7,164,x+7,182,3,0xff736752);
+            round(c,x-4,167,x+4,178,2,0xffe6c993);
         }
     }
     /** A cutaway room, with solid wall jambs at the page boundaries. */
