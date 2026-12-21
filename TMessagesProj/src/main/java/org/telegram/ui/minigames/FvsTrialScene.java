@@ -8,6 +8,7 @@ final class FvsTrialScene implements OriGramGameView.Scene {
     final FvsTrial trial;
     final FvsCampaignBattle campaign;
     private final FvsUnitArt art=new FvsUnitArt();
+    private final FvsBearArt bearArt=new FvsBearArt();
     private final FvsBattlefieldArt battlefield=new FvsBattlefieldArt();
     private final FvsVectorCache groundCache=new FvsVectorCache(),edgeCache=new FvsVectorCache();
     private final boolean[][] placement=new boolean[FvsTrial.LANES][FvsTrial.COLS];
@@ -200,6 +201,16 @@ final class FvsTrialScene implements OriGramGameView.Scene {
                 boolean wifi=campaign!=null&&campaign.role==FvsUnit.Role.ATTACK;
                 boolean producing=campaign!=null&&!campaign.concluding()&&a.unit.faction==campaign.faction&&campaign.isProducer(a.unit)&&(!wifi||a.farm);
                 indicators.draw(c,a,x,y,scale,producing,wifi);
+            }
+        }
+        for(FvsBearPhysics.Roller r:trial.bearPhysics.rollers){
+            float xx=CvsSkeleton.lerp(r.previous,r.x,alpha)*cell;
+            float foot=laneY(r.lane+.5f,h)+laneHeight*.32f;
+            if(r.wreck)bearArt.wreck(c,xx,foot,scale,r.rotation,r.age);
+            else{
+                float radius=17*scale;
+                float drop=1-Math.min(1,r.age/.16f);
+                bearArt.wheel(c,xx,foot-radius-56*scale*drop*drop,radius,r.rotation);
             }
         }
         environmentArt.overlay(c,trial.environment,w,h,trial.clock);
