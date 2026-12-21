@@ -30,11 +30,11 @@ final class FvsCombatFx implements FvsTrial.Feedback {
         fx.lane=target.lane;fx.amount=amount;fx.age=0;fx.tint=FvsUi.accent(fx.unit.faction);
         float pan=CvsSoundEvents.fieldPan(target.x);
         switch(event){
-            case STRIKE:fx.life=.24f;sounds.emit(attackCue(fx.unit),pan);break;
+            case STRIKE:fx.life=fx.unit==FvsUnit.GLUTTON?0:.24f;sounds.emit(attackCue(fx.unit),pan);break;
             case HIT:fx.life=.28f;sounds.impact(CvsSoundCue.IMPACT,pan,amount);break;
             // The profile rig animates the actual missing component. No generic debris overlay.
             case BREAK:fx.life=0;sounds.emit(CvsSoundCue.ARMOR_BREAK,pan);break;
-            case DEATH:fx.life=target.unit==FvsUnit.SPAMMER?0:.62f;sounds.emit(target.role==FvsUnit.Role.ATTACK?CvsSoundCue.BOT_DOWN:CvsSoundCue.FIGHTER_DOWN,pan);break;
+            case DEATH:fx.life=target.unit==FvsUnit.SPAMMER||target.unit==FvsUnit.GLUTTON?0:.62f;sounds.emit(target.role==FvsUnit.Role.ATTACK?CvsSoundCue.BOT_DOWN:CvsSoundCue.FIGHTER_DOWN,pan);break;
             case FALL:fx.life=.45f;sounds.emit(CvsSoundCue.BOT_DOWN,pan);break;
             case HEAL:fx.life=.55f;sounds.emit(CvsSoundCue.HEAL,pan);break;
             case SUPPORT:fx.life=.42f;sounds.emit(CvsSoundCue.REDIRECT,pan);break;
