@@ -23,7 +23,7 @@ final class FvsUpgradeRoom extends LinearLayout {
     private final CvsAudio audio;
     private final Runnable changed;
     private final CvsGuideView guide;
-    private final TextView speech,details,panelSpeech;
+    private final TextView details,panelSpeech;
     private final Balance balance;
     private final LinearLayout panel,stage;
     private final ObjectView preview;
@@ -60,10 +60,9 @@ final class FvsUpgradeRoom extends LinearLayout {
         guide=new CvsGuideView(c,freedom?CvsCampaign.CHATS:CvsCampaign.BOTS,true);
         mentor.addView(guide,new LayoutParams(-1,0,1));
         TextView name=label(text(freedom?"cvs_guide_pasha":"cvs_guide_rkz"),12,0xff4b5148);
-        mentor.addView(name,new LayoutParams(-1,dp(18)));
-        speech=label(text(shop?"fvs_room_shop_intro":"fvs_room_home_intro"),12,0xff413c32);
-        speech.setPadding(dp(5),dp(2),dp(5),dp(2));speech.setBackground(surface(0xffeee0c2,8));
-        FvsUi.fit(speech,9,12,4);mentor.addView(speech,new LayoutParams(-1,dp(52)));
+        mentor.addView(name,new LayoutParams(-1,dp(32)));
+        guide.setContentDescription(text(shop?"fvs_room_shop_intro":"fvs_room_home_intro"));
+        guide.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         for(int i=0;i<2;i++){
             final FvsUnit.Role role=i==0?FvsUnit.Role.DEFENSE:FvsUnit.Role.ATTACK;
             LinearLayout stand=new LinearLayout(c);stand.setOrientation(VERTICAL);stand.setGravity(Gravity.CENTER);
@@ -119,7 +118,7 @@ final class FvsUpgradeRoom extends LinearLayout {
         refresh();
         guide.react(CvsGuideView.Pose.EXPLAIN);
         if(panel.getVisibility()!=VISIBLE){
-            speech.setVisibility(GONE);panel.setVisibility(VISIBLE);panel.setTranslationY(panel.getLayoutParams().height);
+            panel.setVisibility(VISIBLE);panel.setTranslationY(panel.getLayoutParams().height);
             panel.animate().translationY(0).setDuration(220).start();
         }
     }
@@ -151,8 +150,7 @@ final class FvsUpgradeRoom extends LinearLayout {
     }
     boolean dismissPanel(){
         if(selected==null)return false;
-        selected=null;panel.animate().cancel();panel.setTranslationY(0);panel.setVisibility(GONE);speech.setVisibility(VISIBLE);
-        speech.setText(text(kind==FvsRoomUpgrade.Kind.RELOAD?"fvs_room_shop_intro":"fvs_room_home_intro"));
+        selected=null;panel.animate().cancel();panel.setTranslationY(0);panel.setVisibility(GONE);
         guide.setPose(CvsGuideView.Pose.CALM);
         for(ObjectView v:objects)v.invalidate();
         return true;
@@ -164,18 +162,24 @@ final class FvsUpgradeRoom extends LinearLayout {
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
-        int n=c.save();c.scale(w/1000f,h/500f);
+        p.setColor(wall);c.drawRect(0,0,w,h,p);
+        if(stage.getHeight()<=0)return;
+        // Room architecture follows the measured stage, including when the
+        // bottom preview opens. The hero and object feet share its ground.
+        int n=c.save();c.translate(0,stage.getTop());c.scale(w/1000f,stage.getHeight()/500f);
+        c.clipRect(0,0,1000,500);
         p.setColor(wall);c.drawRect(0,0,1000,500,p);
-        poly(c,wood,0,0,155,100,155,352,0,460);
-        poly(c,wood,1000,0,845,100,845,352,1000,460);
-        poly(c,freedom?0xffc7b89a:0xff9fafa9,0,460,155,352,845,352,1000,460,1000,500,0,500);
-        p.setColor(wood);c.drawRect(155,337,845,352,p);
+        poly(c,wood,0,0,155,70,155,260,0,345);
+        poly(c,wood,1000,0,845,70,845,260,1000,345);
+        poly(c,freedom?0xffc7b89a:0xff9fafa9,0,345,155,260,845,260,1000,345,1000,500,0,500);
+        p.setColor(wood);c.drawRect(155,248,845,260,p);
+        int floor=c.save();
+        path.rewind();path.moveTo(0,345);path.lineTo(155,260);path.lineTo(845,260);
+        path.lineTo(1000,345);path.lineTo(1000,500);path.lineTo(0,500);path.close();c.clipPath(path);
         p.setStrokeWidth(1.6f);p.setColor(0x44796c57);
-        for(int i=0;i<8;i++)c.drawLine(155+i*98,352,-80+i*165,500,p);
-        for(int i=1;i<4;i++){
-            float y=352+i*i*15,edge=Math.max(0,155-(y-352)*155/108);
-            c.drawLine(edge,y,1000-edge,y,p);
-        }
+        for(int i=0;i<8;i++)c.drawLine(155+i*98,260,-80+i*165,500,p);
+        for(int i=1;i<5;i++){float y=260+i*i*12;c.drawLine(0,y,1000,y,p);}
+        c.restoreToCount(floor);
         // Back wall fixtures use the same material language as the exterior.
         p.setColor(0xff697e76);c.drawRoundRect(180,103,325,195,5,5,p);
         p.setColor(0xffa4beb7);c.drawRect(187,110,318,188,p);
