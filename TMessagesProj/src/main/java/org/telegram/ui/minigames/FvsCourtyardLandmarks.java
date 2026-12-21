@@ -77,13 +77,9 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             setOnClickListener(v->action.run());
         }
         @Override protected void onDraw(Canvas c){
-            int s=c.save();c.scale(getWidth()/134f,getHeight()/239f);
-            rect(c,2,4,132,36,5,0xffa99a7c);
-            rect(c,2,1,132,33,5,0xff715d49);
-            rect(c,6,5,128,29,3,isPressed()?0xffd4bd94:0xffe6d6b7);
-            oval(c,9,14,13,18,0xff967f60);oval(c,121,14,125,18,0xff967f60);
-            label(c,text("fvs_world_almanac"),67,22,14,105,0xff4c4a3e,Paint.Align.CENTER,true);
-            if(isPressed())rect(c,12,52,122,232,8,0x22ffffff);
+            int s=c.save();c.scale(getWidth()/134f,getHeight()/204f);
+            // The arch is already visible in the wall; the upper tab names it.
+            if(isPressed())rect(c,7,9,127,200,8,0x22ffffff);
             c.restoreToCount(s);
         }
     }
@@ -94,14 +90,19 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         }
         @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
         @Override protected void onDraw(Canvas c){
-            int s=begin(c,260,64);
-            oval(c,4,36,256,63,0x44634c39);
-            rect(c,12,4,248,53,8,0xff69503c);
-            rect(c,18,8,242,46,5,isPressed()?0xff987a55:0xffb39265);
-            for(int i=1;i<6;i++)rect(c,18+i*37,9,20+i*37,45,0,0xff8a694a);
-            rect(c,38,12,222,39,4,0xff5d4939);
-            label(c,name,130,30,15,168,0xffeddbad,Paint.Align.CENTER,true);
-            poly(c,0xffeddbad,121,44,139,44,130,52);
+            // A recessed opening in the floor, with stairs descending away
+            // from the viewer. No upright plaque casting a fake ground shadow.
+            int s=c.save();c.scale(getWidth()/180f,getHeight()/68f);
+            poly(c,0xff8d7b60,23,3,157,3,179,65,1,65);
+            poly(c,0xff4b4235,29,8,151,8,168,60,12,60);
+            for(int i=0;i<5;i++){
+                float y=12+i*9.5f,inset=27-i*3;
+                poly(c,0xff9b8867,inset,y,180-inset,y,180-inset+3,y+6,inset-3,y+6);
+                poly(c,0xff625540,inset-3,y+6,180-inset+3,y+6,180-inset+4,y+9,inset-4,y+9);
+            }
+            poly(c,isPressed()?0xffd6c39b:0xffb49b77,1,65,179,65,179,68,1,68);
+            rect(c,40,43,140,60,3,0xff584a38);
+            label(c,name,90,55,10,94,0xffead9b5,Paint.Align.CENTER,true);
             c.restoreToCount(s);
         }
     }
