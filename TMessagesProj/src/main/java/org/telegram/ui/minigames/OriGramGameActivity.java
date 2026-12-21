@@ -187,17 +187,11 @@ public final class OriGramGameActivity extends Activity {
                     right=cutout.getSafeInsetRight();bottom=cutout.getSafeInsetBottom();
                 }
             }
-            if(view.getPaddingLeft()!=left||view.getPaddingTop()!=top||
-                    view.getPaddingRight()!=right||view.getPaddingBottom()!=bottom){
-                view.setPadding(left,top,right,bottom);
-            }
+            boolean world=false;
             for(int i=0;i<root.getChildCount();i++){
                 View child=root.getChildAt(i);
                 if(child instanceof FvsSpatialHomeView){
-                    FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)child.getLayoutParams();
-                    if(lp.leftMargin!=-left||lp.topMargin!=-top||lp.rightMargin!=-right||lp.bottomMargin!=-bottom){
-                        lp.setMargins(-left,-top,-right,-bottom);child.setLayoutParams(lp);
-                    }
+                    world=true;
                     int safeL=left,safeT=top,safeR=right,safeB=bottom;
                     if(android.os.Build.VERSION.SDK_INT>=30){
                         android.graphics.Insets nav=insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
@@ -207,6 +201,12 @@ public final class OriGramGameActivity extends Activity {
                     ((FvsSpatialHomeView)child).setSafeInsets(safeL,safeT,safeR,safeB);
                 }
             }
+            // No negative margins or padded world: the art and its hit targets
+            // share the full root size. Other screens retain their cutout safety.
+            int pl=world?0:left,pt=world?0:top,pr=world?0:right,pb=world?0:bottom;
+            if(view.getPaddingLeft()!=pl||view.getPaddingTop()!=pt||
+                    view.getPaddingRight()!=pr||view.getPaddingBottom()!=pb)
+                view.setPadding(pl,pt,pr,pb);
             if(android.os.Build.VERSION.SDK_INT>=30)return android.view.WindowInsets.CONSUMED;
             return insets.consumeSystemWindowInsets();
         });
