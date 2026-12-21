@@ -38,7 +38,7 @@ final class FvsUpgradeRoom extends LinearLayout {
     private FvsUnit.Role selected;
     private int quotedLevel;
     private boolean ready;
-    private long nextPurchase;
+    private long nextPurchase,previewStarted;
     private final int tint,wall,wood;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
@@ -103,10 +103,10 @@ final class FvsUpgradeRoom extends LinearLayout {
         explanation.addView(panelSpeech,new LayoutParams(-1,0,1.2f));
         LinearLayout actions=new LinearLayout(c);actions.setOrientation(VERTICAL);actions.setGravity(Gravity.CENTER);
         panel.addView(actions,new LayoutParams(0,-1,.9f));
-        priceView=new Price(c);actions.addView(priceView,new LayoutParams(-1,dp(19)));
-        purchase=button("");actions.addView(purchase,new LayoutParams(-1,dp(34)));
+        priceView=new Price(c);actions.addView(priceView,new LayoutParams(-1,0,.8f));
+        purchase=button("");actions.addView(purchase,new LayoutParams(-1,0,1.4f));
         purchase.setOnClickListener(v->buy());
-        Button cancel=button(text("fvs_room_close_preview"));actions.addView(cancel,new LayoutParams(-1,dp(26)));
+        Button cancel=button(text("fvs_room_close_preview"));actions.addView(cancel,new LayoutParams(-1,0,1));
         cancel.setOnClickListener(v->dismissPanel());
     }
     void setReady(boolean value){ready=value;}
@@ -130,7 +130,8 @@ final class FvsUpgradeRoom extends LinearLayout {
         if(!ready)return;
         selected=role;
         ObjectView object=objects[role==FvsUnit.Role.DEFENSE?0:1];
-        object.animate().cancel();object.setScaleX(.94f);object.setScaleY(.94f);
+        object.animate().cancel();object.setPivotX(object.getWidth()*.5f);object.setPivotY(object.getHeight());
+        object.setScaleX(.94f);object.setScaleY(.94f);
         object.animate().scaleX(1).scaleY(1).setDuration(210).start();
         if(audio!=null)audio.play(CvsSoundCue.SELECT);
         refresh();
@@ -145,6 +146,7 @@ final class FvsUpgradeRoom extends LinearLayout {
         balance.invalidate();
         for(ObjectView v:objects){v.level=level(v.role);v.invalidate();}
         if(selected==null)return;
+        previewStarted=android.os.SystemClock.uptimeMillis();
         quotedLevel=level(selected);int next=Math.min(FvsRoomUpgrade.MAX,quotedLevel+1);
         int price=FvsRoomUpgrade.price(quotedLevel);
         currentPreview.role=selected;currentPreview.level=quotedLevel;currentPreview.invalidate();
@@ -160,6 +162,7 @@ final class FvsUpgradeRoom extends LinearLayout {
         purchase.setText(price==0?text("fvs_room_max"):store.balance(currency)<price?text("fvs_room_short"):
                 text(quotedLevel==0?"fvs_room_buy":"fvs_room_upgrade"));
         purchase.setAlpha(purchase.isEnabled()?1f:.65f);
+        purchase.setContentDescription(purchase.getText()+" · "+price+" "+text(currency.title));
         priceView.setVisibility(price==0?INVISIBLE:VISIBLE);
     }
     private void buy(){
@@ -260,6 +263,9 @@ final class FvsUpgradeRoom extends LinearLayout {
         int cost;
         Price(Context c){super(c);}
         @Override protected void onDraw(Canvas c){
+            if(getWidth()<=0||getHeight()<=0)return;
+            int saved=c.save();float fit=Math.min(1,getHeight()/(float)Math.max(1,dp(19)));
+            c.scale(fit,fit,getWidth()*.5f,getHeight()*.5f);
             String value=Integer.toString(cost);
             paint.setTextSize(dp(14));paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.LEFT);
             float width=dp(21)+paint.measureText(value),x=(getWidth()-width)*.5f,y=getHeight()*.5f;
@@ -267,6 +273,7 @@ final class FvsUpgradeRoom extends LinearLayout {
             paint.setColor(0xff665747);c.drawRoundRect(x-dp(2),y-dp(9),x+width+dp(2),y+dp(9),dp(4),dp(4),paint);
             FvsCurrencyArt.draw(c,paint,q,currency,x+dp(8),y,dp(7),1);
             paint.setColor(0xfff0e5cd);c.drawText(value,x+dp(21),y-(paint.ascent()+paint.descent())*.5f,paint);
+            c.restoreToCount(saved);
         }
     }
     private final class ObjectView extends View{
@@ -299,9 +306,10 @@ final class FvsUpgradeRoom extends LinearLayout {
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);float scale=Math.min(getWidth()/180f,getHeight()/150f);if(scale<=0)return;
             int n=c.save();c.translate((getWidth()-180*scale)*.5f,getHeight()-150*scale);c.scale(scale,scale);
-            float time=(android.os.SystemClock.uptimeMillis()%120000L)/1000f;
+            long now=android.os.SystemClock.uptimeMillis();
+            float time=(demo?Math.max(0,now-previewStarted):now%120000L)/1000f;
             float pulse=.5f+.5f*(float)Math.sin(time*3);
-            float upgradeAge=(android.os.SystemClock.uptimeMillis()-installedAt)/600f;
+            float upgradeAge=(now-installedAt)/600f;
             // The object's selection ring sits on its footprint, not its silhouette.
             if(!demo&&selected==role)oval(c,10,120,170,149,0x8069b18a);
             else oval(c,18,125,162,148,0x385d574a);
