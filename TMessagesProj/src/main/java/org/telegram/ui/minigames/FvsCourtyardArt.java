@@ -9,6 +9,8 @@ import android.graphics.Picture;
 final class FvsCourtyardArt {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
+    private final android.graphics.LinearGradient territory=new android.graphics.LinearGradient(0,0,1000,0,
+            new int[]{0x70509568,0x00509568,0x00b27f65,0x70b27f65},new float[]{0,.44f,.56f,1},android.graphics.Shader.TileMode.CLAMP);
     private Picture skyline;
     private final Picture[] pictures=new Picture[FvsWorldCamera.Zone.values().length];
     private void rect(Canvas c,float l,float t,float r,float b,int color){p.setColor(color);c.drawRect(l,t,r,b,p);}
@@ -60,15 +62,24 @@ final class FvsCourtyardArt {
             for(int i=0;i<5;i++)rect(c,270+i*110,112,292+i*110,310,0xffe1d6be);
             rect(c,457,173,543,312,0xff4b6269);
         }else{
-            house(c,30,128,245,306,roof);house(c,755,128,970,306,roof);
+            house(c,30,128,245,306,zone==FvsWorldCamera.Zone.CENTER?0xff537d72:roof);house(c,755,128,970,306,zone==FvsWorldCamera.Zone.CENTER?0xff8c7764:roof);
             for(int i=0;i<3;i++)tree(c,275+i*225,285);
         }
         poly(c,0xffc7ba9b,0,420,340,290,660,290,1000,420,1000,500,0,500);
         rect(c,0,472,1000,500,0xffb5aa92);
         rect(c,0,370,1000,414,0xffc7ba9b);
         if(zone==FvsWorldCamera.Zone.CENTER){
-            oval(c,390,316,610,389,0xff758d79);oval(c,410,323,590,378,0xffb6c4ac);
-            oval(c,430,330,570,370,0xff688e91);oval(c,461,339,539,360,0xff9ec6c6);
+            // Stone paths, fountain and shrubs are separate depth cues behind the landmarks.
+            poly(c,0xffb5aa90,438,276,562,276,628,367,372,367);
+            for(int i=0;i<5;i++)rect(c,430-i*8,278+i*11,570+i*8,281+i*11,0xffd9ccb0);
+            oval(c,359,299,641,400,0xff9b9b81);oval(c,373,299,627,388,0xffd8cbb1);
+            oval(c,393,307,607,377,0xff698f94);oval(c,423,317,577,365,0xff8bb7b5);
+            oval(c,490,318,510,350,0xffc6d9cd);
+            for(int i=0;i<5;i++){
+                oval(c,35+i*32,300-(i%2)*9,85+i*32,329,0xff688967);
+                oval(c,805+i*32,300-(i%2)*9,855+i*32,329,0xff81906c);
+            }
+            p.setShader(territory);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);
         }else if(!library){
             rect(c,410,265,590,340,0xff7b8b83);rect(c,420,255,580,270,roof);
             rect(c,437,280,563,317,0xffe1d6be);

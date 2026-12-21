@@ -22,7 +22,6 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final java.util.function.Consumer<FvsWorldCamera.Zone> changed;
     private final CvsAudio audio;
     private final FvsHaptics objectHaptics=new FvsHaptics();
-    private CvsGuideView speaking;
     private FvsWorldCamera.Zone target;
     private ValueAnimator animator;
     private VelocityTracker velocity;
@@ -32,7 +31,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     FvsSpatialHomeView(Context context,Runnable exit,Runnable settings,Runnable army,
-            java.util.function.Consumer<CvsRoute> route,CvsAudio audio,int keys,int eyes,
+            java.util.function.Consumer<CvsRoute> route,CvsAudio audio,int keys,int eyes,int wins,int losses,
             FvsWorldCamera.Zone initial,java.util.function.Consumer<FvsWorldCamera.Zone> changed){
         super(context);this.audio=audio;this.changed=changed;this.target=initial;
         camera=new FvsWorldCamera(initial);
@@ -46,20 +45,10 @@ final class FvsSpatialHomeView extends FrameLayout {
             page.addView(props,new FrameLayout.LayoutParams(-1,-1));
         }
         FrameLayout center=page(FvsWorldCamera.Zone.CENTER);
+        center.addView(new FvsCourtyardLandmarks(context,wins,losses,keys,eyes,
+                ()->go(FvsWorldCamera.Zone.FREEDOM),()->go(FvsWorldCamera.Zone.SAFETY),
+                ()->go(FvsWorldCamera.Zone.ALMANAC)),new FrameLayout.LayoutParams(-1,-1));
         header(center,text("fvs_title"),exit,settings,true);
-        LinearLayout middle=new LinearLayout(context);middle.setGravity(Gravity.CENTER);middle.setOrientation(LinearLayout.HORIZONTAL);
-        FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-1,-1);mp.topMargin=dp(92);mp.bottomMargin=dp(12);center.addView(middle,mp);
-        LinearLayout left=column(middle,.23f);
-        addAction(left,"‹  "+text("fvs_freedom"),FvsUi.FREEDOM,()->go(FvsWorldCamera.Zone.FREEDOM));
-        LinearLayout residents=column(middle,.54f);
-        LinearLayout heroes=new LinearLayout(context);heroes.setGravity(Gravity.CENTER);
-        residents.addView(heroes,new LinearLayout.LayoutParams(-1,0,1));
-        addHero(heroes,CvsCampaign.CHATS);addHero(heroes,CvsCampaign.BOTS);
-        LinearLayout right=column(middle,.23f);
-        addAction(right,text("fvs_safety")+"  ›",FvsUi.accent(CvsCampaign.BOTS),()->go(FvsWorldCamera.Zone.SAFETY));
-        TextView almanac=action("↑  "+text("fvs_world_almanac"),FvsUi.FREEDOM,()->go(FvsWorldCamera.Zone.ALMANAC));
-        FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(dp(152),dp(40),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        ap.topMargin=dp(48);center.addView(almanac,ap);
         buildSide(FvsWorldCamera.Zone.FREEDOM,CvsCampaign.CHATS,route,keys,settings);
         buildSide(FvsWorldCamera.Zone.SAFETY,CvsCampaign.BOTS,route,eyes,settings);
         FrameLayout upper=page(FvsWorldCamera.Zone.ALMANAC);
@@ -88,11 +77,6 @@ final class FvsSpatialHomeView extends FrameLayout {
         CvsHudButton gear=new CvsHudButton(getContext(),CvsHudButton.Icon.SETTINGS);
         gear.setContentDescription(text("cvs_audio_settings"));gear.setOnClickListener(v->settings.run());row.addView(gear,new LinearLayout.LayoutParams(dp(44),-1));
     }
-    private LinearLayout column(LinearLayout parent,float weight){
-        LinearLayout col=new LinearLayout(getContext());col.setOrientation(LinearLayout.VERTICAL);col.setGravity(Gravity.CENTER);
-        col.setPadding(dp(4),dp(4),dp(4),dp(4));
-        parent.addView(col,new LinearLayout.LayoutParams(0,-1,weight));return col;
-    }
     private TextView action(String label,int tint,Runnable run){
         TextView button=new TextView(getContext());button.setGravity(Gravity.CENTER);button.setText(label);
         button.setTextSize(14);button.setTextColor(0xfff5f2e8);button.setPadding(dp(6),dp(3),dp(6),dp(3));
@@ -102,18 +86,6 @@ final class FvsSpatialHomeView extends FrameLayout {
     private void addAction(LinearLayout parent,String label,int tint,Runnable run){
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));lp.topMargin=dp(3);lp.bottomMargin=dp(3);
         parent.addView(action(label,tint,run),lp);
-    }
-    private void addHero(LinearLayout parent,CvsCampaign side){
-        // Temporary Android portrait adapter; replace with exported authored assets.
-        CvsGuideView hero=new CvsGuideView(getContext(),side);hero.setAnimated(true);
-        hero.setContentDescription(text(side.guide));hero.setFocusable(true);
-        hero.setOnClickListener(v->{
-            if(speaking!=null&&speaking!=hero){speaking.setSpeaking(false);speaking.setPose(CvsGuideView.Pose.CALM);}
-            CvsGuideView.Pose pose=side==CvsCampaign.CHATS?CvsGuideView.Pose.HAPPY:CvsGuideView.Pose.EXPLAIN;
-            boolean playing=audio!=null&&audio.reactGuide(this,side,pose,text(side.guide)+"!",1250);
-            speaking=hero;hero.react(pose,playing);
-        });
-        parent.addView(hero,new LinearLayout.LayoutParams(0,-1,1));
     }
     private void buildSide(FvsWorldCamera.Zone zone,CvsCampaign faction,java.util.function.Consumer<CvsRoute> route,int balance,Runnable settings){
         FrameLayout page=page(zone);

@@ -16,7 +16,6 @@ final class FvsWorldProps {
     }
     // Back-to-front; coordinates denote the ground anchor, not the top-left.
     private static final Placement[] CENTER={
-        p(Kind.SIGN,115,322,90,116,0xff658a77),
         p(Kind.CHIME,887,323,70,119,0xffa18468),
         p(Kind.BENCH,170,448,154,83,0xff96775f),
         p(Kind.BIN,807,448,74,87,0xff64847e),
