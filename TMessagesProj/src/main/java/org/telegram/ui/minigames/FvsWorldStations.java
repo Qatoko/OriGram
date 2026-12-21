@@ -148,12 +148,12 @@ final class FvsWorldStations extends ViewGroup {
                 // Three visible planes, with the foundation touching the
                 // authored ground pad. The rear corner rises with the roof.
                 oval(c,4,132,197,149,0x35616d5d);
-                polygon(c,0xff8b795f,152,49,193,32,193,116,152,140);
+                polygon(c,0xff8b795f,154,50,193,33,193,122,154,139);
                 box(c,15,50,154,139,3,0xff735941);
                 box(c,21,55,150,134,2,0xffd5c6a4);
-                polygon(c,0xffab9b80,152,125,193,104,193,116,152,140);
-                polygon(c,0xff688272,9,51,80,12,121,0,193,34,154,51);
-                polygon(c,tint,80,12,121,0,193,34,154,51);
+                polygon(c,0xffab9b80,154,125,193,108,193,122,154,139);
+                polygon(c,0xff688272,9,51,80,18,154,51);
+                polygon(c,tint,80,18,119,1,193,34,154,51);
                 polygon(c,0xff486155,9,51,154,51,193,34,193,40,154,57,9,57);
                 box(c,27,79,57,109,3,ink);box(c,31,83,53,105,2,0xff8caeaa);
                 line(c,42,83,42,105,2,cream);
