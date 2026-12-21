@@ -51,4 +51,46 @@ public class FvsBearPhysicsTest {
         FvsTrial.Actor enemy=add(f,FvsUnit.CENSOR,FvsUnit.Role.DEFENSE,0,4.5f);
         f.step(.05f);assertTrue(bear.x<5);assertTrue(enemy.hp<165);
     }
+    @Test public void defensiveWreckDamagesEnemiesInAdjacentLanesOnlyOnce(){
+        FvsTrial f=new FvsTrial();
+        FvsTrial.Actor bear=add(f,FvsUnit.GLUTTON,FvsUnit.Role.DEFENSE,2,5);
+        FvsTrial.Actor center=add(f,FvsUnit.CENSOR,FvsUnit.Role.ATTACK,2,5);
+        FvsTrial.Actor adjacent=add(f,FvsUnit.CENSOR,FvsUnit.Role.ATTACK,3,5);
+        FvsTrial.Actor outside=add(f,FvsUnit.CENSOR,FvsUnit.Role.ATTACK,4,5);
+        FvsTrial.Actor ally=add(f,FvsUnit.SPAMMER,FvsUnit.Role.DEFENSE,1,5);
+        f.hurt(bear,500);
+        assertTrue(f.bearHazards());
+        for(int n=0;n<20;n++)f.bearPhysics.step(f,.05f);
+        assertEquals(165,center.hp,.001f);
+        assertEquals(5,f.bearPhysics.rollers.get(0).x,.001f);
+        for(int n=0;n<10;n++)f.bearPhysics.step(f,.05f);
+        assertFalse(f.bearHazards());
+        assertEquals(15,center.hp,.001f);
+        assertTrue(adjacent.hp<165&&adjacent.hp>center.hp);
+        assertEquals(165,outside.hp,.001f);
+        assertEquals(105,ally.hp,.001f);
+        float before=adjacent.hp;
+        for(int n=0;n<20;n++)f.bearPhysics.step(f,.05f);
+        assertEquals(before,adjacent.hp,.001f);
+        assertTrue(f.bearPhysics.blasts.isEmpty());
+    }
+    @Test public void attackingWreckBlastsAtItsNewPosition(){
+        FvsTrial f=new FvsTrial();f.defenders=FvsUnit.Faction.SAFETY;
+        FvsTrial.Actor bear=add(f,FvsUnit.GLUTTON,FvsUnit.Role.ATTACK,2,8);
+        FvsTrial.Actor enemy=add(f,FvsUnit.CENSOR,FvsUnit.Role.DEFENSE,3,4);
+        f.hurt(bear,500);
+        for(int n=0;n<50;n++)f.bearPhysics.step(f,.05f);
+        assertFalse(f.bearHazards());assertEquals(1,f.bearPhysics.blasts.size());
+        assertTrue(f.bearPhysics.blasts.get(0).x<6);
+        assertTrue(enemy.hp<165);
+        assertEquals(0,f.breaches);
+    }
+    @Test public void settledBattleCannotApplyPendingBlastDamage(){
+        FvsTrial f=new FvsTrial();
+        FvsTrial.Actor bear=add(f,FvsUnit.GLUTTON,FvsUnit.Role.DEFENSE,2,5);
+        FvsTrial.Actor enemy=add(f,FvsUnit.CENSOR,FvsUnit.Role.ATTACK,2,5);
+        f.hurt(bear,500);
+        for(int n=0;n<40;n++)f.settle(.05f);
+        assertFalse(f.bearHazards());assertEquals(165,enemy.hp,.001f);
+    }
 }
