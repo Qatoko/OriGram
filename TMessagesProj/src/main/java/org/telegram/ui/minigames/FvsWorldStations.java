@@ -37,16 +37,19 @@ final class FvsWorldStations extends ViewGroup {
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
         boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
         int tint=library?STONE:freedom?GREEN:WARM;
-        float returnX=freedom?863:137,settingsX=1000-returnX;
-        add(Kind.RETURN,returnX,220,182,88,text("fvs_world_return_home"),tint,back);
-        add(Kind.WORKSHOP,settingsX,220,182,88,text("fvs_world_settings"),tint,settings);
-        if(library)add(Kind.SIGN,500,151,320,57,text("fvs_world_almanac"),tint,null);
         if(library){
+            add(Kind.RETURN,863,220,182,88,text("fvs_world_return_home"),tint,back);
+            add(Kind.WORKSHOP,137,220,182,88,text("fvs_world_settings"),tint,settings);
+            add(Kind.SIGN,500,151,320,57,text("fvs_world_almanac"),tint,null);
             add(Kind.CATALOG,500,326,290,182,text("fvs_army_catalog"),tint,catalog);
         }else{
-            add(Kind.ALMANAC,500,201,168,42,text("fvs_world_almanac"),STONE,almanac);
-            add(Kind.SHOP,freedom?145:855,395,240,146,text("fvs_faction_shop"),tint,shop);
-            add(Kind.HOME,freedom?855:145,395,240,146,text("fvs_faction_home"),tint,residence);
+            add(Kind.RETURN,FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.CAMP_DOOR_X),
+                    FvsAccountHomeLayout.CAMP_DOOR_BOTTOM,FvsAccountHomeLayout.CAMP_DOOR_W,
+                    FvsAccountHomeLayout.CAMP_DOOR_H,text("fvs_world_return_home"),tint,back);
+            add(Kind.WORKSHOP,430,190,120,54,text("fvs_world_settings"),tint,settings);
+            add(Kind.ALMANAC,570,190,120,54,text("fvs_world_almanac"),STONE,almanac);
+            add(Kind.SHOP,FvsAccountHomeLayout.campX(freedom,125),395,210,145,text("fvs_faction_shop"),tint,shop);
+            add(Kind.HOME,FvsAccountHomeLayout.campX(freedom,125),230,200,140,text("fvs_faction_home"),tint,residence);
             add(Kind.DUAL,500,414,140,58,text("fvs_faction_dual"),tint,dual);
             add(Kind.WALLET,500,482,210,56,text(freedom?"pvs_keys":"pvs_eyes")+"  "+balance,tint,null);
             CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
@@ -114,7 +117,10 @@ final class FvsWorldStations extends ViewGroup {
         }
         @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c);int saved=c.save();
+            super.onDraw(c);
+            // Exterior return is the real door painted by the environment.
+            if(slot.kind==Kind.RETURN&&slot.h==FvsAccountHomeLayout.CAMP_DOOR_H)return;
+            int saved=c.save();
             boolean door=slot.kind==Kind.DEFENSE||slot.kind==Kind.ATTACK||slot.kind==Kind.CATALOG;
             boolean wallet=slot.kind==Kind.WALLET;
             boolean shop=slot.kind==Kind.SHOP;
