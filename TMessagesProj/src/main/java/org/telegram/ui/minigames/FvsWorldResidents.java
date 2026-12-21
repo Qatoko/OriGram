@@ -33,8 +33,8 @@ final class FvsWorldResidents {
         }else if(zone==FvsWorldCamera.Zone.CENTER){
             people=new Resident[]{person(0,FvsAccountHomeLayout.LEFT_WALK_MIN,FvsAccountHomeLayout.LEFT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,1),
                     person(1,FvsAccountHomeLayout.LEFT_WALK_MIN,FvsAccountHomeLayout.LEFT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,-1),
-                    person(2,FvsAccountHomeLayout.RIGHT_WALK_MIN,FvsAccountHomeLayout.RIGHT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,1),
-                    person(3,FvsAccountHomeLayout.RIGHT_WALK_MIN,FvsAccountHomeLayout.RIGHT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,-1)};
+                    person(2,FvsAccountHomeLayout.RIGHT_WALK_MIN,FvsAccountHomeLayout.RIGHT_WALK_MAX,FvsAccountHomeLayout.RIGHT_WALK_Y,1),
+                    person(3,FvsAccountHomeLayout.RIGHT_WALK_MIN,FvsAccountHomeLayout.RIGHT_WALK_MAX,FvsAccountHomeLayout.RIGHT_WALK_Y,-1)};
             for(Resident r:people)r.cleaner=true;
         }else if(zone==FvsWorldCamera.Zone.ALMANAC){
             people=new Resident[]{person(0,205,370,480,1),person(1,205,370,480,-1)};
@@ -42,7 +42,9 @@ final class FvsWorldResidents {
             // The route controls occupy the center; the outer walk ends near a prop.
             boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
             float l=freedom?650:188,r=freedom?812:350;
-            people=new Resident[]{person(0,l,r,480,1),person(1,l,r,480,-1)};
+            float l2=freedom?310:530,r2=freedom?490:730;
+            people=new Resident[]{person(0,l,r,480,1),person(1,l,r,480,-1),
+                    person(2,l2,r2,455,1),person(3,l2,r2,455,-1)};
         }
     }
     void setPropEvent(PropEvent value){event=value;}
