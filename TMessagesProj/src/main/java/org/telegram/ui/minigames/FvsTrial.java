@@ -45,7 +45,7 @@ final class FvsTrial {
         final FvsUnit.Role role;
         final Stats stats;
         final int lane;
-        final FvsDamage damage=new FvsDamage();
+        final FvsDamage damage;
         final FvsMotion motion=new FvsMotion();
         float x,previous,hp,cooldown,muted,slow,marked,windup=-1,deathAge=-1;
         Actor target;
@@ -56,7 +56,7 @@ final class FvsTrial {
         float animationTime;
         float farmTarget,production;
         Actor(FvsUnit unit,FvsUnit.Role role,int lane,float x){
-            this.unit=unit;this.role=role;this.lane=lane;this.x=previous=x;stats=stats(unit,role);hp=stats.hp;
+            this.unit=unit;this.role=role;this.lane=lane;this.x=previous=x;stats=stats(unit,role);hp=stats.hp;damage=new FvsDamage(unit,role);
             plukhFacesLeft=role==FvsUnit.Role.ATTACK;
         }
         void faceTarget(Actor other){
@@ -206,10 +206,7 @@ final class FvsTrial {
             emit(Event.DEATH,null,a,0);
             if(a.unit==FvsUnit.GLUTTON)bearPhysics.wreck(a);
         }else{
-            boolean detached=false;
-            if(a.ratio()<=.65f)detached=a.damage.detach(0);
-            if(a.ratio()<=.30f)detached=a.damage.detach(1)||detached;
-            if(detached)emit(Event.BREAK,null,a,0);
+            if(a.damage.applyHealth(a.ratio()))emit(Event.BREAK,null,a,0);
             // Hit feedback does not erase an action that has already started.
             if(a.windup<0&&a.motion.clip()!=FvsMotion.Clip.ACTION)a.motion.play(FvsMotion.Clip.HIT);
         }
