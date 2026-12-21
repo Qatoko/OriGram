@@ -35,8 +35,7 @@ final class FvsAmbientLayer extends View {
         boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
         if(center){
-            canopy(c,95,278,.76f,true,t,.3f);canopy(c,905,278,.76f,false,t,2.1f);
-            lantern(c,280,137,t,0);lantern(c,720,137,t,1.8f);
+            lantern(c,335,83,t,0);lantern(c,665,83,t,1.8f);
             c.restoreToCount(saved);return;
         }
         canopy(c,270,274,.68f,freedom,t,.3f);
