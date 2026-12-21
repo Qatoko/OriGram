@@ -195,8 +195,11 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
             }
             case 4:{
                 float sag=ease(t/.48f);
-                sx=1+.12f*sag;sy=1-.43f*sag;blink=0;
-                alpha=1-ease((t-.22f)/.46f);break;
+                // Collapse unevenly, then separate into soft puddles.
+                sx=1+.18f*sag;sy=1-.30f*sag;blink=0;
+                rearWave=-13*sag;crestWave=18*sag;middleWave=23*sag;
+                frontWave=9*sag;frontBulge=-8*sag;
+                alpha=1-ease((t-.30f)/.43f);break;
             }
             case 5:{
                 float brace=pulse(t,0,.35f,1);sx=1+.055f*brace;sy=1-.08f*brace;blink=1-.22f*brace;break;
@@ -204,14 +207,15 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
             default:{
                 float breathe=(float)Math.sin(t*Math.PI*2);
                 sx=1-.015f*breathe;sy=1+.025f*breathe;
-                blink=1-.94f*pulse(t,.72f,.78f,.84f);break;
+                blink=1-.94f*pulse(t,.81f,.86f,.91f);
+                open=.10f*pulse(t,.12f,.29f,.46f);break;
             }
         }
         if(clip==4&&t>=1)return;
         int outer=c.save();c.translate(x,y);c.scale(left?-scale:scale,scale);
         float shadow=clip==4?1-ease((t-.55f)/.45f):1;
         c.scale(formX(attackForm),formY(attackForm));
-        oval(c,0,2,46,5,(Math.round(65*shadow)<<24)|0x00202a2e);
+        oval(c,(rearWave+frontWave)*.24f,2,Math.max(27,(46+(frontWave-rearWave)*.30f)*sx),5,(Math.round(65*shadow)<<24)|0x00202a2e);
         if(clip==4)puddle(c,t);
         if(alpha>0){
             int layer=alpha<.999f?c.saveLayerAlpha(-115,-112,115,85,Math.round(alpha*255)):c.save();
