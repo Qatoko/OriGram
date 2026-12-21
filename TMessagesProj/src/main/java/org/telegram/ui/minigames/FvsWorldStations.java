@@ -40,7 +40,7 @@ final class FvsWorldStations extends ViewGroup {
         float returnX=freedom?863:137,settingsX=1000-returnX;
         add(Kind.RETURN,returnX,220,182,88,text("fvs_world_return_home"),tint,back);
         add(Kind.WORKSHOP,settingsX,220,182,88,text("fvs_world_settings"),tint,settings);
-        add(Kind.SIGN,500,151,320,57,text(library?"fvs_world_almanac":freedom?"fvs_freedom":"fvs_safety"),tint,null);
+        if(library)add(Kind.SIGN,500,151,320,57,text("fvs_world_almanac"),tint,null);
         if(library){
             add(Kind.CATALOG,500,326,290,182,text("fvs_army_catalog"),tint,catalog);
         }else{
