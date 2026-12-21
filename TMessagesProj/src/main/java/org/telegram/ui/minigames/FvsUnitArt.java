@@ -11,7 +11,7 @@ final class FvsUnitArt {
     private final Path path=new Path();
     private final FvsProfileRig profiles=new FvsProfileRig();
     private final FvsCharacterBackend backend;
-    FvsUnitArt(){this(null);}
+    FvsUnitArt(){this(new FvsPlukhBattleArt());}
     FvsUnitArt(FvsCharacterBackend backend){this.backend=backend;}
     private void color(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
     private void oval(Canvas c,int tint,float x,float y,float rx,float ry){
