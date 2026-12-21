@@ -35,15 +35,14 @@ final class FvsAmbientLayer extends View {
             lantern(c,335,83,t,0);lantern(c,665,83,t,1.8f);
         }else if(zone==FvsWorldCamera.Zone.FREEDOM||zone==FvsWorldCamera.Zone.SAFETY){
             boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
-            canopy(c,270,274,.68f,freedom,t,.3f);
-            canopy(c,730,274,.68f,freedom,t,2.1f);
+            if(freedom){canopy(c,246,264,.49f,true,t,.3f);canopy(c,820,274,.53f,true,t,2.1f);}
             lantern(c,350,173,t,0);lantern(c,650,173,t,1.8f);
-            fallingLeaves(c,t,freedom);
+            if(freedom)fallingLeaves(c,t,true);
             if(!freedom){
                 // Small status lamps on the metal roof's mounted panel.
                 for(int i=0;i<3;i++){
                     int alpha=150+(int)(70*(.5f+.5f*FvsAmbientMotion.sway(t,i*1.1f)));
-                    oval(c,481+i*19,104,487+i*19,110,(alpha<<24)|0x00b8d7a2);
+                    oval(c,481+i*19,123,487+i*19,129,(alpha<<24)|0x00b8d7a2);
                 }
             }
         }
@@ -100,8 +99,8 @@ final class FvsAmbientLayer extends View {
             f/=.43f;
             // Each leaf comes from an actual canopy and falls to its
             // own tree's ground, not from an arbitrary point in the sky.
-            float x=(side==0?270:730)+(i<2?-10:11)+10*f+5*FvsAmbientMotion.sway(t,i);
-            float y=174+102*f;
+            float x=(side==0?246:820)+(i<2?-10:11)+3*f+3*FvsAmbientMotion.sway(t,i);
+            float y=(side==0?190:194)+76*f;
             int saved=c.save();c.translate(x,y);c.rotate(20+f*145+20*FvsAmbientMotion.sway(t,i));
             p.setColor(organic?0xff9aaa73:0xffb5a477);
             p.setAlpha((int)(175*FvsAmbientMotion.fade(f)));
