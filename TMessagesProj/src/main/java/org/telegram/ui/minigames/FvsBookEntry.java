@@ -3,7 +3,7 @@ package org.telegram.ui.minigames;
 /** Book entries describe the current simulation, not unimplemented design abilities. */
 final class FvsBookEntry {
     enum Symbol {
-        HP, DAMAGE, DISTANCE, FLIGHT, LURE, SPLASH, HEAL, PRODUCE, WHEEL, CRUSH, BLAST, MUTE, SLOW, MARK, COVER, REPAIR;
+        HP, DAMAGE, DISTANCE, FLIGHT, LURE, SPLASH, HEAL, PRODUCE, WIFI, HASTE, WHEEL, CRUSH, BLAST, MUTE, SLOW, MARK, COVER, REPAIR;
         String key(){return "fvs_book_symbol_"+name().toLowerCase(java.util.Locale.ROOT);}
     }
     static String classKey(FvsUnit unit){
@@ -25,7 +25,7 @@ final class FvsBookEntry {
             case TROLL:return new Symbol[]{Symbol.LURE};
             case SPAMMER:case MULTIACCOUNT:case SHARD:return new Symbol[]{Symbol.SPLASH};
             case PARASITE:return new Symbol[]{Symbol.HEAL};
-            case CONDUCTOR:case RELAY:return new Symbol[]{Symbol.PRODUCE};
+            case CONDUCTOR:case RELAY:return role==FvsUnit.Role.ATTACK?new Symbol[]{Symbol.WIFI}:new Symbol[]{Symbol.PRODUCE,Symbol.HASTE};
             case GLUTTON:return new Symbol[]{role==FvsUnit.Role.DEFENSE?Symbol.WHEEL:Symbol.CRUSH,Symbol.BLAST};
             case CENSOR:return new Symbol[]{Symbol.MUTE};
             case CAPTCHA:case PAPERWORK:case REGULATOR:return new Symbol[]{Symbol.SLOW};
