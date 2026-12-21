@@ -28,6 +28,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     private FvsFactionDesk desk;
     private FvsUpgradeRoom room;
     private ValueAnimator roomAnimator;
+    private boolean roomOpening;
     private float roomZoom,roomAnchorX=.5f,roomAnchorY=.5f;
     private FrameLayout deskPage;
     private int safeLeft,safeTop,safeRight,safeBottom;
@@ -230,7 +231,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         deskPage.removeView(desk);desk=null;deskPage=null;
         if(chrome!=null){chrome.update(camera.nearest());chrome.setVisibility(VISIBLE);}return true;
     }
-    private float roomScale(){return 1+1.85f*roomZoom;}
+    private float roomScale(){return 1+3.1f*roomZoom;}
     private float roomOffsetX(int w){return w*((.5f-roomAnchorX)*roomZoom+roomAnchorX*(1-roomScale()));}
     private float roomOffsetY(int h){return h*((.5f-roomAnchorY)*roomZoom+roomAnchorY*(1-roomScale()));}
     private void openRoom(FvsWorldCamera.Zone zone,FvsWalletStore wallet,boolean shop){
@@ -251,7 +252,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     }
     private void animateRoom(boolean open){
         if(room==null)return;
-        cancelRoomAnimation();room.setReady(false);
+        cancelRoomAnimation();room.setReady(false);roomOpening=open;
         ValueAnimator a=ValueAnimator.ofFloat(roomZoom,open?1:0);roomAnimator=a;
         a.setDuration(Math.max(100,Math.round(460*Math.abs((open?1:0)-roomZoom))));
         a.setInterpolator(new DecelerateInterpolator(1.3f));
@@ -371,7 +372,10 @@ final class FvsSpatialHomeView extends FrameLayout {
     @Override protected void onWindowVisibilityChanged(int visibility){
         super.onWindowVisibilityChanged(visibility);
         if(visibility!=VISIBLE){stopAmbient();if(camera!=null){stopAnimation();endTracking(false);camera.set(target);
-            if(room!=null&&roomAnimator!=null){cancelRoomAnimation();roomZoom=1;room.setAlpha(1);room.setReady(true);}
+            if(room!=null&&roomAnimator!=null){
+                if(roomOpening){cancelRoomAnimation();roomZoom=1;room.setAlpha(1);room.setReady(true);}
+                else removeRoom();
+            }
             updatePages();}}
         else scheduleAmbient();
     }
