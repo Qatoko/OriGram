@@ -29,7 +29,7 @@ public class FvsWorldActivityTest {
                     assertTrue(r.x>=r.left&&r.x<=r.right);
                 }
             }
-            assertTrue(z.name(),events[0]>0);assertEquals(activities,events[0]);
+            if(z==FvsWorldCamera.Zone.ROOTS)assertEquals(0,events[0]);else assertTrue(z.name(),events[0]>0);assertEquals(activities,events[0]);
         }
     }
     @Test public void playerCanInterruptInspectionBeforeObjectMoves(){

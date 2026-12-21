@@ -6,6 +6,7 @@ public class FvsWorldPropsTest {
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             float previous=0;
             FvsWorldProps.Placement[] items=FvsWorldProps.forZone(zone);
+            if(zone==FvsWorldCamera.Zone.ROOTS){assertEquals(0,items.length);continue;}
             assertTrue(items.length>0);
             for(FvsWorldProps.Placement p:items){
                 assertTrue(p.y>=previous);previous=p.y;

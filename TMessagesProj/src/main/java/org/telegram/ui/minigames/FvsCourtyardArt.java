@@ -87,6 +87,7 @@ final class FvsCourtyardArt {
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
         if(zone==FvsWorldCamera.Zone.CENTER){interior(c,false);return;}
         if(zone==FvsWorldCamera.Zone.ALMANAC){interior(c,true);return;}
+        if(zone==FvsWorldCamera.Zone.ROOTS){underground(c);return;}
         boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
         boolean center=zone==FvsWorldCamera.Zone.CENTER;
@@ -203,6 +204,29 @@ final class FvsCourtyardArt {
         }
     }
 
+    private void underground(Canvas c){
+        rect(c,0,0,1000,500,0xff282d2a);
+        arch(c,56,28,944,468,0xff3d4940);
+        arch(c,87,46,913,459,0xff344139);
+        for(int i=0;i<9;i++){
+            float y=62+i*43;
+            for(int k=0;k<8;k++){
+                float x=26+k*132+(i%2)*48;
+                round(c,x,y,Math.min(x+117,1000),y+36,7,0xff465046);
+            }
+        }
+        arch(c,110,56,890,441,0xff313d35);
+        poly(c,0xff202d28,0,422,210,397,790,397,1000,422,1000,500,0,500);
+        oval(c,64,382,702,485,0xff384b3c);
+        oval(c,115,396,640,467,0xff485c45);
+        for(int i=0;i<8;i++){
+            float x=38+i*133,y=450+(i%3)*11;
+            oval(c,x,y,x+15,y+7,0xff698568);
+            line(c,x+7,y+3,x+4,y-8,2,0xff78916d);
+        }
+        rect(c,0,0,1000,13,0xff594a3a);
+        rect(c,0,13,1000,17,0xff867051);
+    }
     private void pave(Canvas c){
         poly(c,SHADE,0,426,345,284,655,284,1000,426,1000,500,0,500);
         poly(c,STONE,0,437,348,294,652,294,1000,437,1000,500,0,500);

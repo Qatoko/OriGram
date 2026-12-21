@@ -26,7 +26,9 @@ final class FvsWorldResidents {
     FvsWorldResidents(FvsWorldCamera.Zone zone){
         random=new java.util.Random(0x465653L+zone.ordinal());
         props=FvsWorldProps.forZone(zone);
-        if(zone==FvsWorldCamera.Zone.CENTER){
+        if(zone==FvsWorldCamera.Zone.ROOTS){
+            people=new Resident[0];
+        }else if(zone==FvsWorldCamera.Zone.CENTER){
             people=new Resident[]{person(0,218,470,484,1),person(1,218,470,484,-1),
                     person(2,530,755,484,1),person(3,530,755,484,-1)};
             for(Resident r:people)r.cleaner=true;

@@ -15,7 +15,7 @@ final class FvsRoomPassageArt {
     void draw(Canvas c,int w,int h,float x,float y){
         if(w<=0||h<=0)return;
         if(Math.abs(x)>.0001f)drawJoin(c,w,h,FvsRoomPassage.seam(x),false);
-        else if(y<-.0001f)drawJoin(c,w,h,FvsRoomPassage.seam(y),true);
+        else if(Math.abs(y)>.0001f)drawJoin(c,w,h,FvsRoomPassage.seam(y),true);
     }
     private void drawJoin(Canvas c,int w,int h,float edge,boolean horizontal){
         float visibility=FvsRoomPassage.visibility(edge);

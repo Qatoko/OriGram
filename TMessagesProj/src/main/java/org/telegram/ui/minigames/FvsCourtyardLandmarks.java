@@ -12,9 +12,9 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** The central hub's signs and statistics are world-anchored, not floating menu panels. */
 final class FvsCourtyardLandmarks extends ViewGroup {
     // x, ground y, width, height in scene coordinates, back to front.
-    private static final float[][] ANCHORS={{500,190,250,134},{150,320,220,112},{850,320,220,112},{500,430,430,260},{0,0,80,77},{0,0,80,77}};
+    private static final float[][] ANCHORS={{500,190,250,134},{150,320,220,112},{850,320,220,112},{500,430,430,260},{0,0,80,77},{0,0,80,77},{500,496,270,64}};
     FvsCourtyardLandmarks(Context c,int wins,int losses,int keys,int eyes,
-            Runnable freedom,Runnable safety,Runnable almanac,Runnable exit,Runnable settings){
+            Runnable freedom,Runnable safety,Runnable almanac,Runnable exit,Runnable settings,Runnable roots){
         super(c);setClipChildren(false);setClipToPadding(false);
         addView(new Sign(c,0,text("fvs_world_almanac"),0xff718b91,almanac),new LayoutParams(0,0));
         addView(new Sign(c,-1,text("fvs_freedom"),0xff497a65,freedom),new LayoutParams(0,0));
@@ -22,6 +22,7 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         addView(new Board(c,wins,losses,keys,eyes),new LayoutParams(0,0));
         addView(new HangingTag(c,false,text("minigames_exit"),exit),new LayoutParams(0,0));
         addView(new HangingTag(c,true,text("fvs_world_settings"),settings),new LayoutParams(0,0));
+        addView(new Hatch(c,roots),new LayoutParams(0,0));
     }
     void updateBalances(int keys,int eyes){((Board)getChildAt(3)).updateBalances(keys,eyes);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
@@ -30,7 +31,7 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         for(int i=0;i<ANCHORS.length;i++){
             float[] a=ANCHORS[i];
             int width=Math.max(1,Math.round(a[2]*w/1000f)),height=Math.max(1,Math.round(a[3]*h/500f));
-            if(i>=4){
+            if(i==4||i==5){
                 View board=getChildAt(3);
                 float scale=Math.min(board.getMeasuredWidth()/340f,board.getMeasuredHeight()/220f);
                 width=Math.max(1,Math.round(68*scale));height=Math.max(1,Math.round(65.45f*scale));
@@ -44,7 +45,7 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             float[] a=ANCHORS[i];View child=getChildAt(i);
             int w=child.getMeasuredWidth(),h=child.getMeasuredHeight();
             int x=Math.round(a[0]*(r-l)/1000f-w*.5f),y=Math.round(a[1]*(b-t)/500f-h);
-            if(i>=4){
+            if(i==4||i==5){
                 View board=getChildAt(3);
                 float scale=Math.min(board.getWidth()/340f,board.getHeight()/220f);
                 float middle=board.getLeft()+board.getWidth()*.5f;
@@ -103,6 +104,24 @@ final class FvsCourtyardLandmarks extends ViewGroup {
                 c.restoreToCount(save);
                 label(c,name,110,54,18,146,0xfff4e9d1,Paint.Align.CENTER,true);
             }
+            c.restoreToCount(s);
+        }
+    }
+    private static final class Hatch extends ArtView {
+        final String name=text("fvs_growth_title");
+        Hatch(Context c,Runnable action){
+            super(c);setFocusable(true);setContentDescription(name);setOnClickListener(v->action.run());
+        }
+        @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
+        @Override protected void onDraw(Canvas c){
+            int s=begin(c,260,64);
+            oval(c,4,36,256,63,0x44634c39);
+            rect(c,12,4,248,53,8,0xff69503c);
+            rect(c,18,8,242,46,5,isPressed()?0xff987a55:0xffb39265);
+            for(int i=1;i<6;i++)rect(c,18+i*37,9,20+i*37,45,0,0xff8a694a);
+            rect(c,38,12,222,39,4,0xff5d4939);
+            label(c,name,130,30,15,168,0xffeddbad,Paint.Align.CENTER,true);
+            poly(c,0xffeddbad,121,44,139,44,130,52);
             c.restoreToCount(s);
         }
     }

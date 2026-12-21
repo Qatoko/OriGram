@@ -1,9 +1,9 @@
 package org.telegram.ui.minigames;
 
-/** Camera coordinates in viewport units. Only the four connected anchors exist. */
+/** Camera coordinates in viewport units. Five connected anchors, no diagonal shortcuts. */
 final class FvsWorldCamera {
     enum Zone {
-        CENTER(0,0), FREEDOM(-1,0), SAFETY(1,0), ALMANAC(0,-1);
+        CENTER(0,0), FREEDOM(-1,0), SAFETY(1,0), ALMANAC(0,-1), ROOTS(0,1);
         final float x,y;
         Zone(float x,float y){this.x=x;this.y=y;}
     }
@@ -18,17 +18,19 @@ final class FvsWorldCamera {
     }
     void drag(float dx,float dy){
         if(horizontal){x=clamp(startX-dx,-1,1);y=0;}
-        else{x=0;y=clamp(startY-dy,-1,0);}
+        else{x=0;y=clamp(startY-dy,-1,1);}
     }
     Zone release(float vx,float vy){
         if(horizontal){
             float projected=FvsRoomPassage.projection(x,vx);
             return projected<-.5f?Zone.FREEDOM:projected>.5f?Zone.SAFETY:Zone.CENTER;
         }
-        return FvsRoomPassage.projection(y,vy)<-.5f?Zone.ALMANAC:Zone.CENTER;
+        float projected=FvsRoomPassage.projection(y,vy);
+        return projected<-.5f?Zone.ALMANAC:projected>.5f?Zone.ROOTS:Zone.CENTER;
     }
     Zone nearest(){
         if(y<-.5f)return Zone.ALMANAC;
+        if(y>.5f)return Zone.ROOTS;
         if(x<-.5f)return Zone.FREEDOM;
         if(x>.5f)return Zone.SAFETY;
         return Zone.CENTER;

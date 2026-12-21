@@ -38,6 +38,7 @@ final class FvsWorldProps {
     };
     static Placement[] forZone(FvsWorldCamera.Zone zone){
         switch(zone){
+            case ROOTS:return new Placement[0];
             case FREEDOM:return FREEDOM.clone();
             case SAFETY:return SAFETY.clone();
             case ALMANAC:return ALMANAC.clone();

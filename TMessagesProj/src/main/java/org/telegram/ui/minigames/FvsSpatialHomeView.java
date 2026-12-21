@@ -9,7 +9,7 @@ import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 
-/** Four anchored scenes in one cross-shaped world. Native controls remain accessible. */
+/** Five anchored scenes in one cross-shaped world. Native controls remain accessible. */
 final class FvsSpatialHomeView extends FrameLayout {
     private final FvsWorldCamera camera;
     private final FvsCourtyardArt art=new FvsCourtyardArt();
@@ -42,7 +42,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             FrameLayout page=new FrameLayout(context);pages[zone.ordinal()]=page;
             addView(page,new FrameLayout.LayoutParams(-1,-1));
-            if(zone==FvsWorldCamera.Zone.ALMANAC)continue;
+            if(zone==FvsWorldCamera.Zone.ALMANAC||zone==FvsWorldCamera.Zone.ROOTS)continue;
             FvsAmbientLayer ambient=new FvsAmbientLayer(context,zone);
             ambientLayers[zone.ordinal()]=ambient;
             page.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
@@ -53,13 +53,17 @@ final class FvsSpatialHomeView extends FrameLayout {
         FrameLayout center=page(FvsWorldCamera.Zone.CENTER);
         landmarks=new FvsCourtyardLandmarks(context,wins,losses,keys,eyes,
                 ()->go(FvsWorldCamera.Zone.FREEDOM),()->go(FvsWorldCamera.Zone.SAFETY),
-                ()->go(FvsWorldCamera.Zone.ALMANAC),exit,settings);
+                ()->go(FvsWorldCamera.Zone.ALMANAC),exit,settings,()->go(FvsWorldCamera.Zone.ROOTS));
         center.addView(landmarks,new FrameLayout.LayoutParams(-1,-1));
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             if(zone==FvsWorldCamera.Zone.CENTER)continue;
             if(zone==FvsWorldCamera.Zone.ALMANAC){
                 almanac=new FvsArmyView(context,()->go(FvsWorldCamera.Zone.CENTER),army,true,wallet,()->refreshWallet(wallet));
                 page(zone).addView(almanac,new FrameLayout.LayoutParams(-1,-1));
+                continue;
+            }
+            if(zone==FvsWorldCamera.Zone.ROOTS){
+                page(zone).addView(new FvsGrowthRoom(context,wallet,()->go(FvsWorldCamera.Zone.CENTER)),new FrameLayout.LayoutParams(-1,-1));
                 continue;
             }
             int balance=zone==FvsWorldCamera.Zone.FREEDOM?keys:eyes;
@@ -71,7 +75,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         // Foreground residents sit above the temporary portrait/control layer, with
         // small independent hit targets; their container itself does not consume taps.
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
-            if(zone==FvsWorldCamera.Zone.ALMANAC)continue;
+            if(zone==FvsWorldCamera.Zone.ALMANAC||zone==FvsWorldCamera.Zone.ROOTS)continue;
             page(zone).addView(new FvsResidentLayer(context,zone,audio,objectHaptics,propLayers[zone.ordinal()]),new FrameLayout.LayoutParams(-1,-1));
         }
         updatePages();

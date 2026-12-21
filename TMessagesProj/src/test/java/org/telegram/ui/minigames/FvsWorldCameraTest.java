@@ -11,10 +11,14 @@ public class FvsWorldCameraTest {
         c.set(FvsWorldCamera.Zone.FREEDOM);c.begin(-1,0);c.drag(-.15f,0);
         assertEquals(FvsWorldCamera.Zone.CENTER,c.release(-1,0));
     }
-    @Test public void noLowerOrDiagonalZone(){
+    @Test public void lowerZoneAndNoDiagonalShortcut(){
         FvsWorldCamera c=new FvsWorldCamera(FvsWorldCamera.Zone.CENTER);
-        c.begin(1,-50);c.drag(0,-2);assertEquals(0,c.y,.001f);
+        c.begin(1,-50);c.drag(0,-2);assertEquals(1,c.y,.001f);assertEquals(FvsWorldCamera.Zone.ROOTS,c.nearest());
+        c.set(FvsWorldCamera.Zone.CENTER);
         c.begin(1,50);c.drag(.4f,2);assertEquals(-1,c.y,.001f);assertEquals(0,c.x,.001f);
+        c.set(FvsWorldCamera.Zone.CENTER);c.begin(0,-50);c.drag(0,-.7f);
+        assertEquals(FvsWorldCamera.Zone.ROOTS,c.release(0,0));
+        c.interpolate(1,0,FvsWorldCamera.Zone.ROOTS,.75f);assertEquals(0,c.x,.001f);assertEquals(.5f,c.y,.001f);
         c.interpolate(-1,0,FvsWorldCamera.Zone.ALMANAC,.25f);assertEquals(-.5f,c.x,.001f);assertEquals(0,c.y,.001f);
         c.interpolate(-1,0,FvsWorldCamera.Zone.ALMANAC,.75f);assertEquals(0,c.x,.001f);assertEquals(-.5f,c.y,.001f);
     }

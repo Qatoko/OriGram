@@ -13,6 +13,34 @@ final class FvsWalletStore {
         prefix="account_"+account+"_";
     }
     int balance(FvsCurrency currency){return Math.max(0,Math.min(CAP,prefs.getInt(prefix+currency.id,0)));}
+    // Seeds are earned by unique campaign objectives; independent of exchange balances.
+    private String markPrefix(){return prefix+"level_marks_";}
+    int levelMarks(String levelId){
+        if(!FvsLevelMarks.validId(levelId))return 0;
+        return prefs.getInt(markPrefix()+levelId,0)&FvsLevelMarks.ALL;
+    }
+    int earnedSeeds(){
+        synchronized(prefs){
+            int sum=0;String start=markPrefix();
+            for(java.util.Map.Entry<String,?> entry:prefs.getAll().entrySet()){
+                if(entry.getKey().startsWith(start)&&entry.getValue() instanceof Integer)
+                    sum+=FvsLevelMarks.count((Integer)entry.getValue());
+            }
+            return sum;
+        }
+    }
+    /** Not called by pilot battles: only the future level-result evaluator may award marks. */
+    int recordLevelMarks(String levelId,int earned){
+        if(!FvsLevelMarks.validId(levelId)||(earned&~FvsLevelMarks.ALL)!=0)return -1;
+        synchronized(prefs){
+            int before=levelMarks(levelId),after=FvsLevelMarks.merge(before,earned);
+            if(before==after)return 0;
+            String key=markPrefix()+levelId;
+            if(prefs.edit().putInt(key,after).commit())return FvsLevelMarks.added(before,earned);
+            prefs.edit().putInt(key,before).commit();
+            return -1;
+        }
+    }
     int wins(){return Math.max(0,prefs.getInt(prefix+"wins",0));}
     int losses(){return Math.max(0,prefs.getInt(prefix+"losses",0));}
     /** Store outcome and its currency in the same commit, including zero-loot battles. */
