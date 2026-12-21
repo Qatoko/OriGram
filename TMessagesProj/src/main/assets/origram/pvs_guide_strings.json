@@ -616,7 +616,9 @@
     "fvs_loot_save_failed": "Could not save the reward.",
     "fvs_book_touch_hint": "Tap an illustration to damage the unit. It returns after defeat.",
     "fvs_world_account_home": "Account home",
-    "fvs_world_return_home": "Back to account home"
+    "fvs_world_return_home": "Back to account home",
+    "fvs_world_left_door": "Left door",
+    "fvs_world_right_door": "Right door"
   },
   "ru": {
     "fvs_model_lab": "Лаборатория моделей · Плюх",
@@ -1235,6 +1237,8 @@
     "fvs_loot_save_failed": "Не удалось сохранить награду.",
     "fvs_book_touch_hint": "Коснитесь бойца, чтобы повредить его. После гибели он восстановится.",
     "fvs_world_account_home": "Дом аккаунта",
-    "fvs_world_return_home": "К дому аккаунта"
+    "fvs_world_return_home": "К дому аккаунта",
+    "fvs_world_left_door": "Левая дверь",
+    "fvs_world_right_door": "Правая дверь"
   }
 }
