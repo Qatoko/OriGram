@@ -13,7 +13,7 @@ final class FvsBearArt implements FvsCharacterBackend {
     private static float smooth(float t){t=clamp(t);return t*t*(3-2*t);}
     private static float lerp(float a,float b,float t){return a+(b-a)*t;}
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path q=new Path();
+    private final Path q=new Path(),cabWindow=new Path();
     FvsBearArt(){p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);}
     private static float clamp(float t){return Float.isFinite(t)?Math.max(0,Math.min(1,t)):0;}
     private void fill(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
@@ -52,23 +52,57 @@ final class FvsBearArt implements FvsCharacterBackend {
         q.rewind();q.moveTo(20,8);q.quadTo(15,13,9,10);stroke(INK,1.5f);c.drawPath(q,p);
         c.restoreToCount(n);
     }
-    private void chassis(Canvas c,boolean driver,boolean wreck,float roll,int lost){
-        // Low pickup, forward is +X. The bear in the cab is drawn before the sill.
+    private void cabin(Canvas c,boolean driver,boolean wreck,float time,float movement){
+        // Paint all interior parts inside the actual window opening. The mask
+        // is separate from q, which head() and the other art helpers reuse.
+        cabWindow.rewind();
+        cabWindow.moveTo(-7,-69);cabWindow.quadTo(-5,-73,0,-73);
+        cabWindow.lineTo(23,-73);cabWindow.lineTo(42,-43);
+        cabWindow.lineTo(-12,-43);cabWindow.close();
+        fill(0xff586c68);c.drawPath(cabWindow,p);
+        int inside=c.save();c.clipPath(cabWindow);
+        fill(GLASS);c.drawRect(-14,-75,44,-42,p);
+        // Seat, headrest, dash and steering column are behind the door sill.
+        rounded(c,-10,-65,-1,-43,3,0xff6d6055);
+        rounded(c,30,-47,43,-38,3,0xff49544f);
+        if(driver){
+            float nod=(float)Math.sin(time*10-1.1f)*movement;
+            float steer=(float)Math.sin(time*3.2f)*movement;
+            oval(c,4,-43,11,13,FUR);
+            int h=c.save();c.rotate(nod*3,3,-58);
+            head(c,3,-59+nod*.75f,.63f,time%4.3f>4.18f);
+            c.restoreToCount(h);
+            line(c,9,-45,17,-48,5.4f,DARK);
+            line(c,30,-41,24,-47,2.4f,INK);
+            int rim=c.save();c.rotate(-24+steer*10,24,-48);
+            stroke(INK,2.3f);c.drawOval(20,-55,28,-41,p);
+            line(c,24,-54,24,-42,1.3f,INK);
+            c.restoreToCount(rim);
+            line(c,10,-44,22,-46+steer,5.2f,FUR);
+            oval(c,22,-46+steer,3.2f,3.1f,MUZZLE);
+            oval(c,26,-50-steer,2.8f,2.8f,FUR);
+        }
+        // Subtle glass reflection is clipped just like the occupants.
+        fill(0x20e5f4dd);q.rewind();q.moveTo(11,-76);q.lineTo(17,-76);
+        q.lineTo(0,-40);q.lineTo(-6,-40);q.close();c.drawPath(q,p);
+        c.restoreToCount(inside);
+        stroke(INK,2.2f);c.drawPath(cabWindow,p);
+        // A narrow forward pillar and the sill sit IN FRONT of the interior.
+        line(c,27,-66,40,-44,2.8f,wreck?DARK:BODY);
+        line(c,-11,-42,42,-42,3.5f,wreck?DARK:BODY);
+    }
+    private void chassis(Canvas c,boolean driver,boolean wreck,float roll,int lost,float time,float movement,float suspension,float pitch){
+        // The chassis oscillates on its suspension, but the tires remain on the ground.
+        int shell=c.save();c.translate(0,suspension);c.rotate(pitch,0,-15);
         rounded(c,-64,-35,63,-12,6,wreck?DARK:BODY);
         rounded(c,-53,-19,52,-10,3,0xff555a52);
         rounded(c,-63,-51,-17,-32,4,wreck?DARK:BODY);
         line(c,-58,-47,-21,-47,2,LIGHT);
         line(c,-58,-42,-23,-42,2,DARK);line(c,-58,-38,-23,-38,1.3f,LIGHT);
-        q.rewind();q.moveTo(-14,-36);q.lineTo(-8,-65);q.quadTo(-6,-71,2,-71);
-        q.lineTo(26,-71);q.lineTo(47,-43);q.lineTo(62,-39);q.lineTo(62,-29);q.lineTo(-14,-29);q.close();
+        q.rewind();q.moveTo(-17,-36);q.lineTo(-12,-69);q.quadTo(-10,-78,0,-78);
+        q.lineTo(25,-78);q.lineTo(48,-43);q.lineTo(62,-39);q.lineTo(62,-29);q.lineTo(-17,-29);q.close();
         path(c,wreck?DARK:BODY);
-        q.rewind();q.moveTo(-3,-62);q.lineTo(13,-62);q.lineTo(13,-43);q.lineTo(-8,-43);q.close();path(c,GLASS);
-        q.rewind();q.moveTo(18,-62);q.lineTo(25,-62);q.lineTo(39,-43);q.lineTo(18,-43);q.close();path(c,GLASS);
-        if(driver){
-            oval(c,5,-45,13,13,FUR);head(c,6,-59,.71f,false);
-            line(c,12,-47,25,-40,5.8f,FUR);
-            stroke(INK,2.4f);c.drawOval(21,-47,32,-35,p);oval(c,24,-43,3.7f,3.6f,FUR);
-        }
+        cabin(c,driver,wreck,time,movement);
         rounded(c,-13,-38,43,-17,3,wreck?DARK:BODY);
         line(c,-8,-32,37,-32,1.5f,LIGHT);line(c,21,-36,21,-20,1.6f,DARK);
         rounded(c,9,-29,17,-26,1,0xff82634a);
@@ -78,17 +112,17 @@ final class FvsBearArt implements FvsCharacterBackend {
         rounded(c,57,-19,69,-12,2,0xff858c86);
         rounded(c,59,-31,65,-21,2,0xff555b54);
         for(int i=0;i<3;i++)line(c,60,-29+i*3,64,-29+i*3,1,0xffaeb2a6);
-        if(!wreck){oval(c,-57,-30,3,4,0xffb87354);line(c,29,-67,36,-56,1.6f,0xffd9e8d2);}
+        if(!wreck){oval(c,-57,-30,3,4,0xffb87354);line(c,31,-68,37,-59,1.4f,0xffd9e8d2);}
         if((lost&1)==0)rounded(c,-68,-20,-55,-13,2,0xff858c86);
-        wheel(c,-43,-15,15,roll);wheel(c,43,-15,15,roll);
         if((lost&2)==0&&!wreck){rounded(c,-61,-55,-43,-49,2,0xff738b80);}
+        c.restoreToCount(shell);
+        wheel(c,-43,-15,15,roll);wheel(c,43,-15,15,roll);
     }
     void wreck(Canvas c,float x,float y,float scale,float rotation,float age){
         if(scale<=0)return;
         int n=c.save();c.translate(x,y);c.scale(-scale,scale);
         oval(c,0,2,62,5,0x50202a2e);
-        c.rotate((float)Math.sin(age*15)*2,0,-15);
-        chassis(c,false,true,-rotation,3);c.restoreToCount(n);
+        chassis(c,false,true,-rotation,3,age,0,(float)Math.sin(age*12)*1.5f,(float)Math.sin(age*15)*2);c.restoreToCount(n);
     }
     private void loosePart(Canvas c,int i,float phase){
         float t=clamp(phase);if(t>=1)return;
@@ -112,23 +146,26 @@ final class FvsBearArt implements FvsCharacterBackend {
             c.translate(-25*t,-55-42*(float)Math.sin(Math.PI*t)+62*t*t);
             c.rotate(-110*t);oval(c,0,0,15,18,FUR);head(c,5,-18,.9f,true);
         }else{
-            float bob=attack&&gaitWeight>0?(float)Math.sin(time*12)*2.1f*gaitWeight:0;
-            if(clip==FvsMotion.Clip.HIT)c.rotate(-3*FvsMotion.hit(t),0,0);
-            c.translate(0,bob);
+            float movement=attack?clamp(gaitWeight):0;
+            float shock=clip==FvsMotion.Clip.HIT?FvsMotion.hit(t):0;
+            float bob=(float)Math.sin(time*12)*2.1f*movement+shock*2;
+            float pitch=(float)Math.sin(time*12-.85f)*1.6f*movement-shock*3;
             float roll=attack?gaitPhase*360:0;
-            chassis(c,attack,false,roll,lostParts);
+            chassis(c,attack,false,roll,lostParts,time,movement,bob,pitch);
             if(!attack){
                 boolean action=clip==FvsMotion.Clip.ACTION;
                 float pull=action?(t<.24f?smooth(t/.24f):1-smooth((t-.24f)/.18f)):0;
                 float push=action?(t<.42f?smooth((t-.24f)/.18f):1-smooth((t-.42f)/.48f)):0;
                 float lean=-7*pull+8*push;
-                float torsoX=4+lean,torsoY=-94+4*pull;
+                float breathing=(float)Math.sin(time*3.4f)*(1-pull)*(1-push);
+                float torsoX=4+lean+breathing*.7f,torsoY=-102+4*pull+breathing*1.1f;
                 float wheelX=lerp(32,THROW_X,push)-15*pull;
                 float wheelY=lerp(-92,THROW_Y,push)-13*pull;
                 // Both feet remain planted on the cab roof, the torso shifts above them.
-                rounded(c,-15,-77,2,-70,5,FUR);rounded(c,7,-77,23,-70,5,FUR);
+                rounded(c,-15,-85,2,-78,5,FUR);rounded(c,7,-85,23,-78,5,FUR);
                 oval(c,torsoX-7,torsoY+4,18,19,FUR);oval(c,torsoX-3,torsoY+10,11,10,MUZZLE);
-                head(c,torsoX,torsoY-17,.88f,(time%3.8f)>.0f&&(time%3.8f)<.11f);
+                int h=c.save();c.rotate(-5*pull+5*push+breathing*1.3f,torsoX,torsoY-17);
+                head(c,torsoX,torsoY-17,.88f,(time%3.8f)>.0f&&(time%3.8f)<.11f);c.restoreToCount(h);
                 line(c,torsoX+3,torsoY-5,wheelX-10,wheelY-8,8.5f,DARK);
                 if(!action||t<.42f)wheel(c,wheelX,wheelY,17,40*pull-45*push);
                 line(c,torsoX+9,torsoY+5,wheelX-7,wheelY+9,9,FUR);
