@@ -132,4 +132,17 @@ public class FvsAccountHomeLayoutTest {
             }
         }
     }
+    @Test public void patrolPairsUseDifferentDepthsAndSeparateCorridors(){
+        for(FvsWorldCamera.Zone zone:new FvsWorldCamera.Zone[]{FvsWorldCamera.Zone.CENTER,FvsWorldCamera.Zone.FREEDOM,FvsWorldCamera.Zone.SAFETY}){
+            FvsWorldResidents.Resident[] r=new FvsWorldResidents(zone).people;
+            assertEquals(4,r.length);
+            assertEquals(r[0].y,r[1].y,0);assertEquals(r[2].y,r[3].y,0);
+            assertTrue(Math.abs(r[0].y-r[2].y)>=20);
+            for(float aspect:new float[]{16f/9,2,20f/9,22f/9}){
+                float[] a={(r[0].left+r[0].right)/2,r[0].y,r[0].right-r[0].left+116/aspect,72.5f};
+                float[] b={(r[2].left+r[2].right)/2,r[2].y,r[2].right-r[2].left+116/aspect,72.5f};
+                assertFalse(overlaps(a,b));
+            }
+        }
+    }
 }
