@@ -22,15 +22,20 @@ final class FvsArmyView extends LinearLayout {
     private FvsUnit.Faction listedFaction;
     private FvsUnitPreview defensePreview,attackPreview;
     private boolean showTests;
+    private FvsExchangeView exchange;
+    private FvsLibrarian librarian;
+    private LinearLayout shelfRow;
+    private boolean exchangeOpen;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsArmyView(Context c,Runnable back,Runnable trial){this(c,back,trial,false);}
-    FvsArmyView(Context c,Runnable back,Runnable trial,boolean interior){
+    FvsArmyView(Context c,Runnable back,Runnable trial,boolean interior){this(c,back,trial,interior,null,()->{});}
+    FvsArmyView(Context c,Runnable back,Runnable trial,boolean interior,FvsWalletStore wallet,Runnable changed){
         super(c);setOrientation(VERTICAL);setBackgroundColor(interior?0x00000000:0xff3d4d4a);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(7),dp(3),dp(7),dp(5));
         header=row(c);addView(header,new LayoutParams(-1,dp(38)));
         Button exit=button("‹",0xffb6976b);exit.setContentDescription(text("cvs_menu_back"));
-        exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),-1));
+        exit.setOnClickListener(v->{if(!closeExchange())back.run();});header.addView(exit,new LayoutParams(dp(42),-1));
         freedom=button(text("fvs_freedom"),FvsUi.FREEDOM);safety=button(text("fvs_safety"),FvsUi.SAFETY);
         header.addView(freedom,new LayoutParams(0,-1,1));
         TextView title=label(text("fvs_world_almanac"),17,FvsAlmanacArt.PAPER);FvsUi.heading(title);title.setTextColor(FvsAlmanacArt.PAPER);
@@ -59,7 +64,15 @@ final class FvsArmyView extends LinearLayout {
         shelfScroll.setOverScrollMode(OVER_SCROLL_NEVER);FvsAlmanacArt.shelf(shelfScroll);
         list=row(c);list.setGravity(Gravity.CENTER);list.setPadding(dp(4),dp(3),dp(4),dp(7));
         shelfScroll.addView(list,new HorizontalScrollView.LayoutParams(-2,-1));
-        addView(shelfScroll,new LayoutParams(-1,dp(82)));
+        shelfRow=row(c);
+        if(wallet!=null){
+            librarian=new FvsLibrarian(c,()->toggleExchange(!exchangeOpen));
+            shelfRow.addView(librarian,new LayoutParams(dp(96),-1));
+            exchange=new FvsExchangeView(c,wallet,changed,()->toggleExchange(false));
+            exchange.setVisibility(GONE);details.addView(exchange,new LayoutParams(-1,-2));
+        }
+        shelfRow.addView(shelfScroll,new LayoutParams(0,-1,1));
+        addView(shelfRow,new LayoutParams(-1,dp(82)));
         chooseFaction(faction);
     }
     @Override protected void onMeasure(int ws,int hs){
@@ -67,12 +80,22 @@ final class FvsArmyView extends LinearLayout {
             float h=MeasureSpec.getSize(hs)/getResources().getDisplayMetrics().density;
             header.getLayoutParams().height=dp(h<300?32:38);
             int shelf=Math.max(58,Math.min(86,Math.round(h*.23f)));
-            shelfScroll.getLayoutParams().height=dp(shelf);
+            shelfRow.getLayoutParams().height=dp(shelf);
+            if(librarian!=null)librarian.getLayoutParams().width=dp(Math.max(76,shelf+12));
             for(int i=0;i<list.getChildCount();i++){
                 list.getChildAt(i).getLayoutParams().width=dp(Math.max(53,Math.min(83,Math.round(shelf*.93f))));
             }
         }
         super.onMeasure(ws,hs);
+    }
+    boolean closeExchange(){if(!exchangeOpen)return false;toggleExchange(false);return true;}
+    private void toggleExchange(boolean open){
+        if(exchange==null)return;
+        exchangeOpen=open;librarian.setSelected(open);
+        name.setVisibility(open?GONE:VISIBLE);identity.setVisibility(open?GONE:VISIBLE);
+        bookPages.setVisibility(open?GONE:VISIBLE);tools.setVisibility(open?GONE:VISIBLE);
+        tests.setVisibility(!open&&showTests?VISIBLE:GONE);exchange.setVisibility(open?VISIBLE:GONE);
+        if(open)exchange.reload(true);reading.scrollTo(0,0);
     }
     private LinearLayout row(Context c){LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
     private TextView label(String value,int sp,int tint){
@@ -83,6 +106,7 @@ final class FvsArmyView extends LinearLayout {
         Button b=new Button(getContext());b.setText(value);b.setTextSize(12);FvsAlmanacArt.plaque(b,tint);return b;
     }
     private void chooseFaction(FvsUnit.Faction value){
+        closeExchange();
         if(faction==value&&selected!=null)return;
         faction=value;selected=FvsUnit.army(value).get(0);shelfScroll.scrollTo(0,0);refresh();
     }
@@ -93,7 +117,7 @@ final class FvsArmyView extends LinearLayout {
             listedFaction=faction;list.removeAllViews();
             for(FvsUnit unit:FvsUnit.army(faction)){
                 FvsAlmanacArt.Volume volume=new FvsAlmanacArt.Volume(getContext(),unit);
-                volume.setOnClickListener(v->{if(selected!=unit){selected=unit;refresh();}});
+                volume.setOnClickListener(v->{closeExchange();if(selected!=unit){selected=unit;refresh();}});
                 LayoutParams lp=new LayoutParams(dp(74),-1);lp.setMargins(dp(1),0,dp(1),0);list.addView(volume,lp);
             }
         }
@@ -110,7 +134,7 @@ final class FvsArmyView extends LinearLayout {
     }
     private void refreshTools(){
         tools.setSelected(showTests);tools.setText(text(showTests?"fvs_army_hide_tools":"fvs_army_tools"));
-        tests.removeAllViews();tests.setVisibility(showTests?VISIBLE:GONE);if(!showTests)return;
+        tests.removeAllViews();tests.setVisibility(showTests&&!exchangeOpen?VISIBLE:GONE);if(!showTests)return;
         int tint=FvsUi.accent(faction);
         tests.addView(label(text("fvs_army_motion"),11,FvsAlmanacArt.INK));
         LinearLayout controls=null;int n=0;

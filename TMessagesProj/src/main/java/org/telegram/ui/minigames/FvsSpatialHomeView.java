@@ -22,6 +22,9 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final FvsWorldPropLayer[] propLayers=new FvsWorldPropLayer[FvsWorldCamera.Zone.values().length];
     private final java.util.function.Consumer<FvsWorldCamera.Zone> changed;
     private final CvsAudio audio;
+    private FvsArmyView almanac;
+    private FvsCourtyardLandmarks landmarks;
+    private final FvsWorldStations[] stations=new FvsWorldStations[FvsWorldCamera.Zone.values().length];
     private final FvsHaptics objectHaptics=new FvsHaptics();
     private FvsWorldCamera.Zone target;
     private ValueAnimator animator;
@@ -31,7 +34,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final int slop;
     FvsSpatialHomeView(Context context,Runnable exit,Runnable settings,Runnable army,
             java.util.function.Consumer<CvsRoute> route,CvsAudio audio,int keys,int eyes,int wins,int losses,
-            FvsWorldCamera.Zone initial,java.util.function.Consumer<FvsWorldCamera.Zone> changed){
+            FvsWorldCamera.Zone initial,java.util.function.Consumer<FvsWorldCamera.Zone> changed,FvsWalletStore wallet){
         super(context);this.audio=audio;this.changed=changed;this.target=initial;
         camera=new FvsWorldCamera(initial);
         slop=ViewConfiguration.get(context).getScaledTouchSlop();
@@ -48,19 +51,22 @@ final class FvsSpatialHomeView extends FrameLayout {
             page.addView(props,new FrameLayout.LayoutParams(-1,-1));
         }
         FrameLayout center=page(FvsWorldCamera.Zone.CENTER);
-        center.addView(new FvsCourtyardLandmarks(context,wins,losses,keys,eyes,
+        landmarks=new FvsCourtyardLandmarks(context,wins,losses,keys,eyes,
                 ()->go(FvsWorldCamera.Zone.FREEDOM),()->go(FvsWorldCamera.Zone.SAFETY),
-                ()->go(FvsWorldCamera.Zone.ALMANAC),exit,settings),new FrameLayout.LayoutParams(-1,-1));
+                ()->go(FvsWorldCamera.Zone.ALMANAC),exit,settings);
+        center.addView(landmarks,new FrameLayout.LayoutParams(-1,-1));
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             if(zone==FvsWorldCamera.Zone.CENTER)continue;
             if(zone==FvsWorldCamera.Zone.ALMANAC){
-                page(zone).addView(new FvsArmyView(context,()->go(FvsWorldCamera.Zone.CENTER),army,true),new FrameLayout.LayoutParams(-1,-1));
+                almanac=new FvsArmyView(context,()->go(FvsWorldCamera.Zone.CENTER),army,true,wallet,()->refreshWallet(wallet));
+                page(zone).addView(almanac,new FrameLayout.LayoutParams(-1,-1));
                 continue;
             }
             int balance=zone==FvsWorldCamera.Zone.FREEDOM?keys:eyes;
-            page(zone).addView(new FvsWorldStations(context,zone,balance,
+            stations[zone.ordinal()]=new FvsWorldStations(context,zone,balance,
                     ()->go(FvsWorldCamera.Zone.CENTER),settings,army,
-                    ()->go(FvsWorldCamera.Zone.ALMANAC),route),new FrameLayout.LayoutParams(-1,-1));
+                    ()->go(FvsWorldCamera.Zone.ALMANAC),route);
+            page(zone).addView(stations[zone.ordinal()],new FrameLayout.LayoutParams(-1,-1));
         }
         // Foreground residents sit above the temporary portrait/control layer, with
         // small independent hit targets; their container itself does not consume taps.
@@ -163,7 +169,14 @@ final class FvsSpatialHomeView extends FrameLayout {
     float routePortalY(CvsRoute route){
         return FvsPortalGeometry.clamp(FvsPortalGeometry.routeZone(route).y-camera.y+FvsPortalGeometry.routeY());
     }
+    private void refreshWallet(FvsWalletStore wallet){
+        int keys=wallet.balance(FvsCurrency.KEYS),eyes=wallet.balance(FvsCurrency.EYES);
+        landmarks.updateBalances(keys,eyes);
+        stations[FvsWorldCamera.Zone.FREEDOM.ordinal()].updateBalance(FvsCurrency.KEYS,keys);
+        stations[FvsWorldCamera.Zone.SAFETY.ordinal()].updateBalance(FvsCurrency.EYES,eyes);
+    }
     boolean backToCenter(){
+        if(settledLibrary()&&almanac!=null&&almanac.closeExchange())return true;
         if(target==FvsWorldCamera.Zone.CENTER&&Math.abs(camera.x)+Math.abs(camera.y)<.001f)return false;
         go(FvsWorldCamera.Zone.CENTER);return true;
     }

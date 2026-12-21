@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 /** Separate local balances per Telegram account and faction. */
 final class FvsWalletStore {
-    private static final int CAP=999999;
+    private static final int CAP=FvsExchange.CAP;
     private final SharedPreferences prefs;
     private final String prefix;
     FvsWalletStore(Context context,int account){
@@ -17,17 +17,33 @@ final class FvsWalletStore {
     int losses(){return Math.max(0,prefs.getInt(prefix+"losses",0));}
     /** Store outcome and its currency in the same commit, including zero-loot battles. */
     int recordResult(FvsCurrency currency,int amount,boolean won){
+        synchronized(prefs){
         int before=balance(currency),accepted=Math.max(0,Math.min(CAP-before,amount));
         int count=won?wins():losses();
         SharedPreferences.Editor edit=prefs.edit().putInt(prefix+(won?"wins":"losses"),
                 count==Integer.MAX_VALUE?count:count+1);
         if(accepted>0)edit.putInt(prefix+currency.id,before+accepted);
         return edit.commit()?accepted:-1;
+        }
+    }
+    /** Both balances are written together. All wallet operations share the prefs lock. */
+    boolean exchange(FvsCurrency from,int amount){
+        synchronized(prefs){
+            FvsCurrency to=from==FvsCurrency.KEYS?FvsCurrency.EYES:FvsCurrency.KEYS;
+            int a=balance(from),b=balance(to);
+            if(!FvsExchange.valid(a,b,amount))return false;
+            if(prefs.edit().putInt(prefix+from.id,a-amount).putInt(prefix+to.id,b+FvsExchange.receive(amount)).commit())return true;
+            // SharedPreferences can update memory even on a failed disk write.
+            prefs.edit().putInt(prefix+from.id,a).putInt(prefix+to.id,b).commit();
+            return false;
+        }
     }
     int credit(FvsCurrency currency,int amount){
+        synchronized(prefs){
         int before=balance(currency),accepted=Math.max(0,Math.min(CAP-before,amount));
         if(accepted==0)return 0;
         // A result is awarded once by its host; a failed write is not reported as saved.
         return prefs.edit().putInt(prefix+currency.id,before+accepted).commit()?accepted:-1;
+        }
     }
 }

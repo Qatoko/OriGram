@@ -1,5 +1,14 @@
 {
   "en": {
+    "fvs_librarian": "Librarian",
+    "fvs_exchange_title": "Exchange",
+    "fvs_exchange_line": "I'm outside politics. Twenty percent, please.",
+    "fvs_exchange_amount": "Amount",
+    "fvs_exchange_max": "Max",
+    "fvs_exchange_fee": "Fee",
+    "fvs_exchange_confirm": "Exchange",
+    "fvs_exchange_done": "Exchanged.",
+    "fvs_exchange_failed": "Exchange failed. Check balances.",
     "fvs_book_base": "Base stats",
     "fvs_book_hp": "Health",
     "fvs_book_damage": "Damage",
@@ -560,6 +569,15 @@
     "fvs_loot_save_failed": "Could not save the reward."
   },
   "ru": {
+    "fvs_librarian": "Библиотекарь",
+    "fvs_exchange_title": "Обменник",
+    "fvs_exchange_line": "Я вне политики. С вас двадцать процентов.",
+    "fvs_exchange_amount": "Сумма",
+    "fvs_exchange_max": "Макс.",
+    "fvs_exchange_fee": "Комиссия",
+    "fvs_exchange_confirm": "Обменять",
+    "fvs_exchange_done": "Обмен выполнен.",
+    "fvs_exchange_failed": "Не удалось обменять. Проверьте баланс.",
     "fvs_book_base": "Базовые параметры",
     "fvs_book_hp": "Здоровье",
     "fvs_book_damage": "Урон",

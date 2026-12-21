@@ -16,7 +16,7 @@ final class FvsWorldStations extends ViewGroup {
     private static final class Slot {
         final Kind kind;
         final float x,y,w,h;
-        final String label;
+        String label;
         final int tint;
         final Runnable action;
         Slot(Kind kind,float x,float y,float w,float h,String label,int tint,Runnable action){
@@ -52,6 +52,12 @@ final class FvsWorldStations extends ViewGroup {
                 add(defense?Kind.DEFENSE:Kind.ATTACK,FvsPortalGeometry.routeX(r)*1000,346,212,137,
                         text(r.role()),tint,()->route.accept(r));
             }
+        }
+    }
+    void updateBalance(FvsCurrency currency,int balance){
+        for(int i=0;i<slots.size();i++)if(slots.get(i).kind==Kind.WALLET){
+            Slot s=slots.get(i);s.label=text(currency.title)+"  "+balance;
+            View v=getChildAt(i);v.setContentDescription(s.label);v.invalidate();
         }
     }
     private void add(Kind kind,float x,float y,float w,float h,String label,int tint,Runnable action){

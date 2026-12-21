@@ -303,7 +303,7 @@ public final class OriGramGameActivity extends Activity {
         if(!validAccount()){finish();return;}
         boolean returning=screen==Screen.PILOT_ROSTER&&homeZone==FvsPortalGeometry.routeZone(activeRoute);
         clearScreen(Screen.MENU);
-        root.addView(new FvsSpatialHomeView(this,this::finish,this::showAudioSettings,this::showTrial,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES),wallets.wins(),wallets.losses(),homeZone,zone->homeZone=zone),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(new FvsSpatialHomeView(this,this::finish,this::showAudioSettings,this::showTrial,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES),wallets.wins(),wallets.losses(),homeZone,zone->homeZone=zone,wallets),new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();
         if(returning)revealPortal(FvsPortalGeometry.routeX(activeRoute),FvsPortalGeometry.routeY(),2.15f);
         else enterScreen();

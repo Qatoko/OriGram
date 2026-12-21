@@ -23,6 +23,7 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         addView(new HangingTag(c,false,text("minigames_exit"),exit),new LayoutParams(0,0));
         addView(new HangingTag(c,true,text("fvs_world_settings"),settings),new LayoutParams(0,0));
     }
+    void updateBalances(int keys,int eyes){((Board)getChildAt(3)).updateBalances(keys,eyes);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     @Override protected void onMeasure(int ws,int hs){
         int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);setMeasuredDimension(w,h);
@@ -140,9 +141,13 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         final String[] values;
         Board(Context c,int wins,int losses,int keys,int eyes){
             super(c);values=new String[]{Integer.toString(wins),Integer.toString(losses),Integer.toString(keys),Integer.toString(eyes)};
+            updateDescription();setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setFocusable(true);
+        }
+        void updateBalances(int keys,int eyes){values[2]=Integer.toString(keys);values[3]=Integer.toString(eyes);updateDescription();invalidate();}
+        private void updateDescription(){
             StringBuilder description=new StringBuilder(text("fvs_world_stats"));
             for(int i=0;i<names.length;i++)description.append(", ").append(names[i]).append(": ").append(values[i]);
-            setContentDescription(description.toString());setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setFocusable(true);
+            setContentDescription(description.toString());
         }
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);int s=begin(c,340,220);
