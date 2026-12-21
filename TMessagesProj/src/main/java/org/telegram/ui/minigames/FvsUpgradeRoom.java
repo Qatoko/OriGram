@@ -23,9 +23,9 @@ final class FvsUpgradeRoom extends LinearLayout {
     private final CvsAudio audio;
     private final Runnable changed;
     private final CvsGuideView guide;
-    private final TextView speech,details;
+    private final TextView speech,details,panelSpeech;
     private final Balance balance;
-    private final LinearLayout panel;
+    private final LinearLayout panel,stage;
     private final ObjectView preview;
     private final Button purchase;
     private final ObjectView[] objects=new ObjectView[2];
@@ -53,7 +53,7 @@ final class FvsUpgradeRoom extends LinearLayout {
         TextView title=label(text(shop?"fvs_faction_shop":"fvs_faction_home"),16,0xfff0e5cd);
         title.setTypeface(Typeface.DEFAULT_BOLD);header.addView(title,new LayoutParams(0,-1,1));
         balance=new Balance(c);header.addView(balance,new LayoutParams(dp(94),-1));
-        LinearLayout stage=new LinearLayout(c);stage.setGravity(Gravity.CENTER_VERTICAL);stage.setPadding(dp(10),dp(3),dp(12),dp(3));
+        stage=new LinearLayout(c);stage.setGravity(Gravity.CENTER_VERTICAL);stage.setPadding(dp(10),dp(3),dp(12),dp(3));
         addView(stage,new LayoutParams(-1,0,1));
         LinearLayout mentor=new LinearLayout(c);mentor.setOrientation(VERTICAL);mentor.setGravity(Gravity.CENTER);
         stage.addView(mentor,new LayoutParams(0,-1,.88f));
@@ -79,8 +79,12 @@ final class FvsUpgradeRoom extends LinearLayout {
         panel.setPadding(dp(8),dp(5),dp(8),dp(5));panel.setBackground(surface(0xffe6d9bb,10));
         addView(panel,new LayoutParams(-1,dp(105)));panel.setVisibility(GONE);
         preview=new ObjectView(c,true);panel.addView(preview,new LayoutParams(0,-1,1));
-        details=label("",13,0xff473e32);FvsUi.fit(details,9,13,4);
-        panel.addView(details,new LayoutParams(0,-1,1.35f));
+        LinearLayout explanation=new LinearLayout(c);explanation.setOrientation(VERTICAL);explanation.setGravity(Gravity.CENTER);
+        panel.addView(explanation,new LayoutParams(0,-1,2.1f));
+        details=label("",13,0xff473e32);FvsUi.fit(details,9,13,3);
+        explanation.addView(details,new LayoutParams(-1,0,.8f));
+        panelSpeech=label("",11,0xff5d5140);FvsUi.fit(panelSpeech,8,11,4);
+        explanation.addView(panelSpeech,new LayoutParams(-1,0,1.2f));
         LinearLayout actions=new LinearLayout(c);actions.setOrientation(VERTICAL);actions.setGravity(Gravity.CENTER);
         panel.addView(actions,new LayoutParams(0,-1,.9f));
         purchase=button("");actions.addView(purchase,new LayoutParams(-1,dp(42)));
@@ -115,7 +119,7 @@ final class FvsUpgradeRoom extends LinearLayout {
         refresh();
         guide.react(CvsGuideView.Pose.EXPLAIN);
         if(panel.getVisibility()!=VISIBLE){
-            panel.setVisibility(VISIBLE);panel.setTranslationY(dp(105));
+            speech.setVisibility(GONE);panel.setVisibility(VISIBLE);panel.setTranslationY(panel.getLayoutParams().height);
             panel.animate().translationY(0).setDuration(220).start();
         }
     }
@@ -131,7 +135,7 @@ final class FvsUpgradeRoom extends LinearLayout {
         int price=FvsRoomUpgrade.price(quotedLevel);
         preview.role=selected;preview.level=next;preview.invalidate();
         details.setText(text(itemKey(selected))+"\n"+text("fvs_room_level")+" "+quotedLevel+" → "+next+"\n"+effect(quotedLevel)+" → "+effect(next));
-        speech.setText(text((freedom?"fvs_room_bez_":"fvs_room_zap_")+(kind==FvsRoomUpgrade.Kind.SUPPLY?"supply":"reload")));
+        panelSpeech.setText(text((freedom?"cvs_guide_pasha":"cvs_guide_rkz"))+": "+text((freedom?"fvs_room_bez_":"fvs_room_zap_")+(kind==FvsRoomUpgrade.Kind.SUPPLY?"supply":"reload")));
         purchase.setEnabled(price>0&&store.balance(currency)>=price);
         purchase.setText(price==0?text("fvs_room_max"):store.balance(currency)<price?text("fvs_room_short")+" · "+price:
                 text(quotedLevel==0?"fvs_room_buy":"fvs_room_upgrade")+" · "+price);
@@ -147,11 +151,16 @@ final class FvsUpgradeRoom extends LinearLayout {
     }
     boolean dismissPanel(){
         if(selected==null)return false;
-        selected=null;panel.animate().cancel();panel.setTranslationY(0);panel.setVisibility(GONE);
+        selected=null;panel.animate().cancel();panel.setTranslationY(0);panel.setVisibility(GONE);speech.setVisibility(VISIBLE);
         speech.setText(text(kind==FvsRoomUpgrade.Kind.RELOAD?"fvs_room_shop_intro":"fvs_room_home_intro"));
         guide.setPose(CvsGuideView.Pose.CALM);
         for(ObjectView v:objects)v.invalidate();
         return true;
+    }
+    @Override protected void onMeasure(int ws,int hs){
+        int height=MeasureSpec.getSize(hs)-getPaddingTop()-getPaddingBottom();
+        panel.getLayoutParams().height=Math.min(dp(112),Math.max(dp(80),height*36/100));
+        super.onMeasure(ws,hs);
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
@@ -163,11 +172,24 @@ final class FvsUpgradeRoom extends LinearLayout {
         p.setColor(wood);c.drawRect(155,337,845,352,p);
         p.setStrokeWidth(1.6f);p.setColor(0x44796c57);
         for(int i=0;i<8;i++)c.drawLine(155+i*98,352,-80+i*165,500,p);
-        for(int i=1;i<4;i++)c.drawLine(0,352+i*i*15,1000,352+i*i*15,p);
+        for(int i=1;i<4;i++){
+            float y=352+i*i*15,edge=Math.max(0,155-(y-352)*155/108);
+            c.drawLine(edge,y,1000-edge,y,p);
+        }
         // Back wall fixtures use the same material language as the exterior.
         p.setColor(0xff697e76);c.drawRoundRect(180,103,325,195,5,5,p);
         p.setColor(0xffa4beb7);c.drawRect(187,110,318,188,p);
         p.setColor(0xff697e76);c.drawRect(250,110,255,188,p);
+        if(kind==FvsRoomUpgrade.Kind.RELOAD){
+            // Workshop's fixed wall rack with tools and cable hooks.
+            p.setColor(freedom?0xffa39173:0xff899d9a);c.drawRoundRect(430,105,814,205,5,5,p);
+            p.setColor(0xff6d786c);c.drawRect(439,194,805,202,p);
+            for(int i=0;i<5;i++){float x=462+i*72;p.setColor(0xff62746e);c.drawCircle(x,126,4,p);c.drawRoundRect(x-4,130,x+4,169,3,3,p);c.drawCircle(x,171,8,p);}
+        }else{
+            // Home's shelves and storage cubbies are attached to the wall.
+            p.setColor(0xff776a55);c.drawRect(435,171,804,181,p);c.drawRect(446,181,455,197,p);c.drawRect(784,181,793,197,p);
+            for(int i=0;i<4;i++){float x=461+i*77;p.setColor(freedom?0xffb6a17d:0xff8c9f96);c.drawRoundRect(x,128+(i%2)*8,x+54,171,3,3,p);p.setColor(0xff6a776a);c.drawRoundRect(x+17,143,x+37,149,2,2,p);}
+        }
         c.restoreToCount(n);
     }
     private void poly(Canvas c,int color,float... xy){
