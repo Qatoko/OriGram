@@ -1,5 +1,6 @@
 package org.telegram.ui.minigames;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -23,10 +24,15 @@ final class FvsUpgradeRoom extends LinearLayout {
     private final CvsAudio audio;
     private final Runnable changed;
     private final CvsGuideView guide;
-    private final TextView details,panelSpeech;
+    private final TextView details,panelSpeech,currentCaption,nextCaption;
+    private final Price priceView;
     private final Balance balance;
     private final LinearLayout panel,stage;
-    private final ObjectView preview;
+    private final ObjectView currentPreview,preview;
+    private final LinearLayout nextColumn;
+    private ValueAnimator panelAnimator;
+    private float panelOpen;
+    private boolean panelClosing;
     private final Button purchase;
     private final ObjectView[] objects=new ObjectView[2];
     private FvsUnit.Role selected;
@@ -74,10 +80,21 @@ final class FvsUpgradeRoom extends LinearLayout {
             TextView titleView=label(text(itemKey(role)),13,0xff413c32);titleView.setTypeface(Typeface.DEFAULT_BOLD);
             FvsUi.fit(titleView,9,13,2);stand.addView(titleView,new LayoutParams(-1,dp(32)));
         }
-        panel=new LinearLayout(c);panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel=new LinearLayout(c);panel.setGravity(Gravity.CENTER_VERTICAL);panel.setClipChildren(true);panel.setClipToPadding(true);
         panel.setPadding(dp(8),dp(5),dp(8),dp(5));panel.setBackground(surface(0xffe6d9bb,10));
-        addView(panel,new LayoutParams(-1,dp(105)));panel.setVisibility(GONE);
-        preview=new ObjectView(c,true);panel.addView(preview,new LayoutParams(0,-1,1));
+        addView(panel,new LayoutParams(-1,0));panel.setVisibility(GONE);
+        LinearLayout comparison=new LinearLayout(c);comparison.setBaselineAligned(false);
+        panel.addView(comparison,new LayoutParams(0,-1,1.9f));
+        LinearLayout nowColumn=new LinearLayout(c);nowColumn.setOrientation(VERTICAL);
+        comparison.addView(nowColumn,new LayoutParams(0,-1,1));
+        currentCaption=label(text("fvs_room_current"),10,0xff665747);
+        nowColumn.addView(currentCaption,new LayoutParams(-1,dp(16)));
+        currentPreview=new ObjectView(c,true);nowColumn.addView(currentPreview,new LayoutParams(-1,0,1));
+        nextColumn=new LinearLayout(c);nextColumn.setOrientation(VERTICAL);
+        comparison.addView(nextColumn,new LayoutParams(0,-1,1));
+        nextCaption=label(text("fvs_room_next"),10,tint);
+        nextColumn.addView(nextCaption,new LayoutParams(-1,dp(16)));
+        preview=new ObjectView(c,true);nextColumn.addView(preview,new LayoutParams(-1,0,1));
         LinearLayout explanation=new LinearLayout(c);explanation.setOrientation(VERTICAL);explanation.setGravity(Gravity.CENTER);
         panel.addView(explanation,new LayoutParams(0,-1,2.1f));
         details=label("",13,0xff473e32);FvsUi.fit(details,9,13,3);
@@ -86,9 +103,10 @@ final class FvsUpgradeRoom extends LinearLayout {
         explanation.addView(panelSpeech,new LayoutParams(-1,0,1.2f));
         LinearLayout actions=new LinearLayout(c);actions.setOrientation(VERTICAL);actions.setGravity(Gravity.CENTER);
         panel.addView(actions,new LayoutParams(0,-1,.9f));
-        purchase=button("");actions.addView(purchase,new LayoutParams(-1,dp(42)));
+        priceView=new Price(c);actions.addView(priceView,new LayoutParams(-1,dp(19)));
+        purchase=button("");actions.addView(purchase,new LayoutParams(-1,dp(34)));
         purchase.setOnClickListener(v->buy());
-        Button cancel=button(text("fvs_room_close_preview"));actions.addView(cancel,new LayoutParams(-1,dp(32)));
+        Button cancel=button(text("fvs_room_close_preview"));actions.addView(cancel,new LayoutParams(-1,dp(26)));
         cancel.setOnClickListener(v->dismissPanel());
     }
     void setReady(boolean value){ready=value;}
@@ -117,13 +135,10 @@ final class FvsUpgradeRoom extends LinearLayout {
         if(audio!=null)audio.play(CvsSoundCue.SELECT);
         refresh();
         guide.react(CvsGuideView.Pose.EXPLAIN);
-        if(panel.getVisibility()!=VISIBLE){
-            panel.setVisibility(VISIBLE);panel.setTranslationY(panel.getLayoutParams().height);
-            panel.animate().translationY(0).setDuration(220).start();
-        }
+        if(panel.getVisibility()!=VISIBLE||panelClosing)animatePanel(true);
     }
     private String effect(int current){
-        if(kind==FvsRoomUpgrade.Kind.SUPPLY)return "+"+FvsRoomUpgrade.supply(current);
+        if(kind==FvsRoomUpgrade.Kind.SUPPLY)return Integer.toString((selected==FvsUnit.Role.DEFENSE?350:200)+FvsRoomUpgrade.supply(current));
         return String.format(java.util.Locale.getDefault(),"−%.2f %s",.25f*current,text("fvs_room_seconds"));
     }
     private void refresh(){
@@ -132,33 +147,64 @@ final class FvsUpgradeRoom extends LinearLayout {
         if(selected==null)return;
         quotedLevel=level(selected);int next=Math.min(FvsRoomUpgrade.MAX,quotedLevel+1);
         int price=FvsRoomUpgrade.price(quotedLevel);
+        currentPreview.role=selected;currentPreview.level=quotedLevel;currentPreview.invalidate();
         preview.role=selected;preview.level=next;preview.invalidate();
+        nextColumn.setVisibility(price==0?GONE:VISIBLE);
+        currentCaption.setText(text("fvs_room_current")+" · "+quotedLevel);
+        nextCaption.setText(text("fvs_room_next")+" · "+next);
+        priceView.cost=price;priceView.invalidate();
+        priceView.setContentDescription(text(currency.title)+": "+price);
         details.setText(text(itemKey(selected))+"\n"+text("fvs_room_level")+" "+quotedLevel+" → "+next+"\n"+effect(quotedLevel)+" → "+effect(next));
         panelSpeech.setText(text((freedom?"cvs_guide_pasha":"cvs_guide_rkz"))+": "+text((freedom?"fvs_room_bez_":"fvs_room_zap_")+(kind==FvsRoomUpgrade.Kind.SUPPLY?"supply":"reload")));
         purchase.setEnabled(price>0&&store.balance(currency)>=price);
-        purchase.setText(price==0?text("fvs_room_max"):store.balance(currency)<price?text("fvs_room_short")+" · "+price:
-                text(quotedLevel==0?"fvs_room_buy":"fvs_room_upgrade")+" · "+price);
+        purchase.setText(price==0?text("fvs_room_max"):store.balance(currency)<price?text("fvs_room_short"):
+                text(quotedLevel==0?"fvs_room_buy":"fvs_room_upgrade"));
+        purchase.setAlpha(purchase.isEnabled()?1f:.65f);
+        priceView.setVisibility(price==0?INVISIBLE:VISIBLE);
     }
     private void buy(){
-        if(!ready||selected==null)return;
+        if(!ready||selected==null||panelClosing||panelOpen<.99f)return;
         if(android.os.SystemClock.uptimeMillis()<nextPurchase)return;
         nextPurchase=android.os.SystemClock.uptimeMillis()+350;
         boolean ok=store.upgrade(currency,selected,kind,quotedLevel);
         if(audio!=null)audio.play(ok?CvsSoundCue.PLACE:CvsSoundCue.REJECT);
-        refresh();if(ok){changed.run();guide.react(CvsGuideView.Pose.HAPPY);}
-        else guide.react(CvsGuideView.Pose.SERIOUS);
+        refresh();if(ok){changed.run();guide.react(CvsGuideView.Pose.HAPPY);
+            ObjectView installed=objects[selected==FvsUnit.Role.DEFENSE?0:1];installed.installPulse();
+            panelSpeech.setText(text(freedom?"fvs_room_bez_installed":"fvs_room_zap_installed"));
+        }else {guide.react(CvsGuideView.Pose.SERIOUS);panelSpeech.setText(text("fvs_room_purchase_failed"));}
     }
     boolean dismissPanel(){
-        if(selected==null)return false;
-        selected=null;panel.animate().cancel();panel.setTranslationY(0);panel.setVisibility(GONE);
-        guide.setPose(CvsGuideView.Pose.CALM);
+        if(selected==null)return panelClosing;
+        selected=null;guide.setPose(CvsGuideView.Pose.CALM);
         for(ObjectView v:objects)v.invalidate();
-        return true;
+        animatePanel(false);return true;
+    }
+    private void cancelPanelAnimation(){
+        if(panelAnimator!=null){ValueAnimator a=panelAnimator;panelAnimator=null;a.removeAllListeners();a.cancel();}
+    }
+    private void animatePanel(boolean open){
+        cancelPanelAnimation();panelClosing=!open;panel.setVisibility(VISIBLE);
+        ValueAnimator a=ValueAnimator.ofFloat(panelOpen,open?1:0);panelAnimator=a;
+        a.setDuration(Math.max(80,Math.round(230*Math.abs((open?1:0)-panelOpen))));
+        a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.3f));
+        a.addUpdateListener(v->{panelOpen=(float)v.getAnimatedValue();requestLayout();});
+        a.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator animation){
+                if(panelAnimator!=a)return;panelAnimator=null;panelOpen=open?1:0;panelClosing=false;
+                if(!open)panel.setVisibility(GONE);
+                requestLayout();
+            }
+        });a.start();
     }
     @Override protected void onMeasure(int ws,int hs){
-        int height=MeasureSpec.getSize(hs)-getPaddingTop()-getPaddingBottom();
-        panel.getLayoutParams().height=Math.min(dp(112),Math.max(dp(80),height*36/100));
+        int height=Math.max(0,MeasureSpec.getSize(hs)-getPaddingTop()-getPaddingBottom());
+        int max=Math.min(dp(124),Math.max(0,height-dp(116)));
+        int full=Math.min(max,Math.max(dp(90),height*39/100));
+        panel.getLayoutParams().height=Math.round(full*panelOpen);
         super.onMeasure(ws,hs);
+    }
+    @Override protected void onDetachedFromWindow(){
+        cancelPanelAnimation();super.onDetachedFromWindow();
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
@@ -209,12 +255,28 @@ final class FvsUpgradeRoom extends LinearLayout {
             c.drawText(Integer.toString(store.balance(currency)),dp(29),getHeight()*.5f-(paint.ascent()+paint.descent())*.5f,paint);
         }
     }
+    private final class Price extends View{
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Path q=new Path();
+        int cost;
+        Price(Context c){super(c);}
+        @Override protected void onDraw(Canvas c){
+            String value=Integer.toString(cost);
+            paint.setTextSize(dp(14));paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.LEFT);
+            float width=dp(21)+paint.measureText(value),x=(getWidth()-width)*.5f,y=getHeight()*.5f;
+            // Dark outline keeps the actual currency visible on parchment.
+            paint.setColor(0xff665747);c.drawRoundRect(x-dp(2),y-dp(9),x+width+dp(2),y+dp(9),dp(4),dp(4),paint);
+            FvsCurrencyArt.draw(c,paint,q,currency,x+dp(8),y,dp(7),1);
+            paint.setColor(0xfff0e5cd);c.drawText(value,x+dp(21),y-(paint.ascent()+paint.descent())*.5f,paint);
+        }
+    }
     private final class ObjectView extends View{
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path q=new Path();
         private final boolean demo;
         FvsUnit.Role role=FvsUnit.Role.DEFENSE;
         int level;
+        private long installedAt=-1000;
+        void installPulse(){installedAt=android.os.SystemClock.uptimeMillis();invalidate();}
         ObjectView(Context c,boolean demo){super(c);this.demo=demo;}
         private void box(Canvas c,float l,float t,float r,float b,float radius,int color){
             paint.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,paint);
@@ -239,6 +301,7 @@ final class FvsUpgradeRoom extends LinearLayout {
             int n=c.save();c.translate((getWidth()-180*scale)*.5f,getHeight()-150*scale);c.scale(scale,scale);
             float time=(android.os.SystemClock.uptimeMillis()%120000L)/1000f;
             float pulse=.5f+.5f*(float)Math.sin(time*3);
+            float upgradeAge=(android.os.SystemClock.uptimeMillis()-installedAt)/600f;
             // The object's selection ring sits on its footprint, not its silhouette.
             if(!demo&&selected==role)oval(c,10,120,170,149,0x8069b18a);
             else oval(c,18,125,162,148,0x385d574a);
@@ -249,7 +312,7 @@ final class FvsUpgradeRoom extends LinearLayout {
                 box(c,40,44,140,56,4,tint);
                 for(int i=0;i<4;i++){box(c,49+i*24,62,69+i*24,91,3,0xff475950);
                     if(i<level+1)glyph(c,59+i*24,77,8);}
-                if(demo){float f=time%1.6f/1.6f;glyph(c,90,44-24*f,10);}
+                if(demo){float f=time%1.6f/1.6f;for(int i=0;i<level;i++)glyph(c,66+i*24,42-22*f,9);}
             }else{
                 box(c,47,45,133,109,7,base);box(c,52,50,128,100,4,0xff415751);
                 float cycle=FvsRoomUpgrade.reload(3.5f,level);
@@ -263,6 +326,10 @@ final class FvsUpgradeRoom extends LinearLayout {
             paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(12);
             paint.setColor(0xffeee0c2);c.drawText(Integer.toString(level)+"/"+FvsRoomUpgrade.MAX,90,104,paint);
             if(!demo&&level<FvsRoomUpgrade.MAX){paint.setColor((Math.round(130+100*pulse)<<24)|0x00d7e5a9);c.drawCircle(145,38,5,paint);}
+            if(!demo&&upgradeAge>=0&&upgradeAge<1){
+                paint.setColor((Math.round(150*(1-upgradeAge))<<24)|0x00d7e5a9);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);
+                float radius=45+upgradeAge*25;c.drawOval(90-radius,128-radius*.20f,90+radius,128+radius*.20f,paint);paint.setStyle(Paint.Style.FILL);
+            }
             c.restoreToCount(n);
             if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus())postInvalidateDelayed(demo?33:100);
         }
