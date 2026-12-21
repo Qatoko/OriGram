@@ -87,7 +87,6 @@ final class FvsCourtyardArt {
     /** One horizontal street runs from the freedom camp, past the account
      * house, to the safety camp. The kerb matches at every camera seam. */
     private void street(Canvas c){
-        rect(c,0,276,1000,500,0xffa0ab89);
         rect(c,0,FvsAccountHomeLayout.STREET_TOP-5,1000,500,0xffad9e83);
         rect(c,0,FvsAccountHomeLayout.STREET_TOP,1000,500,0xffc7b99e);
         rect(c,0,354,1000,360,0xffe2d4b8);
@@ -242,9 +241,9 @@ final class FvsCourtyardArt {
     private void campGround(Canvas c,boolean freedom){
         // Projected foundations: all building fronts meet a ground plane.
         int n=c.save();
-        if(!freedom){c.translate(1000,0);c.scale(-1,1);}
-        poly(c,freedom?0xffbfb89b:0xffa8aba2,23,304,207,304,237,280,53,280);
-        poly(c,0xff918d7a,23,304,207,304,207,311,23,311);
+        if(!freedom)c.translate(750,0);
+        poly(c,freedom?0xffbfb89b:0xffa8aba2,23,304,227,304,247,280,43,280);
+        poly(c,0xff918d7a,23,304,227,304,227,311,23,311);
         poly(c,freedom?0xffc7ba9c:0xffb9beb5,35,311,196,311,229,356,12,356);
         // A service bay, separate from the pedestrians' pavement.
         poly(c,freedom?0xffb7ad92:0xffa0a9aa,22,409,215,409,242,380,49,380);
