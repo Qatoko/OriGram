@@ -58,6 +58,7 @@ final class FvsGrowthRoom extends ViewGroup {
         title.setText(text("fvs_growth_"+IDS[index]));
         description.setText(text("fvs_growth_"+IDS[index]+"_desc"));book.scrollTo(0,0);invalidate();
     }
+    void useWorldBalance(){balance.setVisibility(INVISIBLE);}
     private void refresh(){balance.setText(text("fvs_growth_seeds")+": "+wallet.earnedSeeds());}
     @Override protected void onVisibilityChanged(View v,int visibility){super.onVisibilityChanged(v,visibility);if(balance!=null&&visibility==VISIBLE)refresh();}
     private void measure(View v,int w,int h){v.measure(MeasureSpec.makeMeasureSpec(Math.max(1,w),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.max(1,h),MeasureSpec.EXACTLY));}
