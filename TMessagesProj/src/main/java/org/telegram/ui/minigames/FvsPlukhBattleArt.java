@@ -11,6 +11,22 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
             LIGHT=0xffa4d8b3, GLINT=0xffd0eed0, EYE=0xff263c37;
     // World-space offsets from the ground anchor at the 42% release pose.
     static final float RELEASE_X=62.5f, RELEASE_Y=-29.5f;
+    static float formX(boolean attack){return attack?1.08f:.88f;}
+    static float formY(boolean attack){return attack?.88f:1.12f;}
+    private float rearWave,crestWave,frontWave,frontBulge;
+    private float px(float x,float y){
+        float rear=clamp(-x/48f),front=clamp(x/50f);
+        return x+rear*rearWave+front*frontWave;
+    }
+    private float py(float x,float y){
+        float height=clamp(-y/55f),rear=clamp(-x/40f),front=clamp(x/50f);
+        return y+height*(rear*crestWave-front*frontBulge);
+    }
+    private void m(Path q,float x,float y){q.moveTo(px(x,y),py(x,y));}
+    private void b(Path q,float x1,float y1,float x2,float y2,float x3,float y3){
+        q.cubicTo(px(x1,y1),py(x1,y1),px(x2,y2),py(x2,y2),px(x3,y3),py(x3,y3));
+    }
+    private void quad(Path q,float x1,float y1,float x2,float y2){q.quadTo(px(x1,y1),py(x1,y1),px(x2,y2),py(x2,y2));}
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path body=new Path(),shape=new Path(),cut=new Path();
     FvsPlukhBattleArt(){p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);}
@@ -27,23 +43,23 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
     }
     // Both cut shapes share their original outer curve and exact complementary inner edge.
     private void rearOuter(Path q){
-        q.cubicTo(-53,1,-65,-13,-57,-30);q.cubicTo(-53,-42,-42,-48,-31,-48);
+        b(q,-53,1,-65,-13,-57,-30);b(q,-53,-42,-42,-48,-31,-48);
     }
     private void rearInner(Path q){
-        q.cubicTo(-35,-12,-29,-25,-35,-35);q.quadTo(-40,-43,-31,-48);
+        b(q,-35,-12,-29,-25,-35,-35);quad(q,-40,-43,-31,-48);
     }
     private void crestOuter(Path q){
-        q.cubicTo(-24,-56,-16,-65,-6,-77);q.cubicTo(5,-88,15,-79,22,-68);
+        b(q,-24,-56,-16,-65,-6,-77);b(q,5,-88,15,-79,22,-68);
     }
-    private void crestInner(Path q){q.cubicTo(-15,-49,2,-58,22,-68);}
+    private void crestInner(Path q){b(q,-15,-49,2,-58,22,-68);}
     private void contour(int lost){
-        body.rewind();body.moveTo(-29,-2);
+        body.rewind();m(body,-29,-2);
         if((lost&1)==0)rearOuter(body);else rearInner(body);
         if((lost&2)==0)crestOuter(body);else crestInner(body);
-        body.cubicTo(39,-67,46,-53,48,-43);
-        body.cubicTo(50,-38,60,-35,60,-26);
-        body.cubicTo(62,-10,49,-3,27,-1);
-        body.cubicTo(9,1,-10,1,-29,-2);body.close();
+        b(body,39,-67,46,-53,48,-43);
+        b(body,50,-38,60,-35,60,-26);
+        b(body,62,-10,49,-3,27,-1);
+        b(body,9,1,-10,1,-29,-2);body.close();
     }
     private void detached(Canvas c,int part,float phase){
         float t=clamp(phase);if(t>=1)return;
@@ -55,10 +71,10 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
         int layer=t>.65f?c.saveLayerAlpha(-75,-96,35,15,Math.round(255*(1-ease((t-.65f)/.35f)))):c.save();
         cut.rewind();
         if(part==0){
-            cut.moveTo(-29,-2);rearOuter(cut);
-            cut.quadTo(-40,-43,-35,-35);cut.cubicTo(-29,-25,-35,-12,-29,-2);
+            m(cut,-29,-2);rearOuter(cut);
+            quad(cut,-40,-43,-35,-35);b(cut,-29,-25,-35,-12,-29,-2);
         }else{
-            cut.moveTo(-31,-48);crestOuter(cut);cut.cubicTo(2,-58,-15,-49,-31,-48);
+            m(cut,-31,-48);crestOuter(cut);b(cut,2,-58,-15,-49,-31,-48);
         }
         cut.close();painted(c,cut,SKIN);c.restoreToCount(layer);c.restoreToCount(n);
     }
@@ -66,10 +82,15 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
             float time,FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,int lostParts,
             float detach0,float detach1,boolean previewEffects){
         if(unit!=FvsUnit.SPAMMER)return false;
+        drawFacing(c,role,role==FvsUnit.Role.ATTACK,x,y,scale,time,clip,progress,gaitWeight,gaitPhase,lostParts,detach0,detach1,previewEffects);
+        return true;
+    }
+    void drawFacing(Canvas c,FvsUnit.Role role,boolean left,float x,float y,float scale,float time,
+            FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,int lostParts,
+            float detach0,float detach1,boolean previewEffects){
         int index=clip==FvsMotion.Clip.MOVE?1:clip==FvsMotion.Clip.ACTION?2:clip==FvsMotion.Clip.HIT?3:clip==FvsMotion.Clip.DEATH?4:0;
         float phase=index==1?gaitPhase:index==0?(time/2.1f)%1f:progress;
-        drawPose(c,x,y,scale,role==FvsUnit.Role.ATTACK,index,phase,gaitWeight,lostParts,detach0,detach1,previewEffects);
-        return true;
+        drawPose(c,x,y,scale,left,role==FvsUnit.Role.ATTACK,index,phase,gaitWeight,lostParts,detach0,detach1,previewEffects);
     }
     private void shading(Canvas c){
         int n=c.save();c.clipPath(body);
@@ -86,6 +107,7 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
         c.restoreToCount(n);
     }
     private void face(Canvas c,float blink,float open,boolean dead){
+        int n=c.save();c.translate(frontWave,-frontBulge*.65f);
         float eyeY=-44;
         if(!dead&&blink>.14f){
             oval(c,26,eyeY,7,9*blink,EYE);oval(c,43,eyeY+3,4.7f,6.8f*blink,EYE);
@@ -103,6 +125,18 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
             shape.rewind();shape.moveTo(46,-29);shape.quadTo(51,-26,55,-30);
             stroke(EYE,2.1f);c.drawPath(shape,p);
         }
+        c.restoreToCount(n);
+    }
+    private void charge(Canvas c,float t){
+        if(t<.04f||t>=.42f)return;
+        float q=ease((t-.04f)/.38f);
+        float x=-22+75*q,y=-29-10*(float)Math.sin(q*Math.PI);
+        float size=(6+8*(float)Math.sin(q*Math.PI))*(.5f+.5f*ease((t-.04f)/.09f));
+        int n=c.save();c.clipPath(body);
+        oval(c,x-4,y,size*1.35f,size*.92f,0x8065a67c);
+        oval(c,x,y,size,size*.8f,0xffd5e9a1);
+        oval(c,x+size*.22f,y-size*.25f,size*.48f,size*.30f,0xffeef3c4);
+        c.restoreToCount(n);
     }
     private void puddle(Canvas c,float t){
         if(t<.23f)return;
@@ -123,17 +157,30 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
     }
     void drawPose(Canvas c,float x,float y,float scale,boolean left,int clip,float phase,
                   float gaitWeight,int lost,float detach0,float detach1,boolean previewEffects){
+        drawPose(c,x,y,scale,left,left,clip,phase,gaitWeight,lost,detach0,detach1,previewEffects);
+    }
+    void drawPose(Canvas c,float x,float y,float scale,boolean left,boolean attackForm,int clip,float phase,
+                  float gaitWeight,int lost,float detach0,float detach1,boolean previewEffects){
         if(!Float.isFinite(scale)||scale<=0)return;
+        rearWave=crestWave=frontWave=frontBulge=0;
         float t=clamp(phase),gait=clamp(gaitWeight),dx=0,lift=0,sx=1,sy=1,open=0,blink=1,alpha=1;
         switch(clip){
             case 1:{
                 float w=(float)Math.sin(t*Math.PI*2),hop=(float)Math.sin(t*Math.PI);
-                lift=5*hop*gait;sx=1+.09f*w*gait;sy=1-.09f*w*gait;dx=2.5f*w*gait;break;
+                // The front reaches and anchors, then the rear mass catches up.
+                float follow=(float)Math.sin(t*Math.PI*2-1.6f);
+                frontWave=10*w*gait;rearWave=12*follow*gait;
+                crestWave=11*follow*gait;frontBulge=6*w*gait;
+                lift=0;sx=1+.025f*w*gait;sy=1-.035f*w*gait;break;
             }
             case 2:{
                 float wind=pulse(t,0,.24f,.42f),release=pulse(t,.24f,.42f,.66f);
                 dx=-2*wind+5*release;sx=1-.035f*wind+.085f*release;sy=1+.065f*wind-.025f*release;
-                open=pulse(t,.12f,.42f,.69f);blink=1-.28f*wind;break;
+                open=pulse(t,.29f,.42f,.69f);blink=1-.35f*wind;
+                float charge=pulse(t,.03f,.20f,.42f);
+                crestWave=-14*charge;rearWave=-8*charge;
+                frontBulge=12*pulse(t,.18f,.34f,.42f);
+                break;
             }
             case 3:{
                 float recoil=pulse(t,0,.18f,1);
@@ -156,6 +203,7 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
         if(clip==4&&t>=1)return;
         int outer=c.save();c.translate(x,y);c.scale(left?-scale:scale,scale);
         float shadow=clip==4?1-ease((t-.55f)/.45f):1;
+        c.scale(formX(attackForm),formY(attackForm));
         oval(c,0,2,46,5,(Math.round(65*shadow)<<24)|0x00202a2e);
         if(clip==4)puddle(c,t);
         if(alpha>0){
@@ -164,6 +212,7 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
             if((lost&1)!=0)detached(c,0,detach0);
             if((lost&2)!=0)detached(c,1,detach1);
             contour(lost);fill(SKIN);c.drawPath(body,p);shading(c);
+            if(clip==2)charge(c,t);
             stroke(OUTLINE,2.5f);c.drawPath(body,p);face(c,blink,open,clip==4);
             c.restoreToCount(layer);
         }
