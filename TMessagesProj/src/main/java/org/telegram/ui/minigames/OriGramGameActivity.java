@@ -370,7 +370,7 @@ public final class OriGramGameActivity extends Activity {
     private void startPilot(FvsUnit[] chosen){
         if(!validAccount()){finish();return;}
         clearScreen(Screen.PILOT);
-        FvsCampaignView view=new FvsCampaignView(this,activeRoute,this::showPilot,()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen),screenGlow);
+        FvsCampaignView view=new FvsCampaignView(this,activeRoute,this::showPilot,()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen),screenGlow,wallets);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
         root.requestApplyInsets();revealPortal(.5f,.5f,1.13f);refreshRunning();
     }
