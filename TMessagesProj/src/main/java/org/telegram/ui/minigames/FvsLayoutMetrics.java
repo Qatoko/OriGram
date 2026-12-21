@@ -12,5 +12,11 @@ final class FvsLayoutMetrics {
     static boolean compact(float height){return height>0&&height<320;}
     static int header(float height){return compact(height)?38:44;}
     static int footer(float height){return compact(height)?32:40;}
+    static int battleHeader(float height){return compact(height)?34:40;}
+    static int battleRackHeight(float height){return Math.max(56,Math.min(86,Math.round(height*.21f)));}
+    static int battleCardWidth(float rackHeight){return Math.max(44,Math.min(68,Math.round(rackHeight*.83f)));}
+    static int battleEconomyWidth(float width,boolean attack){
+        return Math.max(attack?130:122,Math.min(attack?245:210,Math.round(width*(attack?.32f:.29f))));
+    }
     static int bankButton(float height,boolean primary){return compact(height)?(primary?38:32):(primary?48:38);}
 }

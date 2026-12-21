@@ -23,12 +23,13 @@ final class FvsTrialView extends LinearLayout {
     private final FvsPauseLayer pauseLayer;
     private final Runnable togglePause;
     private boolean paused;
-    private LinearLayout headerBar,footerBar;
+    private LinearLayout headerBar,footerBar,toolsRow;
+    private FvsBattleRack defenseRack,attackRack;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsTrialView(Context context,Runnable back,Runnable togglePause,CvsAudio audio,FvsModeGlow modeGlow){
-        super(context);this.modeGlow=modeGlow;this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(dp(4),dp(3),dp(4),dp(3));
-        LinearLayout header=new LinearLayout(context);headerBar=header;header.setGravity(Gravity.CENTER_VERTICAL);FvsUi.panel(header,FvsUi.FREEDOM);
+        super(context);this.modeGlow=modeGlow;this.togglePause=togglePause;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(0,0,0,0);
+        LinearLayout header=new LinearLayout(context);headerBar=header;header.setGravity(Gravity.CENTER_VERTICAL);header.setBackgroundColor(FvsUi.mix(FvsUi.BG,FvsUi.FREEDOM,.12f));
         CvsHudButton exit=new CvsHudButton(context,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         erase=new CvsHudButton(context,CvsHudButton.Icon.ERASE);erase.setContentDescription(text("cvs_remove"));header.addView(erase,new LayoutParams(dp(42),dp(40)));
         status=new TextView(context);status.setTextSize(13);status.setTextColor(FvsUi.TEXT);status.setGravity(Gravity.CENTER);status.setIncludeFontPadding(false);status.setMaxLines(2);FvsUi.heading(status);FvsUi.fit(status,9,13,2);header.addView(status,new LayoutParams(0,-1,1));
@@ -37,12 +38,18 @@ final class FvsTrialView extends LinearLayout {
         scene=new FvsTrialScene(this::refresh);scene.setAudio(audio);
         environment=button(text("fvs_trial_environment")+": "+text(scene.trial.environment.mode.key()));
         flip=button(text("fvs_trial_flip"));
-        LinearLayout middle=new LinearLayout(context);middle.setBaselineAligned(false);LayoutParams mp=new LayoutParams(-1,0,1);mp.topMargin=dp(3);addView(middle,mp);
-        defense=new LinearLayout(context);defense.setOrientation(VERTICAL);middle.addView(defense,new LayoutParams(dp(104),-1));
         game=new OriGramGameView(context,scene);
         erase.setOnClickListener(v->{if(!paused&&game.isRunning())scene.toggleRemove();});
-        android.widget.FrameLayout field=new android.widget.FrameLayout(context);field.addView(game,new android.widget.FrameLayout.LayoutParams(-1,-1));LayoutParams fp=new LayoutParams(0,-1,1);fp.setMargins(dp(3),0,dp(3),0);middle.addView(field,fp);
-        attack=new LinearLayout(context);attack.setOrientation(VERTICAL);middle.addView(attack,new LayoutParams(dp(104),-1));
+        android.widget.FrameLayout field=new android.widget.FrameLayout(context);
+        field.addView(game,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        addView(field,new LayoutParams(-1,0,1));
+        toolsRow=new LinearLayout(context);toolsRow.setOrientation(HORIZONTAL);
+        toolsRow.setBackgroundColor(FvsUi.mix(FvsUi.BG,FvsUi.FREEDOM,.10f));
+        defense=new LinearLayout(context);defense.setOrientation(VERTICAL);
+        attack=new LinearLayout(context);attack.setOrientation(VERTICAL);
+        toolsRow.addView(defense,new LayoutParams(0,-1,1));
+        toolsRow.addView(attack,new LayoutParams(0,-1,1));
+        addView(toolsRow,new LayoutParams(-1,dp(76)));
         LinearLayout footer=new LinearLayout(context);footerBar=footer;footer.setGravity(Gravity.CENTER);
         LayoutParams ep=new LayoutParams(0,-1,1);ep.setMargins(dp(2),dp(2),dp(2),0);
         footer.addView(environment,ep);
@@ -61,16 +68,16 @@ final class FvsTrialView extends LinearLayout {
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         if(headerBar!=null&&footerBar!=null){
             float d=getResources().getDisplayMetrics().density;
-            float w=Math.max(0,MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight())/d;
-            float h=Math.max(0,MeasureSpec.getSize(heightSpec)-getPaddingTop()-getPaddingBottom())/d;
-            int side=dp(FvsLayoutMetrics.sideWidth(w,h)),head=FvsLayoutMetrics.header(h);
-            defense.getLayoutParams().width=side;attack.getLayoutParams().width=side;
+            float h=MeasureSpec.getSize(heightSpec)/d;
+            int head=FvsLayoutMetrics.battleHeader(h),rackHeight=FvsLayoutMetrics.battleRackHeight(h);
             headerBar.getLayoutParams().height=dp(head);
-            footerBar.getLayoutParams().height=dp(FvsLayoutMetrics.footer(h));
+            footerBar.getLayoutParams().height=dp(FvsLayoutMetrics.compact(h)?30:34);
+            toolsRow.getLayoutParams().height=dp(rackHeight);
             for(int i=0;i<headerBar.getChildCount();i++)if(headerBar.getChildAt(i)!=status)
-                headerBar.getChildAt(i).getLayoutParams().height=dp(head-4);
-            if(defense.getChildCount()>0)defense.getChildAt(0).getLayoutParams().height=dp(FvsLayoutMetrics.compact(h)?24:32);
-            if(attack.getChildCount()>0)attack.getChildAt(0).getLayoutParams().height=dp(FvsLayoutMetrics.compact(h)?24:32);
+                headerBar.getChildAt(i).getLayoutParams().height=dp(head-2);
+            if(defenseRack!=null)defenseRack.cardWidth(dp(FvsLayoutMetrics.battleCardWidth(rackHeight-18)));
+            if(attackRack!=null)attackRack.cardWidth(dp(FvsLayoutMetrics.battleCardWidth(rackHeight-18)));
+
         }
         super.onMeasure(widthSpec,heightSpec);
     }
@@ -106,26 +113,21 @@ final class FvsTrialView extends LinearLayout {
         populate(attack,scene.trial.attackers(),FvsUnit.Role.ATTACK);
     }
     private void populate(LinearLayout panel,FvsUnit.Faction faction,FvsUnit.Role role){
-        panel.removeAllViews();FvsUi.panel(panel,FvsUi.accent(faction));panel.setPadding(dp(3),dp(3),dp(3),dp(3));
-        TextView heading=new TextView(getContext());heading.setTextColor(FvsUi.accent(faction));heading.setTextSize(12);heading.setIncludeFontPadding(false);heading.setGravity(Gravity.CENTER);
-        FvsUi.fit(heading,9,12,2);heading.setText(text(faction==FvsUnit.Faction.FREEDOM?"fvs_freedom":"fvs_safety")+"\n"+text(role==FvsUnit.Role.DEFENSE?"fvs_defense":"fvs_attack"));panel.addView(heading,new LayoutParams(-1,dp(32)));
-        FvsUnit[] roster=FvsTrial.roster(faction);
-        for(int i=0;i<roster.length;i+=2){
-            LinearLayout row=new LinearLayout(getContext());row.setBaselineAligned(false);
-            panel.addView(row,new LayoutParams(-1,0,1));
-            for(int j=i;j<Math.min(roster.length,i+2);j++){
-                FvsUnit unit=roster[j];
-                FvsModelCard card=new FvsModelCard(getContext(),unit,role,-1,false);
-                LayoutParams lp=new LayoutParams(0,-1,1);lp.setMargins(dp(1),dp(1),dp(1),dp(1));row.addView(card,lp);
-                card.setOnClickListener(v->{if(paused)return;scene.select(unit,role);game.invalidate();});
-            }
+        panel.removeAllViews();panel.setPadding(dp(2),0,dp(2),0);
+        TextView heading=new TextView(getContext());heading.setTextColor(FvsUi.accent(faction));heading.setTextSize(11);heading.setIncludeFontPadding(false);heading.setGravity(Gravity.CENTER);
+        FvsUi.fit(heading,8,11,1);heading.setText(text(faction==FvsUnit.Faction.FREEDOM?"fvs_freedom":"fvs_safety")+" · "+text(role==FvsUnit.Role.DEFENSE?"fvs_defense":"fvs_attack"));
+        panel.addView(heading,new LayoutParams(-1,dp(18)));
+        FvsBattleRack rack=new FvsBattleRack(getContext());
+        if(role==FvsUnit.Role.DEFENSE)defenseRack=rack;else attackRack=rack;
+        panel.addView(rack,new LayoutParams(-1,0,1));
+        for(FvsUnit unit:FvsTrial.roster(faction)){
+            FvsModelCard card=new FvsModelCard(getContext(),unit,role,-1,false);rack.addCard(card);
+            card.setOnClickListener(v->{if(paused||!game.isRunning())return;scene.select(unit,role);game.invalidate();});
         }
     }
     private void syncSelection(LinearLayout panel){
-        for(int i=1;i<panel.getChildCount();i++){
-            LinearLayout row=(LinearLayout)panel.getChildAt(i);
-            for(int j=0;j<row.getChildCount();j++){FvsModelCard card=(FvsModelCard)row.getChildAt(j);card.setSelected(scene.isSelected(card.unit,card.role));}
-        }
+        FvsBattleRack rack=panel==defense?defenseRack:attackRack;
+        if(rack!=null)rack.sync(scene);
     }
     private void refresh(){modeGlow.setTint(paused?0:scene.modeTint());erase.setSelected(scene.isRemoving());syncSelection(defense);syncSelection(attack);String value=text(scene.trial.environment.blizzard>0?"fvs_env_blizzard":"fvs_trial_title")+"\n"+text("pvs_breach")+" "+scene.trial.breaches+" · "+text("fvs_trial_defeated")+" "+scene.trial.defeated;if(!value.contentEquals(status.getText()))status.setText(value);}
 }
