@@ -246,7 +246,7 @@ final class FvsCourtyardArt {
             rect(c,314,66,686,71,0xffb5aa94);
             round(c,472,73,535,89,3,0xff505c55);
             for(int i=0;i<3;i++)oval(c,480+i*19,77,488+i*19,85,0xff737f6c);
-            for(int i=0;i<7;i++)rect(c,330+i*49,76,361+i*49,85,0xffa59a86);
+            for(int i=0;i<7;i++)if(i!=3&&i!=4)rect(c,330+i*49,76,361+i*49,85,0xffa59a86);
             for(int i=0;i<2;i++){
                 float x=i==0?328:661;
                 rect(c,x,96,x+11,239,0xff9c9585);
