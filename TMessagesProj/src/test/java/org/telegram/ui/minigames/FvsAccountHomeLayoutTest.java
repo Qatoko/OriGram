@@ -111,15 +111,16 @@ public class FvsAccountHomeLayoutTest {
         for(FvsWorldCamera.Zone zone:new FvsWorldCamera.Zone[]{FvsWorldCamera.Zone.FREEDOM,FvsWorldCamera.Zone.SAFETY}){
             boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
             float[][] areas={
-                {FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.RESIDENCE_X),FvsAccountHomeLayout.RESIDENCE_Y,FvsAccountHomeLayout.RESIDENCE_W,FvsAccountHomeLayout.RESIDENCE_H},
-                {FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.SHOP_X),FvsAccountHomeLayout.SHOP_Y,FvsAccountHomeLayout.SHOP_W,FvsAccountHomeLayout.SHOP_H},
+                {FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.RESIDENCE_X),FvsAccountHomeLayout.residenceY(freedom),FvsAccountHomeLayout.RESIDENCE_W,FvsAccountHomeLayout.RESIDENCE_H},
+                {FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.SHOP_X),FvsAccountHomeLayout.shopY(freedom),FvsAccountHomeLayout.SHOP_W,FvsAccountHomeLayout.SHOP_H},
                 {FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.CAMP_DOOR_X),FvsAccountHomeLayout.CAMP_DOOR_BOTTOM,FvsAccountHomeLayout.CAMP_DOOR_W,FvsAccountHomeLayout.CAMP_DOOR_H},
                 {383,FvsAccountHomeLayout.ROUTE_Y,FvsAccountHomeLayout.ROUTE_W,FvsAccountHomeLayout.ROUTE_H},
                 {617,FvsAccountHomeLayout.ROUTE_Y,FvsAccountHomeLayout.ROUTE_W,FvsAccountHomeLayout.ROUTE_H},
                 {500,190,180,60}
             };
-            assertTrue(FvsAccountHomeLayout.RESIDENCE_Y>=276);
-            assertTrue(FvsAccountHomeLayout.SHOP_Y>=FvsAccountHomeLayout.STREET_TOP);
+            assertTrue(FvsAccountHomeLayout.residenceY(freedom)>=276);
+            assertTrue(FvsAccountHomeLayout.shopY(freedom)>=FvsAccountHomeLayout.STREET_TOP);
+            assertTrue(FvsAccountHomeLayout.shopY(freedom)-FvsAccountHomeLayout.SHOP_H>FvsAccountHomeLayout.residenceY(freedom));
             for(int i=0;i<areas.length;i++){
                 bounds(areas[i]);
                 for(int j=i+1;j<areas.length;j++)assertFalse(overlaps(areas[i],areas[j]));
