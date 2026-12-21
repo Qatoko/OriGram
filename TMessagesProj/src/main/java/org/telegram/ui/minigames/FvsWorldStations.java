@@ -47,8 +47,8 @@ final class FvsWorldStations extends ViewGroup {
             add(Kind.ALMANAC,500,202,168,65,text("fvs_world_almanac"),STONE,almanac);
             add(Kind.SHOP,freedom?145:855,395,240,146,text("fvs_faction_shop"),tint,shop);
             add(Kind.HOME,freedom?855:145,395,240,146,text("fvs_faction_home"),tint,residence);
-            add(Kind.DUAL,500,354,115,91,text("fvs_faction_dual"),tint,dual);
-            add(Kind.WALLET,500,431,240,64,text(freedom?"pvs_keys":"pvs_eyes")+"  "+balance,tint,null);
+            add(Kind.DUAL,500,414,140,58,text("fvs_faction_dual"),tint,dual);
+            add(Kind.WALLET,500,482,210,56,text(freedom?"pvs_keys":"pvs_eyes")+"  "+balance,tint,null);
             CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
             for(CvsRoute r:CvsRoute.values())if(r.mentor==faction){
                 boolean defense=r.mode==CvsCampaign.CHATS;
@@ -178,7 +178,13 @@ final class FvsWorldStations extends ViewGroup {
                 box(c,30,15,170,59,6,0xff73553d);
                 box(c,35,20,165,54,4,cream);label(c,100,42,18,119,ink);
             }else{
-                // Wall-mounted plaques, not a continuous screen overlay.
+                // The exchange sign stands on two feet; the other signs are
+                // mounted to the actual rear wall.
+                if(slot.kind==Kind.DUAL){
+                    oval(c,32,72,168,84,0x30616c59);
+                    box(c,34,48,44,80,2,0xff73563e);
+                    box(c,156,48,166,80,2,0xff73563e);
+                }
                 box(c,10,12,190,76,8,0x32616c59);
                 box(c,8,8,192,72,7,0xff695440);
                 box(c,14,14,186,66,5,slot.kind==Kind.SIGN?cream:tint);
