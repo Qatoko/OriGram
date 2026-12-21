@@ -49,6 +49,7 @@ final class FvsTrial {
         final FvsMotion motion=new FvsMotion();
         float x,previous,hp,cooldown,muted,slow,marked,windup=-1,deathAge=-1;
         Actor target;
+        private boolean plukhFacesLeft;
         boolean farm,fallen,fallenAir,frozenThisStorm;
         float windRemaining,windDirection;
         int ice;
@@ -56,6 +57,15 @@ final class FvsTrial {
         float farmTarget,production;
         Actor(FvsUnit unit,FvsUnit.Role role,int lane,float x){
             this.unit=unit;this.role=role;this.lane=lane;this.x=previous=x;stats=stats(unit,role);hp=stats.hp;
+            plukhFacesLeft=role==FvsUnit.Role.ATTACK;
+        }
+        void faceTarget(Actor other){
+            if(unit==FvsUnit.SPAMMER&&other!=null&&Math.abs(other.x-x)>.015f)plukhFacesLeft=other.x<x;
+        }
+        FvsUnit.Role visualRole(){
+            if(unit==FvsUnit.SPAMMER&&motion.clip()==FvsMotion.Clip.ACTION)
+                return plukhFacesLeft?FvsUnit.Role.ATTACK:FvsUnit.Role.DEFENSE;
+            return role;
         }
         boolean alive(){return hp>0;}
         float ratio(){return Math.max(0,hp/stats.hp);}
@@ -203,6 +213,7 @@ final class FvsTrial {
     }
     private void strike(Actor a,Actor b){
         if(b==null||!b.alive()||!inFront(a,b)||Math.abs(a.x-b.x)>a.stats.range+.25f||a.muted>0)return;
+        a.faceTarget(b);
         float power=a.stats.damage*a.damage.action();
         emit(Event.STRIKE,a,b,power);
         switch(a.unit){
@@ -302,7 +313,7 @@ final class FvsTrial {
             if(support(a))continue;
             Actor b=target(a);
             if(b!=null){
-                if(a.cooldown<=0&&a.muted<=0){a.target=b;a.windup=0;a.cooldown=a.stats.interval*(a.slow>0?1.6f:1);a.motion.play(FvsMotion.Clip.ACTION);}
+                if(a.cooldown<=0&&a.muted<=0){a.target=b;a.faceTarget(b);a.windup=0;a.cooldown=a.stats.interval*(a.slow>0?1.6f:1);a.motion.play(FvsMotion.Clip.ACTION);}
                 else if(a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
             }else if(a.role==FvsUnit.Role.ATTACK){
                 float next=a.x-a.stats.speed*a.damage.movement()*(a.slow>0?.48f:1)*actorDt;
