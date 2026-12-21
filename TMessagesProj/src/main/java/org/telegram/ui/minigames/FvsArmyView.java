@@ -92,6 +92,15 @@ final class FvsArmyView extends LinearLayout {
         }
         super.onMeasure(ws,hs);
     }
+    // The book can still scroll on compact displays. A vertical gesture
+    // starting at its corresponding edge belongs to the world camera.
+    private final int[] readingLocation=new int[2];
+    boolean allowsWorldExit(float rawX,float rawY,float fingerDy){
+        reading.getLocationOnScreen(readingLocation);
+        boolean inside=rawX>=readingLocation[0]&&rawX<readingLocation[0]+reading.getWidth()
+                &&rawY>=readingLocation[1]&&rawY<readingLocation[1]+reading.getHeight();
+        return !inside||!reading.canScrollVertically(fingerDy>0?-1:1);
+    }
     boolean closeExchange(){if(!exchangeOpen)return false;toggleExchange(false);return true;}
     private void toggleExchange(boolean open){
         if(exchange==null)return;
