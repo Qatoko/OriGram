@@ -13,7 +13,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
         FvsUnit unit;
         float from,to,age,life,amount;
         int lane,tint;
-        boolean left;
+        boolean left,attackForm;
     }
     private final Fx[] effects=new Fx[CAP];
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -27,6 +27,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
         Fx fx=effects[cursor];cursor=(cursor+1)%CAP;
         fx.event=event;fx.unit=source==null?target.unit:source.unit;fx.from=source==null?target.x:source.x;fx.to=target.x;
         fx.left=source!=null&&source.visualRole()==FvsUnit.Role.ATTACK;
+        fx.attackForm=source!=null&&source.role==FvsUnit.Role.ATTACK;
         fx.lane=target.lane;fx.amount=amount;fx.age=0;fx.tint=FvsUi.accent(fx.unit.faction);
         float pan=CvsSoundEvents.fieldPan(target.x);
         switch(event){
@@ -103,8 +104,8 @@ final class FvsCombatFx implements FvsTrial.Feedback {
                             break;
                         case SPAMMER:{
                             float scale=Math.min(cell/108f,lane/130f),dir=fx.left?-1:1;
-                            float mx=from+dir*FvsPlukhBattleArt.RELEASE_X*scale;
-                            float my=FvsTrialScene.laneY(fx.lane+.5f,h)+lane*.32f+FvsPlukhBattleArt.RELEASE_Y*scale;
+                            float mx=from+dir*FvsPlukhBattleArt.RELEASE_X*scale*FvsPlukhBattleArt.formX(fx.attackForm);
+                            float my=FvsTrialScene.laneY(fx.lane+.5f,h)+lane*.32f+FvsPlukhBattleArt.RELEASE_Y*scale*FvsPlukhBattleArt.formY(fx.attackForm);
                             // Overlap can put the target center inside the body. Never draw a backward ray.
                             float reach=Math.max(u*.12f,dir*(x-mx));
                             float travel=reach*CvsSkeleton.ease(t);
