@@ -28,8 +28,14 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);setMeasuredDimension(w,h);
         for(int i=0;i<ANCHORS.length;i++){
             float[] a=ANCHORS[i];
-            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(a[2]*w/1000f)),MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(a[3]*h/500f)),MeasureSpec.EXACTLY));
+            int width=Math.max(1,Math.round(a[2]*w/1000f)),height=Math.max(1,Math.round(a[3]*h/500f));
+            if(i>=4){
+                View board=getChildAt(3);
+                float scale=Math.min(board.getMeasuredWidth()/340f,board.getMeasuredHeight()/220f);
+                width=Math.max(1,Math.round(68*scale));height=Math.max(1,Math.round(65.45f*scale));
+            }
+            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height,MeasureSpec.EXACTLY));
         }
     }
     @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
@@ -42,8 +48,8 @@ final class FvsCourtyardLandmarks extends ViewGroup {
                 float scale=Math.min(board.getWidth()/340f,board.getHeight()/220f);
                 float middle=board.getLeft()+board.getWidth()*.5f;
                 float top=board.getBottom()-220*scale;
-                x=Math.round(middle+(i==4?-184:184)*scale-w*.5f);
-                y=Math.round(top+5*scale);
+                x=Math.round(middle+(i==4?-173:173)*scale-w*.5f);
+                y=Math.round(top+12*scale);
             }
             child.layout(x,y,x+w,y+h);
         }

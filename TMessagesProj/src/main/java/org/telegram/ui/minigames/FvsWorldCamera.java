@@ -21,13 +21,11 @@ final class FvsWorldCamera {
         else{x=0;y=clamp(startY-dy,-1,0);}
     }
     Zone release(float vx,float vy){
-        if(horizontal&&Math.abs(vx)>.65f){
-            int from=Math.round(startX);
-            int next=Math.max(-1,Math.min(1,from+(vx<0?1:-1)));
-            return next<0?Zone.FREEDOM:next>0?Zone.SAFETY:Zone.CENTER;
+        if(horizontal){
+            float projected=FvsRoomPassage.projection(x,vx);
+            return projected<-.5f?Zone.FREEDOM:projected>.5f?Zone.SAFETY:Zone.CENTER;
         }
-        if(!horizontal&&Math.abs(vy)>.65f)return vy>0?Zone.ALMANAC:Zone.CENTER;
-        return nearest();
+        return FvsRoomPassage.projection(y,vy)<-.5f?Zone.ALMANAC:Zone.CENTER;
     }
     Zone nearest(){
         if(y<-.5f)return Zone.ALMANAC;

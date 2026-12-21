@@ -13,6 +13,7 @@ import android.widget.FrameLayout;
 final class FvsSpatialHomeView extends FrameLayout {
     private final FvsWorldCamera camera;
     private final FvsCourtyardArt art=new FvsCourtyardArt();
+    private final FvsRoomPassageArt passageArt=new FvsRoomPassageArt();
     private final FrameLayout[] pages=new FrameLayout[FvsWorldCamera.Zone.values().length];
     private final FvsAmbientLayer[] ambientLayers=new FvsAmbientLayer[FvsWorldCamera.Zone.values().length];
     private boolean ambientQueued;
@@ -70,7 +71,11 @@ final class FvsSpatialHomeView extends FrameLayout {
         updatePages();
     }
     private boolean ambientActive(){
-        return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus();
+        if(!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE||!hasWindowFocus()||camera==null)return false;
+        for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
+            if(ambientLayers[z.ordinal()]!=null&&Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f)return true;
+        }
+        return false;
     }
     private void scheduleAmbient(){
         if(!ambientQueued&&ambientActive()){ambientQueued=true;postDelayed(ambientFrame,33);}
@@ -113,6 +118,10 @@ final class FvsSpatialHomeView extends FrameLayout {
             int saved=c.save();c.translate(x,y);art.draw(c,z,w,h);c.restoreToCount(saved);
         }
     }
+    @Override protected void dispatchDraw(Canvas c){
+        super.dispatchDraw(c);
+        passageArt.draw(c,getWidth(),getHeight(),camera.x,camera.y);
+    }
     private void updatePages(){
         int w=getWidth(),h=getHeight();
         for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
@@ -120,17 +129,19 @@ final class FvsSpatialHomeView extends FrameLayout {
             p.setTranslationX(x);p.setTranslationY(y);
             boolean visible=Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f;
             int visibility=visible?VISIBLE:INVISIBLE;if(p.getVisibility()!=visibility)p.setVisibility(visibility);
-            p.setImportantForAccessibility(visible&&z==target&&!dragging&&animator==null?
-                    IMPORTANT_FOR_ACCESSIBILITY_AUTO:IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            int importance=visible&&z==target&&!dragging&&animator==null?
+                    IMPORTANT_FOR_ACCESSIBILITY_AUTO:IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS;
+            if(p.getImportantForAccessibility()!=importance)p.setImportantForAccessibility(importance);
         }
         invalidate();
+        if(ambientActive())scheduleAmbient();else stopAmbient();
     }
     private void stopAnimation(){if(animator!=null){ValueAnimator a=animator;animator=null;a.removeAllListeners();a.cancel();}}
     void go(FvsWorldCamera.Zone zone){
         stopAnimation();target=zone;changed.accept(zone);
         float x=camera.x,y=camera.y;
         if(Math.abs(x-zone.x)+Math.abs(y-zone.y)<.001f){camera.set(zone);updatePages();return;}
-        ValueAnimator a=ValueAnimator.ofFloat(0,1);animator=a;a.setDuration(270);a.setInterpolator(new DecelerateInterpolator(1.5f));
+        ValueAnimator a=ValueAnimator.ofFloat(0,1);animator=a;a.setDuration(FvsRoomPassage.duration(Math.abs(x-zone.x)+Math.abs(y-zone.y)));a.setInterpolator(new DecelerateInterpolator(1.5f));
         a.addUpdateListener(v->{camera.interpolate(x,y,zone,(float)v.getAnimatedValue());updatePages();});
         a.addListener(new android.animation.AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(android.animation.Animator animation){
@@ -167,9 +178,13 @@ final class FvsSpatialHomeView extends FrameLayout {
         tracking=false;dragging=false;
         if(settle)go(camera.nearest());
     }
+    private boolean settledLibrary(){
+        return target==FvsWorldCamera.Zone.ALMANAC&&animator==null&&!dragging&&
+                Math.abs(camera.x)+Math.abs(camera.y+1)<.001f;
+    }
     @Override public boolean onInterceptTouchEvent(MotionEvent e){
-        // The library owns scrolling and card selection; use its exit to return.
-        if(target==FvsWorldCamera.Zone.ALMANAC&&animator==null&&camera.nearest()==target)return false;
+        // The library owns both its scrollable children and blank space.
+        if(settledLibrary())return false;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:begin(e);return false;
             case MotionEvent.ACTION_MOVE:
@@ -191,6 +206,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         }
     }
     @Override public boolean onTouchEvent(MotionEvent e){
+        if(settledLibrary())return true;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:if(!tracking)begin(e);return true;
             case MotionEvent.ACTION_MOVE:
