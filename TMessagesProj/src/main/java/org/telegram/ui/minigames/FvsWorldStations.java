@@ -47,9 +47,9 @@ final class FvsWorldStations extends ViewGroup {
                     FvsAccountHomeLayout.CAMP_DOOR_BOTTOM,FvsAccountHomeLayout.CAMP_DOOR_W,
                     FvsAccountHomeLayout.CAMP_DOOR_H,text("fvs_world_return_home"),tint,back);
             add(Kind.SHOP,FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.SHOP_X),
-                    FvsAccountHomeLayout.SHOP_Y,FvsAccountHomeLayout.SHOP_W,FvsAccountHomeLayout.SHOP_H,text("fvs_faction_shop"),tint,shop);
+                    FvsAccountHomeLayout.shopY(freedom),FvsAccountHomeLayout.SHOP_W,FvsAccountHomeLayout.SHOP_H,text("fvs_faction_shop"),tint,shop);
             add(Kind.HOME,FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.RESIDENCE_X),
-                    FvsAccountHomeLayout.RESIDENCE_Y,FvsAccountHomeLayout.RESIDENCE_W,FvsAccountHomeLayout.RESIDENCE_H,text("fvs_faction_home"),tint,residence);
+                    FvsAccountHomeLayout.residenceY(freedom),FvsAccountHomeLayout.RESIDENCE_W,FvsAccountHomeLayout.RESIDENCE_H,text("fvs_faction_home"),tint,residence);
             add(Kind.DUAL,500,190,180,60,text("fvs_faction_dual"),tint,dual);
             CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
             for(CvsRoute r:CvsRoute.values())if(r.mentor==faction){
@@ -125,10 +125,26 @@ final class FvsWorldStations extends ViewGroup {
             boolean shop=slot.kind==Kind.SHOP;
             boolean residence=slot.kind==Kind.HOME;
             float w=200,h=door||shop||residence?150:84;
-            float scale=Math.min(getWidth()/w,getHeight()/h);
-            c.translate((getWidth()-w*scale)*.5f,getHeight()-h*scale);c.scale(scale,scale);
+            // Same world projection as foundations and background, not a second fit-inside scale.
+            if(residence||shop||slot.kind==Kind.DEFENSE||slot.kind==Kind.ATTACK)c.scale(getWidth()/w,getHeight()/h);
+            else {float scale=Math.min(getWidth()/w,getHeight()/h);c.translate((getWidth()-w*scale)*.5f,getHeight()-h*scale);c.scale(scale,scale);}
             int ink=0xff554b3c,cream=0xffeee0c2,tint=slot.tint;
-            if(residence){
+            if(residence&&tint==WARM){
+                // Security service quarters: rectangular module, recessed entry and vents.
+                oval(c,4,132,195,150,0x35616d5d);
+                polygon(c,0xff87958e,151,35,194,12,194,116,151,140);
+                box(c,10,35,151,140,2,0xffa9b5ad);
+                polygon(c,0xffc7cfbf,10,35,53,12,194,12,151,35);
+                box(c,7,33,155,42,1,0xff52686a);
+                box(c,18,57,65,91,2,0xff52686a);box(c,22,61,61,87,1,0xff83a0a2);
+                line(c,42,61,42,87,1.8f,0xff52686a);
+                box(c,80,74,128,140,2,0xff506265);box(c,85,79,123,136,1,0xff778b89);
+                line(c,104,80,104,135,1.5f,0xff52686a);
+                box(c,112,104,117,112,1,cream);
+                for(int i=0;i<4;i++)polygon(c,0xff586c70,160,52+i*12,184,39+i*12,184,43+i*12,160,56+i*12);
+                box(c,36,43,137,61,2,0xff5d7071);label(c,86,56,13,94,cream);
+                polygon(c,0xff9aaba6,73,140,135,140,144,148,65,148);
+            }else if(residence){
                 // Three visible planes, with the foundation touching the
                 // authored ground pad. The rear corner rises with the roof.
                 oval(c,4,132,197,149,0x35616d5d);
@@ -136,8 +152,8 @@ final class FvsWorldStations extends ViewGroup {
                 box(c,15,50,154,139,3,0xff735941);
                 box(c,21,55,150,134,2,0xffd5c6a4);
                 polygon(c,0xffab9b80,152,125,193,104,193,116,152,140);
-                polygon(c,0xff688272,9,51,80,10,121,0,193,34,154,51);
-                polygon(c,tint,80,10,121,0,193,34,154,51);
+                polygon(c,0xff688272,9,51,80,12,121,0,193,34,154,51);
+                polygon(c,tint,80,12,121,0,193,34,154,51);
                 polygon(c,0xff486155,9,51,154,51,193,34,193,40,154,57,9,57);
                 box(c,27,79,57,109,3,ink);box(c,31,83,53,105,2,0xff8caeaa);
                 line(c,42,83,42,105,2,cream);
@@ -145,8 +161,21 @@ final class FvsWorldStations extends ViewGroup {
                 oval(c,109,107,115,113,cream);
                 polygon(c,0xff647d76,164,68,183,59,183,89,164,99);
                 line(c,173,64,173,94,1.8f,cream);
-                box(c,50,54,132,74,3,0xffe6d4ad);label(c,91,68,15,77,ink);
+                box(c,49,56,133,75,3,0xffe6d4ad);label(c,91,69,14,77,ink);
+                box(c,17,113,62,133,3,0xff977e5e);
+                for(int i=0;i<3;i++){oval(c,20+i*13,104,34+i*13,119,0xff7a9873);oval(c,25+i*13,104,30+i*13,109,0xffe5c785);}
                 box(c,77,132,133,140,2,0xffb49b77);
+            }else if(shop&&tint==WARM){
+                // A fixed service kiosk, not the Freedom van mirrored.
+                oval(c,4,132,196,150,0x35616d5d);
+                polygon(c,0xff7f9290,161,29,193,13,193,121,161,143);
+                box(c,10,29,162,143,3,0xffa9b4aa);
+                polygon(c,0xffc7d0c6,10,29,42,13,193,13,161,29);
+                box(c,10,27,162,38,1,0xff52686a);
+                box(c,25,48,147,102,3,0xff52686a);box(c,30,53,142,97,2,0xff8ca9a6);
+                for(int i=0;i<3;i++){box(c,38+i*33,66,59+i*33,91,2,0xffd0d5c3);box(c,40+i*33,63,57+i*33,68,1,0xff697e7c);}
+                box(c,20,99,151,111,2,0xff697f7d);box(c,40,115,131,136,2,0xff5d7071);label(c,86,129,15,86,cream);
+                box(c,166,45,185,69,2,0xff52686a);oval(c,171,51,180,59,0xffb5d899);
             }else if(shop){
                 // A parked service van, the physical entrance to the faction shop.
                 oval(c,4,126,196,148,0x35616d5d);
@@ -177,8 +206,10 @@ final class FvsWorldStations extends ViewGroup {
                 }
                 box(c,43,50,157,138,7,ink);
                 box(c,49,56,151,134,5,tint);
-                for(int i=0;i<3;i++)line(c,70+i*30,59,70+i*30,129,1.8f,ink);
-                oval(c,133,98,141,106,cream);
+                if(tint==WARM&&slot.kind!=Kind.CATALOG){
+                    box(c,51,58,99,133,2,0xff879c98);box(c,101,58,149,133,2,0xff718784);
+                    line(c,100,58,100,133,2,ink);box(c,91,98,96,109,1,cream);box(c,104,98,109,109,1,cream);
+                }else{for(int i=0;i<3;i++)line(c,70+i*30,59,70+i*30,129,1.8f,ink);oval(c,133,98,141,106,cream);}
                 if(slot.kind==Kind.CATALOG)polygon(c,0xff746550,6,38,100,2,194,38);
                 box(c,21,24,179,51,4,0xffe6d4ad);
                 label(c,100,42,16,146,ink);
