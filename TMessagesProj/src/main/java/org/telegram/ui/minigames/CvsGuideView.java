@@ -11,6 +11,8 @@ import android.view.View;
 final class CvsGuideView extends View {
     enum Pose { CALM, EXPLAIN, POINT, FLEX, HAPPY, SERIOUS }
     private final CvsCampaign side;
+    private final android.graphics.Bitmap authored;
+    private final android.graphics.RectF authoredRect=new android.graphics.RectF();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
     private static final int INK=0xff25222e, SKIN=0xffffd6bd, SHADOW=0xffe6aa94, WHITE=0xfffff7ee;
@@ -23,8 +25,17 @@ final class CvsGuideView extends View {
     private float idleAge,gesture,goal,reactionUntil=-1;
     private boolean speaking,animated=true;
     private Pose pose=Pose.CALM;
-    CvsGuideView(Context c,CvsCampaign side){
+    CvsGuideView(Context c,CvsCampaign side){this(c,side,false);}
+    CvsGuideView(Context c,CvsCampaign side,boolean useAuthored){
         super(c);this.side=side;
+        android.graphics.Bitmap image=null;
+        if(useAuthored){
+            String file=side==CvsCampaign.CHATS?"bezurov.webp":"zapretka.webp";
+            try(java.io.InputStream in=c.getAssets().open("origram/fvs_heroes/"+file)){
+                image=android.graphics.BitmapFactory.decodeStream(in);
+            }catch(java.io.IOException ignored){}
+        }
+        authored=image;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     void setSpeaking(boolean value){if(speaking!=value){speaking=value;invalidate();}}
@@ -77,7 +88,8 @@ final class CvsGuideView extends View {
             }
             previous=now;
         }else previous=0;
-        drawModel(c,idleAge,false);c.restoreToCount(save);
+        if(authored==null)drawModel(c,idleAge,false);else drawAuthored(c);
+        c.restoreToCount(save);
         if(canAnimate()&&!frameQueued){frameQueued=true;postDelayed(frame,speaking||Math.abs(gesture-goal)>.02f?33:66);}
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused&&reactionUntil>=0){setSpeaking(false);setPose(Pose.CALM);}wake();}
@@ -85,6 +97,19 @@ final class CvsGuideView extends View {
     @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(frame!=null){if(!isShown()&&reactionUntil>=0){setSpeaking(false);setPose(Pose.CALM);}wake();}}
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(frame!=null)wake();}
     @Override protected void onDetachedFromWindow(){stopClock();super.onDetachedFromWindow();}
+    /** Source render from the authored PvS-Space rig. A light grounded
+     * idle/lean is deliberately separate from the future skeletal player. */
+    private void drawAuthored(Canvas c){
+        float h=105,w=h*authored.getWidth()/authored.getHeight();
+        float breathe=(float)Math.sin(idleAge*2.7f);
+        float poseHeight=h*(1+.008f*breathe+.008f*gesture);
+        int n=c.save();
+        oval(c,0x2d594d3f,-w*.39f,48,w*.39f,54);
+        c.translate(0,51);c.rotate(-1.6f*gesture+.28f*breathe);
+        authoredRect.set(-w*.5f,-poseHeight,w*.5f,0);
+        p.setColor(0xffffffff);p.setAlpha(255);p.setFilterBitmap(true);
+        c.drawBitmap(authored,null,authoredRect,p);c.restoreToCount(n);
+    }
     void drawModel(Canvas c,float time,boolean happy){
         int model=c.save();
         float breathe=(float)Math.sin(time*2.7f);
