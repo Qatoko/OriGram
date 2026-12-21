@@ -76,6 +76,7 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             super(c);setFocusable(true);setContentDescription(text("fvs_world_almanac"));
             setOnClickListener(v->action.run());
         }
+        @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
         @Override protected void onDraw(Canvas c){
             int s=c.save();c.scale(getWidth()/134f,getHeight()/204f);
             // The arch is already visible in the wall; the upper tab names it.
@@ -95,14 +96,14 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             int s=c.save();c.scale(getWidth()/180f,getHeight()/68f);
             poly(c,0xff8d7b60,23,3,157,3,179,65,1,65);
             poly(c,0xff4b4235,29,8,151,8,168,60,12,60);
-            for(int i=0;i<5;i++){
+            for(int i=0;i<4;i++){
                 float y=12+i*9.5f,inset=27-i*3;
                 poly(c,0xff9b8867,inset,y,180-inset,y,180-inset+3,y+6,inset-3,y+6);
                 poly(c,0xff625540,inset-3,y+6,180-inset+3,y+6,180-inset+4,y+9,inset-4,y+9);
             }
             poly(c,isPressed()?0xffd6c39b:0xffb49b77,1,65,179,65,179,68,1,68);
-            rect(c,40,43,140,60,3,0xff584a38);
-            label(c,name,90,55,10,94,0xffead9b5,Paint.Align.CENTER,true);
+            poly(c,0xff917c5d,13,51,167,51,179,65,1,65);
+            label(c,name,90,61,10,150,0xfff0dfb8,Paint.Align.CENTER,true);
             c.restoreToCount(s);
         }
     }
