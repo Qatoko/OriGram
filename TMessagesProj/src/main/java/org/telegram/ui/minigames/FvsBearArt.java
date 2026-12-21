@@ -14,6 +14,7 @@ final class FvsBearArt implements FvsCharacterBackend {
     private static float lerp(float a,float b,float t){return a+(b-a)*t;}
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path q=new Path(),cabWindow=new Path();
+    private final Path silhouette=new Path(),piece=new Path();
     FvsBearArt(){p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);}
     private static float clamp(float t){return Float.isFinite(t)?Math.max(0,Math.min(1,t)):0;}
     private void fill(int tint){p.setColor(tint);p.setStyle(Paint.Style.FILL);}
@@ -41,16 +42,58 @@ final class FvsBearArt implements FvsCharacterBackend {
         }
         oval(c,0,0,3.8f,3.8f,INK);oval(c,0,0,2.1f,2.1f,RIM);c.restoreToCount(n);
     }
+    private void joinOval(float x,float y,float rx,float ry){
+        piece.rewind();piece.addOval(x-rx,y-ry,x+rx,y+ry,Path.Direction.CW);
+        silhouette.op(piece,Path.Op.UNION);
+    }
+    private void joinLimb(float x,float y,float xx,float yy,float width){
+        q.rewind();q.moveTo(x,y);q.lineTo(xx,yy);
+        stroke(INK,width);piece.rewind();p.getFillPath(q,piece);
+        silhouette.op(piece,Path.Op.UNION);
+    }
+    private void paintSilhouette(Canvas c,int tint){
+        fill(tint);c.drawPath(silhouette,p);
+        stroke(INK,2);c.drawPath(silhouette,p);
+    }
     private void head(Canvas c,float x,float y,float size,boolean blink){
         int n=c.save();c.translate(x,y);c.scale(size,size);
-        oval(c,-13,-13,7,7,FUR);oval(c,11,-14,7,7,FUR);
+        // Merge ears, muzzle and head before inking. Only the outside
+        // silhouette gets a contour; overlapping circles never leave seams.
+        silhouette.rewind();silhouette.addOval(-20,-18,20,18,Path.Direction.CW);
+        joinOval(-13,-13,7,7);joinOval(11,-14,7,7);joinOval(10,7,12,8);
+        joinOval(20,4,4.7f,3.5f);
+        fill(FUR);c.drawPath(silhouette,p);
+        int inside=c.save();c.clipPath(silhouette);
         oval(c,-13,-13,3.6f,3.6f,DARK);oval(c,11,-14,3.6f,3.6f,DARK);
-        oval(c,0,0,20,18,FUR);stroke(INK,2);c.drawOval(-20,-18,20,18,p);
-        oval(c,10,7,12,8,MUZZLE);oval(c,20,4,4.7f,3.5f,INK);
+        oval(c,10,7,12,8,MUZZLE);
+        c.restoreToCount(inside);
+        stroke(INK,2);c.drawPath(silhouette,p);
+        oval(c,20,4,4.7f,3.5f,INK);
         if(blink){line(c,3,-5,9,-5,2,INK);line(c,13,-4,17,-4,1.8f,INK);}
-        else{oval(c,6,-6,2.5f,3.8f,INK);oval(c,15,-5,1.8f,3.1f,INK);oval(c,6.6f,-7, .8f,1,0xfff1debb);}
+        else{oval(c,6,-6,2.5f,3.8f,INK);oval(c,15,-5,1.8f,3.1f,INK);oval(c,6.6f,-7,.8f,1,0xfff1debb);}
         q.rewind();q.moveTo(20,8);q.quadTo(15,13,9,10);stroke(INK,1.5f);c.drawPath(q,p);
         c.restoreToCount(n);
+    }
+    private void roofTorso(Canvas c,float x,float y){
+        // Torso, thighs and feet are a single connected mass. The soles
+        // meet the actual roof at y=-78, even during the wind-up.
+        silhouette.rewind();silhouette.addOval(x-25,y-15,x+11,y+23,Path.Direction.CW);
+        joinLimb(x-12,y+13,-7,-85,12);
+        joinLimb(x+2,y+12,14,-85,12);
+        joinOval(-7,-83,9,5);joinOval(15,-83,9,5);
+        paintSilhouette(c,FUR);
+        int inside=c.save();c.clipPath(silhouette);
+        oval(c,x-3,y+10,11,10,MUZZLE);
+        c.restoreToCount(inside);
+    }
+    private void arm(Canvas c,float x,float y,float ex,float ey,boolean near){
+        // Round outlined limb, with the shoulder seam concealed by fur.
+        float mx=(x+ex)*.5f-3,my=(y+ey)*.5f+4;
+        q.rewind();q.moveTo(x,y);q.quadTo(mx,my,ex,ey);
+        stroke(INK,11);c.drawPath(q,p);
+        stroke(near?FUR:DARK,7.5f);c.drawPath(q,p);
+        oval(c,ex,ey,4.5f,4.5f,near?FUR:DARK);
+        if(near)oval(c,x,y,5.1f,5.1f,FUR);
     }
     private void cabin(Canvas c,boolean driver,boolean wreck,float time,float movement){
         // Paint all interior parts inside the actual window opening. The mask
@@ -128,7 +171,8 @@ final class FvsBearArt implements FvsCharacterBackend {
         chassis(c,attack,true,attack?-rotation:0,null,age,0,shake*.6f,shake);
         if(!attack){
             int body=c.save();c.translate(7,-82+shake*.6f);c.rotate(55+15*danger);
-            oval(c,-10,0,15,12,FUR);head(c,5,-4,.71f,true);
+            silhouette.rewind();silhouette.addOval(-25,-12,5,12,Path.Direction.CW);
+            paintSilhouette(c,FUR);head(c,5,-4,.71f,true);
             c.restoreToCount(body);
         }
         for(int i=0;i<5;i++){
@@ -214,15 +258,21 @@ final class FvsBearArt implements FvsCharacterBackend {
                 float torsoX=4+lean+breathing*.7f,torsoY=-102+4*pull+breathing*1.1f;
                 float wheelX=lerp(32,THROW_X,push)-15*pull;
                 float wheelY=lerp(-92,THROW_Y,push)-13*pull;
-                // Both feet remain planted on the cab roof, the torso shifts above them.
-                rounded(c,-15,-85,2,-78,5,FUR);rounded(c,7,-85,23,-78,5,FUR);
-                oval(c,torsoX-7,torsoY+4,18,19,FUR);oval(c,torsoX-3,torsoY+10,11,10,MUZZLE);
+                int roof=c.save();c.translate(0,bob);c.rotate(pitch,0,-15);
+                boolean holding=!action||t<.42f;
+                float recover=holding?0:smooth((t-.42f)/.48f);
+                float farX=lerp(wheelX-10,torsoX+3,recover);
+                float farY=lerp(wheelY-8,torsoY+15,recover);
+                float nearX=lerp(wheelX-7,torsoX+13,recover);
+                float nearY=lerp(wheelY+9,torsoY+16,recover);
+                // Rear arm behind the body and wheel, front arm above them.
+                arm(c,torsoX+3,torsoY-5,farX,farY,false);
+                roofTorso(c,torsoX,torsoY);
                 int h=c.save();c.rotate(-5*pull+5*push+breathing*1.3f,torsoX,torsoY-17);
                 head(c,torsoX,torsoY-17,.88f,(time%3.8f)>.0f&&(time%3.8f)<.11f);c.restoreToCount(h);
-                line(c,torsoX+3,torsoY-5,wheelX-10,wheelY-8,8.5f,DARK);
-                if(!action||t<.42f)wheel(c,wheelX,wheelY,17,40*pull-45*push);
-                line(c,torsoX+9,torsoY+5,wheelX-7,wheelY+9,9,FUR);
-                oval(c,wheelX-7,wheelY+9,5,5,FUR);
+                if(holding)wheel(c,wheelX,wheelY,17,40*pull-45*push);
+                arm(c,torsoX+9,torsoY+5,nearX,nearY,true);
+                c.restoreToCount(roof);
                 if(previewEffects&&action&&t>=.42f){
                     float q=clamp((t-.42f)/.58f);
                     float xx=THROW_X+q*65,yy=-17+(THROW_Y+17)*(1-q)*(1-q);
