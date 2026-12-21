@@ -19,12 +19,10 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         addView(new LibraryEntrance(c,almanac),new LayoutParams(0,0));
         addView(new SideDoor(c,false,freedom),new LayoutParams(0,0));
         addView(new SideDoor(c,true,safety),new LayoutParams(0,0));
-        addView(new Board(c,wins,losses,keys,eyes),new LayoutParams(0,0));
+        addView(new Board(c,wins,losses),new LayoutParams(0,0));
         addView(new WallTag(c,false,text("minigames_exit"),exit),new LayoutParams(0,0));
-        addView(new WallTag(c,true,text("fvs_world_settings"),settings),new LayoutParams(0,0));
         addView(new Hatch(c,roots),new LayoutParams(0,0));
     }
-    void updateBalances(int keys,int eyes){((Board)getChildAt(3)).updateBalances(keys,eyes);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     @Override protected void onMeasure(int ws,int hs){
         int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);setMeasuredDimension(w,h);
@@ -139,13 +137,12 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         }
     }
     private static final class Board extends ArtView {
-        final String[] names={text("fvs_world_wins"),text("fvs_world_losses"),text("pvs_keys"),text("pvs_eyes")};
+        final String[] names={text("fvs_world_wins"),text("fvs_world_losses")};
         final String[] values;
-        Board(Context c,int wins,int losses,int keys,int eyes){
-            super(c);values=new String[]{Integer.toString(wins),Integer.toString(losses),Integer.toString(keys),Integer.toString(eyes)};
+        Board(Context c,int wins,int losses){
+            super(c);values=new String[]{Integer.toString(wins),Integer.toString(losses)};
             updateDescription();setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setFocusable(true);
         }
-        void updateBalances(int keys,int eyes){values[2]=Integer.toString(keys);values[3]=Integer.toString(eyes);updateDescription();invalidate();}
         private void updateDescription(){
             StringBuilder description=new StringBuilder(text("fvs_world_stats"));
             for(int i=0;i<names.length;i++)description.append(", ").append(names[i]).append(": ").append(values[i]);
@@ -161,13 +158,13 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             rect(c,6,6,196,31,5,0xff75553e);
             label(c,text("fvs_world_stats"),101,23,15,166,0xfff0dfb8,Paint.Align.CENTER,true);
             oval(c,10,14,14,18,0xffc7ad86);oval(c,188,14,192,18,0xffc7ad86);
-            int[] colors={0xffad9257,0xffa76d66,0xff8c815a,0xff64868b};
-            for(int i=0;i<4;i++){
-                float y=48+i*23;
+            int[] colors={0xffad9257,0xffa76d66};
+            for(int i=0;i<names.length;i++){
+                float y=61+i*45;
                 oval(c,14,y-8,23,y+1,colors[i]);
                 label(c,names[i],30,y,13,114,0xff5d4b37,Paint.Align.LEFT,false);
                 label(c,values[i],187,y,14,41,0xff514031,Paint.Align.RIGHT,true);
-                if(i!=3)rect(c,13,y+6,188,y+7,0,0xffc7ad86);
+                if(i+1<names.length)rect(c,13,y+14,188,y+15,0,0xffc7ad86);
             }
             c.restoreToCount(s);
         }
