@@ -122,6 +122,13 @@ final class FvsSpatialHomeView extends FrameLayout {
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);if(focus)scheduleAmbient();else stopAmbient();
     }
+    void setSafeInsets(int left,int top,int right,int bottom){
+        // Paint the whole world behind system areas; only controls are inset.
+        for(FrameLayout page:pages){
+            if(page.getPaddingLeft()!=left||page.getPaddingTop()!=top||page.getPaddingRight()!=right||page.getPaddingBottom()!=bottom)
+                page.setPadding(left,top,right,bottom);
+        }
+    }
     private FrameLayout page(FvsWorldCamera.Zone zone){return pages[zone.ordinal()];}
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);updatePages();}
     @Override protected void onDraw(Canvas c){
