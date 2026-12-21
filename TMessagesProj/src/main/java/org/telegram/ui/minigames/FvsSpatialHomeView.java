@@ -23,6 +23,8 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final java.util.function.Consumer<FvsWorldCamera.Zone> changed;
     private final CvsAudio audio;
     private FvsArmyView almanac;
+    private FvsWorldChrome chrome;
+    private FvsWorldCamera.Zone chromeZone;
     private FvsFactionDesk desk;
     private FrameLayout deskPage;
     private int safeLeft,safeTop,safeRight,safeBottom;
@@ -32,8 +34,9 @@ final class FvsSpatialHomeView extends FrameLayout {
     private FvsWorldCamera.Zone target;
     private ValueAnimator animator;
     private VelocityTracker velocity;
-    private float downX,downY;
-    private boolean dragging,tracking;
+    private float downX,downY,downRawX,downRawY;
+    private boolean dragging,tracking,libraryTouch;
+    private int libraryDirection;
     private final int slop;
     FvsSpatialHomeView(Context context,Runnable exit,Runnable settings,Runnable army,
             java.util.function.Consumer<CvsRoute> route,CvsAudio audio,int keys,int eyes,int wins,int losses,
@@ -66,7 +69,8 @@ final class FvsSpatialHomeView extends FrameLayout {
                 continue;
             }
             if(zone==FvsWorldCamera.Zone.ROOTS){
-                page(zone).addView(new FvsGrowthRoom(context,wallet,()->go(FvsWorldCamera.Zone.CENTER)),new FrameLayout.LayoutParams(-1,-1));
+                FvsGrowthRoom growth=new FvsGrowthRoom(context,wallet,()->go(FvsWorldCamera.Zone.CENTER));
+                growth.useWorldBalance();page(zone).addView(growth,new FrameLayout.LayoutParams(-1,-1));
                 continue;
             }
             int balance=zone==FvsWorldCamera.Zone.FREEDOM?keys:eyes;
@@ -84,6 +88,10 @@ final class FvsSpatialHomeView extends FrameLayout {
             if(zone==FvsWorldCamera.Zone.ALMANAC||zone==FvsWorldCamera.Zone.ROOTS)continue;
             page(zone).addView(new FvsResidentLayer(context,zone,audio,objectHaptics,propLayers[zone.ordinal()]),new FrameLayout.LayoutParams(-1,-1));
         }
+        chrome=new FvsWorldChrome(context,wallet,settings,()->go(FvsWorldCamera.Zone.ALMANAC));
+        addView(chrome,new FrameLayout.LayoutParams(-1,-1));
+        chrome.update(initial);chromeZone=initial;
+        setSafeInsets(0,0,0,0);
         updatePages();
     }
     private boolean ambientActive(){
@@ -128,8 +136,10 @@ final class FvsSpatialHomeView extends FrameLayout {
         safeLeft=left;safeTop=top;safeRight=right;safeBottom=bottom;
         // The anchored props and painted environment must use the SAME viewport.
         // Only ordinary content panels take a safe-area inset.
-        page(FvsWorldCamera.Zone.ALMANAC).setPadding(left,top,right,bottom);
-        page(FvsWorldCamera.Zone.ROOTS).setPadding(left,top,right,bottom);
+        if(chrome!=null)chrome.setInsets(left,top,right);
+        int contentTop=chrome==null?top:chrome.contentTop();
+        page(FvsWorldCamera.Zone.ALMANAC).setPadding(left,contentTop,right,bottom);
+        page(FvsWorldCamera.Zone.ROOTS).setPadding(left,contentTop,right,bottom);
         if(desk!=null)desk.setPadding(left,top,right,bottom);
     }
     private FrameLayout page(FvsWorldCamera.Zone zone){return pages[zone.ordinal()];}
@@ -162,6 +172,8 @@ final class FvsSpatialHomeView extends FrameLayout {
                     IMPORTANT_FOR_ACCESSIBILITY_AUTO:IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS;
             if(p.getImportantForAccessibility()!=importance)p.setImportantForAccessibility(importance);
         }
+        FvsWorldCamera.Zone current=camera.nearest();
+        if(chrome!=null&&chromeZone!=current){chromeZone=current;chrome.update(current);}
         invalidate();
         if(ambientActive())scheduleAmbient();else stopAmbient();
     }
@@ -197,17 +209,16 @@ final class FvsSpatialHomeView extends FrameLayout {
         deskPage=page(zone);
         desk=new FvsFactionDesk(getContext(),zone,wallet,selected,kind,()->closeDesk(),r->{closeDesk();route.accept(r);});
         deskPage.addView(desk,new FrameLayout.LayoutParams(-1,-1));
+        if(chrome!=null)chrome.setVisibility(INVISIBLE);
         desk.setPadding(safeLeft,safeTop,safeRight,safeBottom);
     }
     private boolean closeDesk(){
         if(desk==null)return false;
-        deskPage.removeView(desk);desk=null;deskPage=null;return true;
+        deskPage.removeView(desk);desk=null;deskPage=null;
+        if(chrome!=null){chrome.update(camera.nearest());chrome.setVisibility(VISIBLE);}return true;
     }
     private void refreshWallet(FvsWalletStore wallet){
-        int keys=wallet.balance(FvsCurrency.KEYS),eyes=wallet.balance(FvsCurrency.EYES);
-        landmarks.updateBalances(keys,eyes);
-        stations[FvsWorldCamera.Zone.FREEDOM.ordinal()].updateBalance(FvsCurrency.KEYS,keys);
-        stations[FvsWorldCamera.Zone.SAFETY.ordinal()].updateBalance(FvsCurrency.EYES,eyes);
+        if(chrome!=null)chrome.update(camera.nearest());
     }
     boolean backToCenter(){
         if(closeDesk())return true;
@@ -216,23 +227,36 @@ final class FvsSpatialHomeView extends FrameLayout {
         go(FvsWorldCamera.Zone.CENTER);return true;
     }
     private void begin(MotionEvent e){
+        libraryTouch=settledLibrary();libraryDirection=0;
         boolean moving=animator!=null;stopAnimation();
         if(moving){target=camera.nearest();changed.accept(target);}
-        downX=e.getX();downY=e.getY();dragging=false;tracking=true;
+        downX=e.getX();downY=e.getY();downRawX=e.getRawX();downRawY=e.getRawY();dragging=false;tracking=true;
         if(velocity!=null)velocity.recycle();velocity=VelocityTracker.obtain();velocity.addMovement(e);
     }
     private void endTracking(boolean settle){
         if(velocity!=null){velocity.recycle();velocity=null;}
-        tracking=false;dragging=false;
+        tracking=false;dragging=false;libraryTouch=false;libraryDirection=0;
         if(settle)go(camera.nearest());
     }
     private boolean settledLibrary(){
         return target==FvsWorldCamera.Zone.ALMANAC&&animator==null&&!dragging&&
                 Math.abs(camera.x)+Math.abs(camera.y+1)<.001f;
     }
+    private boolean startDrag(float dx,float dy){
+        if(libraryTouch){
+            if(Math.abs(dy)<=Math.abs(dx)*1.25f||Math.abs(dy)<=slop)return false;
+            if(almanac!=null&&!almanac.allowsWorldExit(downRawX,downRawY,dy))return false;
+            libraryDirection=dy>0?1:-1;
+        }else camera.begin(dx,dy);
+        dragging=true;return true;
+    }
+    private void moveDrag(float dx,float dy){
+        if(libraryTouch)camera.dragLibraryExit(dy*libraryDirection/Math.max(1,getHeight()));
+        else camera.drag(dx/Math.max(1,getWidth()),dy/Math.max(1,getHeight()));
+        updatePages();
+    }
     @Override public boolean onInterceptTouchEvent(MotionEvent e){
-        // The library owns both its scrollable children and blank space.
-        if(desk!=null||settledLibrary())return false;
+        if(desk!=null)return false;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:{
                 // A tap on a moving, partially revealed room must not activate
@@ -245,9 +269,9 @@ final class FvsSpatialHomeView extends FrameLayout {
                 if(!tracking||e.getPointerCount()!=1)return false;
                 float dx=e.getX()-downX,dy=e.getY()-downY;
                 if(Math.max(Math.abs(dx),Math.abs(dy))>slop){
-                    dragging=true;camera.begin(dx,dy);
+                    if(!startDrag(dx,dy))return false;
                     if(velocity!=null)velocity.addMovement(e);
-                    camera.drag(dx/Math.max(1,getWidth()),dy/Math.max(1,getHeight()));updatePages();return true;
+                    moveDrag(dx,dy);return true;
                 }
                 return false;
             case MotionEvent.ACTION_POINTER_DOWN:case MotionEvent.ACTION_CANCEL:
@@ -260,21 +284,22 @@ final class FvsSpatialHomeView extends FrameLayout {
         }
     }
     @Override public boolean onTouchEvent(MotionEvent e){
-        if(desk!=null||settledLibrary())return true;
+        if(desk!=null)return true;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:if(!tracking)begin(e);return true;
             case MotionEvent.ACTION_MOVE:
                 if(!tracking||e.getPointerCount()!=1)return true;
                 float dx=e.getX()-downX,dy=e.getY()-downY;
-                if(!dragging&&Math.max(Math.abs(dx),Math.abs(dy))>slop){dragging=true;camera.begin(dx,dy);}
+                if(!dragging&&Math.max(Math.abs(dx),Math.abs(dy))>slop)startDrag(dx,dy);
                 if(velocity!=null)velocity.addMovement(e);
-                if(dragging){camera.drag(dx/Math.max(1,getWidth()),dy/Math.max(1,getHeight()));updatePages();}
+                if(dragging)moveDrag(dx,dy);
                 return true;
             case MotionEvent.ACTION_UP:
                 FvsWorldCamera.Zone next=camera.nearest();
                 if(dragging&&velocity!=null){
                     velocity.addMovement(e);velocity.computeCurrentVelocity(1000);
-                    next=camera.release(velocity.getXVelocity()/Math.max(1,getWidth()),velocity.getYVelocity()/Math.max(1,getHeight()));
+                    float vy=velocity.getYVelocity()/Math.max(1,getHeight());
+                    next=libraryTouch?camera.releaseLibraryExit(vy*libraryDirection):camera.release(velocity.getXVelocity()/Math.max(1,getWidth()),vy);
                 }
                 endTracking(false);go(next);performClick();return true;
             case MotionEvent.ACTION_POINTER_DOWN:case MotionEvent.ACTION_CANCEL:endTracking(true);return true;
