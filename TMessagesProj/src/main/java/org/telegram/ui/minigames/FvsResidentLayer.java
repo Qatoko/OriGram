@@ -130,8 +130,19 @@ final class FvsResidentLayer extends ViewGroup {
             oval(c,23,26,57,59,0xffecd4b8);
             oval(c,22,22,58,36,ink);
             float eye=resident.direction*3;
-            oval(c,29+eye,39,33+eye,44,ink);oval(c,44+eye,39,48+eye,44,ink);
-            line(c,36+eye,50,43+eye,50,2,ink);
+            float blink=(resident.elapsed+resident.id*.67f)%4f;
+            if(blink>3.86f){
+                line(c,29+eye,42,33+eye,42,1.8f,ink);
+                line(c,44+eye,42,48+eye,42,1.8f,ink);
+            }else{
+                oval(c,29+eye,39,33+eye,44,ink);
+                oval(c,44+eye,39,48+eye,44,ink);
+            }
+            // One of a pair speaks at a time; the other actually listens.
+            boolean speaking=state==FvsWorldResidents.State.CHAT&&
+                    (((int)(resident.timer*2)&1)==(resident.id&1));
+            if(speaking)oval(c,36+eye,49,43+eye,52+1.5f*(float)Math.sin(resident.elapsed*18),ink);
+            else line(c,36+eye,50,43+eye,50,2,ink);
             if(state==FvsWorldResidents.State.CHAT||state==FvsWorldResidents.State.REACT||inspecting||startled){
                 p.setColor(0xfff5e9d1);c.drawRoundRect(25,1,55,18,7,7,p);
                 if(state==FvsWorldResidents.State.CHAT||inspecting){
