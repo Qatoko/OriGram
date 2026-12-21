@@ -13,6 +13,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
         FvsUnit unit;
         float from,to,age,life,amount;
         int lane,tint;
+        boolean left;
     }
     private final Fx[] effects=new Fx[CAP];
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -25,6 +26,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
     @Override public void emit(FvsTrial.Event event,FvsTrial.Actor source,FvsTrial.Actor target,float amount){
         Fx fx=effects[cursor];cursor=(cursor+1)%CAP;
         fx.event=event;fx.unit=source==null?target.unit:source.unit;fx.from=source==null?target.x:source.x;fx.to=target.x;
+        fx.left=source!=null&&source.role==FvsUnit.Role.ATTACK;
         fx.lane=target.lane;fx.amount=amount;fx.age=0;fx.tint=FvsUi.accent(fx.unit.faction);
         float pan=CvsSoundEvents.fieldPan(target.x);
         switch(event){
@@ -99,7 +101,20 @@ final class FvsCombatFx implements FvsTrial.Feedback {
                                 p.setStyle(Paint.Style.FILL);
                             }
                             break;
-                        case SHARD:case SPAMMER:case PAPERWORK:
+                        case SPAMMER:{
+                            float scale=Math.min(cell/108f,lane/130f),dir=fx.left?-1:1;
+                            float mx=from+dir*56*scale;
+                            float my=FvsTrialScene.laneY(fx.lane+.5f,h)+lane*.32f-30*scale;
+                            float end=dir*(x-mx)>0?x:mx+dir*u*.08f;
+                            line(c,mx,my,end,y,u*.045f,0xffc7e6a3,fade*.75f);
+                            for(int i=0;i<2;i++){
+                                float at=Math.max(0,Math.min(1,.18f+.82f*t-i*.16f));
+                                float xx=mx+(end-mx)*at,yy=my+(y-my)*at;
+                                p.setColor(color(0xffd5e9a1,fade));c.drawOval(xx-u*.075f,yy-u*.05f,xx+u*.075f,yy+u*.05f,p);
+                            }
+                            break;
+                        }
+                        case SHARD:case PAPERWORK:
                             for(int i=0;i<3;i++){float yy=y+(i-1)*u*.12f,xx=b-direction*(i*.13f+t*.05f)*u;
                                 line(c,a,yy,xx,yy,u*.025f,fx.tint,fade*.65f);
                                 if(fx.unit==FvsUnit.SHARD)diamond(c,xx,yy,u*.075f,fx.tint,fade);
