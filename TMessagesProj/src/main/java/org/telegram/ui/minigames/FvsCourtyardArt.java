@@ -138,7 +138,7 @@ final class FvsCourtyardArt {
         rect(c,398,271,409,293,0xff806c54);rect(c,591,271,602,293,0xff806c54);
         rect(c,387,266,613,274,0xff917859);rect(c,387,265,613,268,0xffc7aa7d);
         for(int i=0;i<5;i++){float x=407+i*15;rect(c,x,245+(i%2)*5,x+11,265, i%2==0?0xff768b77:0xffa38969);}
-        round(c,566,249,591,265,3,0xff9e7957);oval(c,568,236,590,251,0xff7c9873);
+        round(c,566,249,591,265,3,0xff9e7957);oval(c,568,242,590,251,0xff7c9873);
         // Small cabinet below the window, feet meet the wall-floor junction.
         rect(c,687,301,697,330,0xff73634f);rect(c,752,301,762,330,0xff73634f);
         round(c,680,284,769,317,3,0xffad9170);rect(c,680,283,769,287,0xffc6ae86);
@@ -262,8 +262,8 @@ final class FvsCourtyardArt {
             oval(c,174,home-2,230,home+13,0xff849973);
             for(int i=0;i<4;i++)oval(c,180+i*11,home-8+(i%2)*3,190+i*11,home+2+(i%2)*3,0xff9eb37d);
         }else{
-            poly(c,0xffa5b1aa,28,home+5,220,home+5,226,shop-88,22,shop-88);
-            for(int i=0;i<3;i++)line(c,52+i*53,home+5,48+i*57,shop-88,1.2f,0xff899b94);
+            poly(c,0xffa5b1aa,28,home,220,home,226,shop-88,22,shop-88);
+            for(int i=0;i<3;i++)line(c,52+i*53,home,48+i*57,shop-88,1.2f,0xff899b94);
         }
         poly(c,freedom?0xffb7ad92:0xff9da9a9,18,shop+3,229,shop+3,244,shop-25,34,shop-25);
         if(!freedom){line(c,25,shop-1,222,shop-1,1.6f,0xffd0d5c6);}
