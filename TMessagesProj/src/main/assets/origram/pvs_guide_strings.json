@@ -614,7 +614,9 @@
     "pvs_keys": "Keys",
     "fvs_loot_earned": "Earned:",
     "fvs_loot_save_failed": "Could not save the reward.",
-    "fvs_book_touch_hint": "Tap an illustration to damage the unit. It returns after defeat."
+    "fvs_book_touch_hint": "Tap an illustration to damage the unit. It returns after defeat.",
+    "fvs_world_account_home": "Account home",
+    "fvs_world_return_home": "Back to account home"
   },
   "ru": {
     "fvs_model_lab": "Лаборатория моделей · Плюх",
@@ -1231,6 +1233,8 @@
     "pvs_keys": "Ключи",
     "fvs_loot_earned": "Получено:",
     "fvs_loot_save_failed": "Не удалось сохранить награду.",
-    "fvs_book_touch_hint": "Коснитесь бойца, чтобы повредить его. После гибели он восстановится."
+    "fvs_book_touch_hint": "Коснитесь бойца, чтобы повредить его. После гибели он восстановится.",
+    "fvs_world_account_home": "Дом аккаунта",
+    "fvs_world_return_home": "К дому аккаунта"
   }
 }
