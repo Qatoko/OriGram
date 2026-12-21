@@ -1,5 +1,11 @@
 {
   "en": {
+    "fvs_model_lab": "Model lab · Plukh",
+    "fvs_model_plukh": "Plukh · vector model",
+    "fvs_model_loading": "Reading local model…",
+    "fvs_model_missing": "Model unavailable. Return to the Fun card and reinstall resources.",
+    "fvs_model_preview_note": "Author model · one view · visual test only",
+    "fvs_model_brace": "Brace",
     "fvs_card_play": "Play · hold to remove resources",
     "fvs_card_download": "Download resources · %.1f MiB",
     "fvs_card_connecting": "Connecting",
@@ -608,6 +614,12 @@
     "fvs_loot_save_failed": "Could not save the reward."
   },
   "ru": {
+    "fvs_model_lab": "Лаборатория моделей · Плюх",
+    "fvs_model_plukh": "Плюх · векторная модель",
+    "fvs_model_loading": "Чтение локальной модели…",
+    "fvs_model_missing": "Модель недоступна. Вернитесь в «Причуды» и переустановите ресурсы.",
+    "fvs_model_preview_note": "Авторская модель · один ракурс · проверка анимаций",
+    "fvs_model_brace": "Упор",
     "fvs_card_play": "Играть · удерживайте для удаления ресурсов",
     "fvs_card_download": "Скачать ресурсы · %.1f МиБ",
     "fvs_card_connecting": "Подключение",
