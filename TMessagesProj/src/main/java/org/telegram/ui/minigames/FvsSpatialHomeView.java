@@ -142,6 +142,8 @@ final class FvsSpatialHomeView extends FrameLayout {
             if(x>=w||x<=-w||y>=h||y<=-h)continue;
             int saved=c.save();c.translate(x,y);art.draw(c,z,w,h);
             if(z==FvsWorldCamera.Zone.CENTER)art.drawSideDoors(c,w,h,camera.x);
+            else if(z==FvsWorldCamera.Zone.FREEDOM||z==FvsWorldCamera.Zone.SAFETY)
+                art.drawCampDoor(c,w,h,z==FvsWorldCamera.Zone.FREEDOM,camera.x);
             c.restoreToCount(saved);
         }
     }
@@ -232,7 +234,13 @@ final class FvsSpatialHomeView extends FrameLayout {
         // The library owns both its scrollable children and blank space.
         if(desk!=null||settledLibrary())return false;
         switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:begin(e);return false;
+            case MotionEvent.ACTION_DOWN:{
+                // A tap on a moving, partially revealed room must not activate
+                // a shop or portal behind the finger. Take over the gesture.
+                FvsWorldCamera.Zone nearest=camera.nearest();
+                boolean moving=animator!=null||Math.abs(camera.x-nearest.x)+Math.abs(camera.y-nearest.y)>.001f;
+                begin(e);return moving;
+            }
             case MotionEvent.ACTION_MOVE:
                 if(!tracking||e.getPointerCount()!=1)return false;
                 float dx=e.getX()-downX,dy=e.getY()-downY;
