@@ -114,8 +114,14 @@ final class FvsCourtyardArt {
         poly(c,0xffab9274,0,0,160,70,160,330,0,380);
         poly(c,0xffab9274,1000,0,840,70,840,330,1000,380);
         poly(c,0xffbfb095,0,380,160,330,840,330,1000,380,1000,500,0,500);
+        int floor=c.save();
+        path.rewind();path.moveTo(0,380);path.lineTo(160,330);path.lineTo(840,330);
+        path.lineTo(1000,380);path.lineTo(1000,500);path.lineTo(0,500);path.close();c.clipPath(path);
         for(int i=0;i<9;i++)line(c,160+i*85,330,(i-1)*142,500,1.1f,0xffa6987e);
-        for(int i=1;i<=5;i++){float y=330+i*i*6;line(c,Math.max(0,160-(y-330)*3.2f),y,Math.min(1000,840+(y-330)*3.2f),y,1.1f,0xffa6987e);}
+        for(int i=1;i<=5;i++){float y=330+i*i*6;line(c,0,y,1000,y,1.1f,0xffa6987e);}
+        // Soft window light on the floor, kept under furniture and residents.
+        poly(c,0x24f5e1ac,694,330,805,330,932,470,791,470);
+        c.restoreToCount(floor);
         // A rug stays clear of the hatch and the two side thresholds.
         oval(c,319,423,681,492,0xff9a9074);oval(c,331,430,669,484,0xffb3a584);
         // Actual rear entrance to the library, with its sign attached above it.
@@ -238,6 +244,8 @@ final class FvsCourtyardArt {
         }else{
             rect(c,314,66,686,96,0xff796f60);
             rect(c,314,66,686,71,0xffb5aa94);
+            round(c,472,73,535,89,3,0xff505c55);
+            for(int i=0;i<3;i++)oval(c,480+i*19,77,488+i*19,85,0xff737f6c);
             for(int i=0;i<7;i++)rect(c,330+i*49,76,361+i*49,85,0xffa59a86);
             for(int i=0;i<2;i++){
                 float x=i==0?328:661;
