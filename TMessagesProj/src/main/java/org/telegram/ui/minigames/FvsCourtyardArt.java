@@ -121,8 +121,9 @@ final class FvsCourtyardArt {
         // Soft window light on the floor, kept under furniture and residents.
         poly(c,0x24f5e1ac,694,330,805,330,932,470,791,470);
         c.restoreToCount(floor);
-        // A rug stays clear of the hatch and the two side thresholds.
-        oval(c,319,423,681,492,0xff9a9074);oval(c,331,430,669,484,0xffb3a584);
+        // A woven rug lies flat on the floor, off the hatch opening.
+        oval(c,327,420,605,487,0xff9a9074);oval(c,339,428,593,479,0xffb3a584);
+        oval(c,360,437,572,470,0xffa99c7e);
         // Actual rear entrance to the library, with its sign attached above it.
         float l=FvsAccountHomeLayout.LIBRARY_LEFT,r=FvsAccountHomeLayout.LIBRARY_RIGHT;
         arch(c,l-7,126,r+7,330,0xff80674e);
@@ -133,6 +134,15 @@ final class FvsCourtyardArt {
         oval(c,262,272,268,278,0xffe6c993);
         rect(c,l-9,325,r+9,332,0xff78654f);
         window(c,679,94,811,188,0xff647c72);
+        // A low shelf fixed to the rear wall, under the compact statistics frame.
+        rect(c,398,271,409,293,0xff806c54);rect(c,591,271,602,293,0xff806c54);
+        rect(c,387,266,613,274,0xff917859);rect(c,387,265,613,268,0xffc7aa7d);
+        for(int i=0;i<5;i++){float x=407+i*15;rect(c,x,245+(i%2)*5,x+11,265, i%2==0?0xff768b77:0xffa38969);}
+        round(c,566,249,591,265,3,0xff9e7957);oval(c,568,236,590,251,0xff7c9873);
+        // Small cabinet below the window, feet meet the wall-floor junction.
+        rect(c,687,301,697,330,0xff73634f);rect(c,752,301,762,330,0xff73634f);
+        round(c,680,284,769,317,3,0xffad9170);rect(c,680,283,769,287,0xffc6ae86);
+        line(c,724,288,724,313,1.4f,0xff88735b);oval(c,715,297,719,301,0xffe6d9bb);oval(c,729,297,733,301,0xffe6d9bb);
         for(int i=0;i<2;i++){
             float x=i==0?335:665;
             round(c,x-7,74,x+7,91,3,0xff736752);
@@ -239,18 +249,27 @@ final class FvsCourtyardArt {
         street(c);
     }
     private void campGround(Canvas c,boolean freedom){
-        // Projected foundations: all building fronts meet a ground plane.
+        // Ground markings are flush with the terrain. No floating slabs or
+        // invented vertical platform faces beneath the houses.
         int n=c.save();
         if(!freedom)c.translate(750,0);
-        poly(c,freedom?0xffbfb89b:0xffa8aba2,23,304,227,304,247,280,43,280);
-        poly(c,0xff918d7a,23,304,227,304,227,311,23,311);
-        poly(c,freedom?0xffc7ba9c:0xffb9beb5,35,311,196,311,229,356,12,356);
-        // A service bay, separate from the pedestrians' pavement.
-        poly(c,freedom?0xffb7ad92:0xffa0a9aa,22,409,215,409,242,380,49,380);
-        line(c,22,409,215,409,2,0xff918c78);
+        float home=FvsAccountHomeLayout.residenceY(freedom),shop=FvsAccountHomeLayout.shopY(freedom);
+        int paving=freedom?0xffc1b798:0xffaeb9b0;
+        poly(c,paving,10,home+5,238,home+5,246,home-18,38,home-18);
+        if(freedom){
+            poly(c,0xffbdb095,80,home+5,155,home+5,180,shop-88,61,shop-88);
+            // Small flower bed beside the residence walkway.
+            oval(c,174,home-2,230,home+13,0xff849973);
+            for(int i=0;i<4;i++)oval(c,180+i*11,home-8+(i%2)*3,190+i*11,home+2+(i%2)*3,0xff9eb37d);
+        }else{
+            poly(c,0xffa5b1aa,28,home+5,220,home+5,226,shop-88,22,shop-88);
+            for(int i=0;i<3;i++)line(c,52+i*53,home+5,48+i*57,shop-88,1.2f,0xff899b94);
+        }
+        poly(c,freedom?0xffb7ad92:0xff9da9a9,18,shop+3,229,shop+3,244,shop-25,34,shop-25);
+        if(!freedom){line(c,25,shop-1,222,shop-1,1.6f,0xffd0d5c6);}
         c.restoreToCount(n);
         poly(c,freedom?0xffc9bda1:0xffb9bdb4,270,346,730,346,802,409,201,409);
-        // Oblique tile seams establish depth without rotating the entire UI.
+        // Perspective seams, confined to the actual apron.
         for(int i=0;i<6;i++)line(c,290+i*84,347,221+i*110,408,1.3f,0xffa9a18b);
         line(c,246,368,754,368,1.3f,0xffa9a18b);
         line(c,220,391,779,391,1.3f,0xffa9a18b);
@@ -264,42 +283,63 @@ final class FvsCourtyardArt {
         // The account house remains on the inward edge of each camp.
         int house=c.save();
         if(!freedom){c.translate(1000,0);c.scale(-1,1);}
-        rect(c,856,76,1000,354,0xffab9274);
-        rect(c,856,76,868,354,0xff806c54);
-        rect(c,856,68,1000,82,0xff756451);
-        rect(c,856,344,1000,354,0xff806c54);
-        poly(c,0xffc7b99e,866,354,994,354,1000,388,844,388);
+        // The account wall continues beyond the camera edge. Its recess
+        // and side return are part of the same volume as the exterior door.
+        poly(c,0xff8b765d,846,112,868,94,868,344,846,357);
+        rect(c,868,94,1000,344,0xffab9274);
+        poly(c,0xff756451,846,103,868,84,1000,84,1000,94,868,94,846,112);
+        rect(c,868,333,1000,344,0xff806c54);
+        rect(c,878,146,982,344,0xff92795f);
+        poly(c,0xffc7b99e,872,344,988,344,1000,378,848,378);
         c.restoreToCount(house);
-        tree(c,270,274,.68f,freedom);tree(c,730,274,.68f,freedom);
+        // Tree silhouettes stay behind and OUTSIDE the pavilion's walls.
+        if(freedom){tree(c,246,264,.49f,true);tree(c,820,274,.53f,true);}
+        else{
+            rect(c,215,257,260,271,0xff82968c);rect(c,220,260,255,269,0xffa7b6a3);
+            for(int i=0;i<3;i++)oval(c,221+i*10,240,235+i*10,262,0xff819d87);
+            rect(c,790,259,835,273,0xff82968c);rect(c,795,262,830,271,0xffa7b6a3);
+            for(int i=0;i<3;i++)oval(c,796+i*10,242,810+i*10,264,0xff819d87);
+        }
         int front=freedom?0xffcbd0b5:0xffc1c5ba;
         int side=freedom?0xff9eaa92:0xff919d9a;
         // One continuous pavilion, with its two playable doors in the front wall.
         poly(c,0x32565e55,268,345,731,345,775,313,312,313);
-        poly(c,side,731,108,770,80,770,322,731,346);
-        rect(c,269,108,731,346,front);
+        poly(c,side,731,128,770,104,770,322,731,346);
+        rect(c,269,128,731,346,front);
         rect(c,269,337,731,346,0xff9e9783);
         if(freedom){
-            poly(c,0xff6d8b76,253,110,299,58,715,58,752,110);
-            poly(c,0xff527663,715,58,782,39,802,80,752,110);
-            poly(c,0xff587b69,253,110,752,110,802,80,802,88,752,119,253,119);
+            // Closed roof mesh: both slopes share the same ridge and eaves.
+            poly(c,0xff718f79,252,128,304,75,692,75,744,128);
+            poly(c,0xff557563,692,75,731,51,783,104,744,128);
+            poly(c,0xff587b69,252,128,744,128,783,104,783,111,744,135,252,135);
             for(int i=0;i<2;i++){
                 float x=315+i*370;
-                line(c,x,120,x,137,2,0xff8ca18a);
-                oval(c,x-7,133,x+7,146,0xff8fa987);
+                line(c,x,135,x,151,2,0xff8ca18a);
+                oval(c,x-7,146,x+7,159,0xff8fa987);
             }
-            rect(c,274,119,286,337,0xff9c937b);rect(c,714,119,726,337,0xff9c937b);
+            rect(c,274,135,286,337,0xff9c937b);rect(c,714,135,726,337,0xff9c937b);
+            // Board-and-batten construction and two actual door surrounds.
+            for(int i=0;i<5;i++)line(c,294+i*104,137,294+i*104,206,1,0xffb7bea2);
+            rect(c,462,263,538,337,0xffacb69b);
+            rect(c,469,272,531,329,0xff9aa98e);
+            for(int i=0;i<3;i++)line(c,470,285+i*14,530,285+i*14,1.4f,0xff81977f);
         }else{
-            poly(c,0xff9aa9ab,258,109,312,77,788,77,742,109);
-            rect(c,258,91,742,110,0xff64787c);
-            poly(c,0xff586c72,742,91,788,62,788,77,742,110);
-            rect(c,258,91,742,95,0xffb5c3c1);
-            round(c,472,99,535,115,3,0xff505c55);
-            for(int i=0;i<3;i++)oval(c,480+i*19,103,488+i*19,111,0xff737f6c);
+            // A slab with consistent parallel edges, rather than a loose roof flap.
+            poly(c,0xffa6b5b5,252,116,291,92,783,92,744,116);
+            poly(c,0xff586c72,744,116,783,92,783,104,744,128);
+            rect(c,252,116,744,128,0xff64787c);
+            rect(c,252,116,744,119,0xffb5c3c1);
+            round(c,472,119,535,133,3,0xff505c55);
+            for(int i=0;i<3;i++)oval(c,480+i*19,122,488+i*19,130,0xff737f6c);
             for(int i=0;i<2;i++){
                 float x=i==0?274:714;
-                rect(c,x,110,x+12,337,0xff929f9c);
-                rect(c,x+3,119,x+8,332,0xffb1bdb5);
+                rect(c,x,128,x+12,337,0xff929f9c);
+                rect(c,x+3,137,x+8,332,0xffb1bdb5);
             }
+            // Central service panel separates the two doors.
+            round(c,470,245,530,325,3,0xff83918c);
+            round(c,476,252,524,278,2,0xff536a6d);
+            for(int i=0;i<3;i++)rect(c,480,286+i*10,520,289+i*10,0xffaebdb4);
             for(int i=0;i<4;i++)rect(c,289+i*113,196,363+i*113,199,0xff9ca7a1);
         }
         for(int i=0;i<2;i++){
