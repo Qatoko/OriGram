@@ -23,5 +23,13 @@ final class FvsAccountHomeLayout {
         float t=Math.max(0,Math.min(1,(right?cameraX:-cameraX)/.55f));
         return t*t*(3-2*t);
     }
+    // Each outside camp has the same house on its inward edge. Only the
+    // building and functional anchors are mirrored; artwork is independent.
+    static final float CAMP_DOOR_X=930,CAMP_DOOR_W=120,CAMP_DOOR_BOTTOM=354,CAMP_DOOR_H=236;
+    static float campX(boolean freedom,float freedomX){return freedom?freedomX:1000-freedomX;}
+    static float outsideOpening(float cameraX,boolean freedom){
+        float distance=freedom?1+cameraX:1-cameraX;
+        return opening(Math.max(0,Math.min(1,distance)),true);
+    }
     private FvsAccountHomeLayout(){}
 }
