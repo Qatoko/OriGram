@@ -137,6 +137,13 @@ public final class OriGramGameActivity extends Activity {
     /** Immersive mode is confined to this Activity; system gestures remain available. */
     private void enterImmersiveMode(){
         android.view.Window window=getWindow();
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            android.view.WindowManager.LayoutParams params=window.getAttributes();
+            params.layoutInDisplayCutoutMode=android.os.Build.VERSION.SDK_INT>=30?android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS:android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(params);
+        }
+        window.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if(android.os.Build.VERSION.SDK_INT>=29)window.setNavigationBarContrastEnforced(false);
         if(android.os.Build.VERSION.SDK_INT>=30){
             window.setDecorFitsSystemWindows(false);
             android.view.WindowInsetsController controller=window.getInsetsController();
@@ -165,6 +172,7 @@ public final class OriGramGameActivity extends Activity {
         observing=true;
         manuallyPaused = false;
         root = new FrameLayout(this);
+        root.setClipToPadding(false);
         root.setForegroundGravity(android.view.Gravity.FILL);
         root.setForeground(screenGlow);
         root.setBackgroundColor(0xff14191e);
@@ -182,6 +190,22 @@ public final class OriGramGameActivity extends Activity {
             if(view.getPaddingLeft()!=left||view.getPaddingTop()!=top||
                     view.getPaddingRight()!=right||view.getPaddingBottom()!=bottom){
                 view.setPadding(left,top,right,bottom);
+            }
+            for(int i=0;i<root.getChildCount();i++){
+                View child=root.getChildAt(i);
+                if(child instanceof FvsSpatialHomeView){
+                    FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)child.getLayoutParams();
+                    if(lp.leftMargin!=-left||lp.topMargin!=-top||lp.rightMargin!=-right||lp.bottomMargin!=-bottom){
+                        lp.setMargins(-left,-top,-right,-bottom);child.setLayoutParams(lp);
+                    }
+                    int safeL=left,safeT=top,safeR=right,safeB=bottom;
+                    if(android.os.Build.VERSION.SDK_INT>=30){
+                        android.graphics.Insets nav=insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
+                        safeL=Math.max(safeL,nav.left);safeT=Math.max(safeT,nav.top);
+                        safeR=Math.max(safeR,nav.right);safeB=Math.max(safeB,nav.bottom);
+                    }
+                    ((FvsSpatialHomeView)child).setSafeInsets(safeL,safeT,safeR,safeB);
+                }
             }
             if(android.os.Build.VERSION.SDK_INT>=30)return android.view.WindowInsets.CONSUMED;
             return insets.consumeSystemWindowInsets();
