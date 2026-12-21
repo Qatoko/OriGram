@@ -86,8 +86,7 @@ final class FvsPlukhBattleArt implements FvsCharacterBackend {
         return true;
     }
     void drawFacing(Canvas c,FvsUnit.Role role,boolean left,float x,float y,float scale,float time,
-            FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,int lostParts,
-            float detach0,float detach1,boolean previewEffects){
+            FvsMotion.Clip clip,float progress,float gaitWeight,float gaitPhase,FvsDamage damage,boolean previewEffects){
         int lostParts=damage==null?0:(damage.lost(0)?1:0)|(damage.lost(1)?2:0);
         float detach0=damage==null?0:damage.detachProgress(0),detach1=damage==null?0:damage.detachProgress(1);
         int index=clip==FvsMotion.Clip.MOVE?1:clip==FvsMotion.Clip.ACTION?2:clip==FvsMotion.Clip.HIT?3:clip==FvsMotion.Clip.DEATH?4:0;
