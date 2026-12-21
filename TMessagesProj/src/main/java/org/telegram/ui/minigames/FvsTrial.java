@@ -19,7 +19,7 @@ final class FvsTrial {
         switch(unit){
             case SPAMMER:return new Stats(105,a?.9f:0,a?2.3f:4.3f,24,1.35f);
             case TROLL:return new Stats(230,a?.70f:0,1.05f,29,1.45f);
-            case GLUTTON:return new Stats(340,a?.42f:0,1.15f,115,3.8f);
+            case GLUTTON:return new Stats(340,a?.42f:0,a?.80f:COLS,a?65:170,a?.45f:3.8f);
             case CENSOR:return new Stats(165,a?.65f:0,a?1.7f:3.1f,26,1.9f);
             case ISOLATOR:return new Stats(370,a?.48f:0,1.1f,12,1.55f);
             case REGULATOR:return new Stats(120,a?.82f:0,a?2.2f:3.6f,19,1.65f);
@@ -76,6 +76,8 @@ final class FvsTrial {
     void setFeedback(Feedback value){feedback=value;}
     private void emit(Event event,Actor source,Actor target,float amount){if(feedback!=null)feedback.emit(event,source,target,amount);}
     final List<Actor> actors=new ArrayList<>();
+    final FvsBearPhysics bearPhysics=new FvsBearPhysics();
+    boolean bearHazards(){return bearPhysics.activeWreck();}
     // Only indexed during the actor phase: weather can spawn, move or kill
     // actors before it. Outside the phase, queries use the authoritative list.
     private final ArrayList<ArrayList<Actor>> byLane=new ArrayList<>(LANES);
@@ -101,7 +103,7 @@ final class FvsTrial {
     int breaches,defeated;
     float clock;
     FvsUnit.Faction attackers(){return defenders==FvsUnit.Faction.FREEDOM?FvsUnit.Faction.SAFETY:FvsUnit.Faction.FREEDOM;}
-    void reset(){actors.clear();breaches=defeated=0;clock=0;environment.configure(environment.mode);}
+    void reset(){bearPhysics.clear();actors.clear();breaches=defeated=0;clock=0;environment.configure(environment.mode);}
     void flip(){reset();defenders=attackers();}
     boolean spawn(FvsUnit unit,FvsUnit.Role role,int lane,int col){
         if(role==FvsUnit.Role.DEFENSE&&(col<0||col>=COLS-1))return false;
@@ -202,6 +204,7 @@ final class FvsTrial {
             a.windup=-1;a.target=null;a.deathAge=0;a.motion.play(FvsMotion.Clip.DEATH);
             if(a.role==FvsUnit.Role.ATTACK)defeated++;
             emit(Event.DEATH,null,a,0);
+            if(a.unit==FvsUnit.GLUTTON&&a.role==FvsUnit.Role.ATTACK)bearPhysics.wreck(a);
         }else{
             boolean detached=false;
             if(a.ratio()<=.65f)detached=a.damage.detach(0);
@@ -213,6 +216,9 @@ final class FvsTrial {
     }
     private void strike(Actor a,Actor b){
         if(b==null||!b.alive()||!inFront(a,b)||Math.abs(a.x-b.x)>a.stats.range+.25f||a.muted>0)return;
+        if(a.unit==FvsUnit.GLUTTON&&a.role==FvsUnit.Role.DEFENSE){
+            bearPhysics.launch(a);return;
+        }
         a.faceTarget(b);
         float power=a.stats.damage*a.damage.action();
         emit(Event.STRIKE,a,b,power);
@@ -277,6 +283,7 @@ final class FvsTrial {
     /** Keep poses, detachments and deaths moving after the outcome is fixed;
      * do not start attacks, move actors, generate breaches or change scores. */
     void settle(float dt){
+        bearPhysics.clear();
         clock+=dt;
         for(Actor a:actors){a.previous=a.x;a.animationTime+=dt;a.motion.step(dt);a.damage.step(dt);a.windRemaining=Math.max(0,a.windRemaining-dt);
             if(a.alive()){a.windup=-1;a.target=null;if(a.motion.clip()==FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.IDLE);}
@@ -304,6 +311,23 @@ final class FvsTrial {
                 if(environment.active==FvsEnvironment.Mode.AIR)next=environment.air.move(a,next);
                 a.x=next;continue;
             }
+            if(a.unit==FvsUnit.GLUTTON&&a.role==FvsUnit.Role.ATTACK){
+                float next=a.x-a.stats.speed*a.damage.movement()*(a.slow>0?.48f:1)*actorDt;
+                if(environment.active==FvsEnvironment.Mode.AIR)next=environment.air.move(a,next);
+                if(next<a.x&&a.motion.clip()!=FvsMotion.Clip.MOVE)a.motion.play(FvsMotion.Clip.MOVE);
+                if(next>=a.x&&a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
+                a.x=next;
+                if(a.muted<=0&&a.cooldown<=0){
+                    boolean crushed=false;
+                    for(Actor b:candidates(a))if(b.alive()&&b.role!=a.role&&b.lane==a.lane&&Math.abs(b.x-a.x)<=.80f){
+                        emit(Event.STRIKE,a,b,a.stats.damage*a.damage.action());
+                        hurt(b,a.stats.damage*a.damage.action());crushed=true;
+                    }
+                    if(crushed)a.cooldown=a.stats.interval;
+                }
+                if(a.x<=0){a.hp=0;a.deathAge=2;breaches++;}
+                continue;
+            }
             if(a.windup>=0){
                 a.windup+=actorDt;
                 if(a.windup>=CONTACT){strike(a,a.target);a.target=null;a.windup=-1;}
@@ -326,6 +350,7 @@ final class FvsTrial {
                 if(a.x<=0){a.hp=0;a.deathAge=2;breaches++;}
             }else if(a.motion.clip()!=FvsMotion.Clip.IDLE)a.motion.play(FvsMotion.Clip.IDLE);
         }
+        bearPhysics.step(this,actorDt);
         }finally{clearLaneIndex();}
         for(int i=actors.size()-1;i>=0;i--)if(actors.get(i).deathAge>1.5f)actors.remove(i);
     }
