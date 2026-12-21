@@ -8,5 +8,5 @@ import android.graphics.Canvas;
 interface FvsCharacterBackend {
     boolean draw(Canvas canvas,FvsUnit unit,FvsUnit.Role role,float groundX,float groundY,
             float scale,float simulationTime,FvsMotion.Clip clip,float normalizedProgress,
-            float gaitWeight,float gaitPhase,int lostParts,float detach0,float detach1,boolean previewEffects);
+            float gaitWeight,float gaitPhase,FvsDamage damage,boolean previewEffects);
 }
