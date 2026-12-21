@@ -110,7 +110,7 @@ final class FvsCourtyardArt {
         }
         pave(c);
         if(center){
-            fountain(c,500,285);
+            fountain(c,500,242);
             for(int i=0;i<4;i++){flowers(c,43+i*44,326,freedom||center);flowers(c,825+i*42,326,false);}
             lamp(c,280,342);lamp(c,720,342);
         }else if(!library){
@@ -240,10 +240,5 @@ final class FvsCourtyardArt {
         oval(c,x-90,y-20,x+90,y+15,0xff91c0bc);
         oval(c,x-38,y-8,x+38,y+7,0xffa9d0c8);
         oval(c,x-13,y-17,x+13,y+1,STONE);
-        p.setColor(0xffd9e8dd);p.setStrokeWidth(3.2f);p.setStrokeCap(Paint.Cap.ROUND);p.setStyle(Paint.Style.STROKE);
-        path.rewind();path.moveTo(x,y-8);path.quadTo(x-25,y-72,x-47,y-8);
-        path.moveTo(x,y-8);path.quadTo(x+25,y-72,x+47,y-8);
-        path.moveTo(x,y-8);path.quadTo(x+3,y-66,x,y-24);
-        c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
     }
 }

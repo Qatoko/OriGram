@@ -14,6 +14,10 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final FvsWorldCamera camera;
     private final FvsCourtyardArt art=new FvsCourtyardArt();
     private final FrameLayout[] pages=new FrameLayout[FvsWorldCamera.Zone.values().length];
+    private final FvsAmbientLayer[] ambientLayers=new FvsAmbientLayer[FvsWorldCamera.Zone.values().length];
+    private boolean ambientQueued;
+    private long ambientPrevious;
+    private final Runnable ambientFrame=this::tickAmbient;
     private final FvsWorldPropLayer[] propLayers=new FvsWorldPropLayer[FvsWorldCamera.Zone.values().length];
     private final java.util.function.Consumer<FvsWorldCamera.Zone> changed;
     private final CvsAudio audio;
@@ -34,6 +38,9 @@ final class FvsSpatialHomeView extends FrameLayout {
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
             FrameLayout page=new FrameLayout(context);pages[zone.ordinal()]=page;
             addView(page,new FrameLayout.LayoutParams(-1,-1));
+            FvsAmbientLayer ambient=new FvsAmbientLayer(context,zone);
+            ambientLayers[zone.ordinal()]=ambient;
+            page.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
             FvsWorldPropLayer props=new FvsWorldPropLayer(context,zone,audio,objectHaptics);
             propLayers[zone.ordinal()]=props;
             page.addView(props,new FrameLayout.LayoutParams(-1,-1));
@@ -55,6 +62,39 @@ final class FvsSpatialHomeView extends FrameLayout {
             page(zone).addView(new FvsResidentLayer(context,zone,audio,objectHaptics,propLayers[zone.ordinal()]),new FrameLayout.LayoutParams(-1,-1));
         }
         updatePages();
+    }
+    private boolean ambientActive(){
+        return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus();
+    }
+    private void scheduleAmbient(){
+        if(!ambientQueued&&ambientActive()){ambientQueued=true;postDelayed(ambientFrame,33);}
+    }
+    private void stopAmbient(){
+        if(ambientFrame!=null)removeCallbacks(ambientFrame);
+        ambientQueued=false;ambientPrevious=0;
+    }
+    private void tickAmbient(){
+        ambientQueued=false;
+        if(!ambientActive()){ambientPrevious=0;return;}
+        long now=android.os.SystemClock.uptimeMillis();
+        float dt=ambientPrevious==0?0:(now-ambientPrevious)/1000f;
+        ambientPrevious=now;
+        if(dt>0){
+            for(FvsWorldCamera.Zone z:FvsWorldCamera.Zone.values()){
+                // No clock advancement for a completely offscreen zone.
+                if(Math.abs(z.x-camera.x)<1f&&Math.abs(z.y-camera.y)<1f)
+                    ambientLayers[z.ordinal()].advance(dt);
+            }
+        }
+        scheduleAmbient();
+    }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();scheduleAmbient();}
+    @Override protected void onVisibilityChanged(android.view.View changed,int visibility){
+        super.onVisibilityChanged(changed,visibility);
+        if(ambientLayers!=null){if(ambientActive())scheduleAmbient();else stopAmbient();}
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);if(focus)scheduleAmbient();else stopAmbient();
     }
     private FrameLayout page(FvsWorldCamera.Zone zone){return pages[zone.ordinal()];}
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);updatePages();}
@@ -152,9 +192,10 @@ final class FvsSpatialHomeView extends FrameLayout {
     @Override public boolean performClick(){super.performClick();return true;}
     @Override protected void onWindowVisibilityChanged(int visibility){
         super.onWindowVisibilityChanged(visibility);
-        if(visibility!=VISIBLE&&camera!=null){stopAnimation();endTracking(false);camera.set(target);updatePages();}
+        if(visibility!=VISIBLE){stopAmbient();if(camera!=null){stopAnimation();endTracking(false);camera.set(target);updatePages();}}
+        else scheduleAmbient();
     }
     @Override protected void onDetachedFromWindow(){
-        stopAnimation();endTracking(false);if(audio!=null)audio.stopGuide(this);super.onDetachedFromWindow();
+        stopAmbient();stopAnimation();endTracking(false);if(audio!=null)audio.stopGuide(this);super.onDetachedFromWindow();
     }
 }
