@@ -157,9 +157,10 @@ final class FvsSpatialHomeView extends FrameLayout {
             c.restoreToCount(saved);
         }
     }
-    @Override protected void dispatchDraw(Canvas c){
-        super.dispatchDraw(c);
-        passageArt.draw(c,getWidth(),getHeight(),camera.x,camera.y);
+    @Override protected boolean drawChild(Canvas c,android.view.View child,long drawingTime){
+        // Keep the passage between the translated scenery and the fixed tabs.
+        if(child==chrome)passageArt.draw(c,getWidth(),getHeight(),camera.x,camera.y);
+        return super.drawChild(c,child,drawingTime);
     }
     private void updatePages(){
         int w=getWidth(),h=getHeight();
