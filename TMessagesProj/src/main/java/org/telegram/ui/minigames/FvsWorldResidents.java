@@ -29,8 +29,10 @@ final class FvsWorldResidents {
         if(zone==FvsWorldCamera.Zone.ROOTS){
             people=new Resident[0];
         }else if(zone==FvsWorldCamera.Zone.CENTER){
-            people=new Resident[]{person(0,218,470,484,1),person(1,218,470,484,-1),
-                    person(2,530,755,484,1),person(3,530,755,484,-1)};
+            people=new Resident[]{person(0,FvsAccountHomeLayout.LEFT_WALK_MIN,FvsAccountHomeLayout.LEFT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,1),
+                    person(1,FvsAccountHomeLayout.LEFT_WALK_MIN,FvsAccountHomeLayout.LEFT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,-1),
+                    person(2,FvsAccountHomeLayout.RIGHT_WALK_MIN,FvsAccountHomeLayout.RIGHT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,1),
+                    person(3,FvsAccountHomeLayout.RIGHT_WALK_MIN,FvsAccountHomeLayout.RIGHT_WALK_MAX,FvsAccountHomeLayout.WALK_Y,-1)};
             for(Resident r:people)r.cleaner=true;
         }else if(zone==FvsWorldCamera.Zone.ALMANAC){
             people=new Resident[]{person(0,205,370,480,1),person(1,205,370,480,-1)};
