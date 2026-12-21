@@ -65,6 +65,11 @@ final class FvsSpatialHomeView extends FrameLayout {
         FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(220),-1,Gravity.CENTER);bp.topMargin=dp(48);upper.addView(books,bp);
         addAction(books,text("fvs_army_catalog"),FvsUi.FREEDOM,army);
         addAction(books,"↓  "+text("fvs_world_courtyard"),FvsUi.FREEDOM,()->go(FvsWorldCamera.Zone.CENTER));
+        // Foreground residents sit above the temporary portrait/control layer, with
+        // small independent hit targets; their container itself does not consume taps.
+        for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
+            page(zone).addView(new FvsResidentLayer(context,zone,audio,objectHaptics),new FrameLayout.LayoutParams(-1,-1));
+        }
         updatePages();
     }
     private FrameLayout page(FvsWorldCamera.Zone zone){return pages[zone.ordinal()];}

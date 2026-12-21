@@ -1,0 +1,120 @@
+package org.telegram.ui.minigames;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import org.telegram.messenger.OriGramSettingsStrings;
+
+/** One clock per visible resident layer. No off-screen catch-up or per-frame allocations. */
+final class FvsResidentLayer extends ViewGroup {
+    private final FvsWorldResidents model;
+    private final ResidentView[] residents;
+    private boolean queued;
+    private long previous;
+    private final Runnable frame=this::tick;
+    FvsResidentLayer(Context c,FvsWorldCamera.Zone zone,CvsAudio audio,FvsHaptics haptics){
+        super(c);model=new FvsWorldResidents(zone);
+        setClipChildren(false);setClipToPadding(false);
+        residents=new ResidentView[model.people.length];
+        for(int i=0;i<residents.length;i++){
+            final int index=i;
+            ResidentView view=new ResidentView(c,model.people[i]);
+            residents[i]=view;
+            view.setFocusable(true);view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            view.setContentDescription(OriGramSettingsStrings.ogText("fvs_world_resident")+" "+(i+1));
+            view.setOnClickListener(v->{
+                model.react(index);
+                if(audio!=null)audio.play(CvsSoundCue.SELECT);
+                haptics.play(view,FvsHaptics.Kind.SELECT);
+                view.invalidate();schedule();
+            });
+            addView(view,new LayoutParams(0,0));
+        }
+    }
+    private boolean active(){return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus();}
+    private void schedule(){if(!queued&&active()){queued=true;postOnAnimation(frame);}}
+    private void stop(){if(frame!=null)removeCallbacks(frame);queued=false;previous=0;}
+    private void wake(){stop();schedule();}
+    private void tick(){
+        queued=false;
+        if(!active()){previous=0;return;}
+        long now=SystemClock.uptimeMillis();
+        if(previous!=0)model.step((now-previous)/1000f);
+        previous=now;
+        place();
+        for(ResidentView view:residents)view.invalidate();
+        schedule();
+    }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();wake();}
+    @Override protected void onDetachedFromWindow(){stop();super.onDetachedFromWindow();}
+    @Override protected void onVisibilityChanged(View changed,int visibility){
+        super.onVisibilityChanged(changed,visibility);
+        if(residents!=null){if(active())wake();else stop();}
+    }
+    @Override protected void onWindowVisibilityChanged(int visibility){
+        super.onWindowVisibilityChanged(visibility);
+        if(residents!=null){if(visibility==VISIBLE)wake();else stop();}
+    }
+    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)wake();else stop();}
+    @Override protected void onMeasure(int ws,int hs){
+        int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);setMeasuredDimension(w,h);
+        // Keep the proportions of the little figure instead of stretching it with the screen.
+        int height=Math.max(1,Math.round(h*.145f));
+        int width=Math.max(1,Math.round(height*.80f));
+        for(ResidentView v:residents)v.measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(height,MeasureSpec.EXACTLY));
+    }
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+        for(ResidentView v:residents)v.layout(0,0,v.getMeasuredWidth(),v.getMeasuredHeight());
+        place();
+    }
+    private void place(){
+        for(int i=0;i<residents.length;i++){
+            ResidentView v=residents[i];FvsWorldResidents.Resident r=model.people[i];
+            v.setTranslationX(r.x*getWidth()/1000f-v.getWidth()*.5f);
+            v.setTranslationY(r.y*getHeight()/500f-v.getHeight());
+        }
+    }
+
+    /** Stand-in avatar art. This renderer is the only layer to replace with real avatar images. */
+    private static final class ResidentView extends View {
+        private final FvsWorldResidents.Resident resident;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        ResidentView(Context c,FvsWorldResidents.Resident r){super(c);resident=r;}
+        private void oval(Canvas c,float l,float t,float r,float b,int tint){p.setColor(tint);c.drawOval(l,t,r,b,p);}
+        private void line(Canvas c,float x,float y,float a,float b,float width,int tint){
+            p.setColor(tint);p.setStrokeWidth(width);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,a,b,p);
+        }
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);int save=c.save();c.scale(getWidth()/80f,getHeight()/100f);
+            FvsWorldResidents.State state=resident.state;
+            boolean walk=state==FvsWorldResidents.State.WALK;
+            float stride=walk?(float)Math.sin(resident.phase*2*Math.PI):0;
+            float lift=state==FvsWorldResidents.State.REACT?4*(float)Math.sin(Math.PI*Math.max(0,Math.min(1,resident.timer/1.15f))):Math.abs(stride)*2;
+            int ink=0xff4a5354,tint=resident.tint;
+            oval(c,17,88,63,97,0x36616c62);
+            c.translate(0,-lift);
+            line(c,34,73,30+stride*9,88,6,ink);line(c,46,73,50-stride*9,88,6,ink);
+            p.setColor(tint);c.drawRoundRect(26,52,54,76,9,9,p);
+            line(c,28,58,18,65+stride*5,5,tint);
+            if(state==FvsWorldResidents.State.REACT)line(c,52,57,65,41,5,tint);
+            else line(c,52,58,61,65-stride*5,5,tint);
+            // Round illustrated avatar, intentionally unrelated to real users.
+            oval(c,13,16,67,70,0xffeee8d8);oval(c,16,19,64,67,tint);
+            oval(c,23,26,57,59,0xffecd4b8);
+            oval(c,22,22,58,36,ink);
+            float eye=resident.direction*3;
+            oval(c,29+eye,39,33+eye,44,ink);oval(c,44+eye,39,48+eye,44,ink);
+            line(c,36+eye,50,43+eye,50,2,ink);
+            if(state==FvsWorldResidents.State.CHAT||state==FvsWorldResidents.State.REACT){
+                p.setColor(0xfff5e9d1);c.drawRoundRect(25,1,55,18,7,7,p);
+                if(state==FvsWorldResidents.State.CHAT){
+                    for(int i=0;i<3;i++)oval(c,30+i*7,8,34+i*7,12,ink);
+                }else{line(c,40,5,40,10,2,ink);oval(c,39,12,41,14,ink);}
+            }
+            c.restoreToCount(save);
+        }
+    }
+}

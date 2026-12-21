@@ -1,5 +1,6 @@
 {
   "en": {
+    "fvs_world_resident": "Courtyard resident",
     "fvs_prop_sign": "Sign",
     "fvs_prop_bench": "Bench",
     "fvs_prop_duck": "Rubber duck",
@@ -551,6 +552,7 @@
     "fvs_loot_save_failed": "Could not save the reward."
   },
   "ru": {
+    "fvs_world_resident": "Житель двора",
     "fvs_prop_sign": "Вывеска",
     "fvs_prop_bench": "Скамейка",
     "fvs_prop_duck": "Резиновая уточка",
