@@ -26,7 +26,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
     @Override public void emit(FvsTrial.Event event,FvsTrial.Actor source,FvsTrial.Actor target,float amount){
         Fx fx=effects[cursor];cursor=(cursor+1)%CAP;
         fx.event=event;fx.unit=source==null?target.unit:source.unit;fx.from=source==null?target.x:source.x;fx.to=target.x;
-        fx.left=source!=null&&source.role==FvsUnit.Role.ATTACK;
+        fx.left=source!=null&&source.visualRole()==FvsUnit.Role.ATTACK;
         fx.lane=target.lane;fx.amount=amount;fx.age=0;fx.tint=FvsUi.accent(fx.unit.faction);
         float pan=CvsSoundEvents.fieldPan(target.x);
         switch(event){
@@ -34,7 +34,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
             case HIT:fx.life=.28f;sounds.impact(CvsSoundCue.IMPACT,pan,amount);break;
             // The profile rig animates the actual missing component. No generic debris overlay.
             case BREAK:fx.life=0;sounds.emit(CvsSoundCue.ARMOR_BREAK,pan);break;
-            case DEATH:fx.life=.62f;sounds.emit(target.role==FvsUnit.Role.ATTACK?CvsSoundCue.BOT_DOWN:CvsSoundCue.FIGHTER_DOWN,pan);break;
+            case DEATH:fx.life=target.unit==FvsUnit.SPAMMER?0:.62f;sounds.emit(target.role==FvsUnit.Role.ATTACK?CvsSoundCue.BOT_DOWN:CvsSoundCue.FIGHTER_DOWN,pan);break;
             case FALL:fx.life=.45f;sounds.emit(CvsSoundCue.BOT_DOWN,pan);break;
             case HEAL:fx.life=.55f;sounds.emit(CvsSoundCue.HEAL,pan);break;
             case SUPPORT:fx.life=.42f;sounds.emit(CvsSoundCue.REDIRECT,pan);break;
@@ -69,7 +69,7 @@ final class FvsCombatFx implements FvsTrial.Feedback {
             float direction=Math.signum(x-from),distance=Math.abs(x-from);
             switch(fx.event){
                 case STRIKE:{
-                    if(distance<u*.12f)break;
+                    if(distance<u*.12f&&fx.unit!=FvsUnit.SPAMMER)break;
                     float a=from+direction*Math.min(distance*.30f,u*.36f),b=x-direction*Math.min(distance*.10f,u*.1f);
                     switch(fx.unit){
                         case GLUTTON:
@@ -103,15 +103,16 @@ final class FvsCombatFx implements FvsTrial.Feedback {
                             break;
                         case SPAMMER:{
                             float scale=Math.min(cell/108f,lane/130f),dir=fx.left?-1:1;
-                            float mx=from+dir*56*scale;
-                            float my=FvsTrialScene.laneY(fx.lane+.5f,h)+lane*.32f-30*scale;
-                            float end=dir*(x-mx)>0?x:mx+dir*u*.08f;
-                            line(c,mx,my,end,y,u*.045f,0xffc7e6a3,fade*.75f);
-                            for(int i=0;i<2;i++){
-                                float at=Math.max(0,Math.min(1,.18f+.82f*t-i*.16f));
-                                float xx=mx+(end-mx)*at,yy=my+(y-my)*at;
-                                p.setColor(color(0xffd5e9a1,fade));c.drawOval(xx-u*.075f,yy-u*.05f,xx+u*.075f,yy+u*.05f,p);
-                            }
+                            float mx=from+dir*FvsPlukhBattleArt.RELEASE_X*scale;
+                            float my=FvsTrialScene.laneY(fx.lane+.5f,h)+lane*.32f+FvsPlukhBattleArt.RELEASE_Y*scale;
+                            // Overlap can put the target center inside the body. Never draw a backward ray.
+                            float reach=Math.max(u*.12f,dir*(x-mx));
+                            float travel=reach*CvsSkeleton.ease(t);
+                            float xx=mx+dir*travel,yy=my+(y-my)*CvsSkeleton.ease(t);
+                            float r=u*(.10f-.035f*t);
+                            p.setColor(color(0xff529e87,fade));c.drawOval(xx-r,yy-r*.75f,xx+r,yy+r*.75f,p);
+                            p.setColor(color(0xffd5e9a1,fade));c.drawOval(xx-r*.75f,yy-r*.65f,xx+r*.75f,yy+r*.5f,p);
+                            if(travel>r*2)line(c,xx-dir*r*1.6f,yy,xx-dir*Math.min(travel,u*.22f),yy,u*.025f,0xffa4d8b3,fade*.6f);
                             break;
                         }
                         case SHARD:case PAPERWORK:
