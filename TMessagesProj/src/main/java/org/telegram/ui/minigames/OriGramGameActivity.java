@@ -233,9 +233,9 @@ public final class OriGramGameActivity extends Activity {
             backCallback=callback;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
-            // Keep real roster images out of the system Recents snapshot, without
-            // disabling screenshots or recordings while the player is in the game.
-            setRecentsScreenshotEnabled(false);
+            // The game is an ordinary Activity: allow its own Recents preview.
+            // Account validation and the app's passcode guard remain unchanged.
+            setRecentsScreenshotEnabled(true);
         }
         showMenu();
     }
