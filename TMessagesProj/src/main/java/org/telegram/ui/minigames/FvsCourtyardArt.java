@@ -246,7 +246,21 @@ final class FvsCourtyardArt {
             }
             rect(c,0,260,1000,500,0xff9baba7);
         }
-        street(c);
+        if(freedom){
+            // The paved path bends around grassy pockets instead of covering
+            // the entire foreground. Props can occupy their own ground.
+            poly(c,0xffb7ad8d,0,376,245,371,525,356,790,349,1000,350,
+                    1000,429,815,438,688,494,300,500,222,453,0,434);
+            poly(c,0xffc9b99a,0,382,245,377,525,362,790,355,1000,356,
+                    1000,423,812,432,682,488,304,494,226,447,0,428);
+            for(int i=0;i<5;i++){
+                float x=294+i*108;
+                line(c,x,434,x+30,474,1.1f,0xffb1a589);
+            }
+            // Flat soil patches under the crate and the duck; no pedestals.
+            oval(c,91,468,191,484,0xff96a481);
+            oval(c,838,473,926,488,0xff96a481);
+        }else street(c);
     }
     private void campGround(Canvas c,boolean freedom){
         // Ground markings are flush with the terrain. No floating slabs or
@@ -257,7 +271,7 @@ final class FvsCourtyardArt {
         int paving=freedom?0xffc1b798:0xffaeb9b0;
         poly(c,paving,10,home+5,238,home+5,246,home-18,38,home-18);
         if(freedom){
-            poly(c,0xffbdb095,80,home+5,155,home+5,180,shop-88,61,shop-88);
+            poly(c,0xffbdb095,80,home,155,home,180,shop-55,61,shop-55);
             // Small flower bed beside the residence walkway.
             oval(c,174,home-2,230,home+13,0xff849973);
             for(int i=0;i<4;i++)oval(c,180+i*11,home-8+(i%2)*3,190+i*11,home+2+(i%2)*3,0xff9eb37d);
@@ -266,7 +280,10 @@ final class FvsCourtyardArt {
             for(int i=0;i<3;i++)line(c,52+i*53,home,48+i*57,shop-88,1.2f,0xff899b94);
         }
         poly(c,freedom?0xffb7ad92:0xff9da9a9,18,shop+3,229,shop+3,244,shop-25,34,shop-25);
-        if(!freedom){line(c,25,shop-1,222,shop-1,1.6f,0xffd0d5c6);}
+        if(!freedom){
+            line(c,25,shop-1,222,shop-1,1.6f,0xffd0d5c6);
+            for(int i=0;i<5;i++)line(c,37+i*34,shop+1,47+i*34,shop-6,1.3f,0xffd0d5c6);
+        }
         c.restoreToCount(n);
         poly(c,freedom?0xffc9bda1:0xffb9bdb4,270,346,730,346,802,409,201,409);
         // Perspective seams, confined to the actual apron.
