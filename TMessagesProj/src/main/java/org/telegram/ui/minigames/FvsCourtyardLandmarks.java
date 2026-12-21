@@ -23,6 +23,7 @@ final class FvsCourtyardLandmarks extends ViewGroup {
         addView(new WallTag(c,false,text("minigames_exit"),exit),new LayoutParams(0,0));
         addView(new WallTag(c,true,text("fvs_world_settings"),settings),new LayoutParams(0,0));
         addView(new Hatch(c,roots),new LayoutParams(0,0));
+        addView(new HouseName(c),new LayoutParams(0,0));
     }
     void updateBalances(int keys,int eyes){((Board)getChildAt(3)).updateBalances(keys,eyes);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
@@ -91,6 +92,14 @@ final class FvsCourtyardLandmarks extends ViewGroup {
                 c.restoreToCount(save);
                 label(c,name,110,54,18,146,0xfff4e9d1,Paint.Align.CENTER,true);
             }
+            c.restoreToCount(s);
+        }
+    }
+    private static final class HouseName extends ArtView {
+        HouseName(Context c){super(c);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(Canvas c){
+            int s=begin(c,232,19);
+            label(c,text("fvs_world_account_home"),116,14,13,220,0xff4c594f,Paint.Align.CENTER,true);
             c.restoreToCount(s);
         }
     }
