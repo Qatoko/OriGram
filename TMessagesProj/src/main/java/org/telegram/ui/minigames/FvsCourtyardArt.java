@@ -84,54 +84,79 @@ final class FvsCourtyardArt {
         }
         for(int i=0;i<13;i++)oval(c,i*82-22,252-(i%3)*8,i*82+83,312,0xff829d8b);
     }
+    /** One horizontal street runs from the freedom camp, past the account
+     * house, to the safety camp. The kerb matches at every camera seam. */
+    private void street(Canvas c){
+        rect(c,0,276,1000,500,0xffa0ab89);
+        rect(c,0,FvsAccountHomeLayout.STREET_TOP-5,1000,500,0xffad9e83);
+        rect(c,0,FvsAccountHomeLayout.STREET_TOP,1000,500,0xffc7b99e);
+        rect(c,0,354,1000,360,0xffe2d4b8);
+        for(int i=1;i<5;i++){
+            float y=360+i*28;
+            line(c,0,y,1000,y,1.15f,0xffb3a68a);
+        }
+        for(int row=0;row<5;row++){
+            float y=360+row*28,b=Math.min(500,y+28);
+            for(int i=0;i<10;i++){
+                float x=i*100+(row%2)*50;
+                line(c,x,y,x,b,1.1f,0xffb3a68a);
+            }
+        }
+    }
+    private void accountHome(Canvas c){
+        street(c);
+        float l=FvsAccountHomeLayout.HOUSE_LEFT,r=FvsAccountHomeLayout.HOUSE_RIGHT;
+        float t=FvsAccountHomeLayout.HOUSE_TOP,b=FvsAccountHomeLayout.HOUSE_FOOT;
+        // A single recognisable house, with a continuous foundation.
+        oval(c,l-20,b-9,r+20,b+18,0x325e6958);
+        rect(c,l,t,r,b,0xffdecfb0);
+        rect(c,l,t,l+13,b,0xffb6a78b);rect(c,r-13,t,r,b,0xffb6a78b);
+        rect(c,l,b-12,r,b,0xff9f947c);
+        poly(c,0xff596f68,l-27,t+5,500,39,r+27,t+5);
+        poly(c,0xff71877a,l-27,t+5,500,39,500,t+5);
+        rect(c,l-25,t+3,r+25,t+11,0xff455e55);
+        rect(c,384,100,616,119,0xffe4d7ba);
+        // An account-like emblem above the entrance, built into the roof fascia.
+        oval(c,484,67,516,99,0xffe4d7ba);
+        oval(c,495,72,505,82,0xff627d74);
+        round(c,491,83,509,93,4,0xff627d74);
+        float dl=FvsAccountHomeLayout.DOOR_LEFT,dr=FvsAccountHomeLayout.DOOR_RIGHT;
+        arch(c,dl-7,FvsAccountHomeLayout.DOOR_TOP-6,dr+7,b,0xff8a7156);
+        arch(c,dl,FvsAccountHomeLayout.DOOR_TOP,dr,b,0xff58776f);
+        arch(c,dl+9,FvsAccountHomeLayout.DOOR_TOP+12,dr-9,b-5,0xffa7bcaa);
+        rect(c,dl+10,248,dr-10,b-5,0xff759087);
+        line(c,500,249,500,b-5,2.2f,0xff546f66);
+        oval(c,509,270,515,276,0xffe1c68d);
+        rect(c,dl-11,b-2,dr+11,b+6,STONE);
+        rect(c,dl-17,b+6,dr+17,b+12,0xffb5a589);
+        // Dedicated path from the actual door to the shared street.
+        poly(c,0xffb0a387,dl-17,b+12,dr+17,b+12,580,354,420,354);
+        line(c,449,333,551,333,1.4f,0xff9e9179);
+        // One window on the right wing; the controls are mounted beneath it.
+        window(c,578,150,737,208,0xff637b73);
+        // No doors at the lateral borders: the camps are down this same street.
+        tree(c,95,278,.76f,true);
+        tree(c,905,278,.76f,false);
+        flowers(c,204,330,true);hedge(c,770,332,45);
+        lamp(c,212,345);lamp(c,788,345);
+    }
     private void drawLayers(Canvas c,FvsWorldCamera.Zone zone){
-        if(zone==FvsWorldCamera.Zone.CENTER){interior(c,false);return;}
+        if(zone==FvsWorldCamera.Zone.CENTER){accountHome(c);return;}
         if(zone==FvsWorldCamera.Zone.ALMANAC){interior(c,true);return;}
         if(zone==FvsWorldCamera.Zone.ROOTS){underground(c);return;}
-        boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
-        boolean center=zone==FvsWorldCamera.Zone.CENTER;
-        int roof=freedom?GREEN:zone==FvsWorldCamera.Zone.SAFETY?WARM:BLUE;
-        int lawn=library?0xff94a496:freedom?0xff8eaa85:zone==FvsWorldCamera.Zone.SAFETY?0xffa5aa85:0xff91a587;
-        rect(c,0,276,1000,500,lawn);
-        // Keep the side annexes aligned with the actual exit and settings plaques.
-        tree(c,275,288,.91f,freedom||center);
-        tree(c,725,288,.91f,freedom);
-        if(!library&&!center)tree(c,500,253,.74f,freedom);
-        facade(c,25,123,249,305,center?GREEN:roof,freedom||center,false);
-        facade(c,751,123,975,305,center?WARM:roof,freedom,true);
-        if(library)library(c);
-        if(center){
-            // Staircase ends at the arch's anchor (500,218).
-            poly(c,SHADE,450,214,550,214,610,290,390,290);
-            for(int i=0;i<7;i++){
-                float d=i*8,y=216+i*10;
-                rect(c,449-d,y,551+d,y+8,STONE);
-                rect(c,449-d,y,551+d,y+2,CREAM);
-            }
-            tree(c,368,274,.60f,true);tree(c,632,274,.60f,false);
-        }
-        pave(c);
-        if(center){
-            fountain(c,500,242);
-            for(int i=0;i<4;i++){flowers(c,43+i*44,326,freedom||center);flowers(c,825+i*42,326,false);}
-            lamp(c,280,342);lamp(c,720,342);
-        }else if(!library){
-            oval(c,249,319,751,379,SHADE);oval(c,260,313,740,369,CREAM);
-            lamp(c,245,343);lamp(c,755,343);
-            if(freedom){flowers(c,300,390,true);flowers(c,700,390,true);}
-            else{hedge(c,283,373,90);hedge(c,629,373,90);}
-        }else{
-            lamp(c,332,340);lamp(c,668,340);
-            flowers(c,302,379,false);flowers(c,698,379,false);
-        }
-        // Low foliage frames the scene without covering the foreground hit targets.
-        for(int i=0;i<4;i++){
-            float x=i*31;
-            oval(c,x-24,474-(i%2)*5,x+39,516,0xff65846a);
-            oval(c,1000-x-39,474-(i%2)*5,1024-x,516,0xff738565);
-        }
-        if(center){p.setShader(territory);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);}
+        int roof=freedom?GREEN:WARM;
+        street(c);
+        tree(c,275,288,.91f,freedom);tree(c,725,288,.91f,freedom);
+        tree(c,500,253,.74f,freedom);
+        facade(c,25,123,249,305,roof,freedom,false);
+        facade(c,751,123,975,305,roof,freedom,true);
+        // Compact forecourt paths connect the camp structures to the street.
+        poly(c,STONE,85,313,189,313,211,354,63,354);
+        poly(c,STONE,811,313,915,313,937,354,789,354);
+        lamp(c,245,343);lamp(c,755,343);
+        if(freedom){flowers(c,300,390,true);flowers(c,700,390,true);}
+        else{hedge(c,283,373,90);hedge(c,629,373,90);}
     }
     /** A cutaway room, with solid wall jambs at the page boundaries. */
     private void interior(Canvas c,boolean library){
