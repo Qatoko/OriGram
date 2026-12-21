@@ -71,8 +71,10 @@ final class FvsSpatialHomeView extends FrameLayout {
             int balance=zone==FvsWorldCamera.Zone.FREEDOM?keys:eyes;
             stations[zone.ordinal()]=new FvsWorldStations(context,zone,balance,
                     ()->go(FvsWorldCamera.Zone.CENTER),settings,army,
-                    ()->go(FvsWorldCamera.Zone.ALMANAC),r->openDesk(zone,wallet,r,false,route),
-                    ()->openDesk(zone,wallet,null,true,route),()->openDesk(zone,wallet,null,false,route));
+                    ()->go(FvsWorldCamera.Zone.ALMANAC),r->openDesk(zone,wallet,r,FvsFactionDesk.Kind.CAMPAIGN,route),
+                    ()->openDesk(zone,wallet,null,FvsFactionDesk.Kind.SHOP,route),
+                    ()->openDesk(zone,wallet,null,FvsFactionDesk.Kind.DUAL,route),
+                    ()->openDesk(zone,wallet,null,FvsFactionDesk.Kind.HOME,route));
             page(zone).addView(stations[zone.ordinal()],new FrameLayout.LayoutParams(-1,-1));
         }
         // Foreground residents sit above the temporary portrait/control layer, with
@@ -176,10 +178,10 @@ final class FvsSpatialHomeView extends FrameLayout {
     float routePortalY(CvsRoute route){
         return FvsPortalGeometry.clamp(FvsPortalGeometry.routeZone(route).y-camera.y+FvsPortalGeometry.routeY());
     }
-    private void openDesk(FvsWorldCamera.Zone zone,FvsWalletStore wallet,CvsRoute selected,boolean shop,java.util.function.Consumer<CvsRoute> route){
+    private void openDesk(FvsWorldCamera.Zone zone,FvsWalletStore wallet,CvsRoute selected,FvsFactionDesk.Kind kind,java.util.function.Consumer<CvsRoute> route){
         closeDesk();
         deskPage=page(zone);
-        desk=new FvsFactionDesk(getContext(),zone,wallet,selected,shop,()->closeDesk(),r->{closeDesk();route.accept(r);});
+        desk=new FvsFactionDesk(getContext(),zone,wallet,selected,kind,()->closeDesk(),r->{closeDesk();route.accept(r);});
         deskPage.addView(desk,new FrameLayout.LayoutParams(-1,-1));
     }
     private boolean closeDesk(){

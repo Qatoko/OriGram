@@ -12,7 +12,7 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** Small, accessible world objects replace the hub toolbar and menu cards.
  * Positions use the same normalized scene coordinates as other landmarks. */
 final class FvsWorldStations extends ViewGroup {
-    private enum Kind { EXIT, WORKSHOP, RETURN, DEFENSE, ATTACK, CATALOG, SIGN, WALLET, ALMANAC, SHOP, DUAL }
+    private enum Kind { EXIT, WORKSHOP, RETURN, DEFENSE, ATTACK, CATALOG, SIGN, WALLET, ALMANAC, SHOP, DUAL, HOME }
     private static final class Slot {
         final Kind kind;
         final float x,y,w,h;
@@ -27,7 +27,7 @@ final class FvsWorldStations extends ViewGroup {
     private static final int GREEN=0xff4f7968,WARM=0xff9a735b,STONE=0xff627c80;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     FvsWorldStations(Context c,FvsWorldCamera.Zone zone,int balance,Runnable back,Runnable settings,
-            Runnable catalog,Runnable almanac,java.util.function.Consumer<CvsRoute> route,Runnable shop,Runnable dual){
+            Runnable catalog,Runnable almanac,java.util.function.Consumer<CvsRoute> route,Runnable shop,Runnable dual,Runnable residence){
         super(c);setClipChildren(false);setClipToPadding(false);
         if(zone==FvsWorldCamera.Zone.CENTER){
             add(Kind.EXIT,137,221,182,89,text("minigames_exit"),GREEN,back);
@@ -46,6 +46,7 @@ final class FvsWorldStations extends ViewGroup {
         }else{
             add(Kind.ALMANAC,500,202,168,65,text("fvs_world_almanac"),STONE,almanac);
             add(Kind.SHOP,freedom?145:855,395,240,146,text("fvs_faction_shop"),tint,shop);
+            add(Kind.HOME,freedom?855:145,395,240,146,text("fvs_faction_home"),tint,residence);
             add(Kind.DUAL,500,354,115,91,text("fvs_faction_dual"),tint,dual);
             add(Kind.WALLET,500,431,240,64,text(freedom?"pvs_keys":"pvs_eyes")+"  "+balance,tint,null);
             CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
@@ -117,11 +118,27 @@ final class FvsWorldStations extends ViewGroup {
             boolean door=slot.kind==Kind.DEFENSE||slot.kind==Kind.ATTACK||slot.kind==Kind.CATALOG;
             boolean wallet=slot.kind==Kind.WALLET;
             boolean shop=slot.kind==Kind.SHOP;
-            float w=200,h=door||shop?150:84;
+            boolean residence=slot.kind==Kind.HOME;
+            float w=200,h=door||shop||residence?150:84;
             float scale=Math.min(getWidth()/w,getHeight()/h);
             c.translate((getWidth()-w*scale)*.5f,getHeight()-h*scale);c.scale(scale,scale);
             int ink=0xff554b3c,cream=0xffeee0c2,tint=slot.tint;
-            if(shop){
+            if(residence){
+                // A separate home, not another vendor or route door.
+                oval(c,6,131,194,149,0x35616d5d);
+                box(c,15,44,185,139,6,0xff735941);
+                box(c,21,49,179,134,3,0xffd5c6a4);
+                polygon(c,tint,6,48,100,6,194,48);
+                box(c,151,12,168,34,2,0xff82634a);
+                box(c,8,45,192,52,2,0xff584a3a);
+                box(c,31,66,65,99,3,ink);box(c,35,70,61,95,2,0xff8caeaa);
+                box(c,135,66,169,99,3,ink);box(c,139,70,165,95,2,0xff8caeaa);
+                for(int x:new int[]{48,152})line(c,x,70,x,95,2,cream);
+                box(c,79,79,121,135,3,ink);box(c,84,83,116,132,2,tint);
+                oval(c,105,107,111,113,cream);
+                box(c,58,51,142,73,3,0xffe6d4ad);label(c,100,66,15,77,ink);
+                box(c,68,132,132,138,2,0xffb49b77);
+            }else if(shop){
                 // A parked service van, the physical entrance to the faction shop.
                 oval(c,4,126,196,148,0x35616d5d);
                 box(c,10,42,144,125,9,0xff66523e);
@@ -189,7 +206,7 @@ final class FvsWorldStations extends ViewGroup {
                     label(c,100,55,15,155,cream);
                 }
             }
-            if(slot.action!=null&&isPressed()&&!shop){
+            if(slot.action!=null&&isPressed()&&!shop&&!residence){
                 box(c,door?16:9,door?34:9,door?184:191,door?142:71,6,0x22ffffff);
             }
             c.restoreToCount(saved);

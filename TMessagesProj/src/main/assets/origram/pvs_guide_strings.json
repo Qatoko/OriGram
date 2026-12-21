@@ -1,5 +1,11 @@
 {
   "en": {
+    "fvs_faction_home": "Home",
+    "fvs_home_heroes": "Heroes",
+    "fvs_home_empty": "Unlocked heroes will live here. Nobody has moved in yet.",
+    "fvs_home_base": "Battle base",
+    "fvs_home_base_preview": "Base upgrades, defenses and abilities will be managed here.",
+    "fvs_home_preview": "Hero and base progression is not connected yet.",
     "fvs_faction_shop": "Shop",
     "fvs_faction_dual": "Two fronts",
     "fvs_shop_preview": "The van is preparing to open. Inventory and prices are not finalized.",
@@ -591,6 +597,12 @@
     "fvs_loot_save_failed": "Could not save the reward."
   },
   "ru": {
+    "fvs_faction_home": "Дом",
+    "fvs_home_heroes": "Герои",
+    "fvs_home_empty": "Здесь будут жить открытые герои. Пока никто не заселился.",
+    "fvs_home_base": "Боевая база",
+    "fvs_home_base_preview": "Здесь будут улучшения дома, его защиты и возможностей.",
+    "fvs_home_preview": "Прогрессия героев и дома пока не подключена.",
     "fvs_faction_shop": "Магазин",
     "fvs_faction_dual": "Два фронта",
     "fvs_shop_preview": "Фургон готовится к открытию. Пока ассортимент и цены не утверждены.",

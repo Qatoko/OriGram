@@ -158,7 +158,7 @@ final class FvsCourtyardArt {
         if(library){
             for(int side=0;side<2;side++){
                 float x=side==0?82:730;
-                round(c,dark,x,65,x+188,317,5);
+                round(c,x,65,x+188,317,5,dark);
                 rect(c,x+5,70,x+183,312,wood);
                 for(int shelf=0;shelf<4;shelf++){
                     float y=125+shelf*54;
@@ -193,8 +193,8 @@ final class FvsCourtyardArt {
             // Wall lamps and simple timber beams.
             for(int i=0;i<2;i++){
                 float x=i==0?305:695;
-                round(c,dark,x-13,133,x+13,177,6);
-                round(c,0xffefd7a1,x-9,137,x+9,170,4);
+                round(c,x-13,133,x+13,177,6,dark);
+                round(c,x-9,137,x+9,170,4,0xffefd7a1);
                 rect(c,x-15,176,x+15,182,wood);
             }
             oval(c,260,365,740,490,0x33735b47);
