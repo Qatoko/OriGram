@@ -10,10 +10,11 @@ final class FvsAccountHomeLayout {
         {500,180,146,40},   // fixed plaque over the library entrance
         {110,325,170,104},  // left roadside sign on a post
         {890,325,170,104},  // right roadside sign on a post
-        {337,287,202,140},  // statistics on the left wing of the facade
+        {341,287,192,140},  // statistics on the left wing of the facade
         {608,280,76,58},    // mounted exit
         {704,280,76,58},    // mounted settings
-        {665,395,192,60}    // hatch on the pavement, clear of the main approach
+        {680,395,192,60},   // hatch beside the main approach
+        {500,119,232,19}    // house name on the roof fascia
     };
     static final float WALK_Y=490;
     static final float LEFT_WALK_MIN=108,LEFT_WALK_MAX=420,RIGHT_WALK_MIN=575,RIGHT_WALK_MAX=735;
