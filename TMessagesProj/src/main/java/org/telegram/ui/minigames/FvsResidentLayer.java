@@ -64,7 +64,11 @@ final class FvsResidentLayer extends ViewGroup {
         // Keep the proportions of the little figure instead of stretching it with the screen.
         int height=Math.max(1,Math.round(h*.145f));
         int width=Math.max(1,Math.round(height*.80f));
-        for(ResidentView v:residents)v.measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(height,MeasureSpec.EXACTLY));
+        for(int i=0;i<residents.length;i++){
+            float depth=Math.max(.82f,Math.min(1,.82f+(model.people[i].y-430)*.003f));
+            residents[i].measure(MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(width*depth)),MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(height*depth)),MeasureSpec.EXACTLY));
+        }
     }
     @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
         for(ResidentView v:residents)v.layout(0,0,v.getMeasuredWidth(),v.getMeasuredHeight());
