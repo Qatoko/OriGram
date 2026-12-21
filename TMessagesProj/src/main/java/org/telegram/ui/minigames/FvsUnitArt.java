@@ -11,6 +11,7 @@ final class FvsUnitArt {
     private final Path path=new Path();
     private final FvsProfileRig profiles=new FvsProfileRig();
     private final FvsCharacterBackend backend;
+    private final FvsPlukhBattleArt battlePlukh=new FvsPlukhBattleArt();
     FvsUnitArt(){this(defaultBackend());}
     private static FvsCharacterBackend defaultBackend(){
         FvsPlukhBattleArt plukh=new FvsPlukhBattleArt();FvsBearArt bear=new FvsBearArt();
@@ -50,6 +51,15 @@ final class FvsUnitArt {
     }
     void drawMotion(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion motion,FvsDamage damage,boolean previewEffects){
         drawInternal(c,unit,role,x,y,scale,time,motion.clip(),motion.progress(),damage,previewEffects,motion.gaitWeight(),motion.gaitPhase());
+    }
+    void drawActor(Canvas c,FvsTrial.Actor actor,float x,float y,float scale){
+        if(actor.unit!=FvsUnit.SPAMMER){
+            drawMotion(c,actor.unit,actor.role,x,y,scale,actor.animationTime,actor.motion,actor.damage,false);return;
+        }
+        FvsDamage damage=actor.damage;FvsMotion motion=actor.motion;
+        int lost=(damage.lost(0)?1:0)|(damage.lost(1)?2:0);
+        battlePlukh.drawFacing(c,actor.role,actor.visualRole()==FvsUnit.Role.ATTACK,x,y,scale,actor.animationTime,
+                motion.clip(),motion.progress(),motion.gaitWeight(),motion.gaitPhase(),lost,damage.detachProgress(0),damage.detachProgress(1),false);
     }
     private void drawInternal(Canvas c,FvsUnit unit,FvsUnit.Role role,float x,float y,float scale,float time,FvsMotion.Clip clip,float progress,FvsDamage damage,boolean previewEffects,float gait,float gaitPhase){
         if(scale<=0||!Float.isFinite(scale))return;
