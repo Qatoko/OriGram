@@ -68,9 +68,8 @@ final class FvsBearArt implements FvsCharacterBackend {
         rounded(c,45,-34,61,-22,2,wreck?DARK:BODY);
         rounded(c,57,-33,64,-25,2,wreck?0xff7f796a:0xfff4dfa4);
         rounded(c,57,-19,69,-12,2,0xff858c86);
-        rounded(c,-68,-20,-55,-13,2,0xff858c86);
+        if((lost&1)==0)rounded(c,-68,-20,-55,-13,2,0xff858c86);
         wheel(c,-43,-15,15,roll);wheel(c,43,-15,15,roll);
-        if((lost&1)!=0){line(c,-57,-27,-46,-22,2,INK);}
         if((lost&2)==0&&!wreck){rounded(c,-61,-55,-43,-49,2,0xff738b80);}
     }
     void wreck(Canvas c,float x,float y,float scale,float rotation,float age){
