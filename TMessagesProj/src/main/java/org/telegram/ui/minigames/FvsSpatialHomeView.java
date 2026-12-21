@@ -132,6 +132,20 @@ final class FvsSpatialHomeView extends FrameLayout {
             }
         });a.start();
     }
+    /** Freeze the current camera without snapping while the doorway fills the screen. */
+    void freezeForPortal(){
+        stopAnimation();endTracking(false);stopAmbient();
+    }
+    void restoreAfterPortal(){
+        if(!isAttachedToWindow())return;
+        go(camera.nearest());scheduleAmbient();
+    }
+    float routePortalX(CvsRoute route){
+        return FvsPortalGeometry.clamp(FvsPortalGeometry.routeZone(route).x-camera.x+FvsPortalGeometry.routeX(route));
+    }
+    float routePortalY(CvsRoute route){
+        return FvsPortalGeometry.clamp(FvsPortalGeometry.routeZone(route).y-camera.y+FvsPortalGeometry.routeY());
+    }
     boolean backToCenter(){
         if(target==FvsWorldCamera.Zone.CENTER&&Math.abs(camera.x)+Math.abs(camera.y)<.001f)return false;
         go(FvsWorldCamera.Zone.CENTER);return true;

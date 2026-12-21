@@ -49,7 +49,7 @@ final class FvsWorldStations extends ViewGroup {
             CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
             for(CvsRoute r:CvsRoute.values())if(r.mentor==faction){
                 boolean defense=r.mode==CvsCampaign.CHATS;
-                add(defense?Kind.DEFENSE:Kind.ATTACK,defense?383:617,346,212,137,
+                add(defense?Kind.DEFENSE:Kind.ATTACK,FvsPortalGeometry.routeX(r)*1000,346,212,137,
                         text(r.role()),tint,()->route.accept(r));
             }
         }

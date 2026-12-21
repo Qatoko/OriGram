@@ -36,6 +36,8 @@ public final class OriGramGameActivity extends Activity {
     private Runnable preparationCheck;
     private View coveredScreen;
     private boolean destroyed;
+    private android.animation.ValueAnimator portalAnimator;
+    private View portalScene,portalCover;
     private void pausePreparationCheck(){
         if(loading!=null&&preparationCheck!=null)loading.removeCallbacks(preparationCheck);
     }
@@ -219,6 +221,7 @@ public final class OriGramGameActivity extends Activity {
     }
 
     private void clearScreen(Screen next) {
+        cancelPortal(false);
         cancelPreparation();
         if(gameView!=null)gameView.setRunning(false);
         if(audio!=null){audio.stopGuide();audio.setBattleScene(false);}
@@ -231,6 +234,66 @@ public final class OriGramGameActivity extends Activity {
         if(audio!=null)audio.selectMusic(next==Screen.PILOT||next==Screen.TRIAL?CvsMusic.Track.BATTLE:CvsMusic.Track.MENU);
     }
 
+    /** Restore every transformed property on cancellation; no stale callbacks may change screens. */
+    private boolean cancelPortal(boolean restoreHome){
+        if(portalAnimator==null&&portalCover==null)return false;
+        android.animation.ValueAnimator a=portalAnimator;portalAnimator=null;
+        if(a!=null){a.removeAllListeners();a.removeAllUpdateListeners();a.cancel();}
+        View child=portalScene,cover=portalCover;
+        portalScene=null;portalCover=null;
+        if(child!=null){
+            child.setScaleX(1);child.setScaleY(1);child.setTranslationX(0);child.setTranslationY(0);
+            child.setPivotX(child.getWidth()*.5f);child.setPivotY(child.getHeight()*.5f);
+            child.setAlpha(1);
+        }
+        if(cover!=null&&root!=null)root.removeView(cover);
+        if(restoreHome&&child instanceof FvsSpatialHomeView)((FvsSpatialHomeView)child).restoreAfterPortal();
+        return true;
+    }
+
+    /** Zoom toward a world object, or reveal the next screen. The shield consumes taps only. */
+    private boolean animatePortal(View child,float x,float y,float zoom,boolean outgoing,Runnable complete){
+        if(child==null||root==null||child.getParent()!=root||!resumed||!hasWindowFocus()||
+                destroyed||isFinishing()||portalAnimator!=null)return false;
+        child.animate().cancel();child.setAlpha(1);child.setTranslationY(0);
+        if(child instanceof FvsSpatialHomeView)((FvsSpatialHomeView)child).freezeForPortal();
+        View cover=new View(this);cover.setBackgroundColor(0xff171b1c);cover.setClickable(true);
+        cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        root.addView(cover,new FrameLayout.LayoutParams(-1,-1));
+        portalScene=child;portalCover=cover;
+        android.animation.ValueAnimator animator=android.animation.ValueAnimator.ofFloat(0f,1f);
+        portalAnimator=animator;
+        java.util.function.Consumer<Float> apply=progress->{
+            float f=outgoing?progress:1-progress;
+            int w=child.getWidth(),h=child.getHeight();
+            child.setPivotX(w*x);child.setPivotY(h*y);
+            float scale=FvsPortalGeometry.scale(zoom,f);
+            child.setScaleX(scale);child.setScaleY(scale);
+            child.setTranslationX(FvsPortalGeometry.translation(w,x,f));
+            child.setTranslationY(FvsPortalGeometry.translation(h,y,f));
+            cover.setAlpha(FvsPortalGeometry.cover(f));
+        };
+        apply.accept(0f);
+        animator.setDuration(outgoing?340:270);
+        animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        animator.addUpdateListener(v->apply.accept((Float)v.getAnimatedValue()));
+        animator.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator animation){
+                if(portalAnimator!=animator)return;
+                cancelPortal(!outgoing);
+                if(destroyed||isFinishing()||!resumed||!hasWindowFocus()){
+                    refreshRunning();return;
+                }
+                if(complete!=null)complete.run();
+                refreshRunning();
+            }
+        });
+        refreshRunning();animator.start();return true;
+    }
+    private void revealPortal(float x,float y,float zoom){
+        View child=root.getChildCount()==1?root.getChildAt(0):null;
+        if(!animatePortal(child,x,y,zoom,false,null))enterScreen();
+    }
     private void enterScreen(){
         if(root.getChildCount()!=1)return;
         View child=root.getChildAt(0);child.animate().cancel();child.setAlpha(.88f);child.setTranslationY(dp(3));
@@ -238,9 +301,13 @@ public final class OriGramGameActivity extends Activity {
     }
     private void showMenu() {
         if(!validAccount()){finish();return;}
+        boolean returning=screen==Screen.PILOT_ROSTER&&homeZone==FvsPortalGeometry.routeZone(activeRoute);
         clearScreen(Screen.MENU);
         root.addView(new FvsSpatialHomeView(this,this::finish,this::showAudioSettings,this::showArmy,this::selectRoute,audio,wallets.balance(FvsCurrency.KEYS),wallets.balance(FvsCurrency.EYES),wallets.wins(),wallets.losses(),homeZone,zone->homeZone=zone),new FrameLayout.LayoutParams(-1,-1));
-        root.requestApplyInsets();enterScreen();refreshRunning();
+        root.requestApplyInsets();
+        if(returning)revealPortal(FvsPortalGeometry.routeX(activeRoute),FvsPortalGeometry.routeY(),2.15f);
+        else enterScreen();
+        refreshRunning();
     }
 
     private void showArmy(){
@@ -260,14 +327,17 @@ public final class OriGramGameActivity extends Activity {
         clearScreen(Screen.TRIAL);
         FvsTrialView view=new FvsTrialView(this,this::showArmy,()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,screenGlow);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
-        root.requestApplyInsets();enterScreen();refreshRunning();
+        root.requestApplyInsets();revealPortal(.5f,.5f,1.13f);refreshRunning();
     }
 
     private void showPilot(){
         if(!validAccount()){finish();return;}
+        boolean entering=screen==Screen.MENU;
         clearScreen(Screen.PILOT_ROSTER);
         root.addView(new FvsLoadoutView(this,activeRoute,this::showMenu,this::preparePilot),new FrameLayout.LayoutParams(-1,-1));
-        root.requestApplyInsets();enterScreen();refreshRunning();
+        root.requestApplyInsets();
+        if(entering)revealPortal(.5f,.5f,1.06f);else enterScreen();
+        refreshRunning();
     }
     private void preparePilot(FvsUnit[] chosen){
         if(!validAccount()){finish();return;}
@@ -280,7 +350,7 @@ public final class OriGramGameActivity extends Activity {
         clearScreen(Screen.PILOT);
         FvsCampaignView view=new FvsCampaignView(this,activeRoute,this::showPilot,()->preparePilot(chosen),()->{manuallyPaused=!manuallyPaused;refreshRunning();},audio,chosen,won->finishPilot(won,chosen),screenGlow);
         gameView=view.game;root.addView(view,new FrameLayout.LayoutParams(-1,-1));
-        root.requestApplyInsets();enterScreen();refreshRunning();
+        root.requestApplyInsets();revealPortal(.5f,.5f,1.13f);refreshRunning();
     }
 
     private void finishPilot(boolean won,FvsUnit[] chosen){
@@ -298,12 +368,21 @@ public final class OriGramGameActivity extends Activity {
 
     private void selectRoute(CvsRoute route) {
         if(!validAccount()){finish();return;}
-        activeRoute=route;
-        showPilot();
+        if(screen!=Screen.MENU||portalAnimator!=null||loading!=null)return;
+        Runnable enter=()->{
+            activeRoute=route;homeZone=FvsPortalGeometry.routeZone(route);showPilot();
+        };
+        View child=root.getChildCount()==1?root.getChildAt(0):null;
+        if(child instanceof FvsSpatialHomeView){
+            FvsSpatialHomeView hub=(FvsSpatialHomeView)child;
+            if(animatePortal(hub,hub.routePortalX(route),hub.routePortalY(route),2.15f,true,enter))return;
+        }
+        enter.run();
     }
 
     @Override public void onBackPressed() {
         if(isFinishing()||destroyed||root==null)return;
+        if(cancelPortal(true)){refreshRunning();return;}
         if(loading!=null){cancelPreparation();return;}
         if(screen==Screen.TRIAL||screen==Screen.PILOT){
             View child=root.getChildAt(0);
@@ -496,7 +575,7 @@ public final class OriGramGameActivity extends Activity {
 
     private void refreshRunning() {
         boolean foreground=!destroyed&&resumed&&hasWindowFocus()&&!manuallyPaused&&!finishedBattle&&!isFinishing();
-        boolean running=foreground&&loading==null;
+        boolean running=foreground&&loading==null&&portalAnimator==null;
         if(gameView!=null)gameView.setRunning(running);
         if(audio!=null){
             boolean result=resultView!=null&&finishedBattle&&loading==null;
@@ -524,6 +603,7 @@ public final class OriGramGameActivity extends Activity {
             finish();
             return;
         }
+        if(!hasFocus)cancelPortal(true);
         if(hasFocus&&resumed&&!isFinishing())enterImmersiveMode();
         refreshRunning();
         if(hasFocus && audio!=null)audio.retryFocusIfNeeded();
@@ -531,6 +611,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        cancelPortal(true);
         pausePreparationCheck();
         if(resourceManager!=null)resourceManager.cancel();
         refreshRunning();
@@ -547,6 +628,7 @@ public final class OriGramGameActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed=true;resumed=false;
+        cancelPortal(false);
         if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null){
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)backCallback);
             backCallback=null;
