@@ -41,6 +41,19 @@ final class FvsWalletStore {
             return -1;
         }
     }
+    int upgradeLevel(FvsCurrency currency,FvsUnit.Role role,FvsRoomUpgrade.Kind kind){
+        return FvsRoomUpgrade.level(prefs.getInt(prefix+FvsRoomUpgrade.key(currency,role,kind),0));
+    }
+    boolean upgrade(FvsCurrency currency,FvsUnit.Role role,FvsRoomUpgrade.Kind kind,int expected){
+        synchronized(prefs){
+            int level=upgradeLevel(currency,role,kind),price=FvsRoomUpgrade.price(level),before=balance(currency);
+            if(level!=expected||price<=0||before<price)return false;
+            String key=prefix+FvsRoomUpgrade.key(currency,role,kind);
+            if(prefs.edit().putInt(prefix+currency.id,before-price).putInt(key,level+1).commit())return true;
+            prefs.edit().putInt(prefix+currency.id,before).putInt(key,level).commit();
+            return false;
+        }
+    }
     int wins(){return Math.max(0,prefs.getInt(prefix+"wins",0));}
     int losses(){return Math.max(0,prefs.getInt(prefix+"losses",0));}
     /** Store outcome and its currency in the same commit, including zero-loot battles. */
