@@ -40,11 +40,11 @@ final class FvsWorldStations extends ViewGroup {
         float returnX=freedom?863:137,settingsX=1000-returnX;
         add(Kind.RETURN,returnX,220,182,88,text("fvs_world_courtyard"),tint,back);
         add(Kind.WORKSHOP,settingsX,220,182,88,text("fvs_world_settings"),tint,settings);
-        add(Kind.SIGN,500,130,320,66,text(library?"fvs_world_almanac":freedom?"fvs_freedom":"fvs_safety"),tint,null);
+        add(Kind.SIGN,500,151,320,57,text(library?"fvs_world_almanac":freedom?"fvs_freedom":"fvs_safety"),tint,null);
         if(library){
             add(Kind.CATALOG,500,326,290,182,text("fvs_army_catalog"),tint,catalog);
         }else{
-            add(Kind.ALMANAC,500,202,168,65,text("fvs_world_almanac"),STONE,almanac);
+            add(Kind.ALMANAC,500,201,168,42,text("fvs_world_almanac"),STONE,almanac);
             add(Kind.SHOP,freedom?145:855,395,240,146,text("fvs_faction_shop"),tint,shop);
             add(Kind.HOME,freedom?855:145,395,240,146,text("fvs_faction_home"),tint,residence);
             add(Kind.DUAL,500,414,140,58,text("fvs_faction_dual"),tint,dual);
