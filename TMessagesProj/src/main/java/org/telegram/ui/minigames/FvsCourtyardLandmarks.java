@@ -16,14 +16,13 @@ final class FvsCourtyardLandmarks extends ViewGroup {
     FvsCourtyardLandmarks(Context c,int wins,int losses,int keys,int eyes,
             Runnable freedom,Runnable safety,Runnable almanac,Runnable exit,Runnable settings,Runnable roots){
         super(c);setClipChildren(false);setClipToPadding(false);
-        addView(new Sign(c,0,text("fvs_world_almanac"),0xff718b91,almanac),new LayoutParams(0,0));
-        addView(new Sign(c,-1,text("fvs_freedom"),0xff497a65,freedom),new LayoutParams(0,0));
-        addView(new Sign(c,1,text("fvs_safety"),0xff9a735b,safety),new LayoutParams(0,0));
+        addView(new LibraryEntrance(c,almanac),new LayoutParams(0,0));
+        addView(new SideDoor(c,false,freedom),new LayoutParams(0,0));
+        addView(new SideDoor(c,true,safety),new LayoutParams(0,0));
         addView(new Board(c,wins,losses,keys,eyes),new LayoutParams(0,0));
         addView(new WallTag(c,false,text("minigames_exit"),exit),new LayoutParams(0,0));
         addView(new WallTag(c,true,text("fvs_world_settings"),settings),new LayoutParams(0,0));
         addView(new Hatch(c,roots),new LayoutParams(0,0));
-        addView(new HouseName(c),new LayoutParams(0,0));
     }
     void updateBalances(int keys,int eyes){((Board)getChildAt(3)).updateBalances(keys,eyes);}
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
@@ -66,42 +65,27 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             c.translate((getWidth()-w*scale)*.5f,getHeight()-h*scale);c.scale(scale,scale);return save;
         }
     }
-    private static final class Sign extends ArtView {
-        final int direction,tint;final String name;
-        Sign(Context c,int direction,String name,int tint,Runnable action){
-            super(c);this.direction=direction;this.tint=tint;this.name=name;
-            setContentDescription(name);setFocusable(true);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+    private static final class SideDoor extends View {
+        SideDoor(Context c,boolean right,Runnable action){
+            super(c);setFocusable(true);
+            setContentDescription(text(right?"fvs_world_right_door":"fvs_world_left_door"));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setOnClickListener(v->action.run());
+        }
+    }
+    private static final class LibraryEntrance extends ArtView {
+        LibraryEntrance(Context c,Runnable action){
+            super(c);setFocusable(true);setContentDescription(text("fvs_world_almanac"));
             setOnClickListener(v->action.run());
         }
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c);int s=begin(c,220,140);
-            if(direction==0){
-                c.restoreToCount(s);
-                // The hit target includes the actual doorway, not just its sign.
-                s=c.save();c.scale(getWidth()/146f,getHeight()/165f);
-                rect(c,2,4,144,39,5,0xffa99a7c);
-                rect(c,2,1,144,36,5,0xff715d49);
-                rect(c,6,5,140,32,3,isPressed()?0xffd4bd94:0xffe6d6b7);
-                oval(c,9,16,13,20,0xff967f60);oval(c,133,16,137,20,0xff967f60);
-                label(c,name,73,23,14,114,0xff4c4a3e,Paint.Align.CENTER,true);
-                if(isPressed())rect(c,17,50,129,160,8,0x22ffffff);
-            }else{
-                oval(c,82,126,139,139,0x37616c59);
-                rect(c,103,54,117,131,3,0xff78654c);rect(c,100,59,107,128,2,0xffa78c67);
-                int save=c.save();if(direction<0){c.translate(220,0);c.scale(-1,1);}
-                poly(c,0xff66523e,18,18,174,18,210,47,174,77,18,77);
-                poly(c,tint,23,23,172,23,201,47,172,72,23,72);
-                c.restoreToCount(save);
-                label(c,name,110,54,18,146,0xfff4e9d1,Paint.Align.CENTER,true);
-            }
-            c.restoreToCount(s);
-        }
-    }
-    private static final class HouseName extends ArtView {
-        HouseName(Context c){super(c);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        @Override protected void onDraw(Canvas c){
-            int s=begin(c,232,19);
-            label(c,text("fvs_world_account_home"),116,14,13,220,0xff4c594f,Paint.Align.CENTER,true);
+            int s=c.save();c.scale(getWidth()/134f,getHeight()/239f);
+            rect(c,2,4,132,36,5,0xffa99a7c);
+            rect(c,2,1,132,33,5,0xff715d49);
+            rect(c,6,5,128,29,3,isPressed()?0xffd4bd94:0xffe6d6b7);
+            oval(c,9,14,13,18,0xff967f60);oval(c,121,14,125,18,0xff967f60);
+            label(c,text("fvs_world_almanac"),67,22,14,105,0xff4c4a3e,Paint.Align.CENTER,true);
+            if(isPressed())rect(c,12,52,122,232,8,0x22ffffff);
             c.restoreToCount(s);
         }
     }
