@@ -81,8 +81,9 @@ final class FvsCourtyardArt {
             }
             p.setShader(territory);p.setColor(0xffffffff);c.drawRect(0,0,1000,500,p);p.setShader(null);
         }else if(!library){
-            rect(c,410,265,590,340,0xff7b8b83);rect(c,420,255,580,270,roof);
-            rect(c,437,280,563,317,0xffe1d6be);
+            // Low platform behind the two campaign entrances; the entrances themselves are interactive.
+            oval(c,250,316,750,381,0xffa49a80);
+            oval(c,267,316,733,369,0xffd5c6a9);
         }
     }
     private void house(Canvas c,float l,float t,float r,float b,int roof){

@@ -3,15 +3,11 @@ package org.telegram.ui.minigames;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import org.telegram.messenger.OriGramSettingsStrings;
 
 /** Four anchored scenes in one cross-shaped world. Native controls remain accessible. */
 final class FvsSpatialHomeView extends FrameLayout {
@@ -28,8 +24,6 @@ final class FvsSpatialHomeView extends FrameLayout {
     private float downX,downY;
     private boolean dragging,tracking;
     private final int slop;
-    private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
-    private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     FvsSpatialHomeView(Context context,Runnable exit,Runnable settings,Runnable army,
             java.util.function.Consumer<CvsRoute> route,CvsAudio audio,int keys,int eyes,int wins,int losses,
             FvsWorldCamera.Zone initial,java.util.function.Consumer<FvsWorldCamera.Zone> changed){
@@ -48,15 +42,13 @@ final class FvsSpatialHomeView extends FrameLayout {
         center.addView(new FvsCourtyardLandmarks(context,wins,losses,keys,eyes,
                 ()->go(FvsWorldCamera.Zone.FREEDOM),()->go(FvsWorldCamera.Zone.SAFETY),
                 ()->go(FvsWorldCamera.Zone.ALMANAC)),new FrameLayout.LayoutParams(-1,-1));
-        header(center,text("fvs_title"),exit,settings,true);
-        buildSide(FvsWorldCamera.Zone.FREEDOM,CvsCampaign.CHATS,route,keys,settings);
-        buildSide(FvsWorldCamera.Zone.SAFETY,CvsCampaign.BOTS,route,eyes,settings);
-        FrameLayout upper=page(FvsWorldCamera.Zone.ALMANAC);
-        header(upper,text("fvs_world_almanac"),()->go(FvsWorldCamera.Zone.CENTER),settings,false);
-        LinearLayout books=new LinearLayout(context);books.setOrientation(LinearLayout.VERTICAL);books.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(220),-1,Gravity.CENTER);bp.topMargin=dp(48);upper.addView(books,bp);
-        addAction(books,text("fvs_army_catalog"),FvsUi.FREEDOM,army);
-        addAction(books,"↓  "+text("fvs_world_courtyard"),FvsUi.FREEDOM,()->go(FvsWorldCamera.Zone.CENTER));
+        for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
+            boolean central=zone==FvsWorldCamera.Zone.CENTER;
+            int balance=zone==FvsWorldCamera.Zone.FREEDOM?keys:eyes;
+            page(zone).addView(new FvsWorldStations(context,zone,balance,
+                    central?exit:()->go(FvsWorldCamera.Zone.CENTER),settings,army,
+                    ()->go(FvsWorldCamera.Zone.ALMANAC),route),new FrameLayout.LayoutParams(-1,-1));
+        }
         // Foreground residents sit above the temporary portrait/control layer, with
         // small independent hit targets; their container itself does not consume taps.
         for(FvsWorldCamera.Zone zone:FvsWorldCamera.Zone.values()){
@@ -65,39 +57,6 @@ final class FvsSpatialHomeView extends FrameLayout {
         updatePages();
     }
     private FrameLayout page(FvsWorldCamera.Zone zone){return pages[zone.ordinal()];}
-    private void header(FrameLayout page,String title,Runnable back,Runnable settings,boolean exit){
-        LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(6),0,dp(6),0);
-        row.setBackgroundColor(0xe92c4145);
-        page.addView(row,new FrameLayout.LayoutParams(-1,dp(44),Gravity.TOP));
-        CvsHudButton b=new CvsHudButton(getContext(),CvsHudButton.Icon.BACK);
-        b.setContentDescription(text(exit?"minigames_exit":"fvs_world_courtyard"));b.setOnClickListener(v->back.run());row.addView(b,new LinearLayout.LayoutParams(dp(44),-1));
-        TextView titleView=new TextView(getContext());titleView.setText(title);titleView.setTextColor(0xfff5f2e8);titleView.setTextSize(20);
-        titleView.setGravity(Gravity.CENTER);titleView.setSingleLine(true);FvsUi.heading(titleView);
-        row.addView(titleView,new LinearLayout.LayoutParams(0,-1,1));
-        CvsHudButton gear=new CvsHudButton(getContext(),CvsHudButton.Icon.SETTINGS);
-        gear.setContentDescription(text("cvs_audio_settings"));gear.setOnClickListener(v->settings.run());row.addView(gear,new LinearLayout.LayoutParams(dp(44),-1));
-    }
-    private TextView action(String label,int tint,Runnable run){
-        TextView button=new TextView(getContext());button.setGravity(Gravity.CENTER);button.setText(label);
-        button.setTextSize(14);button.setTextColor(0xfff5f2e8);button.setPadding(dp(6),dp(3),dp(6),dp(3));
-        button.setBackground(new FvsUi.Surface(getContext(),tint,true,true));
-        button.setFocusable(true);button.setOnClickListener(v->run.run());return button;
-    }
-    private void addAction(LinearLayout parent,String label,int tint,Runnable run){
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));lp.topMargin=dp(3);lp.bottomMargin=dp(3);
-        parent.addView(action(label,tint,run),lp);
-    }
-    private void buildSide(FvsWorldCamera.Zone zone,CvsCampaign faction,java.util.function.Consumer<CvsRoute> route,int balance,Runnable settings){
-        FrameLayout page=page(zone);
-        int tint=FvsUi.accent(faction);
-        header(page,text(faction==CvsCampaign.CHATS?"fvs_freedom":"fvs_safety"),()->go(FvsWorldCamera.Zone.CENTER),settings,false);
-        LinearLayout paths=new LinearLayout(getContext());paths.setGravity(Gravity.CENTER);paths.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(220),-1,Gravity.CENTER);lp.topMargin=dp(47);page.addView(paths,lp);
-        FvsCurrency currency=faction==CvsCampaign.CHATS?FvsCurrency.KEYS:FvsCurrency.EYES;
-        paths.addView(new FvsWalletView(getContext(),currency,Integer.toString(balance)),new LinearLayout.LayoutParams(-1,dp(32)));
-        for(CvsRoute r:CvsRoute.values())if(r.mentor==faction)addAction(paths,text(r.role()),tint,()->route.accept(r));
-        addAction(paths,text("fvs_world_courtyard"),tint,()->go(FvsWorldCamera.Zone.CENTER));
-    }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);updatePages();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;

@@ -106,7 +106,8 @@ final class FvsCourtyardLandmarks extends ViewGroup {
             oval(c,18,17,42,41,0xffa88155);oval(c,298,17,322,41,0xffa88155);
             rect(c,33,22,307,196,14,0xff75553e);rect(c,40,28,300,189,10,0xffa88059);
             rect(c,46,34,294,183,8,0xffe8d5af);
-            rect(c,125,13,215,35,10,0xff75553e);
+            rect(c,42,8,298,35,8,0xff75553e);
+            label(c,text("fvs_title"),170,25,13,242,0xfff0dfb8,Paint.Align.CENTER,true);
             label(c,text("fvs_world_stats"),170,62,20,225,0xff514031,Paint.Align.CENTER,true);
             int[] colors={0xffad9257,0xffa76d66,0xff8c815a,0xff64868b};
             for(int i=0;i<4;i++){

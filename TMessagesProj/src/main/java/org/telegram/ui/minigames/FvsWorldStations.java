@@ -1,0 +1,171 @@
+package org.telegram.ui.minigames;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.view.View;
+import android.view.ViewGroup;
+import org.telegram.messenger.OriGramSettingsStrings;
+
+/** Small, accessible world objects replace the hub toolbar and menu cards.
+ * Positions use the same normalized scene coordinates as other landmarks. */
+final class FvsWorldStations extends ViewGroup {
+    private enum Kind { EXIT, WORKSHOP, RETURN, DEFENSE, ATTACK, CATALOG, SIGN, WALLET, ALMANAC }
+    private static final class Slot {
+        final Kind kind;
+        final float x,y,w,h;
+        final String label;
+        final int tint;
+        final Runnable action;
+        Slot(Kind kind,float x,float y,float w,float h,String label,int tint,Runnable action){
+            this.kind=kind;this.x=x;this.y=y;this.w=w;this.h=h;this.label=label;this.tint=tint;this.action=action;
+        }
+    }
+    private final java.util.ArrayList<Slot> slots=new java.util.ArrayList<>();
+    private static final int GREEN=0xff4f7968,WARM=0xff9a735b,STONE=0xff627c80;
+    private static String text(String key){return OriGramSettingsStrings.ogText(key);}
+    FvsWorldStations(Context c,FvsWorldCamera.Zone zone,int balance,Runnable back,Runnable settings,
+            Runnable catalog,Runnable almanac,java.util.function.Consumer<CvsRoute> route){
+        super(c);setClipChildren(false);setClipToPadding(false);
+        if(zone==FvsWorldCamera.Zone.CENTER){
+            add(Kind.EXIT,137,221,182,89,text("minigames_exit"),GREEN,back);
+            add(Kind.WORKSHOP,863,221,182,89,text("fvs_world_settings"),WARM,settings);
+            return;
+        }
+        boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
+        boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
+        int tint=library?STONE:freedom?GREEN:WARM;
+        float returnX=freedom?863:137,settingsX=1000-returnX;
+        add(Kind.RETURN,returnX,220,182,88,text("fvs_world_courtyard"),tint,back);
+        add(Kind.WORKSHOP,settingsX,220,182,88,text("fvs_world_settings"),tint,settings);
+        add(Kind.SIGN,500,130,320,66,text(library?"fvs_world_almanac":freedom?"fvs_freedom":"fvs_safety"),tint,null);
+        if(library){
+            add(Kind.CATALOG,500,326,290,182,text("fvs_army_catalog"),tint,catalog);
+        }else{
+            add(Kind.ALMANAC,500,210,168,75,text("fvs_world_almanac"),STONE,almanac);
+            add(Kind.WALLET,500,431,240,64,text(freedom?"pvs_keys":"pvs_eyes")+"  "+balance,tint,null);
+            CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
+            for(CvsRoute r:CvsRoute.values())if(r.mentor==faction){
+                boolean defense=r.mode==CvsCampaign.CHATS;
+                add(defense?Kind.DEFENSE:Kind.ATTACK,defense?383:617,346,212,137,
+                        text(r.role()),tint,()->route.accept(r));
+            }
+        }
+    }
+    private void add(Kind kind,float x,float y,float w,float h,String label,int tint,Runnable action){
+        Slot slot=new Slot(kind,x,y,w,h,label,tint,action);
+        slots.add(slot);addView(new Station(getContext(),slot),new LayoutParams(0,0));
+    }
+    @Override protected void onMeasure(int ws,int hs){
+        int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);setMeasuredDimension(w,h);
+        for(int i=0;i<slots.size();i++){
+            Slot s=slots.get(i);
+            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(s.w*w/1000f)),MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(Math.max(1,Math.round(s.h*h/500f)),MeasureSpec.EXACTLY));
+        }
+    }
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+        for(int i=0;i<slots.size();i++){
+            Slot s=slots.get(i);View v=getChildAt(i);
+            int w=v.getMeasuredWidth(),h=v.getMeasuredHeight();
+            int x=Math.round(s.x*(r-l)/1000f-w*.5f),y=Math.round(s.y*(b-t)/500f-h);
+            v.layout(x,y,x+w,y+h);
+        }
+    }
+    private static final class Station extends View {
+        private final Slot slot;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path=new Path();
+        Station(Context c,Slot s){
+            super(c);slot=s;
+            setContentDescription(s.label);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setFocusable(true);
+            if(s.action!=null)setOnClickListener(v->s.action.run());
+        }
+        private void box(Canvas c,float l,float t,float r,float b,float radius,int color){
+            p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);
+        }
+        private void oval(Canvas c,float l,float t,float r,float b,int color){
+            p.setColor(color);c.drawOval(l,t,r,b,p);
+        }
+        private void line(Canvas c,float x,float y,float x2,float y2,float stroke,int color){
+            p.setColor(color);p.setStrokeWidth(stroke);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,x2,y2,p);
+        }
+        private void polygon(Canvas c,int color,float... xy){
+            path.rewind();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);
+            path.close();p.setColor(color);c.drawPath(path,p);
+        }
+        private void label(Canvas c,float x,float y,float size,float maxWidth,int color){
+            p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);p.setColor(color);p.setTextSize(size);
+            float width=p.measureText(slot.label);
+            if(width>maxWidth)p.setTextSize(size*maxWidth/width);
+            c.drawText(slot.label,x,y,p);
+        }
+        @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);int saved=c.save();
+            boolean door=slot.kind==Kind.DEFENSE||slot.kind==Kind.ATTACK||slot.kind==Kind.CATALOG;
+            boolean wallet=slot.kind==Kind.WALLET;
+            float w=200,h=door?150:84;
+            float scale=Math.min(getWidth()/w,getHeight()/h);
+            c.translate((getWidth()-w*scale)*.5f,getHeight()-h*scale);c.scale(scale,scale);
+            int ink=0xff554b3c,cream=0xffeee0c2,tint=slot.tint;
+            if(door){
+                oval(c,9,134,191,150,0x36616d5d);
+                box(c,15,34,185,142,8,0xff9f937a);
+                box(c,23,41,177,142,6,0xffc7b89a);
+                box(c,43,50,157,138,7,ink);
+                box(c,49,56,151,134,5,tint);
+                for(int i=0;i<3;i++)line(c,70+i*30,59,70+i*30,129,1.8f,ink);
+                oval(c,133,98,141,106,cream);
+                polygon(c,0xff746550,6,38,100,2,194,38);
+                box(c,21,24,179,51,4,0xffe6d4ad);
+                label(c,100,42,16,146,ink);
+                if(slot.kind==Kind.DEFENSE){
+                    polygon(c,cream,89,72,100,68,111,72,110,86,100,94,90,86);
+                }else if(slot.kind==Kind.ATTACK){
+                    line(c,88,87,111,72,3,cream);line(c,111,72,102,72,3,cream);line(c,111,72,109,82,3,cream);
+                }else{
+                    polygon(c,cream,84,72,100,76,116,72,116,91,100,95,84,91);
+                    line(c,100,77,100,94,2,ink);
+                }
+            }else if(wallet){
+                oval(c,10,71,190,84,0x30616c59);
+                box(c,24,19,176,77,5,0xffa4967e);
+                box(c,30,15,170,59,6,0xff73553d);
+                box(c,35,20,165,54,4,cream);label(c,100,42,18,119,ink);
+            }else{
+                // Wall-mounted plaques, not a continuous screen overlay.
+                box(c,10,12,190,76,8,0x32616c59);
+                box(c,8,8,192,72,7,0xff695440);
+                box(c,14,14,186,66,5,slot.kind==Kind.SIGN?cream:tint);
+                oval(c,18,18,24,24,0xffcbb38e);oval(c,176,56,182,62,0xffcbb38e);
+                boolean title=slot.kind==Kind.SIGN;
+                if(title){label(c,100,47,19,153,ink);}
+                else{
+                    if(slot.kind==Kind.WORKSHOP){
+                        for(int i=0;i<6;i++){
+                            float angle=(float)(i*Math.PI/3);
+                            line(c,100+(float)Math.cos(angle)*7,27+(float)Math.sin(angle)*7,
+                                    100+(float)Math.cos(angle)*11,27+(float)Math.sin(angle)*11,3,cream);
+                        }
+                        oval(c,91,18,109,36,cream);oval(c,96,23,104,31,tint);
+                    }else if(slot.kind==Kind.ALMANAC){
+                        polygon(c,cream,89,20,100,23,111,20,111,34,100,37,89,34);
+                        line(c,100,23,100,36,1.5f,tint);
+                    }else{
+                        line(c,89,28,111,28,3,cream);
+                        line(c,89,28,97,20,3,cream);line(c,89,28,97,36,3,cream);
+                    }
+                    label(c,100,55,15,155,cream);
+                }
+            }
+            if(slot.action!=null&&isPressed()){
+                box(c,door?16:9,door?34:9,door?184:191,door?142:71,6,0x22ffffff);
+            }
+            c.restoreToCount(saved);
+        }
+    }
+}

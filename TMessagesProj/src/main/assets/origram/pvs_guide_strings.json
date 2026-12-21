@@ -1,5 +1,6 @@
 {
   "en": {
+    "fvs_world_settings": "Settings",
     "fvs_world_stats": "Statistics",
     "fvs_world_wins": "Wins",
     "fvs_world_losses": "Losses",
@@ -555,6 +556,7 @@
     "fvs_loot_save_failed": "Could not save the reward."
   },
   "ru": {
+    "fvs_world_settings": "Настройки",
     "fvs_world_stats": "Статистика",
     "fvs_world_wins": "Победы",
     "fvs_world_losses": "Поражения",
