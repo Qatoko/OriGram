@@ -63,10 +63,12 @@ final class FvsWorldChrome extends ViewGroup {
         int height=dp(34),edge=dp(5);
         int sw=Math.min(dp(46),safe/5),bw=Math.min(dp(148),safe/3);
         int cw=Math.min(dp(188),Math.max(1,(safe-bw)/2-edge*2));
-        wallet.setTextSize(12);
-        float needed=wallet.getPaint().measureText(wallet.getText().toString());
+        float base=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,12,getResources().getDisplayMetrics());
+        float needed=wallet.getPaint().measureText(wallet.getText().toString())*base/Math.max(1,wallet.getTextSize());
         float available=Math.max(1,cw-wallet.getPaddingLeft()-wallet.getPaddingRight());
-        if(needed>available)wallet.setTextSize(Math.max(8,12*available/needed));
+        float size=needed>available?Math.max(8,12*available/needed):12;
+        float px=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,size,getResources().getDisplayMetrics());
+        if(Math.abs(wallet.getTextSize()-px)>.1f)wallet.setTextSize(size);
         measure(settings,sw,height);measure(library,bw,height);measure(wallet,cw,height);
     }
     private void measure(View v,int w,int h){
