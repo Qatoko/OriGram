@@ -16,9 +16,9 @@ final class FvsWorldProps {
     }
     // Back-to-front; coordinates denote the ground anchor, not the top-left.
     private static final Placement[] CENTER={
-        p(Kind.BENCH,257,398,122,68,0xff96775f),
-        p(Kind.BIN,808,408,58,65,0xff64847e),
-        p(Kind.DUCK,923,468,68,50,0xffe6bc62)
+        p(Kind.BENCH,250,407,122,68,0xff96775f),
+        p(Kind.BIN,780,408,58,65,0xff64847e),
+        p(Kind.DUCK,820,486,68,50,0xffe6bc62)
     };
     private static final Placement[] FREEDOM={
         p(Kind.SIGN,280,482,70,67,0xff658a77),
