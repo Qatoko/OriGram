@@ -659,7 +659,9 @@
     "fvs_book_symbol_slow": "Slow",
     "fvs_book_symbol_mark": "Vulnerability mark",
     "fvs_book_symbol_cover": "Ally cover",
-    "fvs_book_symbol_repair": "Ally healing"
+    "fvs_book_symbol_repair": "Ally healing",
+    "fvs_book_symbol_wifi": "Wi-Fi farm",
+    "fvs_book_symbol_haste": "Ally action acceleration"
   },
   "ru": {
     "fvs_model_lab": "Лаборатория моделей · Плюх",
@@ -1321,6 +1323,8 @@
     "fvs_book_symbol_slow": "Замедление",
     "fvs_book_symbol_mark": "Метка уязвимости",
     "fvs_book_symbol_cover": "Прикрытие союзников",
-    "fvs_book_symbol_repair": "Лечение союзников"
+    "fvs_book_symbol_repair": "Лечение союзников",
+    "fvs_book_symbol_wifi": "Ферма Wi-Fi",
+    "fvs_book_symbol_haste": "Ускорение действий союзников"
   }
 }
