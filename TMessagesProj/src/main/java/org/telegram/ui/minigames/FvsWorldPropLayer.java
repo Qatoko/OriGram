@@ -52,7 +52,7 @@ final class FvsWorldPropLayer extends ViewGroup {
             setContentDescription(OriGramSettingsStrings.ogText("fvs_prop_"+placement.kind.name().toLowerCase(java.util.Locale.ROOT)));
             setOnClickListener(v->{
                 kick(true);
-                if(audio!=null)audio.play(CvsSoundCue.SELECT);
+                if(audio!=null)audio.playWorldObject(placement.kind,placement.x);
                 haptics.play(this,FvsHaptics.Kind.SELECT);
                 invalidate();
             });
