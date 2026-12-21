@@ -12,16 +12,15 @@ import org.telegram.messenger.OriGramSettingsStrings;
 
 /** The accessible catalog itself is the library: books, exhibit stands and a reading desk. */
 final class FvsArmyView extends LinearLayout {
-    private final LinearLayout list,stage,details,tests,header,bookPages;
+    private final LinearLayout list,stage,details,header,bookPages,spread,overview;
     private final TextView name,identity;
-    private final Button freedom,safety,tools;
+    private final Button freedom,safety;
     private final HorizontalScrollView shelfScroll;
     private final ScrollView reading;
     private FvsUnit.Faction faction=FvsUnit.Faction.FREEDOM;
     private FvsUnit selected,previewed;
     private FvsUnit.Faction listedFaction;
     private FvsUnitPreview defensePreview,attackPreview;
-    private boolean showTests;
     private FvsExchangeView exchange;
     private FvsLibrarian librarian;
     private LinearLayout shelfRow;
@@ -52,13 +51,18 @@ final class FvsArmyView extends LinearLayout {
         body.addView(reading,readLp);FvsAlmanacArt.book(reading);
         details=new LinearLayout(c);details.setOrientation(VERTICAL);details.setGravity(Gravity.CENTER_HORIZONTAL);
         details.setPadding(dp(12),dp(7),dp(12),dp(12));reading.addView(details,new ScrollView.LayoutParams(-1,-2));
-        name=label("",17,FvsAlmanacArt.INK);name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);details.addView(name,new LayoutParams(-1,-2));
-        identity=label("",11,FvsAlmanacArt.MUTED_INK);details.addView(identity,new LayoutParams(-1,-2));
-        bookPages=row(c);bookPages.setBaselineAligned(false);bookPages.setGravity(Gravity.TOP);
-        details.addView(bookPages,new LayoutParams(-1,-2));
-        tools=button(text("fvs_army_tools"),0xffae936b);tools.setOnClickListener(v->{showTests=!showTests;refreshTools();});
-        details.addView(tools,new LayoutParams(-1,dp(31)));
-        tests=new LinearLayout(c);tests.setOrientation(VERTICAL);details.addView(tests,new LayoutParams(-1,-2));
+        spread=row(c);spread.setBaselineAligned(false);spread.setGravity(Gravity.TOP);
+        details.addView(spread,new LayoutParams(-1,-2));
+        overview=new LinearLayout(c);overview.setOrientation(VERTICAL);
+        overview.setPadding(0,0,dp(9),0);spread.addView(overview,new LayoutParams(0,-2,1));
+        name=label("",17,FvsAlmanacArt.INK);name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        overview.addView(name,new LayoutParams(-1,-2));
+        identity=label("",11,FvsAlmanacArt.INK);identity.setGravity(Gravity.START);
+        overview.addView(identity,new LayoutParams(-1,-2));
+        TextView hint=label(text("fvs_book_touch_hint"),10,FvsAlmanacArt.MUTED_INK);
+        overview.addView(hint,new LayoutParams(-1,-2));
+        bookPages=new LinearLayout(c);bookPages.setOrientation(VERTICAL);
+        bookPages.setPadding(dp(9),0,0,0);spread.addView(bookPages,new LayoutParams(0,-2,1));
 
         shelfScroll=new HorizontalScrollView(c);shelfScroll.setHorizontalScrollBarEnabled(false);shelfScroll.setFillViewport(true);
         shelfScroll.setOverScrollMode(OVER_SCROLL_NEVER);FvsAlmanacArt.shelf(shelfScroll);
@@ -92,9 +96,7 @@ final class FvsArmyView extends LinearLayout {
     private void toggleExchange(boolean open){
         if(exchange==null)return;
         exchangeOpen=open;librarian.setSelected(open);
-        name.setVisibility(open?GONE:VISIBLE);identity.setVisibility(open?GONE:VISIBLE);
-        bookPages.setVisibility(open?GONE:VISIBLE);tools.setVisibility(open?GONE:VISIBLE);
-        tests.setVisibility(!open&&showTests?VISIBLE:GONE);exchange.setVisibility(open?VISIBLE:GONE);
+        spread.setVisibility(open?GONE:VISIBLE);exchange.setVisibility(open?VISIBLE:GONE);
         if(open)exchange.reload(true);reading.scrollTo(0,0);
     }
     private LinearLayout row(Context c){LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
@@ -130,43 +132,7 @@ final class FvsArmyView extends LinearLayout {
         stage.removeAllViews();bookPages.removeAllViews();
         addForm(FvsUnit.Role.DEFENSE,"fvs_defense","defense",tint);
         addForm(FvsUnit.Role.ATTACK,"fvs_attack","attack",tint);
-        refreshTools();reading.scrollTo(0,0);
-    }
-    private void refreshTools(){
-        tools.setSelected(showTests);tools.setText(text(showTests?"fvs_army_hide_tools":"fvs_army_tools"));
-        tests.removeAllViews();tests.setVisibility(showTests&&!exchangeOpen?VISIBLE:GONE);if(!showTests)return;
-        int tint=FvsUi.accent(faction);
-        Button model=button(text("fvs_model_lab"),FvsUi.FREEDOM);
-        tests.addView(model,new LayoutParams(-1,dp(34)));
-        model.setOnClickListener(v->{if(getContext() instanceof android.app.Activity)FvsModelLab.open((android.app.Activity)getContext());});
-        tests.addView(label(text("fvs_army_motion"),11,FvsAlmanacArt.INK));
-        LinearLayout controls=null;int n=0;
-        for(FvsMotion.Clip clip:FvsMotion.Clip.values()){
-            if(n++%2==0){controls=row(getContext());tests.addView(controls,new LayoutParams(-1,dp(34)));}
-            Button b=button(text(clip.key()),tint);controls.addView(b,new LayoutParams(0,-1,1));
-            b.setOnClickListener(v->{defensePreview.play(clip==FvsMotion.Clip.MOVE?FvsMotion.Clip.IDLE:clip);attackPreview.play(clip);});
-        }
-        if(defensePreview.partCount()+attackPreview.partCount()>0){
-            tests.addView(label(text("fvs_army_damage"),11,FvsAlmanacArt.INK));
-            LinearLayout forms=row(getContext());
-            forms.setGravity(Gravity.TOP);
-            tests.addView(forms,new LayoutParams(-1,-2));
-            damageControls(forms,defensePreview,"fvs_defense",tint);
-            damageControls(forms,attackPreview,"fvs_attack",tint);
-            Button repair=button(text("fvs_damage_reset"),tint);tests.addView(repair,new LayoutParams(-1,dp(34)));
-            repair.setOnClickListener(v->{defensePreview.repair();attackPreview.repair();refreshTools();});
-        }
-    }
-    private void damageControls(LinearLayout forms,FvsUnitPreview preview,String title,int tint){
-        LinearLayout column=new LinearLayout(getContext());column.setOrientation(VERTICAL);
-        forms.addView(column,new LayoutParams(0,-2,1));
-        column.addView(label(text(title),11,FvsAlmanacArt.INK),new LayoutParams(-1,-2));
-        for(int part=0;part<preview.partCount();part++){
-            final int index=part;
-            Button b=button(text(preview.partKey(part)),tint);column.addView(b,new LayoutParams(-1,dp(34)));
-            b.setEnabled(!preview.isPartLost(part));
-            b.setOnClickListener(v->{preview.detach(index);b.setEnabled(false);});
-        }
+        reading.scrollTo(0,0);
     }
     private void addForm(FvsUnit.Role role,String title,String desc,int tint){
         LinearLayout exhibit=new LinearLayout(getContext());exhibit.setOrientation(VERTICAL);exhibit.setPadding(dp(2),dp(2),dp(2),dp(4));
@@ -180,14 +146,13 @@ final class FvsArmyView extends LinearLayout {
         exhibit.addView(stand,new LayoutParams(-1,dp(22)));
 
         LinearLayout page=new LinearLayout(getContext());page.setOrientation(VERTICAL);
-        page.setPadding(dp(4),0,dp(4),dp(4));bookPages.addView(page,new LayoutParams(0,-2,1));
+        page.setPadding(dp(4),0,dp(4),dp(4));bookPages.addView(page,new LayoutParams(-1,-2));
         TextView heading=label(text(title),12,FvsAlmanacArt.INK);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         page.addView(heading,new LayoutParams(-1,-2));
         TextView info=label(text(selected.key(desc)),10,FvsAlmanacArt.INK);info.setGravity(Gravity.START);
         page.addView(info,new LayoutParams(-1,-2));
         FvsTrial.Stats stats=FvsTrial.stats(selected,role);
-        String data=text("fvs_book_base")+"\n"+text("fvs_book_hp")+" "+(int)stats.hp
-                +"\n"+text("fvs_book_damage")+" "+(int)stats.damage;
+        String data=text("fvs_book_hp")+" "+(int)stats.hp+" · "+text("fvs_book_damage")+" "+(int)stats.damage;
         TextView numbers=label(data,10,FvsAlmanacArt.MUTED_INK);numbers.setGravity(Gravity.START);
         page.addView(numbers,new LayoutParams(-1,-2));
     }
