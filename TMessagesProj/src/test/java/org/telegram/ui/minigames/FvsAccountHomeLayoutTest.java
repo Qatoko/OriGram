@@ -74,4 +74,37 @@ public class FvsAccountHomeLayoutTest {
         assertTrue(left[1]>=FvsAccountHomeLayout.SIDE_BOTTOM_OUTER+7);
         assertEquals(1000-left[0],right[0],0);
     }
+    @Test public void outsideDoorsMirrorAndFollowTheCamera(){
+        assertEquals(930,FvsAccountHomeLayout.campX(true,FvsAccountHomeLayout.CAMP_DOOR_X),0);
+        assertEquals(70,FvsAccountHomeLayout.campX(false,FvsAccountHomeLayout.CAMP_DOOR_X),0);
+        assertEquals(0,FvsAccountHomeLayout.outsideOpening(-1,true),0);
+        assertEquals(0,FvsAccountHomeLayout.outsideOpening(1,false),0);
+        assertEquals(1,FvsAccountHomeLayout.outsideOpening(0,true),0);
+        assertEquals(1,FvsAccountHomeLayout.outsideOpening(0,false),0);
+        float previous=0;
+        for(int i=0;i<=100;i++){
+            float x=-1+i/100f;
+            float open=FvsAccountHomeLayout.outsideOpening(x,true);
+            assertTrue(open>=previous&&open<=1);
+            assertEquals(open,FvsAccountHomeLayout.outsideOpening(-x,false),.0001f);
+            previous=open;
+        }
+    }
+    @Test public void exteriorDoorsAreClearOfPropsAndPatrols(){
+        for(FvsWorldCamera.Zone zone:new FvsWorldCamera.Zone[]{FvsWorldCamera.Zone.FREEDOM,FvsWorldCamera.Zone.SAFETY}){
+            boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
+            float[] door={FvsAccountHomeLayout.campX(freedom,FvsAccountHomeLayout.CAMP_DOOR_X),
+                FvsAccountHomeLayout.CAMP_DOOR_BOTTOM,FvsAccountHomeLayout.CAMP_DOOR_W,FvsAccountHomeLayout.CAMP_DOOR_H};
+            bounds(door);
+            for(FvsWorldProps.Placement prop:FvsWorldProps.forZone(zone)){
+                assertFalse(overlaps(door,new float[]{prop.x,prop.y,prop.width,prop.height}));
+                assertNotEquals(FvsWorldProps.Kind.SIGN,prop.kind);
+            }
+            for(FvsWorldResidents.Resident p:new FvsWorldResidents(zone).people){
+                for(float aspect:new float[]{16f/9,2,20f/9,22f/9}){
+                    assertFalse(overlaps(door,new float[]{(p.left+p.right)/2,p.y,p.right-p.left+116/aspect,72.5f}));
+                }
+            }
+        }
+    }
 }
