@@ -2,12 +2,14 @@ package org.telegram.ui.minigames;
 
 /** Fictional local residents. No chat, account, network or real presence data. */
 final class FvsWorldResidents {
+    // The full avatar width at a 16:9 viewport is 65.25 world units.
+    static final float MIN_GAP=68;
     enum State { WALK, REST, CHAT, REACT, INSPECT, INTERACT, CLEAN }
     interface PropEvent { void touch(int index); }
     static final class Resident {
         final int id,tint;
         final float left,right,y,speed;
-        float x,phase,timer,cooldown,visitCooldown;
+        float x,phase,elapsed,timer,cooldown,visitCooldown;
         boolean cleaner;
         int direction,prop=-1;
         FvsWorldProps.Kind activity;
@@ -52,8 +54,9 @@ final class FvsWorldResidents {
         if(index<0||index>=people.length)return;
         Resident r=people[index];
         Resident mate=people[index^1];
-        if(mate.state==State.CHAT){mate.state=State.REST;mate.timer=.65f;mate.cooldown=4;}
+        if(mate.state==State.CHAT){mate.direction=(mate.id&1)==0?-1:1;mate.state=State.REST;mate.timer=.65f;mate.cooldown=4;}
         if(r.prop>=0){r.direction=-r.direction;leaveProp(r);r.visitCooldown=12;}
+        if(r.state==State.CHAT)r.direction=(r.id&1)==0?-1:1;
         r.state=State.REACT;r.timer=1.15f;r.cooldown=4;
     }
     private void rest(Resident r,float seconds){r.state=State.REST;r.timer=seconds;}
@@ -68,7 +71,7 @@ final class FvsWorldResidents {
             FvsWorldProps.Placement p=props[i];
             float dx=p.x-r.x,dy=p.y-r.y;
             // Do not jump, cross the screen, or turn toward an object behind the actor.
-            if(dx*r.direction<=0||Math.abs(dx)>86||Math.abs(dy)>64||reserved(i))continue;
+            if(dx*r.direction<=0||Math.abs(dx)>p.width*.5f+44||Math.abs(dy)>14||reserved(i))continue;
             if(p.kind!=FvsWorldProps.Kind.BENCH&&p.kind!=FvsWorldProps.Kind.DUCK&&
                     p.kind!=FvsWorldProps.Kind.BIN&&p.kind!=FvsWorldProps.Kind.BOOK&&p.kind!=FvsWorldProps.Kind.CRATE)continue;
             float distance=dx*dx+dy*dy;
@@ -92,34 +95,55 @@ final class FvsWorldResidents {
         if(r.state==State.CLEAN){r.direction=-r.direction;r.cooldown=2;}
         r.state=State.WALK;r.timer=0;
     }
+    private void advance(Resident r,Resident mate,float dt,boolean left){
+        r.elapsed=(r.elapsed+dt)%120;
+        r.cooldown=Math.max(0,r.cooldown-dt);
+        r.visitCooldown=Math.max(0,r.visitCooldown-dt);
+        if(r.state!=State.WALK){
+            r.timer-=dt;
+            if(r.timer<=0)advanceActivity(r);
+            return;
+        }
+        float next=r.x+r.direction*r.speed*dt;
+        float limit=left?Math.min(r.right,mate.x-MIN_GAP):Math.max(r.left,mate.x+MIN_GAP);
+        float dest=left?Math.max(r.left,Math.min(limit,next)):Math.min(r.right,Math.max(limit,next));
+        float distance=Math.abs(dest-r.x);
+        r.x=dest;
+        // The feet only cycle while the resident actually travels.
+        r.phase=(r.phase+distance/r.speed*2.7f)%1f;
+        boolean end=r.direction<0?dest<=r.left+.01f:dest>=r.right-.01f;
+        if(!end)return;
+        if(tryVisit(r))return;
+        if(r.cleaner&&random.nextFloat()<.72f){
+            r.state=State.CLEAN;r.timer=1.6f+random.nextFloat()*.8f;
+        }else{
+            r.direction=-r.direction;rest(r,.65f+random.nextFloat()*1.1f);
+        }
+    }
+    private void meet(Resident a,Resident b){
+        if(b.x-a.x>MIN_GAP+2)return;
+        boolean approachingA=a.state==State.WALK&&a.direction>0;
+        boolean approachingB=b.state==State.WALK&&b.direction<0;
+        if(approachingA&&approachingB&&a.cooldown<=0&&b.cooldown<=0){
+            float duration=1.5f+random.nextFloat()*1.4f;
+            a.state=b.state=State.CHAT;a.timer=b.timer=duration;
+            return;
+        }
+        // When someone is busy or a chat is on cooldown, yield instead
+        // of walking through that resident or pushing them around.
+        if(approachingA){a.direction=-1;rest(a,.45f+random.nextFloat()*.35f);}
+        if(approachingB){b.direction=1;rest(b,.45f+random.nextFloat()*.35f);}
+    }
     void step(float dt){
         if(!(dt>0)||!Float.isFinite(dt))return;
         dt=Math.min(.05f,dt);
-        for(Resident r:people){
-            r.cooldown=Math.max(0,r.cooldown-dt);
-            r.visitCooldown=Math.max(0,r.visitCooldown-dt);
-            if(r.state!=State.WALK){
-                r.timer-=dt;
-                if(r.timer<=0)advanceActivity(r);
-                continue;
-            }
-            float next=r.x+r.direction*r.speed*dt;
-            r.x=Math.max(r.left,Math.min(r.right,next));
-            r.phase=(r.phase+dt*2.7f)%1f;
-            if(next<=r.left||next>=r.right){
-                if(!tryVisit(r)){
-                    if(r.cleaner&&random.nextFloat()<.72f){r.state=State.CLEAN;r.timer=1.6f+random.nextFloat()*.8f;}
-                    else{r.direction=-r.direction;rest(r,.65f+random.nextFloat()*1.1f);}
-                }
-            }
-        }
         for(int i=0;i<people.length;i+=2){
             Resident a=people[i],b=people[i+1];
-            if(a.state!=State.WALK||b.state!=State.WALK||a.cooldown>0||b.cooldown>0)continue;
-            float distance=b.x-a.x;
-            if(Math.abs(distance)>39||distance*a.direction<=0||distance*b.direction>=0)continue;
-            float duration=1.5f+random.nextFloat()*1.4f;
-            a.state=b.state=State.CHAT;a.timer=b.timer=duration;
+            // All pairs keep their left/right ordering, including when
+            // a touch interrupts a conversation.
+            advance(a,b,dt,true);
+            advance(b,a,dt,false);
+            meet(a,b);
         }
     }
 }
