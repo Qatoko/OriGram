@@ -36,19 +36,18 @@ final class FvsAmbientLayer extends View {
         boolean freedom=zone==FvsWorldCamera.Zone.FREEDOM;
         if(center){
             canopy(c,95,278,.76f,true,t,.3f);canopy(c,905,278,.76f,false,t,2.1f);
-            lantern(c,212,267,t,0);lantern(c,788,267,t,1.8f);
+            lantern(c,280,137,t,0);lantern(c,720,137,t,1.8f);
             c.restoreToCount(saved);return;
         }
-        canopy(c,275,288,.91f,freedom||center,t,.3f);
-        canopy(c,725,288,.91f,freedom,t,2.1f);
-        if(!library&&!center)canopy(c,500,253,.74f,freedom,t,1.3f);
+        canopy(c,270,274,.68f,freedom,t,.3f);
+        canopy(c,730,274,.68f,freedom,t,2.1f);
         if(center){
             canopy(c,368,274,.60f,true,t,1.8f);canopy(c,632,274,.60f,false,t,2.8f);
             fountain(c,500,242,t);
         }
         float lx=center?280:library?332:245;
         float ly=center?342:library?340:343;
-        lantern(c,lx,ly-78,t,0);lantern(c,1000-lx,ly-78,t,1.8f);
+        lantern(c,350,113,t,0);lantern(c,650,113,t,1.8f);
         fallingLeaves(c,t,center||freedom?3:2,center||freedom);
         c.restoreToCount(saved);
     }
