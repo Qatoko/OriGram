@@ -35,8 +35,14 @@ final class FvsCampaignView extends LinearLayout {
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     private int dp(float v){return CvsGameUi.dp(getContext(),v);}
     FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen,java.util.function.Consumer<Boolean> outcome,FvsModeGlow modeGlow){
+        this(c,route,back,restart,togglePause,audio,chosen,outcome,modeGlow,null);
+    }
+    FvsCampaignView(Context c,CvsRoute route,Runnable back,Runnable restart,Runnable togglePause,CvsAudio audio,FvsUnit[] chosen,java.util.function.Consumer<Boolean> outcome,FvsModeGlow modeGlow,FvsWalletStore store){
         super(c);this.modeGlow=modeGlow;this.togglePause=togglePause;this.outcome=outcome;setOrientation(VERTICAL);setBackgroundColor(FvsUi.BG);setLayoutDirection(LAYOUT_DIRECTION_LTR);setPadding(0,0,0,0);
         battle=new FvsCampaignBattle(FvsUnit.faction(route),FvsUnit.role(route),chosen);
+        if(store!=null){FvsCurrency currency=FvsCurrency.of(battle.faction);
+            battle.applyRoomUpgrades(store.upgradeLevel(currency,battle.role,FvsRoomUpgrade.Kind.SUPPLY),store.upgradeLevel(currency,battle.role,FvsRoomUpgrade.Kind.RELOAD));
+        }
         LinearLayout header=new LinearLayout(c);headerBar=header;header.setGravity(Gravity.CENTER_VERTICAL);header.setBackgroundColor(FvsUi.mix(FvsUi.BG,FvsUi.accent(battle.faction),.12f));
         CvsHudButton exit=new CvsHudButton(c,CvsHudButton.Icon.BACK);exit.setContentDescription(text("cvs_menu_back"));exit.setOnClickListener(v->back.run());header.addView(exit,new LayoutParams(dp(42),dp(40)));
         hud=new FvsBattleHud(c,battle);
