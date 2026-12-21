@@ -8,13 +8,16 @@ import java.util.ArrayList;
 final class FvsBearPhysics {
     static final float WHEEL_SPEED=4.5f, PENETRATION=.70f, WRECK_LIFE=4f;
     static final int CAP=64;
+    static final float DROP_TIME=.16f, LAUNCH_OFFSET=.48f;
     static final class Roller {
         final boolean wreck;
         final int lane;
+        final float origin;
         float x,previous,damage,age,rotation,backAge=-1;
         final ArrayList<FvsTrial.Actor> hit=new ArrayList<>();
         Roller(boolean wreck,int lane,float x,float damage){
             this.wreck=wreck;this.lane=lane;this.x=previous=x;this.damage=damage;
+            origin=wreck?x:x-LAUNCH_OFFSET;
         }
         boolean bouncing(){return backAge>=0;}
     }
@@ -23,7 +26,7 @@ final class FvsBearPhysics {
     boolean activeWreck(){for(Roller r:rollers)if(r.wreck)return true;return false;}
     void launch(FvsTrial.Actor a){
         if(rollers.size()>=CAP)return;
-        rollers.add(new Roller(false,a.lane,a.x+.48f,a.stats.damage*a.damage.action()));
+        rollers.add(new Roller(false,a.lane,a.x+LAUNCH_OFFSET,a.stats.damage*a.damage.action()));
     }
     void wreck(FvsTrial.Actor a){
         if(rollers.size()>=CAP)return;
@@ -59,6 +62,7 @@ final class FvsBearPhysics {
         int count=rollers.size();
         for(int i=count-1;i>=0;i--){
             Roller r=rollers.get(i);r.previous=r.x;r.age+=dt;
+            if(!r.wreck&&r.age<DROP_TIME)continue;
             if(r.bouncing()){
                 r.backAge+=dt;r.x-=2.2f*dt*(1-Math.min(1,r.backAge/.48f));
                 r.rotation-=dt*470;
