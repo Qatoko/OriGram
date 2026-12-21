@@ -38,7 +38,7 @@ final class FvsWorldStations extends ViewGroup {
         boolean library=zone==FvsWorldCamera.Zone.ALMANAC;
         int tint=library?STONE:freedom?GREEN:WARM;
         float returnX=freedom?863:137,settingsX=1000-returnX;
-        add(Kind.RETURN,returnX,220,182,88,text("fvs_world_courtyard"),tint,back);
+        add(Kind.RETURN,returnX,220,182,88,text("fvs_world_return_home"),tint,back);
         add(Kind.WORKSHOP,settingsX,220,182,88,text("fvs_world_settings"),tint,settings);
         add(Kind.SIGN,500,151,320,57,text(library?"fvs_world_almanac":freedom?"fvs_freedom":"fvs_safety"),tint,null);
         if(library){
