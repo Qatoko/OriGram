@@ -41,9 +41,10 @@ final class FvsWorldCamera {
         if(corner){
             float first=Math.abs(fromX)+Math.abs(fromY);
             float split=first/(first+Math.abs(target.x)+Math.abs(target.y));
-            if(t<split){float p=1-t/split;x=fromX*p;y=fromY*p;}
-            else{float p=(t-split)/(1-split);x=target.x*p;y=target.y*p;}
+            if(t<split){float p=1-ease(t/split);x=fromX*p;y=fromY*p;}
+            else{float p=ease((t-split)/(1-split));x=target.x*p;y=target.y*p;}
         }else{x=fromX+(target.x-fromX)*t;y=fromY+(target.y-fromY)*t;}
     }
+    private static float ease(float t){t=clamp(t,0,1);return t*t*(3-2*t);}
     private static float clamp(float value,float min,float max){return Math.max(min,Math.min(max,value));}
 }
