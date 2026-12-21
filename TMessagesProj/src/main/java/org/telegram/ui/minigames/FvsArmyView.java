@@ -125,7 +125,6 @@ final class FvsArmyView extends LinearLayout {
     }
     private void refresh(){
         freedom.setSelected(faction==FvsUnit.Faction.FREEDOM);safety.setSelected(faction==FvsUnit.Faction.SAFETY);
-        int tint=FvsUi.accent(faction);
         if(listedFaction!=faction){
             listedFaction=faction;list.removeAllViews();
             for(FvsUnit unit:FvsUnit.army(faction)){
@@ -167,10 +166,10 @@ final class FvsArmyView extends LinearLayout {
         TextView heading=label(text(title),12,tint);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         page.addView(heading,new LayoutParams(-1,-2));
         FvsTrial.Stats stats=FvsTrial.stats(selected,role);
-        LinearLayout values=row(getContext());values.setBaselineAligned(false);page.addView(values,new LayoutParams(-1,-2));
-        boolean producer=role==FvsUnit.Role.ATTACK&&(selected==FvsUnit.CONDUCTOR||selected==FvsUnit.RELAY);
+        LinearLayout values=new StatPair(getContext());page.addView(values,new LayoutParams(-1,-2));
         stat(values,FvsBookEntry.Symbol.HP,text("fvs_book_hp"),Integer.toString((int)stats.hp),DEFENSE_INK);
-        stat(values,FvsBookEntry.Symbol.DAMAGE,text("fvs_book_damage"),Integer.toString(producer?0:(int)stats.damage),ATTACK_INK);
+        if(FvsBookEntry.showsDamage(selected,role))
+            stat(values,FvsBookEntry.Symbol.DAMAGE,text("fvs_book_damage"),Integer.toString((int)stats.damage),ATTACK_INK);
         FvsBookEntry.Symbol[] abilities=FvsBookEntry.abilities(selected,role);
         if(abilities.length>0){
             LinearLayout icons=row(getContext());icons.setGravity(Gravity.CENTER);
@@ -185,14 +184,30 @@ final class FvsArmyView extends LinearLayout {
             }
         }
     }
+    /** Stack only when the page is too narrow for two readable large numbers. */
+    private final class StatPair extends LinearLayout {
+        private boolean stacked;
+        StatPair(Context context){super(context);setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);setBaselineAligned(false);}
+        @Override protected void onMeasure(int ws,int hs){
+            boolean next=getChildCount()>1&&MeasureSpec.getSize(ws)<dp(118);
+            if(next!=stacked){
+                stacked=next;setOrientation(next?VERTICAL:HORIZONTAL);
+                for(int i=0;i<getChildCount();i++){
+                    LayoutParams lp=(LayoutParams)getChildAt(i).getLayoutParams();
+                    lp.width=next?-1:0;lp.weight=next?0:1;lp.height=-2;
+                }
+            }
+            super.onMeasure(ws,hs);
+        }
+    }
     private void stat(LinearLayout values,FvsBookEntry.Symbol symbol,String title,String number,int color){
-        LinearLayout item=row(getContext());item.setGravity(Gravity.CENTER);
+        LinearLayout item=row(getContext());item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         values.addView(item,new LayoutParams(0,-2,1));
         FvsBookIcon icon=new FvsBookIcon(getContext(),symbol,color);
         item.addView(icon,new LayoutParams(dp(19),dp(23)));
-        TextView amount=label(number,19,color);amount.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        TextView amount=label(number,20,color);amount.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);amount.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         amount.setContentDescription(title+": "+number);amount.setSingleLine(true);
-        amount.setPadding(dp(2),0,0,0);FvsUi.fit(amount,11,19,1);
+        amount.setPadding(dp(2),0,0,0);FvsUi.fit(amount,11,20,1);
         item.addView(amount,new LayoutParams(0,dp(26),1));
     }
 }
