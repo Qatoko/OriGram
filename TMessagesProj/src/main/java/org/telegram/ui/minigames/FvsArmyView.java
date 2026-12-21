@@ -45,9 +45,9 @@ final class FvsArmyView extends LinearLayout {
         freedom.setOnClickListener(v->chooseFaction(FvsUnit.Faction.FREEDOM));safety.setOnClickListener(v->chooseFaction(FvsUnit.Faction.SAFETY));
 
         LinearLayout body=row(c);body.setBaselineAligned(false);addView(body,new LayoutParams(-1,0,1));
-        stage=row(c);stage.setBaselineAligned(false);body.addView(stage,new LayoutParams(0,-1,1.12f));
+        stage=row(c);stage.setBaselineAligned(false);body.addView(stage,new LayoutParams(0,-1,.88f));
         reading=new ScrollView(c);reading.setFillViewport(true);reading.setVerticalScrollBarEnabled(false);
-        LayoutParams readLp=new LayoutParams(0,-1,1);readLp.setMargins(dp(4),dp(3),0,dp(3));
+        LayoutParams readLp=new LayoutParams(0,-1,1.12f);readLp.setMargins(dp(4),dp(3),0,dp(3));
         body.addView(reading,readLp);FvsAlmanacArt.book(reading);
         details=new LinearLayout(c);details.setOrientation(VERTICAL);details.setGravity(Gravity.CENTER_HORIZONTAL);
         details.setPadding(dp(12),dp(7),dp(12),dp(12));reading.addView(details,new ScrollView.LayoutParams(-1,-2));
@@ -164,8 +164,8 @@ final class FvsArmyView extends LinearLayout {
         TextView heading=label(text(title),12,tint);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         heading.setGravity(Gravity.START);page.addView(heading,new LayoutParams(-1,-2));
         FvsTrial.Stats stats=FvsTrial.stats(selected,role);
-        stat(page,true,(int)stats.hp,tint);
-        if(FvsBookProfile.showsDamage(selected,role))stat(page,false,(int)stats.damage,tint);
+        stat(page,true,(int)stats.hp);
+        if(FvsBookProfile.showsDamage(selected,role))stat(page,false,(int)stats.damage);
         FvsBookProfile.Feature[] features=FvsBookProfile.features(selected,role);
         if(features.length>0){
             LinearLayout icons=row(getContext());icons.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
@@ -181,7 +181,7 @@ final class FvsArmyView extends LinearLayout {
             }
         }
     }
-    private void stat(LinearLayout page,boolean health,int value,int tint){
+    private void stat(LinearLayout page,boolean health,int value){
         LinearLayout line=row(getContext());line.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         page.addView(line,new LayoutParams(-1,dp(26)));
         int ink=health?0xff397268:0xff9b573d;
