@@ -43,7 +43,7 @@ final class FvsAmbientLayer extends View {
                 // Small status lamps on the metal roof's mounted panel.
                 for(int i=0;i<3;i++){
                     int alpha=150+(int)(70*(.5f+.5f*FvsAmbientMotion.sway(t,i*1.1f)));
-                    oval(c,481+i*19,78,487+i*19,84,(alpha<<24)|0x00b8d7a2);
+                    oval(c,481+i*19,104,487+i*19,110,(alpha<<24)|0x00b8d7a2);
                 }
             }
         }
