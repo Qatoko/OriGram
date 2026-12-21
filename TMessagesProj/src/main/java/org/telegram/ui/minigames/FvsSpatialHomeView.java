@@ -23,6 +23,8 @@ final class FvsSpatialHomeView extends FrameLayout {
     private final java.util.function.Consumer<FvsWorldCamera.Zone> changed;
     private final CvsAudio audio;
     private FvsArmyView almanac;
+    private FvsFactionDesk desk;
+    private FrameLayout deskPage;
     private FvsCourtyardLandmarks landmarks;
     private final FvsWorldStations[] stations=new FvsWorldStations[FvsWorldCamera.Zone.values().length];
     private final FvsHaptics objectHaptics=new FvsHaptics();
@@ -69,7 +71,8 @@ final class FvsSpatialHomeView extends FrameLayout {
             int balance=zone==FvsWorldCamera.Zone.FREEDOM?keys:eyes;
             stations[zone.ordinal()]=new FvsWorldStations(context,zone,balance,
                     ()->go(FvsWorldCamera.Zone.CENTER),settings,army,
-                    ()->go(FvsWorldCamera.Zone.ALMANAC),route);
+                    ()->go(FvsWorldCamera.Zone.ALMANAC),r->openDesk(zone,wallet,r,false,route),
+                    ()->openDesk(zone,wallet,null,true,route),()->openDesk(zone,wallet,null,false,route));
             page(zone).addView(stations[zone.ordinal()],new FrameLayout.LayoutParams(-1,-1));
         }
         // Foreground residents sit above the temporary portrait/control layer, with
@@ -148,7 +151,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     }
     private void stopAnimation(){if(animator!=null){ValueAnimator a=animator;animator=null;a.removeAllListeners();a.cancel();}}
     void go(FvsWorldCamera.Zone zone){
-        stopAnimation();target=zone;changed.accept(zone);
+        closeDesk();stopAnimation();target=zone;changed.accept(zone);
         float x=camera.x,y=camera.y;
         if(Math.abs(x-zone.x)+Math.abs(y-zone.y)<.001f){camera.set(zone);updatePages();return;}
         ValueAnimator a=ValueAnimator.ofFloat(0,1);animator=a;a.setDuration(FvsRoomPassage.duration(Math.abs(x-zone.x)+Math.abs(y-zone.y)));a.setInterpolator(new DecelerateInterpolator(1.5f));
@@ -173,6 +176,16 @@ final class FvsSpatialHomeView extends FrameLayout {
     float routePortalY(CvsRoute route){
         return FvsPortalGeometry.clamp(FvsPortalGeometry.routeZone(route).y-camera.y+FvsPortalGeometry.routeY());
     }
+    private void openDesk(FvsWorldCamera.Zone zone,FvsWalletStore wallet,CvsRoute selected,boolean shop,java.util.function.Consumer<CvsRoute> route){
+        closeDesk();
+        deskPage=page(zone);
+        desk=new FvsFactionDesk(getContext(),zone,wallet,selected,shop,()->closeDesk(),r->{closeDesk();route.accept(r);});
+        deskPage.addView(desk,new FrameLayout.LayoutParams(-1,-1));
+    }
+    private boolean closeDesk(){
+        if(desk==null)return false;
+        deskPage.removeView(desk);desk=null;deskPage=null;return true;
+    }
     private void refreshWallet(FvsWalletStore wallet){
         int keys=wallet.balance(FvsCurrency.KEYS),eyes=wallet.balance(FvsCurrency.EYES);
         landmarks.updateBalances(keys,eyes);
@@ -180,6 +193,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         stations[FvsWorldCamera.Zone.SAFETY.ordinal()].updateBalance(FvsCurrency.EYES,eyes);
     }
     boolean backToCenter(){
+        if(closeDesk())return true;
         if(settledLibrary()&&almanac!=null&&almanac.closeExchange())return true;
         if(target==FvsWorldCamera.Zone.CENTER&&Math.abs(camera.x)+Math.abs(camera.y)<.001f)return false;
         go(FvsWorldCamera.Zone.CENTER);return true;
@@ -201,7 +215,7 @@ final class FvsSpatialHomeView extends FrameLayout {
     }
     @Override public boolean onInterceptTouchEvent(MotionEvent e){
         // The library owns both its scrollable children and blank space.
-        if(settledLibrary())return false;
+        if(desk!=null||settledLibrary())return false;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:begin(e);return false;
             case MotionEvent.ACTION_MOVE:
@@ -223,7 +237,7 @@ final class FvsSpatialHomeView extends FrameLayout {
         }
     }
     @Override public boolean onTouchEvent(MotionEvent e){
-        if(settledLibrary())return true;
+        if(desk!=null||settledLibrary())return true;
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:if(!tracking)begin(e);return true;
             case MotionEvent.ACTION_MOVE:

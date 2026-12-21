@@ -12,7 +12,7 @@ import org.telegram.messenger.OriGramSettingsStrings;
 /** Small, accessible world objects replace the hub toolbar and menu cards.
  * Positions use the same normalized scene coordinates as other landmarks. */
 final class FvsWorldStations extends ViewGroup {
-    private enum Kind { EXIT, WORKSHOP, RETURN, DEFENSE, ATTACK, CATALOG, SIGN, WALLET, ALMANAC }
+    private enum Kind { EXIT, WORKSHOP, RETURN, DEFENSE, ATTACK, CATALOG, SIGN, WALLET, ALMANAC, SHOP, DUAL }
     private static final class Slot {
         final Kind kind;
         final float x,y,w,h;
@@ -27,7 +27,7 @@ final class FvsWorldStations extends ViewGroup {
     private static final int GREEN=0xff4f7968,WARM=0xff9a735b,STONE=0xff627c80;
     private static String text(String key){return OriGramSettingsStrings.ogText(key);}
     FvsWorldStations(Context c,FvsWorldCamera.Zone zone,int balance,Runnable back,Runnable settings,
-            Runnable catalog,Runnable almanac,java.util.function.Consumer<CvsRoute> route){
+            Runnable catalog,Runnable almanac,java.util.function.Consumer<CvsRoute> route,Runnable shop,Runnable dual){
         super(c);setClipChildren(false);setClipToPadding(false);
         if(zone==FvsWorldCamera.Zone.CENTER){
             add(Kind.EXIT,137,221,182,89,text("minigames_exit"),GREEN,back);
@@ -44,7 +44,9 @@ final class FvsWorldStations extends ViewGroup {
         if(library){
             add(Kind.CATALOG,500,326,290,182,text("fvs_army_catalog"),tint,catalog);
         }else{
-            add(Kind.ALMANAC,500,210,168,75,text("fvs_world_almanac"),STONE,almanac);
+            add(Kind.ALMANAC,500,202,168,65,text("fvs_world_almanac"),STONE,almanac);
+            add(Kind.SHOP,freedom?145:855,395,240,146,text("fvs_faction_shop"),tint,shop);
+            add(Kind.DUAL,500,354,115,91,text("fvs_faction_dual"),tint,dual);
             add(Kind.WALLET,500,431,240,64,text(freedom?"pvs_keys":"pvs_eyes")+"  "+balance,tint,null);
             CvsCampaign faction=freedom?CvsCampaign.CHATS:CvsCampaign.BOTS;
             for(CvsRoute r:CvsRoute.values())if(r.mentor==faction){
@@ -114,11 +116,27 @@ final class FvsWorldStations extends ViewGroup {
             super.onDraw(c);int saved=c.save();
             boolean door=slot.kind==Kind.DEFENSE||slot.kind==Kind.ATTACK||slot.kind==Kind.CATALOG;
             boolean wallet=slot.kind==Kind.WALLET;
-            float w=200,h=door?150:84;
+            boolean shop=slot.kind==Kind.SHOP;
+            float w=200,h=door||shop?150:84;
             float scale=Math.min(getWidth()/w,getHeight()/h);
             c.translate((getWidth()-w*scale)*.5f,getHeight()-h*scale);c.scale(scale,scale);
             int ink=0xff554b3c,cream=0xffeee0c2,tint=slot.tint;
-            if(door){
+            if(shop){
+                // A parked service van, the physical entrance to the faction shop.
+                oval(c,4,126,196,148,0x35616d5d);
+                box(c,10,42,144,125,9,0xff66523e);
+                box(c,16,48,140,119,5,tint);
+                polygon(c,tint,140,67,169,67,190,95,190,124,140,124);
+                polygon(c,0xffa4beb7,146,73,166,73,181,94,146,94);
+                box(c,143,96,189,125,4,tint);
+                box(c,28,58,126,100,4,0xffe6d4ad);
+                box(c,31,62,123,83,3,0xff70563e);
+                for(int i=0;i<5;i++)box(c,31+i*18,61,40+i*18,74,1,cream);
+                label(c,77,95,15,92,ink);
+                box(c,7,111,193,124,3,0xff82735d);
+                oval(c,26,111,60,145,ink);oval(c,34,119,52,137,0xffb6a48b);
+                oval(c,148,111,182,145,ink);oval(c,156,119,174,137,0xffb6a48b);
+            }else if(door){
                 oval(c,9,134,191,150,0x36616d5d);
                 box(c,15,34,185,142,8,0xff9f937a);
                 box(c,23,41,177,142,6,0xffc7b89a);
@@ -158,6 +176,9 @@ final class FvsWorldStations extends ViewGroup {
                                     100+(float)Math.cos(angle)*11,27+(float)Math.sin(angle)*11,3,cream);
                         }
                         oval(c,91,18,109,36,cream);oval(c,96,23,104,31,tint);
+                    }else if(slot.kind==Kind.DUAL){
+                        line(c,86,24,114,24,3,cream);line(c,114,24,106,17,3,cream);
+                        line(c,114,33,86,33,3,cream);line(c,86,33,94,40,3,cream);
                     }else if(slot.kind==Kind.ALMANAC){
                         polygon(c,cream,89,20,100,23,111,20,111,34,100,37,89,34);
                         line(c,100,23,100,36,1.5f,tint);
@@ -168,7 +189,7 @@ final class FvsWorldStations extends ViewGroup {
                     label(c,100,55,15,155,cream);
                 }
             }
-            if(slot.action!=null&&isPressed()){
+            if(slot.action!=null&&isPressed()&&!shop){
                 box(c,door?16:9,door?34:9,door?184:191,door?142:71,6,0x22ffffff);
             }
             c.restoreToCount(saved);

@@ -139,11 +139,11 @@ final class FvsCourtyardArt {
         int inset=library?0xff455953:0xffdfd2b2;
         int wood=library?0xff5d4c3d:0xff9a7757;
         int dark=library?0xff293735:0xff735b47;
-        rect(c,wall,0,0,1000,500);
+        rect(c,0,0,1000,500,wall);
         poly(c,dark,0,0,1000,0,918,58,82,58);
-        rect(c,inset,80,58,920,335);
-        rect(c,wood,80,274,920,335);
-        rect(c,dark,80,271,920,277);
+        rect(c,80,58,920,335,inset);
+        rect(c,80,274,920,335,wood);
+        rect(c,80,271,920,277,dark);
         for(int i=0;i<10;i++)rect(c,86+i*84,281,88+i*84,331,dark);
         poly(c,library?0xff4a4b41:0xffbaa786,0,500,0,372,80,335,920,335,1000,372,1000,500);
         for(int i=0;i<11;i++)line(c,450+(i-5)*43,335,(i-1)*110,500,1.3f,library?0xff5b5a4b:0xffa49173);
@@ -154,21 +154,21 @@ final class FvsCourtyardArt {
         // Cutaway side walls make the boundary an architectural edge, not a split sky.
         poly(c,dark,0,0,80,58,80,335,0,372);
         poly(c,dark,1000,0,920,58,920,335,1000,372);
-        rect(c,wood,0,0,15,500);rect(c,wood,985,0,1000,500);
+        rect(c,0,0,15,500,wood);rect(c,985,0,1000,500,wood);
         if(library){
             for(int side=0;side<2;side++){
                 float x=side==0?82:730;
                 round(c,dark,x,65,x+188,317,5);
-                rect(c,wood,x+5,70,x+183,312);
+                rect(c,x+5,70,x+183,312,wood);
                 for(int shelf=0;shelf<4;shelf++){
                     float y=125+shelf*54;
-                    rect(c,dark,x+10,y-45,x+178,y);
+                    rect(c,x+10,y-45,x+178,y,dark);
                     for(int i=0;i<12;i++){
                         float xx=x+14+i*13,hh=23+(i*7+shelf*3)%17;
                         int color=new int[]{0xff8e7054,0xff658479,0xffa08d61,0xff78665c}[i%4];
-                        rect(c,color,xx,y-hh,xx+9,y-2);
+                        rect(c,xx,y-hh,xx+9,y-2,color);
                     }
-                    rect(c,wood,x+5,y,x+183,y+5);
+                    rect(c,x+5,y,x+183,y+5,wood);
                 }
             }
             oval(c,275,355,725,495,0xff384b46);
@@ -180,22 +180,22 @@ final class FvsCourtyardArt {
                 arch(c,x-83,94,x+83,336,wood);
                 arch(c,x-73,106,x+73,334,side==0?0xff58776a:0xff886e5e);
                 arch(c,x-58,121,x+58,332,side==0?0xff91a98c:0xffb99c80);
-                rect(c,side==0?0xff63897a:0xff9a7962,x-53,228,x+53,332);
+                rect(c,x-53,228,x+53,332,side==0?0xff63897a:0xff9a7962);
                 line(c,x,228,x,332,3,dark);
-                rect(c,dark,x-88,330,x+88,340);
-                rect(c,STONE,x-92,340,x+92,348);
+                rect(c,x-88,330,x+88,340,dark);
+                rect(c,x-92,340,x+92,348,STONE);
             }
             arch(c,404,58,596,240,wood);
             arch(c,416,70,584,238,0xff6a8684);
             arch(c,428,82,572,236,0xffaec2b4);
-            rect(c,0xff7c9485,432,156,568,236);
+            rect(c,432,156,568,236,0xff7c9485);
             line(c,500,157,500,235,2,dark);
             // Wall lamps and simple timber beams.
             for(int i=0;i<2;i++){
                 float x=i==0?305:695;
                 round(c,dark,x-13,133,x+13,177,6);
                 round(c,0xffefd7a1,x-9,137,x+9,170,4);
-                rect(c,wood,x-15,176,x+15,182);
+                rect(c,x-15,176,x+15,182,wood);
             }
             oval(c,260,365,740,490,0x33735b47);
             oval(c,275,370,725,480,0xff97896d);
