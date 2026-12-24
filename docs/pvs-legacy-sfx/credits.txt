@@ -1,5 +1,0 @@
-CvS sound effects — Kenney (https://kenney.nl), CC0 1.0
-https://creativecommons.org/publicdomain/zero/1.0/
-Impact Sounds, Interface Sounds, Casino Audio, RPG Audio.
-Edited: mono 22050 Hz, trim, high-pass 65 Hz, short fades, RMS/peak adjustment; some layered effects.
-Original archive/member and SHA-256 for each asset: manifest.json.

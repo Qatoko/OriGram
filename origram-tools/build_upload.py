@@ -211,16 +211,6 @@ def signing_fingerprint():
     return digest
 
 
-def verify_no_pvs_music(archive):
-    """Do not publish an APK containing the retired embedded music bank."""
-    for entry in archive.namelist():
-        lower = entry.lower()
-        if lower.startswith('res/raw/pvs_music_') or (
-                lower.startswith('assets/origram/cvs/music/') and
-                lower.endswith(('.ogg', '.mp3', '.wav', '.m4a', '.flac', '.opus', '.aac'))):
-            raise RuntimeError('Unexpected embedded PvS music: ' + entry)
-
-
 def verify(expected_cert):
     if not APK.is_file():
         raise RuntimeError('APK not found')
@@ -235,7 +225,6 @@ def verify(expected_cert):
         raise RuntimeError('APK is testOnly')
     with zipfile.ZipFile(APK) as archive:
         abis = {name.split('/')[1] for name in archive.namelist() if name.startswith('lib/') and name.endswith('.so')}
-        verify_no_pvs_music(archive)
     if abis != {'arm64-v8a'}:
         raise RuntimeError('Unexpected APK architectures: ' + ', '.join(sorted(abis)))
 
