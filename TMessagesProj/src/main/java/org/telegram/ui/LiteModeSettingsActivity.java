@@ -67,6 +67,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.IntSeekBarAccessibilityDelegate;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramCapsuleSlider;
 import org.telegram.ui.Components.OriGramPressMotion;
@@ -92,6 +93,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
     Bulletin restrictBulletin;
 
     private int FLAGS_CHAT;
+    private int requestedGroupFlags;
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -141,13 +143,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
     private void toggleItem(Item item) {
         if (item == null) return;
-        if (item.viewType == VIEW_TYPE_SWITCH || item.viewType == VIEW_TYPE_CHECKBOX) {
-            if (LiteMode.isPowerSaverApplied()) {
-                restrictBulletin = BulletinFactory.of(this).createSimpleBulletin(
-                        new BatteryDrawable(.1f, Color.WHITE, Theme.getColor(Theme.key_dialogSwipeRemove), 1.3f),
-                        LocaleController.getString(R.string.LiteBatteryRestricted)).show();
-                return;
-            }
+        if (item.viewType == VIEW_TYPE_SWITCH) {
+            if (isRestricted()) return;
             LiteMode.toggleFlag(item.flags, !LiteMode.isEnabledSetting(item.flags));
         } else if (item.type == SWITCH_TYPE_SMOOTH_TRANSITIONS) {
             SharedPreferences preferences = MessagesController.getGlobalMainSettings();
@@ -161,10 +158,28 @@ public class LiteModeSettingsActivity extends BaseFragment {
         GlassEngine.getCurrentGlassSettings();
     }
 
-    private void toggleExpanded(Item item) {
-        if (item == null) return;
-        int index = getExpandedIndex(item.flags);
-        if (index >= 0) setExpanded(item.flags, !expanded[index]);
+    private boolean isRestricted() {
+        if (!LiteMode.isPowerSaverApplied()) return false;
+        restrictBulletin = BulletinFactory.of(this).createSimpleBulletin(
+                new BatteryDrawable(.1f, Color.WHITE, Theme.getColor(Theme.key_dialogSwipeRemove), 1.3f),
+                LocaleController.getString(R.string.LiteBatteryRestricted)).show();
+        return true;
+    }
+
+    private void toggleChoice(int flag) {
+        if (isRestricted()) return;
+        LiteMode.toggleFlag(flag, !LiteMode.isEnabled(flag));
+        updateValues();
+        GlassEngine.getCurrentGlassSettings();
+    }
+
+    private void toggleGroup(Item group, boolean enabled) {
+        if (isRestricted()) return;
+        int available = 0;
+        for (int flag : group.choiceFlags) available |= flag;
+        LiteMode.toggleFlag(available, enabled);
+        updateValues();
+        GlassEngine.getCurrentGlassSettings();
     }
 
     @Override
@@ -176,6 +191,11 @@ public class LiteModeSettingsActivity extends BaseFragment {
     public void onBecomeFullyVisible() {
         super.onBecomeFullyVisible();
         LiteMode.addOnPowerSaverAppliedListener(onPowerAppliedChange);
+        if (requestedGroupFlags != 0) {
+            int flags = requestedGroupFlags;
+            requestedGroupFlags = 0;
+            scrollToFlags(flags);
+        }
     }
 
     @Override
@@ -184,28 +204,16 @@ public class LiteModeSettingsActivity extends BaseFragment {
         LiteMode.removeOnPowerSaverAppliedListener(onPowerAppliedChange);
     }
 
-    private Utilities.Callback<Boolean> onPowerAppliedChange = applied -> updateValues();
-
-    private boolean[] expanded = new boolean[3];
-    private int getExpandedIndex(int flags) {
-        if (flags == LiteMode.FLAGS_ANIMATED_STICKERS) {
-            return 0;
-        } else if (flags == LiteMode.FLAGS_ANIMATED_EMOJI) {
-            return 1;
-        } else if (flags == FLAGS_CHAT) {
-            return 2;
+    private Utilities.Callback<Boolean> onPowerAppliedChange = applied -> {
+        if (getSimpleMenuOverlay() != null && getSimpleMenuOverlay().isOpened()) {
+            getSimpleMenuOverlay().close(false);
         }
-        return -1;
-    }
-
-    public void setExpanded(int flags, boolean expand) {
-        int i = getExpandedIndex(flags);
-        if (i == -1) {
-            return;
-        }
-        expanded[i] = expand;
         updateValues();
-        updateItems();
+    };
+
+    /** Settings search previously expanded inline rows; now highlight their group. */
+    public void setExpanded(int flags, boolean expand) {
+        requestedGroupFlags = expand ? flags : 0;
     }
 
     public void scrollToType(int type) {
@@ -221,7 +229,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
     public void scrollToFlags(int flags) {
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
-            if (item.flags == flags) {
+            if (item.flags == flags || item.viewType == VIEW_TYPE_GROUP && flags != 0 && (item.flags & flags) == flags) {
+                requestedGroupFlags = 0;
                 highlightRow(i);
                 break;
             }
@@ -257,43 +266,42 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
 
         items.add(Item.asHeader(LocaleController.getString(R.string.LiteOptionsTitle)));
-        items.add(Item.asSwitch(R.drawable.msg2_sticker, LocaleController.getString(R.string.LiteOptionsStickers), LiteMode.FLAGS_ANIMATED_STICKERS));
-        if (expanded[0]) {
-            items.add(Item.asCheckbox(LocaleController.getString(R.string.LiteOptionsAutoplayKeyboard), LiteMode.FLAG_ANIMATED_STICKERS_KEYBOARD));
-            items.add(Item.asCheckbox(LocaleController.getString(R.string.LiteOptionsAutoplayChat), LiteMode.FLAG_ANIMATED_STICKERS_CHAT));
+        items.add(Item.asGroup(R.drawable.msg2_sticker, LocaleController.getString(R.string.LiteOptionsStickers),
+                LiteMode.FLAGS_ANIMATED_STICKERS,
+                new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_STICKERS_KEYBOARD, R.drawable.input_smile),
+                new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_STICKERS_CHAT, R.drawable.msg_message)));
+        items.add(Item.asGroup(R.drawable.msg2_smile_status, LocaleController.getString(R.string.LiteOptionsEmoji),
+                LiteMode.FLAGS_ANIMATED_EMOJI,
+                new Choice(R.string.LiteOptionsAutoplayKeyboard, LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD, R.drawable.input_smile),
+                new Choice(R.string.LiteOptionsAutoplayReactions, LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS, R.drawable.msg_reactions),
+                new Choice(R.string.LiteOptionsAutoplayChat, LiteMode.FLAG_ANIMATED_EMOJI_CHAT, R.drawable.msg_message)));
+
+        ArrayList<Choice> chatChoices = new ArrayList<>();
+        chatChoices.add(new Choice(R.string.LiteOptionsBackground, LiteMode.FLAG_CHAT_BACKGROUND, R.drawable.msg_background));
+        if (!AndroidUtilities.isTablet()) {
+            chatChoices.add(new Choice(R.string.LiteOptionsTopics, LiteMode.FLAG_CHAT_FORUM_TWOCOLUMN, R.drawable.msg_topics));
         }
-        items.add(Item.asSwitch(R.drawable.msg2_smile_status, LocaleController.getString(R.string.LiteOptionsEmoji), LiteMode.FLAGS_ANIMATED_EMOJI));
-        if (expanded[1]) {
-            items.add(Item.asCheckbox(LocaleController.getString(R.string.LiteOptionsAutoplayKeyboard), LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD));
-            items.add(Item.asCheckbox(LocaleController.getString(R.string.LiteOptionsAutoplayReactions), LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS));
-            items.add(Item.asCheckbox(LocaleController.getString(R.string.LiteOptionsAutoplayChat), LiteMode.FLAG_ANIMATED_EMOJI_CHAT));
+        chatChoices.add(new Choice(R.string.LiteOptionsSpoiler, LiteMode.FLAG_CHAT_SPOILER, R.drawable.msg_disable));
+        if (SharedConfig.canBlurChat()) {
+            chatChoices.add(new Choice(R.string.LiteOptionsBlur2, LiteMode.FLAG_CHAT_BLUR, R.drawable.msg_colors));
         }
-        items.add(Item.asSwitch(R.drawable.msg2_ask_question, LocaleController.getString(R.string.LiteOptionsChat), FLAGS_CHAT));
-        if (expanded[2]) {
-            items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsBackground"), LiteMode.FLAG_CHAT_BACKGROUND));
-            if (!AndroidUtilities.isTablet()) {
-                items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsTopics"), LiteMode.FLAG_CHAT_FORUM_TWOCOLUMN));
-            }
-            items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsSpoiler"), LiteMode.FLAG_CHAT_SPOILER));
-            if (SharedConfig.canBlurChat()) {
-                items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsBlur2"), LiteMode.FLAG_CHAT_BLUR));
-            }
-            if (Build.VERSION.SDK_INT >= 33 && (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE || BuildVars.DEBUG_PRIVATE_VERSION)) {
-                items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsLiquidGlass"), LiteMode.FLAG_LIQUID_GLASS));
-            }
-            items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsScale"), LiteMode.FLAG_CHAT_SCALE));
-            if (ThanosEffect.supports()) {
-                items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsThanos"), LiteMode.FLAG_CHAT_THANOS));
-            }
+        if (Build.VERSION.SDK_INT >= 33 && (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE || BuildVars.DEBUG_PRIVATE_VERSION)) {
+            chatChoices.add(new Choice(R.string.LiteOptionsLiquidGlass, LiteMode.FLAG_LIQUID_GLASS, R.drawable.msg_theme));
         }
+        chatChoices.add(new Choice(R.string.LiteOptionsScale, LiteMode.FLAG_CHAT_SCALE, R.drawable.media_crop));
+        if (ThanosEffect.supports()) {
+            chatChoices.add(new Choice(R.string.LiteOptionsThanos, LiteMode.FLAG_CHAT_THANOS, R.drawable.msg_delete));
+        }
+        items.add(Item.asGroup(R.drawable.msg2_ask_question, LocaleController.getString(R.string.LiteOptionsChat),
+                FLAGS_CHAT, chatChoices.toArray(new Choice[0])));
         items.add(Item.asSwitch(R.drawable.msg2_call_earpiece, LocaleController.getString(R.string.LiteOptionsCalls), LiteMode.FLAG_CALLS_ANIMATIONS));
         items.add(Item.asSwitch(R.drawable.msg2_videocall, LocaleController.getString(R.string.LiteOptionsAutoplayVideo), LiteMode.FLAG_AUTOPLAY_VIDEOS));
         items.add(Item.asSwitch(R.drawable.msg2_gif, LocaleController.getString(R.string.LiteOptionsAutoplayGifs), LiteMode.FLAG_AUTOPLAY_GIFS));
         items.add(Item.asSwitch(R.drawable.photo_star, LocaleController.getString(R.string.LiteOptionsParticles), LiteMode.FLAG_PARTICLES));
         items.add(Item.asGap());
         items.add(Item.asHeader(LocaleController.getString(R.string.NotificationsOther)));
-        items.add(Item.asSwitch(LocaleController.getString(R.string.LiteSmoothTransitions), SWITCH_TYPE_SMOOTH_TRANSITIONS));
-        items.add(Item.asSwitch(LocaleController.getString(R.string.OriGramBackgroundDownloads), SWITCH_TYPE_BACKGROUND_DOWNLOADS));
+        items.add(Item.asSwitch(R.drawable.msg2_animations, LocaleController.getString(R.string.LiteSmoothTransitions), SWITCH_TYPE_SMOOTH_TRANSITIONS, true));
+        items.add(Item.asSwitch(R.drawable.msg_download, LocaleController.getString(R.string.OriGramBackgroundDownloads), SWITCH_TYPE_BACKGROUND_DOWNLOADS, true));
 
         adapter.setItems(oldItems, items);
     }
@@ -331,8 +339,10 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 continue;
             }
             Item item = items.get(position);
-            if (item.viewType == VIEW_TYPE_SWITCH || item.viewType == VIEW_TYPE_CHECKBOX || item.viewType == VIEW_TYPE_SWITCH2) {
+            if (item.viewType == VIEW_TYPE_SWITCH || item.viewType == VIEW_TYPE_SWITCH2) {
                 ((SwitchCell) child).update(item);
+            } else if (item.viewType == VIEW_TYPE_GROUP) {
+                ((GroupCell) child).refresh();
             } else if (item.viewType == VIEW_TYPE_SLIDER) {
                 ((PowerSaverSlider) child).update();
             }
@@ -348,7 +358,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
     private static final int VIEW_TYPE_SLIDER = 1;
     private static final int VIEW_TYPE_INFO = 2;
     private static final int VIEW_TYPE_SWITCH = 3;
-    private static final int VIEW_TYPE_CHECKBOX = 4;
+    private static final int VIEW_TYPE_GROUP = 4;
     private static final int VIEW_TYPE_SWITCH2 = 5;
     private static final int VIEW_TYPE_GAP = 6;
 
@@ -377,7 +387,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 view = text;
             } else if (viewType == VIEW_TYPE_SLIDER) {
                 view = new PowerSaverSlider(context);
-            } else if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_CHECKBOX || viewType == VIEW_TYPE_SWITCH2) {
+            } else if (viewType == VIEW_TYPE_GROUP) {
+                view = new GroupCell(context);
+            } else if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_SWITCH2) {
                 view = new SwitchCell(context);
             }
             return new RecyclerListView.Holder(view);
@@ -395,6 +407,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 ((TextView) holder.itemView).setText(item.text);
             } else if (viewType == VIEW_TYPE_SLIDER) {
                 ((PowerSaverSlider) holder.itemView).update();
+            } else if (viewType == VIEW_TYPE_GROUP) {
+                ((GroupCell) holder.itemView).set(item);
             } else if (viewType != VIEW_TYPE_GAP) {
                 SwitchCell row = (SwitchCell) holder.itemView;
                 row.set(item);
@@ -422,9 +436,45 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
     }
 
+    private class GroupCell extends LinearLayout {
+        private OriGramDropdown dropdown;
+        private Item item;
+
+        GroupCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(6), dp(3), dp(6), dp(3));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        }
+
+        void set(Item next) {
+            if (dropdown == null || item == null || !item.equals(next)) {
+                removeAllViews();
+                item = next;
+                dropdown = new OriGramDropdown(getContext(), getResourceProvider(), next.text.toString(),
+                        next.choiceLabels, i -> LiteMode.isEnabled(next.choiceFlags[i]),
+                        i -> toggleChoice(next.choiceFlags[i]), true, null);
+                dropdown.setLabelIcon(next.iconResId);
+                dropdown.setChoiceIcons(next.choiceIcons);
+                dropdown.setAccentBySelectedFraction(true);
+                dropdown.setMultipleSummary(count -> LocaleController.formatString("Of", R.string.Of, count, next.choiceFlags.length));
+                dropdown.setBulkSelection(enabled -> toggleGroup(next, enabled));
+                addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
+            }
+            refresh();
+        }
+
+        void refresh() {
+            if (dropdown == null) return;
+            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            dropdown.refresh();
+            // The menu remains inspectable while automatic power saving locks editing.
+            dropdown.setAlpha(LiteMode.isPowerSaverApplied() ? .55f : 1f);
+        }
+    }
+
     private class SwitchCell extends LinearLayout {
         private final OriGramToggleButton button;
-        private final OriGramPressMotion.Text expand;
         private Item item;
 
         SwitchCell(Context context) {
@@ -438,29 +488,12 @@ public class LiteModeSettingsActivity extends BaseFragment {
             button.setMaxLines(12);
             button.setOnClickListener(v -> toggleItem(item));
             addView(button, new LinearLayout.LayoutParams(0, -2, 1f));
-
-            expand = new OriGramPressMotion.Text(context);
-            expand.setGravity(Gravity.CENTER);
-            expand.setTextSize(13);
-            expand.setTypeface(AndroidUtilities.bold());
-            expand.setMinHeight(dp(48));
-            expand.setPadding(dp(4), dp(6), dp(4), dp(6));
-            expand.setClickable(true);
-            expand.setFocusable(true);
-            expand.setOnClickListener(v -> toggleExpanded(item));
-            LinearLayout.LayoutParams detail = new LinearLayout.LayoutParams(dp(64), -1);
-            detail.leftMargin = dp(6);
-            addView(expand, detail);
         }
 
         void set(Item next) {
             item = next;
-            int inset = dp(next.viewType == VIEW_TYPE_CHECKBOX ? 18 : 6);
-            setPadding(inset, dp(3), inset, dp(3));
-            button.setText(next.text);
+            setPadding(dp(6), dp(3), dp(6), dp(3));
             button.setTypeface(AndroidUtilities.bold());
-            button.setContentDescription(next.text);
-            if (next.iconResId != 0) button.setLabelIcon(next.iconResId);
             if (next.viewType == VIEW_TYPE_SWITCH2) {
                 CharSequence description = next.type == SWITCH_TYPE_SMOOTH_TRANSITIONS
                         ? LocaleController.getString("LiteSmoothTransitionsInfo")
@@ -478,8 +511,11 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, next.text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 button.setTypeface(android.graphics.Typeface.DEFAULT);
                 button.setText(label);
-                button.setContentDescription(label);
+            } else {
+                button.setText(next.text);
             }
+            button.setContentDescription(button.getText());
+            if (next.iconResId != 0) button.setLabelIcon(next.iconResId);
             update(next);
         }
 
@@ -493,55 +529,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
                     : LiteMode.isEnabled(next.flags);
             button.setChecked(checked);
             button.setAlpha(restricted ? .55f : 1f);
-            int index = getExpandedIndex(next.flags);
-            boolean group = next.viewType == VIEW_TYPE_SWITCH && index >= 0;
-            expand.setVisibility(group ? VISIBLE : GONE);
-            if (group) {
-                int enabled = preprocessFlagsCount(LiteMode.getValue(true) & next.flags);
-                int all = preprocessFlagsCount(next.flags);
-                expand.setText(enabled + "/" + all + (expanded[index] ? "  ⌃" : "  ⌄"));
-                expand.setContentDescription(next.text + ", " + LocaleController.formatString("Of", R.string.Of, enabled, all));
-                expand.setSelected(expanded[index]);
-                int base = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-                if (base == Theme.getColor(Theme.key_dialogBackground, getResourceProvider()))
-                    base = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-                int accent = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
-                expand.setTextColor(expanded[index] ? accent : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                expand.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), base,
-                        Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
-            }
         }
-
-        private int preprocessFlagsCount(int flags) {
-            boolean isPremium = getUserConfig().isPremium();
-            int count = Integer.bitCount(flags);
-            if (isPremium) {
-                if ((flags & LiteMode.FLAG_ANIMATED_EMOJI_CHAT_NOT_PREMIUM) > 0)
-                    count--;
-                if ((flags & LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS_NOT_PREMIUM) > 0)
-                    count--;
-                if ((flags & LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD_NOT_PREMIUM) > 0)
-                    count--;
-            } else {
-                if ((flags & LiteMode.FLAG_ANIMATED_EMOJI_CHAT_PREMIUM) > 0)
-                    count--;
-                if ((flags & LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS_PREMIUM) > 0)
-                    count--;
-                if ((flags & LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD_PREMIUM) > 0)
-                    count--;
-            }
-            if (!SharedConfig.canBlurChat() && (flags & LiteMode.FLAG_CHAT_BLUR) > 0) {
-                count--;
-            }
-            if (!(Build.VERSION.SDK_INT >= 33 && (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE || BuildVars.DEBUG_PRIVATE_VERSION)) && (flags & LiteMode.FLAG_LIQUID_GLASS) > 0) {
-                count--;
-            }
-            if (!ThanosEffect.supports() && (flags & LiteMode.FLAG_CHAT_THANOS) > 0) {
-                count--;
-            }
-            return count;
-        }
-
     }
 
     private class PowerSaverSlider extends LinearLayout {
@@ -575,11 +563,24 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
     }
 
+    private static final class Choice {
+        final String label;
+        final int flag, icon;
+
+        Choice(int stringRes, int flag, int icon) {
+            this.label = LocaleController.getString(stringRes);
+            this.flag = flag;
+            this.icon = icon;
+        }
+    }
+
     private static class Item extends AdapterWithDiffUtils.Item {
         public CharSequence text;
         public int iconResId;
         public int flags;
         public int type;
+        String[] choiceLabels;
+        int[] choiceFlags, choiceIcons;
 
         private Item(int viewType, CharSequence text, int iconResId, int flags, int type) {
             super(viewType, false);
@@ -604,11 +605,20 @@ public class LiteModeSettingsActivity extends BaseFragment {
         public static Item asSwitch(int iconResId, CharSequence text, int flags) {
             return new Item(VIEW_TYPE_SWITCH, text, iconResId, flags, 0);
         }
-        public static Item asCheckbox(CharSequence text, int flags) {
-            return new Item(VIEW_TYPE_CHECKBOX, text, 0, flags, 0);
+        public static Item asGroup(int iconResId, CharSequence text, int flags, Choice... choices) {
+            Item item = new Item(VIEW_TYPE_GROUP, text, iconResId, flags, 0);
+            item.choiceLabels = new String[choices.length];
+            item.choiceFlags = new int[choices.length];
+            item.choiceIcons = new int[choices.length];
+            for (int i = 0; i < choices.length; i++) {
+                item.choiceLabels[i] = choices[i].label;
+                item.choiceFlags[i] = choices[i].flag;
+                item.choiceIcons[i] = choices[i].icon;
+            }
+            return item;
         }
-        public static Item asSwitch(CharSequence text, int type) {
-            return new Item(VIEW_TYPE_SWITCH2, text, 0, 0, type);
+        public static Item asSwitch(int iconResId, CharSequence text, int type, boolean independent) {
+            return new Item(VIEW_TYPE_SWITCH2, text, iconResId, 0, type);
         }
 
         public int getFlagsCount() {
@@ -627,7 +637,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             if (item.viewType != viewType) {
                 return false;
             }
-            if (viewType == VIEW_TYPE_SWITCH) {
+            if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_GROUP || viewType == VIEW_TYPE_SWITCH2) {
                 if (item.iconResId != iconResId) {
                     return false;
                 }
@@ -637,16 +647,19 @@ public class LiteModeSettingsActivity extends BaseFragment {
                     return false;
                 }
             }
-            if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_CHECKBOX) {
+            if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_GROUP) {
                 if (item.flags != flags) {
                     return false;
                 }
             }
-            if (viewType == VIEW_TYPE_HEADER || viewType == VIEW_TYPE_INFO || viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_CHECKBOX || viewType == VIEW_TYPE_SWITCH2) {
+            if (viewType == VIEW_TYPE_HEADER || viewType == VIEW_TYPE_INFO || viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_GROUP || viewType == VIEW_TYPE_SWITCH2) {
                 if (!TextUtils.equals(item.text, text)) {
                     return false;
                 }
             }
+            if (viewType == VIEW_TYPE_GROUP && (!java.util.Arrays.equals(choiceFlags, item.choiceFlags)
+                    || !java.util.Arrays.equals(choiceLabels, item.choiceLabels)
+                    || !java.util.Arrays.equals(choiceIcons, item.choiceIcons))) return false;
             return true;
         }
     }
