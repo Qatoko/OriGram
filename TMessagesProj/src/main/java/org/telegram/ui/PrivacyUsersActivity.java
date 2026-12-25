@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import androidx.recyclerview.widget.GridLayoutManager;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.OriGramToggleButton;
@@ -842,7 +843,9 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         final BackupImageView avatar;
         final AvatarDrawable placeholder;
         final TextView name, status, menu;
+        final CheckBox2 checkBox;
         long peerId;
+        boolean bound;
         BlockedTile(Context context) {
             super(context);
             setLayoutParams(new RecyclerView.LayoutParams(-1, dp(142)));
@@ -885,11 +888,25 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             mp.leftMargin = dp(5);
             mp.topMargin = dp(5);
             addView(menu, mp);
+            checkBox = new CheckBox2(context, 21);
+            checkBox.setDrawUnchecked(false);
+            checkBox.setDrawBackgroundAsArc(7);
+            checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
+            checkBox.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.RIGHT);
+            cp.topMargin = dp(7);
+            cp.rightMargin = dp(7);
+            addView(checkBox, cp);
         }
         void bind(long id) {
+            boolean animate = bound && peerId == id;
             peerId = id;
+            bound = true;
             boolean selected = selectedBlocked.contains(id);
-            card.setBackground(blockedSurface(selected));
+            card.setBackground(blockedSurface(false));
+            checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
+            checkBox.setChecked(selected, animate);
+            setSelected(selected);
             TLRPC.User user = id > 0 ? getMessagesController().getUser(id) : null;
             TLRPC.Chat chat = id < 0 ? getMessagesController().getChat(-id) : null;
             if (user != null) {
@@ -909,11 +926,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 name.setText(Long.toString(id));
                 status.setText(bulkText("Неизвестный", "Unknown"));
             }
-            menu.setText(selected ? "✓" : "⋮");
-            menu.setOnClickListener(v -> {
-                if (!selectedBlocked.isEmpty()) toggleBlockedSelection(peerId);
-                else showUnblockAlert(peerId, menu);
-            });
+            menu.setVisibility(selectedBlocked.isEmpty() ? View.VISIBLE : View.INVISIBLE);
             menu.setEnabled(!bulkLoading && !bulkRunning);
         }
     }
