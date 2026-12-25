@@ -284,22 +284,54 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void setGridOverlayIcon(ImageView button, int resource) {
+        // List cells bind these views to the theme's menu selector and icon tint.
+        // Grid overlays own their contrast; a later theme refresh must not replace it.
+        ThemeBind.clear(button);
         final Drawable foreground = getContext().getDrawable(resource).mutate();
         foreground.setTint(0xFFFFFFFF);
         button.clearColorFilter();
         button.setImageDrawable(foreground);
 
-        // A feathered scrim keeps the white glyph readable on light thumbnails
-        // without a hard outline, solid badge or repeated icon drawing.
-        android.graphics.drawable.GradientDrawable scrim = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xA0000000, 0x65000000, 0x00000000});
-        scrim.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
-        scrim.setGradientCenter(.5f, .5f);
-        scrim.setGradientRadius(dp(16));
-        button.setBackground(new android.graphics.drawable.LayerDrawable(new Drawable[]{
-                scrim, Theme.createSelectorDrawable(0x25FFFFFF)
-        }));
+        // Draw the halo in the actual button bounds, independently of the icon.
+        // Keep the entire glyph over a dark center, feathering only the outer edge.
+        Drawable halo = new Drawable() {
+            private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+            @Override protected void onBoundsChange(Rect bounds) {
+                super.onBoundsChange(bounds);
+                float radius = Math.max(1f, Math.min(bounds.width(), bounds.height()) / 2f);
+                paint.setShader(new android.graphics.RadialGradient(
+                        bounds.exactCenterX(), bounds.exactCenterY(), radius,
+                        new int[]{0xE0000000, 0xD9000000, 0xB8000000, 0x00000000},
+                        new float[]{0f, .60f, .80f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            }
+
+            @Override public void draw(Canvas canvas) {
+                canvas.drawRect(getBounds(), paint);
+            }
+
+            @Override public void setAlpha(int alpha) {
+                paint.setAlpha(alpha);
+                invalidateSelf();
+            }
+
+            @Override public void setColorFilter(android.graphics.ColorFilter filter) {
+                paint.setColorFilter(filter);
+                invalidateSelf();
+            }
+
+            @Override public int getOpacity() {
+                return android.graphics.PixelFormat.TRANSLUCENT;
+            }
+        };
+        button.setBackground(halo);
+        if (Build.VERSION.SDK_INT >= 23) {
+            button.setForeground(Theme.createSelectorDrawable(0x25FFFFFF));
+        } else {
+            button.setBackground(new android.graphics.drawable.LayerDrawable(new Drawable[]{
+                    halo, Theme.createSelectorDrawable(0x25FFFFFF)
+            }));
+        }
     }
 
     private void gridPosition(View child, int width, int height, int left, int top, int gravity) {
