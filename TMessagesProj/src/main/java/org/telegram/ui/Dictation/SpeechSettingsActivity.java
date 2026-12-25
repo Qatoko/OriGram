@@ -6,13 +6,8 @@
 package org.telegram.ui.Dictation;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
-import static org.telegram.messenger.AndroidUtilities.dpf2;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.text.TextPaint;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -21,7 +16,6 @@ import android.widget.TextView;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramDropdown;
@@ -35,9 +29,6 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.AnimatedFloat;
-import org.telegram.ui.Components.CheckBox2;
-import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -87,6 +78,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
 
     private OriGramToggleButton autoRow;
+    private UItem autoItem;
     private Row[] languageRows = new Row[0];
     private String[] rowLanguages = new String[0];
     private String highlightLanguage;
@@ -118,6 +110,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             DictationAsr.setAutoDetect(!DictationAsr.isAutoDetect());
             updateRows();
         });
+        autoItem = null;
         createLanguageRows(context);
         fragmentView = super.createView(context);
         ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
@@ -149,7 +142,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
     private void highlightTargetItem() {
         if (highlightItemId == 0 || listView == null) return;
-        final int itemId = highlightItemId == ID_TRANSCRIBE_CLOUD ? ID_TRANSCRIBE_DEVICE : highlightItemId;
+        final int itemId = highlightItemId == ID_TRANSCRIBE_CLOUD || highlightItemId == ID_TRANSCRIPTION_HEADER ? ID_TRANSCRIBE_DEVICE : highlightItemId;
         final int pos = listView.findPositionByItemId(itemId);
         if (pos < 0) return;
         highlightItemId = 0;
@@ -324,7 +317,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(heading(ID_LANGUAGES_HEADER, LocaleController.getString(R.string.SpeechToTextLanguages)));
         if (autoRow != null) {
             autoRow.setChecked(DictationAsr.isAutoDetect());
-            items.add(full(ID_AUTO, autoRow));
+            if (autoItem == null) autoItem = full(ID_AUTO, autoRow);
+            items.add(autoItem);
         }
         for (int i = 0; i < languageRows.length; i++) {
             if (languageRows[i] != null) items.add(custom(ID_LANGUAGE + i, languageRows[i], true));
@@ -333,7 +327,6 @@ public class SpeechSettingsActivity extends UniversalFragment {
         if (deleteShown) items.add(deleteAction(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)));
         final boolean beta = BuildVars.DEBUG_VERSION || BuildVars.isBetaApp();
         if (beta) items.add(deleteAction(ID_DELETE_TRANSCRIPTIONS, LocaleController.getString(R.string.SpeechToTextDeleteTranscriptions)));
-        items.add(heading(ID_TRANSCRIPTION_HEADER, LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
         OriGramDropdown where = new OriGramDropdown(getContext(), getResourceProvider(),
                 LocaleController.getString(R.string.SpeechToTextTranscriptionHeader),
                 new String[]{LocaleController.getString(R.string.SpeechToTextTranscriptionOnDevice),
@@ -530,20 +523,22 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
             GradientDrawable surface = new GradientDrawable();
             surface.setCornerRadius(dp(16));
-            surface.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
+            surface.setColor(androidx.core.graphics.ColorUtils.blendARGB(
+                    Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()),
+                    Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()), .55f));
             card.setBackground(surface);
             if (variant != null) variant.refresh();
-            status.setText(downloading ? Math.round(progress * 100) + "%" :
+            status.setText(downloading ? tr("Загрузка…", "Downloading…") :
                     modelDownloaded || downloaded ? LocaleController.getString(R.string.SpeechToTextLangDownloaded) :
                     model != null && model.bytes > 0 ? model.size() : "");
-            select.setVisibility(downloaded ? View.VISIBLE : View.GONE);
+            select.setVisibility(downloaded && !downloading ? View.VISIBLE : View.GONE);
             select.setText(on ? tr("Выбран", "Selected") : LocaleController.getString(R.string.SpeechToTextSelect));
             select.setChecked(on);
             select.setEnabled(!downloading);
             action.setVisibility(!downloaded || updatable || downloading ? View.VISIBLE : View.GONE);
             action.setText(downloading ? Math.round(progress * 100) + "%" :
                     LocaleController.getString(downloaded ? R.string.SpeechToTextUpdate : modelDownloaded ? R.string.SpeechToTextSelect : R.string.SpeechToTextDownload));
-            action.setEnabled(!downloading);
+            action.setEnabled(model != null && !downloading);
             action.setAlpha(downloading ? .65f : 1f);
             if (wasDownloading && !downloading && downloaded && isAttachedToWindow() && AndroidUtilities.isAccessibilityTouchExplorationEnabled()) {
                 announceForAccessibility(LocaleController.formatString(R.string.SpeechToTextAccDownloaded, name.getText()));
