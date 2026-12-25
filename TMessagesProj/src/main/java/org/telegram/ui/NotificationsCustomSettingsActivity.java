@@ -1847,7 +1847,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), flags);
         label.setSpan(new android.text.style.CharacterStyle() {
             @Override public void updateDrawState(android.text.TextPaint paint) {
-                paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+                paint.setColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
             }
         }, start, label.length(), flags);
         return label;
@@ -1950,6 +1950,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         }, false, null);
                 dropdown.setLabelIcon(R.drawable.msg_reactions);
                 dropdown.setChoiceIcons(R.drawable.msg_groups, R.drawable.msg_contacts);
+                dropdown.setUniformSecondaryColor(true);
                 dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = dp(6);
@@ -1989,6 +1990,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         if (setting != 2) getNotificationsController().deleteNotificationChannelGlobal(currentType);
                     }, false, null);
             dropdown.setLabelIcon(settingIcon(item));
+            dropdown.setUniformSecondaryColor(true);
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }
