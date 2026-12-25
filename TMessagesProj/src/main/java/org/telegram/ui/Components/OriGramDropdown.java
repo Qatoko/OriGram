@@ -45,6 +45,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) { standaloneOverlay = overlay; }
     private boolean accentForActiveAction;
     private boolean mutedAccent = true;
+    private boolean uniformSecondaryColor;
     private boolean accentBySelectedFraction;
     private float accentProgress, accentTarget;
     private android.animation.ValueAnimator accentAnimator;
@@ -120,7 +121,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     /** Shared centered chevron for dropdowns and expandable settings actions. */
-    static void drawChevron(Canvas canvas, Paint paint, Path path, float x, float y, boolean expanded) {
+    public static void drawChevron(Canvas canvas, Paint paint, Path path, float x, float y, boolean expanded) {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(1.7f));
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -131,6 +132,13 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         path.lineTo(x, y + offset);
         path.lineTo(x + dp(4), y - offset);
         canvas.drawPath(path, paint);
+    }
+
+    /** Opt in to the same secondary color as neighboring setting descriptions. */
+    public void setUniformSecondaryColor(boolean enabled) {
+        if (uniformSecondaryColor == enabled) return;
+        uniformSecondaryColor = enabled;
+        renderColors();
     }
 
     public void setCompact(boolean compact) {
@@ -222,7 +230,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
                 Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress);
         titleView.setTextColor(titleColor);
-        valueView.setTextColor(androidx.core.graphics.ColorUtils.blendARGB(
+        valueView.setTextColor(uniformSecondaryColor ? OriGramSettingsCapsules.secondaryTextColor(provider)
+                : androidx.core.graphics.ColorUtils.blendARGB(
                 Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider),
                 androidx.core.graphics.ColorUtils.blendARGB(titleColor, surface(), .18f), accentProgress));
         arrow.invalidate();
