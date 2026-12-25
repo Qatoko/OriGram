@@ -15,6 +15,8 @@ import java.util.HashSet;
 
 /** Centered settings action. The shape identifies what happens, not a row of unrelated icons. */
 public final class OriGramActionButton extends OriGramPressMotion.Text implements Theme.Colorable {
+    @Override protected boolean pressWholeSurface() { return true; }
+
     public enum Kind { ACTION, PANEL, PAGE, COLLECTION, DESTRUCTIVE, EXPAND }
     private final Theme.ResourcesProvider provider;
     private final Kind kind;
