@@ -73,7 +73,24 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     public static void onUpdateInstallerResult() {
         String key = prefs().getString(PENDING_INSTALL_KEY, "");
         int account = prefs().getInt(PENDING_INSTALL_ACCOUNT, UserConfig.selectedAccount);
-        prefs().edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_ACCOUNT).apply();
+        SharedPreferences.Editor editor = prefs().edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_ACCOUNT);
+        // Returning to the same process means the self-update did not replace
+        // it. Keep the exact verified APK and its ready sheet for another try.
+        OriGramSystemIconInstaller operation = active;
+        if (!key.isEmpty() && operation != null && !operation.closed
+                && operation.update && !operation.iconChange && operation.handedToInstaller
+                && operation.account == account && key.equals(operation.attachName)
+                && operation.readyUpdateFile != null && operation.readyUpdateFile.isFile()) {
+            operation.handedToInstaller = false;
+            if (operation.updateCommit.equals(prefs().getString("pending_global_icon_commit", ""))) {
+                editor.remove("pending_global_icon_commit");
+            }
+            editor.apply();
+            operation.showReadyUpdate();
+            notifyUpdateListeners();
+            return;
+        }
+        editor.apply();
         if (!key.isEmpty() && UserConfig.isValidAccount(account)) {
             FileLoader.getInstance(account).discardOriGramUpdate(key);
         } else if (key.matches("ogupd_[0-9a-f-]{36}")) {
@@ -206,7 +223,12 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         if (!force && !isAutoUpdateEnabled()) return;
         if (fragment == null || fragment.getParentActivity() == null) return;
         if (active != null) {
-            if (force && active.readyUpdateFile != null && (active.updateSheet == null || !active.updateSheet.isShowing())) {
+            if (force && isUpdateReady(account)) {
+                // Checking the catalog must not discard an already verified APK.
+                active.fragment = fragment;
+                active.reopenDownload();
+                return;
+            } else if (force && active.readyUpdateFile != null && (active.updateSheet == null || !active.updateSheet.isShowing())) {
                 active.close(false);
             } else if (active.backgroundCheck) {
                 // The in-flight check is already shared by every account.
@@ -947,7 +969,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private void installReadyUpdate() {
-        if (closed || readyUpdateFile == null) return;
+        if (closed || handedToInstaller || readyUpdateFile == null) return;
         Activity activity = fragment.getParentActivity();
         if (activity == null || activity.isFinishing()) return;
         if (!readyUpdateFile.isFile()) {
@@ -955,7 +977,10 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
             return;
         }
         try {
-            if (launchInstaller(activity, readyUpdateFile)) close(false);
+            // A normal update stays ready until the process is replaced or
+            // the user explicitly chooses a newer offer. Icon installs retain
+            // their existing separate lifecycle.
+            if (launchInstaller(activity, readyUpdateFile) && iconChange) close(false);
         } catch (Exception e) {
             FileLog.e(e);
             message(fragment, update && !iconChange ? R.string.OriGramUpdateTitle : R.string.OriGramSystemIcon,
@@ -976,19 +1001,24 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
         // Do not request an install status result: Android then suppresses the
         // success UI (including Open), and a self-update kills our caller.
-        // Keep startActivityForResult only to clean the APK after the installer
-        // exits in the surviving process (e.g. cancellation).
+        // Keep startActivityForResult to release the installer handoff on
+        // cancellation; regular verified updates stay available for retry.
         SharedPreferences.Editor editor = prefs().edit().putString(PENDING_INSTALL_KEY, attachName)
                 .putInt(PENDING_INSTALL_ACCOUNT, account);
         if (update) editor.putString("pending_global_icon_commit", updateCommit);
         // Persist before handing off: a successful self-update kills this process.
         editor.commit();
         try {
-            activity.startActivityForResult(intent, INSTALL_UPDATE_REQUEST);
             handedToInstaller = true;
+            activity.startActivityForResult(intent, INSTALL_UPDATE_REQUEST);
             return true;
         } catch (RuntimeException e) {
-            prefs().edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_ACCOUNT).apply();
+            handedToInstaller = false;
+            SharedPreferences.Editor rollback = prefs().edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_ACCOUNT);
+            if (update && updateCommit != null && updateCommit.equals(prefs().getString("pending_global_icon_commit", ""))) {
+                rollback.remove("pending_global_icon_commit");
+            }
+            rollback.apply();
             throw e;
         }
     }
