@@ -3319,7 +3319,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         fragmentView = frameLayout;
 
         listView = new RecyclerListView(context);
-        if (currentType == THEME_TYPE_LOGIC) {
+        if (currentType == THEME_TYPE_LOGIC || currentType == THEME_TYPE_UTILITIES) {
             OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != ListAdapter.TYPE_LOGIC_GAP);
         } else {
             listView.setSections();
@@ -3331,7 +3331,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (currentType == THEME_TYPE_LOGIC) return; // Capsule children own their own actions.
+            if (currentType == THEME_TYPE_LOGIC || currentType == THEME_TYPE_UTILITIES) return; // Capsule children own their own actions.
             if (position == chatAppearancePreviewRow) {
                 toggleChatAppearance();
             } else if (position == localEmojiRow && currentType == THEME_TYPE_BASIC) {
@@ -5191,7 +5191,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
         void spacing(int position) {
             boolean last = position + 1 >= rowCount || position + 1 == messagesSectionRow ||
-                    position + 1 == otherSectionRow || position + 1 == mediaSoundSectionRow || position + 1 == lastShadowRow;
+                    position + 1 == otherSectionRow || position + 1 == mediaSoundSectionRow || position + 1 == lastShadowRow
+                    || position + 1 == textToolsSectionRow || position + 1 == pollsSectionRow;
             OriGramSettingsCapsules.applyRowInsets(this, last);
         }
     }
@@ -5218,10 +5219,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 title = ogText(option.key);
                 checked = option.enabled();
                 if (option == MessageOption.KEEP_POSITION || option == MessageOption.DISMISS_KEYBOARD ||
-                        option == MessageOption.MANUAL_WIDGET_LAUNCH || option == MessageOption.VOLUME_KEY_PLAYBACK) {
+                        option == MessageOption.MANUAL_WIDGET_LAUNCH || option == MessageOption.VOLUME_KEY_PLAYBACK ||
+                        option == MessageOption.CLEAN_LINKS || option == MessageOption.POLL_RESULTS) {
                     hint = ogText(option.key + "_info");
                 }
-                if (option == MessageOption.NO_PREVIEWS) icon = R.drawable.msg_link;
+                if (option == MessageOption.ZALGO) {
+                    hint = org.telegram.messenger.OriGramDisplayText.filter(
+                            "O\u0305\u0302\u0301\u0304\u031c\u0330riG\u0302\u0301\u0304\u031c\u0330ram  ·  café  ·  👩‍💻");
+                }
+                if (option == MessageOption.CLEAN_LINKS || option == MessageOption.NO_PREVIEWS) icon = R.drawable.msg_link;
+                else if (option == MessageOption.ZALGO) icon = R.drawable.origram_control_text;
+                else if (option == MessageOption.POLL_RESULTS) icon = R.drawable.msg_pollstop;
                 else if (option == MessageOption.KEEP_POSITION) icon = R.drawable.msg_pinnedlist;
                 else if (option == MessageOption.DISMISS_KEYBOARD) icon = R.drawable.ori_native_resize;
                 else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.origram_pack_native_ic_action_play;
@@ -5261,8 +5269,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int pos = listView.getChildAdapterPosition(this);
             if (pos == RecyclerView.NO_POSITION) return;
             MessageOption option = messageOptions.get(pos);
-            if (option != null) option.set(!option.enabled());
-            else if (pos == sendByEnterRow) {
+            if (option != null) {
+                option.set(!option.enabled());
+                if (option == MessageOption.ZALGO) {
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+                    for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                        if (UserConfig.getInstance(account).isClientActivated()) {
+                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+                        }
+                    }
+                }
+            } else if (pos == sendByEnterRow) {
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                 preferences.edit().putBoolean("send_by_enter", !preferences.getBoolean("send_by_enter", false)).commit();
             } else if (pos == commentAfterForwardRow) SharedConfig.setCommentAfterForward(!SharedConfig.commentAfterForward());
@@ -5277,6 +5294,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (pos == pauseOnRecordRow) SharedConfig.togglePauseMusicOnRecord();
             else if (pos == pauseOnMediaRow) SharedConfig.togglePauseMusicOnMedia();
             bind(pos);
+        }
+    }
+
+    private final class UtilitySpeechCell extends LogicCapsuleRow {
+        final OriGramActionButton button;
+        UtilitySpeechCell(Context context) {
+            super(context);
+            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE, "");
+            button.setTypeface(android.graphics.Typeface.DEFAULT);
+            button.setMaxLines(5);
+            button.setOnClickListener(v -> presentFragment(new SpeechSettingsActivity()));
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
+        }
+        void bind() {
+            OriGramSettingsCapsules.applyRowInsets(this, 8, 8);
+            button.setText(logicLabel(getString(R.string.SpeechToTextPageTitle),
+                    getString(R.string.SpeechToTextDictationRowSubtitle)));
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, R.drawable.msg2_speech);
+            button.updateColors();
         }
     }
 
@@ -5377,7 +5413,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
         private final static int TYPE_ORIGRAM_HIDING = 29;
         private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
-        private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35;
+        private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35, TYPE_UTILITY_SPEECH = 36;
 
         private Context mContext;
         private boolean first = true;
@@ -5398,7 +5434,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR ||
                     type == TYPE_CHAT_APPEARANCE_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW ||
-                    type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_BROWSER;
+                    type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_BROWSER || type == TYPE_UTILITY_SPEECH;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
@@ -5466,6 +5502,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     break;
                 case TYPE_LOGIC_BROWSER:
                     view = new LogicBrowserCell(mContext);
+                    break;
+                case TYPE_UTILITY_SPEECH:
+                    view = new UtilitySpeechCell(mContext);
                     break;
                 case TYPE_LOGIC_HEADER:
                     TextView heading = OriGramSettingsCapsules.heading(mContext, getResourceProvider(), "");
@@ -5777,8 +5816,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_LOGIC_BROWSER:
                     ((LogicBrowserCell) holder.itemView).refresh();
                     break;
+                case TYPE_UTILITY_SPEECH:
+                    ((UtilitySpeechCell) holder.itemView).bind();
+                    break;
                 case TYPE_LOGIC_HEADER:
-                    ((TextView) holder.itemView).setText(position == messagesHeaderRow ? getString(R.string.MessagesSettings)
+                    ((TextView) holder.itemView).setText(position == textToolsHeaderRow ? ogText("text_tools")
+                            : position == pollsHeaderRow ? ogText("poll_settings")
+                            : position == messagesHeaderRow ? getString(R.string.MessagesSettings)
                             : position == otherHeaderRow ? getString(R.string.OtherSettings) : getString(R.string.MediaAndSoundSettings));
                     break;
                 case TYPE_LOGIC_GAP:
@@ -6148,6 +6192,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public int getItemViewType(int position) {
+            if (currentType == THEME_TYPE_UTILITIES) {
+                if (position == textToolsHeaderRow || position == pollsHeaderRow) return TYPE_LOGIC_HEADER;
+                if (position == textToolsSectionRow || position == pollsSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
+                if (position == speechRow) return TYPE_UTILITY_SPEECH;
+                return TYPE_LOGIC_TOGGLE;
+            }
             if (currentType == THEME_TYPE_LOGIC) {
                 if (position == messagesHeaderRow || position == otherHeaderRow || position == mediaSoundHeaderRow) return TYPE_LOGIC_HEADER;
                 if (position == messagesSectionRow || position == otherSectionRow || position == mediaSoundSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
