@@ -120,11 +120,15 @@ public class BasePermissionsActivity extends FragmentActivity {
         return true;
     }
 
-    protected AlertDialog createPermissionErrorAlert(@RawRes int animationId, String message) {
-        return new AlertDialog.Builder(this)
-                .setTopAnimation(animationId, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                .setMessage(AndroidUtilities.replaceTags(message))
-                .setPositiveButton(LocaleController.getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
+    protected OriGramPermissionSheet createPermissionErrorAlert(@RawRes int animationId, String message) {
+        return createPermissionErrorAlert(animationId, message, false, null);
+    }
+
+    protected OriGramPermissionSheet createPermissionErrorAlert(@RawRes int animationId, String message, boolean automatic, Runnable onDecline) {
+        return new OriGramPermissionSheet(this, null, OriGramPermissionSheet.iconForAnimation(animationId), null,
+                AndroidUtilities.replaceTags(message),
+                LocaleController.getString(R.string.PermissionOpenSettings),
+                LocaleController.getString(R.string.ContactsPermissionAlertNotNow), automatic, () -> {
                     try {
                         Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                         intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
@@ -132,9 +136,7 @@ public class BasePermissionsActivity extends FragmentActivity {
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                })
-                .setNegativeButton(LocaleController.getString(R.string.ContactsPermissionAlertNotNow), null)
-                .create();
+                }, onDecline);
     }
 
     private void showPermissionErrorAlert(@RawRes int animationId, String message) {
