@@ -385,6 +385,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         // SlopGram: the two ViewPages are reused for different folder tabs.
         private String origramScrollKey;
         private long origramAnchorId;
+        private boolean origramAnchorAtTop;
+        private boolean origramAnchorArchiveShown;
         private int origramAnchorPosition;
         private int origramAnchorOffset;
         private long origramRestoreDeadline;
@@ -7185,7 +7187,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         page.origramNextRestoreLoad = 0;
         page.origramRestoreLoadPosted = false;
         long anchorId = prefs.getLong(key + ":id", 0);
-        if (anchorId == 0) {
+        page.origramAnchorAtTop = prefs.getBoolean(key + ":atTop", false);
+        page.origramAnchorArchiveShown = prefs.getBoolean(key + ":archiveShown", false);
+        if (anchorId == 0 && !page.origramAnchorAtTop) {
             return;
         }
         page.origramAnchorId = anchorId;
@@ -7223,7 +7227,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void origramRequestAnchorLoad(ViewPage page) {
-        if (!page.origramRestorePending || page.origramRestoreLoadPosted
+        if (!page.origramRestorePending || page.origramAnchorAtTop || page.origramRestoreLoadPosted
                 || page.origramRestoreLoadAttempts >= 16
                 || page.dialogsAdapter == null
                 || page.dialogsAdapter.findDialogPosition(page.origramAnchorId) >= 0) {
@@ -7331,7 +7335,31 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 || searching || searchIsShowed || page.listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
             return;
         }
-        int position = page.dialogsAdapter.findDialogPosition(page.origramAnchorId);
+        int position;
+        if (page.origramAnchorAtTop) {
+            // A top-of-folder position is a boundary, not the identity of
+            // whichever chat happened to be first when the folder was left.
+            if (page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive()) {
+                Object firstItem = page.dialogsAdapter.getItem(0);
+                if (firstItem instanceof TLRPC.Dialog && DialogObject.isFolderDialogId(((TLRPC.Dialog) firstItem).id)) {
+                    page.archivePullViewState = !SharedConfig.archiveHidden ? ARCHIVE_ITEM_STATE_PINNED
+                            : page.origramAnchorArchiveShown ? ARCHIVE_ITEM_STATE_SHOWED : ARCHIVE_ITEM_STATE_HIDDEN;
+                } else {
+                    // The archive row has not arrived yet (or was removed).
+                    if (android.os.SystemClock.uptimeMillis() < page.origramRestoreDeadline) return;
+                }
+            }
+            position = origramFolderFirstRow(page);
+            Object firstItem = page.dialogsAdapter.getItem(position);
+            if (!(firstItem instanceof TLRPC.Dialog)) {
+                if (android.os.SystemClock.uptimeMillis() >= page.origramRestoreDeadline) {
+                    origramCancelScrollRestore(page);
+                }
+                return;
+            }
+        } else {
+            position = page.dialogsAdapter.findDialogPosition(page.origramAnchorId);
+        }
         if (position < 0) {
             long now = android.os.SystemClock.uptimeMillis();
             int count = page.dialogsAdapter.getItemCount();
@@ -7366,7 +7394,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             Object targetItem = page.dialogsAdapter.getItem(position);
             page.origramRestoreTargetId = targetItem instanceof TLRPC.Dialog ? ((TLRPC.Dialog) targetItem).id : page.origramAnchorId;
             int offset = page.origramAnchorOffset;
-            if (origramIndependentHeader()) {
+            if (page.origramAnchorAtTop) {
+                offset = (int) scrollYOffset;
+            } else if (origramIndependentHeader()) {
                 // Stored offset is relative to the header at save time. Rebase it
                 // onto the shared header, not the header of the saved folder.
                 offset = (int) scrollYOffset + Math.min(0,
@@ -7385,6 +7415,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         int viewportTop = page.listView.getPaddingTop() + (int) scrollYOffset;
+        int firstPosition = origramFolderFirstRow(page);
+        View first = page.layoutManager.findViewByPosition(firstPosition);
+        Object firstItem = page.dialogsAdapter.getItem(firstPosition);
+        boolean atTop = first instanceof DialogCell && firstItem instanceof TLRPC.Dialog
+                && ((DialogCell) first).getDialogId() == ((TLRPC.Dialog) firstItem).id
+                && first.getTop() >= viewportTop - dp(2)
+                && first.getTop() < page.listView.getHeight()
+                && first.getBottom() > viewportTop;
+        boolean archiveShown = atTop && firstPosition == 0 && page.dialogsType == DIALOGS_TYPE_DEFAULT
+                && page.archivePullViewState == ARCHIVE_ITEM_STATE_SHOWED
+                && ((DialogCell) first).isFolderCell();
         View anchor = null;
         long anchorId = 0;
         int anchorPosition = -1;
@@ -7414,12 +7455,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             anchorId = id;
             anchorPosition = position;
         }
-        if (anchor == null) {
+        if (anchor == null && !atTop) {
             return;
         }
         String key = page.origramScrollKey;
         int header = (int) scrollYOffset;
-        int offset = anchor.getTop() - page.listView.getPaddingTop();
+        if (atTop) {
+            anchorId = 0;
+            anchorPosition = firstPosition;
+        }
+        int offset = atTop ? header : anchor.getTop() - page.listView.getPaddingTop();
         if (origramIndependentHeader()) {
             offset = Math.min(offset, header);
         }
@@ -7431,13 +7476,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (prefs.getLong(key + ":id", 0) == anchorId
                 && prefs.getInt(key + ":position", -1) == anchorPosition
                 && prefs.getInt(key + ":offset", 0) == offset
-                && prefs.getInt(key + ":header", Integer.MAX_VALUE) == header) {
+                && prefs.getInt(key + ":header", Integer.MAX_VALUE) == header
+                && prefs.getBoolean(key + ":atTop", false) == atTop
+                && prefs.getBoolean(key + ":archiveShown", false) == archiveShown) {
             return;
         }
         // Flush the final position before a page is reused or the app closes.
         SharedPreferences.Editor editor = prefs.edit().putLong(key + ":id", anchorId)
                 .putInt(key + ":position", anchorPosition).putInt(key + ":offset", offset)
-                .putInt(key + ":header", header);
+                .putInt(key + ":header", header)
+                .putBoolean(key + ":atTop", atTop).putBoolean(key + ":archiveShown", archiveShown);
         if (page.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
             editor.commit();
         } else {
