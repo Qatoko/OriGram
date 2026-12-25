@@ -12,6 +12,13 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.graphics.Typeface;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -20,7 +27,7 @@ import android.widget.TextView;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DefaultItemAnimator;
-import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 //import com.google.mlkit.common.model.RemoteModelManager;
@@ -50,6 +57,9 @@ import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextRadioCell;
 import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EmptyTextProgressView;
 import org.telegram.ui.Components.LayoutHelper;
@@ -195,10 +205,19 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         emptyView.setShowAtCenter(true);
 
         listView = new RecyclerListView(context);
-        listView.setSections();
         listView.setEmptyView(emptyView);
-        listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
-        listView.setSectionsDrawBackground(true);
+        listView.setSectionsDrawBackground(false);
+        GridLayoutManager grid = new GridLayoutManager(context, 3);
+        grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) {
+                RecyclerView.Adapter adapter = listView.getAdapter();
+                return adapter != null && position < adapter.getItemCount()
+                        && adapter.getItemViewType(position) == VIEW_TYPE_LANGUAGE ? 1 : 3;
+            }
+        });
+        listView.setLayoutManager(grid);
+        listView.setPadding(AndroidUtilities.dp(9), 0, AndroidUtilities.dp(9), AndroidUtilities.dp(8));
+        listView.setClipToPadding(false);
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(listAdapter);
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator() {
@@ -217,92 +236,13 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 
         listView.setOnItemClickListener((view, position) -> {
             try {
-                if (view instanceof TextCheckCell) {
-                    final boolean prevFullValue = getContextValue() || getChatValue();
-                    if (position == manualTranslationPosition) {
-                        boolean value = !getContextValue();
-                        getMessagesController().getTranslateController().setContextTranslateEnabled(value);
-                        ((TextCheckCell) view).setChecked(value);
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
-                    } else if (position == autoTranslationPosition) {
-                        boolean value = !getChatValue();
-                        if (value && !getUserConfig().isPremium()) {
-                            showDialog(new PremiumFeatureBottomSheet(LanguageSelectActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, false));
-                            return;
-                        }
-                        getMessagesController().getTranslateController().setChatTranslateEnabled(value);
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
-                        ((TextCheckCell) view).setChecked(value);
-                    }
-                    final boolean currentFullValue = getContextValue() || getChatValue();
-                    if (currentFullValue != prevFullValue) {
-                        int start = autoTranslationPosition >= 0 ? autoTranslationPosition : manualTranslationPosition;
-                        TextCheckCell last = null;
-                        for (int i = 0; i < listView.getChildCount(); ++i) {
-                            View child = listView.getChildAt(i);
-                            if (listView.getChildAdapterPosition(child) == start && child instanceof TextCheckCell) {
-                                last = (TextCheckCell) child;
-                            }
-                        }
-                        if (last != null) {
-                            last.setDivider(currentFullValue);
-                        }
-                        if (currentFullValue) {
-                            listAdapter.notifyItemInserted(start + 1);
-                        } else {
-                            listAdapter.notifyItemRemoved(start + 1);
-                        }
-                    }
-                    return;
-                } else if (view instanceof TextSettingsCell) {
-//                    if (listAdapter.getItemViewType(position) == VIEW_TYPE_SETTINGS_2) {
-//                        final ArrayList<String> languages = new ArrayList<>();
-//                        for (int i = 0; i < translationModels.size(); ++i) {
-//                            languages.add(TranslateAlert2.languageName(translationModels.get(i)));
-//                        }
-//                        final int finalPosition = position;
-//                        new AlertDialog.Builder(getContext(), resourceProvider)
-//                            .setTitle(LocaleController.getString(R.string.DeleteTranslationModelsTitle))
-//                            .setMessage(LocaleController.formatPluralString("DeleteTranslationModelsText", languages.size(), TextUtils.join(", ", languages)))
-//                            .setPositiveButton(LocaleController.getString(R.string.Delete), (di, w) -> {
-//                                translationModels = null;
-//                                listAdapter.notifyItemChanged(finalPosition - 1);
-//                                listAdapter.notifyItemRemoved(finalPosition);
-//                                RemoteModelManager.getInstance().getDownloadedModels(TranslateRemoteModel.class)
-//                                    .addOnSuccessListener(res -> {
-//                                        ArrayList<String> languages2 = new ArrayList<>();
-//                                        for (TranslateRemoteModel model : res) {
-//                                            if (!"en".equalsIgnoreCase(model.getLanguage())) {
-//                                                languages2.add(TranslateAlert2.languageName(model.getLanguage()));
-//                                            }
-//                                        }
-//                                        if (languages2.isEmpty()) return;
-//                                        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; ++account) {
-//                                            MessagesController.getInstance(account).getTranslateController().clearDownloadingModels();
-//                                        }
-//                                        BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-//                                        if (lastFragment != null) {
-//                                            BulletinFactory.of(lastFragment)
-//                                                .createSimpleBulletin(R.raw.ic_delete, LocaleController.formatPluralStringComma("DeletedTranslationModelsTitle", languages2.size()), TextUtils.join(", ", languages2))
-//                                                .show();
-//                                        }
-//                                        for (TranslateRemoteModel model : res) {
-//                                            RemoteModelManager.getInstance().deleteDownloadedModel(model);
-//                                        }
-//                                    });
-//                            })
-//                            .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-//                            .show();
-//                            return;
-//                    }
-                    if (listView.getAdapter() == listAdapter && listAdapter.getItemViewType(position) == VIEW_TYPE_SETTINGS_2) {
-                        presentFragment(new OriGramTranslationSettingsActivity());
-                    } else {
-                        presentFragment(new RestrictedLanguagesSelectActivity());
-                    }
+                if (view instanceof TranslationPreviewRow) {
+                    OriGramTranslationSettingsActivity editor = new OriGramTranslationSettingsActivity();
+                    editor.setCurrentAccount(currentAccount);
+                    presentFragment(editor);
                     return;
                 }
-                if (getParentActivity() == null || parentLayout == null || !(view instanceof TextRadioCell)) {
+                if (getParentActivity() == null || parentLayout == null || !(view instanceof LanguageTile)) {
                     return;
                 }
                 boolean search = listView.getAdapter() == searchListViewAdapter;
@@ -368,7 +308,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 
         listView.setOnItemLongClickListener((view, position) -> {
             try {
-                if (getParentActivity() == null || parentLayout == null || !(view instanceof TextRadioCell)) {
+                if (getParentActivity() == null || parentLayout == null || !(view instanceof LanguageTile)) {
                     return false;
                 }
                 boolean search = listView.getAdapter() == searchListViewAdapter;
@@ -546,14 +486,14 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 
             for (int a = 0, N = unofficialLanguages.size(); a < N; a++) {
                 LocaleController.LocaleInfo c = unofficialLanguages.get(a);
-                if (c.name.toLowerCase().startsWith(query) || c.nameEnglish.toLowerCase().startsWith(query)) {
+                if (c.name.toLowerCase().startsWith(q) || c.nameEnglish.toLowerCase().startsWith(q)) {
                     resultArray.add(c);
                 }
             }
 
             for (int a = 0, N = sortedLanguages.size(); a < N; a++) {
                 LocaleController.LocaleInfo c = sortedLanguages.get(a);
-                if (c.name.toLowerCase().startsWith(query) || c.nameEnglish.toLowerCase().startsWith(query)) {
+                if (c.name.toLowerCase().startsWith(q) || c.nameEnglish.toLowerCase().startsWith(q)) {
                     resultArray.add(c);
                 }
             }
@@ -569,14 +509,6 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         });
     }
 
-    private boolean getContextValue() {
-        return getMessagesController().getTranslateController().isContextTranslateEnabled();
-    }
-
-    private boolean getChatValue() {
-        return getMessagesController().getTranslateController().isFeatureAvailable();
-    }
-
     public static final int VIEW_TYPE_LANGUAGE = 0;
     public static final int VIEW_TYPE_SHADOW = 1;
     public static final int VIEW_TYPE_SWITCH = 2;
@@ -585,295 +517,170 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
     public static final int VIEW_TYPE_SETTINGS_2 = 5;
     public static final int VIEW_TYPE_INFO = 6;
 
-    private int settingsFromPosition = -1;
-    private int settingsToPosition = -1;
-    @Keep
-    private int manualTranslationPosition = -1;
-    @Keep
-    private int autoTranslationPosition = -1;
-    @Keep
-    private int doNotTranslatePosition = -1;
-    private int infoPosition1;
-    private int languagesStartsPosition;
+    // The full-width preview and language heading precede the grid.
+    private final int languagesStartsPosition = 2;
+
+    private final class LanguageTile extends LinearLayout {
+        final OriGramToggleButton button;
+
+        LanguageTile(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3));
+            button = new OriGramToggleButton(context, getResourceProvider(), "");
+            button.setTextSize(14);
+            button.setMaxLines(5);
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(AndroidUtilities.dp(5), AndroidUtilities.dp(7), AndroidUtilities.dp(5), AndroidUtilities.dp(7));
+            button.setClickable(false);
+            button.setFocusable(false);
+            button.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(button, new LinearLayout.LayoutParams(-1, -1));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, AndroidUtilities.dp(90)));
+        }
+
+        void bind(LocaleController.LocaleInfo locale) {
+            boolean checked = locale == LocaleController.getInstance().getCurrentLocaleInfo();
+            String title = locale.name;
+            String subtitle = locale.nameEnglish;
+            if (locale.isLocal()) {
+                subtitle = TextUtils.isEmpty(subtitle) ? LocaleController.getString(R.string.LanguageCustom)
+                        : subtitle + " · " + LocaleController.getString(R.string.LanguageCustom);
+            }
+            SpannableStringBuilder label = new SpannableStringBuilder(title);
+            label.setSpan(new StyleSpan(Typeface.BOLD), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (!TextUtils.isEmpty(subtitle) && !TextUtils.equals(title, subtitle)) {
+                label.append('\n');
+                int from = label.length();
+                label.append(subtitle);
+                label.setSpan(new RelativeSizeSpan(.84f), from, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                label.setSpan(new android.text.style.CharacterStyle() {
+                    @Override public void updateDrawState(android.text.TextPaint paint) {
+                        paint.setAlpha(Math.round(paint.getAlpha() * .70f));
+                    }
+                }, from, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            button.setTypeface(Typeface.DEFAULT);
+            button.setText(label);
+            button.setEllipsize(TextUtils.TruncateAt.END);
+            button.setChecked(checked);
+            setContentDescription(label);
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.RadioButton");
+            info.setCheckable(true);
+            info.setChecked(button.isChecked());
+        }
+    }
+
+    private final class TranslationPreviewRow extends LinearLayout {
+        final TextView heading;
+        final FrameLayout previewHost;
+
+        TranslationPreviewRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(AndroidUtilities.dp(3), AndroidUtilities.dp(8), AndroidUtilities.dp(3), AndroidUtilities.dp(8));
+            heading = OriGramSettingsCapsules.heading(context, getResourceProvider(), "");
+            heading.setTypeface(AndroidUtilities.bold());
+            heading.setPadding(0, AndroidUtilities.dp(3), 0, AndroidUtilities.dp(3));
+            addView(heading, new LinearLayout.LayoutParams(-1, -2));
+            previewHost = new FrameLayout(context) {
+                @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) { return false; }
+            };
+            previewHost.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
+                    Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider())));
+            previewHost.setClipToOutline(true);
+            addView(previewHost, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(), heading, previewHost);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        }
+
+        void bind() {
+            heading.setText(LocaleController.getString(R.string.TranslateMessages));
+            setContentDescription(heading.getText());
+            previewHost.removeAllViews();
+            // The overview is a passive illustration, never a network request.
+            String translated = LocaleController.getString(R.string.TranslateMessages);
+            String source = TextUtils.equals(translated, "Translate messages") ? "Перевод сообщений" : "Translate messages";
+            ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(getContext(), parentLayout,
+                    ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, getResourceProvider(), source) {
+                @Override protected boolean isPassiveAppearancePreview() { return true; }
+            };
+            for (org.telegram.ui.Cells.ChatMessageCell cell : preview.getCells()) {
+                if (cell != null && cell.getMessageObject() != null) {
+                    cell.getMessageObject().setInlineTranslation(translated);
+                    cell.forceResetMessageObject();
+                    cell.requestLayout();
+                }
+            }
+            previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
+        }
+    }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
+        private final Context mContext;
+        private final boolean search;
 
-        private Context mContext;
-        private boolean search;
-
-        public ListAdapter(Context context, boolean isSearch) {
+        ListAdapter(Context context, boolean isSearch) {
             mContext = context;
             search = isSearch;
         }
 
-        @Override
-        public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            final int viewType = holder.getItemViewType();
-            return viewType == VIEW_TYPE_LANGUAGE || viewType == VIEW_TYPE_SETTINGS || viewType == VIEW_TYPE_SETTINGS_2 || viewType == VIEW_TYPE_SWITCH;
+        @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            return holder.getItemViewType() == VIEW_TYPE_LANGUAGE || holder.getItemViewType() == VIEW_TYPE_SETTINGS_2;
         }
 
-        @Override
-        public int getItemCount() {
-            if (search) {
-                if (searchResult == null) {
-                    return 0;
-                }
-                return searchResult.size();
-            } else {
-                int count = 1; // OriGram translator settings
-                count++;
-                if (getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled()) {
-                    count++;
-                    if (getMessagesController().isTranslationsManualEnabled()) {
-                        count++;
-                    }
-                    if (getMessagesController().isTranslationsAutoEnabled() && !getMessagesController().premiumFeaturesBlocked()) {
-                        count++;
-                    }
-                    if (getChatValue() || getContextValue()) {
-                        count++;
-                    }
-                    count++;
-                    //if (!("system".equals(getMessagesController().translationsManualEnabled) && "system".equals(getMessagesController().translationsAutoEnabled))) {
-                    //    count++;
-                    //}
-                }
-                count++;
-                count += sortedLanguages.size();
-                if (!unofficialLanguages.isEmpty()) {
-                    count += unofficialLanguages.size() + 1;
-                }
-                return count;
-            }
+        @Override public int getItemCount() {
+            if (search) return searchResult == null ? 0 : searchResult.size();
+            return languagesStartsPosition + sortedLanguages.size() + unofficialLanguages.size()
+                    + (unofficialLanguages.isEmpty() ? 0 : 1);
         }
 
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view;
-            switch (viewType) {
-                case VIEW_TYPE_LANGUAGE: {
-                    view = new TextRadioCell(mContext);
-                    break;
-                }
-                case VIEW_TYPE_SWITCH:
-                    TextCheckCell switchCell = new TextCheckCell(mContext);
-                    view = switchCell;
-                    break;
-                case VIEW_TYPE_SETTINGS:
-                case VIEW_TYPE_SETTINGS_2:
-                    TextSettingsCell settingsCell = new TextSettingsCell(mContext);
-                    view = settingsCell;
-                    break;
-                case VIEW_TYPE_HEADER:
-                    HeaderCell header = new HeaderCell(mContext);
-                    view = header;
-                    break;
-                case VIEW_TYPE_INFO:
-                    TextInfoPrivacyCell infoCell = new TextInfoPrivacyCell(mContext);
-                    view = infoCell;
-                    break;
-                case VIEW_TYPE_SHADOW:
-                default: {
-                    view = new ShadowSectionCell(mContext);
-                    break;
-                }
+            if (viewType == VIEW_TYPE_LANGUAGE) {
+                view = new LanguageTile(mContext);
+            } else if (viewType == VIEW_TYPE_SETTINGS_2) {
+                view = new TranslationPreviewRow(mContext);
+            } else if (viewType == VIEW_TYPE_HEADER) {
+                TextView heading = OriGramSettingsCapsules.heading(mContext, getResourceProvider(), LocaleController.getString(R.string.Language));
+                heading.setTypeface(AndroidUtilities.bold());
+                heading.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(6));
+                view = heading;
+            } else {
+                view = new View(mContext);
+                view.setLayoutParams(new RecyclerView.LayoutParams(-1, AndroidUtilities.dp(8)));
             }
             return new RecyclerListView.Holder(view);
         }
 
-        @Override
-        public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof TextRadioCell) {
-                ((TextRadioCell) holder.itemView).updateRTL();
-            }
-        }
-
-        @Override
-        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-            switch (holder.getItemViewType()) {
-                case VIEW_TYPE_LANGUAGE: {
-                    if (!search) {
-                        position -= languagesStartsPosition; // (7 - (!(getChatValue() || getContextValue()) ? 1 : 0) - (getMessagesController().premiumFeaturesBlocked() ? 1 : 0));
-                    }
-                    TextRadioCell textSettingsCell = (TextRadioCell) holder.itemView;
-                    textSettingsCell.updateRTL();
-                    LocaleController.LocaleInfo localeInfo = null;
-                    boolean last;
-                    if (search) {
-                        if (position >= 0 && position < searchResult.size()) {
-                            localeInfo = searchResult.get(position);
-                        }
-                        last = position == searchResult.size() - 1;
-                    } else if (!unofficialLanguages.isEmpty() && position >= 0 && position < unofficialLanguages.size()) {
-                        localeInfo = unofficialLanguages.get(position);
-                        last = position == unofficialLanguages.size() - 1;
-                    } else {
-                        if (!unofficialLanguages.isEmpty()) {
-                            position -= unofficialLanguages.size() + 1;
-                        }
-                        if (position >= 0 && position < sortedLanguages.size()) {
-                            localeInfo = sortedLanguages.get(position);
-                        }
-                        last = position == sortedLanguages.size() - 1;
-                    }
-                    if (localeInfo != null) {
-                        if (localeInfo.isLocal()) {
-                            textSettingsCell.setTextAndValueAndCheck(String.format("%1$s (%2$s)", localeInfo.name, LocaleController.getString(R.string.LanguageCustom)), localeInfo.nameEnglish, false, false, !last);
-                        } else {
-                            textSettingsCell.setTextAndValueAndCheck(localeInfo.name, localeInfo.nameEnglish, false, false, !last);
-                        }
-                    }
-                    textSettingsCell.setChecked(localeInfo == LocaleController.getInstance().getCurrentLocaleInfo());
-                    break;
-                }
-                case VIEW_TYPE_SHADOW: {
-                    if (!search)
-                        position--;
-                    break;
-                }
-                case VIEW_TYPE_SETTINGS: {
-                    TextSettingsCell settingsCell = (TextSettingsCell) holder.itemView;
-                    settingsCell.updateRTL();
-                    HashSet<String> langCodes = RestrictedLanguagesSelectActivity.getRestrictedLanguages();
-                    final String doNotTranslateCellName = LocaleController.getString(R.string.DoNotTranslate);
-                    String doNotTranslateCellValue = null;
-                    try {
-                        boolean[] accusative = new boolean[1];
-                        if (langCodes.size() == 0) {
-                            doNotTranslateCellValue = "";
-                        } else if (langCodes.size() == 1) {
-                            doNotTranslateCellValue = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(langCodes.iterator().next(), accusative));
-                        } else {
-                            Iterator<String> iterator = langCodes.iterator();
-                            boolean first = true;
-                            StringBuilder string = new StringBuilder();
-                            while (iterator.hasNext()) {
-                                String lang = iterator.next();
-                                if (!first) {
-                                    string.append(", ");
-                                }
-                                String langName = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(lang, accusative));
-                                if (langName != null) {
-                                    string.append(langName);
-                                    first = false;
-                                }
-                            }
-                            doNotTranslateCellValue = string.toString();
-                            if (settingsCell.getValueTextView().getPaint().measureText(doNotTranslateCellValue) > Math.min((AndroidUtilities.displaySize.x - AndroidUtilities.dp(34)) / 2f, AndroidUtilities.displaySize.x - AndroidUtilities.dp(21 * 4) - settingsCell.getTextView().getPaint().measureText(doNotTranslateCellName))) {
-                                doNotTranslateCellValue = null;
-                            }
-                        }
-                    } catch (Exception ignore) {}
-                    if (doNotTranslateCellValue == null) {
-                        doNotTranslateCellValue = String.format(LocaleController.getPluralString("Languages", langCodes.size()), langCodes.size());
-                    }
-                    settingsCell.setTextAndValue(doNotTranslateCellName, doNotTranslateCellValue, true, false/*translationModels != null*/);
-                    break;
-                }
-                case VIEW_TYPE_SETTINGS_2: {
-                    TextSettingsCell settingsCell = (TextSettingsCell) holder.itemView;
-                    settingsCell.updateRTL();
-                    settingsCell.setTextAndValue(org.telegram.messenger.OriGramSettingsStrings.ogText("translation_tools"), "", true, false);
-//                    if (translationModels != null) {
-//                        ArrayList<String> languages = new ArrayList<>();
-//                        for (int i = 0; i < translationModels.size(); ++i) {
-//                            languages.add(TranslateAlert2.languageName(translationModels.get(i)));
-//                        }
-//                        settingsCell.setTextAndValue("Delete Translation Models", languages.size() >= 3 ? languages.size() + " models" : TextUtils.join(", ", languages), false);
-//                    }
-                    break;
-                }
-                case VIEW_TYPE_SWITCH: {
-                    TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    cell.updateRTL();
-                    if (position == manualTranslationPosition) {
-                        cell.setTextAndCheck(LocaleController.getString(R.string.ShowTranslateButton), getContextValue(), true);
-                        cell.setCheckBoxIcon(0);
-                    } else if (position == autoTranslationPosition) {
-                        cell.setTextAndCheck(LocaleController.getString(R.string.ShowTranslateChatButton), getChatValue(), getContextValue() || getChatValue());
-                        cell.setCheckBoxIcon(!getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
-                    }
-                    break;
-                }
-                case VIEW_TYPE_INFO: {
-                    TextInfoPrivacyCell infoCell = (TextInfoPrivacyCell) holder.itemView;
-                    infoCell.updateRTL();
-                    if (position == infoPosition1) {
-                        infoCell.setText(LocaleController.getString(R.string.TranslateMessagesInfo1));
-                        infoCell.setTopPadding(11);
-                        infoCell.setBottomPadding(16);
-                    } else {
-                        infoCell.setTopPadding(0);
-                        infoCell.setBottomPadding(16);
-                    }
-                    break;
-                }
-                case VIEW_TYPE_HEADER: {
-                    HeaderCell header = (HeaderCell) holder.itemView;
-                    header.setText(position == 0 && (getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled()) ? LocaleController.getString(R.string.TranslateMessages) : LocaleController.getString(R.string.Language));
-                    break;
-                }
-            }
-        }
-
-        @Override
-        public int getItemViewType(int i) {
-            final int position = i;
-            if (search) {
-                return VIEW_TYPE_LANGUAGE;
-            } else {
-                if (getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled()) {
-                    settingsFromPosition = position - i;
-                    if (i-- == 0) return VIEW_TYPE_HEADER;
-                    if (getMessagesController().isTranslationsManualEnabled()) {
-                        if (i-- == 0) {
-                            manualTranslationPosition = position;
-                            return VIEW_TYPE_SWITCH;
-                        }
-                    } else {
-                        manualTranslationPosition = -1;
-                    }
-                    if (getMessagesController().isTranslationsAutoEnabled() && !getMessagesController().premiumFeaturesBlocked()) {
-                        if (i-- == 0) {
-                            autoTranslationPosition = position;
-                            return VIEW_TYPE_SWITCH;
-                        }
-                    } else {
-                        autoTranslationPosition = -1;
-                    }
-                    if (getChatValue() || getContextValue()) {
-                        doNotTranslatePosition = position;
-                        if (i-- == 0) return VIEW_TYPE_SETTINGS;
-                    }
-//                    if (translationModels != null) {
-//                        if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
-//                    }
-                    if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
-                    settingsToPosition = position - i - 1;
-                    if (i-- == 0) {
-                        infoPosition1 = position;
-                        return VIEW_TYPE_INFO;
-                    }
-                    //if ("system".equals(getMessagesController().translationsManualEnabled) && "system".equals(getMessagesController().translationsAutoEnabled)) {
-                    //    infoPosition2 = -1;
-                    //} else {
-                    //    if (i-- == 0) {
-                    //        infoPosition2 = position;
-                    //        return VIEW_TYPE_INFO;
-                    //    }
-                    //}
+        @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            if (holder.itemView instanceof TranslationPreviewRow) {
+                ((TranslationPreviewRow) holder.itemView).bind();
+            } else if (holder.itemView instanceof LanguageTile) {
+                LocaleController.LocaleInfo locale;
+                if (search) {
+                    locale = searchResult.get(position);
                 } else {
-                    settingsFromPosition = -1;
-                    settingsToPosition = -1;
-                    if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
+                    int index = position - languagesStartsPosition;
+                    if (index < unofficialLanguages.size()) locale = unofficialLanguages.get(index);
+                    else locale = sortedLanguages.get(index - (unofficialLanguages.isEmpty() ? 0 : unofficialLanguages.size() + 1));
                 }
-                if (i-- == 0) return VIEW_TYPE_HEADER;
-                if (!unofficialLanguages.isEmpty() && (i == unofficialLanguages.size() || i == unofficialLanguages.size() + sortedLanguages.size() + 1) || unofficialLanguages.isEmpty() && i == sortedLanguages.size()) {
-                    return VIEW_TYPE_SHADOW;
-                }
-                languagesStartsPosition = position - i;
-                return VIEW_TYPE_LANGUAGE;
+                ((LanguageTile) holder.itemView).bind(locale);
+            } else if (holder.getItemViewType() == VIEW_TYPE_HEADER) {
+                ((TextView) holder.itemView).setText(LocaleController.getString(R.string.Language));
             }
+        }
+
+        @Override public int getItemViewType(int position) {
+            if (search) return VIEW_TYPE_LANGUAGE;
+            if (position == 0) return VIEW_TYPE_SETTINGS_2;
+            if (position == 1) return VIEW_TYPE_HEADER;
+            if (!unofficialLanguages.isEmpty() && position == languagesStartsPosition + unofficialLanguages.size()) return VIEW_TYPE_SHADOW;
+            return VIEW_TYPE_LANGUAGE;
         }
     }
 
