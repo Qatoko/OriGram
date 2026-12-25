@@ -49,6 +49,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     private RecyclerView.Adapter listAdapter;
     private BaseFragment embeddedHost;
     private SetDefaultReactionCell embeddedCell;
+    private Runnable directSelectionChanged;
 
     int previewRow;
     int infoRow;
@@ -325,8 +326,27 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     }
 
     private SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow selectAnimatedEmojiDialog;
+    /** Open the same reaction picker directly from a settings capsule. */
+    public void showFromAnchor(BaseFragment host, View anchor, Runnable onChanged) {
+        if (host == null || anchor == null || !anchor.isAttachedToWindow()) return;
+        embeddedHost = host;
+        setCurrentAccount(host.getCurrentAccount());
+        directSelectionChanged = onChanged;
+        showSelectStatusDialog(null, anchor);
+    }
+
+    public void dismissDirectPicker() {
+        if (selectAnimatedEmojiDialog != null) selectAnimatedEmojiDialog.dismiss();
+        directSelectionChanged = null;
+        embeddedHost = null;
+    }
+
     private void showSelectStatusDialog(SetDefaultReactionCell cell) {
-        if (selectAnimatedEmojiDialog != null) {
+        showSelectStatusDialog(cell, cell);
+    }
+
+    private void showSelectStatusDialog(SetDefaultReactionCell cell, View anchor) {
+        if (selectAnimatedEmojiDialog != null || anchor == null || !anchor.isAttachedToWindow()) {
             return;
         }
         final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[] popup = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[1];
@@ -345,7 +365,14 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 xoff = AndroidUtilities.rectTmp2.centerX() - (AndroidUtilities.displaySize.x - AndroidUtilities.dp(12) - popupWidth);
             }
         }
-        SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(embeddedHost != null ? embeddedHost : this, getContext(), false, xoff, SelectAnimatedEmojiDialog.TYPE_SET_DEFAULT_REACTION, null) {
+        if (cell == null) {
+            yoff = -anchor.getHeight() / 2 - AndroidUtilities.dp(16);
+            int popupWidth = (int) Math.min(AndroidUtilities.dp(340 - 16), AndroidUtilities.displaySize.x * .95f);
+            xoff = popupWidth / 2;
+        }
+        Context pickerContext = embeddedHost != null ? embeddedHost.getContext() : getContext();
+        if (pickerContext == null) return;
+        SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(embeddedHost != null ? embeddedHost : this, pickerContext, false, xoff, SelectAnimatedEmojiDialog.TYPE_SET_DEFAULT_REACTION, null) {
             @Override
             protected void onEmojiSelected(View emojiView, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
                 if (documentId == null) {
@@ -356,6 +383,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 if (cell != null) {
                     cell.update(true);
                 }
+                if (directSelectionChanged != null) directSelectionChanged.run();
                 if (popup[0] != null) {
                     selectAnimatedEmojiDialog = null;
                     popup[0].dismiss();
@@ -369,6 +397,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 if (cell != null) {
                     cell.update(true);
                 }
+                if (directSelectionChanged != null) directSelectionChanged.run();
                 if (popup[0] != null) {
                     selectAnimatedEmojiDialog = null;
                     popup[0].dismiss();
@@ -400,7 +429,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 selectAnimatedEmojiDialog = null;
             }
         };
-        popup[0].showAsDropDown(cell, 0, yoff, Gravity.TOP | Gravity.RIGHT);
+        popup[0].showAsDropDown(anchor, 0, yoff, Gravity.TOP | Gravity.RIGHT);
         popup[0].dimBehind();
     }
 
