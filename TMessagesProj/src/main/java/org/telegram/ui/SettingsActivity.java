@@ -2951,7 +2951,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 () -> android.widget.Toast.makeText(context, ogText("coming_soon"), android.widget.Toast.LENGTH_SHORT).show());
             albums.setValue("0");
             emojiButton = cornerButton(29, 0xFFE0B66A, getString(R.string.Emoji), true, false, openEmoji);
-            stickersButton = cornerButton(30, 0xFFB098E0, getString(R.string.StickersName), true, false, openStickers);
+            stickersButton = cornerButton(30, 0xFFB098E0, getString(R.string.AccDescrStickers), true, false, openStickers);
             gifButton = cornerButton(31, 0xFF5C9CD1, "GIF", true, false,
                 () -> showFutureSection("GIF", ogText("coming_soon")));
             FrameLayout appearanceGroup = withBottomActions(appearance, sounds, albums, gifButton, musicButton, foldersButton);
