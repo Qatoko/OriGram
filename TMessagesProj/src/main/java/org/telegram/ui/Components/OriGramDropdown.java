@@ -52,6 +52,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private SimpleActionBarMenuOverlay standaloneOverlay;
 
     public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) { standaloneOverlay = overlay; }
+    private int menuMinWidthDp = 112;
     private int menuMaxHeightDp = 0;
     public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
     private boolean accentForActiveAction;
@@ -163,6 +164,20 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             else lp.rightMargin = dp(compact ? 3 : 10);
             side.setLayoutParams(lp);
         }
+    }
+
+    /** For a narrow grid tile whose title is already rendered above the control. */
+    public void setTileValueOnly() {
+        titleView.setVisibility(GONE);
+        leftArrow.setVisibility(GONE);
+        labels.setPadding(dp(14), dp(3), dp(14), dp(3));
+        valueView.setTextSize(11);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) arrow.getLayoutParams();
+        lp.width = dp(14);
+        lp.rightMargin = 0;
+        arrow.setLayoutParams(lp);
+        setMinimumHeight(dp(28));
+        menuMinWidthDp = 200;
     }
 
     public void setMultipleSummary(java.util.function.IntFunction<String> formatter) {
@@ -465,7 +480,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             row.setMinHeight(dp(46));
             row.setMaxLines(2);
             row.setEllipsize(TextUtils.TruncateAt.END);
-            row.setMinimumWidth(Math.max(dp(112), getWidth() - dp(10)));
+            row.setMinimumWidth(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)));
             int sidePadding = dp(16);
             row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
             row.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(
