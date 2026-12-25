@@ -109,30 +109,67 @@ public final class OriGramSettingsCapsules {
     public static final class Dependency {
         private final Group group;
         private final LinearLayout rows;
+        private android.animation.ValueAnimator motion;
+        private boolean expanded = true;
 
         private Dependency(Group group, LinearLayout rows) {
             this.group = group;
             this.rows = rows;
+            rows.setClipChildren(true);
+            rows.setClipToPadding(true);
+            rows.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) {}
+                @Override public void onViewDetachedFromWindow(View v) { settle(); }
+            });
         }
 
-        public void setExpanded(boolean expanded, boolean animated) {
-            int visibility = expanded ? View.VISIBLE : View.GONE;
-            if (rows.getVisibility() == visibility) return;
-            if (animated && group.isShown() && group.isLaidOut() && group.getParent() instanceof ViewGroup) {
-                ViewGroup scene = (ViewGroup) group.getParent();
-                android.transition.TransitionSet transition = new android.transition.TransitionSet();
-                transition.setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER);
-                android.transition.ChangeBounds bounds = new android.transition.ChangeBounds();
-                bounds.addTarget(group);
-                android.transition.Fade fade = new android.transition.Fade();
-                fade.addTarget(rows);
-                transition.addTransition(bounds);
-                transition.addTransition(fade);
-                transition.setDuration(190);
-                transition.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
-                android.transition.TransitionManager.beginDelayedTransition(scene, transition);
+        private void settle() {
+            android.animation.ValueAnimator previous = motion;
+            motion = null;
+            if (previous != null) previous.cancel();
+            rows.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            rows.setAlpha(1f);
+            rows.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            rows.requestLayout();
+        }
+
+        public void setExpanded(boolean value, boolean animated) {
+            if (expanded == value) return;
+            expanded = value;
+            int start = rows.getVisibility() == View.VISIBLE ? rows.getHeight() : 0;
+            float startAlpha = rows.getVisibility() == View.VISIBLE ? rows.getAlpha() : 0f;
+            android.animation.ValueAnimator previous = motion;
+            motion = null;
+            if (previous != null) previous.cancel();
+            if (!animated || !group.isShown() || !group.isLaidOut() || group.getWidth() <= 0) {
+                settle();
+                return;
             }
-            rows.setVisibility(visibility);
+            rows.setVisibility(View.VISIBLE);
+            int width = Math.max(0, group.getWidth() - group.getPaddingLeft() - group.getPaddingRight());
+            rows.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int end = value ? rows.getMeasuredHeight() : 0;
+            rows.getLayoutParams().height = start;
+            rows.requestLayout();
+            rows.setAlpha(startAlpha);
+            android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            motion = animator;
+            animator.setDuration(OriGramSheetMotion.HEIGHT_DURATION);
+            animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            animator.addUpdateListener(animation -> {
+                if (motion != animator) return;
+                float progress = (Float) animation.getAnimatedValue();
+                rows.getLayoutParams().height = Math.round(start + (end - start) * progress);
+                rows.setAlpha(startAlpha + ((value ? 1f : 0f) - startAlpha) * progress);
+                rows.requestLayout();
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (motion == animator) settle();
+                }
+            });
+            animator.start();
         }
     }
 
@@ -157,7 +194,7 @@ public final class OriGramSettingsCapsules {
             rows.addView(child, lp);
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = AndroidUtilities.dp(6);
+        rows.setPadding(0, AndroidUtilities.dp(6), 0, 0);
         group.addView(rows, index, lp);
         return new Dependency(group, rows);
     }
