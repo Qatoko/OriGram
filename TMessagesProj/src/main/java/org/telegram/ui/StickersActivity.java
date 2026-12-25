@@ -24,6 +24,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.view.MotionEvent;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -83,6 +84,11 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EmojiPacksAlert;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ReorderingBulletinLayout;
@@ -112,8 +118,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private static final int MENU_REORDER = 4;
 
     private UniversalRecyclerView listView;
-    @SuppressWarnings("FieldCanBeLocal")
-    private LinearLayoutManager layoutManager;
     private TrendingStickersAlert trendingStickersAlert;
 
     private ArrayList<TLRPC.TL_messages_stickerSet> sets;
@@ -255,25 +259,25 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
-        listView.setSections();
-        listView.setFocusable(true);
+        listView.setSpanCount(3);
+        // Full-width settings use native section decoration. Pack cards have
+        // their own rounded surface; never merge individual grid cells into
+        // the list section bitmap (that assumes one column).
+        final int gridType = StickerSetCell.GridFactory.gridViewType();
+        listView.setSections(view -> !(view instanceof TextInfoPrivacyCell)
+                        && !(view instanceof ShadowSectionCell)
+                        && !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
+                type -> type != gridType && !UniversalAdapter.isShadow(type),
+                dp(12), dp(20), true);
         listView.setSectionsDrawBackground(true);
+        listView.setSectionsDrawingMode(RecyclerListView.SectionsDrawingMode.FULL_BACKGROUND);
+        listView.setFocusable(true);
         listView.setTag(7);
-        listView.listenReorder(this::whenReordered);
-        layoutManager = new LinearLayoutManager(context) {
-            @Override
-            public boolean supportsPredictiveItemAnimations() {
-                return false;
-            }
-
-            @Override
-            protected void calculateExtraLayoutSpace(@NonNull RecyclerView.State state, @NonNull int[] extraLayoutSpace) {
-                extraLayoutSpace[1] = listView.getHeight();
-            }
-        };
-        layoutManager.setOrientation(LinearLayoutManager.VERTICAL);
-        listView.setLayoutManager(layoutManager);
+        // Reorder with the dedicated handle in selection mode, not a long press.
+        listView.listenReorder(this::whenReordered, true);
+        listView.setReorderLongPressEnabled(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        getSimpleMenuOverlay();
         return fragmentView;
     }
 
@@ -361,27 +365,27 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         if (currentType == TYPE_IMAGE) {
             if (!hideTrending) {
                 featuredRow = items.size();
-                items.add(UItem.asButton(ID_FEATURED, R.drawable.msg2_trending, getString(R.string.FeaturedStickers), featuredCount > 0 ? formatNumber(featuredCount, ',') : ""));
+                items.add(settingItem(ID_FEATURED, R.drawable.msg2_trending, getString(R.string.FeaturedStickers), featuredCount > 0 ? formatNumber(featuredCount, ',') : ""));
             } else {
                 featuredRow = -1;
             }
             if (archivedCount > 0) {
                 archivedRow = items.size();
                 if (currentType == TYPE_IMAGE) {
-                    items.add(UItem.asButton(ID_ARCHIVED, R.drawable.msg2_archived_stickers, getString(R.string.ArchivedStickers), formatNumber(archivedCount, ',')));
+                    items.add(settingItem(ID_ARCHIVED, R.drawable.msg2_archived_stickers, getString(R.string.ArchivedStickers), formatNumber(archivedCount, ',')));
                 } else {
-                    items.add(UItem.asButton(ID_ARCHIVED, getString(currentType == TYPE_EMOJIPACKS ? R.string.ArchivedEmojiPacks : R.string.ArchivedMasks), formatNumber(archivedCount, ',')));
+                    items.add(settingItem(ID_ARCHIVED, R.drawable.msg2_archived_stickers, getString(currentType == TYPE_EMOJIPACKS ? R.string.ArchivedEmojiPacks : R.string.ArchivedMasks), formatNumber(archivedCount, ',')));
                 }
             }
             emojiPacksRow = items.size();
-            items.add(UItem.asSettingsCell(ID_EMOJI, R.drawable.msg2_smile_status, getString(R.string.Emoji), emojiCount > 0 ? LocaleController.formatNumber(emojiCount, ',') : ""));
+            items.add(settingItem(ID_EMOJI, R.drawable.msg2_smile_status, getString(R.string.Emoji), emojiCount > 0 ? LocaleController.formatNumber(emojiCount, ',') : ""));
         } else {
             if (archivedCount > 0) {
                 archivedRow = items.size();
                 if (currentType == TYPE_IMAGE) {
-                    items.add(UItem.asButton(ID_ARCHIVED, R.drawable.msg2_archived_stickers, getString(R.string.ArchivedStickers), formatNumber(archivedCount, ',')));
+                    items.add(settingItem(ID_ARCHIVED, R.drawable.msg2_archived_stickers, getString(R.string.ArchivedStickers), formatNumber(archivedCount, ',')));
                 } else {
-                    items.add(UItem.asButton(ID_ARCHIVED, getString(currentType == TYPE_EMOJIPACKS ? R.string.ArchivedEmojiPacks : R.string.ArchivedMasks), formatNumber(archivedCount, ',')));
+                    items.add(settingItem(ID_ARCHIVED, R.drawable.msg2_archived_stickers, getString(currentType == TYPE_EMOJIPACKS ? R.string.ArchivedEmojiPacks : R.string.ArchivedMasks), formatNumber(archivedCount, ',')));
                 }
                 if (currentType == TYPE_MASK) {
                     items.add(UItem.asShadow(getString(R.string.ArchivedMasksInfo)));
@@ -391,42 +395,38 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
         if (currentType == TYPE_IMAGE) {
             reactionsDoubleTapRow = items.size();
-            items.add(UItem.asSettingsCell(ID_QUICK_REACTION, R.drawable.msg2_reactions2, getString(R.string.DoubleTapSetting)).onBind(this::setQuickReactionImage));
+            items.add(settingItem(ID_QUICK_REACTION, R.drawable.msg2_reactions2, getString(R.string.DoubleTapSetting), null));
             items.add(UItem.asShadow(addStickersBotSpan(getString(currentType == TYPE_EMOJIPACKS ? R.string.EmojiBotInfo : R.string.StickersBotInfo))));
 
             items.add(UItem.asHeader(getString(R.string.StickersSettings)));
             suggestRow = items.size();
-            items.add(UItem.asSettingsCell(ID_SUGGEST_STICKERS, getString(R.string.SuggestStickers), suggestStickersName()));
+            items.add(settingItem(ID_SUGGEST_STICKERS, R.drawable.msg2_smile_status, getString(R.string.SuggestStickers), suggestStickersName()));
             largeEmojiRow = items.size();
-            items.add(UItem.asCheck(ID_LARGE_EMOJI, getString(R.string.LargeEmoji)).setChecked(SharedConfig.allowBigEmoji));
+            items.add(settingItem(ID_LARGE_EMOJI, R.drawable.msg2_smile_status, getString(R.string.LargeEmoji), null).setChecked(SharedConfig.allowBigEmoji));
             dynamicPackOrder = items.size();
-            items.add(UItem.asCheck(ID_DYNAMIC_PACK_ORDER, getString(R.string.DynamicPackOrder)).setChecked(SharedConfig.updateStickersOrderOnSend));
+            items.add(settingItem(ID_DYNAMIC_PACK_ORDER, R.drawable.msg_reorder, getString(R.string.DynamicPackOrder), null).setChecked(SharedConfig.updateStickersOrderOnSend));
             items.add(UItem.asShadow(getString(R.string.DynamicPackOrderInfo)));
         }
 
         if (currentType == TYPE_EMOJIPACKS) {
-            items.add(UItem.asCheck(ID_SUGGEST_EMOJI, getString(R.string.SuggestAnimatedEmoji)).setChecked(SharedConfig.suggestAnimatedEmoji));
+            items.add(settingItem(ID_SUGGEST_EMOJI, R.drawable.msg2_smile_status, getString(R.string.SuggestAnimatedEmoji), null).setChecked(SharedConfig.suggestAnimatedEmoji));
             items.add(UItem.asShadow(getString(R.string.SuggestAnimatedEmojiInfo)));
         }
 
         if (sets.size() > 0) {
-            adapter.whiteSectionStart();
-            if (currentType == TYPE_EMOJIPACKS || !featured.isEmpty() && currentType == TYPE_IMAGE) {
-                items.add(UItem.asHeader(getString(currentType == TYPE_EMOJIPACKS ? R.string.ChooseStickerMyEmojiPacks : R.string.ChooseStickerMyStickerSets)));
-            }
+            items.add(UItem.asHeader(getString(currentType == TYPE_EMOJIPACKS
+                    ? R.string.ChooseStickerMyEmojiPacks : R.string.ChooseStickerMyStickerSets)));
 
             adapter.reorderSectionStart();
             for (TLRPC.TL_messages_stickerSet set : sets) {
                 items.add(
-                    StickerSetCell.Factory.of(set)
+                    StickerSetCell.GridFactory.of(set)
                         .setClickCallback(this::openStickerSetOptions)
                         .setClickCallback2(this::onStickerSetButtonClick)
                         .setChecked(selectedSets.contains(set.set.id))
                 );
             }
             adapter.reorderSectionEnd();
-
-            adapter.whiteSectionEnd();
 
             if (currentType != TYPE_MASK && currentType != TYPE_EMOJIPACKS) {
                 items.add(UItem.asShadow(null));
@@ -512,22 +512,18 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 break;
             case ID_DYNAMIC_PACK_ORDER:
                 SharedConfig.toggleUpdateStickersOrderOnSend();
-                ((TextCheckCell) view).setChecked(SharedConfig.updateStickersOrderOnSend);
+                listView.adapter.update(true);
                 break;
             case ID_SUGGEST_EMOJI:
                 SharedConfig.toggleSuggestAnimatedEmoji();
-                ((TextCheckCell) view).setChecked(SharedConfig.suggestAnimatedEmoji);
+                listView.adapter.update(true);
                 break;
             case ID_LARGE_EMOJI:
                 SharedConfig.toggleBigEmoji();
-                ((TextCheckCell) view).setChecked(SharedConfig.allowBigEmoji);
+                listView.adapter.update(true);
                 break;
             case ID_SUGGEST_STICKERS:
-                ItemOptions.makeOptions(this, view)
-                    .addChecked(SharedConfig.suggestStickers == 0, getString(R.string.SuggestStickersAll),       () -> { SharedConfig.setSuggestStickers(0); ((TextSettingsCell) view).setValue(getString(R.string.SuggestStickersAll), true); })
-                    .addChecked(SharedConfig.suggestStickers == 1, getString(R.string.SuggestStickersInstalled), () -> { SharedConfig.setSuggestStickers(1); ((TextSettingsCell) view).setValue(getString(R.string.SuggestStickersInstalled), true); })
-                    .addChecked(SharedConfig.suggestStickers == 2, getString(R.string.SuggestStickersNone),      () -> { SharedConfig.setSuggestStickers(2); ((TextSettingsCell) view).setValue(getString(R.string.SuggestStickersNone), true); })
-                    .show();
+                // The dropdown owns selection and updates SharedConfig directly.
                 break;
             case ID_FEATURED:
             case ID_SHOW_MORE_FEATURED:
@@ -574,9 +570,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     }
 
     private boolean onLongClick(UItem item, View view, int position, float x, float y) {
-        if (!selectedSets.isEmpty()) {
-            return false;
-        }
         if (item.object instanceof TLRPC.TL_messages_stickerSet) {
             toggleSelected((StickerSetCell) view);
             return true;
@@ -636,7 +629,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         if (view == null || !(view.getParent() instanceof StickerSetCell)) return;
         final StickerSetCell cell = (StickerSetCell) view.getParent();
         final TLRPC.TL_messages_stickerSet set = cell.getStickersSet();
-        ItemOptions.makeOptions(StickersActivity.this, cell)
+        ItemOptions.makeOptions(StickersActivity.this, view)
             .add(R.drawable.msg_archive, LocaleController.getString(R.string.StickersHide), () -> {
                 MediaDataController.getInstance(currentAccount).toggleStickerSet(getParentActivity(), set, !set.set.archived ? 1 : 2, StickersActivity.this, true, true);
             })
@@ -742,26 +735,168 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         checkActionMode();
     }
 
-    private void setQuickReactionImage(View view) {
-        if (view instanceof TextSettingsCell) {
-            final TextSettingsCell cell = (TextSettingsCell) view;
-            final String reaction = MediaDataController.getInstance(currentAccount).getDoubleTapReaction();
-            if (reaction != null) {
-                if (reaction.startsWith("animated_")) {
-                    try {
-                        final long documentId = Long.parseLong(reaction.substring(9));
-                        final AnimatedEmojiDrawable drawable = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_KEYBOARD, documentId);
-                        drawable.addView(cell.getValueBackupImageView());
-                        cell.getValueBackupImageView().setImageDrawable(drawable);
-                    } catch (Exception e) {}
+    private void setQuickReactionImage(BackupImageView preview) {
+        preview.setAnimatedEmojiDrawable(null);
+        preview.setImageDrawable(null);
+        final String reaction = MediaDataController.getInstance(currentAccount).getDoubleTapReaction();
+        if (reaction == null) return;
+        if (reaction.startsWith("animated_")) {
+            try {
+                long id = Long.parseLong(reaction.substring(9));
+                preview.setAnimatedEmojiDrawable(AnimatedEmojiDrawable.make(currentAccount,
+                        AnimatedEmojiDrawable.CACHE_TYPE_KEYBOARD, id));
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        } else {
+            TLRPC.TL_availableReaction available = MediaDataController.getInstance(currentAccount)
+                    .getReactionsMap().get(reaction);
+            if (available != null && available.center_icon != null && available.static_icon != null) {
+                SvgHelper.SvgDrawable thumb = DocumentObject.getSvgThumb(available.static_icon.thumbs,
+                        Theme.key_windowBackgroundGray, 1.0f);
+                preview.getImageReceiver().setImage(ImageLocation.getForDocument(available.center_icon),
+                        "100_100_lastreactframe", thumb, "webp", available, 1);
+            }
+        }
+    }
+
+    private UItem settingItem(int id, int icon, CharSequence label, CharSequence value) {
+        UItem item = StickerSettingFactory.of(id, icon, label, value);
+        // Include the reaction identity in diffing, so returning from the editor refreshes it.
+        if (id == ID_QUICK_REACTION)
+            item.object2 = MediaDataController.getInstance(currentAccount).getDoubleTapReaction();
+        item.setClickCallback(view -> onClick(item, view, -1, 0, 0));
+        item.onBind(view -> {
+            StickerSettingRow row = (StickerSettingRow) view;
+            if (row.dropdown != null) row.dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            if (row.reactionPreview != null) setQuickReactionImage(row.reactionPreview);
+        });
+        return item;
+    }
+
+    private static final class StickerSettingRow extends FrameLayout implements Theme.Colorable {
+        private final Theme.ResourcesProvider provider;
+        private UItem item;
+        private int boundId = -1;
+        private OriGramToggleButton toggle;
+        private OriGramActionButton action;
+        private OriGramDropdown dropdown;
+        private BackupImageView reactionPreview;
+
+        StickerSettingRow(Context context, Theme.ResourcesProvider provider) {
+            super(context);
+            this.provider = provider;
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            setPadding(dp(6), dp(3), dp(6), dp(3));
+        }
+
+        private void clicked() {
+            if (item != null && item.clickCallback != null) item.clickCallback.onClick(this);
+        }
+
+        void bind(UItem next) {
+            item = next;
+            if (boundId != next.id) {
+                boundId = next.id;
+                removeAllViews();
+                toggle = null;
+                action = null;
+                dropdown = null;
+                reactionPreview = null;
+                if (next.id == ID_SUGGEST_STICKERS) {
+                    dropdown = new OriGramDropdown(getContext(), provider, next.text.toString(),
+                            new String[]{getString(R.string.SuggestStickersAll), getString(R.string.SuggestStickersInstalled),
+                                    getString(R.string.SuggestStickersNone)},
+                            i -> SharedConfig.suggestStickers == i, SharedConfig::setSuggestStickers, false, null);
+                    dropdown.setLabelIcon(next.iconResId);
+                    addView(dropdown, LayoutHelper.createFrame(-1, -2));
+                } else if (next.id == ID_LARGE_EMOJI || next.id == ID_DYNAMIC_PACK_ORDER || next.id == ID_SUGGEST_EMOJI) {
+                    toggle = new OriGramToggleButton(getContext(), provider, "");
+                    toggle.setMinHeight(dp(48));
+                    toggle.setOnClickListener(v -> clicked());
+                    addView(toggle, LayoutHelper.createFrame(-1, -2));
                 } else {
-                    final TLRPC.TL_availableReaction availableReaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reaction);
-                    if (availableReaction != null) {
-                        final SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(availableReaction.static_icon.thumbs, Theme.key_windowBackgroundGray, 1.0f);
-                        cell.getValueBackupImageView().getImageReceiver().setImage(ImageLocation.getForDocument(availableReaction.center_icon), "100_100_lastreactframe", svgThumb, "webp", availableReaction, 1);
+                    action = new OriGramActionButton(getContext(), provider, OriGramActionButton.Kind.PAGE, "");
+                    action.setTypeface(AndroidUtilities.bold());
+                    action.setOnClickListener(v -> clicked());
+                    addView(action, LayoutHelper.createFrame(-1, -2));
+                    if (next.id == ID_QUICK_REACTION) {
+                        reactionPreview = new BackupImageView(getContext());
+                        reactionPreview.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                        addView(reactionPreview, LayoutHelper.createFrame(25, 25, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 29, 0));
                     }
                 }
             }
+            if (dropdown != null) {
+                dropdown.refresh();
+            } else if (toggle != null) {
+                toggle.setText(next.text);
+                if (next.iconResId != 0) toggle.setLabelIcon(next.iconResId);
+                toggle.setContentDescription(next.text);
+                toggle.setChecked(next.checked);
+            } else if (action != null) {
+                CharSequence label = next.text;
+                if (!TextUtils.isEmpty(next.textValue)) {
+                    SpannableStringBuilder text = new SpannableStringBuilder(next.text).append('\n');
+                    int start = text.length();
+                    text.append(next.textValue);
+                    text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(),
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length(),
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    label = text;
+                }
+                action.setText(label);
+                if (next.iconResId != 0) OriGramInlineLabelIcon.apply(action, next.iconResId);
+                action.setContentDescription(label);
+                if (reactionPreview != null) action.setPadding(dp(57), dp(8), dp(57), dp(8));
+            }
+        }
+
+        @Override public void updateColors() {
+            if (toggle != null) toggle.updateColors();
+            if (dropdown != null) dropdown.updateColors();
+            if (action != null) {
+                action.updateColors();
+                if (reactionPreview != null) action.setPadding(dp(57), dp(8), dp(57), dp(8));
+            }
+        }
+
+        @Override public void addColorKeys(HashSet<Integer> keys) {
+            if (toggle != null) toggle.addColorKeys(keys);
+            if (dropdown != null) dropdown.addColorKeys(keys);
+            if (action != null) action.addColorKeys(keys);
+        }
+    }
+
+    private static final class StickerSettingFactory extends UItem.UItemFactory<StickerSettingRow> {
+        static { setup(new StickerSettingFactory()); }
+
+        static UItem of(int id, int icon, CharSequence label, CharSequence value) {
+            UItem item = UItem.ofFactory(StickerSettingFactory.class);
+            item.id = id;
+            item.iconResId = icon;
+            item.text = label;
+            item.textValue = value;
+            return item;
+        }
+
+        @Override public StickerSettingRow createView(Context context, RecyclerListView listView, int account,
+                                                       int classGuid, Theme.ResourcesProvider provider) {
+            return new StickerSettingRow(context, provider);
+        }
+
+        @Override public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter,
+                                       UniversalRecyclerView listView) {
+            ((StickerSettingRow) view).bind(item);
+        }
+
+        @Override public boolean isClickable() { return false; }
+
+        @Override public boolean equals(UItem a, UItem b) { return a.id == b.id; }
+
+        @Override public boolean contentsEquals(UItem a, UItem b) {
+            return a.itemEquals(b) && a.checked == b.checked;
         }
     }
 
@@ -1024,7 +1159,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{StickerSetCell.class, TextSettingsCell.class, TextCheckCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
 
 
