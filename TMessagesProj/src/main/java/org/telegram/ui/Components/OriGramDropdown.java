@@ -63,6 +63,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private android.graphics.drawable.GradientDrawable animatedSurface;
     private float[] choiceAccents;
     private int[] choiceIcons;
+    private int[] choiceColors;
     private java.util.function.IntFunction<String> multipleSummary;
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
@@ -173,6 +174,20 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     public void setLabelIcon(int resId) { OriGramInlineLabelIcon.apply(titleView, resId); }
 
     /** Optional native drawable per menu choice; zero leaves a text-only row. */
+    /** Optional colored swatches, without replacing the standard selection animation. */
+    public void setChoiceColors(int... colors) {
+        choiceColors = colors == null ? null : colors.clone();
+        refresh();
+    }
+
+    private CharSequence choiceLabel(int index) {
+        if (choiceColors == null || index >= choiceColors.length || choiceColors[index] == 0) return choices[index];
+        android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder("●  ").append(choices[index]);
+        label.setSpan(new android.text.style.ForegroundColorSpan(choiceColors[index]), 0, 1,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return label;
+    }
+
     public void setChoiceIcons(int... resources) {
         choiceIcons = resources == null ? null : resources.clone();
     }
@@ -265,9 +280,11 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         float nextAccent = 0f;
         StringBuilder value = new StringBuilder();
         int selectedCount = 0;
+        int selectedIndex = -1;
         for (int i = 0; i < choices.length; i++) {
             if (selected.test(i)) {
                 selectedCount++;
+                selectedIndex = i;
                 if (choiceAccents != null && i < choiceAccents.length) {
                     nextAccent = Math.max(nextAccent, Math.max(0f, Math.min(1f, choiceAccents[i])));
                 } else if (accentForActiveAction && i != 0) nextAccent = 1f;
@@ -279,7 +296,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             nextAccent = choices.length == 0 ? 0f : selectedCount / (float) choices.length;
         }
         setAccentTarget(nextAccent);
-        String text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) : value.toString();
+        CharSequence text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) :
+                !multiple && selectedCount == 1 && choiceColors != null ? choiceLabel(selectedIndex) : value.toString();
         if (!TextUtils.equals(valueView.getText(), text)) {
             valueView.setValue(text, 0, true);
             setContentDescription(title + ": " + text);
@@ -440,6 +458,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
             ChoiceRow row = rows[i] = new ChoiceRow(getContext(), choices[i]);
+            if (choiceColors != null) row.setText(choiceLabel(i));
             if (choiceIcons != null && i < choiceIcons.length && choiceIcons[i] != 0) {
                 OriGramInlineLabelIcon.apply(row, choiceIcons[i]);
             }
