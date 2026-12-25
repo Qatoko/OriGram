@@ -202,7 +202,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1) {
+                if (id == -1 && onBackPressed(true)) {
                     finishFragment();
                 }
             }
@@ -219,7 +219,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         }
 
         listView = new RecyclerListView(context);
-        listView.setSections();
+        if (currentType != TYPE_BLOCKED) listView.setSections();
         listView.setItemSelectorColorProvider(position -> {
             if (position == deleteAllRow || position == unblockAllRow) {
                 return Theme.multAlpha(Theme.getColor(Theme.key_text_RedRegular), .12f);
@@ -353,6 +353,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
             if (getMessagesController().totalBlockedCount < 0) {
                 emptyView.showProgress();
+                if (!getMessagesController().loadingBlockedPeers) getMessagesController().getBlockedPeers(true);
             } else {
                 emptyView.showTextView();
             }
@@ -688,6 +689,18 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 ((ManageChatUserCell) child).update(mask);
             }
         }
+    }
+
+    @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (currentType == TYPE_BLOCKED && !selectedBlocked.isEmpty()) {
+            if (invoked) {
+                selectedBlocked.clear();
+                updateRows();
+            }
+            return false;
+        }
+        return super.onBackPressed(invoked);
     }
 
     @Override
