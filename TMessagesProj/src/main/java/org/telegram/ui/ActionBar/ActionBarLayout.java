@@ -2064,7 +2064,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
                 if (open) {
                     float clampedInterpolated = MathUtils.clamp(interpolated, 0, 1);
-                    containerView.setAlpha(!preview && newFragment instanceof org.telegram.ui.LanguageSelectActivity ? 1f : clampedInterpolated);
+                    containerView.setAlpha(!preview && (newFragment instanceof org.telegram.ui.LanguageSelectActivity || newFragment instanceof org.telegram.ui.PrivacyUsersActivity) ? 1f : clampedInterpolated);
                     if (preview) {
                         containerView.setScaleX(0.7f + 0.3f * interpolated);
                         containerView.setScaleY(0.7f + 0.3f * interpolated);
@@ -2085,7 +2085,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     }
                 } else {
                     float clampedReverseInterpolated = MathUtils.clamp(1f - interpolated, 0, 1);
-                    containerViewBack.setAlpha(!preview && oldFragment instanceof org.telegram.ui.LanguageSelectActivity ? 1f : clampedReverseInterpolated);
+                    containerViewBack.setAlpha(!preview && (oldFragment instanceof org.telegram.ui.LanguageSelectActivity || oldFragment instanceof org.telegram.ui.PrivacyUsersActivity) ? 1f : clampedReverseInterpolated);
                     if (preview) {
                         containerViewBack.setScaleX(0.9f + 0.1f * (1.0f - interpolated));
                         containerViewBack.setScaleY(0.9f + 0.1f * (1.0f - interpolated));
@@ -2407,7 +2407,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     animation = fragment.onCustomTransitionAnimation(true, () -> onAnimationEndCheck(false));
                 }
                 if (animation == null) {
-                    containerView.setAlpha(!preview && fragment instanceof org.telegram.ui.LanguageSelectActivity ? 1f : 0f);
+                    containerView.setAlpha(!preview && (fragment instanceof org.telegram.ui.LanguageSelectActivity || fragment instanceof org.telegram.ui.PrivacyUsersActivity) ? 1f : 0f);
                     if (preview) {
                         containerView.setTranslationX(0.0f);
                         containerView.setScaleX(0.9f);
