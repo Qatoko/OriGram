@@ -517,6 +517,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             }
         });
         listView.setVerticalScrollBarEnabled(false);
+        listView.setDisableHighlightState(true);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setAdapter(adapter = new ListAdapter(context));
         OriGramSettingsCapsules.install(listView, resourceProvider, type -> type != 4);
@@ -965,7 +966,6 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             setLayoutDirection(LAYOUT_DIRECTION_LTR);
             setPadding(dp(6), dp(3), dp(6), dp(3));
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            final FrameLayout categoryHost = type == 3 ? new FrameLayout(context) : null;
             if (type == 1 || type == 3) {
                 toggle = new OriGramToggleButton(context, resourceProvider, "");
                 toggle.setMinHeight(dp(48));
@@ -974,13 +974,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 toggle.setOnClickListener(v -> {
                     if (position >= 0) onSettingClick(this, position, true);
                 });
-                if (categoryHost != null) {
-                    toggle.setPadding(dp(50), dp(8), dp(50), dp(8));
-                    categoryHost.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
-                    addView(categoryHost, new LinearLayout.LayoutParams(0, -2, 1f));
-                } else {
-                    addView(toggle, new LinearLayout.LayoutParams(0, -2, 1f));
-                }
+                addView(toggle, new LinearLayout.LayoutParams(0, -2, 1f));
                 action = null;
             } else {
                 toggle = null;
@@ -992,7 +986,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 addView(action, new LinearLayout.LayoutParams(0, -2, 1f));
             }
             if (type == 3) {
-                // An independent touch target inside the same visual capsule.
+                // A separate neutral capsule for category details, not part of the toggle.
                 details = new View(context) {
                     private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                     private final android.graphics.Path path = new android.graphics.Path();
@@ -1008,12 +1002,18 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 };
                 details.setMinimumHeight(dp(48));
                 details.setFocusable(true);
-                details.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), 0x00000000,
+                int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider);
+                if (surface == Theme.getColor(Theme.key_dialogBackground, resourceProvider)) {
+                    surface = Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
+                }
+                details.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface,
                         Theme.getColor(Theme.key_listSelector, resourceProvider), 0xFF000000));
                 details.setOnClickListener(v -> {
                     if (position >= 0) onSettingClick(this, position, false);
                 });
-                categoryHost.addView(details, new FrameLayout.LayoutParams(dp(48), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+                LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(dp(48), -1);
+                detailsParams.leftMargin = dp(6);
+                addView(details, detailsParams);
             } else {
                 details = null;
             }
@@ -1140,7 +1140,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return false; // Individual capsules own their own touch and accessibility actions.
+            return holder.itemView instanceof CapsuleRow || holder.itemView instanceof DropdownRow; // Keep interactive row hosts enabled.
         }
 
         @Override
