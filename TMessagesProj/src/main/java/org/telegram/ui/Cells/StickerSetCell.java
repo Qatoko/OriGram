@@ -302,8 +302,8 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
                 float radius = Math.max(1f, Math.min(bounds.width(), bounds.height()) / 2f);
                 paint.setShader(new android.graphics.RadialGradient(
                         bounds.exactCenterX(), bounds.exactCenterY(), radius,
-                        new int[]{0xE0000000, 0xD9000000, 0xB8000000, 0x00000000},
-                        new float[]{0f, .60f, .80f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+                        new int[]{0x68000000, 0x58000000, 0x30000000, 0x00000000},
+                        new float[]{0f, .45f, .75f, 1f}, android.graphics.Shader.TileMode.CLAMP));
             }
 
             @Override public void draw(Canvas canvas) {
