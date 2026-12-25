@@ -526,7 +526,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 if (quickReactionPicker == null) quickReactionPicker = new ReactionsDoubleTapManageActivity();
                 quickReactionPicker.showFromAnchor(this, view, () -> {
                     if (listView != null) listView.adapter.update(true);
-                    if (view instanceof StickerSettingRow) {
+                    if (view instanceof StickerSettingRow && ((StickerSettingRow) view).boundId == ID_QUICK_REACTION) {
                         BackupImageView preview = ((StickerSettingRow) view).reactionPreview;
                         if (preview != null) setQuickReactionImage(preview);
                     }
@@ -778,6 +778,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                         Theme.key_windowBackgroundGray, 1.0f);
                 preview.getImageReceiver().setImage(ImageLocation.getForDocument(available.center_icon),
                         "100_100_lastreactframe", thumb, "webp", available, 1);
+            } else {
+                preview.setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(reaction));
             }
         }
     }
