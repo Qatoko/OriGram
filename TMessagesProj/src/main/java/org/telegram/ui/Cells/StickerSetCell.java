@@ -254,7 +254,9 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
         setTag(RecyclerListView.TAG_NOT_SECTION);
         setWillNotDraw(false);
         imageView.setRoundRadius(dp(12));
-        textView.setGravity(Gravity.CENTER);
+        checkBox.setDrawBackgroundAsArc(7);
+        checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
+        textView.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         textView.setSingleLine(false);
         textView.setMaxLines(2);
         textView.setEllipsize(TextUtils.TruncateAt.END);
@@ -273,13 +275,43 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void updateGridColors() {
-        int base = Theme.getColor(Theme.key_dialogBackground, gridProvider);
-        int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, gridProvider);
-        for (ImageView button : new ImageView[]{optionsButton, reorderButton}) {
-            button.setColorFilter(color, PorterDuff.Mode.SRC_IN);
-            button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), base,
-                    Theme.getColor(Theme.key_listSelector, gridProvider), 0xFF000000));
-        }
+        // No permanent round backing: thumbnail glyphs get a contrast outline.
+        setGridOverlayIcon(optionsButton, R.drawable.msg_actions);
+        setGridOverlayIcon(reorderButton, R.drawable.list_reorder);
+        checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
+    }
+
+    private void setGridOverlayIcon(ImageView button, int resource) {
+        final Drawable foreground = getContext().getDrawable(resource).mutate();
+        final Drawable shadow = getContext().getDrawable(resource).mutate();
+        foreground.setTint(0xFFFFFFFF);
+        shadow.setTint(0xBB000000);
+        button.clearColorFilter();
+        button.setImageDrawable(new Drawable() {
+            @Override public int getIntrinsicWidth() { return foreground.getIntrinsicWidth(); }
+            @Override public int getIntrinsicHeight() { return foreground.getIntrinsicHeight(); }
+            @Override public void draw(Canvas canvas) {
+                shadow.setBounds(getBounds());
+                foreground.setBounds(getBounds());
+                float edge = Math.max(1f, dp(1));
+                for (int i = 0; i < 4; i++) {
+                    int save = canvas.save();
+                    canvas.translate(i == 0 ? -edge : i == 1 ? edge : 0,
+                            i == 2 ? -edge : i == 3 ? edge : 0);
+                    shadow.draw(canvas);
+                    canvas.restoreToCount(save);
+                }
+                foreground.draw(canvas);
+            }
+            @Override public void setAlpha(int alpha) {
+                foreground.setAlpha(alpha);
+                shadow.setAlpha(alpha * 3 / 4);
+                invalidateSelf();
+            }
+            @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        });
+        button.setBackground(Theme.createSelectorDrawable(0x25FFFFFF));
     }
 
     private void gridPosition(View child, int width, int height, int left, int top, int gravity) {
@@ -305,8 +337,8 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             int valueHeight = Math.max(dp(19), valueTextView.getLineHeight() + dp(3));
             int top = inset + gridPreviewSize + dp(5);
             gridPosition(imageView, gridPreviewSize, gridPreviewSize, inset, inset, Gravity.TOP | Gravity.LEFT);
-            gridPosition(optionsButton, dp(36), dp(36), inset + dp(3), inset + dp(3), Gravity.TOP | Gravity.LEFT);
-            gridPosition(reorderButton, dp(36), dp(36), inset + dp(3), inset + dp(3), Gravity.TOP | Gravity.LEFT);
+            gridPosition(optionsButton, dp(32), dp(32), inset + dp(1), inset + dp(1), Gravity.TOP | Gravity.LEFT);
+            gridPosition(reorderButton, dp(32), dp(32), inset + dp(1), inset + dp(1), Gravity.TOP | Gravity.LEFT);
             gridPosition(checkBox, dp(24), dp(24), Math.max(inset, width - inset - dp(27)), inset + dp(3), Gravity.TOP | Gravity.LEFT);
             gridPosition(textView, gridPreviewSize, titleHeight, inset, top, Gravity.TOP | Gravity.LEFT);
             gridPosition(valueTextView, gridPreviewSize, valueHeight, inset, top + titleHeight, Gravity.TOP | Gravity.LEFT);
