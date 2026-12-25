@@ -80,7 +80,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     private int oriGramProviderOverride;
     private int lastSuccessfulProviderOverride;
     private int[] providerChoices = new int[0];
-    private OriGramDropdown providerDropdown;
+    private String[] providerNames = new String[0];
 
     private int oriGramEffectiveProvider() {
         return oriGramProviderOverride == 0 ? SharedConfig.translationProvider() : oriGramProviderOverride;
@@ -112,8 +112,6 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     private TextSelectionHelper.ArticleTextSelectionHelper textSelectionHelper;
     private TextSelectionHelper.TextSelectionOverlay textSelectionOverlay;
 
-    private View buttonShadowView;
-    private FrameLayout buttonView;
 
     private BaseFragment fragment;
     private Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress;
@@ -220,7 +218,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             public void requestChildFocus(View child, View focused) {}
         };
         listView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        listView.setPadding(0, AndroidUtilities.statusBarHeight + dp(78), 0, dp(76));
+        listView.setPadding(0, AndroidUtilities.statusBarHeight + dp(78), 0, dp(16));
         listView.setClipToPadding(true);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context));
         listView.setAdapter(adapter = new PaddedAdapter(context, reqRichMessage != null ? richLoadingPreviewView : loadingTextView));
@@ -228,7 +226,6 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 containerView.invalidate();
-                updateButtonShadow(listView.canScrollVertically(1));
             }
 
             @Override
@@ -271,24 +268,78 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         headerView = new HeaderView(context);
         containerView.addView(headerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 78, Gravity.TOP | Gravity.FILL_HORIZONTAL));
 
-        buttonView = new FrameLayout(context);
-        ThemeBind.backgroundColor(buttonView, Theme.key_dialogBackground, resourcesProvider);
-
-        buttonShadowView = new View(context);
-        ThemeBind.backgroundColor(buttonShadowView, Theme.key_dialogShadowLine, resourcesProvider);
-        buttonShadowView.setAlpha(0);
-        buttonView.addView(buttonShadowView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, AndroidUtilities.getShadowHeight() / dpf2(1), Gravity.TOP | Gravity.FILL_HORIZONTAL));
-
-        providerDropdown = new OriGramDropdown(context, resourcesProvider,
-                org.telegram.messenger.OriGramSettingsStrings.ogText("translator"),
-                new String[0], i -> i < providerChoices.length && providerChoices[i] == providerForDisplay(),
-                this::switchProvider, false, this);
-        providerDropdown.setUniformSecondaryColor(true);
-        providerDropdown.setLabelIcon(R.drawable.msg_settings);
-        providerDropdown.setMenuMaxHeightDp(300);
-        buttonView.addView(providerDropdown, LayoutHelper.createFrame(-1, -2, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 12, 8, 12, 12));
-        containerView.addView(buttonView, LayoutHelper.createFrame(-1, -2, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
         refreshProviderDropdown();
+    }
+
+    /** A text-only header link, using the same click target for preview and live translation. */
+    public static void setHeaderLink(TextView view, String prefix, String value, int color, Runnable action) {
+        SpannableStringBuilder label = new SpannableStringBuilder(prefix == null ? "" : prefix);
+        int start = label.length();
+        label.append(value == null ? "" : value);
+        if (action != null && label.length() > start) {
+            label.setSpan(new ClickableSpan() {
+                @Override public void onClick(View widget) { action.run(); }
+                @Override public void updateDrawState(TextPaint paint) {
+                    paint.setColor(color);
+                    paint.setUnderlineText(false);
+                }
+            }, start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            view.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+            view.setHighlightColor(Theme.multAlpha(color, .16f));
+        } else {
+            view.setMovementMethod(null);
+            view.setClickable(false);
+            view.setLongClickable(false);
+        }
+        view.setText(label);
+    }
+
+    public static void setProviderHeader(TextView view, String providerName, Theme.ResourcesProvider resources, Runnable action) {
+        String prefix = "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? "Перевод от " : "Translation by ";
+        setHeaderLink(view, prefix, providerName, Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resources), action);
+    }
+
+    /** Header choices use the scrollable language-popup surface without a full-width button. */
+    public static void openHeaderChoices(View anchor, Theme.ResourcesProvider resources, String[] choices,
+                                         java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
+        if (choices.length == 0 || !anchor.isAttachedToWindow()) return;
+        Context context = anchor.getContext();
+        Rect visible = new Rect();
+        anchor.getWindowVisibleDisplayFrame(visible);
+        final int maxHeight = Math.max(dp(80), Math.min(dp(320), visible.height() / 2));
+        ActionBarPopupWindow.ActionBarPopupWindowLayout layout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, resources) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST));
+            }
+        };
+        ActionBarPopupWindow window = new ActionBarPopupWindow(layout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+        for (int i = 0; i < choices.length; i++) {
+            final int index = i;
+            ActionBarMenuSubItem row = new ActionBarMenuSubItem(context, 2, i == 0, i == choices.length - 1, resources);
+            row.setText(choices[i]);
+            row.setChecked(selected.test(i));
+            row.setMinimumWidth(dp(190));
+            row.setOnClickListener(v -> {
+                window.dismiss();
+                choose.accept(index);
+            });
+            layout.addView(row);
+        }
+        window.setPauseNotifications(true);
+        window.setDismissAnimationDuration(220);
+        window.setOutsideTouchable(true);
+        window.setClippingEnabled(true);
+        window.setAnimationStyle(R.style.PopupContextAnimation);
+        window.setFocusable(true);
+        layout.measure(View.MeasureSpec.makeMeasureSpec(Math.max(dp(190), visible.width()), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+        int[] location = new int[2];
+        anchor.getLocationOnScreen(location);
+        int width = layout.getMeasuredWidth(), height = layout.getMeasuredHeight();
+        int x = Math.max(visible.left, Math.min(visible.right - width, location[0] + (anchor.getWidth() - width) / 2));
+        int below = location[1] + anchor.getHeight();
+        int y = below + height <= visible.bottom ? below : Math.max(visible.top, location[1] - height);
+        window.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
     }
 
     private boolean nativeOnly() {
@@ -300,7 +351,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     private void refreshProviderDropdown() {
-        if (providerDropdown == null) return;
+        if (headerView == null) return;
         int[] all = {SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE,
                 SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_DEEPL};
         ArrayList<Integer> available = new ArrayList<>();
@@ -317,8 +368,11 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             providerChoices[i] = available.get(i);
             names[i] = OriGramTranslationEngine.name(providerChoices[i]);
         }
-        providerDropdown.setChoices(names);
-        providerDropdown.setEnabled(!nativeOnly() && available.size() > 1);
+        providerNames = names;
+        final boolean selectable = !nativeOnly() && available.size() > 1;
+        setProviderHeader(headerView.titleTextView, OriGramTranslationEngine.name(current), resourcesProvider,
+                selectable ? () -> openHeaderChoices(headerView.titleTextView, resourcesProvider, providerNames,
+                        i -> i < providerChoices.length && providerChoices[i] == providerForDisplay(), this::switchProvider) : null);
     }
 
     private void switchProvider(int index) {
@@ -1294,7 +1348,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             Bulletin.addDelegate(this, new Bulletin.Delegate() {
                 @Override
                 public int getBottomOffset(int tag) {
-                    return AndroidUtilities.dp(76);
+                    return AndroidUtilities.dp(16);
                 }
             });
         }
@@ -1512,15 +1566,6 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
     }
 
-    private Boolean buttonShadowShown;
-    private void updateButtonShadow(boolean show) {
-        if (buttonShadowShown == null || buttonShadowShown != show) {
-            buttonShadowShown = show;
-            buttonShadowView.animate().cancel();
-            buttonShadowView.animate().alpha(show ? 1f : 0f).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(320).start();
-        }
-    }
-
     public static TranslateAlert2 showAlert(Context context, BaseFragment fragment, int currentAccount, TLRPC.InputPeer peer, int msgId, boolean sum, String fromLanguage, String toLanguage, CharSequence text, ArrayList<TLRPC.MessageEntity> entities, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss) {
         return showAlertWithProvider(context, fragment, currentAccount, peer, msgId, sum, fromLanguage, toLanguage, text, entities, noforwards, onLinkPress, onDismiss, 0);
     }
@@ -1616,7 +1661,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     @Override
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
-        if (providerDropdown != null) providerDropdown.updateColors();
+        refreshProviderDropdown();
         try {
             final int handleColor = getThemedColor(Theme.key_chat_TextSelectionCursor);
             if (handleColor != lastHandleColor) {
