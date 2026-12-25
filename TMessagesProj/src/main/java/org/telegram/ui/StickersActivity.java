@@ -404,7 +404,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     private void addPackTile(ArrayList<UItem> items, TLRPC.TL_messages_stickerSet set) {
         items.add(StickerSetCell.GridFactory.of(set)
-                .setClickCallback(this::openStickerSetOptions)
                 .setClickCallback2(this::onStickerSetButtonClick)
                 .setChecked(selectedSets.contains(set.set.id)));
     }
@@ -504,9 +503,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             suggestRow = items.size();
             items.add(settingItem(ID_SUGGEST_STICKERS, R.drawable.msg2_smile_status, getString(R.string.SuggestStickers), suggestStickersName()));
             largeEmojiRow = items.size();
-            items.add(settingItem(ID_LARGE_EMOJI, R.drawable.msg2_smile_status, getString(R.string.LargeEmoji), null).setChecked(SharedConfig.allowBigEmoji));
+            items.add(settingItem(ID_LARGE_EMOJI, R.drawable.photo_expand, getString(R.string.LargeEmoji), null).setChecked(SharedConfig.allowBigEmoji));
             suggestAnimatedEmojiRow = items.size();
-            items.add(settingItem(ID_SUGGEST_EMOJI, R.drawable.msg2_smile_status, getString(R.string.SuggestAnimatedEmoji), getString(R.string.SuggestAnimatedEmojiInfo)).setChecked(SharedConfig.suggestAnimatedEmoji));
+            items.add(settingItem(ID_SUGGEST_EMOJI, R.drawable.origram_pack_native_menu_smile_add, getString(R.string.SuggestAnimatedEmoji), getString(R.string.SuggestAnimatedEmojiInfo)).setChecked(SharedConfig.suggestAnimatedEmoji));
         }
 
         if (sets.size() > 0) {
