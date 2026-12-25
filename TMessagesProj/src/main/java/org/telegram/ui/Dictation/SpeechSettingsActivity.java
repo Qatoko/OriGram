@@ -130,6 +130,11 @@ public class SpeechSettingsActivity extends UniversalFragment {
         listView.layoutManager = grid;
         listView.setLayoutManager(grid);
         listView.setSectionsDrawBackground(false);
+        OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(), position -> {
+            UItem item = listView.adapter.getItem(position);
+            return item != null && (item.id == ID_LANGUAGES_HEADER || item.id == ID_AUTO
+                    || item.spanCount == 1);
+        }, dp(12), dp(2));
         listView.setItemAnimator(null);
         listView.setDisableHighlightState(true);
         if (simpleActionBar != null) {
