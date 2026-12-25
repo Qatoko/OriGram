@@ -270,23 +270,25 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         updateRows(true);
     }
 
-    private int getLedColor() {
-        int color = 0xff0000ff;
+    private String ledPreferenceKey() {
         switch (currentType) {
-            case TYPE_PRIVATE: color = getNotificationsSettings().getInt("MessagesLed", color); break;
-            case TYPE_GROUP:   color = getNotificationsSettings().getInt("GroupLed", color); break;
-            case TYPE_STORIES: color = getNotificationsSettings().getInt("StoriesLed", color); break;
-            case TYPE_CHANNEL: color = getNotificationsSettings().getInt("ChannelLed", color); break;
+            case TYPE_PRIVATE: return "MessagesLed";
+            case TYPE_GROUP: return "GroupLed";
+            case TYPE_STORIES: return "StoriesLed";
             case TYPE_REACTIONS_MESSAGES:
-            case TYPE_REACTIONS_STORIES: color = getNotificationsSettings().getInt("ReactionsLed", color); break;
+            case TYPE_REACTIONS_STORIES: return "ReactionsLed";
+            default: return "ChannelLed";
         }
-        for (int a = 0; a < 9; a++) {
-            if (TextColorCell.colorsToSave[a] == color) {
-                color = TextColorCell.colors[a];
-                break;
-            }
-        }
-        return color;
+    }
+
+    private int getLedColor() {
+        return getNotificationsSettings().getInt(ledPreferenceKey(), 0xff0000ff);
+    }
+
+    private void setLedColor(int color) {
+        if (getLedColor() == color) return;
+        getNotificationsSettings().edit().putInt(ledPreferenceKey(), color).commit();
+        getNotificationsController().deleteNotificationChannelGlobal(currentType);
     }
 
     private String getPopupOption() {
@@ -455,12 +457,12 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 listView.invalidate();
             }
         };
-        itemAnimator.setAddDuration(150);
-        itemAnimator.setMoveDuration(350);
+        itemAnimator.setAddDuration(220);
+        itemAnimator.setMoveDuration(260);
         itemAnimator.setChangeDuration(0);
-        itemAnimator.setRemoveDuration(0);
+        itemAnimator.setRemoveDuration(220);
         itemAnimator.setDelayAnimations(false);
-        itemAnimator.setMoveInterpolator(new OvershootInterpolator(1.1f));
+        itemAnimator.setMoveInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         itemAnimator.setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         itemAnimator.setSupportsChangeAnimations(false);
         listView.setItemAnimator(itemAnimator);
@@ -862,12 +864,9 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     FileLog.e(e);
                 }
             } else if (item.viewType == VIEW_TYPE_COLOR) {
-                if (!view.isEnabled()) {
-                    return;
+                if (view instanceof SettingsRow && ((SettingsRow) view).dropdown != null) {
+                    ((SettingsRow) view).dropdown.open();
                 }
-                showDialog(AlertsCreator.createColorSelectDialog(getParentActivity(), 0, 0, currentType, () -> {
-                    updateRows(true);
-                }));
             } else if (item.id == BUTTON_IMPORTANT_STORIES) {
                 if (!view.isEnabled()) {
                     return;
@@ -1816,7 +1815,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
             ItemInner itemInner = (ItemInner) o;
-            return id == itemInner.id && color == itemInner.color && (viewType == VIEW_TYPE_EXPAND || resId == itemInner.resId && Objects.equals(text, itemInner.text) && (viewType == VIEW_TYPE_CHECK2 || Objects.equals(text2, itemInner.text2))) && exception == itemInner.exception;
+            return id == itemInner.id && (viewType == VIEW_TYPE_COLOR || color == itemInner.color) && (viewType == VIEW_TYPE_EXPAND || resId == itemInner.resId && Objects.equals(text, itemInner.text) && (viewType == VIEW_TYPE_CHECK2 || Objects.equals(text2, itemInner.text2))) && exception == itemInner.exception;
         }
 
         @Override
@@ -1939,6 +1938,25 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             if (dropdown != null) removeView(dropdown);
             if (action != null) { removeView(action); action = null; }
             choiceId = item.id;
+            if (type == VIEW_TYPE_COLOR) {
+                String[] options = {getString(R.string.ColorRed), getString(R.string.ColorOrange),
+                        getString(R.string.ColorYellow), getString(R.string.ColorGreen),
+                        getString(R.string.ColorCyan), getString(R.string.ColorBlue),
+                        getString(R.string.ColorViolet), getString(R.string.ColorPink),
+                        getString(R.string.ColorWhite), getString(R.string.LedDisabled)};
+                int[] values = java.util.Arrays.copyOf(TextColorCell.colorsToSave, options.length);
+                int[] swatches = java.util.Arrays.copyOf(TextColorCell.colors, options.length);
+                dropdown = new OriGramDropdown(getContext(), resourceProvider, item.text.toString(), options,
+                        i -> getLedColor() == values[i],
+                        i -> setLedColor(values[i]), false, null);
+                dropdown.setLabelIcon(R.drawable.msg_colors);
+                dropdown.setChoiceColors(swatches);
+                dropdown.setUniformSecondaryColor(true);
+                dropdown.setMenuMaxHeightDp(320);
+                dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+                addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
+                return;
+            }
             final String key;
             final int[] values;
             final int[] labels;
@@ -2011,7 +2029,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     ensureDropdown();
                     dropdown.refresh();
                 }
-            } else if (type == VIEW_TYPE_SETTING && next.id != 3) {
+            } else if (type == VIEW_TYPE_COLOR || type == VIEW_TYPE_SETTING && next.id != 3) {
                 ensureDropdown();
                 dropdown.refresh();
             } else {
@@ -2032,11 +2050,6 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 if (type == VIEW_TYPE_EXPAND) {
                     action.setExpanded(next.resId == 0);
                     action.setTypeface(AndroidUtilities.bold());
-                } else if (type == VIEW_TYPE_COLOR) {
-                    android.text.SpannableStringBuilder colorLabel = new android.text.SpannableStringBuilder(next.text).append("  ●");
-                    colorLabel.setSpan(new android.text.style.ForegroundColorSpan(next.color), colorLabel.length() - 1,
-                            colorLabel.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    label = colorLabel;
                 }
                 action.setText(label);
                 int icon = settingIcon(next);
