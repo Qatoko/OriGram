@@ -5326,7 +5326,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PANEL, "");
             button.setTypeface(android.graphics.Typeface.DEFAULT);
             button.setMaxLines(5);
-            button.setOnClickListener(v -> WebBrowserSettings.showPanel(ThemeActivity.this));
+            button.setOnClickListener(v -> WebBrowserSettings.showPanel(ThemeActivity.this, this::refresh));
             addView(button, new LinearLayout.LayoutParams(-1, -2));
         }
         void refresh() {
