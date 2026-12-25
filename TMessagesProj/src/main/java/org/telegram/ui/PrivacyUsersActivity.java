@@ -255,6 +255,10 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             layoutManager = grid;
             listView.setPadding(AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6), 0);
             listView.setClipToPadding(false);
+            org.telegram.ui.Components.OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(),
+                    position -> usersHeaderRow >= 0 && position >= usersHeaderRow
+                            && (position < usersEndRow || position == blockedEmptyRow),
+                    dp(12), dp(2));
             listView.setDisableHighlightState(true);
             DefaultItemAnimator animator = new DefaultItemAnimator();
             animator.setSupportsChangeAnimations(false);
