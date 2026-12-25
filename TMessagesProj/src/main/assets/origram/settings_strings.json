@@ -292,7 +292,7 @@
     "decor_nowhere": "Nowhere",
     "background_downloads": "Background downloads",
     "large_reaction_effects": "Large reaction effects",
-    "background_download_info": "Continue manual downloads in the background. Progress appears in notifications; may use more battery.",
+    "background_download_info": "Continue manual downloads in the background. Progress appears in notifications.",
     "background_download_pause": "Pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Smooth transitions between sections"
@@ -590,7 +590,7 @@
     "decor_nowhere": "Нигде",
     "background_downloads": "Фоновые загрузки",
     "large_reaction_effects": "Большие эффекты реакций",
-    "background_download_info": "Продолжать ручные загрузки в фоне. Прогресс — в уведомлениях. Повышает расход батареи.",
+    "background_download_info": "Продолжать ручные загрузки в фоне. Прогресс — в уведомлениях.",
     "background_download_pause": "Приостановить",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Плавные переходы между разделами"
@@ -723,7 +723,7 @@
     "decor_nowhere": "لا مكان",
     "background_downloads": "التنزيلات في الخلفية",
     "large_reaction_effects": "تأثيرات تفاعلات كبيرة",
-    "background_download_info": "متابعة التنزيلات اليدوية في الخلفية. يظهر التقدم في الإشعارات؛ قد يزيد استهلاك البطارية.",
+    "background_download_info": "متابعة التنزيلات اليدوية في الخلفية. يظهر التقدم في الإشعارات.",
     "background_download_pause": "إيقاف مؤقت",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث",
     "smooth_section_transitions": "انتقالات سلسة بين الأقسام"
@@ -863,7 +863,7 @@
     "decor_nowhere": "Nirgends",
     "background_downloads": "Hintergrunddownloads",
     "large_reaction_effects": "Große Reaktionseffekte",
-    "background_download_info": "Manuelle Downloads im Hintergrund fortsetzen. Fortschritt in Mitteilungen; kann mehr Akku verbrauchen.",
+    "background_download_info": "Manuelle Downloads im Hintergrund fortsetzen. Fortschritt in Mitteilungen.",
     "background_download_pause": "Pausieren",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Fließende Übergänge zwischen Bereichen"
@@ -1003,7 +1003,7 @@
     "decor_nowhere": "En ninguna parte",
     "background_downloads": "Descargas en segundo plano",
     "large_reaction_effects": "Efectos de reacción grandes",
-    "background_download_info": "Continúa las descargas manuales en segundo plano. Progreso en notificaciones; puede consumir más batería.",
+    "background_download_info": "Continúa las descargas manuales en segundo plano. Progreso en notificaciones.",
     "background_download_pause": "Pausar",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transiciones suaves entre secciones"
@@ -1136,7 +1136,7 @@
     "decor_nowhere": "Nessun posto",
     "background_downloads": "Download in background",
     "large_reaction_effects": "Effetti di reazione grandi",
-    "background_download_info": "Continua i download manuali in background. Avanzamento nelle notifiche; può consumare più batteria.",
+    "background_download_info": "Continua i download manuali in background. Avanzamento nelle notifiche.",
     "background_download_pause": "Metti in pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transizioni fluide tra sezioni"
@@ -1269,7 +1269,7 @@
     "decor_nowhere": "Nergens",
     "background_downloads": "Downloads op de achtergrond",
     "large_reaction_effects": "Grote reactie-effecten",
-    "background_download_info": "Handmatige downloads op de achtergrond voortzetten. Voortgang in meldingen; kan meer batterij kosten.",
+    "background_download_info": "Handmatige downloads op de achtergrond voortzetten. Voortgang in meldingen.",
     "background_download_pause": "Pauzeren",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Vloeiende overgangen tussen secties"
@@ -1402,7 +1402,7 @@
     "decor_nowhere": "Em nenhum lugar",
     "background_downloads": "Downloads em segundo plano",
     "large_reaction_effects": "Efeitos de reação grandes",
-    "background_download_info": "Continua downloads manuais em segundo plano. Progresso nas notificações; pode gastar mais bateria.",
+    "background_download_info": "Continua downloads manuais em segundo plano. Progresso nas notificações.",
     "background_download_pause": "Pausar",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transições suaves entre seções"
@@ -1535,7 +1535,7 @@
     "decor_nowhere": "없음",
     "background_downloads": "백그라운드 다운로드",
     "large_reaction_effects": "큰 반응 효과",
-    "background_download_info": "수동 다운로드를 백그라운드에서 계속합니다. 알림에 진행률 표시; 배터리 사용량이 늘 수 있습니다.",
+    "background_download_info": "수동 다운로드를 백그라운드에서 계속합니다. 알림에 진행률 표시.",
     "background_download_pause": "일시정지",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/초",
     "smooth_section_transitions": "섹션 간 부드러운 전환"
@@ -1675,7 +1675,7 @@
     "decor_nowhere": "Ніде",
     "background_downloads": "Фонові завантаження",
     "large_reaction_effects": "Великі ефекти реакцій",
-    "background_download_info": "Продовжувати ручні завантаження у фоні. Прогрес у сповіщеннях; може витрачати більше заряду.",
+    "background_download_info": "Продовжувати ручні завантаження у фоні. Прогрес у сповіщеннях.",
     "background_download_pause": "Призупинити",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Плавні переходи між розділами"
@@ -1815,7 +1815,7 @@
     "decor_nowhere": "Nulle part",
     "background_downloads": "Téléchargements en arrière-plan",
     "large_reaction_effects": "Grands effets de réaction",
-    "background_download_info": "Poursuit les téléchargements manuels en arrière-plan. Progression dans les notifications ; peut consommer plus de batterie.",
+    "background_download_info": "Poursuit les téléchargements manuels en arrière-plan. Progression dans les notifications.",
     "background_download_pause": "Mettre en pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transitions fluides entre les sections"
@@ -1948,7 +1948,7 @@
     "decor_nowhere": "Hiçbir yerde",
     "background_downloads": "Arka plan indirmeleri",
     "large_reaction_effects": "Büyük tepki efektleri",
-    "background_download_info": "Elle başlatılan indirmeleri arka planda sürdürür. İlerleme bildirimlerde görünür; pil tüketimi artabilir.",
+    "background_download_info": "Elle başlatılan indirmeleri arka planda sürdürür. İlerleme bildirimlerde görünür.",
     "background_download_pause": "Duraklat",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/sn",
     "smooth_section_transitions": "Bölümler arasında yumuşak geçişler"
@@ -2081,7 +2081,7 @@
     "decor_nowhere": "هیچ‌جا",
     "background_downloads": "دانلودهای پس‌زمینه",
     "large_reaction_effects": "جلوه‌های بزرگ واکنش",
-    "background_download_info": "ادامه دانلودهای دستی در پس‌زمینه. پیشرفت در اعلان‌ها؛ ممکن است مصرف باتری بیشتر شود.",
+    "background_download_info": "ادامه دانلودهای دستی در پس‌زمینه. پیشرفت در اعلان‌ها.",
     "background_download_pause": "توقف موقت",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ث",
     "smooth_section_transitions": "جابه‌جایی روان بین بخش‌ها"
@@ -2214,7 +2214,7 @@
     "decor_nowhere": "בשום מקום",
     "background_downloads": "הורדות ברקע",
     "large_reaction_effects": "אפקטים גדולים לתגובות",
-    "background_download_info": "המשך הורדות ידניות ברקע. ההתקדמות מופיעה בהתראות; ייתכן שימוש מוגבר בסוללה.",
+    "background_download_info": "המשך הורדות ידניות ברקע. ההתקדמות מופיעה בהתראות.",
     "background_download_pause": "השהיה",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/ש׳",
     "smooth_section_transitions": "מעברים חלקים בין חלקים"
@@ -2347,7 +2347,7 @@
     "decor_nowhere": "なし",
     "background_downloads": "バックグラウンドダウンロード",
     "large_reaction_effects": "リアクションの大きなエフェクト",
-    "background_download_info": "手動ダウンロードをバックグラウンドで継続。進行状況は通知に表示され、電池消費が増える場合があります。",
+    "background_download_info": "手動ダウンロードをバックグラウンドで継続。進行状況は通知に表示され。",
     "background_download_pause": "一時停止",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
     "smooth_section_transitions": "セクション間の滑らかな切り替え"
@@ -2480,7 +2480,7 @@
     "decor_nowhere": "无",
     "background_downloads": "后台下载",
     "large_reaction_effects": "大型回应特效",
-    "background_download_info": "在后台继续手动下载。进度显示在通知中，可能增加耗电。",
+    "background_download_info": "在后台继续手动下载。进度显示在通知中。",
     "background_download_pause": "暂停",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
     "smooth_section_transitions": "页面间平滑过渡"
@@ -2613,7 +2613,7 @@
     "decor_nowhere": "無",
     "background_downloads": "背景下載",
     "large_reaction_effects": "大型回應特效",
-    "background_download_info": "在背景繼續手動下載。進度顯示於通知，可能增加耗電。",
+    "background_download_info": "在背景繼續手動下載。進度顯示於通知。",
     "background_download_pause": "暫停",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/秒",
     "smooth_section_transitions": "頁面間平滑轉場"
@@ -2746,7 +2746,7 @@
     "decor_nowhere": "Nigdzie",
     "background_downloads": "Pobieranie w tle",
     "large_reaction_effects": "Duże efekty reakcji",
-    "background_download_info": "Kontynuuj ręczne pobieranie w tle. Postęp w powiadomieniach; może zużywać więcej baterii.",
+    "background_download_info": "Kontynuuj ręczne pobieranie w tle. Postęp w powiadomieniach.",
     "background_download_pause": "Wstrzymaj",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Płynne przejścia między sekcjami"
@@ -2879,7 +2879,7 @@
     "decor_nowhere": "Tidak di mana pun",
     "background_downloads": "Unduhan latar belakang",
     "large_reaction_effects": "Efek reaksi besar",
-    "background_download_info": "Lanjutkan unduhan manual di latar belakang. Progres di notifikasi; dapat meningkatkan konsumsi baterai.",
+    "background_download_info": "Lanjutkan unduhan manual di latar belakang. Progres di notifikasi.",
     "background_download_pause": "Jeda",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/dtk",
     "smooth_section_transitions": "Transisi halus antarbagian"
@@ -3012,7 +3012,7 @@
     "decor_nowhere": "Tiada",
     "background_downloads": "Muat turun latar belakang",
     "large_reaction_effects": "Kesan reaksi besar",
-    "background_download_info": "Teruskan muat turun manual di latar belakang. Kemajuan dalam pemberitahuan; mungkin menggunakan lebih bateri.",
+    "background_download_info": "Teruskan muat turun manual di latar belakang. Kemajuan dalam pemberitahuan.",
     "background_download_pause": "Jeda",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Peralihan lancar antara bahagian"
@@ -3145,7 +3145,7 @@
     "decor_nowhere": "Không đâu",
     "background_downloads": "Tải xuống trong nền",
     "large_reaction_effects": "Hiệu ứng cảm xúc lớn",
-    "background_download_info": "Tiếp tục tải thủ công trong nền. Tiến độ trong thông báo; có thể tốn pin hơn.",
+    "background_download_info": "Tiếp tục tải thủ công trong nền. Tiến độ trong thông báo.",
     "background_download_pause": "Tạm dừng",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/giây",
     "smooth_section_transitions": "Chuyển tiếp mượt giữa các mục"
@@ -3278,7 +3278,7 @@
     "decor_nowhere": "Ei missään",
     "background_downloads": "Taustalataukset",
     "large_reaction_effects": "Suuret reaktiotehosteet",
-    "background_download_info": "Jatka manuaalisia latauksia taustalla. Edistyminen ilmoituksissa; voi kuluttaa enemmän akkua.",
+    "background_download_info": "Jatka manuaalisia latauksia taustalla. Edistyminen ilmoituksissa.",
     "background_download_pause": "Keskeytä",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Sulavat siirtymät osioiden välillä"
@@ -3411,7 +3411,7 @@
     "decor_nowhere": "Ingenstans",
     "background_downloads": "Bakgrundsnedladdningar",
     "large_reaction_effects": "Stora reaktionseffekter",
-    "background_download_info": "Fortsätt manuella hämtningar i bakgrunden. Förlopp i aviseringar; kan dra mer batteri.",
+    "background_download_info": "Fortsätt manuella hämtningar i bakgrunden. Förlopp i aviseringar.",
     "background_download_pause": "Pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Mjuka övergångar mellan avsnitt"
@@ -3544,7 +3544,7 @@
     "decor_nowhere": "Nikde",
     "background_downloads": "Stahování na pozadí",
     "large_reaction_effects": "Velké efekty reakcí",
-    "background_download_info": "Pokračovat v ručním stahování na pozadí. Průběh v oznámeních; může zvýšit spotřebu baterie.",
+    "background_download_info": "Pokračovat v ručním stahování na pozadí. Průběh v oznámeních.",
     "background_download_pause": "Pozastavit",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Plynulé přechody mezi sekcemi"
@@ -3677,7 +3677,7 @@
     "decor_nowhere": "Nicăieri",
     "background_downloads": "Descărcări în fundal",
     "large_reaction_effects": "Efecte mari pentru reacții",
-    "background_download_info": "Continuă descărcările manuale în fundal. Progres în notificări; poate consuma mai multă baterie.",
+    "background_download_info": "Continuă descărcările manuale în fundal. Progres în notificări.",
     "background_download_pause": "Pauză",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Tranziții fluide între secțiuni"
@@ -3810,7 +3810,7 @@
     "decor_nowhere": "Hech qayerda",
     "background_downloads": "Fondagi yuklamalar",
     "large_reaction_effects": "Katta reaksiya effektlari",
-    "background_download_info": "Qo‘lda boshlangan yuklashlarni fonda davom ettirish. Jarayon bildirishnomalarda; quvvat sarfi oshishi mumkin.",
+    "background_download_info": "Qo‘lda boshlangan yuklashlarni fonda davom ettirish. Jarayon bildirishnomalarda.",
     "background_download_pause": "Pauza",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Bo‘limlar orasida ravon o‘tishlar"
@@ -3943,7 +3943,7 @@
     "decor_nowhere": "Еш жерде",
     "background_downloads": "Фондық жүктеулер",
     "large_reaction_effects": "Үлкен реакция әсерлері",
-    "background_download_info": "Қолмен жүктеуді фонда жалғастыру. Барысы хабарландыруларда; қуат шығыны артуы мүмкін.",
+    "background_download_info": "Қолмен жүктеуді фонда жалғастыру. Барысы хабарландыруларда.",
     "background_download_pause": "Кідірту",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Бөлімдер арасындағы бірқалыпты ауысулар"
@@ -4076,7 +4076,7 @@
     "decor_nowhere": "Нідзе",
     "background_downloads": "Фонавыя спампоўкі",
     "large_reaction_effects": "Вялікія эфекты рэакцый",
-    "background_download_info": "Працягваць ручныя спампоўкі ў фоне. Прагрэс у апавяшчэннях; можа павялічыць расход батарэі.",
+    "background_download_info": "Працягваць ручныя спампоўкі ў фоне. Прагрэс у апавяшчэннях.",
     "background_download_pause": "Прыпыніць",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Плаўныя пераходы паміж раздзеламі"
@@ -4208,7 +4208,7 @@
     "decor_nowhere": "Enlloc",
     "background_downloads": "Baixades en segon pla",
     "large_reaction_effects": "Efectes de reacció grans",
-    "background_download_info": "Continua les baixades manuals en segon pla. Progrés a les notificacions; pot consumir més bateria.",
+    "background_download_info": "Continua les baixades manuals en segon pla. Progrés a les notificacions.",
     "background_download_pause": "Posa en pausa",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Transicions suaus entre seccions"
@@ -4340,7 +4340,7 @@
     "decor_nowhere": "Nigdje",
     "background_downloads": "Preuzimanja u pozadini",
     "large_reaction_effects": "Veliki efekti reakcija",
-    "background_download_info": "Nastavi ručna preuzimanja u pozadini. Napredak u obavijestima; može povećati potrošnju baterije.",
+    "background_download_info": "Nastavi ručna preuzimanja u pozadini. Napredak u obavijestima.",
     "background_download_pause": "Pauziraj",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Glatki prijelazi između odjeljaka"
@@ -4472,7 +4472,7 @@
     "decor_nowhere": "Wala",
     "background_downloads": "Mga download sa background",
     "large_reaction_effects": "Malalaking epekto ng reaksyon",
-    "background_download_info": "Ipagpatuloy ang manu-manong pag-download sa background. Progreso sa mga notification; maaaring mas malakas sa baterya.",
+    "background_download_info": "Ipagpatuloy ang manu-manong pag-download sa background. Progreso sa mga notification.",
     "background_download_pause": "I-pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Makinis na paglipat sa mga seksyon"
@@ -4600,7 +4600,7 @@
     "decor_nowhere": "Sehol",
     "background_downloads": "Háttérletöltések",
     "large_reaction_effects": "Nagy reakcióeffektusok",
-    "background_download_info": "Kézi letöltések folytatása a háttérben. Állapot az értesítésekben; növelheti az akkumulátor-fogyasztást.",
+    "background_download_info": "Kézi letöltések folytatása a háttérben. Állapot az értesítésekben.",
     "background_download_pause": "Szüneteltetés",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/mp",
     "smooth_section_transitions": "Sima átmenetek a szakaszok között"
@@ -4728,7 +4728,7 @@
     "decor_nowhere": "Níl áit ar bith",
     "background_downloads": "Íoslódálacha sa chúlra",
     "large_reaction_effects": "Maisíochtaí móra frithghníomhartha",
-    "background_download_info": "Lean le híoslódálacha láimhe sa chúlra. Dul chun cinn sna fógraí; d’fhéadfadh níos mó ceallra a úsáid.",
+    "background_download_info": "Lean le híoslódálacha láimhe sa chúlra. Dul chun cinn sna fógraí.",
     "background_download_pause": "Cuir ar sos",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Aistrithe réidhe idir rannóga"
@@ -4856,7 +4856,7 @@
     "decor_nowhere": "Ingen steder",
     "background_downloads": "Bakgrunnsnedlastinger",
     "large_reaction_effects": "Store reaksjonseffekter",
-    "background_download_info": "Fortsett manuelle nedlastinger i bakgrunnen. Fremdrift i varsler; kan bruke mer batteri.",
+    "background_download_info": "Fortsett manuelle nedlastinger i bakgrunnen. Fremdrift i varsler.",
     "background_download_pause": "Sett på pause",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Jevne overganger mellom seksjoner"
@@ -4984,7 +4984,7 @@
     "decor_nowhere": "Нигде",
     "background_downloads": "Преузимања у позадини",
     "large_reaction_effects": "Велики ефекти реакција",
-    "background_download_info": "Nastavi ručna preuzimanja u pozadini. Napredak u obaveštenjima; može povećati potrošnju baterije.",
+    "background_download_info": "Nastavi ručna preuzimanja u pozadini. Napredak u obaveštenjima.",
     "background_download_pause": "Паузирај",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/с",
     "smooth_section_transitions": "Glatki prelazi između odeljaka"
@@ -5112,7 +5112,7 @@
     "decor_nowhere": "Nikde",
     "background_downloads": "Sťahovanie na pozadí",
     "large_reaction_effects": "Veľké efekty reakcií",
-    "background_download_info": "Pokračovať v ručnom sťahovaní na pozadí. Priebeh v upozorneniach; môže zvýšiť spotrebu batérie.",
+    "background_download_info": "Pokračovať v ručnom sťahovaní na pozadí. Priebeh v upozorneniach.",
     "background_download_pause": "Pozastaviť",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/s",
     "smooth_section_transitions": "Plynulé prechody medzi sekciami"
@@ -5241,7 +5241,7 @@
     "decor_nowhere": "எங்கும் இல்லை",
     "background_downloads": "பின்னணிப் பதிவிறக்கங்கள்",
     "large_reaction_effects": "பெரிய எதிர்வினை விளைவுகள்",
-    "background_download_info": "கைமுறை பதிவிறக்கங்களை பின்னணியில் தொடரவும். முன்னேற்றம் அறிவிப்புகளில் தெரியும்; மின்கலப் பயன்பாடு அதிகரிக்கலாம்.",
+    "background_download_info": "கைமுறை பதிவிறக்கங்களை பின்னணியில் தொடரவும். முன்னேற்றம் அறிவிப்புகளில் தெரியும்.",
     "background_download_pause": "இடைநிறுத்து",
     "background_download_progress": "%1$d · %2$s / %3$s · %4$s/வி",
     "smooth_section_transitions": "பிரிவுகளுக்கு இடையே மென்மையான மாற்றங்கள்"
