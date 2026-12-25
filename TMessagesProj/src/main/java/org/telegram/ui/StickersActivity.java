@@ -266,7 +266,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         // their own rounded surface; never merge individual grid cells into
         // the list section bitmap (that assumes one column).
         final int gridType = StickerSetCell.GridFactory.gridViewType();
-        final int gridHeaderType = UItem.getFactory(StickerGridHeaderFactory.class).viewType;
+        final int gridHeaderType = StickerGridHeaderFactory.gridViewType();
         listView.setSections(view -> !(view instanceof TextInfoPrivacyCell)
                         && !(view instanceof ShadowSectionCell)
                         && !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
@@ -276,8 +276,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         listView.addItemDecoration(new RecyclerView.ItemDecoration() {
             @Override public void getItemOffsets(android.graphics.Rect out, View view, RecyclerView parent, RecyclerView.State state) {
                 RecyclerView.ViewHolder holder = parent.getChildViewHolder(view);
-                if (holder.getItemViewType() != gridType || !(view.getLayoutParams() instanceof androidx.recyclerview.widget.GridLayoutManager.LayoutParams)) return;
+                if (holder == null || holder.getItemViewType() != gridType || !(view.getLayoutParams() instanceof androidx.recyclerview.widget.GridLayoutManager.LayoutParams)) return;
                 int column = ((androidx.recyclerview.widget.GridLayoutManager.LayoutParams) view.getLayoutParams()).getSpanIndex();
+                if (column < 0 || column >= 3) return;
                 // Match the section's 12dp outer edge (4dp is inside each card).
                 out.left += dp(8 - 4 * column);
                 out.right += dp(4 * column);
@@ -951,6 +952,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     private static final class StickerGridHeaderFactory extends StickerHeaderFactory {
         static { setup(new StickerGridHeaderFactory()); }
+
+        static int gridViewType() { return UItem.getFactory(StickerGridHeaderFactory.class).viewType; }
 
         static UItem of(CharSequence label) {
             UItem item = UItem.ofFactory(StickerGridHeaderFactory.class);
