@@ -28,6 +28,8 @@ import java.util.function.IntPredicate;
  * The anchor remains measured (INVISIBLE while open), so surrounding settings never move.
  * Multiple selections stay open, single selections fold immediately. */
 public final class OriGramDropdown extends OriGramPressMotion.Frame implements Theme.Colorable {
+    @Override protected boolean pressWholeSurface() { return true; }
+
     private final Theme.ResourcesProvider provider;
     private final BottomSheet sheet;
     private final String title;
@@ -43,6 +45,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private SimpleActionBarMenuOverlay standaloneOverlay;
 
     public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) { standaloneOverlay = overlay; }
+    private int menuMaxHeightDp = 0;
+    public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
     private boolean accentForActiveAction;
     private boolean mutedAccent = true;
     private boolean uniformSecondaryColor;
@@ -334,6 +338,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     private final class ChoiceRow extends OriGramPressMotion.Text {
+        @Override protected boolean pressWholeSurface() { return true; }
         private android.animation.ValueAnimator selectionAnimator;
         private float selectionProgress;
         private boolean checked;
@@ -396,7 +401,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         }
     }
 
-    private void open() {
+    public void open() {
         if (!isEnabled() || !isAttachedToWindow() || getWidth() <= 0) return;
         SimpleActionBarMenuOverlay overlay = sheet == null ? standaloneOverlay : sheet.getSimpleMenuOverlay();
         if (overlay == null || overlay.getVisibility() == View.VISIBLE && overlay.isOpened()) return;
@@ -408,6 +413,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 @Override public void setMenuGlassFrostedProgress(float progress) {
                     if (sheet != null) super.setMenuGlassFrostedProgress(progress);
                 }
+                @Override public int getMenuMaxHeight() { return menuMaxHeightDp > 0 ? dp(menuMaxHeightDp) : 0; }
                 @Override public boolean isMenuCentered() { return true; }
                 @Override public boolean isMenuContentFadeByShape() { return true; }
                 @Override public float getMenuAnchorCornerRadius() { return dp(16); }
@@ -431,6 +437,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 OriGramInlineLabelIcon.apply(row, choiceIcons[i]);
             }
             row.setMinHeight(dp(46));
+            row.setMaxLines(2);
+            row.setEllipsize(TextUtils.TruncateAt.END);
             row.setMinimumWidth(Math.max(dp(112), getWidth() - dp(10)));
             int sidePadding = dp(16);
             row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
