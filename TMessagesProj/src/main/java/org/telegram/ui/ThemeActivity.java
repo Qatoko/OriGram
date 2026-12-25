@@ -5320,11 +5320,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private final class LogicBrowserCell extends LogicCapsuleRow {
         final OriGramToggleButton toggle;
+        final OriGramActionButton details;
+
         LogicBrowserCell(Context context) {
             super(context);
-            setTag(RecyclerListView.TAG_NOT_SECTION);
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBaselineAligned(false);
+            row.setClipChildren(false);
             toggle = new OriGramToggleButton(context, getResourceProvider(), "");
             toggle.setMaxLines(8);
             toggle.setMinHeight(dp(48));
@@ -5333,21 +5337,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 refresh();
             });
             row.addView(toggle, new LinearLayout.LayoutParams(0, -2, 1));
-            OriGramActionButton details = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE, "");
+            details = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE_ICON, "");
             details.setContentDescription(getString(R.string.InappBrowser));
             details.setOnClickListener(v -> presentFragment(new WebBrowserSettings(null)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), -1);
             lp.leftMargin = dp(6);
             row.addView(details, lp);
             addView(row, new LinearLayout.LayoutParams(-1, -2));
-            OriGramSettingsCapsules.wrap(this, getResourceProvider(), null, row);
         }
         void refresh() {
-            setPadding(dp(12), 0, dp(12), 0);
+            setPadding(dp(18), dp(8), dp(18), dp(8));
             toggle.setTypeface(android.graphics.Typeface.DEFAULT);
             toggle.setText(logicLabel(getString(R.string.InappBrowser), getString(R.string.InappBrowserInfo)));
             toggle.setLabelIcon(R.drawable.msg2_language);
             toggle.setChecked(getMessagesController().isWebBrowserInAppEnabled());
+            details.updateColors();
         }
     }
 
