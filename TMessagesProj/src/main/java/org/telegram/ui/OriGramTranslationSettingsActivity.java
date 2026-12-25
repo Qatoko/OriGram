@@ -750,8 +750,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             translated.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(10), AndroidUtilities.dp(4), AndroidUtilities.dp(10));
             translated.setText(result == null ? (failed ? tr("Перевод недоступен", "Translation unavailable") : LocaleController.getString(R.string.Loading)) : result);
             panel.addView(translated, new LinearLayout.LayoutParams(-1, -2));
-            OriGramActionButton providerPreview = new OriGramActionButton(context, resourceProvider,
-                    OriGramActionButton.Kind.PANEL, og("translator") + " · " + engineName(provider));
+            OriGramDropdown providerPreview = new OriGramDropdown(context, resourceProvider, og("translator"),
+                    new String[]{engineName(provider)}, i -> true, i -> {}, false, null);
+            providerPreview.setUniformSecondaryColor(true);
+            providerPreview.setLabelIcon(R.drawable.msg_settings);
             providerPreview.setClickable(false);
             providerPreview.setFocusable(false);
             panel.addView(providerPreview, new LinearLayout.LayoutParams(-1, -2));
