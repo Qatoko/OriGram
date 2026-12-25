@@ -164,7 +164,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private ChoiceStrip sourceChoices, displayChoices, positionChoices;
     private OriGramSettingsCapsules.Dependency positionDependency;
     private EditorToggle manualCell, chatCell;
-    private TextInfoPrivacyCell previewInfo;
     private int sourceIndex, generation;
     private CancellationSignal signal;
     private Runnable timeout;
@@ -233,9 +232,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         cancelPending();
         result = TextUtils.isEmpty(value) || value.length() > 16384 ? null : value;
         failed = result == null;
-        status = engine + " · " + (failed
-                ? failureLabel(failure) + " " + tr("Нажмите для повтора.", "Tap to retry.")
-                : tr("Результат переводчика", "Translator result"));
+        status = failed ? failureLabel(failure) + " " + tr("Нажмите для повтора.", "Tap to retry.") : null;
         renderPreview();
     }
 
@@ -330,7 +327,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         previewHost.setClipToOutline(true);
         ScrollView viewport = new ScrollView(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, previewHeightLimit - AndroidUtilities.dp(32)), MeasureSpec.AT_MOST));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, previewHeightLimit), MeasureSpec.AT_MOST));
             }
         };
         viewport.setVerticalScrollBarEnabled(false);
@@ -342,12 +339,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         previewArea.addView(viewport, LayoutHelper.createLinear(-1, -2,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, 0));
-        previewInfo = new TextInfoPrivacyCell(context, resourceProvider);
-        previewInfo.setTextGravity(Gravity.CENTER);
-        previewInfo.setTopPadding(3);
-        previewInfo.setBottomPadding(5);
-        previewInfo.setOnClickListener(v -> { if (failed) requestPreview(); });
-        previewArea.addView(previewInfo, LayoutHelper.createLinear(-1, -2));
         editorHost.addView(previewArea, new LinearLayout.LayoutParams(-1, -2));
 
         editorPanel = new OriGramPreviewEditor.Panel(context, this::dismissEditor, () -> closing);
@@ -718,6 +709,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             }
         }
         if (!SharedConfig.translationInline()) {
+            preview.setPadding(preview.getPaddingLeft(), preview.getPaddingTop(), preview.getPaddingRight(), 0);
             Context context = previewHost.getContext();
             // The chat wallpaper is drawn by ThemePreviewMessagesCell behind ALL its children,
             // including the rounded translation panel. Do not put an opaque rectangle behind it.
@@ -739,14 +731,32 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             hp.bottomMargin = AndroidUtilities.dp(7);
             panel.addView(handle, hp);
             TextView title = new TextView(context);
-            title.setText(LocaleController.getString(R.string.AutomaticTranslation));
+            int[] ids = providerIds();
+            String[] names = new String[ids.length];
+            for (int i = 0; i < ids.length; i++) names[i] = engineName(ids[i]);
+            TranslateAlert2.setProviderHeader(title, engineName(provider), resourceProvider,
+                    () -> TranslateAlert2.openHeaderChoices(title, resourceProvider, names,
+                            index -> ids[index] == SharedConfig.translationProvider(),
+                            index -> chooseProvider(ids[index])));
             title.setTextSize(17);
             title.setTypeface(AndroidUtilities.bold());
             title.setGravity(Gravity.CENTER);
             title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
             panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
             TextView languages = new TextView(context);
-            languages.setText(sourceLabels()[sourceIndex] + " → " + targetLabel);
+            ArrayList<TranslateController.Language> previewLanguages = new ArrayList<>(availableLanguages);
+            previewLanguages.removeIf(language -> OriGramTranslationLanguages.sameLanguage(provider, language.code, SOURCE_CODES[sourceIndex]));
+            String[] namesForPreview = new String[previewLanguages.size()];
+            for (int i = 0; i < namesForPreview.length; i++) namesForPreview[i] = previewLanguages.get(i).displayName;
+            TranslateAlert2.setHeaderLink(languages, sourceLabels()[sourceIndex] + " → ", targetLabel,
+                    Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourceProvider), () ->
+                            TranslateAlert2.openHeaderChoices(languages, resourceProvider, namesForPreview,
+                                    index -> OriGramTranslationLanguages.sameLanguage(provider, target, previewLanguages.get(index).code),
+                                    index -> {
+                                        TranslateAlert2.setToLanguage(previewLanguages.get(index).code);
+                                        notifyChatTranslationChanged();
+                                        requestPreview();
+                                    }));
             languages.setTextSize(13);
             languages.setGravity(Gravity.CENTER);
             languages.setTextColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
@@ -756,20 +766,22 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             translated.setGravity(Gravity.START);
             translated.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
             translated.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(10), AndroidUtilities.dp(4), AndroidUtilities.dp(10));
-            translated.setText(result == null ? (failed ? tr("Перевод недоступен", "Translation unavailable") : LocaleController.getString(R.string.Loading)) : result);
+            translated.setText(result == null ? (failed ? status : LocaleController.getString(R.string.Loading)) : result);
+            if (failed) translated.setOnClickListener(v -> requestPreview());
             panel.addView(translated, new LinearLayout.LayoutParams(-1, -2));
-            OriGramDropdown providerPreview = new OriGramDropdown(context, resourceProvider, og("translator"),
-                    new String[]{engineName(provider)}, i -> true, i -> {}, false, null);
-            providerPreview.setUniformSecondaryColor(true);
-            providerPreview.setLabelIcon(R.drawable.msg_settings);
-            providerPreview.setClickable(false);
-            providerPreview.setFocusable(false);
-            panel.addView(providerPreview, new LinearLayout.LayoutParams(-1, -2));
             preview.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         }
         previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
-        previewInfo.setText(status);
-        previewInfo.setClickable(failed);
+        if (SharedConfig.translationInline() && result == null && failed) {
+            TextView error = new TextView(preview.getContext());
+            error.setText(status);
+            error.setTextSize(13);
+            error.setGravity(Gravity.CENTER);
+            error.setTextColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
+            error.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6));
+            error.setOnClickListener(v -> requestPreview());
+            preview.addView(error, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private void chooseProvider(int provider) {
