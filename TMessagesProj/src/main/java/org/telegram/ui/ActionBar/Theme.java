@@ -7819,7 +7819,9 @@ public class Theme {
             dialogs_archiveTextPaintSmall = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_archiveTextPaintSmall.setTypeface(AndroidUtilities.bold());
             dialogs_onlinePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) dialogs_onlinePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             dialogs_offlinePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) dialogs_offlinePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             dialogs_tagTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_tagTextPaint.setTypeface(AndroidUtilities.bold());
 
@@ -7961,6 +7963,74 @@ public class Theme {
         setDrawableColorByKey(dialogs_spamDrawable, key_chats_draft);
     }
 
+    /** UI thread: update only text paints; keep icons, wallpaper and media resources intact. */
+    public static void applyOriGramFontPaints() {
+        synchronized (sync) {
+            Typeface regular = org.telegram.messenger.OriGramSystemFonts.regular();
+            Typeface emphasis = AndroidUtilities.bold();
+            for (TextPaint paint : new TextPaint[]{
+                    dialogs_timePaint,
+                    dialogs_onlinePaint,
+                    dialogs_offlinePaint,
+                    chat_msgTextPaint,
+                    chat_msgGameTextPaint,
+                    chat_replyTextPaint,
+                    chat_quoteTextPaint,
+                    chat_explanationTextPaint,
+                    chat_titleLabelTextPaint,
+                    chat_forwardNamePaint,
+                    chat_adminPaint,
+                    chat_timePaint,
+                    chat_infoPaint,
+                    chat_locationAddressPaint,
+                    chat_audioTimePaint,
+                    chat_audioPerformerPaint,
+                    chat_contactPhonePaint,
+                    chat_durationPaint,
+                    chat_shipmentPaint,
+                    chat_ephemeralPaint,
+                    chat_contextResult_descriptionTextPaint,
+                    chat_actionTextPaint2,
+                    chat_actionTextPaint3}) {
+                if (paint != null) paint.setTypeface(regular);
+            }
+            for (TextPaint paint : new TextPaint[]{
+                    dialogs_countTextPaint,
+                    dialogs_countTextPaint2,
+                    dialogs_searchNamePaint,
+                    dialogs_searchNameEncryptedPaint,
+                    dialogs_messageNamePaint,
+                    dialogs_archiveTextPaint,
+                    dialogs_archiveTextPaintSmall,
+                    dialogs_tagTextPaint,
+                    dialogs_timePaintBold,
+                    dialogs_timePaintBoldAccent,
+                    chat_msgBotButtonPaint,
+                    chat_namePaint,
+                    chat_replyNamePaint,
+                    chat_topicTextPaint,
+                    chat_infoBoldPaint,
+                    chat_stickerCommentCountPaint,
+                    chat_docNamePaint,
+                    chat_locationTitlePaint,
+                    chat_audioTitlePaint,
+                    chat_botButtonPaint,
+                    chat_contactNamePaint,
+                    chat_gamePaint,
+                    chat_instantViewPaint,
+                    chat_actionTextPaint,
+                    chat_unlockExtendedMediaTextPaint,
+                    chat_contextResult_titleTextPaint,
+                    chat_commentTextPaint}) {
+                if (paint != null) paint.setTypeface(emphasis);
+            }
+            if (dialogs_namePaint != null) for (TextPaint paint : dialogs_namePaint) if (paint != null) paint.setTypeface(emphasis);
+            if (dialogs_nameEncryptedPaint != null) for (TextPaint paint : dialogs_nameEncryptedPaint) if (paint != null) paint.setTypeface(emphasis);
+            if (dialogs_messagePaint != null) for (TextPaint paint : dialogs_messagePaint) if (paint != null) paint.setTypeface(regular);
+            if (dialogs_messagePrintingPaint != null) for (TextPaint paint : dialogs_messagePrintingPaint) if (paint != null) paint.setTypeface(regular);
+        }
+    }
+
     public static void destroyResources() {
 
     }
@@ -8023,6 +8093,7 @@ public class Theme {
                 chat_msgTextCode3Paint.setTypeface(Typeface.MONOSPACE);
                 chat_msgCodeBgPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_ephemeralPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_ephemeralPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             }
 
             final float[] emojiSizePercents = new float[] {.68f, .46f, .34f, .28f, .22f, .19f};
@@ -8058,6 +8129,7 @@ public class Theme {
 
         if (chat_infoPaint == null) {
             chat_infoPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_infoPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_infoBoldPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_infoBoldPaint.setTypeface(AndroidUtilities.bold());
             chat_stickerCommentCountPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -8071,6 +8143,7 @@ public class Theme {
             chat_locationTitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_locationTitlePaint.setTypeface(AndroidUtilities.bold());
             chat_locationAddressPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_locationAddressPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_urlPaint = new Paint();
             chat_urlPaint.setPathEffect(LinkPath.getRoundedEffect());
             chat_outUrlPaint = new Paint();
@@ -8085,32 +8158,43 @@ public class Theme {
             chat_radialProgress2Paint.setStrokeCap(Paint.Cap.ROUND);
             chat_radialProgress2Paint.setStyle(Paint.Style.STROKE);
             chat_audioTimePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_audioTimePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_livePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_livePaint.setTypeface(Typeface.DEFAULT_BOLD);
             chat_audioTitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_audioTitlePaint.setTypeface(AndroidUtilities.bold());
             chat_audioPerformerPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_audioPerformerPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_botButtonPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_botButtonPaint.setTypeface(AndroidUtilities.bold());
             chat_contactNamePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_contactNamePaint.setTypeface(AndroidUtilities.bold());
             chat_contactPhonePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_contactPhonePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_durationPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_durationPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_gamePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_gamePaint.setTypeface(AndroidUtilities.bold());
             chat_shipmentPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_shipmentPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_timePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_adminPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_adminPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_ephemeralPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_ephemeralPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_namePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_namePaint.setTypeface(AndroidUtilities.bold());
             chat_forwardNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_forwardNamePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_replyNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_replyNamePaint.setTypeface(AndroidUtilities.bold());
             chat_replyTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_replyTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_topicTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_topicTextPaint.setTypeface(AndroidUtilities.bold());
             chat_titleLabelTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_titleLabelTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_commentTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_instantViewPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_instantViewPaint.setTypeface(AndroidUtilities.bold());
@@ -8129,7 +8213,9 @@ public class Theme {
             chat_statusRecordPaint.setStrokeCap(Paint.Cap.ROUND);
             chat_actionTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_actionTextPaint2 = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_actionTextPaint2.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_actionTextPaint3 = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_actionTextPaint3.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_actionTextPaint.setTypeface(AndroidUtilities.bold());
             chat_unlockExtendedMediaTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_unlockExtendedMediaTextPaint.setTypeface(AndroidUtilities.bold());
@@ -8139,6 +8225,7 @@ public class Theme {
             chat_contextResult_titleTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_contextResult_titleTextPaint.setTypeface(AndroidUtilities.bold());
             chat_contextResult_descriptionTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_contextResult_descriptionTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             chat_composeBackgroundPaint = new Paint();
             chat_radialProgressPausedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             chat_radialProgressPausedSeekbarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

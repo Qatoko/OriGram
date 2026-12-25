@@ -244,6 +244,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private String pendingLocalFontExport;
     private boolean pendingLocalFontEmoji;
     private boolean localTextFontBusy;
+    private boolean applyingLocalFont;
     private int localEmojiRow = -1;
     private int systemFontRow = -1;
     private AppearanceAssetsEditor appearanceAssetsEditor;
@@ -252,6 +253,36 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private String fontText(String ru, String en) {
         return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? ru : en;
+    }
+
+    private void applyLocalTextFont() {
+        Activity activity = getParentActivity();
+        if (!(activity instanceof LaunchActivity) || localTextFontBusy || applyingLocalFont
+                || !org.telegram.messenger.OriGramSystemFonts.pending(activity)) return;
+        Context app = activity.getApplicationContext();
+        applyingLocalFont = localTextFontBusy = true;
+        if (appearanceAssetsEditor != null) appearanceAssetsEditor.refreshControls();
+        new Thread(() -> {
+            org.telegram.messenger.OriGramSystemFonts.Selection prepared =
+                    org.telegram.messenger.OriGramSystemFonts.prepare(app);
+            AndroidUtilities.runOnUIThread(() -> {
+                applyingLocalFont = localTextFontBusy = false;
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                if (!org.telegram.messenger.OriGramSystemFonts.matches(app, prepared)) {
+                    refreshAppearanceAssets();
+                    showDialog(new AlertDialog.Builder(activity).setTitle(ogText("system_font_title"))
+                            .setMessage(fontText("Не удалось применить шрифт. Проверьте выбранный файл и параметры.",
+                                    "Could not apply the font. Check the file and its settings."))
+                            .setPositiveButton(getString(R.string.OK), null).create());
+                    return;
+                }
+                // Restore the underlying screen before rebuilding navigation views.
+                closeAppearanceAssets(false);
+                AndroidUtilities.applyOriGramFonts(prepared);
+                Theme.applyOriGramFontPaints();
+                ((LaunchActivity) activity).rebuildAllFragments(true);
+            });
+        }, "OriGramFontApply").start();
     }
 
     private void importTextFont(android.net.Uri uri) {
@@ -1747,6 +1778,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final String[] titles = {ogText("icon_pack_title"), ogText("system_font_title"), ogText("local_emoji_title")};
         int selected = Math.max(0, Math.min(2, appearanceAssetsTab));
         int controlsRevision;
+        OriGramActionButton applyFontButton;
         boolean closing;
         private final Runnable refreshFontVariation = this::refreshVariableSample;
 
@@ -1926,7 +1958,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void refreshVariableSample() {
-            if (!closing) preview.refresh(false);
+            if (!closing) {
+                preview.refresh(false);
+                updateApplyFontButton();
+            }
+        }
+
+        private void updateApplyFontButton() {
+            if (applyFontButton == null) return;
+            boolean enabled = !localTextFontBusy && org.telegram.messenger.OriGramSystemFonts.pending(getContext());
+            applyFontButton.setEnabled(enabled);
+            applyFontButton.setAlpha(enabled ? 1f : .45f);
         }
 
         private String axisTitle(String tag) {
@@ -1982,7 +2024,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), axisTitle(axis.tag),
                                 pos -> axisValue(axis, pos * org.telegram.messenger.OriGramFontAxes.STEPS / steps),
                                 pos -> {
-                                    if (closing || selected != 1 || !id.equals(
+                                    if (closing || localTextFontBusy || selected != 1 || !id.equals(
                                             org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
                                     float value = axis.value(pos * org.telegram.messenger.OriGramFontAxes.STEPS / steps);
                                     org.telegram.messenger.OriGramSystemFonts.setAxis(context, id, axis, value);
@@ -1992,13 +2034,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 slider.setState(0, steps, Math.round(axis.position(variation.value(axis)) * steps
                         / (float) org.telegram.messenger.OriGramFontAxes.STEPS));
                 slider.setMarker(axis.position(axis.normal) / (float) org.telegram.messenger.OriGramFontAxes.STEPS);
+                slider.setEnabled(!localTextFontBusy);
                 sliders.add(slider);
                 section.addView(slider, new LinearLayout.LayoutParams(-1, -2));
             }
             OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
                     OriGramActionButton.Kind.ACTION, fontText("Сбросить параметры", "Reset axes"));
             reset.setOnClickListener(v -> {
-                if (closing || selected != 1 || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
+                if (closing || localTextFontBusy || selected != 1 || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
                 org.telegram.messenger.OriGramSystemFonts.resetAxes(context, id);
                 refreshControls();
                 preview.refresh(false);
@@ -2020,6 +2063,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         void refreshControls() {
             int revision = ++controlsRevision;
+            applyFontButton = null;
             controls.removeAllViews();
             title.setText(titles[selected]);
             Context context = getContext();
@@ -2077,9 +2121,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     addAction(localTextFontBusy ? fontText("Импорт…", "Importing…") : fontText("Добавить шрифт", "Add font"),
                             () -> { if (!localTextFontBusy) importFile(REQUEST_LOCAL_TEXT_FONT); });
                 }
+                applyFontButton = addAction(applyingLocalFont ? fontText("Применение…", "Applying…")
+                        : fontText("Применить шрифт", "Apply font"), ThemeActivity.this::applyLocalTextFont);
+                updateApplyFontButton();
                 if (!requestedFont.isEmpty()) loadVariableControls(requestedFont, revision);
-                hint = ogText("system_font_info") + "\n" + fontText("Удерживайте собственный шрифт для экспорта или удаления.",
-                        "Hold a custom font to export or remove it.");
+                hint = fontText("Применение обновляет интерфейс без перезапуска приложения. Удерживайте собственный шрифт для экспорта или удаления.",
+                        "Apply updates the interface without restarting the app. Hold a custom font to export or remove it.");
             } else {
                 String requested = org.telegram.messenger.OriGramLocalEmoji.requestedId(context);
                 addChoice(ogText("local_emoji_native"), requested.isEmpty(), () -> {

@@ -9,31 +9,74 @@ import java.io.*;
 import java.security.MessageDigest;
 import java.util.*;
 
-/** Process-scoped font choice: never invalidate existing layout or Typeface caches mid-session. */
+/** Prepared font generations; apply explicitly after the preview, never during slider movement. */
 public final class OriGramSystemFonts {
     private static final String PREFS = "origram_system_fonts";
     private static final String KEY = "enabled";
-    private static volatile boolean active;
-    private static volatile Typeface custom;
-    private static String activeId = "";
-    private static Variation activeVariation = new Variation(Collections.emptyMap());
-    private static List<OriGramFontAxes.Axis> activeAxes = Collections.emptyList();
-    private static File activeFile;
+    private static volatile Selection selection = new Selection(false, "", new Variation(Collections.emptyMap()), null, Collections.emptyMap());
+    private static volatile int generation;
+    private static final Set<String> usedFiles = Collections.synchronizedSet(new HashSet<>());
+
+    public static final class Selection {
+        final boolean system;
+        final String id;
+        final Variation variation;
+        final Typeface regular;
+        final Map<String, Typeface> faces;
+
+        Selection(boolean system, String id, Variation variation, Typeface regular, Map<String, Typeface> faces) {
+            this.system = system;
+            this.id = id;
+            this.variation = variation;
+            this.regular = regular;
+            this.faces = Collections.unmodifiableMap(new HashMap<>(faces));
+        }
+    }
+
+    private static String faceKey(int weight, boolean italic) { return weight + ":" + italic; }
+
+    /** Worker-thread preparation. No live caches or views are changed here. */
+    public static Selection prepare(Context context) {
+        String id = requestedId(context);
+        boolean system = requested(context);
+        Variation variation = variation(context, id);
+        if (id.isEmpty()) return new Selection(system, id, variation, null, Collections.emptyMap());
+        File file = file(context, id);
+        List<OriGramFontAxes.Axis> axes = axes(context, id);
+        Typeface normal = styled(file, axes, variation, 400, false);
+        if (normal == null) return null;
+        Map<String, Typeface> faces = new HashMap<>();
+        for (int weight : new int[]{400, 500, 800}) for (boolean italic : new boolean[]{false, true}) {
+            if (weight == 400 && !italic) continue;
+            Typeface face = styled(file, axes, variation, weight, italic);
+            if (face != null) faces.put(faceKey(weight, italic), face);
+        }
+        return new Selection(false, id, variation, normal, faces);
+    }
+
+    public static boolean matches(Context context, Selection prepared) {
+        return prepared != null && prepared.id.equals(requestedId(context))
+                && prepared.system == requested(context)
+                && prepared.variation.key.equals(variation(context, prepared.id).key);
+    }
+
+    /** Called with AndroidUtilities' font cache lock held, before the views are rebuilt. */
+    static void publish(Selection prepared) {
+        if (!prepared.id.isEmpty()) usedFiles.add(prepared.id);
+        selection = prepared;
+        generation++;
+    }
+
+    public static int generation() { return generation; }
     private static final android.util.LruCache<String, List<OriGramFontAxes.Axis>> AXES = new android.util.LruCache<>(12);
     private static final String CUSTOM = "custom_font", PREFIX = "font.";
     private OriGramSystemFonts() {}
 
     public static void initialize(Context context) {
-        active = requested(context);
-        activeId = requestedId(context);
-        if (!activeId.isEmpty()) {
-            activeVariation = variation(context, activeId);
-            activeAxes = axes(context, activeId);
-            activeFile = file(context, activeId);
-            custom = styled(activeFile, activeAxes, activeVariation, 400, false);
-        }
+        Selection prepared = prepare(context);
+        if (prepared != null) publish(prepared);
     }
-    public static boolean active() { return active || custom != null; }
+    public static boolean active() { Selection current = selection; return current.system || current.regular != null; }
     public static boolean requested(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false);
     }
@@ -43,14 +86,16 @@ public final class OriGramSystemFonts {
 
     /** Called under AndroidUtilities' existing font cache lock; null means keep the asset. */
     static Typeface resolve(String path) {
-        if (!active && custom == null) return null;
+        Selection current = selection;
+        if (!current.system && current.regular == null) return null;
         OriGramFontPolicy.Face face = OriGramFontPolicy.resolve(path);
         if (face == null) return null;
-        if (custom != null && "sans-serif".equals(face.family)) {
-            Typeface styled = styled(activeFile, activeAxes, activeVariation, face.weight, face.italic);
-            return styled != null ? styled : weighted(custom, face.weight, face.italic);
+        if (current.regular != null && "sans-serif".equals(face.family)) {
+            if (face.weight == 400 && !face.italic) return current.regular;
+            Typeface styled = current.faces.get(faceKey(face.weight, face.italic));
+            return styled != null ? styled : weighted(current.regular, face.weight, face.italic);
         }
-        if (!active) return null;
+        if (!current.system) return null;
         try {
             Typeface normal = Typeface.create(face.family, Typeface.NORMAL);
             Typeface result;
@@ -235,11 +280,9 @@ public final class OriGramSystemFonts {
         return Typeface.create(base, (weight >= 500 ? Typeface.BOLD : Typeface.NORMAL) | (italic ? Typeface.ITALIC : 0));
     }
     /** Regular text in shared chat and interface paints. Null preserves platform defaults. */
-    public static Typeface regular() { return custom; }
+    public static Typeface regular() { return selection.regular; }
     public static boolean pending(Context context) {
-        String id = requestedId(context);
-        return !activeId.equals(id) || active != requested(context)
-                || !activeVariation.key.equals(variation(context, id).key);
+        return !matches(context, selection);
     }
     public static boolean select(Context context, String id) {
         if (!safe(id) || !file(context, id).isFile()) return false;
@@ -262,7 +305,7 @@ public final class OriGramSystemFonts {
         if (!edit.commit()) return false;
         // Never unlink the font still mapped by this process. Removed active files
         // are reclaimed on a later import, after the next process start.
-        if (!id.equals(activeId)) file(context, id).delete();
+        if (!usedFiles.contains(id)) file(context, id).delete();
         return true;
     }
     /** Worker thread only. Content-addressed, bounded, and selected only after validation. */
@@ -322,7 +365,7 @@ public final class OriGramSystemFonts {
                 String filename = old.getName();
                 if (!filename.endsWith(".font")) continue;
                 String key = filename.substring(0, filename.length() - 5);
-                if (safe(key) && !key.equals(activeId) && !prefs(context).contains(PREFIX + key)) old.delete();
+                if (safe(key) && !usedFiles.contains(key) && !prefs(context).contains(PREFIX + key)) old.delete();
             }
         } finally {
             tmp.delete();

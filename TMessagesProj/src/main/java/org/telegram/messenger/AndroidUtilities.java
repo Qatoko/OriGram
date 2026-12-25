@@ -261,14 +261,28 @@ public class AndroidUtilities {
     public static ThreadLocal<byte[]> bufferLocal = new ThreadLocal<>();
 
     public static Typeface bold() {
-        if (mediumTypeface == null) {
-            if (!OriGramSystemFonts.active() && SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                mediumTypeface = Typeface.create(null, 500, false);
-            } else {
-                mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
+        synchronized (typefaceCache) {
+            if (mediumTypeface == null) {
+                if (!OriGramSystemFonts.active() && SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    mediumTypeface = Typeface.create(null, 500, false);
+                } else {
+                    mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
+                }
             }
+            return mediumTypeface;
         }
-        return mediumTypeface;
+    }
+
+    /** UI thread, after a font generation has been fully prepared. */
+    public static void applyOriGramFonts(OriGramSystemFonts.Selection prepared) {
+        synchronized (typefaceCache) {
+            OriGramSystemFonts.publish(prepared);
+            java.util.Iterator<String> iterator = typefaceCache.keySet().iterator();
+            while (iterator.hasNext()) {
+                if (OriGramFontPolicy.resolve(iterator.next()) != null) iterator.remove();
+            }
+            mediumTypeface = null;
+        }
     }
 
     private static final Hashtable<String, Typeface> typefaceCache = new Hashtable<>();
