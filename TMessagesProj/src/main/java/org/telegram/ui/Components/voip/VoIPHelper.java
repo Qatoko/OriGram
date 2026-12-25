@@ -419,22 +419,21 @@ public class VoIPHelper {
 	public static void permissionDenied(final Activity activity, final Runnable onFinish, int code) {
 		boolean mergedRequest = code == 102;
 		if (!activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) || mergedRequest && !activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-			AlertDialog.Builder dlg = new AlertDialog.Builder(activity)
-					.setMessage(AndroidUtilities.replaceTags(mergedRequest ? LocaleController.getString(R.string.VoipNeedMicCameraPermissionWithHint) : LocaleController.getString(R.string.VoipNeedMicPermissionWithHint)))
-					.setPositiveButton(LocaleController.getString(R.string.Settings), (dialog, which) -> {
-						Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-						Uri uri = Uri.fromParts("package", activity.getPackageName(), null);
-						intent.setData(uri);
-						activity.startActivity(intent);
-					})
-					.setNegativeButton(LocaleController.getString(R.string.ContactsPermissionAlertNotNow), null)
-					.setOnDismissListener(dialog -> {
-						if (onFinish != null)
-							onFinish.run();
-					})
-					.setTopAnimation(mergedRequest ? R.raw.permission_request_camera : R.raw.permission_request_microphone, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
-
-			dlg.show();
+			new org.telegram.ui.OriGramPermissionSheet(activity, null,
+                    org.telegram.ui.OriGramPermissionSheet.iconForAnimation(mergedRequest ? R.raw.permission_request_camera : R.raw.permission_request_microphone),
+                    null, AndroidUtilities.replaceTags(mergedRequest ? LocaleController.getString(R.string.VoipNeedMicCameraPermissionWithHint) : LocaleController.getString(R.string.VoipNeedMicPermissionWithHint)),
+                    LocaleController.getString(R.string.Settings), LocaleController.getString(R.string.ContactsPermissionAlertNotNow), false,
+                    () -> {
+                        try {
+                            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                            intent.setData(Uri.fromParts("package", activity.getPackageName(), null));
+                            activity.startActivity(intent);
+                        } catch (Exception e) {
+                            FileLog.e(e);
+                        } finally {
+                            if (onFinish != null) onFinish.run();
+                        }
+                    }, onFinish).show();
 		}
 	}
 
