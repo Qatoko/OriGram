@@ -242,7 +242,8 @@ public final class OriGramSettingsCapsules {
      */
     public static void installGridSection(RecyclerListView list, Theme.ResourcesProvider provider,
                                           IntPredicate included, int horizontalInset, int innerInset) {
-        list.addItemDecoration(new androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
+        class GridSectionDecoration extends androidx.recyclerview.widget.RecyclerView.ItemDecoration
+                implements org.telegram.ui.Components.blur3.capture.IBlur3Capture {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.RectF rect = new android.graphics.RectF();
             private final Path path = new Path();
@@ -252,7 +253,7 @@ public final class OriGramSettingsCapsules {
                     androidx.recyclerview.widget.RecyclerView parent, androidx.recyclerview.widget.RecyclerView.State state) {
                 int position = parent.getChildAdapterPosition(view);
                 androidx.recyclerview.widget.RecyclerView.Adapter adapter = parent.getAdapter();
-                if (adapter == null || position < 0 || !included.test(position)) return;
+                if (adapter == null || position < 0 || position >= adapter.getItemCount() || !included.test(position)) return;
                 int edge = Math.max(0, horizontalInset - parent.getPaddingLeft());
                 if (!(view.getLayoutParams() instanceof androidx.recyclerview.widget.GridLayoutManager.LayoutParams)) return;
                 androidx.recyclerview.widget.GridLayoutManager.LayoutParams lp =
@@ -279,6 +280,40 @@ public final class OriGramSettingsCapsules {
 
             @Override public void onDraw(android.graphics.Canvas canvas,
                     androidx.recyclerview.widget.RecyclerView parent, androidx.recyclerview.widget.RecyclerView.State state) {
+                drawSections(canvas, parent);
+            }
+
+            @Override public void capture(android.graphics.Canvas canvas, android.graphics.RectF position) {
+                int save = canvas.save();
+                canvas.clipRect(position);
+                drawSections(canvas, list);
+                canvas.restoreToCount(save);
+            }
+
+            @Override public void captureCalculateHash(
+                    org.telegram.ui.Components.blur3.capture.IBlur3Hash builder, android.graphics.RectF position) {
+                builder.add(Theme.getColor(Theme.key_windowBackgroundGray, provider));
+                builder.add(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
+                builder.add(Theme.getColor(Theme.key_dialogBackground, provider));
+                builder.add(list.getWidth());
+                builder.add(list.getHeight());
+                androidx.recyclerview.widget.RecyclerView.Adapter adapter = list.getAdapter();
+                if (adapter == null) return;
+                builder.add(adapter.getItemCount());
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    View child = list.getChildAt(i);
+                    int index = list.getChildAdapterPosition(child);
+                    if (index >= 0 && index < adapter.getItemCount() && included.test(index)) {
+                        builder.add(index);
+                        builder.addF(RecyclerListView.top(child));
+                        builder.addF(RecyclerListView.bottom(child));
+                        builder.add(index == 0 || !included.test(index - 1));
+                        builder.add(index == adapter.getItemCount() - 1 || !included.test(index + 1));
+                    }
+                }
+            }
+
+            private void drawSections(android.graphics.Canvas canvas, androidx.recyclerview.widget.RecyclerView parent) {
                 androidx.recyclerview.widget.RecyclerView.Adapter adapter = parent.getAdapter();
                 if (adapter == null) return;
                 int count = adapter.getItemCount();
@@ -327,7 +362,8 @@ public final class OriGramSettingsCapsules {
                 path.addRoundRect(rect, radii, Path.Direction.CW);
                 canvas.drawPath(path, paint);
             }
-        });
+        }
+        list.addItemDecoration(new GridSectionDecoration());
     }
 
     /** The same section surface also supports mixed grids and lists with custom exclusions. */
