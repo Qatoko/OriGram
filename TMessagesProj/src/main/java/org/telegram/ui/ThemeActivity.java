@@ -2592,6 +2592,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         VideoSeekIntervalCell(Context context) {
             super(context);
             setOrientation(VERTICAL);
+            setTag(RecyclerListView.TAG_NOT_SECTION);
             int[] values = SharedConfig.videoSeekIntervals();
             String[] labels = new String[values.length];
             for (int i = 0; i < values.length; i++) labels[i] = LocaleController.formatPluralString("Seconds", values[i]);
@@ -2617,6 +2618,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         HidingSettingsCell(Context context) {
             super(context);
             setOrientation(VERTICAL);
+            setTag(RecyclerListView.TAG_NOT_SECTION);
             trending = addHidingToggle(context, MessageOption.HIDE_TRENDING);
             greeting = addHidingToggle(context, MessageOption.HIDE_GREETING_STICKER);
             aiEditor = addHidingToggle(context, MessageOption.HIDE_AI_EDITOR);
