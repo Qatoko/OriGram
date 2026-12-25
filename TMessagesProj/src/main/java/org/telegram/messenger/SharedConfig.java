@@ -801,7 +801,7 @@ public class SharedConfig {
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             videoSeekSeconds = normalizeVideoSeekSeconds(preferences.getInt("oriGramVideoSeekSeconds", 10));
             for (MessageOption option : MessageOption.values()) {
-                option.enabled = preferences.getBoolean("oriGram_" + option.key, false);
+                option.enabled = preferences.getBoolean("oriGram_" + option.key, option == MessageOption.GOOGLE_FALLBACK);
             }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);
