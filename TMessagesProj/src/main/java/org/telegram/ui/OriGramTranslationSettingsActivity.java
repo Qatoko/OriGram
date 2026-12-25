@@ -226,6 +226,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private void requestPreview() {
+        if (closing || previewHost == null) return;
         cancelPending();
         int id = generation;
         final int provider = SharedConfig.translationProvider();
@@ -532,7 +533,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private void enableChatTranslation(int provider) {
-        if (provider != SharedConfig.translationProvider() || isFinished) return;
+        if (provider != SharedConfig.translationProvider() || isFinished || closing) return;
         if (OriGramTranslationEngine.external(provider)) SharedConfig.setTranslationExternalChat(true);
         getMessagesController().getTranslateController().setChatTranslateEnabled(true);
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
@@ -563,8 +564,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 tab.setTextSize(13);
                 tab.setTypeface(AndroidUtilities.bold());
                 tab.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
-                tab.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8));
-                tab.setMinHeight(AndroidUtilities.dp(44));
+                tab.setPadding(AndroidUtilities.dp(3), 0, AndroidUtilities.dp(3), 0);
+                tab.setMaxLines(2);
                 tab.setOnClickListener(v -> change.accept(index));
                 strip.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
             }
@@ -853,6 +854,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
 
     @Override public void onInsets(int left, int top, int right, int bottom) {
         super.onInsets(left, top, right, bottom);
-        if (fragmentView != null) fragmentView.setPadding(left, 0, right, bottom + AndroidUtilities.dp(8));
+        if (fragmentView != null) fragmentView.setPadding(left, 0, right, 0);
+        if (settingsScroll != null) OriGramPreviewLayout.setBottomPadding(settingsScroll, OriGramPreviewLayout.contentBottom(bottom));
     }
 }
