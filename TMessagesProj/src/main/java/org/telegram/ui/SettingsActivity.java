@@ -1948,37 +1948,74 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicHelp() {
-        if (getParentActivity() == null) return;
-        BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity(), false, getResourceProvider());
-        builder.setTitle(getString(R.string.SettingsHelp));
-        builder.setItems(new CharSequence[] {
-            getString(R.string.AskAQuestion), getString(R.string.TelegramFAQ),
-            getString(R.string.TelegramFeatures), getString(R.string.PrivacyPolicy)
-        }, new int[] { R.drawable.settings_ask, R.drawable.settings_faq,
-            R.drawable.settings_features, R.drawable.settings_policy }, (dialog, which) -> {
-            switch (which) {
-                case 0:
-                    showDialog(AlertsCreator.createSupportAlert(this, resourceProvider));
-                    break;
-                case 1:
-                    Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.TelegramFaqUrl));
-                    break;
-                case 2:
-                    if (MessagesController.getInstance(currentAccount).isFrozen()) {
-                        AccountFrozenAlert.show(currentAccount);
-                    } else {
-                        Browser.openUrl(getContext(), LocaleController.getString(R.string.TelegramFeaturesUrl));
-                    }
-                    break;
-                case 3:
-                    Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.PrivacyPolicyUrl));
-                    break;
-            }
-        });
-        BottomSheet sheet = builder.create();
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
+            @Override public boolean wantsOriGramInteractiveBackground() { return false; }
+        };
         sheet.setOriGramDragHandle(true);
         sheet.setOriGramModalHostRequested(true);
-        showDialog(sheet);
+        sheet.setOriGramPredictiveBackRequested(true);
+        sheet.setApplyTopPadding(false);
+        sheet.setApplyBottomPadding(true);
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+
+        TextView heading = org.telegram.ui.Components.OriGramSettingsCapsules.heading(
+                activity, getResourceProvider(), getString(R.string.SettingsHelp));
+        heading.setTextSize(16);
+        heading.setTypeface(AndroidUtilities.bold());
+        content.addView(heading, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 12));
+
+        final int[] chosen = {-1};
+        int[] labels = {R.string.AskAQuestion, R.string.TelegramFAQ, R.string.TelegramFeatures, R.string.PrivacyPolicy};
+        int[] icons = {R.drawable.settings_ask, R.drawable.settings_faq, R.drawable.settings_features, R.drawable.settings_policy};
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            org.telegram.ui.Components.OriGramActionButton button = new org.telegram.ui.Components.OriGramActionButton(
+                    activity, getResourceProvider(),
+                    i == 0 ? org.telegram.ui.Components.OriGramActionButton.Kind.ACTION
+                            : org.telegram.ui.Components.OriGramActionButton.Kind.PAGE,
+                    getString(labels[i]));
+            button.setTypeface(AndroidUtilities.bold());
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, icons[i]);
+            content.addView(button, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, i == 0 ? 0 : 6, 0, 0));
+            button.setOnClickListener(v -> {
+                if (chosen[0] != -1) return;
+                chosen[0] = index;
+                sheet.dismiss();
+            });
+        }
+        sheet.setCustomView(content);
+        showDialog(sheet, dialog -> {
+            int which = chosen[0];
+            chosen[0] = -1;
+            if (which < 0 || getParentActivity() == null) return;
+            // Open the next surface only after the help sheet has detached.
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getParentActivity() == null) return;
+                switch (which) {
+                    case 0:
+                        showDialog(AlertsCreator.createSupportAlert(this, resourceProvider));
+                        break;
+                    case 1:
+                        Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.TelegramFaqUrl));
+                        break;
+                    case 2:
+                        if (MessagesController.getInstance(currentAccount).isFrozen()) {
+                            AccountFrozenAlert.show(currentAccount);
+                        } else {
+                            Browser.openUrl(getContext(), LocaleController.getString(R.string.TelegramFeaturesUrl));
+                        }
+                        break;
+                    case 3:
+                        Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.PrivacyPolicyUrl));
+                        break;
+                }
+            });
+        });
     }
 
     private void updateMosaicProfileBackground() {
