@@ -33,7 +33,7 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         this.kind = kind;
         setGravity(Gravity.CENTER);
         setTextSize(15);
-        setMinHeight(dp(48));
+        setMinHeight(dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
         setClickable(true);
         setFocusable(true);
         setText(label);
@@ -108,10 +108,10 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         } else {
             setTextColor(color(kind == Kind.DESTRUCTIVE ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText));
         }
-        Drawable front = Theme.createSimpleSelectorRoundRectDrawable(dp(16), base, color(Theme.key_listSelector), 0xFF000000);
+        Drawable front = Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base, color(Theme.key_listSelector), 0xFF000000);
         if (kind == Kind.COLLECTION) {
-            Drawable far = Theme.createRoundRectDrawable(dp(16), ColorUtils.blendARGB(surrounding, base, .48f));
-            Drawable near = Theme.createRoundRectDrawable(dp(16), ColorUtils.blendARGB(surrounding, base, .76f));
+            Drawable far = Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), ColorUtils.blendARGB(surrounding, base, .48f));
+            Drawable near = Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), ColorUtils.blendARGB(surrounding, base, .76f));
             LayerDrawable layers = new LayerDrawable(new Drawable[]{far, near, front});
             layers.setLayerInset(0, dp(12), 0, dp(12), dp(10));
             layers.setLayerInset(1, dp(6), dp(5), dp(6), dp(5));

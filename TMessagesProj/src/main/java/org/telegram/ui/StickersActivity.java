@@ -881,7 +881,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             super(context);
             this.provider = provider;
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            setPadding(dp(6), dp(3), dp(6), dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, false);
         }
 
         private void clicked() {
@@ -957,7 +957,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             }
         }
 
-        private static CharSequence settingLabel(CharSequence title, CharSequence value) {
+        private CharSequence settingLabel(CharSequence title, CharSequence value) {
             if (TextUtils.isEmpty(value)) return title;
             SpannableStringBuilder text = new SpannableStringBuilder(title);
             text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -968,7 +968,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             text.setSpan(new android.text.style.CharacterStyle() {
                 @Override public void updateDrawState(android.text.TextPaint paint) {
-                    paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+                    paint.setColor(org.telegram.ui.Components.OriGramSettingsCapsules.secondaryTextColor(provider));
                 }
             }, start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             return text;

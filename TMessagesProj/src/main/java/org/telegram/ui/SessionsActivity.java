@@ -842,7 +842,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         SessionCard(Context context) {
             super(context);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            setPadding(dp(18), dp(3), dp(18), dp(3));
+            OriGramSettingsCapsules.applyRowInsets(this, false);
             surface = new OriGramPressMotion.Frame(context) {
                 @Override protected boolean pressWholeSurface() { return true; }
             };
@@ -870,7 +870,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         SessionActionRow(Context context) {
             super(context);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            setPadding(dp(18), dp(3), dp(18), dp(8));
+            OriGramSettingsCapsules.applyRowInsets(this, true);
             button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.DESTRUCTIVE, "");
             button.setTypeface(AndroidUtilities.bold());
             button.setMaxLines(3);
@@ -895,7 +895,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         SessionTtlRow(Context context) {
             super(context);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            setPadding(dp(18), dp(3), dp(18), dp(8));
+            OriGramSettingsCapsules.applyRowInsets(this, true);
             String[] labels = {LocaleController.formatPluralString("Weeks", 1),
                     LocaleController.formatPluralString("Months", 3),
                     LocaleController.formatPluralString("Months", 6),
@@ -1220,7 +1220,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         public ScanQRCodeView(@NonNull Context context) {
             super(context);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            setPadding(dp(18), dp(8), dp(18), dp(8));
+            OriGramSettingsCapsules.applyRowInsets(this, 8, 8);
             flickerDrawable.repeatEnabled = false;
             flickerDrawable.animationSpeedScale = 1.2f;
             LinearLayout content = new LinearLayout(context) {

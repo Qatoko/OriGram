@@ -31,7 +31,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         setGravity(Gravity.CENTER);
         setMaxLines(3);
         setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-        setMinHeight(AndroidUtilities.dp(44));
+        setMinHeight(AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
         setClickable(true);
         setFocusable(true);
         updateColors();
@@ -63,7 +63,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         final int targetText = textColor(checked);
 
         animatedSurface = new android.graphics.drawable.GradientDrawable();
-        animatedSurface.setCornerRadius(AndroidUtilities.dp(16));
+        animatedSurface.setCornerRadius(AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
         animatedSurface.setColor(oldSurface);
         setBackground(animatedSurface);
         setSelected(checked);
@@ -127,7 +127,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         if (dependentStyle == dependent) return;
         dependentStyle = dependent;
         setTextSize(dependent ? 14 : 15);
-        setMinHeight(AndroidUtilities.dp(dependent ? 38 : 44));
+        setMinHeight(AndroidUtilities.dp(dependent ? 38 : OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
         int vertical = AndroidUtilities.dp(dependent ? 6 : 8);
         setPadding(AndroidUtilities.dp(12), vertical, AndroidUtilities.dp(12), vertical);
         updateColors();
@@ -158,7 +158,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
                 : Theme.getColor(checked ? Theme.key_featuredStickers_addButtonPressed
                         : Theme.key_listSelector, provider);
         setTextColor(textColor(checked));
-        setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), normal, pressed, 0xFF000000));
+        setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), normal, pressed, 0xFF000000));
         setSelected(checked);
         invalidate();
     }

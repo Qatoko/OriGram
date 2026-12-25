@@ -1068,7 +1068,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         }
 
         void bind(int position, boolean last) {
-            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
             int providers = getMessagesController().availableMapProviders;
             if (dropdown == null || position != boundPosition || position == secretMapRow && providers != mapProviders) {
                 removeAllViews();
@@ -1137,7 +1137,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                 button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 addView(button, new LinearLayout.LayoutParams(-1, -2));
             }
-            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
         }
 
         void setText(CharSequence text, boolean divider) {
@@ -1192,7 +1192,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
         void begin(int position, boolean last) {
             this.position = position;
-            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
         }
 
         void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {

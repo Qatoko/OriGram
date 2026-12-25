@@ -2014,7 +2014,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             colorsHost.setVisibility(GONE);
             editorContent.addView(colorsHost, LayoutHelper.createFrame(-1, -1, Gravity.TOP, 12, 0, 12, 0));
             FrameLayout pageHost = new FrameLayout(context);
-            pageHost.setPadding(dp(20), 0, dp(20), dp(8));
+            pageHost.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0, dp(OriGramSettingsCapsules.SECTION_SIDE_DP), dp(OriGramSettingsCapsules.SECTION_GAP_DP));
             settingsScroll.addView(pageHost, new ScrollView.LayoutParams(-1, -2));
             for (int i = 0; i < pages.length; i++) {
                 pages[i] = new LinearLayout(context);
@@ -5192,7 +5192,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void spacing(int position) {
             boolean last = position + 1 >= rowCount || position + 1 == messagesSectionRow ||
                     position + 1 == otherSectionRow || position + 1 == mediaSoundSectionRow || position + 1 == lastShadowRow;
-            setPadding(dp(18), dp(3), dp(18), dp(last ? 8 : 3));
+            OriGramSettingsCapsules.applyRowInsets(this, last);
         }
     }
 
@@ -5222,22 +5222,32 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     hint = ogText(option.key + "_info");
                 }
                 if (option == MessageOption.NO_PREVIEWS) icon = R.drawable.msg_link;
+                else if (option == MessageOption.KEEP_POSITION) icon = R.drawable.msg_pinnedlist;
+                else if (option == MessageOption.DISMISS_KEYBOARD) icon = R.drawable.ori_native_resize;
+                else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.origram_pack_native_ic_action_play;
+                else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.settings_sounds;
             } else if (pos == sendByEnterRow) {
                 title = getString(R.string.SendByEnter);
+                icon = R.drawable.msg_send;
                 checked = MessagesController.getGlobalMainSettings().getBoolean("send_by_enter", false);
             } else if (pos == commentAfterForwardRow) {
                 title = ogText("comment_after_forward"); checked = SharedConfig.commentAfterForward(); icon = R.drawable.msg_forward;
             } else if (pos == directShareRow) {
                 title = getString(R.string.DirectShare); hint = getString(R.string.DirectShareInfo); checked = SharedConfig.directShare; icon = R.drawable.msg_share;
             } else if (pos == nextMediaTapRow) {
+                icon = R.drawable.msg_filled_data_videos;
                 title = getString(R.string.NextMediaTap); hint = getString(R.string.NextMediaTapInfo); checked = SharedConfig.nextMediaTap;
             } else if (pos == raiseToListenRow) {
+                icon = R.drawable.settings_sounds;
                 title = getString(R.string.RaiseToListen); hint = getString(R.string.RaiseToListenInfo); checked = SharedConfig.raiseToListen;
             } else if (pos == raiseToSpeakRow) {
+                icon = R.drawable.speech_row_mic;
                 title = getString(R.string.RaiseToSpeak); hint = getString(R.string.RaiseToSpeakInfo); checked = SharedConfig.raiseToSpeak;
             } else if (pos == pauseOnRecordRow) {
+                icon = R.drawable.origram_pack_native_ic_action_pause;
                 title = getString(R.string.PauseMusicOnRecord); hint = getString(R.string.PauseMusicOnRecordInfo); checked = SharedConfig.pauseMusicOnRecord;
             } else if (pos == pauseOnMediaRow) {
+                icon = R.drawable.msg_filled_data_music;
                 title = getString(R.string.PauseMusicOnMedia); checked = SharedConfig.pauseMusicOnMedia;
             }
             button.setTypeface(android.text.TextUtils.isEmpty(hint) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
@@ -5309,6 +5319,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                 }
                             }, false, null);
                 }
+                dropdown.setLabelIcon(kind == 0 ? R.drawable.msg_location : kind == 1 ? R.drawable.msg_speed : R.drawable.speech_row_mic);
                 dropdown.setUniformSecondaryColor(true);
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -5330,7 +5341,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             addView(button, new LinearLayout.LayoutParams(-1, -2));
         }
         void refresh() {
-            setPadding(dp(18), dp(8), dp(18), dp(8));
+            OriGramSettingsCapsules.applyRowInsets(this, 8, 8);
             CharSequence state = getString(getMessagesController().isWebBrowserInAppEnabled()
                     ? R.string.PasswordOn : R.string.PasswordOff);
             button.setText(logicLabel(getString(R.string.InappBrowser), state));

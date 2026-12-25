@@ -21,6 +21,25 @@ import java.util.function.IntPredicate;
 public final class OriGramSettingsCapsules {
     private OriGramSettingsCapsules() {}
 
+    public static final int SECTION_SIDE_DP = 12;
+    public static final int ROW_SIDE_DP = 6;
+    public static final int ROW_HALF_GAP_DP = 3;
+    public static final int SECTION_GAP_DP = 8;
+    public static final int SECTION_RADIUS_DP = 20;
+    public static final int CONTROL_RADIUS_DP = 16;
+    public static final int CONTROL_MIN_HEIGHT_DP = 48;
+    public static final int DROPDOWN_MIN_HEIGHT_DP = 54;
+
+    /** The section decorator already supplies the outer 12dp inset. */
+    public static void applyRowInsets(View row, int topDp, int bottomDp) {
+        final int side = AndroidUtilities.dp(ROW_SIDE_DP);
+        row.setPadding(side, AndroidUtilities.dp(topDp), side, AndroidUtilities.dp(bottomDp));
+    }
+
+    public static void applyRowInsets(View row, boolean last) {
+        applyRowInsets(row, ROW_HALF_GAP_DP, last ? SECTION_GAP_DP : ROW_HALF_GAP_DP);
+    }
+
     /** Readable, theme-relative secondary text shared across notification controls. */
     public static int secondaryTextColor(Theme.ResourcesProvider provider) {
         return ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
@@ -43,8 +62,8 @@ public final class OriGramSettingsCapsules {
             super(context);
             this.provider = provider;
             setOrientation(VERTICAL);
-            setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8));
-            surface.setCornerRadius(AndroidUtilities.dp(20));
+            applyRowInsets(this, SECTION_GAP_DP, SECTION_GAP_DP);
+            surface.setCornerRadius(AndroidUtilities.dp(SECTION_RADIUS_DP));
             setBackground(surface);
             updateColors();
         }
@@ -68,6 +87,7 @@ public final class OriGramSettingsCapsules {
         TextView title = new TextView(context);
         title.setText(label);
         title.setTextSize(13);
+        title.setTypeface(AndroidUtilities.bold());
         title.setGravity(Gravity.CENTER);
         ThemeBind.textColor(title, Theme.key_windowBackgroundWhiteGrayText);
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
@@ -93,11 +113,11 @@ public final class OriGramSettingsCapsules {
         }
         for (int i = 0; i < rows.size(); i++) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = AndroidUtilities.dp(i == 0 && heading == null ? 0 : 6);
+            lp.topMargin = AndroidUtilities.dp(i == 0 && heading == null ? 0 : ROW_SIDE_DP);
             group.addView(rows.get(i), lp);
         }
         LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(-1, -2);
-        outer.bottomMargin = AndroidUtilities.dp(8);
+        outer.bottomMargin = AndroidUtilities.dp(SECTION_GAP_DP);
         parent.addView(group, Math.min(index, parent.getChildCount()), outer);
         return group;
     }
@@ -189,7 +209,7 @@ public final class OriGramSettingsCapsules {
             group.removeView(child);
             if (child instanceof OriGramToggleButton) ((OriGramToggleButton) child).setDependentStyle(true);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.leftMargin = lp.rightMargin = AndroidUtilities.dp(8);
+            // Dependent controls stay aligned with their parent.
             lp.topMargin = AndroidUtilities.dp(i == 0 ? 0 : 6);
             rows.addView(child, lp);
         }
@@ -371,7 +391,7 @@ public final class OriGramSettingsCapsules {
                                java.util.function.Predicate<View> includedView, IntPredicate included) {
         list.setSections(view -> !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION)
                         && includedView.test(view),
-                type -> included.test(type), AndroidUtilities.dp(12), AndroidUtilities.dp(20), true);
+                type -> included.test(type), AndroidUtilities.dp(SECTION_SIDE_DP), AndroidUtilities.dp(SECTION_RADIUS_DP), true);
         list.setSectionsDrawBackground(true);
         // Custom rounded surfaces leave transparent corner pixels. Paint the themed
         // background underneath the entire list instead of skipping section bounds.

@@ -284,7 +284,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
             ((android.view.ViewGroup) control.getParent()).removeView(control);
         }
         FrameLayout row = new FrameLayout(getContext());
-        row.setPadding(dp(16), dp(4), dp(16), dp(4));
+        int side = dp(id == ID_AUTO ? OriGramSettingsCapsules.ROW_SIDE_DP : OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP);
+        row.setPadding(side, dp(4), side, dp(4));
         row.addView(control, new FrameLayout.LayoutParams(-1, -2));
         return custom(id, row, false);
     }

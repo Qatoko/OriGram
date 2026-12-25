@@ -1889,7 +1889,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             super(context);
             this.type = type;
             setOrientation(VERTICAL);
-            setPadding(dp(6), dp(3), dp(6), dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, false);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             if (type == VIEW_TYPE_CHECK || type == VIEW_TYPE_CHECK2) {
                 toggle = new OriGramToggleButton(context, resourceProvider, "");
@@ -2018,7 +2018,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
 
         void bind(ItemInner next, boolean last) {
             item = next;
-            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
             if (type == VIEW_TYPE_CHECK || type == VIEW_TYPE_CHECK2) {
                 toggle.setText(next.text);
                 int icon = settingIcon(next);

@@ -80,7 +80,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         this.multiple = multiple;
         this.sheet = sheet;
 
-        setMinimumHeight(dp(54));
+        setMinimumHeight(dp(OriGramSettingsCapsules.DROPDOWN_MIN_HEIGHT_DP));
         setClickable(true);
         setFocusable(true);
         labels = new LinearLayout(context);
@@ -266,7 +266,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 ? androidx.core.graphics.ColorUtils.blendARGB(normal, baseSurface(), .14f)
                 : Theme.getColor(accentProgress >= .5f ? Theme.key_featuredStickers_addButtonPressed : Theme.key_listSelector, provider);
         if (animatedSurface != null) animatedSurface.setColor(normal);
-        else setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), normal, pressed, 0xff000000));
+        else setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), normal, pressed, 0xff000000));
         int titleColor = androidx.core.graphics.ColorUtils.blendARGB(
                 Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
                 Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress);
@@ -339,7 +339,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             return;
         }
         animatedSurface = new android.graphics.drawable.GradientDrawable();
-        animatedSurface.setCornerRadius(dp(16));
+        animatedSurface.setCornerRadius(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
         animatedSurface.setColor(surface());
         setBackground(animatedSurface);
         accentAnimator = android.animation.ValueAnimator.ofFloat(accentProgress, target);
@@ -456,7 +456,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 @Override public int getMenuMaxHeight() { return menuMaxHeightDp > 0 ? dp(menuMaxHeightDp) : 0; }
                 @Override public boolean isMenuCentered() { return true; }
                 @Override public boolean isMenuContentFadeByShape() { return true; }
-                @Override public float getMenuAnchorCornerRadius() { return dp(16); }
+                @Override public float getMenuAnchorCornerRadius() { return dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP); }
                 @Override public int getMenuAnchorTint() { return surface(); }
                 @Override public View getMenuView() { return labels; }
                 @Override public boolean hasGlassUnderMenu(org.telegram.ui.ActionBar.ActionBarMenuItem item) { return false; }
@@ -481,9 +481,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             row.setMaxLines(2);
             row.setEllipsize(TextUtils.TruncateAt.END);
             row.setMinimumWidth(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)));
-            int sidePadding = dp(16);
+            int sidePadding = dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP);
             row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
-            row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), 0x00000000,
+            row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), 0x00000000,
                     Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));
             row.setFocusable(true);
             row.setOnClickListener(v -> {

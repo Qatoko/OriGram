@@ -173,7 +173,7 @@ public class DataSettingsActivity extends BaseFragment {
             super(context);
             this.requestLimitConfirmation = requestLimitConfirmation;
             setOrientation(VERTICAL);
-            setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(3), AndroidUtilities.dp(6), AndroidUtilities.dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, false);
             int h = AndroidUtilities.dp(54);
             slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, null,
                 galleryText("gallery_cache_title"), i -> galleryLimitLabel(limits[i]), i -> {
@@ -1027,7 +1027,7 @@ public class DataSettingsActivity extends BaseFragment {
 
         void begin(int position, boolean last) {
             this.position = position;
-            setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(3), AndroidUtilities.dp(6), AndroidUtilities.dp(last ? 8 : 3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
             if (toggle != null) return;
             OriGramActionButton.Kind next = position == resetDownloadRow || position == clearDraftsRow
                     ? OriGramActionButton.Kind.DESTRUCTIVE : position == storageNumRow
@@ -1084,7 +1084,7 @@ public class DataSettingsActivity extends BaseFragment {
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }
         void bind() {
-            setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(3), AndroidUtilities.dp(6), AndroidUtilities.dp(8));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, true);
             dropdown.refresh();
         }
     }

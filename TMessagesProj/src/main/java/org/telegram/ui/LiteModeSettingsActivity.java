@@ -433,7 +433,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         GroupCell(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(6), dp(3), dp(6), dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, false);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
         }
 
@@ -481,7 +481,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
         void set(Item next) {
             item = next;
-            setPadding(dp(6), dp(3), dp(6), dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, false);
             button.setTypeface(AndroidUtilities.bold());
             if (next.viewType == VIEW_TYPE_SWITCH2 && next.type == SWITCH_TYPE_BACKGROUND_DOWNLOADS) {
                 CharSequence description = LocaleController.getString(R.string.OriGramBackgroundDownloadInfo);
@@ -525,7 +525,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         PowerSaverSlider(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(6), dp(8), dp(6), dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, 8, 3);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             slider = new OriGramCapsuleSlider(context, getResourceProvider(),
                     LocaleController.getString(R.string.PowerUsage),

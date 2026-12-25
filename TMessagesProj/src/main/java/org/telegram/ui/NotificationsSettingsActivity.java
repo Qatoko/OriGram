@@ -964,7 +964,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
             setLayoutDirection(LAYOUT_DIRECTION_LTR);
-            setPadding(dp(6), dp(3), dp(6), dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, false);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             if (type == 1 || type == 3) {
                 toggle = new OriGramToggleButton(context, resourceProvider, "");
@@ -1080,7 +1080,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         DropdownRow(Context context, int type) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(6), dp(3), dp(6), dp(3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, false);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             if (type == TYPE_PUSH_DROPDOWN) {
                 dropdown = new OriGramDropdown(context, resourceProvider, getString(R.string.OriGramPushProvider),
@@ -1125,7 +1125,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         }
 
         void bind(boolean last) {
-            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
             dropdown.refresh();
         }
     }
@@ -1183,7 +1183,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 CapsuleRow row = (CapsuleRow) holder.itemView;
                 row.position = position;
                 boolean last = position + 1 >= rowCount || getItemViewType(position + 1) == 4;
-                row.setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+                org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(row, last);
             }
             switch (holder.getItemViewType()) {
                 case 0: {
