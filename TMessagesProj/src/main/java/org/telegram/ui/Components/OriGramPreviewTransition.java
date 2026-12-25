@@ -71,7 +71,7 @@ public final class OriGramPreviewTransition {
                 preview.setTranslationY(previewStart);
                 // Touch cannot compete with the opening animator. System Back
                 // can still take it over via beginBack, even mid-transition.
-                background.animateProgress(OPEN_DURATION, p -> {
+                background.animateOpeningProgress(host, OPEN_DURATION, p -> {
                     if (!valid.getAsBoolean()) return;
                     panel.setTranslationY(lerp(panelStart, 0f, p));
                     panel.setAlpha(p);
