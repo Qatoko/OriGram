@@ -52,6 +52,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private float[] choiceAccents;
     private int[] choiceIcons;
     private java.util.function.IntFunction<String> multipleSummary;
+    private java.util.function.Consumer<Boolean> bulkSelection;
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
@@ -139,6 +140,23 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     public void setMultipleSummary(java.util.function.IntFunction<String> formatter) {
         multipleSummary = formatter;
         refresh();
+    }
+
+    /** Optional group-wide action for independent multiple-choice settings.
+     * Other dropdowns keep their existing menu and selection behavior. */
+    public void setBulkSelection(java.util.function.Consumer<Boolean> action) {
+        bulkSelection = action;
+    }
+
+    private boolean hasSelection() {
+        for (int i = 0; i < choices.length; i++) if (selected.test(i)) return true;
+        return false;
+    }
+
+    private void updateBulkLabel(TextView row) {
+        if (row == null) return;
+        row.setText(org.telegram.messenger.LocaleController.getString(hasSelection()
+                ? org.telegram.messenger.R.string.DeselectAll : org.telegram.messenger.R.string.SelectAll));
     }
 
     /** Optional inline icon; the title and selected value retain their center alignment. */
@@ -406,6 +424,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                 new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), provider);
         ChoiceRow[] rows = new ChoiceRow[choices.length];
+        final OriGramPressMotion.Text bulkRow = multiple && bulkSelection != null && choices.length > 0
+                ? new OriGramPressMotion.Text(getContext()) : null;
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
             ChoiceRow row = rows[i] = new ChoiceRow(getContext(), choices[i]);
@@ -424,9 +444,31 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 choose.accept(index);
                 refresh();
                 updateRows(rows);
+                updateBulkLabel(bulkRow);
                 if (!multiple) overlay.close(true);
             });
             popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (bulkRow != null) {
+            bulkRow.setGravity(Gravity.CENTER);
+            bulkRow.setTextSize(15);
+            bulkRow.setTypeface(AndroidUtilities.bold());
+            bulkRow.setMinHeight(dp(46));
+            bulkRow.setMinimumWidth(Math.max(dp(112), getWidth() - dp(10)));
+            bulkRow.setPadding(dp(16), dp(10), dp(16), dp(10));
+            bulkRow.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider));
+            bulkRow.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(
+                    Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), Theme.RIPPLE_MASK_ALL));
+            bulkRow.setFocusable(true);
+            bulkRow.setOnClickListener(v -> {
+                if (!overlay.isOpened()) return;
+                bulkSelection.accept(!hasSelection());
+                refresh();
+                updateRows(rows);
+                updateBulkLabel(bulkRow);
+            });
+            updateBulkLabel(bulkRow);
+            popup.addView(bulkRow, new LinearLayout.LayoutParams(-1, -2));
         }
         updateRows(rows);
         overlay.open(host, popup);
