@@ -483,8 +483,8 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             row.setMinimumWidth(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)));
             int sidePadding = dp(16);
             row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
-            row.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(
-                    Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), Theme.RIPPLE_MASK_ALL));
+            row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), 0x00000000,
+                    Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));
             row.setFocusable(true);
             row.setOnClickListener(v -> {
                 if (!overlay.isOpened()) return;
