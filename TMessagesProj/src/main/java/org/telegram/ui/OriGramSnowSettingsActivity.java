@@ -874,9 +874,9 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         // Capture visible control artwork individually, not a full-page screenshot.
         private ArrayList<OriGramControlMorph.Tile> captureTiles() {
             return OriGramControlMorph.captureScroll(scroll, tabSurfaceColor(), view -> {
-                if (view instanceof org.telegram.ui.Components.OriGramSettingsCapsules.Group) return OriGramControlMorph.ARTWORK;
-                if (view instanceof OriGramToggleButton || view instanceof OriGramCapsuleSlider
-                        || view instanceof OriGramDropdown) return OriGramControlMorph.CAPSULE;
+                if (view instanceof org.telegram.ui.Components.OriGramSettingsCapsules.Group) return OriGramControlMorph.SECTION_SURFACE;
+                if (view instanceof OriGramToggleButton) return OriGramControlMorph.LABEL_CAPSULE;
+                if (view instanceof OriGramCapsuleSlider || view instanceof OriGramDropdown) return OriGramControlMorph.CAPSULE;
                 return view instanceof ViewGroup && !(view.getTag() instanceof String)
                         ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
             });
@@ -886,7 +886,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             ArrayList<OriGramControlMorph.Tile> from = captureTiles();
             int generation = ++bodyGeneration;
             pendingEffect = -1;
-            if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
+            if (from != null && !from.isEmpty()) {
+                bodyMorph = new OriGramControlMorph.Motion(from);
+                bodyMorph.setSequentialLabelChanges(true);
+            }
             replaceEffect(kind);
             if (bodyMorph == null) return;
             OriGramControlMorph.Motion morph = bodyMorph;
