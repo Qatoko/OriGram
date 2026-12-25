@@ -445,7 +445,10 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         OriGramSettingsCapsules.install(listView, resourceProvider, type ->
                 listView.getAdapter() == searchAdapter ? type == 0 : type != VIEW_TYPE_SHADOW);
         getSimpleMenuOverlay();
-        listView.setOnItemClickListener((view, position, x, y) -> onRowClick(context, view, position, x, y));
+        listView.setOnItemClickListener((view, position, x, y) -> {
+            // Capsule children dispatch their own clicks. Only legacy rows use list clicks.
+            if (!(view instanceof SettingsRow)) onRowClick(context, view, position, x, y);
+        });
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator() {
             @Override
             protected void onMoveAnimationUpdate(RecyclerView.ViewHolder holder) {
@@ -1914,7 +1917,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
 
         void click() {
             int position = listView.getChildAdapterPosition(this);
-            if (position >= 0 && isEnabled() && listView.getAdapter() == adapter) {
+            if (position >= 0 && item != null && rowEnabled(item) && listView.getAdapter() == adapter) {
                 onRowClick(getContext(), this, position, getWidth() / 2f, getHeight() / 2f);
             }
         }
@@ -2054,8 +2057,11 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            int type = holder.getItemViewType();
-            return type == VIEW_TYPE_USER;
+            if (holder.itemView instanceof SettingsRow) {
+                ItemInner item = ((SettingsRow) holder.itemView).item;
+                return item != null && rowEnabled(item);
+            }
+            return holder.getItemViewType() == VIEW_TYPE_USER;
         }
 
         @Override
