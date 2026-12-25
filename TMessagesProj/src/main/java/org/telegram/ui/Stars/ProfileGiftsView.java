@@ -328,7 +328,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 float gradientAlpha
         ) {
             bounds.setEmpty();
-            if (alpha <= 0.0f) return;
+            if (alpha <= .01f) return;
             final float gsz = dp(45);
             final float hitRadius = gsz / 2f * ascale * bounce.getScale(0.1f);
             bounds.set(cx - hitRadius, cy - hitRadius, cx + hitRadius, cy + hitRadius);
@@ -812,7 +812,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     /** Whether a horizontal swipe from (x, y) of this view turns the orbits. */
     public boolean isInSpinArea(float x, float y) {
-        if (!bubbles || !active || !bubblesVisible || getVisibility() != VISIBLE || getAlpha() < 1f || expandProgress > 0f || collapseProgress < 1f || y > expandY) {
+        if (!bubbles || !active || !bubblesVisible || getVisibility() != VISIBLE || getAlpha() < 1f || expandProgress > 0f || collapseProgress < 1f || accountTransitionAlpha <= .01f
+                || x < 0 || x >= getWidth() || y < 0 || y >= Math.min(getHeight(), expandY)) {
             return false;
         }
         return Math.abs(x - spinAreaCX) <= spinAreaHalfW && Math.abs(y - spinAreaCY) <= spinAreaHalfH;
