@@ -78,6 +78,9 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     private boolean oriGramProtectedText, oriGramStarted;
     // 0 means the saved default. A one-shot choice belongs only to this sheet.
     private int oriGramProviderOverride;
+    private int lastSuccessfulProviderOverride;
+    private int[] providerChoices = new int[0];
+    private OriGramDropdown providerDropdown;
 
     private int oriGramEffectiveProvider() {
         return oriGramProviderOverride == 0 ? SharedConfig.translationProvider() : oriGramProviderOverride;
@@ -99,8 +102,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     private FrameLayout textViewContainer;
     private LinkSpanDrawable.LinksTextView textView;
     private Drawable textSelectHandleLeft, textSelectHandleRight;
-    private int lastButtonColor, lastHandleColor;
-    private boolean lastButtonDark = Theme.isCurrentThemeDark();
+    private int lastHandleColor;
 
     private boolean sheetTopNotAnimate;
     private RecyclerListView listView;
@@ -112,7 +114,6 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     private View buttonShadowView;
     private FrameLayout buttonView;
-    private TextView buttonTextView;
 
     private BaseFragment fragment;
     private Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress;
@@ -219,7 +220,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             public void requestChildFocus(View child, View focused) {}
         };
         listView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        listView.setPadding(0, AndroidUtilities.statusBarHeight + dp(56), 0, dp(80));
+        listView.setPadding(0, AndroidUtilities.statusBarHeight + dp(78), 0, dp(76));
         listView.setClipToPadding(true);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context));
         listView.setAdapter(adapter = new PaddedAdapter(context, reqRichMessage != null ? richLoadingPreviewView : loadingTextView));
@@ -278,22 +279,70 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         buttonShadowView.setAlpha(0);
         buttonView.addView(buttonShadowView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, AndroidUtilities.getShadowHeight() / dpf2(1), Gravity.TOP | Gravity.FILL_HORIZONTAL));
 
-        buttonTextView = new TextView(context);
-        buttonTextView.setLines(1);
-        buttonTextView.setSingleLine(true);
-        buttonTextView.setGravity(Gravity.CENTER_HORIZONTAL);
-        buttonTextView.setEllipsize(TextUtils.TruncateAt.END);
-        buttonTextView.setGravity(Gravity.CENTER);
-        ThemeBind.textColor(buttonTextView, Theme.key_featuredStickers_buttonText);
-        buttonTextView.setTypeface(AndroidUtilities.bold());
-        buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        buttonTextView.setText(LocaleController.getString(R.string.CloseTranslation));
-        buttonTextView.setBackground(Theme.AdaptiveRipple.filledRect(lastButtonColor = Theme.getColor(Theme.key_featuredStickers_addButton), 24));
-        buttonTextView.setOnClickListener(e -> dismiss());
-        buttonView.addView(buttonTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 16, 16, 16, 16));
+        providerDropdown = new OriGramDropdown(context, resourcesProvider,
+                org.telegram.messenger.OriGramSettingsStrings.ogText("translator"),
+                new String[0], i -> i < providerChoices.length && providerChoices[i] == providerForDisplay(),
+                this::switchProvider, false, this);
+        providerDropdown.setUniformSecondaryColor(true);
+        providerDropdown.setLabelIcon(R.drawable.msg_settings);
+        providerDropdown.setMenuMaxHeightDp(300);
+        buttonView.addView(providerDropdown, LayoutHelper.createFrame(-1, -2, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 12, 8, 12, 12));
+        containerView.addView(buttonView, LayoutHelper.createFrame(-1, -2, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
+        refreshProviderDropdown();
+    }
 
-        containerView.addView(buttonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
+    private boolean nativeOnly() {
+        return oriGramProtectedText || reqRichMessage != null || reqSum || TextUtils.isEmpty(reqText);
+    }
 
+    private int providerForDisplay() {
+        return nativeOnly() ? SharedConfig.TRANSLATE_TELEGRAM : oriGramEffectiveProvider();
+    }
+
+    private void refreshProviderDropdown() {
+        if (providerDropdown == null) return;
+        int[] all = {SharedConfig.TRANSLATE_TELEGRAM, SharedConfig.TRANSLATE_GOOGLE,
+                SharedConfig.TRANSLATE_YANDEX, SharedConfig.TRANSLATE_MICROSOFT, SharedConfig.TRANSLATE_DEEPL};
+        ArrayList<Integer> available = new ArrayList<>();
+        int current = providerForDisplay();
+        for (int id : all) {
+            if (id == current || !nativeOnly() && (id == SharedConfig.TRANSLATE_TELEGRAM ||
+                    (OriGramTranslationLanguages.supports(id, toLanguage) &&
+                     (TextUtils.isEmpty(fromLanguage) || "und".equals(fromLanguage) ||
+                      OriGramTranslationLanguages.supports(id, fromLanguage))))) available.add(id);
+        }
+        providerChoices = new int[available.size()];
+        String[] names = new String[available.size()];
+        for (int i = 0; i < names.length; i++) {
+            providerChoices[i] = available.get(i);
+            names[i] = OriGramTranslationEngine.name(providerChoices[i]);
+        }
+        providerDropdown.setChoices(names);
+        providerDropdown.setEnabled(!nativeOnly() && available.size() > 1);
+    }
+
+    private void switchProvider(int index) {
+        if (isDismissed() || nativeOnly() || index < 0 || index >= providerChoices.length) return;
+        int provider = providerChoices[index];
+        if (provider == oriGramEffectiveProvider()) return;
+        prevToLanguage = toLanguage;
+        oriGramProviderOverride = provider;
+        refreshProviderDropdown();
+        adapter.updateMainView(loadingTextView);
+        translate();
+    }
+
+    private void markTranslationSuccess() {
+        firstTranslation = false;
+        lastSuccessfulProviderOverride = oriGramProviderOverride;
+        refreshProviderDropdown();
+    }
+
+    private void restoreTranslationSelection() {
+        oriGramProviderOverride = lastSuccessfulProviderOverride;
+        if (!TextUtils.isEmpty(prevToLanguage)) toLanguage = prevToLanguage;
+        headerView.toLanguageTextView.setText(languageName(toLanguage));
+        refreshProviderDropdown();
     }
 
     private boolean hasEnoughHeight() {
@@ -350,7 +399,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                         !((TLRPC.TL_messages_translatedRichMessage) res).result.isEmpty() &&
                         ((TLRPC.TL_messages_translatedRichMessage) res).result.get(0) != null
                     ) {
-                        firstTranslation = false;
+                        markTranslationSuccess();
                         final TL_iv.RichMessage rich = ((TLRPC.TL_messages_translatedRichMessage) res).result.get(0);
                         if (richPreviewView != null) {
                             richPreviewView.set(rich);
@@ -361,7 +410,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
                     } else {
                         BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-                        headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+                        restoreTranslationSelection();
                     }
                 });
             });
@@ -386,7 +435,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
                     translateAlt();
                 } else if (res != null) {
-                    firstTranslation = false;
+                    markTranslationSuccess();
                     TLRPC.TL_textWithEntities text = preprocess(textWithEntities, res);
                     CharSequence translated = SpannableStringBuilder.valueOf(text.text);
                     MessageObject.addEntitiesToText(translated, text.entities, false, true, false, false);
@@ -398,7 +447,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
                 } else {
                     BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-                    headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+                    restoreTranslationSelection();
                     adapter.updateMainView(textViewContainer);
                 }
             });
@@ -430,7 +479,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     ((TLRPC.TL_messages_translateResult) res).result.get(0) != null &&
                     ((TLRPC.TL_messages_translateResult) res).result.get(0).text != null
                 ) {
-                    firstTranslation = false;
+                    markTranslationSuccess();
                     TLRPC.TL_textWithEntities text = preprocess(textWithEntities, ((TLRPC.TL_messages_translateResult) res).result.get(0));
                     CharSequence translated = SpannableStringBuilder.valueOf(text.text);
                     MessageObject.addEntitiesToText(translated, text.entities, false, true, false, false);
@@ -442,7 +491,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2));
                 } else {
                     BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show();
-                    headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+                    restoreTranslationSelection();
                     adapter.updateMainView(textViewContainer);
                 }
             });
@@ -465,7 +514,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             if (signal.isCanceled() || oriGramTranslationSignal != signal || isDismissed()) return;
             cancelOriGramTranslation();
             if (value != null && !TextUtils.isEmpty(value.text)) {
-                firstTranslation = false;
+                markTranslationSuccess();
                 CharSequence translated = SpannableStringBuilder.valueOf(value.text);
                 MessageObject.addEntitiesToText(translated, value.entities, false, true, false, false);
                 textView.setText(preprocessText(translated));
@@ -504,7 +553,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                                 ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2);
                         return;
                     }
-                    firstTranslation = false;
+                    markTranslationSuccess();
                     textView.setText(preprocessText(value));
                     adapter.updateMainView(textViewContainer);
                 });
@@ -517,7 +566,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(error));
         } else {
             BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(error)).show();
-            headerView.toLanguageTextView.setText(languageName(toLanguage = prevToLanguage));
+            restoreTranslationSelection();
             adapter.updateMainView(textViewContainer);
         }
     }
@@ -718,6 +767,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     public void setNoforwards(boolean noforwards) {
         oriGramProtectedText = noforwards;
+        refreshProviderDropdown();
         if (textView != null) {
             textView.setTextIsSelectable(!noforwards);
         }
@@ -732,7 +782,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     @Override
     protected boolean canDismissWithSwipe() {
-        return false;
+        return listView == null || !listView.canScrollVertically(-1);
     }
 
     private class LoadingTextView extends TextView {
@@ -886,7 +936,17 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
             backgroundView = new View(context);
             ThemeBind.backgroundColor(backgroundView, Theme.key_dialogBackground, TranslateAlert2.this.resourcesProvider);
-            addView(backgroundView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0,  12, 0, 0));
+            addView(backgroundView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 16, 0, 0));
+            View handle = new View(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    paint.setColor(Theme.multAlpha(getThemedColor(Theme.key_dialogTextGray2), .55f));
+                    canvas.drawRoundRect(getWidth() / 2f - dp(16), dp(5), getWidth() / 2f + dp(16), dp(9), dp(2), dp(2), paint);
+                }
+            };
+            handle.setContentDescription(LocaleController.getString(R.string.Close));
+            handle.setOnClickListener(v -> dismiss());
+            addView(handle, LayoutHelper.createFrame(-1, 18, Gravity.TOP));
 
             backButton = new ImageView(context);
             backButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -910,7 +970,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
             titleTextView.setTypeface(AndroidUtilities.bold());
             titleTextView.setText(LocaleController.getString(R.string.AutomaticTranslation));
-            titleTextView.setPivotX(0);
+            titleTextView.setGravity(Gravity.CENTER);
             titleTextView.setPivotY(0);
             addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 22, 20, 22, 0));
 
@@ -923,9 +983,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     }
                 }
             };
-            if (LocaleController.isRTL) {
-                subtitleView.setGravity(Gravity.RIGHT);
-            }
+            subtitleView.setGravity(Gravity.CENTER);
             subtitleView.setPivotX(0);
             subtitleView.setPivotY(0);
             if (!TextUtils.isEmpty(fromLanguage) && !"und".equals(fromLanguage)) {
@@ -1055,6 +1113,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                         toLanguageTextView.setText(language.displayName);
                         adapter.updateMainView(loadingTextView);
                         setToLanguage(toLanguage);
+                        refreshProviderDropdown();
                         translate();
                     });
                     layout.addView(button);
@@ -1100,6 +1159,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     toLanguageTextView.setText(capitalFirst(languageName(toLanguage = localeInfo.pluralLangCode)));
                     adapter.updateMainView(reqRichMessage != null ? richLoadingPreviewView : loadingTextView);
                     setToLanguage(toLanguage);
+                    refreshProviderDropdown();
                     translate();
                 });
                 layout.addView(button);
@@ -1135,18 +1195,14 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             }
             t = CubicBezierInterpolator.EASE_OUT.getInterpolation(t);
 
-            titleTextView.setScaleX(AndroidUtilities.lerp(.85f, 1f, t));
-            titleTextView.setScaleY(AndroidUtilities.lerp(.85f, 1f, t));
-            titleTextView.setTranslationY(AndroidUtilities.lerp(dpf2(-12), 0, t));
-            if (!LocaleController.isRTL) {
-                titleTextView.setTranslationX(AndroidUtilities.lerp(dpf2(50), 0, t));
-                subtitleView.setTranslationX(AndroidUtilities.lerp(dpf2(50), 0, t));
-            }
-
-            subtitleView.setTranslationY(AndroidUtilities.lerp(dpf2(-22), 0, t));
-
-            backButton.setTranslationX(AndroidUtilities.lerp(0, dpf2(-25), t));
-            backButton.setAlpha(1f - t);
+            // Keep the title and language pair centered at every sheet height.
+            titleTextView.setScaleX(1f);
+            titleTextView.setScaleY(1f);
+            titleTextView.setTranslationX(0f);
+            titleTextView.setTranslationY(0f);
+            subtitleView.setTranslationX(0f);
+            subtitleView.setTranslationY(0f);
+            backButton.setVisibility(View.GONE);
 
             shadow.setTranslationY(AndroidUtilities.lerp(0, dpf2(22), t));
             shadow.setAlpha(1f - t);
@@ -1192,7 +1248,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         @Override
         protected void dispatchDraw(Canvas canvas) {
             float top = getSheetTop();
-            final float R = AndroidUtilities.lerp(0, dp(12), MathUtils.clamp(top / dpf2(24), 0, 1));
+            final float R = AndroidUtilities.lerp(0, dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP), MathUtils.clamp(top / dpf2(24), 0, 1));
             headerView.setTranslationY(Math.max(AndroidUtilities.statusBarHeight, top));
             updateLightStatusBar(top <= AndroidUtilities.statusBarHeight / 2f);
 
@@ -1238,7 +1294,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             Bulletin.addDelegate(this, new Bulletin.Delegate() {
                 @Override
                 public int getBottomOffset(int tag) {
-                    return AndroidUtilities.dp(16 + 48 + 16);
+                    return AndroidUtilities.dp(76);
                 }
             });
         }
@@ -1433,6 +1489,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     @Override
     public void show() {
         super.show();
+        refreshProviderDropdown();
         if (!oriGramStarted) {
             oriGramStarted = true;
             translate();
@@ -1558,17 +1615,8 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
     @Override
     public void onThemeColorsChanged() {
-        try {
-            super.onThemeColorsChanged();
-            final int buttonColor = Theme.getColor(Theme.key_featuredStickers_addButton);
-            if (buttonTextView != null && (buttonColor != lastButtonColor || lastButtonDark != Theme.isCurrentThemeDark())) { // the ripple shade depends on dark / light
-                lastButtonColor = buttonColor;
-                lastButtonDark = Theme.isCurrentThemeDark();
-                buttonTextView.setBackground(Theme.AdaptiveRipple.filledRect(buttonColor, 24));
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        super.onThemeColorsChanged();
+        if (providerDropdown != null) providerDropdown.updateColors();
         try {
             final int handleColor = getThemedColor(Theme.key_chat_TextSelectionCursor);
             if (handleColor != lastHandleColor) {
