@@ -244,41 +244,35 @@ public class AlertsCreator {
                 .create();
     }
 
+    private static void openPermissionAppSettings(Context ctx) {
+        try {
+            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
+            ctx.startActivity(intent);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
     public static Dialog createLocationRequiredDialog(Context ctx, boolean friends) {
-        return new AlertDialog.Builder(ctx)
-                .setMessage(replaceTags(LocaleController.getString(R.string.PermissionNoLocationFriends)))
-                .setTopAnimation(R.raw.permission_request_location, PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                .setPositiveButton(LocaleController.getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                    try {
-                        Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                        intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                        ctx.startActivity(intent);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                })
-                .setNegativeButton(LocaleController.getString(R.string.ContactsPermissionAlertNotNow), null)
-                .create();
+        return new org.telegram.ui.OriGramPermissionSheet(ctx, null, R.drawable.filled_access_location, null,
+                replaceTags(LocaleController.getString(R.string.PermissionNoLocationFriends)),
+                LocaleController.getString(R.string.PermissionOpenSettings),
+                LocaleController.getString(R.string.ContactsPermissionAlertNotNow), false,
+                () -> openPermissionAppSettings(ctx), null);
     }
 
     public static Dialog createBackgroundActivityDialog(Context ctx) {
-        return new AlertDialog.Builder(ctx)
-                .setTitle(LocaleController.getString(R.string.AllowBackgroundActivity))
-                .setMessage(replaceTags(LocaleController.getString(OneUIUtilities.isOneUI() ? Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? R.string.AllowBackgroundActivityInfoOneUIAboveS :
-                        R.string.AllowBackgroundActivityInfoOneUIBelowS : R.string.AllowBackgroundActivityInfo)))
-                .setTopAnimation(R.raw.permission_request_apk, PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                .setPositiveButton(LocaleController.getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                    try {
-                        Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                        intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                        ctx.startActivity(intent);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                })
-                .setNegativeButton(LocaleController.getString(R.string.ContactsPermissionAlertNotNow), null)
-                .setOnDismissListener(dialog -> SharedConfig.BackgroundActivityPrefs.increaseDismissedCount())
-                .create();
+        return new org.telegram.ui.OriGramPermissionSheet(ctx, null, R.drawable.msg_notifications,
+                LocaleController.getString(R.string.AllowBackgroundActivity),
+                replaceTags(LocaleController.getString(OneUIUtilities.isOneUI() ? Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? R.string.AllowBackgroundActivityInfoOneUIAboveS :
+                        R.string.AllowBackgroundActivityInfoOneUIBelowS : R.string.AllowBackgroundActivityInfo)),
+                LocaleController.getString(R.string.PermissionOpenSettings),
+                LocaleController.getString(R.string.ContactsPermissionAlertNotNow), true,
+                () -> {
+                    openPermissionAppSettings(ctx);
+                    SharedConfig.BackgroundActivityPrefs.increaseDismissedCount();
+                }, () -> SharedConfig.BackgroundActivityPrefs.increaseDismissedCount());
     }
 
     public static Dialog createWebViewPermissionsRequestDialog(Context ctx, Theme.ResourcesProvider resourcesProvider, String[] systemPermissions, @RawRes int animationId, String title, String titleWithHint, Consumer<Boolean> callback) {
@@ -292,51 +286,34 @@ public class AlertsCreator {
                 }
             }
         }
-        AtomicBoolean gotCallback = new AtomicBoolean();
         boolean finalShowSettings = showSettings;
-        return new AlertDialog.Builder(ctx, resourcesProvider)
-                .setTopAnimation(animationId, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                .setMessage(replaceTags(showSettings ? titleWithHint : title))
-                .setPositiveButton(LocaleController.getString(showSettings ? R.string.PermissionOpenSettings : R.string.BotWebViewRequestAllow), (dialogInterface, i) -> {
+        return new org.telegram.ui.OriGramPermissionSheet(ctx, resourcesProvider,
+                org.telegram.ui.OriGramPermissionSheet.iconForAnimation(animationId), null,
+                replaceTags(showSettings ? titleWithHint : title),
+                LocaleController.getString(showSettings ? R.string.PermissionOpenSettings : R.string.BotWebViewRequestAllow),
+                LocaleController.getString(R.string.BotWebViewRequestDontAllow), false,
+                () -> {
                     if (finalShowSettings) {
-                        try {
-                            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                            ctx.startActivity(intent);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
+                        openPermissionAppSettings(ctx);
+                        callback.accept(false);
                     } else {
-                        gotCallback.set(true);
                         callback.accept(true);
                     }
-                })
-                .setNegativeButton(LocaleController.getString(R.string.BotWebViewRequestDontAllow), (dialog, which) -> {
-                    gotCallback.set(true);
-                    callback.accept(false);
-                })
-                .setOnDismissListener(dialog -> {
-                    if (!gotCallback.get()) {
-                        callback.accept(false);
-                    }
-                })
-                .create();
+                }, () -> callback.accept(false));
     }
 
     @RequiresApi(api = Build.VERSION_CODES.O)
     public static Dialog createApkRestrictedDialog(Context ctx, Theme.ResourcesProvider resourcesProvider) {
-        return new AlertDialog.Builder(ctx, resourcesProvider)
-                .setMessage(LocaleController.getString(R.string.ApkRestricted))
-                .setTopAnimation(R.raw.permission_request_apk, PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                .setPositiveButton(LocaleController.getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
+        return new org.telegram.ui.OriGramPermissionSheet(ctx, resourcesProvider, R.drawable.msg_view_file, null,
+                LocaleController.getString(R.string.ApkRestricted), LocaleController.getString(R.string.PermissionOpenSettings),
+                LocaleController.getString(R.string.ContactsPermissionAlertNotNow), false,
+                () -> {
                     try {
                         ctx.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName())));
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                })
-                .setNegativeButton(LocaleController.getString(R.string.ContactsPermissionAlertNotNow), null)
-                .create();
+                }, null);
     }
 
     public static Dialog processError(int currentAccount, TLRPC.TL_error error, BaseFragment fragment, TLObject request, Object... args) {
