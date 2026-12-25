@@ -365,13 +365,13 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 
         final int provider = oriGramEffectiveProvider();
         // Keep protected text, rich articles and summarization on Telegram's native path.
-        if (OriGramTranslationEngine.external(provider) && !oriGramProtectedText && reqRichMessage == null && !reqSum) {
+        if (OriGramTranslationEngine.external(provider) && !nativeOnly()) {
             translateOriGram(provider);
             return;
         }
 
         final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
-        if (!oriGramProtectedText && reqRichMessage == null && !reqSum && "alternative".equalsIgnoreCase(method)
+        if (oriGramProviderOverride == 0 && !nativeOnly() && "alternative".equalsIgnoreCase(method)
                 && SharedConfig.MessageOption.GOOGLE_FALLBACK.enabled()) {
             translateAlt();
             return;
