@@ -16,6 +16,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     private boolean checked;
     private boolean mutedAccent = true;
     private boolean dependentStyle;
+    private boolean morphLabelHidden;
     private android.animation.ValueAnimator colorAnimator;
     private android.graphics.drawable.GradientDrawable animatedSurface;
 
@@ -97,6 +98,15 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
 
         updateColors();
         super.onDetachedFromWindow();
+    }
+
+    // The preview morph draws the label independently of the button background.
+    void setMorphLabelHidden(boolean hidden) { morphLabelHidden = hidden; }
+
+    void drawMorphLabel(android.graphics.Canvas canvas) { super.onDraw(canvas); }
+
+    @Override protected void onDraw(android.graphics.Canvas canvas) {
+        if (!morphLabelHidden) super.onDraw(canvas);
     }
 
     public boolean isChecked() { return checked; }
