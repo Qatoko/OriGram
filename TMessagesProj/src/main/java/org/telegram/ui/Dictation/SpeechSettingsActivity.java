@@ -13,9 +13,10 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.graphics.drawable.GradientDrawable;
+import android.animation.ValueAnimator;
+import android.widget.ScrollView;
+import android.view.MotionEvent;
 import android.text.TextUtils;
-import androidx.recyclerview.widget.GridLayoutManager;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramDropdown;
@@ -78,7 +79,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
 
     private OriGramToggleButton autoRow;
-    private UItem autoItem, whereItem;
+    private UItem languagesItem, whereItem;
+    private LinearLayout languageList;
+    private ScrollView languageScroll;
+    private OriGramActionButton languageExpand;
+    private ValueAnimator languageAnimation;
+    private boolean languagesExpanded;
     private OriGramDropdown whereDropdown;
     private final android.util.SparseArray<OriGramToggleButton> toggles = new android.util.SparseArray<>();
     private final android.util.SparseArray<UItem> toggleItems = new android.util.SparseArray<>();
@@ -113,28 +119,18 @@ public class SpeechSettingsActivity extends UniversalFragment {
             DictationAsr.setAutoDetect(!DictationAsr.isAutoDetect());
             updateRows();
         });
-        autoItem = whereItem = null;
+        if (languageAnimation != null) languageAnimation.cancel();
+        languagesItem = whereItem = null;
+        languageList = null;
+        languageScroll = null;
+        languageExpand = null;
         whereDropdown = null;
         toggles.clear();
         toggleItems.clear();
         createLanguageRows(context);
         fragmentView = super.createView(context);
         ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
-        GridLayoutManager grid = new GridLayoutManager(context, 3);
-        grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-            @Override public int getSpanSize(int position) {
-                UItem item = listView.adapter.getItem(position);
-                return item != null && item.spanCount == 1 ? 1 : 3;
-            }
-        });
-        listView.layoutManager = grid;
-        listView.setLayoutManager(grid);
         listView.setSectionsDrawBackground(false);
-        OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(), position -> {
-            UItem item = listView.adapter.getItem(position);
-            return item != null && (item.id == ID_LANGUAGES_HEADER || item.id == ID_AUTO
-                    || item.spanCount == 1);
-        }, dp(12), dp(2));
         listView.setItemAnimator(null);
         listView.setDisableHighlightState(true);
         if (simpleActionBar != null) {
@@ -153,7 +149,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
     private void highlightTargetItem() {
         if (highlightItemId == 0 || listView == null) return;
-        final int itemId = highlightItemId == ID_TRANSCRIBE_CLOUD || highlightItemId == ID_TRANSCRIPTION_HEADER ? ID_TRANSCRIBE_DEVICE : highlightItemId;
+        final int itemId = highlightItemId == ID_TRANSCRIBE_CLOUD || highlightItemId == ID_TRANSCRIPTION_HEADER ? ID_TRANSCRIBE_DEVICE : highlightItemId == ID_AUTO ? ID_LANGUAGES_HEADER : highlightItemId;
         final int pos = listView.findPositionByItemId(itemId);
         if (pos < 0) return;
         highlightItemId = 0;
@@ -179,20 +175,22 @@ public class SpeechSettingsActivity extends UniversalFragment {
             }
         }
         if (match < 0) return;
-        final int itemId = ID_LANGUAGE + match;
-        final int pos = listView.findPositionByItemId(itemId);
-        if (pos < 0) return;
+        final int pos = listView.findPositionByItemId(ID_LANGUAGES_HEADER);
+        if (pos < 0 || languageScroll == null) return;
+        final Row target = languageRows[match];
         highlightLanguage = null;
+        setLanguagesExpanded(true, false);
         if (listView.getLayoutManager() instanceof androidx.recyclerview.widget.LinearLayoutManager) {
-            ((androidx.recyclerview.widget.LinearLayoutManager) listView.getLayoutManager()).scrollToPositionWithOffset(pos, dp(120));
+            ((androidx.recyclerview.widget.LinearLayoutManager) listView.getLayoutManager()).scrollToPositionWithOffset(pos, dp(84));
         } else {
             listView.scrollToPosition(pos);
         }
-        AndroidUtilities.runOnUIThread(() -> {
-            if (listView != null) {
-                listView.highlightRow(() -> listView.findPositionByItemId(itemId));
+        languageScroll.post(() -> {
+            if (languageScroll != null && target.getParent() == languageList) {
+                languageScroll.scrollTo(0, target.getTop());
+                target.announceForAccessibility(target.name.getText());
             }
-        }, 200);
+        });
     }
 
     /** Delete All Languages: only with something to delete. */
@@ -210,6 +208,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             String name = DictationController.languageName(lang);
             languageRows[i] = new Row(context, lang, name == null ? lang : name);
         }
+        populateLanguageList();
     }
 
     private void onModelsChanged() {
@@ -231,6 +230,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     @Override
     public void onFragmentDestroy() {
         DictationAsr.removeListener(onModelsChanged);
+        if (languageAnimation != null) languageAnimation.cancel();
         super.onFragmentDestroy();
     }
 
@@ -284,17 +284,111 @@ public class SpeechSettingsActivity extends UniversalFragment {
             ((android.view.ViewGroup) control.getParent()).removeView(control);
         }
         FrameLayout row = new FrameLayout(getContext());
-        int side = dp(id == ID_AUTO ? OriGramSettingsCapsules.ROW_SIDE_DP : OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP);
+        int side = dp(OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP);
         row.setPadding(side, dp(4), side, dp(4));
         row.addView(control, new FrameLayout.LayoutParams(-1, -2));
         return custom(id, row, false);
     }
 
-    private UItem heading(int id, CharSequence title) {
-        TextView heading = OriGramSettingsCapsules.heading(getContext(), getResourceProvider(), title);
-        heading.setPadding(dp(8), dp(12), dp(8), dp(6));
-        heading.setTypeface(AndroidUtilities.bold());
-        return custom(id, heading, false);
+    private void populateLanguageList() {
+        if (languageList == null) return;
+        languageList.removeAllViews();
+        for (Row row : languageRows) {
+            languageList.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        refreshLanguageSummary();
+    }
+
+    private void refreshLanguageSummary() {
+        if (languageExpand == null) return;
+        int installed = 0;
+        for (String lang : rowLanguages) {
+            if (DictationAsr.isLanguageUserDownloaded(lang)) installed++;
+        }
+        languageExpand.setText(label(tr("Выбор языков", "Choose languages"),
+                installed + " / " + rowLanguages.length));
+        languageExpand.setExpanded(languagesExpanded);
+    }
+
+    private int languageViewportHeight() {
+        return Math.min(dp(320), Math.max(dp(120), (int) (AndroidUtilities.displaySize.y * .42f)));
+    }
+
+    private void setLanguagesExpanded(boolean expanded, boolean animated) {
+        languagesExpanded = expanded;
+        refreshLanguageSummary();
+        if (languageScroll == null) return;
+        if (languageAnimation != null) {
+            ValueAnimator previous = languageAnimation;
+            languageAnimation = null;
+            previous.cancel();
+        }
+        final ScrollView scroll = languageScroll;
+        int from = scroll.getVisibility() == View.VISIBLE ? Math.max(0, scroll.getHeight()) : 0;
+        int to = expanded ? languageViewportHeight() : 0;
+        if (!animated || !scroll.isAttachedToWindow() || from == to) {
+            scroll.getLayoutParams().height = to;
+            scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            scroll.requestLayout();
+            return;
+        }
+        scroll.getLayoutParams().height = from;
+        scroll.setVisibility(View.VISIBLE);
+        languageAnimation = ValueAnimator.ofInt(from, to);
+        languageAnimation.setDuration(230);
+        languageAnimation.setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT);
+        languageAnimation.addUpdateListener(animator -> {
+            scroll.getLayoutParams().height = (Integer) animator.getAnimatedValue();
+            scroll.requestLayout();
+        });
+        languageAnimation.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animator) {
+                if (languageAnimation != animator) return;
+                languageAnimation = null;
+                scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            }
+        });
+        languageAnimation.start();
+    }
+
+    private UItem createLanguagesItem() {
+        Context context = getContext();
+        LinearLayout outer = new LinearLayout(context);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        int side = dp(OriGramSettingsCapsules.SECTION_SIDE_DP);
+        outer.setPadding(side, 0, side, 0);
+        languageExpand = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.EXPAND, "");
+        languageExpand.setTypeface(android.graphics.Typeface.DEFAULT);
+        languageExpand.setOnClickListener(v -> setLanguagesExpanded(!languagesExpanded, true));
+        languageScroll = new ScrollView(context) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN && getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                boolean handled = super.dispatchTouchEvent(event);
+                if ((!handled || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                return handled;
+            }
+        };
+        languageScroll.setVerticalScrollBarEnabled(true);
+        languageScroll.setFillViewport(false);
+        languageScroll.setVerticalFadingEdgeEnabled(true);
+        languageScroll.setFadingEdgeLength(dp(12));
+        languageList = new LinearLayout(context);
+        languageList.setOrientation(LinearLayout.VERTICAL);
+        languageScroll.addView(languageList, new ScrollView.LayoutParams(-1, -2));
+        outer.addView(autoRow, new LinearLayout.LayoutParams(-1, -2));
+        outer.addView(languageExpand, new LinearLayout.LayoutParams(-1, -2));
+        outer.addView(languageScroll, new LinearLayout.LayoutParams(-1, 0));
+        OriGramSettingsCapsules.wrap(outer, getResourceProvider(),
+                OriGramSettingsCapsules.heading(context, getResourceProvider(), LocaleController.getString(R.string.SpeechToTextLanguages)),
+                autoRow, languageExpand, languageScroll);
+        populateLanguageList();
+        setLanguagesExpanded(languagesExpanded, false);
+        return custom(ID_LANGUAGES_HEADER, outer, false);
     }
 
     private UItem toggle(int id, CharSequence title, CharSequence hint, boolean checked, int icon) {
@@ -339,14 +433,10 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(toggle(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText),
                 LocaleController.getString(R.string.SpeechToTextLiveTextInfo),
                 org.telegram.ui.VoiceLive.VoiceLive.isEnabled(), R.drawable.speech_row_mic));
-        items.add(heading(ID_LANGUAGES_HEADER, LocaleController.getString(R.string.SpeechToTextLanguages)));
         if (autoRow != null) {
             autoRow.setChecked(DictationAsr.isAutoDetect());
-            if (autoItem == null) autoItem = full(ID_AUTO, autoRow);
-            items.add(autoItem);
-        }
-        for (int i = 0; i < languageRows.length; i++) {
-            if (languageRows[i] != null) items.add(custom(ID_LANGUAGE + i, languageRows[i], true));
+            if (languagesItem == null) languagesItem = createLanguagesItem();
+            items.add(languagesItem);
         }
         deleteShown = showDelete();
         if (deleteShown) items.add(deleteAction(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)));
@@ -382,6 +472,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
         if (toggles.get(ID_SHOW_DETECTED) != null) toggles.get(ID_SHOW_DETECTED).setChecked(DictationAsr.isShowDetected());
         if (toggles.get(ID_PARAGRAPHS) != null) toggles.get(ID_PARAGRAPHS).setChecked(DictationAsr.isParagraphs());
         for (Row row : languageRows) if (row != null) row.update();
+        refreshLanguageSummary();
     }
 
     @Override
@@ -451,7 +542,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
         return false;
     }
 
-    /** A compact language card: model state, explicit download/update and independent variant selector. */
+    /** One language row in the bounded scrolling list; retains all model actions. */
     private final class Row extends FrameLayout {
         final String lang;
         final DictationAsr.Model model;
@@ -468,15 +559,24 @@ public class SpeechSettingsActivity extends UniversalFragment {
             this.lang = lang;
             model = DictationAsr.modelOf(lang);
             variants = model == null ? new String[0] : model.variants(lang);
-            setPadding(dp(4), dp(4), dp(4), dp(4));
+            setPadding(dp(4), dp(3), dp(4), dp(3));
             card = new LinearLayout(context);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setGravity(Gravity.CENTER_HORIZONTAL);
-            card.setPadding(dp(5), dp(5), dp(5), dp(5));
-            addView(card, new FrameLayout.LayoutParams(-1, dp(108)));
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setMinimumHeight(dp(58));
+            card.setPadding(dp(6), dp(4), dp(4), dp(4));
+            addView(card, new FrameLayout.LayoutParams(-1, -2));
+            LinearLayout labels = new LinearLayout(context);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            labelParams.rightMargin = dp(8);
+            card.addView(labels, labelParams);
+            LinearLayout actions = new LinearLayout(context);
+            actions.setOrientation(LinearLayout.VERTICAL);
             name = new TextView(context);
-            name.setGravity(Gravity.CENTER);
-            name.setTextSize(13);
+            name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            name.setTextSize(15);
             name.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
             name.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
             name.setTypeface(AndroidUtilities.bold());
@@ -484,7 +584,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setText(title);
             ThemeBind.textColor(name, Theme.key_windowBackgroundWhiteBlackText);
-            card.addView(name, new LinearLayout.LayoutParams(-1, 0, 1));
+            labels.addView(name, new LinearLayout.LayoutParams(-1, -2));
             if (variants.length > 1) {
                 String[] labels = new String[variants.length];
                 for (int i = 0; i < labels.length; i++) labels[i] = DictationController.variantFullName(variants[i]);
@@ -496,37 +596,37 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 variant.setTileValueOnly();
                 variant.setUniformSecondaryColor(true);
                 variant.setMenuMaxHeightDp(300);
-                card.addView(variant, new LinearLayout.LayoutParams(-1, dp(28)));
+                labels.addView(variant, new LinearLayout.LayoutParams(-1, dp(32)));
                 bindOverlay(variant);
             } else {
                 variant = null;
             }
             status = new TextView(context);
-            status.setGravity(Gravity.CENTER);
-            status.setTextSize(11);
+            status.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            status.setTextSize(13);
             status.setMaxLines(2);
             status.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(status, Theme.key_windowBackgroundWhiteGrayText);
-            card.addView(status, new LinearLayout.LayoutParams(-1, dp(17)));
+            labels.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
             select = new OriGramToggleButton(context, getResourceProvider(), "");
-            select.setTextSize(11);
+            select.setTextSize(13);
             select.setMaxLines(2);
             select.setPadding(dp(3), dp(3), dp(3), dp(3));
-            select.setMinHeight(0);
+            select.setMinHeight(dp(48));
             select.setOnClickListener(v -> {
                 if (!downloaded) return;
                 if (DictationAsr.isAutoDetect()) DictationAsr.selectLanguage(lang);
                 else DictationAsr.setLanguageEnabled(lang, !DictationAsr.isLanguageEnabled(lang));
                 updateRows();
             });
-            card.addView(select, new LinearLayout.LayoutParams(-1, dp(30)));
+            actions.addView(select, new LinearLayout.LayoutParams(-1, -2));
             action = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, "");
-            action.setTextSize(11);
+            action.setTextSize(13);
             action.setTypeface(AndroidUtilities.bold());
             action.setMaxLines(2);
             action.setPadding(dp(3), dp(3), dp(3), dp(3));
-            action.setMinHeight(0);
+            action.setMinHeight(dp(48));
             action.setOnClickListener(v -> {
                 if (model == null || downloading) return;
                 if (!downloaded) {
@@ -541,9 +641,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 }
                 updateRows();
             });
-            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(30));
-            actionParams.topMargin = dp(3);
-            card.addView(action, actionParams);
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
+            actions.addView(action, actionParams);
+            card.addView(actions, new LinearLayout.LayoutParams(dp(108), -2));
             update();
         }
 
@@ -558,18 +658,13 @@ public class SpeechSettingsActivity extends UniversalFragment {
             updatable = downloaded && !downloading && DictationAsr.updatableModel(lang) != null;
             float progress = model == null ? 0 : (updating ? DictationAsr.languageProgress(lang) : DictationAsr.userLanguageProgress(lang));
 
-            GradientDrawable surface = new GradientDrawable();
-            surface.setCornerRadius(dp(16));
-            surface.setColor(androidx.core.graphics.ColorUtils.blendARGB(
-                    Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()),
-                    Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()), .55f));
-            card.setBackground(surface);
             if (variant != null) variant.refresh();
-            // Keep the normal grid compact; reserve an extra row only for installed models with an update.
-            int height = dp(updatable ? 150 : 120);
-            if (card.getLayoutParams().height != height) {
-                card.getLayoutParams().height = height;
-                card.requestLayout();
+            // The row expands only if both selection and update are available.
+            LinearLayout.LayoutParams actionParams = (LinearLayout.LayoutParams) action.getLayoutParams();
+            int gap = updatable ? dp(4) : 0;
+            if (actionParams.topMargin != gap) {
+                actionParams.topMargin = gap;
+                action.setLayoutParams(actionParams);
             }
             status.setText(downloading ? tr("Загрузка…", "Downloading…") :
                     modelDownloaded || downloaded ? LocaleController.getString(R.string.SpeechToTextLangDownloaded) :
