@@ -267,12 +267,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         // the list section bitmap (that assumes one column).
         final int gridType = StickerSetCell.GridFactory.gridViewType();
         final int gridHeaderType = StickerGridHeaderFactory.gridViewType();
-        listView.setSections(view -> !(view instanceof TextInfoPrivacyCell)
-                        && !(view instanceof ShadowSectionCell)
-                        && !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
-                type -> type != gridType && type != gridHeaderType && !UniversalAdapter.isShadow(type),
-                dp(12), dp(20), true);
-        listView.setSectionsDrawBackground(true);
+        org.telegram.ui.Components.OriGramSettingsCapsules.install(listView, getResourceProvider(),
+                view -> !(view instanceof TextInfoPrivacyCell) && !(view instanceof ShadowSectionCell),
+                type -> type != gridType && type != gridHeaderType && !UniversalAdapter.isShadow(type));
         listView.addItemDecoration(new RecyclerView.ItemDecoration() {
             @Override public void getItemOffsets(android.graphics.Rect out, View view, RecyclerView parent, RecyclerView.State state) {
                 RecyclerView.ViewHolder holder = parent.getChildViewHolder(view);
@@ -284,7 +281,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 out.right += dp(4 * column);
             }
         });
-        listView.setSectionsDrawingMode(RecyclerListView.SectionsDrawingMode.FULL_BACKGROUND);
         listView.setFocusable(true);
         listView.setTag(7);
         // Reorder with the dedicated handle in selection mode, not a long press.
