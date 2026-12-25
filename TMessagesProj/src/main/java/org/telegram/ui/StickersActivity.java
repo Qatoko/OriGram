@@ -28,6 +28,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -116,6 +117,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private static final int MENU_SHARE = 2;
     private static final int MENU_COPY = 3;
     private static final int MENU_REORDER = 4;
+    private static final int MENU_SEARCH = 100;
+    private String packQuery = "";
 
     private UniversalRecyclerView listView;
     private TrendingStickersAlert trendingStickersAlert;
@@ -239,12 +242,28 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     if (onBackPressed(true)) {
                         finishFragment();
                     }
-                } else {
+                } else if (id != MENU_SEARCH) {
                     processSelectionMenu(id);
                 }
             }
         });
 
+
+        if (currentType == TYPE_IMAGE || currentType == TYPE_EMOJIPACKS) {
+            ActionBarMenuItem search = simpleActionBar.createMenu()
+                    .addItem(MENU_SEARCH, R.drawable.outline_header_search, getResourceProvider())
+                    .setIsSearchField(true)
+                    .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                        @Override public void onSearchCollapse() {
+                            setPackQuery("");
+                        }
+
+                        @Override public void onTextChanged(EditText editText) {
+                            setPackQuery(editText.getText().toString());
+                        }
+                    });
+            search.setSearchFieldHint(getString(R.string.Search));
+        }
 
         SimpleActionBarMenu actionMode = simpleActionBar.createActionMode();
         shareMenuItem = actionMode.addItemWithWidth(MENU_SHARE, R.drawable.msg_share, dp(54));
@@ -308,6 +327,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (listView == null) return;
         if (id == NotificationCenter.stickersDidLoad) {
             int type = (int) args[0];
             if (type == currentType) {
@@ -348,6 +368,52 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private static final int ID_SUGGEST_EMOJI = 9;
     private static final int ID_STICKERS = 10;
 
+    private void setPackQuery(String query) {
+        String normalized = query.trim().toLowerCase(Locale.ROOT);
+        if (normalized.equals(packQuery)) return;
+        if (listView != null && !selectedSets.isEmpty()) clearSelected();
+        packQuery = normalized;
+        if (listView != null) {
+            listView.allowReorder(false);
+            listView.adapter.update(false);
+            RecyclerView.LayoutManager manager = listView.getLayoutManager();
+            if (manager instanceof LinearLayoutManager) {
+                ((LinearLayoutManager) manager).scrollToPositionWithOffset(0, 0);
+            }
+        }
+    }
+
+    private boolean matchesPackText(String value, String query) {
+        if (value == null) return false;
+        String normalized = value.toLowerCase(Locale.ROOT);
+        return normalized.contains(query) ||
+                LocaleController.getInstance().getTranslitString(normalized).contains(query);
+    }
+
+    private boolean matchesPack(TLRPC.TL_messages_stickerSet pack) {
+        if (pack == null || pack.set == null) return false;
+        String query = packQuery.startsWith("@") ? packQuery.substring(1) : packQuery;
+        // A pasted t.me/addstickers or t.me/addemoji link can find its installed pack too.
+        int link = query.indexOf("/addstickers/");
+        int prefixLength = 13;
+        if (link < 0) {
+            link = query.indexOf("/addemoji/");
+            prefixLength = 10;
+        }
+        if (link >= 0) {
+            query = query.substring(link + prefixLength).split("[/?#]", 2)[0];
+        }
+        return !query.isEmpty() && (matchesPackText(pack.set.title, query) ||
+                matchesPackText(pack.set.short_name, query));
+    }
+
+    private void addPackTile(ArrayList<UItem> items, TLRPC.TL_messages_stickerSet set) {
+        items.add(StickerSetCell.GridFactory.of(set)
+                .setClickCallback(this::openStickerSetOptions)
+                .setClickCallback2(this::onStickerSetButtonClick)
+                .setChecked(selectedSets.contains(set.set.id)));
+    }
+
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
         if (listView == null || !listView.isReorderAllowed() && !needReorder && activeReorderingRequests <= 0) {
@@ -359,6 +425,24 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             } else {
                 sets = new ArrayList<>(MessagesController.getInstance(currentAccount).filterPremiumStickers(mediaDataController.getStickerSets(currentType)));
             }
+        }
+
+        if (!packQuery.isEmpty()) {
+            int matches = 0;
+            for (TLRPC.TL_messages_stickerSet set : sets) {
+                if (matchesPack(set)) matches++;
+            }
+            if (matches == 0) {
+                items.add(StickerGridHeaderFactory.of(getString(R.string.NoResult)));
+            } else {
+                items.add(StickerGridHeaderFactory.of(getString(currentType == TYPE_EMOJIPACKS
+                        ? R.string.ChooseStickerMyEmojiPacks : R.string.ChooseStickerMyStickerSets)
+                        + " (" + LocaleController.formatNumber(matches, ',') + ")"));
+                for (TLRPC.TL_messages_stickerSet set : sets) {
+                    if (matchesPack(set)) addPackTile(items, set);
+                }
+            }
+            return;
         }
 
         final boolean hideTrending = SharedConfig.MessageOption.HIDE_TRENDING.enabled();
@@ -443,12 +527,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
             adapter.reorderSectionStart();
             for (TLRPC.TL_messages_stickerSet set : sets) {
-                items.add(
-                    StickerSetCell.GridFactory.of(set)
-                        .setClickCallback(this::openStickerSetOptions)
-                        .setClickCallback2(this::onStickerSetButtonClick)
-                        .setChecked(selectedSets.contains(set.set.id))
-                );
+                addPackTile(items, set);
             }
             adapter.reorderSectionEnd();
 
@@ -597,6 +676,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     }
 
     private void whenReordered(int sectionId, ArrayList<UItem> items) {
+        if (!packQuery.isEmpty()) return;
         final ArrayList<TLRPC.TL_messages_stickerSet> newSets = new ArrayList<>();
         for (UItem item : items) {
             if (item.object instanceof TLRPC.TL_messages_stickerSet) {
@@ -662,7 +742,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     FileLog.e(e);
                 }
             })
-            .add(R.drawable.msg_reorder, LocaleController.getString(R.string.StickersReorder), () -> {
+            .addIf(packQuery.isEmpty(), R.drawable.msg_reorder, LocaleController.getString(R.string.StickersReorder), () -> {
                 toggleSelected(cell);
             })
             .addIf(!set.set.official, R.drawable.msg_share, LocaleController.getString(R.string.StickersShare), () -> {
@@ -1058,8 +1138,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             simpleActionBar.setActionModeCount(selectedCount, actionModeShowed);
             if (!actionModeShowed) {
                 simpleActionBar.showActionMode();
-                listView.allowReorder(true);
-                if (!SharedConfig.stickersReorderingHintUsed && currentType != MediaDataController.TYPE_EMOJIPACKS) {
+                listView.allowReorder(packQuery.isEmpty());
+                if (packQuery.isEmpty() && !SharedConfig.stickersReorderingHintUsed && currentType != MediaDataController.TYPE_EMOJIPACKS) {
                     SharedConfig.setStickersReorderingHintUsed(true);
                     String stickersReorderHint = LocaleController.getString(R.string.StickersReorderHint);
                     Bulletin.make(this, new ReorderingBulletinLayout(getContext(), stickersReorderHint, null), ReorderingHintDrawable.DURATION * 2 + 250).show();
