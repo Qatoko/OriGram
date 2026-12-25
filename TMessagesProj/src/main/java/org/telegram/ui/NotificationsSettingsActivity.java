@@ -72,6 +72,7 @@ import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPressMotion;
@@ -932,6 +933,25 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         showAsSheet(fragment, params);
     }
 
+    private int settingIcon(int position) {
+        if (position == inappSoundRow || position == inchatSoundRow) return R.drawable.settings_sounds;
+        if (position == inappVibrateRow || position == callsVibrateRow) return R.drawable.msg_newphone;
+        if (position == inappPreviewRow) return R.drawable.msg_message;
+        if (position == inappPriorityRow || position == notificationsServiceRow) return R.drawable.msg_notifications;
+        if (position == notificationsServiceConnectionRow) return R.drawable.msg_link;
+        if (position == contactJoinedRow) return R.drawable.msg_contact_add;
+        if (position == pinnedMessageRow) return R.drawable.msg_pin;
+        if (position == badgeNumberShowRow) return R.drawable.msg2_notifications;
+        if (position == badgeNumberMutedRow) return R.drawable.msg_mute;
+        if (position == badgeNumberMessagesRow) return R.drawable.msg_markunread;
+        if (position == accountsAllRow) return R.drawable.msg_groups;
+        if (position == callsRingtoneRow) return R.drawable.settings_sounds;
+        if (position == resetNotificationsRow) return R.drawable.msg_reset;
+        if (position == pushProviderRow) return R.drawable.msg_notifications;
+        if (position == repeatRow) return R.drawable.msg_stories_timer;
+        return 0;
+    }
+
     private final class CapsuleRow extends LinearLayout {
         private final OriGramToggleButton toggle;
         private final OriGramActionButton action;
@@ -989,6 +1009,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         void setTextAndValueAndCheck(CharSequence title, CharSequence subtitle, boolean checked,
                                     boolean multiline, boolean divider) {
             toggle.setText(capsuleLabel(title, subtitle));
+            int icon = settingIcon(position);
+            if (icon != 0) toggle.setLabelIcon(icon);
             toggle.setContentDescription(TextUtils.isEmpty(subtitle) ? title : TextUtils.concat(title, ", ", subtitle));
             toggle.setChecked(checked);
         }
@@ -1003,6 +1025,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
         void setTextAndValue(CharSequence title, CharSequence subtitle, boolean divider) {
             action.setText(capsuleLabel(title, subtitle));
+            int icon = settingIcon(position);
+            if (icon != 0) OriGramInlineLabelIcon.apply(action, icon);
             action.setContentDescription(TextUtils.concat(title, ", ", subtitle));
             action.updateColors();
         }
@@ -1072,6 +1096,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         i -> getNotificationsSettings().edit().putInt("repeat_messages", REPEAT_MINUTES[i]).commit(),
                         false, null);
             }
+            dropdown.setLabelIcon(type == TYPE_PUSH_DROPDOWN ? R.drawable.msg_notifications
+                    : type == TYPE_VIBRATION_DROPDOWN ? R.drawable.msg_newphone : R.drawable.msg_stories_timer);
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }
