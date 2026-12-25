@@ -60,8 +60,17 @@ public final class OriGramPressMotion {
             super.setPressed(pressed);
             if (motion != null) motion.setPressed(pressed && isEnabled());
         }
+        /** Rounded settings buttons opt in so the complete visual surface,
+         * label and markers share one transform; layout and hit area stay fixed. */
+        protected boolean pressWholeSurface() { return false; }
+        @Override public void draw(Canvas canvas) {
+            if (motion == null || !pressWholeSurface()) { super.draw(canvas); return; }
+            int save = motion.begin(canvas, .045f);
+            super.draw(canvas);
+            canvas.restoreToCount(save);
+        }
         @Override protected void onDraw(Canvas canvas) {
-            if (motion == null) { super.onDraw(canvas); return; }
+            if (motion == null || pressWholeSurface()) { super.onDraw(canvas); return; }
             int save = motion.begin(canvas, .045f);
             super.onDraw(canvas);
             canvas.restoreToCount(save);
@@ -98,8 +107,15 @@ public final class OriGramPressMotion {
             super.setPressed(pressed);
             if (motion != null) motion.setPressed(pressed && isEnabled());
         }
+        protected boolean pressWholeSurface() { return false; }
+        @Override public void draw(Canvas canvas) {
+            if (motion == null || !pressWholeSurface()) { super.draw(canvas); return; }
+            int save = motion.begin(canvas, .045f);
+            super.draw(canvas);
+            canvas.restoreToCount(save);
+        }
         @Override protected void dispatchDraw(Canvas canvas) {
-            if (motion == null) { super.dispatchDraw(canvas); return; }
+            if (motion == null || pressWholeSurface()) { super.dispatchDraw(canvas); return; }
             int save = motion.begin(canvas, .045f);
             super.dispatchDraw(canvas);
             canvas.restoreToCount(save);
