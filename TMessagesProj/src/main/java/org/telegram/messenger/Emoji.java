@@ -48,7 +48,7 @@ public class Emoji {
     public static int drawImgSize;
     public static int bigImgSize;
     public static Paint placeholderPaint;
-    private static final ArrayList<EmojiLoadSlots<Bitmap>> pages = new ArrayList<>(EmojiData.data.length);
+    private static volatile ArrayList<EmojiLoadSlots<Bitmap>> pages = new ArrayList<>(EmojiData.data.length);
     private static final java.util.concurrent.atomic.AtomicBoolean invalidationPosted = new java.util.concurrent.atomic.AtomicBoolean();
     private static long retryPackAfter;
 
@@ -102,12 +102,23 @@ public class Emoji {
         }
     }
 
+    /** UI thread: existing drawables resolve the new generation on their next draw.
+     * Do not recycle old published bitmaps: display lists may still reference them. */
+    public static void reloadLocalEmoji() {
+        ArrayList<EmojiLoadSlots<Bitmap>> next = new ArrayList<>(EmojiData.data.length);
+        for (String[] page : EmojiData.data) next.add(new EmojiLoadSlots<>(page.length));
+        pages = next;
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
+    }
+
     private static void loadEmoji(final byte page, final short page2) {
-        EmojiLoadSlots<Bitmap> slots = pages.get(page);
+        final ArrayList<EmojiLoadSlots<Bitmap>> generation = pages;
+        EmojiLoadSlots<Bitmap> slots = generation.get(page);
         if (!slots.reserve(page2)) return;
         if (!Utilities.globalQueue.postRunnable(() -> {
             Bitmap bitmap = null;
             try {
+                if (pages != generation) return;
                 try {
                     bitmap = OriGramLocalEmoji.bitmap(EmojiData.data[page][page2]);
                 } catch (RuntimeException e) {
@@ -126,7 +137,12 @@ public class Emoji {
                     }
                 }
             } finally {
-                publishBitmap(slots, page2, bitmap);
+                if (pages == generation) {
+                    publishBitmap(slots, page2, bitmap);
+                } else {
+                    slots.complete(page2, null);
+                    if (bitmap != null) bitmap.recycle();
+                }
             }
         })) slots.complete(page2, null);
     }

@@ -362,9 +362,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 .setMessage(fontText("Удалить этот набор эмодзи?", "Remove this emoji set?"))
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.OK), (dialog, which) -> {
-                    if (org.telegram.messenger.OriGramLocalEmoji.remove(activity.getApplicationContext(), entry.id)) {
-                        refreshAppearanceAssets();
-                    }
+                    runLocalEmojiChange(app -> org.telegram.messenger.OriGramLocalEmoji.remove(app, entry.id));
                 }).create());
     }
 
@@ -458,22 +456,49 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         button.setOnClickListener(v -> action.run());
     }
 
+    private interface LocalEmojiChange {
+        boolean run(Context app) throws Exception;
+    }
+
     private void changeLocalEmoji(android.net.Uri uri) {
+        runLocalEmojiChange(app -> {
+            if (uri == null) return org.telegram.messenger.OriGramLocalEmoji.reset(app);
+            org.telegram.messenger.OriGramLocalEmoji.install(app, uri);
+            return true;
+        });
+    }
+
+    private void selectLocalEmoji(String id) {
+        runLocalEmojiChange(app -> org.telegram.messenger.OriGramLocalEmoji.select(app, id));
+    }
+
+    private void runLocalEmojiChange(LocalEmojiChange change) {
         Activity activity = getParentActivity();
         if (activity == null || activity.isFinishing() || localEmojiBusy) return;
-        Context app = activity.getApplicationContext(); localEmojiBusy = true; refreshLocalEmojiRow();
+        Context app = activity.getApplicationContext();
+        localEmojiBusy = true;
+        if (appearanceAssetsEditor != null) appearanceAssetsEditor.refreshControls();
         new Thread(() -> {
             boolean success = false;
-            try {
-                if (uri == null) success = org.telegram.messenger.OriGramLocalEmoji.reset(app);
-                else { org.telegram.messenger.OriGramLocalEmoji.install(app, uri); success = true; }
-            } catch (Exception e) { FileLog.e(e); }
-            final boolean ok = success;
+            try { success = change.run(app); }
+            catch (Exception e) { FileLog.e(e); }
+            final boolean saved = success;
             AndroidUtilities.runOnUIThread(() -> {
-                localEmojiBusy = false;
-                if (getParentActivity() != activity || activity.isFinishing()) return;
-                refreshLocalEmojiRow();
-                showLocalEmojiMessage(ogText(ok ? "local_emoji_restart" : "local_emoji_failed"));
+                if (saved) {
+                    org.telegram.messenger.OriGramLocalEmoji.applyRequested(app, ok -> {
+                        localEmojiBusy = false;
+                        if (getParentActivity() != activity || activity.isFinishing()) return;
+                        refreshLocalEmojiRow();
+                        if (!ok) showLocalEmojiMessage(fontText(
+                                "Не удалось применить набор сразу. Попробуйте перезапустить приложение.",
+                                "Could not apply the set immediately. Try restarting the app."));
+                    });
+                } else {
+                    localEmojiBusy = false;
+                    if (getParentActivity() != activity || activity.isFinishing()) return;
+                    refreshLocalEmojiRow();
+                    showLocalEmojiMessage(ogText("local_emoji_failed"));
+                }
             });
         }, "OriGramEmojiFont").start();
     }
@@ -1786,6 +1811,55 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
+        private LinearLayout thumbnailRow(LinearLayout grid) {
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            if (grid.getChildCount() > 0) lp.topMargin = dp(6);
+            grid.addView(row, lp);
+            return row;
+        }
+
+        private void addThumbnail(LinearLayout row, String id, String label, boolean emoji,
+                                  boolean checked, Runnable select, Runnable actions) {
+            OriGramToggleButton tile = new OriGramToggleButton(getContext(), getResourceProvider(), label);
+            tile.setTextSize(13);
+            tile.setMaxLines(2);
+            tile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tile.setPadding(dp(4), dp(7), dp(4), dp(7));
+            tile.setMinHeight(dp(88));
+            tile.setCompoundDrawablePadding(dp(5));
+            tile.setChecked(checked);
+            tile.setContentDescription(label);
+            tile.setOnClickListener(v -> select.run());
+            tile.setOnLongClickListener(v -> { actions.run(); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+            if (row.getChildCount() > 0) lp.leftMargin = dp(6);
+            row.addView(tile, lp);
+            java.lang.ref.WeakReference<OriGramToggleButton> target = new java.lang.ref.WeakReference<>(tile);
+            org.telegram.messenger.OriGramFontThumbnails.load(getContext(), id, emoji, bitmap -> {
+                OriGramToggleButton button = target.get();
+                if (button == null) return;
+                android.graphics.drawable.BitmapDrawable drawable =
+                        new android.graphics.drawable.BitmapDrawable(button.getResources(), bitmap);
+                drawable.setBounds(0, 0, dp(72), dp(24));
+                if (!emoji) drawable.setTint(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                button.setCompoundDrawables(null, drawable, null, null);
+            });
+        }
+
+        private void finishThumbnailRow(LinearLayout row) {
+            if (row == null) return;
+            while (row.getChildCount() < 3) {
+                View space = new View(getContext());
+                space.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 0, 1f);
+                if (row.getChildCount() > 0) lp.leftMargin = dp(6);
+                row.addView(space, lp);
+            }
+        }
+
         void refreshControls() {
             controls.removeAllViews();
             title.setText(titles[selected]);
@@ -1821,17 +1895,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             refreshControls();
                             preview.refresh(false);
                         });
-                for (org.telegram.messenger.OriGramSystemFonts.Entry entry : org.telegram.messenger.OriGramSystemFonts.entries(context)) {
-                    OriGramToggleButton row = new OriGramToggleButton(context, getResourceProvider(), entry.name);
-                    row.setChecked(entry.id.equals(requestedFont));
-                    row.setOnClickListener(v -> {
-                        if (!localTextFontBusy && org.telegram.messenger.OriGramSystemFonts.select(context, entry.id)) {
-                            refreshControls();
-                            preview.refresh(false);
-                        }
-                    });
-                    row.setOnLongClickListener(v -> { showLocalFontActions(entry.id, entry.name, false, () -> removeTextFont(entry)); return true; });
-                    controls.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                java.util.List<org.telegram.messenger.OriGramSystemFonts.Entry> fonts =
+                        org.telegram.messenger.OriGramSystemFonts.entries(context);
+                if (!fonts.isEmpty()) {
+                    LinearLayout grid = new LinearLayout(context);
+                    grid.setOrientation(VERTICAL);
+                    LinearLayout row = null;
+                    for (int i = 0; i < fonts.size(); i++) {
+                        org.telegram.messenger.OriGramSystemFonts.Entry entry = fonts.get(i);
+                        if (i % 3 == 0) row = thumbnailRow(grid);
+                        addThumbnail(row, entry.id, entry.name, false, entry.id.equals(requestedFont), () -> {
+                            if (!localTextFontBusy && org.telegram.messenger.OriGramSystemFonts.select(context, entry.id)) {
+                                refreshControls();
+                                preview.refresh(false);
+                            }
+                        }, () -> showLocalFontActions(entry.id, entry.name, false, () -> removeTextFont(entry)));
+                    }
+                    finishThumbnailRow(row);
+                    controls.addView(grid, new LinearLayout.LayoutParams(-1, -2));
                 }
                 if (org.telegram.messenger.OriGramSystemFonts.supported()) {
                     addAction(localTextFontBusy ? fontText("Импорт…", "Importing…") : fontText("Добавить шрифт", "Add font"),
@@ -1844,23 +1925,27 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 addChoice(ogText("local_emoji_native"), requested.isEmpty(), () -> {
                     if (!localEmojiBusy && !requested.isEmpty()) changeLocalEmoji(null);
                 });
-                for (org.telegram.messenger.OriGramLocalEmoji.Entry entry : org.telegram.messenger.OriGramLocalEmoji.entries(context)) {
-                    OriGramToggleButton row = new OriGramToggleButton(context, getResourceProvider(), entry.name);
-                    row.setChecked(entry.id.equals(requested));
-                    row.setOnClickListener(v -> {
-                        if (!localEmojiBusy && org.telegram.messenger.OriGramLocalEmoji.select(context, entry.id)) {
-                            refreshControls();
-                            preview.refresh(false);
-                        }
-                    });
-                    row.setOnLongClickListener(v -> { showLocalFontActions(entry.id, entry.name, true, () -> removeLocalEmoji(entry)); return true; });
-                    controls.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                java.util.List<org.telegram.messenger.OriGramLocalEmoji.Entry> packs =
+                        org.telegram.messenger.OriGramLocalEmoji.entries(context);
+                if (!packs.isEmpty()) {
+                    LinearLayout grid = new LinearLayout(context);
+                    grid.setOrientation(VERTICAL);
+                    LinearLayout row = null;
+                    for (int i = 0; i < packs.size(); i++) {
+                        org.telegram.messenger.OriGramLocalEmoji.Entry entry = packs.get(i);
+                        if (i % 3 == 0) row = thumbnailRow(grid);
+                        addThumbnail(row, entry.id, entry.name, true, entry.id.equals(requested),
+                                () -> selectLocalEmoji(entry.id),
+                                () -> showLocalFontActions(entry.id, entry.name, true, () -> removeLocalEmoji(entry)));
+                    }
+                    finishThumbnailRow(row);
+                    controls.addView(grid, new LinearLayout.LayoutParams(-1, -2));
                 }
                 if (org.telegram.messenger.OriGramLocalEmoji.supported()) {
                     addAction(ogText(localEmojiBusy ? "local_emoji_importing" : "local_emoji_import"),
                             () -> { if (!localEmojiBusy) importFile(REQUEST_LOCAL_EMOJI_FONT); });
-                    hint = ogText("local_emoji_info") + "\n" + fontText("Удерживайте собственный набор для экспорта или удаления.",
-                            "Hold a custom set to export or remove it.");
+                    hint = fontText("Эмодзи применяются без перезапуска. Удерживайте набор для экспорта или удаления.",
+                            "Emoji are applied without restarting. Hold a set to export or remove it.");
                 } else hint = ogText("local_emoji_unsupported");
             }
             View[] children = new View[controls.getChildCount()];

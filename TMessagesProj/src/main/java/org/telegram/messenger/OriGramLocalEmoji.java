@@ -27,24 +27,26 @@ import java.util.Locale;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
-/** A process-stable font selection; rendering reuses Emoji's existing 64px bitmap cache. */
+/** Local emoji fonts. A generation swap replaces the existing 64px bitmap cache. */
 public final class OriGramLocalEmoji {
     private static final String PREFS = "origram_local_emoji";
     private static final String KEY = "font";
     private static final String NAME = "name";
     private static final String PREFIX = "pack.", HASH = "hash.";
     private static final int SIDE = 64;
-    private static volatile String active = "";
+    private static volatile RenderState renderer = new RenderState("");
     private static volatile File root;
-    private static final Object RENDER_LOCK = new Object();
-    private static boolean attempted;
-    private static FontFace face;
+    private static final java.util.concurrent.ExecutorService LIVE_QUEUE =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.atomic.AtomicInteger LIVE_REVISION =
+            new java.util.concurrent.atomic.AtomicInteger();
     private OriGramLocalEmoji() {}
 
     public static boolean supported() { return Build.VERSION.SDK_INT >= 31; }
     public static void initialize(Context context) {
         String selected = prefs(context).getString(KEY, "");
-        active = safe(selected) ? selected : "";
+        String active = safe(selected) ? selected : "";
+        renderer = new RenderState(active);
         // Migrate the previously installed single pack without touching its bytes.
         if (!active.isEmpty() && new File(directory(context), active).isFile()
                 && !prefs(context).contains(PREFIX + active)) {
@@ -64,7 +66,7 @@ public final class OriGramLocalEmoji {
         return prefs(context).getString(NAME, "");
     }
     public static boolean pending(Context context) {
-        return !active.equals(requestedId(context));
+        return !renderer.id.equals(requestedId(context));
     }
     public static String requestedId(Context context) {
         String id = prefs(context).getString(KEY, "");
@@ -106,7 +108,7 @@ public final class OriGramLocalEmoji {
         SharedPreferences.Editor edit = prefs(context).edit().remove(PREFIX + id).remove(HASH + id);
         if (id.equals(requestedId(context))) edit.remove(KEY).remove(NAME);
         if (!edit.commit()) return false;
-        if (!id.equals(active)) new File(directory(context), id).delete();
+        if (!id.equals(renderer.id)) new File(directory(context), id).delete();
         return true;
     }
     private static MessageDigest digest() {
@@ -127,7 +129,7 @@ public final class OriGramLocalEmoji {
         return hex(md.digest());
     }
 
-    /** Call on worker thread. Keep active file until restart, even if selection changes. */
+    /** Call on worker thread. Keep the active file until the live renderer is replaced. */
     public static synchronized void install(Context context, Uri uri) throws IOException {
         if (!supported()) throw new IOException("Android 12 required");
         File dir = directory(context);
@@ -211,15 +213,17 @@ public final class OriGramLocalEmoji {
     private static void cleanup(Context context, String requested) {
         File[] files = directory(context).listFiles();
         if (files == null) return;
-        for (File file : files) if (safe(file.getName()) && !file.getName().equals(active)
+        for (File file : files) if (safe(file.getName()) && !file.getName().equals(renderer.id)
                 && !file.getName().equals(requested) && !prefs(context).contains(PREFIX + file.getName())) file.delete();
     }
 
-    /** Small worker-thread preview of the requested selection, independent of the active emoji cache. */
-    public static synchronized Bitmap[] preview(Context context, String[] samples) {
+    /** Small worker-thread preview, independent of the active emoji cache. */
+    public static Bitmap[] preview(Context context, String[] samples) {
+        return preview(context, requestedId(context), samples);
+    }
+    public static synchronized Bitmap[] preview(Context context, String requested, String[] samples) {
         Bitmap[] result = new Bitmap[samples.length];
         FontFace candidate = null;
-        String requested = prefs(context).getString(KEY, "");
         if (supported() && safe(requested)) {
             try {
                 File file = new File(directory(context), requested);
@@ -248,21 +252,60 @@ public final class OriGramLocalEmoji {
         return result;
     }
 
+    /** Prepare the requested font off the UI thread, then publish it with a fresh
+     * emoji cache on the UI thread. Older requests can never overwrite a newer choice. */
+    public static void applyRequested(Context context, java.util.function.Consumer<Boolean> done) {
+        final Context app = context.getApplicationContext();
+        final String id = requestedId(app);
+        final int revision = LIVE_REVISION.incrementAndGet();
+        LIVE_QUEUE.execute(() -> {
+            if (revision != LIVE_REVISION.get()) return;
+            final RenderState next = new RenderState(id);
+            final boolean ok = next.prepare(app);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (revision != LIVE_REVISION.get() || !id.equals(requestedId(app))) return;
+                if (ok && !renderer.id.equals(id)) {
+                    renderer = next;
+                    Emoji.reloadLocalEmoji();
+                    LIVE_QUEUE.execute(() -> {
+                        synchronized (OriGramLocalEmoji.class) {
+                            cleanup(app, requestedId(app));
+                        }
+                    });
+                }
+                if (done != null) done.accept(ok);
+            });
+        });
+    }
+
     /** Invoked by Emoji.loadEmoji on globalQueue. No second persistent bitmap cache. */
     public static Bitmap bitmap(String text) {
-        if (!supported() || active.isEmpty()) return null;
-        // The active file is immutable for this process. Importing another font
-        // can block on a content provider and must not stall globalQueue.
-        synchronized (RENDER_LOCK) {
+        return renderer.bitmap(text);
+    }
+
+    private static final class RenderState {
+        final String id;
+        private boolean attempted;
+        private FontFace face;
+
+        RenderState(String id) { this.id = id; }
+
+        synchronized boolean prepare(Context context) {
+            if (id.isEmpty()) return true;
+            if (!supported()) return false;
             if (!attempted) {
                 attempted = true;
                 try {
-                    File activeFile = new File(directory(ApplicationLoader.applicationContext), active);
-                    OriGramEmojiFontFile.validate(activeFile);
-                    face = new FontFace(activeFile);
+                    File file = new File(directory(context), id);
+                    OriGramEmojiFontFile.validate(file);
+                    face = new FontFace(file);
                 } catch (Exception e) { FileLog.e(e); }
             }
-            if (face == null) return null;
+            return face != null;
+        }
+
+        synchronized Bitmap bitmap(String text) {
+            if (id.isEmpty() || !prepare(ApplicationLoader.applicationContext)) return null;
             try { return render(face, Emoji.fixEmoji(text)); }
             catch (RuntimeException e) { return null; }
         }

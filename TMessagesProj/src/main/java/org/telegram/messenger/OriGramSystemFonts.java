@@ -97,6 +97,7 @@ public final class OriGramSystemFonts {
         } catch (RuntimeException e) { FileLog.e(e); return null; }
     }
     public static Typeface preview(Context context) { return load(context, requestedId(context)); }
+    public static Typeface preview(Context context, String id) { return load(context, id); }
     public static Typeface weighted(Typeface base, int weight, boolean italic) {
         if (base == null) return null;
         if (Build.VERSION.SDK_INT >= 28) return Typeface.create(base, weight, italic);
