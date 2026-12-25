@@ -81,6 +81,10 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     private RadialProgressView progressView;
     private CheckBox2 checkBox;
     private boolean needDivider;
+    private boolean oriGramGrid;
+    private final android.graphics.Paint gridPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private Theme.ResourcesProvider gridProvider;
+    private int gridPreviewSize;
     private ImageView optionsButton;
     private ImageView reorderButton;
     private TLRPC.TL_messages_stickerSet stickersSet;
@@ -243,8 +247,74 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     }
 
+    private void enableOriGramGrid(Theme.ResourcesProvider provider) {
+        oriGramGrid = true;
+        gridProvider = provider;
+        setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        setTag(RecyclerListView.TAG_NOT_SECTION);
+        setWillNotDraw(false);
+        imageView.setRoundRadius(dp(12));
+        textView.setGravity(Gravity.CENTER);
+        textView.setSingleLine(false);
+        textView.setMaxLines(2);
+        textView.setEllipsize(TextUtils.TruncateAt.END);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        valueTextView.setGravity(Gravity.CENTER);
+        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        valueTextView.setEllipsize(TextUtils.TruncateAt.END);
+        optionsButton.setScaleType(ImageView.ScaleType.CENTER);
+        reorderButton.setScaleType(ImageView.ScaleType.CENTER);
+        updateGridColors();
+    }
+
+    private void updateGridColors() {
+        int base = Theme.getColor(Theme.key_dialogBackground, gridProvider);
+        int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, gridProvider);
+        for (ImageView button : new ImageView[]{optionsButton, reorderButton}) {
+            button.setColorFilter(color, PorterDuff.Mode.SRC_IN);
+            button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), base,
+                    Theme.getColor(Theme.key_listSelector, gridProvider), 0xFF000000));
+        }
+    }
+
+    private void gridPosition(View child, int width, int height, int left, int top, int gravity) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) child.getLayoutParams();
+        lp.width = width;
+        lp.height = height;
+        lp.gravity = gravity;
+        lp.leftMargin = left;
+        lp.rightMargin = 0;
+        lp.topMargin = top;
+        lp.bottomMargin = 0;
+        lp.setMarginStart(left);
+        lp.setMarginEnd(0);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (oriGramGrid) {
+            final int width = MeasureSpec.getSize(widthMeasureSpec);
+            final int inset = dp(8);
+            gridPreviewSize = Math.max(dp(32), width - 2 * inset);
+            int titleHeight = Math.max(dp(34), textView.getLineHeight() * 2 + dp(4));
+            int valueHeight = Math.max(dp(19), valueTextView.getLineHeight() + dp(3));
+            int top = inset + gridPreviewSize + dp(5);
+            gridPosition(imageView, gridPreviewSize, gridPreviewSize, inset, inset, Gravity.TOP | Gravity.LEFT);
+            gridPosition(optionsButton, dp(36), dp(36), inset + dp(3), inset + dp(3), Gravity.TOP | Gravity.LEFT);
+            gridPosition(reorderButton, dp(36), dp(36), inset + dp(3), inset + dp(3), Gravity.TOP | Gravity.LEFT);
+            gridPosition(checkBox, dp(24), dp(24), Math.max(inset, width - inset - dp(27)), inset + dp(3), Gravity.TOP | Gravity.LEFT);
+            gridPosition(textView, gridPreviewSize, titleHeight, inset, top, Gravity.TOP | Gravity.LEFT);
+            gridPosition(valueTextView, gridPreviewSize, valueHeight, inset, top + titleHeight, Gravity.TOP | Gravity.LEFT);
+            int height = top + titleHeight + valueHeight + dp(6);
+            if (emojis) {
+                // Preserve installed/premium controls without squeezing the pack title.
+                gridPosition(sideButtons, gridPreviewSize, dp(38), inset, height, Gravity.TOP | Gravity.LEFT);
+                height += dp(38);
+            }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+            return;
+        }
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(58) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
     }
 
@@ -280,6 +350,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     public void updateColors() {
+        if (oriGramGrid) { updateGridColors(); invalidate(); }
         try {
             if (iconThemed && stickersSet == null && imageView != null && imageView.getImageReceiver() != null) {
                 final Drawable icon = imageView.getImageReceiver().getStaticThumb();
@@ -356,7 +427,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
         emojis = set.set.emojis;
         sideButtons.setVisibility(emojis ? View.VISIBLE : View.GONE);
-        optionsButton.setVisibility(emojis ? View.GONE : View.VISIBLE);
+        optionsButton.setVisibility(emojis && !oriGramGrid ? View.GONE : View.VISIBLE);
         imageView.setColorFilter(null);
 
         ArrayList<TLRPC.Document> documents = set.documents;
@@ -390,7 +461,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             }
 
             boolean allowPlay = LiteMode.isEnabled(emojis ? LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD : LiteMode.FLAG_ANIMATED_STICKERS_KEYBOARD);
-            String filter = "50_50" + (!allowPlay ? "_firstframe" : "");
+            String filter = (oriGramGrid ? "100_100" : "50_50") + (!allowPlay ? "_firstframe" : "");
             if (object instanceof TLRPC.Document && (MessageObject.isAnimatedStickerDocument(sticker, true) || MessageObject.isVideoSticker(sticker))) {
                 if (svgThumb != null) {
                     imageView.setImage(ImageLocation.getForDocument(sticker), filter, svgThumb, 0, set);
@@ -520,6 +591,19 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setReorderable(boolean reorderable, boolean animated) {
+        if (oriGramGrid) {
+            // The same top-left affordance becomes the existing drag handle in selection mode.
+            for (View button : new View[]{optionsButton, reorderButton, sideButtons}) {
+                button.animate().cancel();
+                button.setAlpha(1f);
+                button.setScaleX(1f);
+                button.setScaleY(1f);
+            }
+            optionsButton.setVisibility(reorderable ? GONE : VISIBLE);
+            reorderButton.setVisibility(reorderable ? VISIBLE : GONE);
+            sideButtons.setVisibility(emojis && !reorderable ? VISIBLE : GONE);
+            return;
+        }
         if (option == 1) {
 
             final float[] alphaValues = {reorderable ? 1f : 0f, reorderable ? 0f : 1f};
@@ -624,12 +708,22 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (oriGramGrid) {
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, gridProvider);
+            if (surface == Theme.getColor(Theme.key_dialogBackground, gridProvider))
+                surface = Theme.getColor(Theme.key_windowBackgroundGray, gridProvider);
+            gridPaint.setColor(surface);
+            canvas.drawRoundRect(dp(4), dp(3), getWidth() - dp(4), getHeight() - dp(3),
+                    dp(16), dp(16), gridPaint);
+            return;
+        }
         if (needDivider) {
             canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(71), getHeight() - 1, getWidth() - getPaddingRight() - (LocaleController.isRTL ? AndroidUtilities.dp(71) : 0), getHeight() - 1, Theme.dividerPaint);
         }
     }
 
     public void updateRightMargin() {
+        if (oriGramGrid) return;
         sideButtons.measure(MeasureSpec.makeMeasureSpec(999999, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(58), MeasureSpec.EXACTLY));
         final int margin = AndroidUtilities.dp(26) + sideButtons.getMeasuredWidth();
         if (LocaleController.isRTL) {
@@ -713,13 +807,13 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
-        if (checkBox != null && checkBox.isChecked()) {
+        if (checkBox != null && (oriGramGrid || checkBox.isChecked())) {
             info.setCheckable(true);
-            info.setChecked(true);
+            info.setChecked(checkBox.isChecked());
         }
     }
 
-    public static final class Factory extends UItem.UItemFactory<StickerSetCell> {
+    public static class Factory extends UItem.UItemFactory<StickerSetCell> {
         static { setup(new Factory()); }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -788,4 +882,23 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             return item;
         }
     }
+
+    /** Opt-in only for installed packs in StickersActivity. All other screens retain their list cells. */
+    public static final class GridFactory extends Factory {
+        static { setup(new GridFactory()); }
+
+        @Override
+        public StickerSetCell createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider provider) {
+            StickerSetCell cell = super.createView(context, listView, currentAccount, classGuid, provider);
+            cell.enableOriGramGrid(provider);
+            return cell;
+        }
+
+        public static UItem of(TLRPC.TL_messages_stickerSet set) {
+            UItem item = UItem.ofFactory(GridFactory.class);
+            item.object = set;
+            return item.setSpanCount(1);
+        }
+    }
+
 }
