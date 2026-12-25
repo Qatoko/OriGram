@@ -1640,12 +1640,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             final Context app = getContext().getApplicationContext();
             final boolean system = org.telegram.messenger.OriGramSystemFonts.requested(app);
             final String fontId = org.telegram.messenger.OriGramSystemFonts.requestedId(app);
-            String nextFont = fontId.isEmpty() ? (system ? "system" : "native") : fontId;
+            org.telegram.messenger.OriGramSystemFonts.Variation variation =
+                    org.telegram.messenger.OriGramSystemFonts.variation(app, fontId);
+            String nextFont = org.telegram.messenger.OriGramAppearanceSamples.fontKey(fontId, system, variation);
             if (!nextFont.equals(fontKey)) {
                 fontKey = nextFont;
                 int revision = ++fontRevision;
                 java.lang.ref.WeakReference<AppearanceAssetsPreview> target = new java.lang.ref.WeakReference<>(this);
-                org.telegram.messenger.OriGramAppearanceSamples.fonts(app, fontId, system, faces -> {
+                org.telegram.messenger.OriGramAppearanceSamples.fonts(app, fontId, system, variation, faces -> {
                     AppearanceAssetsPreview view = target.get();
                     if (view == null || revision != view.fontRevision) return;
                     if (faces != null) view.applySampleFonts(faces);
@@ -1744,7 +1746,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final android.graphics.drawable.ColorDrawable cover;
         final String[] titles = {ogText("icon_pack_title"), ogText("system_font_title"), ogText("local_emoji_title")};
         int selected = Math.max(0, Math.min(2, appearanceAssetsTab));
+        int controlsRevision;
         boolean closing;
+        private final Runnable refreshFontVariation = this::refreshVariableSample;
 
         AppearanceAssetsEditor(Context context) {
             super(context);
@@ -1921,7 +1925,101 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
+        private void refreshVariableSample() {
+            if (!closing) preview.refresh(false);
+        }
+
+        private String axisTitle(String tag) {
+            switch (tag) {
+                case "wght": return fontText("Жирность", "Weight");
+                case "wdth": return fontText("Ширина", "Width");
+                case "slnt": return fontText("Наклон", "Slant");
+                case "ital": return fontText("Курсив", "Italic");
+                case "opsz": return fontText("Оптический размер", "Optical size");
+                case "GRAD": return fontText("Насыщенность", "Grade");
+                default: return tag;
+            }
+        }
+
+        private CharSequence axisValue(org.telegram.messenger.OriGramFontAxes.Axis axis, int position) {
+            float value = axis.value(position);
+            String label = value == Math.rint(value) ? Integer.toString(Math.round(value))
+                    : String.format(java.util.Locale.getDefault(), "%.2f", value);
+            if ("wdth".equals(axis.tag)) label += "%";
+            if ("slnt".equals(axis.tag)) label += "°";
+            if (Float.compare(value, axis.normal) == 0) label += " · " + fontText("по умолчанию", "default");
+            return label;
+        }
+
+        private void loadVariableControls(String id, int revision) {
+            Context app = getContext().getApplicationContext();
+            java.lang.ref.WeakReference<AppearanceAssetsEditor> target = new java.lang.ref.WeakReference<>(this);
+            new Thread(() -> {
+                java.util.List<org.telegram.messenger.OriGramFontAxes.Axis> axes =
+                        org.telegram.messenger.OriGramSystemFonts.axes(app, id);
+                AndroidUtilities.runOnUIThread(() -> {
+                    AppearanceAssetsEditor editor = target.get();
+                    if (editor == null || editor.closing || editor.selected != 1
+                            || revision != editor.controlsRevision
+                            || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(app))
+                            || axes.isEmpty()) return;
+                    editor.addVariableControls(id, axes);
+                });
+            }, "OriGramFontAxes").start();
+        }
+
+        private void addVariableControls(String id, java.util.List<org.telegram.messenger.OriGramFontAxes.Axis> axes) {
+            Context context = getContext();
+            org.telegram.messenger.OriGramSystemFonts.Variation variation =
+                    org.telegram.messenger.OriGramSystemFonts.variation(context, id);
+            LinearLayout section = new LinearLayout(context);
+            section.setOrientation(VERTICAL);
+            java.util.ArrayList<org.telegram.ui.Components.OriGramCapsuleSlider> sliders = new java.util.ArrayList<>();
+            for (org.telegram.messenger.OriGramFontAxes.Axis axis : axes) {
+                final int steps = "ital".equals(axis.tag) && axis.min == 0f && axis.max == 1f
+                        ? 1 : org.telegram.messenger.OriGramFontAxes.STEPS;
+                org.telegram.ui.Components.OriGramCapsuleSlider slider =
+                        new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), axisTitle(axis.tag),
+                                pos -> axisValue(axis, pos * org.telegram.messenger.OriGramFontAxes.STEPS / steps),
+                                pos -> {
+                                    if (closing || selected != 1 || !id.equals(
+                                            org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
+                                    float value = axis.value(pos * org.telegram.messenger.OriGramFontAxes.STEPS / steps);
+                                    org.telegram.messenger.OriGramSystemFonts.setAxis(context, id, axis, value);
+                                    removeCallbacks(refreshFontVariation);
+                                    postDelayed(refreshFontVariation, 80);
+                                }, true, true);
+                slider.setState(0, steps, Math.round(axis.position(variation.value(axis)) * steps
+                        / (float) org.telegram.messenger.OriGramFontAxes.STEPS));
+                slider.setMarker(axis.position(axis.normal) / (float) org.telegram.messenger.OriGramFontAxes.STEPS);
+                sliders.add(slider);
+                section.addView(slider, new LinearLayout.LayoutParams(-1, -2));
+            }
+            OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
+                    OriGramActionButton.Kind.ACTION, fontText("Сбросить параметры", "Reset axes"));
+            reset.setOnClickListener(v -> {
+                if (closing || selected != 1 || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
+                org.telegram.messenger.OriGramSystemFonts.resetAxes(context, id);
+                refreshControls();
+                preview.refresh(false);
+            });
+            section.addView(reset, new LinearLayout.LayoutParams(-1, -2));
+            View[] children = new View[section.getChildCount()];
+            for (int i = 0; i < children.length; i++) children[i] = section.getChildAt(i);
+            OriGramSettingsCapsules.wrap(section, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                            fontText("Параметры шрифта", "Font axes")), children);
+            controls.addView(section, Math.max(0, controls.getChildCount() - 1), new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(refreshFontVariation);
+            controlsRevision++;
+            super.onDetachedFromWindow();
+        }
+
         void refreshControls() {
+            int revision = ++controlsRevision;
             controls.removeAllViews();
             title.setText(titles[selected]);
             Context context = getContext();
@@ -1979,6 +2077,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     addAction(localTextFontBusy ? fontText("Импорт…", "Importing…") : fontText("Добавить шрифт", "Add font"),
                             () -> { if (!localTextFontBusy) importFile(REQUEST_LOCAL_TEXT_FONT); });
                 }
+                if (!requestedFont.isEmpty()) loadVariableControls(requestedFont, revision);
                 hint = ogText("system_font_info") + "\n" + fontText("Удерживайте собственный шрифт для экспорта или удаления.",
                         "Hold a custom font to export or remove it.");
             } else {

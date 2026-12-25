@@ -16,13 +16,22 @@ public final class OriGramSystemFonts {
     private static volatile boolean active;
     private static volatile Typeface custom;
     private static String activeId = "";
+    private static Variation activeVariation = new Variation(Collections.emptyMap());
+    private static List<OriGramFontAxes.Axis> activeAxes = Collections.emptyList();
+    private static File activeFile;
+    private static final android.util.LruCache<String, List<OriGramFontAxes.Axis>> AXES = new android.util.LruCache<>(12);
     private static final String CUSTOM = "custom_font", PREFIX = "font.";
     private OriGramSystemFonts() {}
 
     public static void initialize(Context context) {
         active = requested(context);
         activeId = requestedId(context);
-        if (!activeId.isEmpty()) custom = load(context, activeId);
+        if (!activeId.isEmpty()) {
+            activeVariation = variation(context, activeId);
+            activeAxes = axes(context, activeId);
+            activeFile = file(context, activeId);
+            custom = styled(activeFile, activeAxes, activeVariation, 400, false);
+        }
     }
     public static boolean active() { return active || custom != null; }
     public static boolean requested(Context context) {
@@ -37,7 +46,10 @@ public final class OriGramSystemFonts {
         if (!active && custom == null) return null;
         OriGramFontPolicy.Face face = OriGramFontPolicy.resolve(path);
         if (face == null) return null;
-        if (custom != null && "sans-serif".equals(face.family)) return weighted(custom, face.weight, face.italic);
+        if (custom != null && "sans-serif".equals(face.family)) {
+            Typeface styled = styled(activeFile, activeAxes, activeVariation, face.weight, face.italic);
+            return styled != null ? styled : weighted(custom, face.weight, face.italic);
+        }
         if (!active) return null;
         try {
             Typeface normal = Typeface.create(face.family, Typeface.NORMAL);
@@ -97,6 +109,125 @@ public final class OriGramSystemFonts {
         } catch (RuntimeException e) { FileLog.e(e); return null; }
     }
     public static Typeface preview(Context context) { return load(context, requestedId(context)); }
+
+    /** Immutable variation snapshot shared by preview keys and background rendering. */
+    public static final class Variation {
+        private final Map<String, Float> values;
+        public final String key;
+        Variation(Map<String, Float> values) {
+            this.values = Collections.unmodifiableMap(new TreeMap<>(values));
+            StringBuilder out = new StringBuilder();
+            for (Map.Entry<String, Float> e : this.values.entrySet()) {
+                out.append(e.getKey()).append('=').append(Float.toHexString(e.getValue())).append(';');
+            }
+            key = out.toString();
+        }
+        public float value(OriGramFontAxes.Axis axis) {
+            Float value = values.get(axis.tag);
+            return value == null ? axis.normal : axis.clamp(value);
+        }
+    }
+
+    private static String axisPrefix(String id) { return "axis." + id + "."; }
+    public static Variation variation(Context context, String id) {
+        Map<String, Float> values = new TreeMap<>();
+        if (safe(id)) {
+            String prefix = axisPrefix(id);
+            for (Map.Entry<String, ?> pair : prefs(context).getAll().entrySet()) {
+                if (!pair.getKey().startsWith(prefix) || !(pair.getValue() instanceof Float)) continue;
+                String tag = pair.getKey().substring(prefix.length());
+                float value = (Float) pair.getValue();
+                if (tag.matches("[A-Za-z0-9 ]{4}") && Float.isFinite(value)) values.put(tag, value);
+            }
+        }
+        return new Variation(values);
+    }
+
+    /** File inspection should run off the UI thread; imported files are immutable. */
+    public static List<OriGramFontAxes.Axis> axes(Context context, String id) {
+        if (!supported() || !safe(id) || !file(context, id).isFile()) return Collections.emptyList();
+        List<OriGramFontAxes.Axis> cached = AXES.get(id);
+        if (cached != null) return cached;
+        List<OriGramFontAxes.Axis> result = OriGramFontAxes.read(file(context, id));
+        AXES.put(id, result);
+        return result;
+    }
+
+    public static void setAxis(Context context, String id, OriGramFontAxes.Axis axis, float value) {
+        if (!safe(id) || !prefs(context).contains(PREFIX + id)) return;
+        SharedPreferences.Editor edit = prefs(context).edit();
+        float clamped = axis.clamp(value);
+        String key = axisPrefix(id) + axis.tag;
+        if (Float.compare(clamped, axis.normal) == 0) edit.remove(key);
+        else edit.putFloat(key, clamped);
+        edit.apply();
+    }
+
+    public static void resetAxes(Context context, String id) {
+        if (!safe(id)) return;
+        SharedPreferences.Editor edit = prefs(context).edit();
+        clearAxes(context, id, edit);
+        edit.apply();
+    }
+
+    private static void clearAxes(Context context, String id, SharedPreferences.Editor edit) {
+        String prefix = axisPrefix(id);
+        for (String key : prefs(context).getAll().keySet()) if (key.startsWith(prefix)) edit.remove(key);
+    }
+
+    public static Typeface[] previewFaces(Context context, String id, Variation variation) {
+        if (!supported() || !safe(id) || !file(context, id).isFile()) return null;
+        List<OriGramFontAxes.Axis> axes = axes(context, id);
+        File file = file(context, id);
+        Typeface normal = styled(file, axes, variation, 400, false);
+        if (normal == null) return null;
+        Typeface[] result = {normal, styled(file, axes, variation, 500, false),
+                styled(file, axes, variation, 700, false), styled(file, axes, variation, 400, true)};
+        for (int i = 1; i < result.length; i++) {
+            if (result[i] == null) result[i] = weighted(normal, i == 1 ? 500 : i == 2 ? 700 : 400, i == 3);
+        }
+        return result;
+    }
+
+    private static Typeface styled(File file, List<OriGramFontAxes.Axis> axes, Variation variation,
+                                   int weight, boolean italic) {
+        if (!supported() || file == null || !file.isFile()) return null;
+        try {
+            Typeface.Builder builder = new Typeface.Builder(file);
+            StringBuilder settings = new StringBuilder();
+            boolean hasWeight = false, hasSlant = false, hasItalicAxis = false;
+            for (OriGramFontAxes.Axis axis : axes) if ("ital".equals(axis.tag)) hasItalicAxis = true;
+            int resolvedWeight = weight;
+            for (OriGramFontAxes.Axis axis : axes) {
+                float value = variation.value(axis);
+                if ("wght".equals(axis.tag)) {
+                    hasWeight = true;
+                    value = axis.clamp(value + weight - 400);
+                    resolvedWeight = Math.max(1, Math.min(1000, Math.round(value)));
+                } else if ("ital".equals(axis.tag)) {
+                    hasSlant = true;
+                    if (italic) value = axis.clamp(1f);
+                } else if ("slnt".equals(axis.tag) && !hasItalicAxis) {
+                    hasSlant = true;
+                    if (italic) value = axis.clamp(value + (axis.min < 0 ? -12f : 12f));
+                }
+                if (settings.length() > 0) settings.append(',');
+                settings.append('\'').append(axis.tag).append("' ").append(Float.toString(value));
+            }
+            if (settings.length() > 0) builder.setFontVariationSettings(settings.toString());
+            if (hasWeight) builder.setWeight(resolvedWeight);
+            if (hasSlant && italic) builder.setItalic(true);
+            Typeface built = builder.build();
+            if (built == null) return null;
+            if ((!hasWeight && weight != 400) || (italic && !hasSlant)) {
+                return weighted(built, hasWeight ? resolvedWeight : weight, italic);
+            }
+            return built;
+        } catch (RuntimeException e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
     public static Typeface preview(Context context, String id) { return load(context, id); }
     public static Typeface weighted(Typeface base, int weight, boolean italic) {
         if (base == null) return null;
@@ -106,7 +237,9 @@ public final class OriGramSystemFonts {
     /** Regular text in shared chat and interface paints. Null preserves platform defaults. */
     public static Typeface regular() { return custom; }
     public static boolean pending(Context context) {
-        return !activeId.equals(requestedId(context)) || active != requested(context);
+        String id = requestedId(context);
+        return !activeId.equals(id) || active != requested(context)
+                || !activeVariation.key.equals(variation(context, id).key);
     }
     public static boolean select(Context context, String id) {
         if (!safe(id) || !file(context, id).isFile()) return false;
@@ -123,6 +256,8 @@ public final class OriGramSystemFonts {
     public static synchronized boolean remove(Context context, String id) {
         if (!safe(id)) return false;
         SharedPreferences.Editor edit = prefs(context).edit().remove(PREFIX + id);
+        clearAxes(context, id, edit);
+        AXES.remove(id);
         if (id.equals(requestedId(context))) edit.remove(CUSTOM).putBoolean(KEY, false);
         if (!edit.commit()) return false;
         // Never unlink the font still mapped by this process. Removed active files

@@ -90,15 +90,17 @@ public final class OriGramAppearanceSamples {
         load(EMOJI_CACHE, id, () -> OriGramLocalEmoji.preview(app, id, EMOJI), done);
     }
 
-    public static void fonts(Context context, String id, boolean system, Consumer<Typeface[]> done) {
+    public static String fontKey(String id, boolean system, OriGramSystemFonts.Variation variation) {
+        return id.isEmpty() ? (system ? "system" : "native") : id + ":" + variation.key;
+    }
+
+    public static void fonts(Context context, String id, boolean system, OriGramSystemFonts.Variation variation,
+                             Consumer<Typeface[]> done) {
         Context app = context.getApplicationContext();
-        String key = id.isEmpty() ? (system ? "system" : "native") : id;
+        String key = fontKey(id, system, variation);
         load(FONT_CACHE, key, () -> {
             if (!id.isEmpty()) {
-                Typeface face = OriGramSystemFonts.preview(app, id);
-                if (face == null) return null;
-                return new Typeface[]{face, OriGramSystemFonts.weighted(face, 500, false),
-                        OriGramSystemFonts.weighted(face, 700, false), OriGramSystemFonts.weighted(face, 400, true)};
+                return OriGramSystemFonts.previewFaces(app, id, variation);
             }
             Typeface regular = system ? Typeface.create("sans-serif", Typeface.NORMAL) : Typeface.DEFAULT;
             Typeface medium = system ? OriGramSystemFonts.weighted(regular, 500, false)
