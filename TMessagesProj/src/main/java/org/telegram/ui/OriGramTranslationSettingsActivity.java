@@ -468,7 +468,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         viewport.addView(previewHost, new ScrollView.LayoutParams(-1, -2));
         previewArea.addView(viewport, LayoutHelper.createLinear(-1, -2,
                 OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
-                OriGramPreviewLayout.PREVIEW_SIDE_DP, 0));
+                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
         editorHost.addView(previewArea, new LinearLayout.LayoutParams(-1, -2));
 
         editorPanel = new OriGramPreviewEditor.Panel(context, this::dismissEditor, () -> closing);
