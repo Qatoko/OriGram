@@ -121,7 +121,9 @@ public class TranslateController extends BaseController {
     /** Native cached results have no external marker. External results must match the exact engine, target and source. */
     public boolean isOriGramTranslationValid(MessageObject message) {
         if (message == null || message.messageOwner == null) return false;
-        return TextUtils.equals(message.messageOwner.oriGramTranslationKey, oriGramKey(message, getDialogTranslateTo(message.getDialogId())));
+        if (!oriGramExternalChatEnabled()) return message.messageOwner.oriGramTranslationKey == null;
+        String key = oriGramKey(message, getDialogTranslateTo(message.getDialogId()));
+        return key != null && TextUtils.equals(message.messageOwner.oriGramTranslationKey, key);
     }
 
     private static final class OriGramPending {
