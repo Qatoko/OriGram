@@ -248,12 +248,11 @@ public class TranslateController extends BaseController {
         if (!isChatTranslateEnabled()) {
             return false;
         }
+        if (oriGramExternalChatEnabled()) {
+            return !DialogObject.isEncryptedDialog(dialogId) && !getMessagesController().isPeerNoForwards(dialogId);
+        }
         final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
-        return (
-            UserConfig.getInstance(currentAccount).isPremium() ||
-            oriGramExternalChatEnabled() && !DialogObject.isEncryptedDialog(dialogId) && !getMessagesController().isPeerNoForwards(dialogId) ||
-            chat != null && chat.autotranslation
-        );
+        return UserConfig.getInstance(currentAccount).isPremium() || chat != null && chat.autotranslation;
     }
 
     private Boolean chatTranslateEnabled;
