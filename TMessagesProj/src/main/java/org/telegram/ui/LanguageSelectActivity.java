@@ -461,6 +461,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
     }
 
     @Override public boolean onBackPressed(boolean invoked) {
+        if (closeOpenMenuOverlay(invoked)) return false;
         if (translationEditor == null || hasShownSheet()) return super.onBackPressed(invoked);
         if (invoked) translationEditor.closeInline(true);
         return false;
