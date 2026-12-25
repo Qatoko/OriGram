@@ -68,6 +68,7 @@ import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
@@ -326,7 +327,22 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context) {
+            @Override protected boolean canHighlightChildAt(View child, float x, float y) {
+                if (child instanceof PrivacyActionRow || child instanceof PrivacyToggleRow || child instanceof PrivacyDropdownRow) return false;
+                return super.canHighlightChildAt(child, x, y);
+            }
+            @Override protected void onChildPressed(View child, float x, float y, boolean pressed) {
+                if (child instanceof PrivacyActionRow) {
+                    OriGramActionButton button = ((PrivacyActionRow) child).button;
+                    if (button != null) button.setPressed(pressed && child.isEnabled());
+                } else if (child instanceof PrivacyToggleRow) {
+                    ((PrivacyToggleRow) child).button.setPressed(pressed && child.isEnabled());
+                } else {
+                    super.onChildPressed(child, x, y, pressed);
+                }
+            }
+        };
         OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != 1 && type != 4);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
             @Override
@@ -371,87 +387,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             } else if (position == webSessionsRow) {
                 webSessionsActivityPreload.resetFragment();
                 presentFragment(webSessionsActivityPreload);
-            } else if (position == deleteAccountRow) {
-                if (getParentActivity() == null) {
-                    return;
-                }
-                int ttl = getContactsController().getDeleteAccountTTL();
-                int selected;
-                if (ttl <= 31) {
-                    selected = 0;
-                } else if (ttl <= 93) {
-                    selected = 1;
-                } else if (ttl <= 182) {
-                    selected = 2;
-                } else if (ttl == 548) {
-                    selected = 4;
-                } else if (ttl == 730) {
-                    selected = 5;
-                } else {
-                    selected = 3;
-                }
-                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                builder.setTitle(getString("DeleteAccountTitle", R.string.DeleteAccountTitle));
-                String[] items = new String[]{
-                    formatPluralString("Months", 1),
-                    formatPluralString("Months", 3),
-                    formatPluralString("Months", 6),
-                    formatPluralString("Months", 12),
-                    formatPluralString("Months", 18),
-                    formatPluralString("Months", 24)
-                };
-                final LinearLayout linearLayout = new LinearLayout(getParentActivity());
-                linearLayout.setOrientation(LinearLayout.VERTICAL);
-                builder.setView(linearLayout);
-
-                for (int a = 0; a < items.length; a++) {
-                    RadioColorCell cell = new RadioColorCell(getParentActivity());
-                    cell.setPadding(dp(4), 0, dp(4), 0);
-                    cell.setTag(a);
-                    cell.setCheckColor(Theme.getColor(Theme.key_radioBackground), Theme.getColor(Theme.key_dialogRadioBackgroundChecked));
-                    cell.setTextAndValue(items[a], selected == a);
-                    linearLayout.addView(cell);
-                    cell.setOnClickListener(v -> {
-                        builder.getDismissRunnable().run();
-                        Integer which = (Integer) v.getTag();
-
-                        int value = 0;
-                        if (which == 0) {
-                            value = 30;
-                        } else if (which == 1) {
-                            value = 90;
-                        } else if (which == 2) {
-                            value = 182;
-                        } else if (which == 3) {
-                            value = 365;
-                        } else if (which == 4) {
-                            value = 548;
-                        } else if (which == 5) {
-                            value = 730;
-                        }
-                        final AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
-                        progressDialog.setCanCancel(false);
-                        progressDialog.show();
-
-                        final TL_account.setAccountTTL req = new TL_account.setAccountTTL();
-                        req.ttl = new TLRPC.TL_accountDaysTTL();
-                        req.ttl.days = value;
-                        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            try {
-                                progressDialog.dismiss();
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                            if (response instanceof TLRPC.TL_boolTrue) {
-                                deleteAccountUpdate = true;
-                                getContactsController().setDeleteAccountTTL(req.ttl.days);
-                                listAdapter.notifyDataSetChanged();
-                            }
-                        }));
-                    });
-                }
-                builder.setNegativeButton(getString(R.string.Cancel), null);
-                showDialog(builder.create());
             } else if (position == lastSeenRow) {
                 presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_LASTSEEN));
             } else if (position == phoneNumberRow) {
@@ -603,11 +538,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                 if (view instanceof PrivacyToggleRow) {
                     ((PrivacyToggleRow) view).setChecked(newSync);
                 }
-            } else if (position == secretMapRow) {
-                AlertsCreator.showSecretLocationAlert(getParentActivity(), currentAccount, () -> {
-                    listAdapter.notifyDataSetChanged();
-                    secretMapUpdate = true;
-                }, false, null);
             } else if (position == paymentsClearRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setTitle(getString("PrivacyPaymentsClearAlertTitle", R.string.PrivacyPaymentsClearAlertTitle));
@@ -1096,6 +1026,88 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         return R.drawable.msg2_secret;
     }
 
+    private static final int[] ACCOUNT_TTL_DAYS = {30, 90, 182, 365, 548, 730};
+
+    private int selectedAccountTtl() {
+        int ttl = getContactsController().getDeleteAccountTTL();
+        if (ttl <= 31) return 0;
+        if (ttl <= 93) return 1;
+        if (ttl <= 182) return 2;
+        if (ttl == 548) return 4;
+        if (ttl == 730) return 5;
+        return 3;
+    }
+
+    private void updateAccountTtl(int index) {
+        if (getParentActivity() == null || getContactsController().getLoadingDeleteInfo() ||
+                index < 0 || index >= ACCOUNT_TTL_DAYS.length) return;
+        int value = ACCOUNT_TTL_DAYS[index];
+        if (getContactsController().getDeleteAccountTTL() == value) return;
+        final AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+        progressDialog.setCanCancel(false);
+        progressDialog.show();
+        final TL_account.setAccountTTL req = new TL_account.setAccountTTL();
+        req.ttl = new TLRPC.TL_accountDaysTTL();
+        req.ttl.days = value;
+        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            try { progressDialog.dismiss(); } catch (Exception e) { FileLog.e(e); }
+            if (response instanceof TLRPC.TL_boolTrue) {
+                deleteAccountUpdate = true;
+                getContactsController().setDeleteAccountTTL(req.ttl.days);
+                if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            }
+        }));
+    }
+
+    private final class PrivacyDropdownRow extends LinearLayout {
+        private OriGramDropdown dropdown;
+        private int boundPosition = -1;
+        private int mapProviders = -1;
+        PrivacyDropdownRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+        }
+
+        void bind(int position, boolean last) {
+            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+            int providers = getMessagesController().availableMapProviders;
+            if (dropdown == null || position != boundPosition || position == secretMapRow && providers != mapProviders) {
+                removeAllViews();
+                boundPosition = position;
+                mapProviders = providers;
+                if (position == deleteAccountRow) {
+                    String[] labels = {formatPluralString("Months", 1), formatPluralString("Months", 3),
+                            formatPluralString("Months", 6), formatPluralString("Months", 12),
+                            formatPluralString("Months", 18), formatPluralString("Months", 24)};
+                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(),
+                            getString(R.string.DeleteAccountIfAwayFor3), labels,
+                            index -> selectedAccountTtl() == index, PrivacySettingsActivity.this::updateAccountTtl,
+                            false, null);
+                } else {
+                    ArrayList<String> labels = new ArrayList<>();
+                    ArrayList<Integer> values = new ArrayList<>();
+                    if ((providers & 1) != 0) { labels.add(getString(R.string.MapPreviewProviderTelegram)); values.add(0); }
+                    if ((providers & 2) != 0) { labels.add(getString(R.string.MapPreviewProviderGoogle)); values.add(1); }
+                    if ((providers & 4) != 0) { labels.add(getString(R.string.MapPreviewProviderYandex)); values.add(3); }
+                    labels.add(getString(R.string.MapPreviewProviderNobody)); values.add(2);
+                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(),
+                            getString(R.string.MapPreviewProvider), labels.toArray(new String[0]),
+                            index -> SharedConfig.mapPreviewType == values.get(index), index -> {
+                                SharedConfig.setSecretMapPreviewType(values.get(index));
+                                secretMapUpdate = true;
+                            }, false, null);
+                }
+                dropdown.setLabelIcon(privacyIcon(position));
+                dropdown.setUniformSecondaryColor(true);
+                addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
+            }
+            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            dropdown.setEnabled(position != deleteAccountRow || !getContactsController().getLoadingDeleteInfo());
+            dropdown.refresh();
+            if (!dropdown.isEnabled()) dropdown.setDisplayedValue(getString(R.string.Loading));
+        }
+    }
+
     private class PrivacyActionRow extends LinearLayout {
         OriGramActionButton button;
         private OriGramActionButton.Kind kind;
@@ -1111,7 +1123,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             icon = privacyIcon(position);
             title = value = null;
             boolean destructive = position == contactsDeleteRow || position == paymentsClearRow;
-            boolean panel = position == deleteAccountRow || position == secretMapRow || position == botsBiometryRow;
+            boolean panel = position == botsBiometryRow;
             OriGramActionButton.Kind nextKind = destructive ? OriGramActionButton.Kind.DESTRUCTIVE
                     : panel ? OriGramActionButton.Kind.PANEL : OriGramActionButton.Kind.PAGE;
             if (button == null || kind != nextKind) {
@@ -1248,6 +1260,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
+                case 6:
+                    view = new PrivacyDropdownRow(mContext);
+                    break;
                 case 0:
                     view = new PrivacyActionRow(mContext);
                     break;
@@ -1283,6 +1298,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             if (holder.itemView instanceof PrivacyActionRow) ((PrivacyActionRow) holder.itemView).begin(position, lastInGroup);
             if (holder.itemView instanceof PrivacyToggleRow) ((PrivacyToggleRow) holder.itemView).begin(position, lastInGroup);
             switch (holder.getItemViewType()) {
+                case 6:
+                    ((PrivacyDropdownRow) holder.itemView).bind(position, lastInGroup);
+                    break;
                 case 0:
                     boolean showLoading = false;
                     CharSequence value = null;
@@ -1547,9 +1565,10 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
         @Override
         public int getItemViewType(int position) {
+            if (position == deleteAccountRow || position == secretMapRow) return 6;
             if (position == passportRow || position == lastSeenRow || position == phoneNumberRow ||
-                    position == deleteAccountRow || position == webSessionsRow || position == groupsRow || position == paymentsClearRow ||
-                    position == secretMapRow || position == contactsDeleteRow || position == botsBiometryRow) {
+                    position == webSessionsRow || position == groupsRow || position == paymentsClearRow ||
+                    position == contactsDeleteRow || position == botsBiometryRow) {
                 return 0;
             } else if (position == privacyShadowRow || position == deleteAccountDetailRow || position == groupsDetailRow || position == secretDetailRow || position == botsDetailRow || position == contactsDetailRow || position == newChatsSectionRow || position == loginSpacerRow || position == controlSpacerRow) {
                 return 4;
