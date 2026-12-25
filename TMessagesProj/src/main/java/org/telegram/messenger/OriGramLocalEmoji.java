@@ -19,12 +19,20 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Locale;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /** A process-stable font selection; rendering reuses Emoji's existing 64px bitmap cache. */
 public final class OriGramLocalEmoji {
     private static final String PREFS = "origram_local_emoji";
     private static final String KEY = "font";
     private static final String NAME = "name";
+    private static final String PREFIX = "pack.", HASH = "hash.";
     private static final int SIDE = 64;
     private static volatile String active = "";
     private static volatile File root;
@@ -37,6 +45,11 @@ public final class OriGramLocalEmoji {
     public static void initialize(Context context) {
         String selected = prefs(context).getString(KEY, "");
         active = safe(selected) ? selected : "";
+        // Migrate the previously installed single pack without touching its bytes.
+        if (!active.isEmpty() && new File(directory(context), active).isFile()
+                && !prefs(context).contains(PREFIX + active)) {
+            prefs(context).edit().putString(PREFIX + active, prefs(context).getString(NAME, "TTF / OTF")).apply();
+        }
     }
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -51,7 +64,59 @@ public final class OriGramLocalEmoji {
         return prefs(context).getString(NAME, "");
     }
     public static boolean pending(Context context) {
-        return !active.equals(prefs(context).getString(KEY, ""));
+        return !active.equals(requestedId(context));
+    }
+    public static String requestedId(Context context) {
+        String id = prefs(context).getString(KEY, "");
+        return safe(id) ? id : "";
+    }
+    public static final class Entry {
+        public final String id, name;
+        Entry(String id, String name) { this.id = id; this.name = name; }
+    }
+    public static List<Entry> entries(Context context) {
+        ArrayList<Entry> entries = new ArrayList<>();
+        for (Map.Entry<String, ?> pair : prefs(context).getAll().entrySet()) {
+            String key = pair.getKey();
+            if (!key.startsWith(PREFIX) || !(pair.getValue() instanceof String)) continue;
+            String id = key.substring(PREFIX.length());
+            if (safe(id) && new File(directory(context), id).isFile()) {
+                entries.add(new Entry(id, (String) pair.getValue()));
+            }
+        }
+        entries.sort(Comparator.comparing(e -> e.name.toLowerCase(Locale.ROOT)));
+        return entries;
+    }
+    public static boolean select(Context context, String id) {
+        if (!safe(id) || !new File(directory(context), id).isFile()) return false;
+        String name = prefs(context).getString(PREFIX + id, "");
+        if (name.isEmpty()) return false;
+        return prefs(context).edit().putString(KEY, id).putString(NAME, name).commit();
+    }
+    public static synchronized boolean remove(Context context, String id) {
+        if (!safe(id)) return false;
+        SharedPreferences.Editor edit = prefs(context).edit().remove(PREFIX + id).remove(HASH + id);
+        if (id.equals(requestedId(context))) edit.remove(KEY).remove(NAME);
+        if (!edit.commit()) return false;
+        if (!id.equals(active)) new File(directory(context), id).delete();
+        return true;
+    }
+    private static MessageDigest digest() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+    private static String hex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(64);
+        for (byte b : bytes) out.append(String.format(Locale.ROOT, "%02x", b & 255));
+        return out.toString();
+    }
+    private static String hashFile(File file) throws IOException {
+        MessageDigest md = digest();
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            byte[] buffer = new byte[16384]; int n;
+            while ((n = in.read(buffer)) != -1) md.update(buffer, 0, n);
+        }
+        return hex(md.digest());
     }
 
     /** Call on worker thread. Keep active file until restart, even if selection changes. */
@@ -62,6 +127,7 @@ public final class OriGramLocalEmoji {
         String id = UUID.randomUUID().toString() + ".font";
         File file = new File(dir, id);
         boolean committed = false;
+        MessageDigest md = digest();
         try {
             try (InputStream in = context.getContentResolver().openInputStream(uri);
                  FileOutputStream out = new FileOutputStream(file)) {
@@ -70,9 +136,25 @@ public final class OriGramLocalEmoji {
                 while ((n = in.read(buffer)) != -1) {
                     total += n;
                     if (total > OriGramEmojiFontFile.MAX_BYTES) throw new IOException("Font too large");
+                    md.update(buffer, 0, n);
                     out.write(buffer, 0, n);
                 }
                 out.getFD().sync();
+            }
+            String hash = hex(md.digest());
+            SharedPreferences metadata = prefs(context);
+            for (Entry entry : entries(context)) {
+                String oldHash = metadata.getString(HASH + entry.id, "");
+                if (oldHash.isEmpty()) {
+                    try {
+                        oldHash = hashFile(new File(dir, entry.id));
+                        metadata.edit().putString(HASH + entry.id, oldHash).apply();
+                    } catch (IOException ignored) {}
+                }
+                if (hash.equals(oldHash)) {
+                    if (!select(context, entry.id)) throw new IOException("Could not select font");
+                    return; // the temporary copy is removed by finally
+                }
             }
             OriGramEmojiFontFile.validate(file);
             FontFace candidate = new FontFace(file);
@@ -93,9 +175,11 @@ public final class OriGramLocalEmoji {
             } catch (RuntimeException ignored) {}
             SharedPreferences preferences = prefs(context);
             String previous = preferences.getString(KEY, ""), previousName = preferences.getString(NAME, "");
-            committed = preferences.edit().putString(KEY, id).putString(NAME, name).commit();
+            committed = preferences.edit().putString(KEY, id).putString(NAME, name)
+                    .putString(PREFIX + id, name).putString(HASH + id, hash).commit();
             if (!committed) {
-                preferences.edit().putString(KEY, previous).putString(NAME, previousName).commit();
+                preferences.edit().putString(KEY, previous).putString(NAME, previousName)
+                        .remove(PREFIX + id).remove(HASH + id).commit();
                 throw new IOException("Could not save font selection");
             }
             cleanup(context, id);
@@ -117,7 +201,7 @@ public final class OriGramLocalEmoji {
         File[] files = directory(context).listFiles();
         if (files == null) return;
         for (File file : files) if (safe(file.getName()) && !file.getName().equals(active)
-                && !file.getName().equals(requested)) file.delete();
+                && !file.getName().equals(requested) && !prefs(context).contains(PREFIX + file.getName())) file.delete();
     }
 
     /** Small worker-thread preview of the requested selection, independent of the active emoji cache. */

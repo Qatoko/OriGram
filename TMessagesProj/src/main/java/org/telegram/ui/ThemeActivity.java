@@ -281,6 +281,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }).create());
     }
 
+    private void removeLocalEmoji(org.telegram.messenger.OriGramLocalEmoji.Entry entry) {
+        Activity activity = getParentActivity();
+        if (activity == null || localEmojiBusy) return;
+        showDialog(new AlertDialog.Builder(activity).setTitle(entry.name)
+                .setMessage(fontText("Удалить этот набор эмодзи?", "Remove this emoji set?"))
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.OK), (dialog, which) -> {
+                    if (org.telegram.messenger.OriGramLocalEmoji.remove(activity.getApplicationContext(), entry.id)) {
+                        refreshAppearanceAssets();
+                    }
+                }).create());
+    }
+
     private void refreshLocalEmojiRow() {
         refreshAppearanceAssets();
     }
@@ -1497,7 +1510,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } catch (Exception e) { FileLog.e(e); }
                 }, "OriGramAppearanceIcons").start();
             }
-            String nextEmoji = org.telegram.messenger.OriGramLocalEmoji.requestedName(app);
+            String nextEmoji = org.telegram.messenger.OriGramLocalEmoji.requestedId(app);
             if (force || !nextEmoji.equals(emojiKey)) {
                 emojiKey = nextEmoji;
                 int revision = ++emojiRevision;
@@ -1753,15 +1766,27 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 hint = ogText("system_font_info") + "\n" + fontText("Удерживайте собственный шрифт для удаления.",
                         "Hold a custom font to remove it.");
             } else {
-                String requested = org.telegram.messenger.OriGramLocalEmoji.requestedName(context);
+                String requested = org.telegram.messenger.OriGramLocalEmoji.requestedId(context);
                 addChoice(ogText("local_emoji_native"), requested.isEmpty(), () -> {
                     if (!localEmojiBusy && !requested.isEmpty()) changeLocalEmoji(null);
                 });
-                if (!requested.isEmpty()) addChoice(requested, true, () -> {});
+                for (org.telegram.messenger.OriGramLocalEmoji.Entry entry : org.telegram.messenger.OriGramLocalEmoji.entries(context)) {
+                    OriGramToggleButton row = new OriGramToggleButton(context, getResourceProvider(), entry.name);
+                    row.setChecked(entry.id.equals(requested));
+                    row.setOnClickListener(v -> {
+                        if (!localEmojiBusy && org.telegram.messenger.OriGramLocalEmoji.select(context, entry.id)) {
+                            refreshControls();
+                            preview.refresh(false);
+                        }
+                    });
+                    row.setOnLongClickListener(v -> { removeLocalEmoji(entry); return true; });
+                    controls.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                }
                 if (org.telegram.messenger.OriGramLocalEmoji.supported()) {
                     addAction(ogText(localEmojiBusy ? "local_emoji_importing" : "local_emoji_import"),
                             () -> { if (!localEmojiBusy) importFile(REQUEST_LOCAL_EMOJI_FONT); });
-                    hint = ogText("local_emoji_info");
+                    hint = ogText("local_emoji_info") + "\n" + fontText("Удерживайте собственный набор для удаления.",
+                            "Hold a custom set to remove it.");
                 } else hint = ogText("local_emoji_unsupported");
             }
             View[] children = new View[controls.getChildCount()];
