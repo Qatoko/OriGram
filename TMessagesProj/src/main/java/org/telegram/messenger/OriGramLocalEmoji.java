@@ -120,6 +120,39 @@ public final class OriGramLocalEmoji {
                 && !file.getName().equals(requested)) file.delete();
     }
 
+    /** Small worker-thread preview of the requested selection, independent of the active emoji cache. */
+    public static synchronized Bitmap[] preview(Context context, String[] samples) {
+        Bitmap[] result = new Bitmap[samples.length];
+        FontFace candidate = null;
+        String requested = prefs(context).getString(KEY, "");
+        if (supported() && safe(requested)) {
+            try {
+                File file = new File(directory(context), requested);
+                OriGramEmojiFontFile.validate(file);
+                candidate = new FontFace(file);
+            } catch (Exception e) { FileLog.e(e); }
+        }
+        for (int i = 0; i < samples.length; i++) {
+            if (candidate != null) {
+                try { result[i] = render(candidate, Emoji.fixEmoji(samples[i])); }
+                catch (RuntimeException e) { FileLog.e(e); }
+            }
+            if (result[i] != null) continue;
+            try {
+                String wanted = Emoji.fixEmoji(samples[i]);
+                outer: for (int page = 0; page < EmojiData.data.length; page++) {
+                    for (int index = 0; index < EmojiData.data[page].length; index++) {
+                        if (wanted.equals(Emoji.fixEmoji(EmojiData.data[page][index]))) {
+                            result[i] = EmojiPack.getInstance().getEmoji(page, index);
+                            break outer;
+                        }
+                    }
+                }
+            } catch (Exception e) { FileLog.e(e); }
+        }
+        return result;
+    }
+
     /** Invoked by Emoji.loadEmoji on globalQueue. No second persistent bitmap cache. */
     public static Bitmap bitmap(String text) {
         if (!supported() || active.isEmpty()) return null;
