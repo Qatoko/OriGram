@@ -47,7 +47,7 @@ import org.telegram.ui.Components.OriGramTranslationProviderSheet;
 public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private FrameLayout previewHost;
-    private EditorAction providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell, inputLanguageCell, restrictedCell;
+    private OriGramActionButton providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell, inputLanguageCell, restrictedCell;
     private EditorToggle manualCell, chatCell;
     private TextInfoPrivacyCell previewInfo;
     private EditorToggle externalChatCell;
@@ -236,7 +236,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         sourceCell = row(context, R.drawable.msg2_smile_status, OriGramActionButton.Kind.PANEL, this::chooseSource);
         providerCell = row(context, R.drawable.msg_settings, OriGramActionButton.Kind.PANEL, this::chooseProvider);
         credentialsCell = row(context, R.drawable.msg2_permissions, OriGramActionButton.Kind.PANEL, this::chooseCredentials);
-        languageCell = row(context, R.drawable.msg_language, OriGramActionButton.Kind.PANEL, this::chooseLanguage);
+        languageCell = row(context, R.drawable.settings_language, OriGramActionButton.Kind.PANEL, this::chooseLanguage);
         inputLanguageCell = row(context, R.drawable.msg_message, OriGramActionButton.Kind.PANEL, this::chooseInputLanguage);
         OriGramSettingsCapsules.wrap(content, resourceProvider,
                 OriGramSettingsCapsules.heading(context, resourceProvider, og("translator")),
@@ -288,11 +288,12 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         java.util.HashSet<String> codes = RestrictedLanguagesSelectActivity.getRestrictedLanguages();
         String value = "";
         if (codes.size() == 1) {
-            value = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(codes.iterator().next(), new boolean[1]));
+            String name = TranslateAlert2.languageName(codes.iterator().next(), new boolean[1]);
+            value = name == null ? codes.iterator().next() : TranslateAlert2.capitalFirst(name);
         } else if (codes.size() > 1) {
             value = String.format(LocaleController.getPluralString("Languages", codes.size()), codes.size());
         }
-        restrictedCell.setTextAndValue(LocaleController.getString(R.string.DoNotTranslate), value, false);
+        setActionValue(restrictedCell, LocaleController.getString(R.string.DoNotTranslate), value, false);
         if (manualCell.getParent() instanceof View) ((View) manualCell.getParent()).setVisibility(manualAllowed || chatAllowed || manual || chat ? View.VISIBLE : View.GONE);
     }
 
@@ -317,25 +318,17 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         return text;
     }
 
-    private final class EditorAction extends OriGramActionButton {
-        final int icon;
-        EditorAction(Context context, int icon, Kind kind) {
-            super(context, resourceProvider, kind, "");
-            this.icon = icon;
-            setMaxLines(8);
-        }
-        void setTextAndValue(CharSequence title, CharSequence value, boolean divider) {
-            setTypeface(TextUtils.isEmpty(value) ? AndroidUtilities.bold() : Typeface.DEFAULT);
-            setText(label(title, value));
-            OriGramInlineLabelIcon.apply(this, icon);
-            setContentDescription(label(title, value));
-        }
+    private void setActionValue(OriGramActionButton button, CharSequence title, CharSequence value, boolean divider) {
+        button.setTypeface(TextUtils.isEmpty(value) ? AndroidUtilities.bold() : Typeface.DEFAULT);
+        button.setText(label(title, value));
+        if (button.getTag() instanceof Integer) OriGramInlineLabelIcon.apply(button, (Integer) button.getTag());
+        button.setContentDescription(label(title, value));
     }
 
     private final class EditorToggle extends OriGramToggleButton {
         int icon;
         EditorToggle(Context context, int icon) {
-            super(context, resourceProvider, "");
+            super(context, OriGramTranslationSettingsActivity.this.resourceProvider, "");
             this.icon = icon;
             setMaxLines(12);
         }
@@ -354,8 +347,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         return cell;
     }
 
-    private EditorAction row(Context context, int icon, OriGramActionButton.Kind kind, Runnable action) {
-        EditorAction cell = new EditorAction(context, icon, kind);
+    private OriGramActionButton row(Context context, int icon, OriGramActionButton.Kind kind, Runnable action) {
+        OriGramActionButton cell = new OriGramActionButton(context, resourceProvider, kind, "");
+        cell.setTag(icon);
+        cell.setMaxLines(8);
         cell.setOnClickListener(v -> action.run());
         content.addView(cell, LayoutHelper.createLinear(-1, -2));
         return cell;
@@ -364,15 +359,15 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private void renderPreview() {
         if (previewHost == null) return;
         refreshNativeControls();
-        sourceCell.setTextAndValue(tr("Язык примера", "Sample language"), sourceLabels()[sourceIndex], true);
+        setActionValue(sourceCell, tr("Язык примера", "Sample language"), sourceLabels()[sourceIndex], true);
         int provider = SharedConfig.translationProvider();
         externalChatCell.setVisibility(provider == SharedConfig.TRANSLATE_TELEGRAM ? View.GONE : View.VISIBLE);
         externalChatCell.setTextAndValueAndCheck(tr("Перевод чатов", "Chat translation"),
                 tr("Использовать выбранный движок для обычных сообщений", "Use the selected engine for ordinary messages"),
                 SharedConfig.translationExternalChat(), true, false);
-        providerCell.setTextAndValue(og("translator"), engineName(provider), true);
+        setActionValue(providerCell, og("translator"), engineName(provider), true);
         credentialsCell.setVisibility(OriGramTranslationEngine.supportsCredentials(provider) ? View.VISIBLE : View.GONE);
-        credentialsCell.setTextAndValue(tr("Настройка API", "API setup"), OriGramTranslationEngine.hasCredential(provider)
+        setActionValue(credentialsCell, tr("Настройка API", "API setup"), OriGramTranslationEngine.hasCredential(provider)
                 ? tr("Ключ сохранён", "Key saved") : tr("Необязательно", "Optional"), true);
         String target = TranslateAlert2.getToLanguage();
         String targetLabel = OriGramTranslationLanguages.displayName(target);
@@ -381,14 +376,14 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         } else if (provider == SharedConfig.TRANSLATE_ANDROID) {
             targetLabel += " · " + tr("Зависит от устройства", "Device dependent");
         }
-        languageCell.setTextAndValue(LocaleController.getString(R.string.TranslateTo), targetLabel, true);
+        setActionValue(languageCell, LocaleController.getString(R.string.TranslateTo), targetLabel, true);
         String input = SharedConfig.translationInputLanguage();
         String inputLabel = OriGramTranslationLanguages.displayName(input);
         if (!OriGramTranslationLanguages.supports(provider, input)) inputLabel += " · " + tr("Не поддерживается", "Unsupported");
-        inputLanguageCell.setTextAndValue(tr("Язык перед отправкой", "Translate before sending"), inputLabel, true);
-        displayCell.setTextAndValue(tr("Способ отображения", "Display mode"), SharedConfig.translationInline()
+        setActionValue(inputLanguageCell, tr("Язык перед отправкой", "Translate before sending"), inputLabel, true);
+        setActionValue(displayCell, tr("Способ отображения", "Display mode"), SharedConfig.translationInline()
                 ? tr("В сообщении", "In message") : tr("В отдельном окне", "Separate window"), true);
-        positionCell.setTextAndValue(og("translation_position"), positionLabels()[SharedConfig.translationPosition()], true);
+        setActionValue(positionCell, og("translation_position"), positionLabels()[SharedConfig.translationPosition()], true);
         positionCell.setVisibility(SharedConfig.translationInline() ? View.VISIBLE : View.GONE);
         previewHost.removeAllViews();
         ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(previewHost.getContext(), parentLayout,
