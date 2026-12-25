@@ -12173,6 +12173,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 long startTime = 0;
 
                 originalPath += temp.length() + "_" + temp.lastModified();
+                if (isRound) originalPath += "_round";
                 if (videoEditedInfo != null) {
                     if (!isRound) {
                         originalPath += videoEditedInfo.estimatedDuration + "_" + videoEditedInfo.startTime + "_" + videoEditedInfo.endTime + (videoEditedInfo.muted ? "_m" : "");
@@ -12186,7 +12187,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 String parentObject = null;
                 if (!isEncrypted && ttl == 0 && (videoEditedInfo == null || videoEditedInfo.filterState == null && videoEditedInfo.paintPath == null && videoEditedInfo.mediaEntities == null && videoEditedInfo.cropState == null)) {
                     Object[] sentData = accountInstance.getMessagesStorage().getSentFile(originalPath, !isEncrypted ? MessagesStorage.SENT_FILE_TYPE_VIDEO : MessagesStorage.SENT_FILE_TYPE_VIDEO_ENCRYPTED);
-                    if (sentData != null && sentData[0] instanceof TLRPC.TL_document) {
+                    if (sentData != null && sentData[0] instanceof TLRPC.TL_document
+                            && MessageObject.isRoundVideoDocument((TLRPC.TL_document) sentData[0]) == isRound) {
                         document = (TLRPC.TL_document) sentData[0];
                         parentObject = (String) sentData[1];
                         ensureMediaThumbExists(accountInstance, isEncrypted, document, videoPath, null, startTime);
