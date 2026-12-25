@@ -909,7 +909,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(), flags);
             text.setSpan(new android.text.style.CharacterStyle() {
                 @Override public void updateDrawState(android.text.TextPaint paint) {
-                    paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+                    paint.setColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
                 }
             }, start, text.length(), flags);
         } else {
@@ -955,7 +955,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     private final class CapsuleRow extends LinearLayout {
         private final OriGramToggleButton toggle;
         private final OriGramActionButton action;
-        private final OriGramActionButton details;
+        private final View details;
         private int position = -1;
 
         CapsuleRow(Context context, int type) {
@@ -965,6 +965,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             setLayoutDirection(LAYOUT_DIRECTION_LTR);
             setPadding(dp(6), dp(3), dp(6), dp(3));
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            final FrameLayout categoryHost = type == 3 ? new FrameLayout(context) : null;
             if (type == 1 || type == 3) {
                 toggle = new OriGramToggleButton(context, resourceProvider, "");
                 toggle.setMinHeight(dp(48));
@@ -973,7 +974,13 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 toggle.setOnClickListener(v -> {
                     if (position >= 0) onSettingClick(this, position, true);
                 });
-                addView(toggle, new LinearLayout.LayoutParams(0, -2, 1f));
+                if (categoryHost != null) {
+                    toggle.setPadding(dp(50), dp(8), dp(50), dp(8));
+                    categoryHost.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
+                    addView(categoryHost, new LinearLayout.LayoutParams(0, -2, 1f));
+                } else {
+                    addView(toggle, new LinearLayout.LayoutParams(0, -2, 1f));
+                }
                 action = null;
             } else {
                 toggle = null;
@@ -985,14 +992,28 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 addView(action, new LinearLayout.LayoutParams(0, -2, 1f));
             }
             if (type == 3) {
-                details = new OriGramActionButton(context, resourceProvider, OriGramActionButton.Kind.PANEL, "");
-                details.setMinHeight(dp(48));
+                // An independent touch target inside the same visual capsule.
+                details = new View(context) {
+                    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    private final android.graphics.Path path = new android.graphics.Path();
+                    @Override protected void onDraw(android.graphics.Canvas canvas) {
+                        super.onDraw(canvas);
+                        paint.setColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
+                        OriGramDropdown.drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, false);
+                    }
+                    @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+                        super.onInitializeAccessibilityNodeInfo(info);
+                        info.setClassName("android.widget.Button");
+                    }
+                };
+                details.setMinimumHeight(dp(48));
+                details.setFocusable(true);
+                details.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), 0x00000000,
+                        Theme.getColor(Theme.key_listSelector, resourceProvider), 0xFF000000));
                 details.setOnClickListener(v -> {
                     if (position >= 0) onSettingClick(this, position, false);
                 });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(54), -1);
-                lp.leftMargin = dp(6);
-                addView(details, lp);
+                categoryHost.addView(details, new FrameLayout.LayoutParams(dp(48), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             } else {
                 details = null;
             }
@@ -1098,6 +1119,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             }
             dropdown.setLabelIcon(type == TYPE_PUSH_DROPDOWN ? R.drawable.msg_notifications
                     : type == TYPE_VIBRATION_DROPDOWN ? R.drawable.msg_newphone : R.drawable.msg_stories_timer);
+            dropdown.setUniformSecondaryColor(true);
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }
