@@ -82,6 +82,8 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     private CheckBox2 checkBox;
     private boolean needDivider;
     private boolean oriGramGrid;
+    private boolean gridHasSideAction;
+    private boolean gridReordering;
     private final android.graphics.Paint gridPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private Theme.ResourcesProvider gridProvider;
     private int gridPreviewSize;
@@ -343,8 +345,8 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             gridPosition(textView, gridPreviewSize, titleHeight, inset, top, Gravity.TOP | Gravity.LEFT);
             gridPosition(valueTextView, gridPreviewSize, valueHeight, inset, top + titleHeight, Gravity.TOP | Gravity.LEFT);
             int height = top + titleHeight + valueHeight + dp(6);
-            if (emojis) {
-                // Preserve installed/premium controls without squeezing the pack title.
+            if (emojis && gridHasSideAction) {
+                // Only add/unlock/restore needs space; removal lives in the menu.
                 gridPosition(sideButtons, gridPreviewSize, dp(38), inset, height, Gravity.TOP | Gravity.LEFT);
                 height += dp(38);
             }
@@ -638,7 +640,8 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             }
             optionsButton.setVisibility(reorderable ? GONE : VISIBLE);
             reorderButton.setVisibility(reorderable ? VISIBLE : GONE);
-            sideButtons.setVisibility(emojis && !reorderable ? VISIBLE : GONE);
+            gridReordering = reorderable;
+            sideButtons.setVisibility(emojis && gridHasSideAction && !reorderable ? VISIBLE : GONE);
             return;
         }
         if (option == 1) {
@@ -780,6 +783,11 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     private AnimatorSet stateAnimator;
     public void updateButtonState(int state, boolean animated) {
+        if (oriGramGrid) {
+            gridHasSideAction = state != BUTTON_STATE_REMOVE;
+            // Avoid briefly showing a hidden remove action during state animations.
+            animated = false;
+        }
         if (stateAnimator != null) {
             stateAnimator.cancel();
             stateAnimator = null;
@@ -838,6 +846,12 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             removeButtonView.setScaleY(state == BUTTON_STATE_REMOVE ? 1 : .6f);
             removeButtonView.setVisibility(state == BUTTON_STATE_REMOVE ? View.VISIBLE : View.GONE);
             updateRightMargin();
+        }
+        if (oriGramGrid) {
+            removeButtonView.setVisibility(GONE);
+            removeButtonView.setEnabled(false);
+            sideButtons.setVisibility(emojis && gridHasSideAction && !gridReordering ? VISIBLE : GONE);
+            requestLayout();
         }
     }
 
