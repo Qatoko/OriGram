@@ -277,7 +277,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void updateGridColors() {
-        // No permanent round backing: thumbnail glyphs get a contrast outline.
+        // Keep thumbnail overlay glyphs readable with soft, local contrast.
         setGridOverlayIcon(optionsButton, R.drawable.msg_actions);
         setGridOverlayIcon(reorderButton, R.drawable.list_reorder);
         checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
@@ -285,35 +285,21 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     private void setGridOverlayIcon(ImageView button, int resource) {
         final Drawable foreground = getContext().getDrawable(resource).mutate();
-        final Drawable shadow = getContext().getDrawable(resource).mutate();
         foreground.setTint(0xFFFFFFFF);
-        shadow.setTint(0xBB000000);
         button.clearColorFilter();
-        button.setImageDrawable(new Drawable() {
-            @Override public int getIntrinsicWidth() { return foreground.getIntrinsicWidth(); }
-            @Override public int getIntrinsicHeight() { return foreground.getIntrinsicHeight(); }
-            @Override public void draw(Canvas canvas) {
-                shadow.setBounds(getBounds());
-                foreground.setBounds(getBounds());
-                float edge = Math.max(1f, dp(1));
-                for (int i = 0; i < 4; i++) {
-                    int save = canvas.save();
-                    canvas.translate(i == 0 ? -edge : i == 1 ? edge : 0,
-                            i == 2 ? -edge : i == 3 ? edge : 0);
-                    shadow.draw(canvas);
-                    canvas.restoreToCount(save);
-                }
-                foreground.draw(canvas);
-            }
-            @Override public void setAlpha(int alpha) {
-                foreground.setAlpha(alpha);
-                shadow.setAlpha(alpha * 3 / 4);
-                invalidateSelf();
-            }
-            @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
-            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-        });
-        button.setBackground(Theme.createSelectorDrawable(0x25FFFFFF));
+        button.setImageDrawable(foreground);
+
+        // A feathered scrim keeps the white glyph readable on light thumbnails
+        // without a hard outline, solid badge or repeated icon drawing.
+        android.graphics.drawable.GradientDrawable scrim = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xA0000000, 0x65000000, 0x00000000});
+        scrim.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
+        scrim.setGradientCenter(.5f, .5f);
+        scrim.setGradientRadius(dp(16));
+        button.setBackground(new android.graphics.drawable.LayerDrawable(new Drawable[]{
+                scrim, Theme.createSelectorDrawable(0x25FFFFFF)
+        }));
     }
 
     private void gridPosition(View child, int width, int height, int left, int top, int gravity) {
