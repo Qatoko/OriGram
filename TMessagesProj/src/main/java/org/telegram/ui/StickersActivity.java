@@ -226,7 +226,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         setHasOwnBackground(true);
         simpleActionBar.setBackButtonDrawable(new BackDrawable(false));
         if (currentType == TYPE_IMAGE) {
-            simpleActionBar.setTitle(getString(R.string.StickersName));
+            simpleActionBar.setTitle(getString(R.string.AccDescrStickers));
         } else if (currentType == TYPE_MASK) {
             simpleActionBar.setTitle(getString(R.string.Masks));
         } else if (currentType == TYPE_EMOJIPACKS) {
@@ -400,7 +400,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 } else {
                     featuredRow = -1;
                 }
-                items.add(settingItem(ID_STICKERS, R.drawable.msg2_sticker, getString(R.string.StickersName), formatNumber(stickerCount, ',')));
+                items.add(settingItem(ID_STICKERS, R.drawable.msg2_sticker, getString(R.string.AccDescrStickers), formatNumber(stickerCount, ',')));
             }
             if (archivedCount > 0) {
                 archivedRow = items.size();
@@ -421,17 +421,19 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
 
             items.add(StickerHeaderFactory.of(getString(R.string.StickersSettings)));
-            suggestRow = items.size();
-            items.add(settingItem(ID_SUGGEST_STICKERS, R.drawable.msg2_smile_status, getString(R.string.SuggestStickers), suggestStickersName()));
-            largeEmojiRow = items.size();
-            items.add(settingItem(ID_LARGE_EMOJI, R.drawable.msg2_smile_status, getString(R.string.LargeEmoji), null).setChecked(SharedConfig.allowBigEmoji));
             dynamicPackOrder = items.size();
             items.add(settingItem(ID_DYNAMIC_PACK_ORDER, R.drawable.msg_reorder, getString(R.string.DynamicPackOrder), getString(R.string.DynamicPackOrderInfo)).setChecked(SharedConfig.updateStickersOrderOnSend));
         }
 
         if (currentType == TYPE_EMOJIPACKS) {
-            items.add(settingItem(ID_SUGGEST_EMOJI, R.drawable.msg2_smile_status, getString(R.string.SuggestAnimatedEmoji), null).setChecked(SharedConfig.suggestAnimatedEmoji));
-            items.add(UItem.asShadow(getString(R.string.SuggestAnimatedEmojiInfo)));
+            items.add(UItem.asShadow(null));
+            items.add(StickerHeaderFactory.of(getString(R.string.StickersSettings)));
+            suggestRow = items.size();
+            items.add(settingItem(ID_SUGGEST_STICKERS, R.drawable.msg2_smile_status, getString(R.string.SuggestStickers), suggestStickersName()));
+            largeEmojiRow = items.size();
+            items.add(settingItem(ID_LARGE_EMOJI, R.drawable.msg2_smile_status, getString(R.string.LargeEmoji), null).setChecked(SharedConfig.allowBigEmoji));
+            suggestAnimatedEmojiRow = items.size();
+            items.add(settingItem(ID_SUGGEST_EMOJI, R.drawable.msg2_smile_status, getString(R.string.SuggestAnimatedEmoji), getString(R.string.SuggestAnimatedEmojiInfo)).setChecked(SharedConfig.suggestAnimatedEmoji));
         }
 
         if (sets.size() > 0) {
