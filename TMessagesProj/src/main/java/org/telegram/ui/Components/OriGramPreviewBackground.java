@@ -24,6 +24,8 @@ public class OriGramPreviewBackground {
     private final ViewGroup.LayoutParams params;
     private Parcelable state;
     private ValueAnimator fade;
+    private Runnable pendingStart;
+    private View pendingStartHost;
     private boolean detached, backInProgress;
     private View previewHost, preview;
     private Runnable backDestination;
@@ -78,7 +80,16 @@ public class OriGramPreviewBackground {
         return fade != null;
     }
 
+    private void clearPendingStart() {
+        if (pendingStart != null && pendingStartHost != null) {
+            pendingStartHost.removeCallbacks(pendingStart);
+        }
+        pendingStart = null;
+        pendingStartHost = null;
+    }
+
     public void cancelFade() {
+        clearPendingStart();
         if (fade != null) {
             ValueAnimator old = fade;
             fade = null;
@@ -87,6 +98,7 @@ public class OriGramPreviewBackground {
     }
 
     public void endFade() {
+        clearPendingStart();
         if (fade != null) fade.end();
     }
 
@@ -95,6 +107,16 @@ public class OriGramPreviewBackground {
     }
 
     public void animateProgress(long duration, TimeInterpolator interpolator, Consumer<Float> frame, Runnable end) {
+        animateProgress(duration, interpolator, frame, end, null);
+    }
+
+    // Let the first layout/draw traversal finish before starting the transition clock.
+    // Keep the animator registered even while waiting so Back and dismissal can cancel it.
+    void animateOpeningProgress(View host, long duration, Consumer<Float> frame, Runnable end) {
+        animateProgress(duration, CubicBezierInterpolator.EASE_OUT_QUINT, frame, end, host);
+    }
+
+    private void animateProgress(long duration, TimeInterpolator interpolator, Consumer<Float> frame, Runnable end, View openingHost) {
         cancelFade();
         ValueAnimator animator = OriGramPreviewTransition.progressAnimator(0f, 1f, duration);
         animator.setInterpolator(interpolator);
@@ -107,7 +129,21 @@ public class OriGramPreviewBackground {
                 if (end != null) end.run();
             }
         });
-        animator.start();
+        if (openingHost == null) {
+            animator.start();
+        } else {
+            pendingStartHost = openingHost;
+            pendingStart = () -> {
+                clearPendingStart();
+                if (fade != animator) return;
+                if (!openingHost.isAttachedToWindow()) {
+                    cancelFade();
+                    return;
+                }
+                animator.start();
+            };
+            openingHost.postOnAnimation(pendingStart);
+        }
     }
 
     public boolean detach() {
