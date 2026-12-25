@@ -15,9 +15,50 @@ public final class OriGramPreviewLayout {
 
     /** Common in-fragment vertical container for a preview and its settings panel. */
     public static class Host extends LinearLayout {
+        private final OriGramSheetMotion.HeightMotion previewMotion = new OriGramSheetMotion.HeightMotion();
+
         public Host(Context context) {
             super(context);
             setOrientation(VERTICAL);
+        }
+
+        /** Animate toward the measured natural preview height, preserving the
+         * remaining space for the settings panel. Never impose a fixed height. */
+        protected final int smoothPreviewHeight(int widthSpec, int cap, int naturalHeight) {
+            return previewMotion.measure(this, widthSpec,
+                    MeasureSpec.makeMeasureSpec(Math.max(0, cap), MeasureSpec.AT_MOST),
+                    Math.max(0, Math.min(cap, naturalHeight)));
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            previewMotion.reset();
+            super.onDetachedFromWindow();
+        }
+    }
+
+    /** For editors whose preview itself is a wrap-content vertical layout.
+     * Its real measured height drives the weighted settings panel below. */
+    public static final class AnimatedPreviewArea extends LinearLayout {
+        private final OriGramSheetMotion.HeightMotion motion = new OriGramSheetMotion.HeightMotion();
+
+        public AnimatedPreviewArea(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setClipChildren(true);
+            setClipToPadding(true);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            if (motion != null) {
+                setMeasuredDimension(getMeasuredWidth(),
+                        motion.measure(this, widthSpec, heightSpec, getMeasuredHeight()));
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            motion.reset();
+            super.onDetachedFromWindow();
         }
     }
 
