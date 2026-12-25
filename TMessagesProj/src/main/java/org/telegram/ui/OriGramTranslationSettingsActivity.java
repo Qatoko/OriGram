@@ -50,7 +50,6 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
-import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.LayoutHelper;
@@ -259,16 +258,18 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         result = null;
         failed = false;
         if (!OriGramTranslationLanguages.supports(provider, target)) {
-            status = engine + " · " + tr("Язык перевода не поддерживается. Выберите другой язык.", "Target language is not supported. Choose another language.");
+            failed = true;
+            status = tr("Язык перевода не поддерживается. Выберите другой язык.", "Target language is not supported. Choose another language.");
             renderPreview();
             return;
         }
         if (OriGramTranslationLanguages.sameLanguage(provider, from, target)) {
+            failed = true;
             status = tr("Выберите другой язык оригинала или перевода", "Choose a different source or target language");
             renderPreview();
             return;
         }
-        status = engine + " · " + tr("Переводим…", "Translating…");
+        status = null;
         renderPreview();
         timeout = () -> finishPreview(id, null, engine, "timeout");
         AndroidUtilities.runOnUIThread(timeout, 20000);
@@ -772,7 +773,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             preview.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         }
         previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
-        if (SharedConfig.translationInline() && result == null && failed) {
+        if (!TextUtils.isEmpty(status) && (SharedConfig.translationInline() || result != null)) {
             TextView error = new TextView(preview.getContext());
             error.setText(status);
             error.setTextSize(13);
