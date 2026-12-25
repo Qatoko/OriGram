@@ -290,7 +290,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         items.add(Item.asSwitch(R.drawable.photo_star, LocaleController.getString(R.string.LiteOptionsParticles), LiteMode.FLAG_PARTICLES));
         items.add(Item.asGap());
         items.add(Item.asHeader(LocaleController.getString(R.string.NotificationsOther)));
-        items.add(Item.asIndependentSwitch(R.drawable.msg2_animations, LocaleController.getString(R.string.LiteSmoothTransitions), SWITCH_TYPE_SMOOTH_TRANSITIONS));
+        items.add(Item.asIndependentSwitch(R.drawable.msg2_animations, org.telegram.messenger.OriGramSettingsStrings.ogText("smooth_section_transitions"), SWITCH_TYPE_SMOOTH_TRANSITIONS));
         items.add(Item.asIndependentSwitch(R.drawable.msg_download, LocaleController.getString(R.string.OriGramBackgroundDownloads), SWITCH_TYPE_BACKGROUND_DOWNLOADS));
 
         adapter.setItems(oldItems, items);
@@ -483,10 +483,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
             item = next;
             setPadding(dp(6), dp(3), dp(6), dp(3));
             button.setTypeface(AndroidUtilities.bold());
-            if (next.viewType == VIEW_TYPE_SWITCH2) {
-                CharSequence description = next.type == SWITCH_TYPE_SMOOTH_TRANSITIONS
-                        ? LocaleController.getString("LiteSmoothTransitionsInfo")
-                        : LocaleController.getString(R.string.OriGramBackgroundDownloadInfo);
+            if (next.viewType == VIEW_TYPE_SWITCH2 && next.type == SWITCH_TYPE_BACKGROUND_DOWNLOADS) {
+                CharSequence description = LocaleController.getString(R.string.OriGramBackgroundDownloadInfo);
                 SpannableStringBuilder label = new SpannableStringBuilder(next.text);
                 label.append('\n');
                 int start = label.length();
