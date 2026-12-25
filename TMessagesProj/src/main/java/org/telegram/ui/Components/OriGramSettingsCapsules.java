@@ -189,7 +189,14 @@ public final class OriGramSettingsCapsules {
     }
 
     public static void install(RecyclerListView list, Theme.ResourcesProvider provider, IntPredicate included) {
-        list.setSections(view -> !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
+        install(list, provider, view -> true, included);
+    }
+
+    /** The same section surface also supports mixed grids and lists with custom exclusions. */
+    public static void install(RecyclerListView list, Theme.ResourcesProvider provider,
+                               java.util.function.Predicate<View> includedView, IntPredicate included) {
+        list.setSections(view -> !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION)
+                        && includedView.test(view),
                 type -> included.test(type), AndroidUtilities.dp(12), AndroidUtilities.dp(20), true);
         list.setSectionsDrawBackground(true);
         // Custom rounded surfaces leave transparent corner pixels. Paint the themed
