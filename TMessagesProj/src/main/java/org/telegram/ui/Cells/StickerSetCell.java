@@ -266,7 +266,13 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setGravity(Gravity.CENTER);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         valueTextView.setEllipsize(TextUtils.TruncateAt.END);
-        optionsButton.setScaleType(ImageView.ScaleType.CENTER);
+        // All pack management is available in long-press selection mode.
+        ThemeBind.clear(optionsButton);
+        optionsButton.setBackground(null);
+        optionsButton.setImageDrawable(null);
+        optionsButton.setVisibility(GONE);
+        optionsButton.setOnClickListener(null);
+        optionsButton.setClickable(false);
         reorderButton.setScaleType(ImageView.ScaleType.CENTER);
         reorderButton.setContentDescription(LocaleController.getString(R.string.StickersReorder));
         for (View button : new View[]{addButtonView, removeButtonView, premiumButtonView}) {
@@ -278,7 +284,6 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     private void updateGridColors() {
         // Keep thumbnail overlay glyphs readable with soft, local contrast.
-        setGridOverlayIcon(optionsButton, R.drawable.msg_actions);
         setGridOverlayIcon(reorderButton, R.drawable.list_reorder);
         checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
     }
@@ -484,7 +489,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
         emojis = set.set.emojis;
         sideButtons.setVisibility(emojis ? View.VISIBLE : View.GONE);
-        optionsButton.setVisibility(emojis && !oriGramGrid ? View.GONE : View.VISIBLE);
+        optionsButton.setVisibility(oriGramGrid || emojis ? View.GONE : View.VISIBLE);
         imageView.setColorFilter(null);
 
         ArrayList<TLRPC.Document> documents = set.documents;
@@ -649,14 +654,14 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     public void setReorderable(boolean reorderable, boolean animated) {
         if (oriGramGrid) {
-            // The same top-left affordance becomes the existing drag handle in selection mode.
-            for (View button : new View[]{optionsButton, reorderButton, sideButtons}) {
+            // Only the drag handle is shown in selection mode.
+            for (View button : new View[]{reorderButton, sideButtons}) {
                 button.animate().cancel();
                 button.setAlpha(1f);
                 button.setScaleX(1f);
                 button.setScaleY(1f);
             }
-            optionsButton.setVisibility(reorderable ? GONE : VISIBLE);
+            optionsButton.setVisibility(GONE);
             reorderButton.setVisibility(reorderable ? VISIBLE : GONE);
             gridReordering = reorderable;
             sideButtons.setVisibility(emojis && gridHasSideAction && !reorderable ? VISIBLE : GONE);
@@ -737,7 +742,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setOnOptionsClick(OnClickListener listener) {
-        if (optionsButton == null) {
+        if (optionsButton == null || oriGramGrid) {
             return;
         }
         optionsButton.setOnClickListener(listener);
@@ -749,7 +754,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (Build.VERSION.SDK_INT >= 21 && getBackground() != null && optionsButton != null) {
+        if (Build.VERSION.SDK_INT >= 21 && getBackground() != null && optionsButton != null && optionsButton.getVisibility() == VISIBLE) {
             optionsButton.getHitRect(rect);
             if (rect.contains((int) event.getX(), (int) event.getY())) {
                 return true;
