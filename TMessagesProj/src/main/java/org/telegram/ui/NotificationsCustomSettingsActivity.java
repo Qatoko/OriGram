@@ -94,6 +94,7 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.ListView.AdapterWithDiffUtils;
@@ -1684,6 +1685,10 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 }
             }
 
+            // The section decoration uses row bounds. WRAP_CONTENT headers shrink the
+            // entire background capsule to the width of the title.
+            view.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
         }
 
@@ -1848,6 +1853,28 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         return label;
     }
 
+    private int settingIcon(ItemInner item) {
+        if (item.viewType == VIEW_TYPE_CHECK2 || item.viewType == VIEW_TYPE_BUTTON && item.resId != 0) return item.resId;
+        if (item.viewType == VIEW_TYPE_COLOR) return R.drawable.msg_colors;
+        if (item.viewType == VIEW_TYPE_SETTING) {
+            switch (item.id) {
+                case 1: return R.drawable.msg_newphone;
+                case 2: return R.drawable.msg_notifications;
+                case 3: return R.drawable.settings_sounds;
+                case 4: return R.drawable.msg_speed;
+            }
+        }
+        if (item.viewType == VIEW_TYPE_CHECK) {
+            if (item.id == BUTTON_NEW_STORIES) return R.drawable.msg_menu_stories;
+            if (item.id == BUTTON_IMPORTANT_STORIES) return R.drawable.photo_star;
+            if (item.id == BUTTON_ENABLE) return R.drawable.msg_notifications;
+            if (item.id == 0) return currentType == TYPE_STORIES || currentType == TYPE_REACTIONS_MESSAGES || currentType == TYPE_REACTIONS_STORIES
+                    ? R.drawable.msg_openprofile : R.drawable.msg_message;
+        }
+        if (item.viewType == VIEW_TYPE_BUTTON && item.id == 7) return R.drawable.msg_delete;
+        return 0;
+    }
+
     private final class SettingsRow extends LinearLayout {
         final int type;
         OriGramToggleButton toggle;
@@ -1921,6 +1948,8 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             getNotificationsSettings().edit().putBoolean(reactionKey(true), i == 1).apply();
                             getNotificationsController().updateServerNotificationsSettings(currentType);
                         }, false, null);
+                dropdown.setLabelIcon(R.drawable.msg_reactions);
+                dropdown.setChoiceIcons(R.drawable.msg_groups, R.drawable.msg_contacts);
                 dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = dp(6);
@@ -1959,6 +1988,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         getNotificationsSettings().edit().putInt(key, values[i]).commit();
                         if (setting != 2) getNotificationsController().deleteNotificationChannelGlobal(currentType);
                     }, false, null);
+            dropdown.setLabelIcon(settingIcon(item));
             dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
             addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -1968,6 +1998,9 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
             if (type == VIEW_TYPE_CHECK || type == VIEW_TYPE_CHECK2) {
                 toggle.setText(next.text);
+                int icon = settingIcon(next);
+                if (icon != 0) toggle.setLabelIcon(icon);
+                toggle.setContentDescription(next.text);
                 toggle.setChecked(next.checked);
                 if (type == VIEW_TYPE_CHECK2) {
                     ensureDropdown();
@@ -1978,7 +2011,8 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 dropdown.refresh();
             } else {
                 if (dropdown != null) { removeView(dropdown); dropdown = null; choiceId = -1; }
-                OriGramActionButton.Kind kind = type == VIEW_TYPE_SETTING ? OriGramActionButton.Kind.PAGE
+                OriGramActionButton.Kind kind = type == VIEW_TYPE_EXPAND ? OriGramActionButton.Kind.EXPAND
+                        : type == VIEW_TYPE_SETTING ? OriGramActionButton.Kind.PAGE
                         : type == VIEW_TYPE_BUTTON && next.id == 7 ? OriGramActionButton.Kind.DESTRUCTIVE
                         : OriGramActionButton.Kind.ACTION;
                 if (action == null || choiceId != next.id) {
@@ -1991,7 +2025,8 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 }
                 CharSequence label = settingLabel(next.text, next.text2);
                 if (type == VIEW_TYPE_EXPAND) {
-                    label = (next.resId == 1 ? "⌄  " : "⌃  ") + next.text + (next.resId == 1 ? "  ⌄" : "  ⌃");
+                    action.setExpanded(next.resId == 0);
+                    action.setTypeface(AndroidUtilities.bold());
                 } else if (type == VIEW_TYPE_COLOR) {
                     android.text.SpannableStringBuilder colorLabel = new android.text.SpannableStringBuilder(next.text).append("  ●");
                     colorLabel.setSpan(new android.text.style.ForegroundColorSpan(next.color), colorLabel.length() - 1,
@@ -1999,6 +2034,9 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     label = colorLabel;
                 }
                 action.setText(label);
+                int icon = settingIcon(next);
+                if (icon != 0) OriGramInlineLabelIcon.apply(action, icon);
+                action.setContentDescription(label);
             }
             setControlsEnabled(rowEnabled(next));
         }
@@ -2048,6 +2086,10 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     view = new SettingsRow(mContext, viewType);
                     break;
             }
+            // The section decoration uses row bounds. WRAP_CONTENT headers shrink the
+            // entire background capsule to the width of the title.
+            view.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
         }
 
