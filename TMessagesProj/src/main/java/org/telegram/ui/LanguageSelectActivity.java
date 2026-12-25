@@ -247,10 +247,11 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                 }
                 boolean search = listView.getAdapter() == searchListViewAdapter;
                 if (!search) {
-                    position -= languagesStartsPosition; // (7 - (!(getChatValue() || getContextValue()) ? 1 : 0) - (getMessagesController().premiumFeaturesBlocked() ? 1 : 0));
+                    position -= languagesStartsPosition;
                 }
                 LocaleController.LocaleInfo localeInfo;
                 if (search) {
+                    if (searchResult == null || position < 0 || position >= searchResult.size()) return;
                     localeInfo = searchResult.get(position);
                 } else if (!unofficialLanguages.isEmpty() && position >= 0 && position < unofficialLanguages.size()) {
                     localeInfo = unofficialLanguages.get(position);
@@ -313,7 +314,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                 }
                 boolean search = listView.getAdapter() == searchListViewAdapter;
                 if (!search) {
-                    position -= languagesStartsPosition; // (7 - (!(getChatValue() || getContextValue()) ? 1 : 0) - (getMessagesController().premiumFeaturesBlocked() ? 1 : 0));
+                    position -= languagesStartsPosition;
                 }
                 LocaleController.LocaleInfo localeInfo;
                 if (search) {
@@ -604,7 +605,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             previewHost.removeAllViews();
             // The overview is a passive illustration, never a network request.
             String translated = LocaleController.getString(R.string.TranslateMessages);
-            String source = TextUtils.equals(translated, "Translate messages") ? "Перевод сообщений" : "Translate messages";
+            String source = "Translate messages".equalsIgnoreCase(translated) ? "Перевод сообщений" : "Translate messages";
             ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(getContext(), parentLayout,
                     ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, getResourceProvider(), source) {
                 @Override protected boolean isPassiveAppearancePreview() { return true; }
