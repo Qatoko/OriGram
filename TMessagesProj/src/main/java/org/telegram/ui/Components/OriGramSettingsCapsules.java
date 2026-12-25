@@ -235,6 +235,101 @@ public final class OriGramSettingsCapsules {
         install(list, provider, view -> true, included);
     }
 
+    /**
+     * A single themed section behind a full-span heading and its three-column
+     * cards. Draw from visible child bounds, not a bitmap of the entire grid.
+     * The predicate includes only the rows belonging to the grid section.
+     */
+    public static void installGridSection(RecyclerListView list, Theme.ResourcesProvider provider,
+                                          IntPredicate included, int horizontalInset, int innerInset) {
+        list.addItemDecoration(new androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.RectF rect = new android.graphics.RectF();
+            private final Path path = new Path();
+            private final float[] radii = new float[8];
+
+            @Override public void getItemOffsets(android.graphics.Rect out, View view,
+                    androidx.recyclerview.widget.RecyclerView parent, androidx.recyclerview.widget.RecyclerView.State state) {
+                int position = parent.getChildAdapterPosition(view);
+                androidx.recyclerview.widget.RecyclerView.Adapter adapter = parent.getAdapter();
+                if (adapter == null || position < 0 || !included.test(position)) return;
+                int edge = Math.max(0, horizontalInset - parent.getPaddingLeft());
+                if (!(view.getLayoutParams() instanceof androidx.recyclerview.widget.GridLayoutManager.LayoutParams)) return;
+                androidx.recyclerview.widget.GridLayoutManager.LayoutParams lp =
+                        (androidx.recyclerview.widget.GridLayoutManager.LayoutParams) view.getLayoutParams();
+                if (lp.getSpanSize() == 3) {
+                    out.left = out.right = edge;
+                } else {
+                    int column = lp.getSpanIndex();
+                    if (column < 0 || column >= 3) return;
+                    int extra = edge + innerInset;
+                    // Equal total insets in each column, symmetric outer edges.
+                    out.left = extra - extra * column / 2;
+                    out.right = extra - out.left;
+                }
+                if (position == 0 || !included.test(position - 1)) out.top = AndroidUtilities.dp(8);
+                // The last grid row has up to three cells; leave space under all of them.
+                int remaining = 0;
+                while (remaining < 3 && position + remaining + 1 < adapter.getItemCount()
+                        && included.test(position + remaining + 1)) remaining++;
+                if (lp.getSpanSize() == 3 ? remaining == 0 : remaining < 3 && lp.getSpanIndex() + remaining < 3) {
+                    out.bottom = AndroidUtilities.dp(8);
+                }
+            }
+
+            @Override public void onDraw(android.graphics.Canvas canvas,
+                    androidx.recyclerview.widget.RecyclerView parent, androidx.recyclerview.widget.RecyclerView.State state) {
+                androidx.recyclerview.widget.RecyclerView.Adapter adapter = parent.getAdapter();
+                if (adapter == null) return;
+                int count = adapter.getItemCount();
+                int start = -1, end = -1;
+                float top = Float.MAX_VALUE, bottom = -Float.MAX_VALUE;
+                boolean first = false, last = false;
+                for (int i = 0; i < parent.getChildCount(); i++) {
+                    View child = parent.getChildAt(i);
+                    int position = parent.getChildAdapterPosition(child);
+                    if (position < 0 || position >= count || !included.test(position)) continue;
+                    if (position < start || position > end) {
+                        if (start >= 0) drawSection(canvas, parent, top, bottom, first, last);
+                        start = position;
+                        end = position;
+                        while (start > 0 && included.test(start - 1)) start--;
+                        while (end + 1 < count && included.test(end + 1)) end++;
+                        top = Float.MAX_VALUE;
+                        bottom = -Float.MAX_VALUE;
+                        first = last = false;
+                    }
+                    top = Math.min(top, RecyclerListView.top(child));
+                    bottom = Math.max(bottom, RecyclerListView.bottom(child));
+                    first |= position == start;
+                    last |= position == end;
+                }
+                if (start >= 0) drawSection(canvas, parent, top, bottom, first, last);
+            }
+
+            private void drawSection(android.graphics.Canvas canvas, androidx.recyclerview.widget.RecyclerView parent,
+                                     float top, float bottom, boolean first, boolean last) {
+                if (bottom <= top) return;
+                float radius = AndroidUtilities.dp(20);
+                // An offscreen continuation must not acquire artificial rounded corners.
+                rect.set(horizontalInset, first ? top : Math.min(top, -radius),
+                        parent.getWidth() - horizontalInset, last ? bottom + AndroidUtilities.dp(4) : Math.max(bottom, parent.getHeight() + radius));
+                int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+                int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+                if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
+                    card = background;
+                    background = Theme.getColor(Theme.key_dialogBackground, provider);
+                }
+                paint.setColor(ColorUtils.blendARGB(background, card, .55f));
+                radii[0] = radii[1] = radii[2] = radii[3] = first ? radius : 0f;
+                radii[4] = radii[5] = radii[6] = radii[7] = last ? radius : 0f;
+                path.rewind();
+                path.addRoundRect(rect, radii, Path.Direction.CW);
+                canvas.drawPath(path, paint);
+            }
+        });
+    }
+
     /** The same section surface also supports mixed grids and lists with custom exclusions. */
     public static void install(RecyclerListView list, Theme.ResourcesProvider provider,
                                java.util.function.Predicate<View> includedView, IntPredicate included) {
