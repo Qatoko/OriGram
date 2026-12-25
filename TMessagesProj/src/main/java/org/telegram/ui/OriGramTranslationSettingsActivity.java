@@ -69,9 +69,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private ScrollView settingsScroll;
     private ColorDrawable cover;
     private OriGramPreviewBackground background;
-    private final LinearLayout[] pages = new LinearLayout[3];
-    private OriGramPreviewEditor.TabStrip pageTabs;
-    private int pageIndex;
     private boolean closing;
     private Runnable inlineClosed;
 
@@ -173,7 +170,11 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private String result, status;
     private boolean failed, savingCredentials;
     private static final String[] SOURCE_CODES = {"eo", "en", "ja"};
-    private static final String[] SOURCE_TEXTS = {"mi amas vin en ĉiuj disponeblaj lingvoj", "i love you in every available language", "利用できるすべての言語で君を愛してる"};
+    private static final String[] SOURCE_TEXTS = {
+        "Mi amas vin en ĉiuj disponeblaj lingvoj. Eĉ se ni parolas malsamajn lingvojn, ni ĉiam povas kompreni unu la alian.",
+        "I love you in every available language. Even when we speak different languages, we can always find a way to understand each other.",
+        "どんな言語でも君を愛している。たとえ違う言葉を話していても、きっとお互いを理解する方法を見つけられる。"
+    };
 
     private static String og(String key) { return OriGramSettingsStrings.ogText(key); }
 
@@ -310,7 +311,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         editorHost = new OriGramPreviewLayout.Host(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = OriGramPreviewLayout.availableHeight(heightSpec, this);
-                previewHeightLimit = OriGramPreviewLayout.fitPreview(available, Math.round(available * .42f),
+                previewHeightLimit = OriGramPreviewLayout.fitPreview(available, Math.round(available * .52f),
                         OriGramPreviewLayout.panelChrome(0), AndroidUtilities.dp(84));
                 super.onMeasure(widthSpec, heightSpec);
             }
@@ -378,53 +379,16 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         title.setEllipsize(TextUtils.TruncateAt.END);
         editorPanel.addView(title, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(OriGramPreviewLayout.HEADER_DP)));
 
-        pageTabs = new OriGramPreviewEditor.TabStrip(context,
-                () -> Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider));
-        pageTabs.setOrientation(LinearLayout.HORIZONTAL);
-        pageTabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        int tabColor = Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider);
-        if (tabColor == Theme.getColor(Theme.key_dialogBackground, resourceProvider)) {
-            tabColor = Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
-        }
-        pageTabs.setBackground(OriGramPreviewEditor.tabSurface(tabColor));
-        pageTabs.setClipToOutline(true);
-        pageTabs.setPadding(AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3));
-        String[] tabNames = {tr("Общие", "General"), og("translator"), tr("Вид", "Appearance")};
-        for (int i = 0; i < tabNames.length; i++) {
-            final int index = i;
-            TextView tab = new TextView(context);
-            tab.setGravity(Gravity.CENTER);
-            tab.setText(tabNames[i]);
-            tab.setTextSize(14);
-            tab.setTypeface(AndroidUtilities.bold());
-            tab.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
-            tab.setOnClickListener(v -> selectPage(index));
-            pageTabs.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
-        }
-        pageTabs.setTabGestures(this::selectPage);
-        LinearLayout.LayoutParams tabsParams = new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(OriGramPreviewEditor.TAB_HEIGHT));
-        tabsParams.bottomMargin = AndroidUtilities.dp(OriGramPreviewLayout.TAB_BOTTOM_DP);
-        editorPanel.addView(pageTabs, tabsParams);
-
         settingsScroll = new OriGramSheetMotion.AnimatedScrollView(context);
         settingsScroll.setFillViewport(false);
         settingsScroll.setClipToPadding(false);
         settingsScroll.setVerticalScrollBarEnabled(false);
         settingsScroll.setPadding(0, 0, 0, AndroidUtilities.dp(8));
         editorPanel.addView(settingsScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout pageContainer = new LinearLayout(context);
-        pageContainer.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < pages.length; i++) {
-            pages[i] = new LinearLayout(context);
-            pages[i].setOrientation(LinearLayout.VERTICAL);
-            pageContainer.addView(pages[i], new LinearLayout.LayoutParams(-1, -2));
-        }
-        settingsScroll.addView(pageContainer, new ScrollView.LayoutParams(-1, -2));
+        content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        settingsScroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         editorHost.addView(editorPanel, new LinearLayout.LayoutParams(-1, 0, 1));
-        editorPanel.setBodyTabGestures(settingsScroll, pageTabs, () -> pageIndex, this::selectPage,
-                () -> !closing, view -> false);
-
-        content = pages[0];
         manualCell = toggle(context, R.drawable.msg_message);
         manualCell.setOnClickListener(v -> {
             boolean value = !getMessagesController().getTranslateController().isContextTranslateEnabled();
@@ -443,7 +407,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 OriGramSettingsCapsules.heading(context, resourceProvider, LocaleController.getString(R.string.TranslateMessages)),
                 manualCell, chatCell, restrictedCell);
 
-        content = pages[1];
         sourceChoices = choices(context, tr("Язык примера", "Sample language"), sourceLabels(), index -> {
             int provider = SharedConfig.translationProvider();
             if (!OriGramTranslationLanguages.supports(provider, SOURCE_CODES[index])
@@ -475,7 +438,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 OriGramSettingsCapsules.heading(context, resourceProvider, og("translator")),
                 sourceChoices, providerCell, credentialsCell, languageCell, inputLanguageCell);
 
-        content = pages[2];
         displayChoices = choices(context, tr("Способ отображения", "Display mode"),
                 new String[]{tr("В окне", "In window"), tr("В сообщении", "In message")}, index -> {
                     SharedConfig.setTranslationInline(index == 1);
@@ -485,25 +447,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             SharedConfig.setTranslationOption(false, index);
             renderPreview();
         });
-        OriGramSettingsCapsules.wrap(content, resourceProvider, null, displayChoices, positionChoices);
+        OriGramSettingsCapsules.wrap(content, resourceProvider,
+                OriGramSettingsCapsules.heading(context, resourceProvider, tr("Внешний вид", "Appearance")), displayChoices, positionChoices);
         refreshNativeControls();
         if ("eo".equalsIgnoreCase(TranslateAlert2.getToLanguage())) sourceIndex = 1;
-        selectPage(0);
-    }
-
-    private void selectPage(int index) {
-        if (index < 0 || index >= pages.length) return;
-        boolean changed = pageIndex != index;
-        pageIndex = index;
-        for (int i = 0; i < pages.length; i++) {
-            pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
-            pageTabs.getChildAt(i).setSelected(i == index);
-        }
-        pageTabs.select(index, changed);
-        if (changed) {
-            settingsScroll.scrollTo(0, 0);
-            OriGramPreviewEditor.enter(pages[index]);
-        }
     }
 
     private void refreshNativeControls() {
@@ -762,22 +709,55 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 }
             }
         }
-        if (result != null && !SharedConfig.translationInline()) {
-            LinearLayout windowPreview = new LinearLayout(previewHost.getContext());
-            windowPreview.setOrientation(LinearLayout.VERTICAL);
-            windowPreview.addView(preview, new LinearLayout.LayoutParams(-1, -2));
-            TextView translated = new TextView(previewHost.getContext());
+        if (!SharedConfig.translationInline()) {
+            Context context = previewHost.getContext();
+            // The chat wallpaper is drawn by ThemePreviewMessagesCell behind ALL its children,
+            // including the rounded translation panel. Do not put an opaque rectangle behind it.
+            LinearLayout panel = new LinearLayout(context);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
+            GradientDrawable surface = new GradientDrawable();
+            surface.setColor(Theme.getColor(Theme.key_dialogBackground, resourceProvider));
+            float corner = AndroidUtilities.dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+            surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+            panel.setBackground(surface);
+            panel.setClipToOutline(true);
+            View handle = new View(context);
+            handle.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(2),
+                    Theme.multAlpha(Theme.getColor(Theme.key_dialogTextGray2, resourceProvider), .55f)));
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(AndroidUtilities.dp(32), AndroidUtilities.dp(4));
+            hp.gravity = Gravity.CENTER_HORIZONTAL;
+            hp.topMargin = AndroidUtilities.dp(3);
+            hp.bottomMargin = AndroidUtilities.dp(7);
+            panel.addView(handle, hp);
+            TextView title = new TextView(context);
+            title.setText(LocaleController.getString(R.string.AutomaticTranslation));
+            title.setTextSize(17);
+            title.setTypeface(AndroidUtilities.bold());
+            title.setGravity(Gravity.CENTER);
+            title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
+            panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            TextView languages = new TextView(context);
+            languages.setText(sourceLabels()[sourceIndex] + " → " + targetLabel);
+            languages.setTextSize(13);
+            languages.setGravity(Gravity.CENTER);
+            languages.setTextColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
+            panel.addView(languages, new LinearLayout.LayoutParams(-1, -2));
+            TextView translated = new TextView(context);
             translated.setTextSize(15);
-            translated.setGravity(Gravity.CENTER);
+            translated.setGravity(Gravity.START);
             translated.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
-            translated.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), Theme.getColor(Theme.key_dialogBackground, resourceProvider)));
-            translated.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12));
-            translated.setText(LocaleController.getString(R.string.TranslateTo) + " · " + targetLabel + "\n\n" + result);
-            windowPreview.addView(translated, new LinearLayout.LayoutParams(-1, -2));
-            previewHost.addView(windowPreview, LayoutHelper.createFrame(-1, -2));
-        } else {
-            previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
+            translated.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(10), AndroidUtilities.dp(4), AndroidUtilities.dp(10));
+            translated.setText(result == null ? (failed ? tr("Перевод недоступен", "Translation unavailable") : LocaleController.getString(R.string.Loading)) : result);
+            panel.addView(translated, new LinearLayout.LayoutParams(-1, -2));
+            OriGramActionButton providerPreview = new OriGramActionButton(context, resourceProvider,
+                    OriGramActionButton.Kind.PANEL, og("translator") + " · " + engineName(provider));
+            providerPreview.setClickable(false);
+            providerPreview.setFocusable(false);
+            panel.addView(providerPreview, new LinearLayout.LayoutParams(-1, -2));
+            preview.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         }
+        previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
         previewInfo.setText(status);
         previewInfo.setClickable(failed);
     }
