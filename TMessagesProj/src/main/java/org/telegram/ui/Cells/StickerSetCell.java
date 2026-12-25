@@ -264,6 +264,11 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setEllipsize(TextUtils.TruncateAt.END);
         optionsButton.setScaleType(ImageView.ScaleType.CENTER);
         reorderButton.setScaleType(ImageView.ScaleType.CENTER);
+        reorderButton.setContentDescription(LocaleController.getString(R.string.StickersReorder));
+        for (View button : new View[]{addButtonView, removeButtonView, premiumButtonView}) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) button.getLayoutParams();
+            lp.gravity = Gravity.CENTER;
+        }
         updateGridColors();
     }
 
@@ -886,6 +891,8 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     /** Opt-in only for installed packs in StickersActivity. All other screens retain their list cells. */
     public static final class GridFactory extends Factory {
         static { setup(new GridFactory()); }
+
+        public static int gridViewType() { return UItem.getFactory(GridFactory.class).viewType; }
 
         @Override
         public StickerSetCell createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider provider) {
