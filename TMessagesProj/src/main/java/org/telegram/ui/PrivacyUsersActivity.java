@@ -956,7 +956,11 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             status.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(status, Theme.key_windowBackgroundWhiteGrayText);
             card.addView(status, new LinearLayout.LayoutParams(-1, -2));
-            menu = new TextView(context);
+            menu = new OriGramPressMotion.Text(context) {
+                @Override protected boolean pressWholeSurface() { return true; }
+            };
+            menu.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), 0x00000000,
+                    getThemedColor(Theme.key_listSelector), 0xFF000000));
             menu.setText("⋮");
             menu.setGravity(Gravity.CENTER);
             menu.setTextSize(23);
