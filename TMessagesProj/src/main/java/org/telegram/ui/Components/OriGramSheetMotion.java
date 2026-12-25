@@ -754,7 +754,13 @@ public final class OriGramSheetMotion {
 
     public static class AnimatedScrollView extends ScrollView {
         private final HeightMotion heightMotion = new HeightMotion();
-        public AnimatedScrollView(Context context) { super(context); }
+        public AnimatedScrollView(Context context) {
+            super(context);
+            setVerticalFadingEdgeEnabled(true);
+            setFadingEdgeLength(AndroidUtilities.dp(16));
+        }
+        // Fade only content passing underneath the fixed sheet header.
+        @Override protected float getBottomFadingEdgeStrength() { return 0f; }
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             super.onMeasure(widthSpec, heightSpec);
             if (heightMotion != null) setMeasuredDimension(getMeasuredWidth(),
@@ -768,7 +774,13 @@ public final class OriGramSheetMotion {
 
     public static final class AnimatedNestedScrollView extends NestedScrollView {
         private final HeightMotion heightMotion = new HeightMotion();
-        public AnimatedNestedScrollView(Context context) { super(context); }
+        public AnimatedNestedScrollView(Context context) {
+            super(context);
+            setVerticalFadingEdgeEnabled(true);
+            setFadingEdgeLength(AndroidUtilities.dp(16));
+        }
+        // Fade only content passing underneath the fixed sheet header.
+        @Override protected float getBottomFadingEdgeStrength() { return 0f; }
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             super.onMeasure(widthSpec, heightSpec);
             if (heightMotion != null) setMeasuredDimension(getMeasuredWidth(),
