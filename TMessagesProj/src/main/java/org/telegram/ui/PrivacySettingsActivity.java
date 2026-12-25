@@ -606,7 +606,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                         getUserConfig().saveConfig(false);
                         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             newSuggest = !newSuggest;
-                            cell.setChecked(newSuggest);
+                            if (listAdapter != null) listAdapter.notifyDataSetChanged();
                         }));
                     });
                     builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
@@ -1123,30 +1123,35 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     }
 
     private class PrivacyActionRow extends LinearLayout {
-        final OriGramActionButton button;
+        OriGramActionButton button;
+        private OriGramActionButton.Kind kind;
         private CharSequence title, value;
-        private int icon, position;
-        private boolean destructive;
-        private boolean panel;
+        private int icon;
 
         PrivacyActionRow(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE, "");
-            button.setMinHeight(dp(48));
-            button.setMaxLines(8);
-            button.setClickable(false);
-            button.setFocusable(false);
-            button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(button, new LinearLayout.LayoutParams(-1, -2));
         }
 
         void begin(int position, boolean last) {
-            this.position = position;
             icon = privacyIcon(position);
             title = value = null;
-            destructive = position == contactsDeleteRow || position == paymentsClearRow;
-            panel = position == deleteAccountRow || position == secretMapRow || destructive || position == botsBiometryRow;
+            boolean destructive = position == contactsDeleteRow || position == paymentsClearRow;
+            boolean panel = position == deleteAccountRow || position == secretMapRow || position == botsBiometryRow;
+            OriGramActionButton.Kind nextKind = destructive ? OriGramActionButton.Kind.DESTRUCTIVE
+                    : panel ? OriGramActionButton.Kind.PANEL : OriGramActionButton.Kind.PAGE;
+            if (button == null || kind != nextKind) {
+                removeAllViews();
+                kind = nextKind;
+                button = new OriGramActionButton(getContext(), getResourceProvider(), kind, "");
+                button.setMinHeight(dp(48));
+                button.setMaxLines(8);
+                // Keep the existing RecyclerListView click handling and loading checks.
+                button.setClickable(false);
+                button.setFocusable(false);
+                button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                addView(button, new LinearLayout.LayoutParams(-1, -2));
+            }
             setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
         }
 
@@ -1179,7 +1184,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             button.setText(privacyLabel(title == null ? "" : title, shown));
             OriGramInlineLabelIcon.apply(button, icon);
             button.updateColors();
-            if (destructive) button.setTextColor(Theme.getColor(Theme.key_text_RedBold, getResourceProvider()));
             button.setAlpha(loading ? .65f : 1f);
             setContentDescription(TextUtils.isEmpty(shown) ? title : TextUtils.concat(title, ", ", shown));
         }
@@ -1660,17 +1664,10 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, HeaderCell.class, TextCheckCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
 //        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
 
 
-
-
-
-
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
 
         return themeDescriptions;
     }
