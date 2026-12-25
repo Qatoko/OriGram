@@ -29,6 +29,11 @@ import android.os.Bundle;
 import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.ui.Components.OriGramSliderStyle;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramPressMotion;
 import android.net.Uri;
 import android.os.Build;
 import android.text.SpannableString;
@@ -202,6 +207,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 View ch = listView.getChildAt(i);
                 if (ch instanceof ScanQRCodeView) {
                     ((ScanQRCodeView) ch).buttonTextView.invalidate();
+                    ch.invalidate();
                 }
             }
         }
@@ -228,7 +234,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    finishFragment();
+                    if (onBackPressed(true)) finishFragment();
                 }
             }
         });
@@ -240,11 +246,27 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
+        ThemeBind.backgroundColor(frameLayout, Theme.key_windowBackgroundGray);
 
         emptyView = new EmptyTextProgressView(context);
         emptyView.showProgress();
 
         listView = new RecyclerListView(context) {
+            @Override
+            protected boolean canHighlightChildAt(View child, float x, float y) {
+                if (child instanceof SessionCard || child instanceof SessionActionRow || child instanceof SessionTtlRow || child instanceof ScanQRCodeView) return false;
+                return super.canHighlightChildAt(child, x, y);
+            }
+            @Override
+            protected void onChildPressed(View child, float x, float y, boolean pressed) {
+                if (child instanceof SessionCard) {
+                    ((SessionCard) child).surface.setPressed(pressed && child.isEnabled());
+                } else if (child instanceof SessionActionRow) {
+                    ((SessionActionRow) child).button.setPressed(pressed && child.isEnabled());
+                } else {
+                    super.onChildPressed(child, x, y, pressed);
+                }
+            }
             @Override
             public Integer getSelectorColor(int position) {
                 if (position == terminateAllSessionsRow) {
@@ -253,7 +275,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 return getThemedColor(Theme.key_listSelector);
             }
         };
-        listView.setSections();
+        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != VIEW_TYPE_INFO && type != VIEW_TYPE_RECENT_SESSION);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
             @Override
             public boolean supportsPredictiveItemAnimations() {
@@ -274,68 +296,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         listView.setItemAnimator(itemAnimator);
         listView.setOnItemClickListener((view, position) -> {
             if (position == recentSessionRow) return;
-            if (position == ttlRow) {
-                if (getParentActivity() == null) {
-                    return;
-                }
-                int selected;
-                if (ttlDays <= 7) {
-                    selected = 0;
-                } else if (ttlDays <= 93) {
-                    selected = 1;
-                } else if (ttlDays <= 183) {
-                    selected = 2;
-                } else {
-                    selected = 3;
-                }
-                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                builder.setTitle(getString(R.string.SessionsSelfDestruct));
-                String[] items = new String[]{
-                        LocaleController.formatPluralString("Weeks", 1),
-                        LocaleController.formatPluralString("Months", 3),
-                        LocaleController.formatPluralString("Months", 6),
-                        LocaleController.formatPluralString("Years", 1)
-                };
-                final LinearLayout linearLayout = new LinearLayout(getParentActivity());
-                linearLayout.setOrientation(LinearLayout.VERTICAL);
-                builder.setView(linearLayout);
-
-                for (int a = 0; a < items.length; a++) {
-                    RadioColorCell cell = new RadioColorCell(getParentActivity());
-                    cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
-                    cell.setTag(a);
-                    cell.setCheckColor(Theme.getColor(Theme.key_radioBackground), Theme.getColor(Theme.key_dialogRadioBackgroundChecked));
-                    cell.setTextAndValue(items[a], selected == a);
-                    linearLayout.addView(cell);
-                    cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
-                    cell.setOnClickListener(v -> {
-                        builder.getDismissRunnable().run();
-                        Integer which = (Integer) v.getTag();
-
-                        int value = 0;
-                        if (which == 0) {
-                            value = 7;
-                        } else if (which == 1) {
-                            value = 90;
-                        } else if (which == 2) {
-                            value = 183;
-                        } else if (which == 3) {
-                            value = 365;
-                        }
-
-                        final TL_account.setAuthorizationTTL req = new TL_account.setAuthorizationTTL();
-                        req.authorization_ttl_days = value;
-                        ttlDays = value;
-                        if (listAdapter != null) {
-                            listAdapter.notifyDataSetChanged();
-                        }
-                        getConnectionsManager().sendRequest(req, (response, error) -> {
-
-                        });
-                    });
-                }
-                builder.setNegativeButton(getString(R.string.Cancel), null);
-                showDialog(builder.create());
+            if (position == ttlRow || position == qrCodeRow) {
+                return; // the dropdown and QR capsule own their clicks
             } else if (position == terminateAllSessionsRow) {
                 if (getParentActivity() == null) {
                     return;
@@ -874,6 +836,97 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     private final int VIEW_TYPE_SETTINGS = 6;
     private final int VIEW_TYPE_RECENT_SESSION = 7;
 
+    private final class SessionCard extends FrameLayout implements Theme.Colorable {
+        final OriGramPressMotion.Frame surface;
+        final SessionCell cell;
+        SessionCard(Context context) {
+            super(context);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            setPadding(dp(18), dp(3), dp(18), dp(3));
+            surface = new OriGramPressMotion.Frame(context) {
+                @Override protected boolean pressWholeSurface() { return true; }
+            };
+            cell = new SessionCell(context, currentType);
+            surface.addView(cell, new FrameLayout.LayoutParams(-1, -2));
+            addView(surface, new FrameLayout.LayoutParams(-1, -2));
+            updateColors();
+        }
+        @Override public void updateColors() {
+            int base = getThemedColor(Theme.key_windowBackgroundWhite);
+            if (base == getThemedColor(Theme.key_dialogBackground)) base = getThemedColor(Theme.key_windowBackgroundGray);
+            surface.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), base,
+                    getThemedColor(Theme.key_listSelector), 0xFF000000));
+        }
+        @Override public void addColorKeys(HashSet<Integer> keys) {
+            keys.add(Theme.key_windowBackgroundWhite);
+            keys.add(Theme.key_dialogBackground);
+            keys.add(Theme.key_windowBackgroundGray);
+            keys.add(Theme.key_listSelector);
+        }
+    }
+
+    private final class SessionActionRow extends FrameLayout {
+        final OriGramActionButton button;
+        SessionActionRow(Context context) {
+            super(context);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            setPadding(dp(18), dp(3), dp(18), dp(8));
+            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.DESTRUCTIVE, "");
+            button.setTypeface(AndroidUtilities.bold());
+            button.setMaxLines(3);
+            // RecyclerListView dispatches the existing confirmation logic.
+            button.setClickable(false);
+            button.setFocusable(false);
+            addView(button, new FrameLayout.LayoutParams(-1, -2));
+        }
+        void bind() {
+            button.setText(getString(currentType == 0 ? R.string.TerminateAllSessions : R.string.TerminateAllWebSessions));
+            OriGramInlineLabelIcon.apply(button, R.drawable.msg_block2);
+            button.updateColors();
+        }
+    }
+
+    private int selectedTtlIndex() {
+        return ttlDays <= 7 ? 0 : ttlDays <= 93 ? 1 : ttlDays <= 183 ? 2 : 3;
+    }
+
+    private final class SessionTtlRow extends FrameLayout {
+        final OriGramDropdown dropdown;
+        SessionTtlRow(Context context) {
+            super(context);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            setPadding(dp(18), dp(3), dp(18), dp(8));
+            String[] labels = {LocaleController.formatPluralString("Weeks", 1),
+                    LocaleController.formatPluralString("Months", 3),
+                    LocaleController.formatPluralString("Months", 6),
+                    LocaleController.formatPluralString("Years", 1)};
+            int[] days = {7, 90, 183, 365};
+            dropdown = new OriGramDropdown(context, getResourceProvider(), getString(R.string.IfInactiveFor),
+                    labels, i -> selectedTtlIndex() == i, i -> {
+                        if (i < 0 || i >= days.length || getParentActivity() == null) return;
+                        int old = ttlDays;
+                        int value = days[i];
+                        if (old == value) return;
+                        final TL_account.setAuthorizationTTL req = new TL_account.setAuthorizationTTL();
+                        req.authorization_ttl_days = value;
+                        ttlDays = value;
+                        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                            if (error != null && ttlDays == value) {
+                                ttlDays = old;
+                                if (listAdapter != null && ttlRow >= 0) listAdapter.notifyItemChanged(ttlRow);
+                            }
+                        }));
+                    }, false, null);
+            dropdown.setUniformSecondaryColor(true);
+            addView(dropdown, new FrameLayout.LayoutParams(-1, -2));
+        }
+        void bind() {
+            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            dropdown.refresh();
+            dropdown.updateColors();
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
@@ -886,7 +939,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == recentSessionRow || position == terminateAllSessionsRow || position >= otherSessionsStartRow && position < otherSessionsEndRow || position >= botSessionsStartRow && position < botSessionsEndRow || position >= passwordSessionsStartRow && position < passwordSessionsEndRow || position == currentSessionRow || position == ttlRow;
+            return position == qrCodeRow || position == recentSessionRow || position == terminateAllSessionsRow || position >= otherSessionsStartRow && position < otherSessionsEndRow || position >= botSessionsStartRow && position < botSessionsEndRow || position >= passwordSessionsStartRow && position < passwordSessionsEndRow || position == currentSessionRow || position == ttlRow;
         }
 
         @Override
@@ -899,26 +952,30 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             View view;
             switch (viewType) {
                 case VIEW_TYPE_TEXT:
-                    view = new TextCell(mContext);
+                    view = new SessionActionRow(mContext);
                     break;
                 case VIEW_TYPE_INFO:
                     view = new TextInfoPrivacyCell(mContext);
                     break;
                 case VIEW_TYPE_HEADER:
-                    view = new HeaderCell(mContext);
+                    TextView heading = OriGramSettingsCapsules.heading(mContext, getResourceProvider(), "");
+                    heading.setPadding(dp(12), dp(12), dp(12), dp(6));
+                    heading.setTypeface(AndroidUtilities.bold());
+                    heading.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                    view = heading;
                     break;
                 case VIEW_TYPE_SCANQR:
                     view = new ScanQRCodeView(mContext);
                     break;
                 case VIEW_TYPE_SETTINGS:
-                    view = new TextSettingsCell(mContext);
+                    view = new SessionTtlRow(mContext);
                     break;
                 case VIEW_TYPE_RECENT_SESSION:
                     view = new RecentSessionControl(mContext);
                     break;
                 case VIEW_TYPE_SESSION:
                 default:
-                    view = new SessionCell(mContext, currentType);
+                    view = new SessionCard(mContext);
                     break;
             }
             return new RecyclerListView.Holder(view);
@@ -931,40 +988,17 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     ((RecentSessionControl) holder.itemView).reload();
                     break;
                 case VIEW_TYPE_TEXT:
-                    TextCell textCell = (TextCell) holder.itemView;
-                    if (position == terminateAllSessionsRow) {
-                        textCell.setColors(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
-                        textCell.setTag(Theme.key_text_RedRegular);
-                        if (currentType == 0) {
-                            textCell.setTextAndIcon(getString(R.string.TerminateAllSessions), R.drawable.msg_block2, false);
-                        } else {
-                            textCell.setTextAndIcon(getString(R.string.TerminateAllWebSessions), R.drawable.msg_block2, false);
-                        }
-                    } else if (position == qrCodeRow) {
-                        textCell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
-                        textCell.setTag(Theme.key_windowBackgroundWhiteBlueText4);
-                        textCell.setTextAndIcon(getString(R.string.AuthAnotherClient), R.drawable.msg_qrcode, !sessions.isEmpty());
-                    }
+                    ((SessionActionRow) holder.itemView).bind();
                     break;
                 case VIEW_TYPE_INFO:
                     TextInfoPrivacyCell privacyCell = (TextInfoPrivacyCell) holder.itemView;
                     privacyCell.setFixedSize(0);
-                    if (position == terminateAllSessionsDetailRow) {
-                        if (currentType == 0) {
-                            privacyCell.setText(getString(R.string.ClearOtherSessionsHelp));
-                        } else {
-                            privacyCell.setText(getString(R.string.ClearOtherWebSessionsHelp));
-                        }
+                    privacyCell.setTextGravity(Gravity.CENTER);
+                    if (position == terminateAllSessionsDetailRow || position == otherSessionsTerminateDetail && currentType == 0) {
+                        privacyCell.setText("");
+                        privacyCell.setFixedSize(8);
                     } else if (position == otherSessionsTerminateDetail) {
-                        if (currentType == 0) {
-                            if (sessions.isEmpty()) {
-                                privacyCell.setText("");
-                            } else {
-                                privacyCell.setText(getString(R.string.SessionsListInfo));
-                            }
-                        } else {
-                            privacyCell.setText(getString(R.string.TerminateWebSessionInfo));
-                        }
+                        privacyCell.setText(getString(R.string.TerminateWebSessionInfo));
                     } else if (position == passwordSessionsDetailRow) {
                         privacyCell.setText(getString(R.string.LoginAttemptsInfo));
                     } else if (position == qrCodeDividerRow || position == ttlDivideRow || position == noOtherSessionsRow) {
@@ -973,7 +1007,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     }
                     break;
                 case VIEW_TYPE_HEADER:
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
+                    TextView headerCell = (TextView) holder.itemView;
                     if (position == currentSessionSectionRow) {
                         headerCell.setText(getString(R.string.CurrentSession));
                     } else if (position == otherSessionsSectionRow) {
@@ -991,31 +1025,24 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 case VIEW_TYPE_SCANQR:
                     break;
                 case VIEW_TYPE_SETTINGS:
-                    TextSettingsCell textSettingsCell = (TextSettingsCell) holder.itemView;
-                    String value;
-                    if (ttlDays > 30 && ttlDays <= 183) {
-                        value = LocaleController.formatPluralString("Months", ttlDays / 30);
-                    } else if (ttlDays == 365) {
-                        value = LocaleController.formatPluralString("Years", ttlDays / 365);
-                    } else {
-                        value = LocaleController.formatPluralString("Weeks", ttlDays / 7);
-                    }
-                    textSettingsCell.setTextAndValue(getString(R.string.IfInactiveFor), value, true, false);
+                    ((SessionTtlRow) holder.itemView).bind();
                     break;
                 case VIEW_TYPE_SESSION:
                 default:
-                    SessionCell sessionCell = (SessionCell) holder.itemView;
+                    SessionCard card = (SessionCard) holder.itemView;
+                    card.updateColors();
+                    SessionCell sessionCell = card.cell;
                     if (position == currentSessionRow) {
-                        sessionCell.setSession(currentSession != null ? currentSession : createLocalSession(), !sessions.isEmpty() || !passwordSessions.isEmpty() || qrCodeRow != -1);
+                        sessionCell.setSession(currentSession != null ? currentSession : createLocalSession(), false);
                     } else if (position >= otherSessionsStartRow && position < otherSessionsEndRow) {
-                        sessionCell.setSession(sessions.get(position - otherSessionsStartRow), position != otherSessionsEndRow - 1);
+                        sessionCell.setSession(sessions.get(position - otherSessionsStartRow), false);
                     } else if (position >= botSessionsStartRow && position < botSessionsEndRow) {
                         final int index = position - botSessionsStartRow;
                         if (bots == null || index < 0 || index >= bots.size()) return;
                         final TL_account.TL_connectedBot bot = bots.get(index);
-                        sessionCell.setSession(bot, position != botSessionsEndRow - 1 && position != otherSessionsEndRow - 1);
+                        sessionCell.setSession(bot, false);
                     } else if (position >= passwordSessionsStartRow && position < passwordSessionsEndRow) {
-                        sessionCell.setSession(passwordSessions.get(position - passwordSessionsStartRow), position != passwordSessionsEndRow - 1);
+                        sessionCell.setSession(passwordSessions.get(position - passwordSessionsStartRow), false);
                     }
                     break;
             }
@@ -1160,6 +1187,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         RecentSessionControl(Context context) {
             super(context);
             setOrientation(VERTICAL);
+            setPadding(dp(18), dp(6), dp(18), dp(8));
             setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             slider = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), recentSessionTitle(),
                     i -> recentSessionLabel(RECENT_SESSION_STEPS[i]),
@@ -1184,51 +1212,53 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         @Override public void addColorKeys(HashSet<Integer> colors) { if (slider != null) slider.addColorKeys(colors); }
     }
 
-    private class ScanQRCodeView extends FrameLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
-
-        BackupImageView imageView;
-        TextView textView;
-        TextView buttonTextView;
-        CellFlickerDrawable flickerDrawable = new CellFlickerDrawable();
+    private class ScanQRCodeView extends FrameLayout implements Theme.Colorable {
+        final OriGramActionButton buttonTextView;
+        final TextView textView;
+        final CellFlickerDrawable flickerDrawable = new CellFlickerDrawable();
 
         public ScanQRCodeView(@NonNull Context context) {
             super(context);
-            imageView = new BackupImageView(context);
-            addView(imageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
-
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            setPadding(dp(18), dp(8), dp(18), dp(8));
             flickerDrawable.repeatEnabled = false;
             flickerDrawable.animationSpeedScale = 1.2f;
-
-            imageView.setOnClickListener(new OnClickListener() {
-                @Override
-                public void onClick(View view) {
-                    if (imageView.getImageReceiver().getLottieAnimation() != null && !imageView.getImageReceiver().getLottieAnimation().isRunning()) {
-                        imageView.getImageReceiver().getLottieAnimation().setCurrentFrame(0, false);
-                        imageView.getImageReceiver().getLottieAnimation().restart();
+            LinearLayout content = new LinearLayout(context) {
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    if (buttonTextView != null && flickerDrawable.progress <= 1f && highlightLinkDesktopDevice && fragmentOpened) {
+                        canvas.save();
+                        canvas.translate(buttonTextView.getX(), buttonTextView.getY());
+                        AndroidUtilities.rectTmp.set(0, 0, buttonTextView.getWidth(), buttonTextView.getHeight());
+                        flickerDrawable.setParentWidth(buttonTextView.getMeasuredWidth());
+                        flickerDrawable.draw(canvas, AndroidUtilities.rectTmp, dp(16), null);
+                        canvas.restore();
+                        invalidate();
                     }
                 }
+            };
+            content.setOrientation(LinearLayout.VERTICAL);
+            addView(content, new FrameLayout.LayoutParams(-1, -2));
+            buttonTextView = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, getString(R.string.LinkDesktopDevice));
+            buttonTextView.setTypeface(AndroidUtilities.bold());
+            OriGramInlineLabelIcon.apply(buttonTextView, R.drawable.msg_qrcode);
+            buttonTextView.setOnClickListener(v -> {
+                if (getParentActivity() == null) return;
+                if (Build.VERSION.SDK_INT >= 23 && getParentActivity().checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, ActionIntroActivity.CAMERA_PERMISSION_REQUEST_CODE);
+                    return;
+                }
+                openCameraScanActivity();
             });
-            int[] colors = new int[8];
-            colors[0] = 0x333333;
-            colors[1] = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-
-            colors[2] = 0xffffff;
-            colors[3] = Theme.getColor(Theme.key_windowBackgroundWhite);
-
-            colors[4] = 0x50a7ea;
-            colors[5] = Theme.getColor(Theme.key_featuredStickers_addButton);
-
-            colors[6] = 0x212020;
-            colors[7] = Theme.getColor(Theme.key_windowBackgroundWhite);
-
+            content.addView(buttonTextView, new LinearLayout.LayoutParams(-1, -2));
             textView = new LinkSpanDrawable.LinksTextView(context);
-            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 36, 152, 36, 0));
-            textView.setGravity(Gravity.CENTER_HORIZONTAL);
-            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            textView.setGravity(Gravity.CENTER);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText);
             ThemeBind.linkTextColor(textView, Theme.key_windowBackgroundWhiteLinkText);
             ThemeBind.highlightColor(textView, Theme.key_windowBackgroundWhiteLinkSelection);
-
+            textView.setPadding(dp(8), dp(6), dp(8), dp(2));
+            content.addView(textView, new LinearLayout.LayoutParams(-1, -2));
             String text = getString(R.string.AuthAnotherClientInfo4);
             SpannableStringBuilder spanned = new SpannableStringBuilder(text);
             int index1 = text.indexOf('*');
@@ -1253,126 +1283,11 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             }
 
             textView.setText(spanned);
-
-            buttonTextView = new TextView(context) {
-                @Override
-                public void draw(Canvas canvas) {
-                    super.draw(canvas);
-
-                    if (flickerDrawable.progress <= 1f && highlightLinkDesktopDevice && fragmentOpened) {
-                        AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
-                        flickerDrawable.setParentWidth(getMeasuredWidth());
-                        flickerDrawable.draw(canvas, AndroidUtilities.rectTmp, AndroidUtilities.dp(8), null);
-                        invalidate();
-                    }
-                }
-            };
-            buttonTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
-            buttonTextView.setGravity(Gravity.CENTER);
-            buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            buttonTextView.setTypeface(AndroidUtilities.bold());
-
-            SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
-            spannableStringBuilder.append(".  ").append(getString(R.string.LinkDesktopDevice));
-            spannableStringBuilder.setSpan(new ColoredImageSpan(ContextCompat.getDrawable(getContext(), R.drawable.msg_mini_qr)), 0, 1, 0);
-            buttonTextView.setText(spannableStringBuilder);
-
-            ThemeBind.textColor(buttonTextView, Theme.key_featuredStickers_buttonText);
-            buttonTextView.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), Theme.getColor(Theme.key_featuredStickers_addButton), Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
-
-            buttonTextView.setOnClickListener(view -> {
-                if (getParentActivity() == null) {
-                    return;
-                }
-                if (Build.VERSION.SDK_INT >= 23 && getParentActivity().checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                    getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, ActionIntroActivity.CAMERA_PERMISSION_REQUEST_CODE);
-                    return;
-                }
-                openCameraScanActivity();
-            });
-            addView(buttonTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM, 16, 15, 16, 16));
-
-            setSticker();
         }
 
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(276), MeasureSpec.EXACTLY));
-        }
-
-        @Override
-        protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            setSticker();
-            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.diceStickersDidLoad);
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            super.onDetachedFromWindow();
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.diceStickersDidLoad);
-        }
-
-        @Override
-        public void didReceivedNotification(int id, int account, Object... args) {
-            if (id == NotificationCenter.diceStickersDidLoad) {
-                String name = (String) args[0];
-                if (AndroidUtilities.STICKERS_PLACEHOLDER_PACK_NAME.equals(name)) {
-                    setSticker();
-                }
-            }
-        }
-
-        private void setSticker() {
-            String imageFilter = null;
-            TLRPC.Document document = null;
-            TLRPC.TL_messages_stickerSet set = null;
-
-            set = MediaDataController.getInstance(currentAccount).getStickerSetByName(AndroidUtilities.STICKERS_PLACEHOLDER_PACK_NAME);
-            if (set == null) {
-                set = MediaDataController.getInstance(currentAccount).getStickerSetByEmojiOrName(AndroidUtilities.STICKERS_PLACEHOLDER_PACK_NAME);
-            }
-            if (set != null && set.documents.size() > 6) {
-                document = set.documents.get(6);
-            }
-            imageFilter = "130_130";
-
-            SvgHelper.SvgDrawable svgThumb = null;
-            if (document != null) {
-                svgThumb = DocumentObject.getSvgThumb(document.thumbs, Theme.key_emptyListPlaceholder, 0.2f);
-            }
-            if (svgThumb != null) {
-                svgThumb.overrideWidthAndHeight(512, 512);
-            }
-
-            if (document != null) {
-                ImageLocation imageLocation = ImageLocation.getForDocument(document);
-                imageView.setImage(imageLocation, imageFilter, "tgs", svgThumb, set);
-                imageView.getImageReceiver().setAutoRepeat(2);
-            } else {
-                MediaDataController.getInstance(currentAccount).loadStickersByEmojiOrName(AndroidUtilities.STICKERS_PLACEHOLDER_PACK_NAME, false, set == null);
-            }
-        }
-    
-        private int lastButtonColor, lastButtonPressedColor;
-
-        @Override
-        public void updateColors() {
-            try {
-                final int color = Theme.getColor(Theme.key_featuredStickers_addButton);
-                final int pressedColor = Theme.getColor(Theme.key_featuredStickers_addButtonPressed);
-                if (buttonTextView != null && (color != lastButtonColor || pressedColor != lastButtonPressedColor)) {
-                    lastButtonColor = color;
-                    lastButtonPressedColor = pressedColor;
-                    buttonTextView.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), color, pressedColor));
-                }
-                invalidate();
-        
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-}
+        @Override public void updateColors() { buttonTextView.updateColors(); invalidate(); }
+        @Override public void addColorKeys(HashSet<Integer> keys) { buttonTextView.addColorKeys(keys); }
+    }
 
     private void openCameraScanActivity() {
         CameraScanActivity.showAsSheet(SessionsActivity.this, false, CameraScanActivity.TYPE_QR_LOGIN, new CameraScanActivity.CameraScanActivityDelegate() {
@@ -1441,7 +1356,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, HeaderCell.class, SessionCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        // Session cards own their themed rounded surfaces.
 
 //        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
 
