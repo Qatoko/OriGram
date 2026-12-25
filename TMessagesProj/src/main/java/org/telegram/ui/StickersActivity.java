@@ -202,6 +202,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onFragmentDestroy() {
+        if (quickReactionPicker != null) quickReactionPicker.dismissDirectPicker();
+        quickReactionPicker = null;
         super.onFragmentDestroy();
         if (currentType == MediaDataController.TYPE_FEATURED_EMOJIPACKS) {
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.featuredEmojiDidLoad);
@@ -264,12 +266,23 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         // their own rounded surface; never merge individual grid cells into
         // the list section bitmap (that assumes one column).
         final int gridType = StickerSetCell.GridFactory.gridViewType();
+        final int gridHeaderType = UItem.getFactory(StickerGridHeaderFactory.class).viewType;
         listView.setSections(view -> !(view instanceof TextInfoPrivacyCell)
                         && !(view instanceof ShadowSectionCell)
                         && !java.util.Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
-                type -> type != gridType && !UniversalAdapter.isShadow(type),
+                type -> type != gridType && type != gridHeaderType && !UniversalAdapter.isShadow(type),
                 dp(12), dp(20), true);
         listView.setSectionsDrawBackground(true);
+        listView.addItemDecoration(new RecyclerView.ItemDecoration() {
+            @Override public void getItemOffsets(android.graphics.Rect out, View view, RecyclerView parent, RecyclerView.State state) {
+                RecyclerView.ViewHolder holder = parent.getChildViewHolder(view);
+                if (holder.getItemViewType() != gridType || !(view.getLayoutParams() instanceof androidx.recyclerview.widget.GridLayoutManager.LayoutParams)) return;
+                int column = ((androidx.recyclerview.widget.GridLayoutManager.LayoutParams) view.getLayoutParams()).getSpanIndex();
+                // Match the section's 12dp outer edge (4dp is inside each card).
+                out.left += dp(8 - 4 * column);
+                out.right += dp(4 * column);
+            }
+        });
         listView.setSectionsDrawingMode(RecyclerListView.SectionsDrawingMode.FULL_BACKGROUND);
         listView.setFocusable(true);
         listView.setTag(7);
@@ -329,6 +342,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private static final int ID_ARCHIVED = 2;
     private static final int ID_EMOJI = 3;
     private static final int ID_QUICK_REACTION = 4;
+    private ReactionsDoubleTapManageActivity quickReactionPicker;
     private static final int ID_SUGGEST_STICKERS = 5;
     private static final int ID_LARGE_EMOJI = 6;
     private static final int ID_DYNAMIC_PACK_ORDER = 7;
@@ -404,8 +418,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             largeEmojiRow = items.size();
             items.add(settingItem(ID_LARGE_EMOJI, R.drawable.msg2_smile_status, getString(R.string.LargeEmoji), null).setChecked(SharedConfig.allowBigEmoji));
             dynamicPackOrder = items.size();
-            items.add(settingItem(ID_DYNAMIC_PACK_ORDER, R.drawable.msg_reorder, getString(R.string.DynamicPackOrder), null).setChecked(SharedConfig.updateStickersOrderOnSend));
-            items.add(UItem.asShadow(getString(R.string.DynamicPackOrderInfo)));
+            items.add(settingItem(ID_DYNAMIC_PACK_ORDER, R.drawable.msg_reorder, getString(R.string.DynamicPackOrder), getString(R.string.DynamicPackOrderInfo)).setChecked(SharedConfig.updateStickersOrderOnSend));
         }
 
         if (currentType == TYPE_EMOJIPACKS) {
@@ -414,8 +427,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
 
         if (sets.size() > 0) {
-            items.add(StickerHeaderFactory.of(getString(currentType == TYPE_EMOJIPACKS
-                    ? R.string.ChooseStickerMyEmojiPacks : R.string.ChooseStickerMyStickerSets)));
+            items.add(StickerGridHeaderFactory.of(getString(currentType == TYPE_EMOJIPACKS
+                    ? R.string.ChooseStickerMyEmojiPacks : R.string.ChooseStickerMyStickerSets)
+                    + " (" + LocaleController.formatNumber(sets.size(), ',') + ")"));
 
             adapter.reorderSectionStart();
             for (TLRPC.TL_messages_stickerSet set : sets) {
@@ -508,7 +522,14 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 presentFragment(new StickersActivity(TYPE_EMOJIPACKS, null));
                 break;
             case ID_QUICK_REACTION:
-                presentFragment(new ReactionsDoubleTapManageActivity());
+                if (quickReactionPicker == null) quickReactionPicker = new ReactionsDoubleTapManageActivity();
+                quickReactionPicker.showFromAnchor(this, view, () -> {
+                    if (listView != null) listView.adapter.update(true);
+                    if (view instanceof StickerSettingRow) {
+                        BackupImageView preview = ((StickerSettingRow) view).reactionPreview;
+                        if (preview != null) setQuickReactionImage(preview);
+                    }
+                });
                 break;
             case ID_DYNAMIC_PACK_ORDER:
                 SharedConfig.toggleUpdateStickersOrderOnSend();
@@ -761,6 +782,10 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     }
 
     private UItem settingItem(int id, int icon, CharSequence label, CharSequence value) {
+        if ((id == ID_FEATURED || id == ID_EMOJI) && !TextUtils.isEmpty(value)) {
+            label = TextUtils.concat(label, " (", value, ")");
+            value = null;
+        }
         UItem item = StickerSettingFactory.of(id, icon, label, value);
         // Include the reaction identity in diffing, so returning from the editor refreshes it.
         if (id == ID_QUICK_REACTION)
@@ -782,6 +807,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         private OriGramActionButton action;
         private OriGramDropdown dropdown;
         private BackupImageView reactionPreview;
+        private TextView reactionTitle;
 
         StickerSettingRow(Context context, Theme.ResourcesProvider provider) {
             super(context);
@@ -803,6 +829,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 action = null;
                 dropdown = null;
                 reactionPreview = null;
+                reactionTitle = null;
                 if (next.id == ID_SUGGEST_STICKERS) {
                     dropdown = new OriGramDropdown(getContext(), provider, next.text.toString(),
                             new String[]{getString(R.string.SuggestStickersAll), getString(R.string.SuggestStickersInstalled),
@@ -816,41 +843,67 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     toggle.setOnClickListener(v -> clicked());
                     addView(toggle, LayoutHelper.createFrame(-1, -2));
                 } else {
-                    action = new OriGramActionButton(getContext(), provider, OriGramActionButton.Kind.PAGE, "");
+                    action = new OriGramActionButton(getContext(), provider,
+                            next.id == ID_QUICK_REACTION ? OriGramActionButton.Kind.ACTION : OriGramActionButton.Kind.PAGE, "");
                     action.setTypeface(AndroidUtilities.bold());
                     action.setOnClickListener(v -> clicked());
                     addView(action, LayoutHelper.createFrame(-1, -2));
                     if (next.id == ID_QUICK_REACTION) {
+                        LinearLayout labelRow = new LinearLayout(getContext());
+                        labelRow.setOrientation(LinearLayout.HORIZONTAL);
+                        labelRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                        labelRow.setGravity(Gravity.CENTER);
+                        labelRow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
                         reactionPreview = new BackupImageView(getContext());
-                        reactionPreview.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                        addView(reactionPreview, LayoutHelper.createFrame(25, 25, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 29, 0));
+                        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+                        previewParams.rightMargin = dp(5);
+                        labelRow.addView(reactionPreview, previewParams);
+                        reactionTitle = new TextView(getContext());
+                        reactionTitle.setTextSize(15);
+                        reactionTitle.setTypeface(AndroidUtilities.bold());
+                        reactionTitle.setGravity(Gravity.CENTER);
+                        labelRow.addView(reactionTitle, new LinearLayout.LayoutParams(-2, -2));
+                        addView(labelRow, LayoutHelper.createFrame(-2, -2, Gravity.CENTER));
                     }
                 }
             }
             if (dropdown != null) {
                 dropdown.refresh();
             } else if (toggle != null) {
-                toggle.setText(next.text);
+                toggle.setTypeface(TextUtils.isEmpty(next.textValue) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+                toggle.setText(settingLabel(next.text, next.textValue));
                 if (next.iconResId != 0) toggle.setLabelIcon(next.iconResId);
-                toggle.setContentDescription(next.text);
+                toggle.setContentDescription(settingLabel(next.text, next.textValue));
                 toggle.setChecked(next.checked);
             } else if (action != null) {
-                CharSequence label = next.text;
-                if (!TextUtils.isEmpty(next.textValue)) {
-                    SpannableStringBuilder text = new SpannableStringBuilder(next.text).append('\n');
-                    int start = text.length();
-                    text.append(next.textValue);
-                    text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(),
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length(),
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    label = text;
+                CharSequence label = settingLabel(next.text, next.textValue);
+                if (reactionPreview != null) {
+                    action.setText("");
+                    reactionTitle.setText(label);
+                    reactionTitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
+                } else {
+                    action.setText(label);
+                    if (next.iconResId != 0) OriGramInlineLabelIcon.apply(action, next.iconResId);
                 }
-                action.setText(label);
-                if (next.iconResId != 0) OriGramInlineLabelIcon.apply(action, next.iconResId);
                 action.setContentDescription(label);
-                if (reactionPreview != null) action.setPadding(dp(57), dp(8), dp(57), dp(8));
             }
+        }
+
+        private static CharSequence settingLabel(CharSequence title, CharSequence value) {
+            if (TextUtils.isEmpty(value)) return title;
+            SpannableStringBuilder text = new SpannableStringBuilder(title);
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.append('\n');
+            int start = text.length();
+            text.append(value);
+            text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new android.text.style.CharacterStyle() {
+                @Override public void updateDrawState(android.text.TextPaint paint) {
+                    paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+                }
+            }, start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return text;
         }
 
         @Override public void updateColors() {
@@ -858,7 +911,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             if (dropdown != null) dropdown.updateColors();
             if (action != null) {
                 action.updateColors();
-                if (reactionPreview != null) action.setPadding(dp(57), dp(8), dp(57), dp(8));
+                if (reactionTitle != null) reactionTitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
             }
         }
 
@@ -869,7 +922,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private static final class StickerHeaderFactory extends UItem.UItemFactory<TextView> {
+    private static class StickerHeaderFactory extends UItem.UItemFactory<TextView> {
         static { setup(new StickerHeaderFactory()); }
 
         static UItem of(CharSequence label) {
@@ -894,6 +947,24 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
         @Override public boolean isClickable() { return false; }
         @Override public boolean contentsEquals(UItem a, UItem b) { return TextUtils.equals(a.text, b.text); }
+    }
+
+    private static final class StickerGridHeaderFactory extends StickerHeaderFactory {
+        static { setup(new StickerGridHeaderFactory()); }
+
+        static UItem of(CharSequence label) {
+            UItem item = UItem.ofFactory(StickerGridHeaderFactory.class);
+            item.text = label;
+            return item;
+        }
+
+        @Override public TextView createView(Context context, RecyclerListView listView, int account,
+                                             int classGuid, Theme.ResourcesProvider provider) {
+            TextView title = super.createView(context, listView, account, classGuid, provider);
+            title.setTag(RecyclerListView.TAG_NOT_SECTION);
+            title.setPadding(dp(12), dp(12), dp(12), dp(8));
+            return title;
+        }
     }
 
     private static final class StickerSettingFactory extends UItem.UItemFactory<StickerSettingRow> {
