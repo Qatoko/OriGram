@@ -5319,39 +5319,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private final class LogicBrowserCell extends LogicCapsuleRow {
-        final OriGramToggleButton toggle;
-        final OriGramActionButton details;
+        final OriGramActionButton button;
 
         LogicBrowserCell(Context context) {
             super(context);
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBaselineAligned(false);
-            row.setClipChildren(false);
-            toggle = new OriGramToggleButton(context, getResourceProvider(), "");
-            toggle.setMaxLines(8);
-            toggle.setMinHeight(dp(48));
-            toggle.setOnClickListener(v -> {
-                getMessagesController().toggleWebBrowserInAppEnabled();
-                refresh();
-            });
-            row.addView(toggle, new LinearLayout.LayoutParams(0, -2, 1));
-            details = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE_ICON, "");
-            details.setContentDescription(getString(R.string.InappBrowser));
-            details.setOnClickListener(v -> presentFragment(new WebBrowserSettings(null)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), -1);
-            lp.leftMargin = dp(6);
-            row.addView(details, lp);
-            addView(row, new LinearLayout.LayoutParams(-1, -2));
+            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PANEL, "");
+            button.setTypeface(android.graphics.Typeface.DEFAULT);
+            button.setMaxLines(5);
+            button.setOnClickListener(v -> WebBrowserSettings.showPanel(ThemeActivity.this));
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
         }
         void refresh() {
             setPadding(dp(18), dp(8), dp(18), dp(8));
-            toggle.setTypeface(android.graphics.Typeface.DEFAULT);
-            toggle.setText(logicLabel(getString(R.string.InappBrowser), getString(R.string.InappBrowserInfo)));
-            toggle.setLabelIcon(R.drawable.msg2_language);
-            toggle.setChecked(getMessagesController().isWebBrowserInAppEnabled());
-            details.updateColors();
+            CharSequence state = getString(getMessagesController().isWebBrowserInAppEnabled()
+                    ? R.string.PasswordOn : R.string.PasswordOff);
+            button.setText(logicLabel(getString(R.string.InappBrowser), state));
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, R.drawable.msg2_language);
+            button.updateColors();
         }
     }
 
