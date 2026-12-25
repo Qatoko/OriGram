@@ -162,6 +162,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private SimpleActionBarMenuOverlay dropdownOverlay;
     private float oldOverlayZ;
     private ChoiceStrip sourceChoices, displayChoices, positionChoices;
+    private OriGramSettingsCapsules.Dependency positionDependency;
     private EditorToggle manualCell, chatCell;
     private TextInfoPrivacyCell previewInfo;
     private int sourceIndex, generation;
@@ -321,9 +322,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         editorHost.setClipChildren(false);
         editorHost.setClipToPadding(false);
 
-        previewArea = new LinearLayout(context);
-        previewArea.setOrientation(LinearLayout.VERTICAL);
-        previewArea.setClipChildren(false);
+        previewArea = new OriGramPreviewLayout.AnimatedPreviewArea(context);
         previewArea.setOnClickListener(v -> dismissEditor());
         previewHost = new FrameLayout(context);
         previewHost.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
@@ -447,8 +446,9 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             SharedConfig.setTranslationOption(false, index);
             renderPreview();
         });
-        OriGramSettingsCapsules.wrap(content, resourceProvider,
+        OriGramSettingsCapsules.Group appearance = OriGramSettingsCapsules.wrap(content, resourceProvider,
                 OriGramSettingsCapsules.heading(context, resourceProvider, tr("Внешний вид", "Appearance")), displayChoices, positionChoices);
+        positionDependency = OriGramSettingsCapsules.dependentRows(appearance, displayChoices, positionChoices);
         refreshNativeControls();
         if ("eo".equalsIgnoreCase(TranslateAlert2.getToLanguage())) sourceIndex = 1;
     }
@@ -693,7 +693,15 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         inputLanguageCell.setDisplayedValue(inputLabel);
         displayChoices.select(SharedConfig.translationInline() ? 1 : 0);
         positionChoices.select(SharedConfig.translationPosition());
-        positionChoices.setVisibility(SharedConfig.translationInline() ? View.VISIBLE : View.GONE);
+        positionDependency.setExpanded(SharedConfig.translationInline(), editorHost.isLaidOut());
+        boolean animatePreview = previewHost.isLaidOut() && previewHost.isShown() && previewHost.getChildCount() != 0;
+        android.transition.TransitionManager.endTransitions(previewHost);
+        if (animatePreview) {
+            android.transition.Fade fade = new android.transition.Fade();
+            fade.setDuration(160);
+            fade.setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.DEFAULT);
+            android.transition.TransitionManager.beginDelayedTransition(previewHost, fade);
+        }
         previewHost.removeAllViews();
         ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(previewHost.getContext(), editorOwner().getParentLayout(),
                 ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, resourceProvider, SOURCE_TEXTS[sourceIndex]) {
