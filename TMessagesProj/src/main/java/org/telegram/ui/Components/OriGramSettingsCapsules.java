@@ -21,6 +21,12 @@ import java.util.function.IntPredicate;
 public final class OriGramSettingsCapsules {
     private OriGramSettingsCapsules() {}
 
+    /** Readable, theme-relative secondary text shared across notification controls. */
+    public static int secondaryTextColor(Theme.ResourcesProvider provider) {
+        return ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
+                Theme.getColor(Theme.key_windowBackgroundWhite, provider), .25f);
+    }
+
     private static int panelColor(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_dialogBackground, provider);
         int surface = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
