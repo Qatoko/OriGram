@@ -560,7 +560,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             card.setBackground(surface);
             if (variant != null) variant.refresh();
             // Keep the normal grid compact; reserve an extra row only for installed models with an update.
-            int height = dp(updatable ? 145 : variants.length > 1 ? 120 : 108);
+            int height = dp(updatable ? 150 : 120);
             if (card.getLayoutParams().height != height) {
                 card.getLayoutParams().height = height;
                 card.requestLayout();
