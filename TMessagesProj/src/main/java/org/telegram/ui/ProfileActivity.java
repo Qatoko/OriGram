@@ -8747,7 +8747,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
 
             final ItemOptions o = ItemOptions.makeOptions(this, view);
-            o.setScrimViewBackground(listView.getClipBackground(view));
+            o.setScrimViewBackground(listView.getClipBackground(view, true));
+            o.setStableScrimFade();
             o.setLongPressSelectionEnabled(false);
             if (position == phoneRow) {
                 if (userInfo != null && userInfo.phone_calls_available) {
@@ -8843,7 +8844,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
 
                 ItemOptions.makeOptions(this, view)
-                    .setScrimViewBackground(listView.getClipBackground(view))
+                    .setScrimViewBackground(listView.getClipBackground(view, true))
+                    .setStableScrimFade()
                     .setLongPressSelectionEnabled(false)
                     .add(R.drawable.msg_copy, getString(R.string.Copy), () -> {
                         AndroidUtilities.addToClipboard(finalText);
@@ -17830,7 +17832,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private boolean editNotes(View view, int position) {
         final ItemOptions o = ItemOptions.makeOptions(this, view);
-        o.setScrimViewBackground(listView.getClipBackground(view));
+        o.setScrimViewBackground(listView.getClipBackground(view, true));
+            o.setStableScrimFade();
         o.setLongPressSelectionEnabled(false);
         o.addIf(userInfo != null, R.drawable.msg_copy, getString(R.string.Copy), () -> {
             if (userInfo == null) return;
@@ -17971,7 +17974,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         final ItemOptions itemOptions = ItemOptions.makeOptions(this, cell);
-        itemOptions.setScrimViewBackground(listView.getClipBackground(cell));
+        itemOptions.setScrimViewBackground(listView.getClipBackground(cell, true));
         if (position == phoneRow || position == usernameRow || position == birthdayRow
                 || position == bioRow || position == userInfoRow || position == channelInfoRow) {
             itemOptions.setStableScrimFade();
