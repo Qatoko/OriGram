@@ -43,6 +43,8 @@ public final class OriGramSettingsCapsules {
             updateColors();
         }
 
+        int morphSurfaceColor() { return panelColor(provider); }
+
         @Override public void updateColors() {
             surface.setColor(panelColor(provider));
             invalidate();
