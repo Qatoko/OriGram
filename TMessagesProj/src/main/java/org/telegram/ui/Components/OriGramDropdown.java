@@ -33,7 +33,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private final Theme.ResourcesProvider provider;
     private final BottomSheet sheet;
     private final String title;
-    private final String[] choices;
+    private String[] choices;
+    public void setChoices(String[] values) {
+        if (!java.util.Arrays.equals(choices, values)) choices = values.clone();
+        refresh();
+    }
+    public void setDisplayedValue(String value) {
+        valueView.setValue(value, 0, true);
+    }
     private final IntPredicate selected;
     private final IntConsumer choose;
     private final boolean multiple;
