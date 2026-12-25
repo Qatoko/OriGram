@@ -195,7 +195,9 @@ public class StoriesUtilities {
         // The contour and the photograph must use exactly the same mask.
         final org.telegram.ui.Components.OriGramAvatarShape avatarShape = avatarImage.getOriGramAvatarShape();
         final int avatarFrame = avatarShape == null ? -1 : avatarShape.currentFrameIndex();
-        params.oriGramShape = avatarShape == null ? null : avatarShape.frameAt(avatarFrame);
+        params.oriGramShape = avatarShape;
+        params.oriGramFrameIndex = avatarFrame;
+        params.oriGramAvatarHost = avatarImage.getParentView();
         if (params.currentState == STATE_EMPTY && params.progressToSate == 1f) {
             avatarImage.setImageCoords(params.originalAvatarRect);
             canvas.save();
@@ -608,6 +610,12 @@ public class StoriesUtilities {
         if (params.oriGramShape == null || params.oriGramPhotoBounds == null) return false;
         if (params.oriGramContour == null)
             params.oriGramContour = new org.telegram.ui.Components.OriGramAvatarStoryContour();
+        if (params.oriGramShape.isAnimated()) {
+            params.oriGramContour.drawAnimated(canvas, paint, start, sweep, params.oriGramShape,
+                    params.oriGramFrameIndex, params.oriGramPhotoBounds, ring,
+                    params.oriGramAvatarHost, params.progressToSate == 1f);
+            return true;
+        }
         params.oriGramContour.prepare(params.oriGramShape, params.oriGramPhotoBounds, ring);
         return params.oriGramContour.draw(canvas, paint, start, sweep);
     }
@@ -1239,6 +1247,8 @@ public class StoriesUtilities {
         private org.telegram.ui.Components.OriGramAvatarShape oriGramShape;
         private org.telegram.ui.Components.OriGramAvatarStoryContour oriGramContour;
         private RectF oriGramPhotoBounds;
+        private int oriGramFrameIndex;
+        private View oriGramAvatarHost;
         public boolean drawSegments = true;
         public boolean animate = true;
         public int storyId;
