@@ -154,7 +154,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message1 = oriGramPostSample(currentAccount, 102, outgoingDate,
                     LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 0, 12, 0, 0);
         } else if (type == TYPE_ORIGRAM_TRANSLATION) {
-            cells = new ChatMessageCell[1];
+            cells = new ChatMessageCell[2];
             TLRPC.Message sample = new TLRPC.TL_message();
             sample.message = translationSample == null ? "mi amas vin en ĉiuj disponeblaj lingvoj" : translationSample;
             sample.date = incomingDate;
@@ -168,6 +168,22 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             sample.out = false;
             message2 = new MessageObject(currentAccount, sample, true, false);
             message2.eventId = 1;
+
+            TLRPC.Message reply = new TLRPC.TL_message();
+            reply.message = "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
+                    ? "И я тебя ❤️" : "Love you too ❤️";
+            reply.date = incomingDate + 60;
+            reply.dialog_id = 1;
+            reply.flags = 257;
+            reply.id = 2;
+            reply.from_id = new TLRPC.TL_peerUser();
+            reply.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+            reply.peer_id = new TLRPC.TL_peerUser();
+            reply.peer_id.user_id = 1;
+            reply.media = new TLRPC.TL_messageMediaEmpty();
+            reply.out = true;
+            message1 = new MessageObject(currentAccount, reply, true, false);
+            message1.eventId = 1;
         } else if (type == TYPE_ORIGRAM_WEATHER) {
             weatherButtonProvider = resourcesProvider;
             weatherButtonPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
