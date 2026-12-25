@@ -189,7 +189,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             }
             MediaDataController.getInstance(currentAccount).checkStickers(TYPE_MASK);
             MediaDataController.getInstance(currentAccount).checkStickers(TYPE_EMOJIPACKS);
-        } else if (currentType == MediaDataController.TYPE_FEATURED_EMOJIPACKS) {
+        } else if (currentType == TYPE_EMOJIPACKS || currentType == MediaDataController.TYPE_FEATURED_EMOJIPACKS) {
+            if (currentType == TYPE_EMOJIPACKS) MediaDataController.getInstance(currentAccount).checkStickers(TYPE_IMAGE);
             MediaDataController.getInstance(currentAccount).checkFeaturedEmoji();
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.featuredEmojiDidLoad);
         }
@@ -205,7 +206,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         if (quickReactionPicker != null) quickReactionPicker.dismissDirectPicker();
         quickReactionPicker = null;
         super.onFragmentDestroy();
-        if (currentType == MediaDataController.TYPE_FEATURED_EMOJIPACKS) {
+        if (currentType == TYPE_EMOJIPACKS || currentType == MediaDataController.TYPE_FEATURED_EMOJIPACKS) {
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.featuredEmojiDidLoad);
         }
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.stickersDidLoad);
@@ -345,6 +346,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private static final int ID_DYNAMIC_PACK_ORDER = 7;
     private static final int ID_SHOW_MORE_FEATURED = 8;
     private static final int ID_SUGGEST_EMOJI = 9;
+    private static final int ID_STICKERS = 10;
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
@@ -359,7 +361,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             }
         }
 
-        boolean truncatedFeaturedStickers = false;
         final boolean hideTrending = SharedConfig.MessageOption.HIDE_TRENDING.enabled();
         featured = hideTrending ? new ArrayList<>() : new ArrayList<>(getFeaturedSets());
         for (int i = 0; i < featured.size(); ++i) {
@@ -372,11 +373,12 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         final int featuredCount = featured.size();
         final int archivedCount = mediaDataController.getArchivedStickersCount(currentType);
         final int emojiCount    = mediaDataController.getStickerSets(TYPE_EMOJIPACKS).size();
+        final int stickerCount = mediaDataController.getStickerSets(TYPE_IMAGE).size();
 
         if (currentType == TYPE_IMAGE) {
             if (!hideTrending) {
                 featuredRow = items.size();
-                items.add(settingItem(ID_FEATURED, R.drawable.msg2_trending, getString(R.string.FeaturedStickers), featuredCount > 0 ? formatNumber(featuredCount, ',') : ""));
+                items.add(settingItem(ID_FEATURED, R.drawable.msg2_trending, getString(R.string.FeaturedStickers), formatNumber(featuredCount, ',')));
             } else {
                 featuredRow = -1;
             }
@@ -389,8 +391,17 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 }
             }
             emojiPacksRow = items.size();
-            items.add(settingItem(ID_EMOJI, R.drawable.msg2_smile_status, getString(R.string.Emoji), emojiCount > 0 ? LocaleController.formatNumber(emojiCount, ',') : ""));
+            items.add(settingItem(ID_EMOJI, R.drawable.msg2_smile_status, getString(R.string.Emoji), LocaleController.formatNumber(emojiCount, ',')));
         } else {
+            if (currentType == TYPE_EMOJIPACKS) {
+                if (!hideTrending) {
+                    featuredRow = items.size();
+                    items.add(settingItem(ID_FEATURED, R.drawable.msg2_trending, getString(R.string.FeaturedEmojiPacks), formatNumber(featuredCount, ',')));
+                } else {
+                    featuredRow = -1;
+                }
+                items.add(settingItem(ID_STICKERS, R.drawable.msg2_sticker, getString(R.string.Stickers), formatNumber(stickerCount, ',')));
+            }
             if (archivedCount > 0) {
                 archivedRow = items.size();
                 if (currentType == TYPE_IMAGE) {
@@ -407,7 +418,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         if (currentType == TYPE_IMAGE) {
             reactionsDoubleTapRow = items.size();
             items.add(settingItem(ID_QUICK_REACTION, R.drawable.msg2_reactions2, getString(R.string.DoubleTapSetting), null));
-            items.add(UItem.asShadow(addStickersBotSpan(getString(currentType == TYPE_EMOJIPACKS ? R.string.EmojiBotInfo : R.string.StickersBotInfo))));
+            items.add(UItem.asShadow(null));
 
             items.add(StickerHeaderFactory.of(getString(R.string.StickersSettings)));
             suggestRow = items.size();
@@ -446,31 +457,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             }
         }
 
-        if (featured.size() > 3) {
-            featured = new ArrayList<>(featured.subList(0, 3));
-            truncatedFeaturedStickers = true;
-        }
-        if (currentType == TYPE_EMOJIPACKS && !featured.isEmpty()) {
-            if (sets.size() > 0) {
-                items.add(UItem.asShadow(null));
-            }
-
-            items.add(StickerHeaderFactory.of(getString(currentType == TYPE_EMOJIPACKS ? R.string.FeaturedEmojiPacks : R.string.FeaturedStickers)));
-            for (TLRPC.StickerSetCovered set : featured) {
-                final UItem featuredItem =
-                    FeaturedStickerSetCell2.Factory.of(set)
-                        .setClickCallback(this::onFeaturedAddClick)
-                        .setLocked(loadingFeaturedStickerSets.contains(set.set.id));
-                items.add(featuredItem);
-            }
-
-            if (truncatedFeaturedStickers) {
-                items.add(UItem.asButton(ID_SHOW_MORE_FEATURED, R.drawable.msg2_trending, getString(R.string.ShowMoreEmojiPacks)).accent());
-            }
-        }
-
-        if (currentType == TYPE_EMOJIPACKS) {
-            items.add(UItem.asShadow(addStickersBotSpan(getString(currentType == TYPE_EMOJIPACKS ? R.string.EmojiBotInfo : R.string.StickersBotInfo))));
+        if (currentType == TYPE_IMAGE || currentType == TYPE_EMOJIPACKS) {
+            items.add(StickerBotFooterFactory.of(addStickersBotSpan(getString(
+                    currentType == TYPE_EMOJIPACKS ? R.string.EmojiBotInfo : R.string.StickersBotInfo))));
         }
     }
 
@@ -516,8 +505,18 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 presentFragment(new ArchivedStickersActivity(currentType));
                 break;
             case ID_EMOJI:
-                presentFragment(new StickersActivity(TYPE_EMOJIPACKS, null));
+            case ID_STICKERS: {
+                int target = item.id == ID_EMOJI ? TYPE_EMOJIPACKS : TYPE_IMAGE;
+                BaseFragment previous = getFragmentForAlert(0);
+                if (previous != this && previous instanceof StickersActivity && ((StickersActivity) previous).currentType == target) {
+                    finishFragment();
+                } else {
+                    StickersActivity next = new StickersActivity(target, null);
+                    next.setCurrentAccount(currentAccount);
+                    presentFragment(next);
+                }
                 break;
+            }
             case ID_QUICK_REACTION:
                 if (quickReactionPicker == null) quickReactionPicker = new ReactionsDoubleTapManageActivity();
                 quickReactionPicker.showFromAnchor(this, view, () -> {
@@ -674,7 +673,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     FileLog.e(e);
                 }
             })
-            .addIf(!set.set.official, R.drawable.msg_delete, LocaleController.getString(R.string.StickersRemove), true, () -> {
+            .addIf(!set.set.official || set.set.emojis, R.drawable.msg_delete, LocaleController.getString(R.string.StickersRemove), true, () -> {
                 MediaDataController.getInstance(currentAccount).toggleStickerSet(getParentActivity(), set, 0, StickersActivity.this, true, true);
             })
             .setMinWidth(190)
@@ -781,7 +780,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     }
 
     private UItem settingItem(int id, int icon, CharSequence label, CharSequence value) {
-        if ((id == ID_FEATURED || id == ID_EMOJI) && !TextUtils.isEmpty(value)) {
+        if ((id == ID_FEATURED || id == ID_EMOJI || id == ID_STICKERS) && !TextUtils.isEmpty(value)) {
             label = TextUtils.concat(label, " (", value, ")");
             value = null;
         }
@@ -966,6 +965,33 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             title.setPadding(dp(12), dp(12), dp(12), dp(8));
             return title;
         }
+    }
+
+    private static final class StickerBotFooterFactory extends UItem.UItemFactory<TextInfoPrivacyCell> {
+        static { setup(new StickerBotFooterFactory()); }
+
+        static UItem of(CharSequence text) {
+            UItem item = UItem.ofFactory(StickerBotFooterFactory.class);
+            item.text = text;
+            return item;
+        }
+
+        @Override public TextInfoPrivacyCell createView(Context context, RecyclerListView listView, int account,
+                                                         int classGuid, Theme.ResourcesProvider provider) {
+            TextInfoPrivacyCell footer = new TextInfoPrivacyCell(context, provider);
+            footer.setTextGravity(Gravity.CENTER);
+            footer.setTag(RecyclerListView.TAG_NOT_SECTION);
+            footer.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            return footer;
+        }
+
+        @Override public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
+            ((TextInfoPrivacyCell) view).setText(item.text);
+        }
+
+        @Override public boolean isShadow() { return true; }
+        @Override public boolean isClickable() { return false; }
+        @Override public boolean contentsEquals(UItem a, UItem b) { return TextUtils.equals(a.text, b.text); }
     }
 
     private static final class StickerSettingFactory extends UItem.UItemFactory<StickerSettingRow> {
