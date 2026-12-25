@@ -205,9 +205,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
     }
 
     private Utilities.Callback<Boolean> onPowerAppliedChange = applied -> {
-        if (getSimpleMenuOverlay() != null && getSimpleMenuOverlay().isOpened()) {
-            getSimpleMenuOverlay().close(false);
-        }
+        org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay = getSimpleMenuOverlay();
+        if (overlay != null && overlay.isOpened()) overlay.close(false);
         updateValues();
     };
 
@@ -300,8 +299,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
         items.add(Item.asSwitch(R.drawable.photo_star, LocaleController.getString(R.string.LiteOptionsParticles), LiteMode.FLAG_PARTICLES));
         items.add(Item.asGap());
         items.add(Item.asHeader(LocaleController.getString(R.string.NotificationsOther)));
-        items.add(Item.asSwitch(R.drawable.msg2_animations, LocaleController.getString(R.string.LiteSmoothTransitions), SWITCH_TYPE_SMOOTH_TRANSITIONS, true));
-        items.add(Item.asSwitch(R.drawable.msg_download, LocaleController.getString(R.string.OriGramBackgroundDownloads), SWITCH_TYPE_BACKGROUND_DOWNLOADS, true));
+        items.add(Item.asIndependentSwitch(R.drawable.msg2_animations, LocaleController.getString(R.string.LiteSmoothTransitions), SWITCH_TYPE_SMOOTH_TRANSITIONS));
+        items.add(Item.asIndependentSwitch(R.drawable.msg_download, LocaleController.getString(R.string.OriGramBackgroundDownloads), SWITCH_TYPE_BACKGROUND_DOWNLOADS));
 
         adapter.setItems(oldItems, items);
     }
@@ -617,7 +616,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             }
             return item;
         }
-        public static Item asSwitch(int iconResId, CharSequence text, int type, boolean independent) {
+        public static Item asIndependentSwitch(int iconResId, CharSequence text, int type) {
             return new Item(VIEW_TYPE_SWITCH2, text, iconResId, 0, type);
         }
 
