@@ -134,6 +134,9 @@ import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSliderStyle;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.RLottieDrawable;
@@ -3205,7 +3208,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     if (chatAppearanceEditor != null) {
                         if (simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
                         else closeChatAppearance(true);
-                    } else finishFragment();
+                    } else if (onBackPressed(true)) finishFragment();
                 } else if (id == create_theme) {
                     createNewTheme();
                 } else if (id == share_theme) {
@@ -3316,14 +3319,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         fragmentView = frameLayout;
 
         listView = new RecyclerListView(context);
-        listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        if (currentType == THEME_TYPE_LOGIC) {
+            OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != ListAdapter.TYPE_LOGIC_GAP);
+        } else {
+            listView.setSections();
+            listView.setSectionsDrawBackground(true);
+        }
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(listAdapter);
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setOnItemClickListener((view, position, x, y) -> {
+            if (currentType == THEME_TYPE_LOGIC) return; // Capsule children own their own actions.
             if (position == chatAppearancePreviewRow) {
                 toggleChatAppearance();
             } else if (position == localEmojiRow && currentType == THEME_TYPE_BASIC) {
@@ -5161,6 +5169,188 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private CharSequence logicLabel(CharSequence title, CharSequence hint) {
+        if (android.text.TextUtils.isEmpty(hint)) return title;
+        android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
+        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.append('\n');
+        int start = label.length();
+        label.append(hint);
+        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.setSpan(new android.text.style.ForegroundColorSpan(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider())),
+                start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return label;
+    }
+
+    private abstract class LogicCapsuleRow extends LinearLayout {
+        LogicCapsuleRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        }
+        void spacing(int position) {
+            boolean last = position + 1 >= rowCount || position + 1 == messagesSectionRow ||
+                    position + 1 == otherSectionRow || position + 1 == mediaSoundSectionRow || position + 1 == lastShadowRow;
+            setPadding(dp(18), dp(3), dp(18), dp(last ? 8 : 3));
+        }
+    }
+
+    private final class LogicToggleCell extends LogicCapsuleRow {
+        final OriGramToggleButton button;
+        int position;
+        LogicToggleCell(Context context) {
+            super(context);
+            button = new OriGramToggleButton(context, getResourceProvider(), "");
+            button.setMinHeight(dp(48));
+            button.setMaxLines(8);
+            button.setOnClickListener(v -> toggle());
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
+        }
+        void bind(int pos) {
+            position = pos;
+            spacing(pos);
+            CharSequence title = "", hint = null;
+            boolean checked = false;
+            int icon = R.drawable.msg_message;
+            MessageOption option = messageOptions.get(pos);
+            if (option != null) {
+                title = ogText(option.key);
+                checked = option.enabled();
+                if (option == MessageOption.KEEP_POSITION || option == MessageOption.DISMISS_KEYBOARD ||
+                        option == MessageOption.MANUAL_WIDGET_LAUNCH || option == MessageOption.VOLUME_KEY_PLAYBACK) {
+                    hint = ogText(option.key + "_info");
+                }
+                if (option == MessageOption.NO_PREVIEWS) icon = R.drawable.msg_link;
+            } else if (pos == sendByEnterRow) {
+                title = getString(R.string.SendByEnter);
+                checked = MessagesController.getGlobalMainSettings().getBoolean("send_by_enter", false);
+            } else if (pos == commentAfterForwardRow) {
+                title = ogText("comment_after_forward"); checked = SharedConfig.commentAfterForward(); icon = R.drawable.msg_forward;
+            } else if (pos == directShareRow) {
+                title = getString(R.string.DirectShare); hint = getString(R.string.DirectShareInfo); checked = SharedConfig.directShare; icon = R.drawable.msg_share;
+            } else if (pos == nextMediaTapRow) {
+                title = getString(R.string.NextMediaTap); hint = getString(R.string.NextMediaTapInfo); checked = SharedConfig.nextMediaTap;
+            } else if (pos == raiseToListenRow) {
+                title = getString(R.string.RaiseToListen); hint = getString(R.string.RaiseToListenInfo); checked = SharedConfig.raiseToListen;
+            } else if (pos == raiseToSpeakRow) {
+                title = getString(R.string.RaiseToSpeak); hint = getString(R.string.RaiseToSpeakInfo); checked = SharedConfig.raiseToSpeak;
+            } else if (pos == pauseOnRecordRow) {
+                title = getString(R.string.PauseMusicOnRecord); hint = getString(R.string.PauseMusicOnRecordInfo); checked = SharedConfig.pauseMusicOnRecord;
+            } else if (pos == pauseOnMediaRow) {
+                title = getString(R.string.PauseMusicOnMedia); checked = SharedConfig.pauseMusicOnMedia;
+            }
+            button.setTypeface(android.text.TextUtils.isEmpty(hint) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+            button.setText(logicLabel(title, hint));
+            button.setLabelIcon(icon);
+            button.setDependentStyle(pos == raiseToSpeakRow);
+            button.setMinHeight(dp(48));
+            button.setChecked(checked);
+        }
+        private void toggle() {
+            int pos = listView.getChildAdapterPosition(this);
+            if (pos == RecyclerView.NO_POSITION) return;
+            MessageOption option = messageOptions.get(pos);
+            if (option != null) option.set(!option.enabled());
+            else if (pos == sendByEnterRow) {
+                SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+                preferences.edit().putBoolean("send_by_enter", !preferences.getBoolean("send_by_enter", false)).commit();
+            } else if (pos == commentAfterForwardRow) SharedConfig.setCommentAfterForward(!SharedConfig.commentAfterForward());
+            else if (pos == directShareRow) SharedConfig.toggleDirectShare();
+            else if (pos == nextMediaTapRow) SharedConfig.toggleNextMediaTap();
+            else if (pos == raiseToSpeakRow) SharedConfig.toggleRaiseToSpeak();
+            else if (pos == raiseToListenRow) {
+                SharedConfig.toggleRaiseToListen();
+                bind(pos);
+                updateRows(false);
+                return;
+            } else if (pos == pauseOnRecordRow) SharedConfig.togglePauseMusicOnRecord();
+            else if (pos == pauseOnMediaRow) SharedConfig.togglePauseMusicOnMedia();
+            bind(pos);
+        }
+    }
+
+    private final class LogicDropdownCell extends LogicCapsuleRow {
+        OriGramDropdown dropdown;
+        int kind = -1;
+        LogicDropdownCell(Context context) { super(context); }
+        void bind(int position) {
+            spacing(position);
+            int next = position == distanceRow ? 0 : position == videoSeekIntervalRow ? 1 : 2;
+            if (dropdown == null || kind != next) {
+                removeAllViews();
+                kind = next;
+                if (kind == 0) {
+                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.DistanceUnits),
+                            new String[]{getString(R.string.DistanceUnitsAutomatic), getString(R.string.DistanceUnitsKilometers), getString(R.string.DistanceUnitsMiles)},
+                            i -> SharedConfig.distanceSystemType == i, i -> {
+                                SharedConfig.setDistanceSystemType(i); updateDistance = true;
+                            }, false, null);
+                } else if (kind == 1) {
+                    int[] values = SharedConfig.videoSeekIntervals();
+                    String[] labels = new String[values.length];
+                    for (int i = 0; i < values.length; i++) labels[i] = LocaleController.formatPluralString("Seconds", values[i]);
+                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), ogText("video_seek_interval"), labels,
+                            i -> values[i] == SharedConfig.videoSeekSeconds(), i -> SharedConfig.setVideoSeekSeconds(values[i]), false, null);
+                } else {
+                    dropdown = new OriGramDropdown(getContext(), getResourceProvider(), getString(R.string.MicrophoneForVoiceMessages),
+                            new String[]{getString(R.string.MicrophoneForVoiceMessagesBuiltIn), getString(R.string.MicrophoneForVoiceMessagesScoIfConnected)},
+                            i -> SharedConfig.recordViaSco == (i == 1), i -> {
+                                if (i == 0) {
+                                    SharedConfig.recordViaSco = false;
+                                    SharedConfig.saveConfig();
+                                } else {
+                                    PermissionRequest.ensurePermission(R.raw.permission_request_microphone, R.string.PermissionNoBluetoothWithHint,
+                                            Manifest.permission.BLUETOOTH_CONNECT, granted -> {
+                                                SharedConfig.recordViaSco = granted;
+                                                SharedConfig.saveConfig();
+                                                if (listAdapter != null && bluetoothScoRow >= 0) listAdapter.notifyItemChanged(bluetoothScoRow);
+                                            });
+                                }
+                            }, false, null);
+                }
+                dropdown.setUniformSecondaryColor(true);
+                addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
+            }
+            dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+            dropdown.refresh();
+            dropdown.updateColors();
+        }
+    }
+
+    private final class LogicBrowserCell extends LogicCapsuleRow {
+        final OriGramToggleButton toggle;
+        LogicBrowserCell(Context context) {
+            super(context);
+            setTag(RecyclerListView.TAG_NOT_SECTION);
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(HORIZONTAL);
+            toggle = new OriGramToggleButton(context, getResourceProvider(), "");
+            toggle.setMaxLines(8);
+            toggle.setMinHeight(dp(48));
+            toggle.setOnClickListener(v -> {
+                getMessagesController().toggleWebBrowserInAppEnabled();
+                refresh();
+            });
+            row.addView(toggle, new LinearLayout.LayoutParams(0, -2, 1));
+            OriGramActionButton details = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE, "");
+            details.setContentDescription(getString(R.string.InappBrowser));
+            details.setOnClickListener(v -> presentFragment(new WebBrowserSettings(null)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), -1);
+            lp.leftMargin = dp(6);
+            row.addView(details, lp);
+            addView(row, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(), null, row);
+        }
+        void refresh() {
+            setPadding(dp(12), 0, dp(12), 0);
+            toggle.setTypeface(android.graphics.Typeface.DEFAULT);
+            toggle.setText(logicLabel(getString(R.string.InappBrowser), getString(R.string.InappBrowserInfo)));
+            toggle.setLabelIcon(R.drawable.msg2_language);
+            toggle.setChecked(getMessagesController().isWebBrowserInAppEnabled());
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
         private final static int TYPE_TEXT_SETTING = 1;
         private final static int TYPE_TEXT_INFO_PRIVACY = 2;
@@ -5188,6 +5378,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_ORIGRAM_MENU_PREVIEW = 28;
         private final static int TYPE_ORIGRAM_HIDING = 29;
         private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
+        private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35;
 
         private Context mContext;
         private boolean first = true;
@@ -5207,7 +5398,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return type == 0 || type == TYPE_TEXT_SETTING || type == TYPE_THEME_TYPE || type == TYPE_TEXT_CHECK ||
                     type == TYPE_NIGHT_THEME || type == TYPE_THEME_LIST || type == TYPE_THEME_ACCENT_LIST ||
                     type == TYPE_TEXT_PREFERENCE || type == 18 || type == TYPE_APP_ICON || type == TYPE_CHOOSE_COLOR ||
-                    type == TYPE_CHAT_APPEARANCE_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW;
+                    type == TYPE_CHAT_APPEARANCE_PREVIEW || type == TYPE_ORIGRAM_MENU_PREVIEW ||
+                    type == TYPE_LOGIC_TOGGLE || type == TYPE_LOGIC_DROPDOWN || type == TYPE_LOGIC_BROWSER;
         }
 
         private void showOptionsForTheme(Theme.ThemeInfo themeInfo, View anchor) {
@@ -5267,6 +5459,27 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
+                case TYPE_LOGIC_TOGGLE:
+                    view = new LogicToggleCell(mContext);
+                    break;
+                case TYPE_LOGIC_DROPDOWN:
+                    view = new LogicDropdownCell(mContext);
+                    break;
+                case TYPE_LOGIC_BROWSER:
+                    view = new LogicBrowserCell(mContext);
+                    break;
+                case TYPE_LOGIC_HEADER:
+                    TextView heading = OriGramSettingsCapsules.heading(mContext, getResourceProvider(), "");
+                    heading.setPadding(dp(6), dp(10), dp(6), dp(6));
+                    heading.setTypeface(AndroidUtilities.bold());
+                    heading.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                    view = heading;
+                    break;
+                case TYPE_LOGIC_GAP:
+                    view = new View(mContext);
+                    view.setTag(RecyclerListView.TAG_NOT_SECTION);
+                    view.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(8)));
+                    break;
                 case TYPE_TEXT_SETTING:
                     view = new TextSettingsCell(mContext);
                     break;
@@ -5556,6 +5769,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case TYPE_LOGIC_TOGGLE:
+                    ((LogicToggleCell) holder.itemView).bind(position);
+                    break;
+                case TYPE_LOGIC_DROPDOWN:
+                    ((LogicDropdownCell) holder.itemView).bind(position);
+                    break;
+                case TYPE_LOGIC_BROWSER:
+                    ((LogicBrowserCell) holder.itemView).refresh();
+                    break;
+                case TYPE_LOGIC_HEADER:
+                    ((TextView) holder.itemView).setText(position == messagesHeaderRow ? getString(R.string.MessagesSettings)
+                            : position == otherHeaderRow ? getString(R.string.OtherSettings) : getString(R.string.MediaAndSoundSettings));
+                    break;
+                case TYPE_LOGIC_GAP:
+                    break;
                 case TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL:
                     ((VideoSeekIntervalCell) holder.itemView).refresh();
                     break;
@@ -5921,6 +6149,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public int getItemViewType(int position) {
+            if (currentType == THEME_TYPE_LOGIC) {
+                if (position == messagesHeaderRow || position == otherHeaderRow || position == mediaSoundHeaderRow) return TYPE_LOGIC_HEADER;
+                if (position == messagesSectionRow || position == otherSectionRow || position == mediaSoundSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
+                if (position == distanceRow || position == bluetoothScoRow || position == videoSeekIntervalRow) return TYPE_LOGIC_DROPDOWN;
+                if (position == browserRow) return TYPE_LOGIC_BROWSER;
+                return TYPE_LOGIC_TOGGLE;
+            }
             if (position == hidingRow) return TYPE_ORIGRAM_HIDING;
             if (position == videoSeekIntervalRow) return TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL;
             if (position == scheduleFromRow || position == distanceRow ||
