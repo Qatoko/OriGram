@@ -1488,7 +1488,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (editor.getParent() instanceof ViewGroup) ((ViewGroup) editor.getParent()).removeView(editor);
             appearanceAssetsEditor = null;
             if (background != null) background.finish();
-            refreshAppearanceAssets();
+            if (animated && listAdapter != null && iconPackRow >= 0) listAdapter.notifyItemChanged(iconPackRow);
         };
         if (animated && background != null && editor.isAttachedToWindow() && editor.getParent() instanceof FrameLayout) {
             FrameLayout root = (FrameLayout) editor.getParent();
@@ -1504,7 +1504,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final OriGramPreviewEditor.TabStrip tabs;
         final OriGramSheetMotion.AnimatedScrollView scroll;
         final LinearLayout controls;
-        final TextView title;
+        final OriGramPreviewEditor.TitleView title;
         final android.graphics.drawable.ColorDrawable cover;
         final String[] titles = {ogText("icon_pack_title"), ogText("system_font_title"), ogText("local_emoji_title")};
         int selected = Math.max(0, Math.min(2, appearanceAssetsTab));
@@ -1545,7 +1545,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             title.setGravity(Gravity.CENTER);
             title.setTextSize(20);
             title.setTypeface(AndroidUtilities.bold());
-            ThemeBind.textColor(title, Theme.key_dialogTextBlack, getResourceProvider());
+            title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
             panel.addView(title, LayoutHelper.createLinear(-1, OriGramPreviewLayout.HEADER_DP, 12, 0, 12, 0));
             tabs = new OriGramPreviewEditor.TabStrip(context, () -> getThemedColor(Theme.key_windowBackgroundGray));
             tabs.setBackground(OriGramPreviewEditor.tabSurface(getThemedColor(Theme.key_windowBackgroundWhite)));
@@ -1572,6 +1572,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             controls.setPadding(dp(12), 0, dp(12), 0);
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
             panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+            panel.setBodyTabGestures(scroll, tabs, () -> selected, this::selectTab, () -> !closing, v -> false);
             tabs.select(selected, false);
             refreshControls();
             preview.refresh(false);
@@ -1584,7 +1585,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
-            int previewHeight = OriGramPreviewLayout.fitPreview(height, dp(150),
+            int width = Math.max(1, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight()
+                    - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
+            preview.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            int previewHeight = OriGramPreviewLayout.fitPreview(height, preview.getMeasuredHeight(),
                     OriGramPreviewLayout.panelChrome(0), scroll.getPaddingBottom() + dp(48));
             previewViewport.getLayoutParams().height = previewHeight;
             super.onMeasure(widthSpec, heightSpec);
@@ -1606,10 +1611,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             controls.addView(button, new LinearLayout.LayoutParams(-1, -2));
         }
 
-        private void addAction(CharSequence text, Runnable action) {
+        private OriGramActionButton addAction(CharSequence text, Runnable action) {
             OriGramActionButton button = new OriGramActionButton(getContext(), getResourceProvider(), OriGramActionButton.Kind.ACTION, text);
             button.setOnClickListener(v -> action.run());
             controls.addView(button, new LinearLayout.LayoutParams(-1, -2));
+            return button;
         }
 
         private void importFile(int request) {
@@ -1643,8 +1649,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 for (int i = 0; i < layers.size(); i++) {
                     final int index = i;
                     org.telegram.messenger.OriGramIconStack.Layer layer = layers.get(i);
-                    addAction((i + 1) + ". " + layer.name + " · " + ogText(layer.enabled ? "icon_pack_enabled" : "icon_pack_disabled"),
+                    OriGramActionButton row = addAction((i + 1) + ". " + layer.name + " · " + ogText(layer.enabled ? "icon_pack_enabled" : "icon_pack_disabled"),
                             () -> showCustomUiIconPackActions(layer, index, layers.size()));
+                    if (layers.size() > 1) attachIconPackDrag(row, null, layer.generation, this::refreshControls);
                 }
                 addAction(ogText("icon_pack_create"), () -> { if (!customUiIconPackBusy) createCustomUiIconPack(); });
                 addAction(ogText("icon_pack_import"), () -> { if (!customUiIconPackBusy) importFile(REQUEST_CUSTOM_UI_ICON_PACK); });
@@ -4400,6 +4407,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private void attachIconPackDrag(TextView row, BottomSheet sheet, String generation, Runnable refresh) {
         row.setOnLongClickListener(v -> {
             if (customUiIconPackBusy) return false;
+            if (sheet == null && appearanceAssetsEditor != null) appearanceAssetsEditor.panel.claimChildDrag();
             IconPackDrag state = new IconPackDrag(generation);
             View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
             return android.os.Build.VERSION.SDK_INT >= 24
@@ -4449,9 +4457,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 customUiIconPackBusy = false;
                 if (getParentActivity() != activity || activity.isFinishing()) return;
                 refreshAppearanceAssets();
-                if (!sheet.isShowing()) return;
-                if (moved) refresh.run();
-                else showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
+                if (sheet != null && !sheet.isShowing()) return;
+                if (moved) {
+                    if (sheet != null) refresh.run();
+                } else showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
             });
         }, "OriGramIconReorder").start();
     }
