@@ -15,10 +15,11 @@ import java.util.HashSet;
 
 /** Centered settings action. The shape identifies what happens, not a row of unrelated icons. */
 public final class OriGramActionButton extends OriGramPressMotion.Text implements Theme.Colorable {
-    public enum Kind { ACTION, PANEL, PAGE, COLLECTION, DESTRUCTIVE }
+    public enum Kind { ACTION, PANEL, PAGE, COLLECTION, DESTRUCTIVE, EXPAND }
     private final Theme.ResourcesProvider provider;
     private final Kind kind;
     private boolean exceptionStyle;
+    private boolean expanded;
     private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path arrow = new Path();
 
@@ -35,6 +36,12 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         setFocusable(true);
         setText(label);
         updateColors();
+    }
+
+    public void setExpanded(boolean value) {
+        if (expanded == value) return;
+        expanded = value;
+        invalidate();
     }
 
     private int color(int key) { return Theme.getColor(key, provider); }
@@ -111,7 +118,7 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         } else {
             setBackground(front);
         }
-        int side = dp(kind == Kind.PAGE ? 30 : 12);
+        int side = dp(kind == Kind.PAGE || kind == Kind.EXPAND ? 36 : 12);
         setPadding(side, dp(kind == Kind.PANEL ? 15 : kind == Kind.COLLECTION ? 18 : 8), side, dp(8));
         invalidate();
     }
@@ -124,6 +131,10 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
             float x = getWidth() / 2f;
             float y = length() == 0 ? getHeight() / 2f : dp(7);
             canvas.drawRoundRect(x - dp(10), y - dp(1.5f), x + dp(10), y + dp(1.5f), dp(2), dp(2), marker);
+        } else if (kind == Kind.EXPAND) {
+            float y = getHeight() / 2f;
+            OriGramDropdown.drawChevron(canvas, marker, arrow, dp(22), y, expanded);
+            OriGramDropdown.drawChevron(canvas, marker, arrow, getWidth() - dp(22), y, expanded);
         } else if (kind == Kind.PAGE) {
             marker.setStyle(Paint.Style.STROKE);
             marker.setStrokeWidth(dp(1.7f));
