@@ -173,15 +173,6 @@ public class LiteModeSettingsActivity extends BaseFragment {
         GlassEngine.getCurrentGlassSettings();
     }
 
-    private void toggleGroup(Item group, boolean enabled) {
-        if (isRestricted()) return;
-        int available = 0;
-        for (int flag : group.choiceFlags) available |= flag;
-        LiteMode.toggleFlag(available, enabled);
-        updateValues();
-        GlassEngine.getCurrentGlassSettings();
-    }
-
     @Override
     protected RecyclerListView getListViewForSimpleGlass() {
         return listView;
@@ -457,7 +448,6 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 dropdown.setChoiceIcons(next.choiceIcons);
                 dropdown.setAccentBySelectedFraction(true);
                 dropdown.setMultipleSummary(count -> LocaleController.formatString("Of", R.string.Of, count, next.choiceFlags.length));
-                dropdown.setBulkSelection(enabled -> toggleGroup(next, enabled));
                 addView(dropdown, new LinearLayout.LayoutParams(-1, -2));
             }
             refresh();
