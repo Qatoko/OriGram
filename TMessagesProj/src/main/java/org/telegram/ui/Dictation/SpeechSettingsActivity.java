@@ -593,9 +593,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
             ThemeBind.textColor(name, Theme.key_windowBackgroundWhiteBlackText);
             labels.addView(name, new LinearLayout.LayoutParams(-1, -2));
             if (variants.length > 1) {
-                String[] labels = new String[variants.length];
-                for (int i = 0; i < labels.length; i++) labels[i] = DictationController.variantFullName(variants[i]);
-                variant = new OriGramDropdown(context, getResourceProvider(), title, labels,
+                String[] variantLabels = new String[variants.length];
+                for (int i = 0; i < variantLabels.length; i++) variantLabels[i] = DictationController.variantFullName(variants[i]);
+                variant = new OriGramDropdown(context, getResourceProvider(), title, variantLabels,
                         i -> variants[i].equals(DictationAsr.variant(model, lang)), i -> {
                             DictationAsr.setVariant(lang, variants[i]);
                             update();
