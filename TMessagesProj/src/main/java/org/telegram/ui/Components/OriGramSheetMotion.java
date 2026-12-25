@@ -711,7 +711,7 @@ public final class OriGramSheetMotion {
     }
 
     /** The measured height, not the translation, changes with the content. */
-    private static final class HeightMotion {
+    static final class HeightMotion {
         private ValueAnimator animator;
         private int target = -1, displayed = -1, previousWidthSpec, previousHeightSpec;
 
