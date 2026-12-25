@@ -290,17 +290,12 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         org.telegram.ui.Components.OriGramSettingsCapsules.install(listView, getResourceProvider(),
                 view -> !(view instanceof TextInfoPrivacyCell) && !(view instanceof ShadowSectionCell),
                 type -> type != gridType && type != gridHeaderType && !UniversalAdapter.isShadow(type));
-        listView.addItemDecoration(new RecyclerView.ItemDecoration() {
-            @Override public void getItemOffsets(android.graphics.Rect out, View view, RecyclerView parent, RecyclerView.State state) {
-                RecyclerView.ViewHolder holder = parent.getChildViewHolder(view);
-                if (holder == null || holder.getItemViewType() != gridType || !(view.getLayoutParams() instanceof androidx.recyclerview.widget.GridLayoutManager.LayoutParams)) return;
-                int column = ((androidx.recyclerview.widget.GridLayoutManager.LayoutParams) view.getLayoutParams()).getSpanIndex();
-                if (column < 0 || column >= 3) return;
-                // Match the section's 12dp outer edge (4dp is inside each card).
-                out.left += dp(8 - 4 * column);
-                out.right += dp(4 * column);
-            }
-        });
+        org.telegram.ui.Components.OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(), position -> {
+            RecyclerView.Adapter adapter = listView.getAdapter();
+            if (adapter == null || position < 0 || position >= adapter.getItemCount()) return false;
+            int type = adapter.getItemViewType(position);
+            return type == gridType || type == gridHeaderType;
+        }, dp(12), dp(2));
         listView.setFocusable(true);
         listView.setTag(7);
         // Reorder with the dedicated handle in selection mode, not a long press.
