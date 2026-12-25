@@ -89,14 +89,16 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
     private LinearLayout panelContent;
     private OriGramSheetMotion.AnimatedScrollView panelScroll;
     private Runnable afterPanelClosed;
+    private Runnable onPanelClosed;
     private boolean panelRefreshPending;
 
-    public static void showPanel(BaseFragment owner) {
+    public static void showPanel(BaseFragment owner, Runnable onClosed) {
         if (owner == null || owner.isFinished || owner.getParentActivity() == null) return;
         WebBrowserSettings settings = new WebBrowserSettings(null);
         settings.setCurrentAccount(owner.getCurrentAccount());
         settings.setResourceProvider(owner.getResourceProvider());
         settings.panelOwner = owner;
+        settings.onPanelClosed = onClosed;
         settings.openPanel();
     }
 
@@ -143,6 +145,8 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
             panelScroll = null;
             Runnable next = afterPanelClosed;
             afterPanelClosed = null;
+            if (onPanelClosed != null && !owner.isFinished) onPanelClosed.run();
+            onPanelClosed = null;
             if (next != null && !owner.isFinished) AndroidUtilities.runOnUIThread(next);
         }) == null) {
             getNotificationCenter().removeObserver(this, NotificationCenter.webBrowserSettingsUpdate);
