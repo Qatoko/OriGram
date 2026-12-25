@@ -400,7 +400,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 } else {
                     featuredRow = -1;
                 }
-                items.add(settingItem(ID_STICKERS, R.drawable.msg2_sticker, getString(R.string.Stickers), formatNumber(stickerCount, ',')));
+                items.add(settingItem(ID_STICKERS, R.drawable.msg2_sticker, getString(R.string.StickersName), formatNumber(stickerCount, ',')));
             }
             if (archivedCount > 0) {
                 archivedRow = items.size();
