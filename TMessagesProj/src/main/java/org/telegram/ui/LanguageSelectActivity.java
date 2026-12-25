@@ -205,7 +205,18 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         emptyView.showTextView();
         emptyView.setShowAtCenter(true);
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context) {
+            @Override
+            protected boolean canHighlightChildAt(View child, float x, float y) {
+                // Language tiles already have their own rounded press surface.
+                return !(child instanceof LanguageTile) && super.canHighlightChildAt(child, x, y);
+            }
+        };
+        listView.setItemSelectorColorProvider(position -> {
+            RecyclerView.Adapter adapter = listView.getAdapter();
+            return adapter != null && position >= 0 && position < adapter.getItemCount()
+                    && adapter.getItemViewType(position) == VIEW_TYPE_LANGUAGE ? 0x00000000 : null;
+        });
         listView.setEmptyView(emptyView);
         listView.setSectionsDrawBackground(false);
         GridLayoutManager grid = new GridLayoutManager(context, 3);
@@ -536,6 +547,8 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             button.setPadding(AndroidUtilities.dp(5), AndroidUtilities.dp(7), AndroidUtilities.dp(5), AndroidUtilities.dp(7));
             button.setClickable(false);
             button.setFocusable(false);
+            button.setDuplicateParentStateEnabled(true);
+            button.setClipToOutline(true);
             button.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(button, new LinearLayout.LayoutParams(-1, -1));
             setLayoutParams(new RecyclerView.LayoutParams(-1, AndroidUtilities.dp(90)));
