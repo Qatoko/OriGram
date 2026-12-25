@@ -191,6 +191,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == REQUEST_EXPORT_LOCAL_FONT) {
+            String id = pendingLocalFontExport;
+            boolean emoji = pendingLocalFontEmoji;
+            pendingLocalFontExport = null;
+            if (id != null && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                exportLocalFont(id, emoji, data.getData());
+            }
+            return;
+        }
         if (requestCode == REQUEST_LOCAL_TEXT_FONT) {
             if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) importTextFont(data.getData());
             return;
@@ -231,6 +240,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private static final int REQUEST_LOCAL_EMOJI_FONT = 28760;
     private static final int REQUEST_LOCAL_TEXT_FONT = 28761;
+    private static final int REQUEST_EXPORT_LOCAL_FONT = 28762;
+    private String pendingLocalFontExport;
+    private boolean pendingLocalFontEmoji;
     private boolean localTextFontBusy;
     private int localEmojiRow = -1;
     private int systemFontRow = -1;
@@ -266,6 +278,68 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         .setPositiveButton(getString(R.string.OK), null).create());
             });
         }, "OriGramTextFontImport").start();
+    }
+
+    private void showLocalFontActions(String id, String label, boolean emoji, Runnable remove) {
+        Activity activity = getParentActivity();
+        if (activity == null || (emoji ? localEmojiBusy : localTextFontBusy)) return;
+        showDialog(new AlertDialog.Builder(activity).setTitle(label)
+                .setItems(new CharSequence[]{fontText("Экспортировать", "Export"), getString(R.string.Delete)}, (dialog, which) -> {
+                    if (which == 0) {
+                        AndroidUtilities.runOnUIThread(() -> beginLocalFontExport(id, label, emoji));
+                    } else if (which == 1) {
+                        AndroidUtilities.runOnUIThread(remove);
+                    }
+                }).create());
+    }
+
+    private void beginLocalFontExport(String id, String label, boolean emoji) {
+        Activity activity = getParentActivity();
+        if (activity == null || (emoji ? localEmojiBusy : localTextFontBusy)) return;
+        Context app = activity.getApplicationContext();
+        String name = emoji ? org.telegram.messenger.OriGramLocalEmoji.exportName(app, id, label)
+                : org.telegram.messenger.OriGramSystemFonts.exportName(app, id, label);
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/octet-stream");
+        intent.putExtra(Intent.EXTRA_TITLE, name);
+        pendingLocalFontExport = id;
+        pendingLocalFontEmoji = emoji;
+        try { startActivityForResult(intent, REQUEST_EXPORT_LOCAL_FONT); }
+        catch (Exception e) {
+            pendingLocalFontExport = null;
+            FileLog.e(e);
+            showLocalFontExportResult(false, emoji);
+        }
+    }
+
+    private void exportLocalFont(String id, boolean emoji, android.net.Uri uri) {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        Context app = activity.getApplicationContext();
+        new Thread(() -> {
+            boolean success = false;
+            try (java.io.OutputStream out = app.getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) throw new java.io.IOException("No destination");
+                if (emoji) org.telegram.messenger.OriGramLocalEmoji.export(app, id, out);
+                else org.telegram.messenger.OriGramSystemFonts.export(app, id, out);
+                success = true;
+            } catch (Exception e) { FileLog.e(e); }
+            final boolean ok = success;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getParentActivity() == activity && !activity.isFinishing()) showLocalFontExportResult(ok, emoji);
+            });
+        }, "OriGramFontExport").start();
+    }
+
+    private void showLocalFontExportResult(boolean success, boolean emoji) {
+        Activity activity = getParentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        showDialog(new AlertDialog.Builder(activity)
+                .setTitle(ogText(emoji ? "local_emoji_title" : "system_font_title"))
+                .setMessage(success ? fontText("Файл сохранён.", "File saved.")
+                        : fontText("Не удалось сохранить файл.", "Could not save the file."))
+                .setPositiveButton(getString(R.string.OK), null).create());
     }
 
     private void removeTextFont(org.telegram.messenger.OriGramSystemFonts.Entry entry) {
@@ -1756,15 +1830,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             preview.refresh(false);
                         }
                     });
-                    row.setOnLongClickListener(v -> { removeTextFont(entry); return true; });
+                    row.setOnLongClickListener(v -> { showLocalFontActions(entry.id, entry.name, false, () -> removeTextFont(entry)); return true; });
                     controls.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
                 if (org.telegram.messenger.OriGramSystemFonts.supported()) {
                     addAction(localTextFontBusy ? fontText("Импорт…", "Importing…") : fontText("Добавить шрифт", "Add font"),
                             () -> { if (!localTextFontBusy) importFile(REQUEST_LOCAL_TEXT_FONT); });
                 }
-                hint = ogText("system_font_info") + "\n" + fontText("Удерживайте собственный шрифт для удаления.",
-                        "Hold a custom font to remove it.");
+                hint = ogText("system_font_info") + "\n" + fontText("Удерживайте собственный шрифт для экспорта или удаления.",
+                        "Hold a custom font to export or remove it.");
             } else {
                 String requested = org.telegram.messenger.OriGramLocalEmoji.requestedId(context);
                 addChoice(ogText("local_emoji_native"), requested.isEmpty(), () -> {
@@ -1779,14 +1853,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             preview.refresh(false);
                         }
                     });
-                    row.setOnLongClickListener(v -> { removeLocalEmoji(entry); return true; });
+                    row.setOnLongClickListener(v -> { showLocalFontActions(entry.id, entry.name, true, () -> removeLocalEmoji(entry)); return true; });
                     controls.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
                 if (org.telegram.messenger.OriGramLocalEmoji.supported()) {
                     addAction(ogText(localEmojiBusy ? "local_emoji_importing" : "local_emoji_import"),
                             () -> { if (!localEmojiBusy) importFile(REQUEST_LOCAL_EMOJI_FONT); });
-                    hint = ogText("local_emoji_info") + "\n" + fontText("Удерживайте собственный набор для удаления.",
-                            "Hold a custom set to remove it.");
+                    hint = ogText("local_emoji_info") + "\n" + fontText("Удерживайте собственный набор для экспорта или удаления.",
+                            "Hold a custom set to export or remove it.");
                 } else hint = ogText("local_emoji_unsupported");
             }
             View[] children = new View[controls.getChildCount()];

@@ -93,6 +93,14 @@ public final class OriGramLocalEmoji {
         if (name.isEmpty()) return false;
         return prefs(context).edit().putString(KEY, id).putString(NAME, name).commit();
     }
+    public static String exportName(Context context, String id, String label) {
+        return OriGramFontMetadata.exportName(safe(id) ? new File(directory(context), id) : new File(""), label);
+    }
+    public static synchronized void export(Context context, String id, java.io.OutputStream output) throws IOException {
+        if (!safe(id) || !prefs(context).contains(PREFIX + id)) throw new IOException("Font not installed");
+        OriGramFontMetadata.export(new File(directory(context), id), output);
+    }
+
     public static synchronized boolean remove(Context context, String id) {
         if (!safe(id)) return false;
         SharedPreferences.Editor edit = prefs(context).edit().remove(PREFIX + id).remove(HASH + id);
@@ -152,7 +160,9 @@ public final class OriGramLocalEmoji {
                     } catch (IOException ignored) {}
                 }
                 if (hash.equals(oldHash)) {
-                    if (!select(context, entry.id)) throw new IOException("Could not select font");
+                    String label = OriGramFontMetadata.displayName(file, entry.name);
+                    if (!metadata.edit().putString(PREFIX + entry.id, label).commit()
+                            || !select(context, entry.id)) throw new IOException("Could not select font");
                     return; // the temporary copy is removed by finally
                 }
             }
@@ -173,6 +183,7 @@ public final class OriGramLocalEmoji {
                     if (value != null && !value.isEmpty()) name = value.substring(0, Math.min(120, value.length()));
                 }
             } catch (RuntimeException ignored) {}
+            name = OriGramFontMetadata.displayName(file, name);
             SharedPreferences preferences = prefs(context);
             String previous = preferences.getString(KEY, ""), previousName = preferences.getString(NAME, "");
             committed = preferences.edit().putString(KEY, id).putString(NAME, name)

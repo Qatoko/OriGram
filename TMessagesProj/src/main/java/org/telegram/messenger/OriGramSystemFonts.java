@@ -111,6 +111,14 @@ public final class OriGramSystemFonts {
         if (!safe(id) || !file(context, id).isFile()) return false;
         return prefs(context).edit().putString(CUSTOM, id).putBoolean(KEY, false).commit();
     }
+    public static String exportName(Context context, String id, String label) {
+        return OriGramFontMetadata.exportName(safe(id) ? file(context, id) : new File(""), label);
+    }
+    public static synchronized void export(Context context, String id, java.io.OutputStream output) throws IOException {
+        if (!safe(id) || !prefs(context).contains(PREFIX + id)) throw new IOException("Font not installed");
+        OriGramFontMetadata.export(file(context, id), output);
+    }
+
     public static synchronized boolean remove(Context context, String id) {
         if (!safe(id)) return false;
         SharedPreferences.Editor edit = prefs(context).edit().remove(PREFIX + id);
@@ -165,6 +173,7 @@ public final class OriGramSystemFonts {
                     }
                 } catch (RuntimeException ignored) {}
             }
+            name = OriGramFontMetadata.displayName(tmp, name);
             if (!dest.isFile()) {
                 if (!tmp.renameTo(dest)) throw new IOException("Could not save font");
                 created = true;
