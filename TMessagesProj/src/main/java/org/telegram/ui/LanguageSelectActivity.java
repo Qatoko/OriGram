@@ -198,6 +198,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
+        ThemeBind.backgroundColor(frameLayout, Theme.key_windowBackgroundGray);
 
         emptyView = new EmptyTextProgressView(context);
         emptyView.setText(LocaleController.getString(R.string.NoResult));
