@@ -1491,138 +1491,199 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private void refreshAppearanceAssets() {
         if (listView != null && iconPackRow >= 0) {
             View preview = previewContent(listView.findViewHolderForAdapterPosition(iconPackRow));
-            if (preview instanceof AppearanceAssetsPreview) ((AppearanceAssetsPreview) preview).refresh(true);
+            if (preview instanceof AppearanceAssetsPreview) ((AppearanceAssetsPreview) preview).refresh(false);
         }
         if (appearanceAssetsEditor != null && !appearanceAssetsEditor.closing) {
             appearanceAssetsEditor.refreshControls();
-            appearanceAssetsEditor.preview.refresh(true);
+            appearanceAssetsEditor.preview.refresh(false);
         }
     }
 
-    /** Only the small sample is rendered again; no global font or emoji caches are reset. */
+    /** A noninteractive miniature chat shared by the collapsed row and editor. */
     private final class AppearanceAssetsPreview extends LinearLayout {
-        final ImageView[] icons = new ImageView[6], emojis = new ImageView[6];
-        final TextView sampleTitle, sampleText;
-        final int[] iconIds = {R.drawable.msg_search, R.drawable.msg_camera, R.drawable.msg_copy,
-                R.drawable.msg_forward, R.drawable.msg_edit, R.drawable.msg_delete};
-        final String[] emojiSamples = {"😀", "😂", "❤️", "👍", "🔥", "🐱"};
-        String iconKey, emojiKey;
-        int iconRevision, emojiRevision;
-        boolean fontSystem;
-        String fontId;
-        boolean fontReady;
-        int fontRevision;
-        android.graphics.Typeface bundledMedium;
+        final ImageView[] icons = new ImageView[org.telegram.messenger.OriGramAppearanceSamples.iconCount()];
+        final ImageView[] emojis = new ImageView[org.telegram.messenger.OriGramAppearanceSamples.emojiCount()];
+        final TextView sampleTitle, sampleText, sampleBold, sampleItalic, sampleHint, sampleTime;
+        final LinearLayout header, incoming, outgoing, actions, composer;
+        String iconKey, emojiKey, fontKey;
+        int iconRevision, emojiRevision, fontRevision;
 
         AppearanceAssetsPreview(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(12), dp(10), dp(12), dp(10));
+            setPadding(dp(8), dp(8), dp(8), dp(8));
             setClipToOutline(true);
-            setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_windowBackgroundWhite)));
-            LinearLayout iconRow = new LinearLayout(context);
-            iconRow.setGravity(Gravity.CENTER);
-            for (int i = 0; i < icons.length; i++) {
-                ImageView image = new ImageView(context);
-                image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                image.setPadding(dp(8), dp(6), dp(8), dp(6));
-                image.setImageResource(iconIds[i]);
-                image.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-                iconRow.addView(image, new LinearLayout.LayoutParams(0, dp(36), 1f));
-                icons[i] = image;
-            }
-            addView(iconRow, new LinearLayout.LayoutParams(-1, -2));
-            sampleTitle = new TextView(context);
-            sampleTitle.setGravity(Gravity.CENTER);
-            sampleTitle.setTextSize(20);
-            sampleTitle.setText("Aa Бб 0123");
-            ThemeBind.textColor(sampleTitle, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-            addView(sampleTitle, new LinearLayout.LayoutParams(-1, -2));
-            sampleText = new TextView(context);
-            sampleText.setGravity(Gravity.CENTER);
-            sampleText.setTextSize(14);
-            sampleText.setText("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
-                    ? "Съешь ещё этих мягких булок" : "The quick brown fox jumps");
-            sampleText.setMaxLines(2);
-            ThemeBind.textColor(sampleText, Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
-            addView(sampleText, new LinearLayout.LayoutParams(-1, -2));
+
+            header = new LinearLayout(context);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(dp(4), 0, dp(4), 0);
+            addIcon(header, 0, false);
+            sampleTitle = sampleLabel(context, "OriGram", 16);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            titleParams.leftMargin = dp(6);
+            header.addView(sampleTitle, titleParams);
+            addIcon(header, 1, false);
+            addView(header, new LinearLayout.LayoutParams(-1, dp(38)));
+
+            incoming = new LinearLayout(context);
+            incoming.setOrientation(VERTICAL);
+            incoming.setPadding(dp(12), dp(8), dp(12), dp(8));
+            sampleText = sampleLabel(context, fontText("Привет! Как тебе новый стиль?", "Hey! How do you like the new look?"), 14);
+            incoming.addView(sampleText, new LinearLayout.LayoutParams(-2, -2));
+            LinearLayout.LayoutParams inParams = new LinearLayout.LayoutParams(-2, -2);
+            inParams.gravity = Gravity.START;
+            inParams.topMargin = dp(6);
+            inParams.rightMargin = dp(24);
+            addView(incoming, inParams);
+
+            outgoing = new LinearLayout(context);
+            outgoing.setOrientation(VERTICAL);
+            outgoing.setPadding(dp(10), dp(8), dp(10), dp(6));
+            sampleBold = sampleLabel(context, fontText("Отлично!", "Love it!"), 14);
+            sampleItalic = sampleLabel(context, fontText("Всё на своём месте", "Everything in its place"), 14);
+            outgoing.addView(sampleBold, new LinearLayout.LayoutParams(-2, -2));
+            outgoing.addView(sampleItalic, new LinearLayout.LayoutParams(-2, -2));
+
             LinearLayout emojiRow = new LinearLayout(context);
-            emojiRow.setGravity(Gravity.CENTER);
+            emojiRow.setGravity(Gravity.CENTER_VERTICAL);
             for (int i = 0; i < emojis.length; i++) {
                 ImageView image = new ImageView(context);
                 image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                image.setPadding(dp(5), dp(5), dp(5), dp(5));
-                image.setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(emojiSamples[i]));
-                emojiRow.addView(image, new LinearLayout.LayoutParams(0, dp(42), 1f));
+                image.setPadding(dp(2), dp(3), dp(2), dp(3));
+                image.setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(
+                        org.telegram.messenger.OriGramAppearanceSamples.emoji(i)));
+                emojiRow.addView(image, new LinearLayout.LayoutParams(dp(29), dp(29)));
                 emojis[i] = image;
             }
-            addView(emojiRow, new LinearLayout.LayoutParams(-1, -2));
+            outgoing.addView(emojiRow, new LinearLayout.LayoutParams(-2, -2));
+            sampleTime = sampleLabel(context, "12:34", 10);
+            sampleTime.setGravity(Gravity.END);
+            outgoing.addView(sampleTime, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(-2, -2);
+            outParams.gravity = Gravity.END;
+            outParams.topMargin = dp(5);
+            outParams.leftMargin = dp(24);
+            addView(outgoing, outParams);
+
+            actions = new LinearLayout(context);
+            actions.setGravity(Gravity.CENTER);
+            for (int i = 2; i < 6; i++) addIcon(actions, i, true);
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(34));
+            actionParams.topMargin = dp(6);
+            addView(actions, actionParams);
+
+            composer = new LinearLayout(context);
+            composer.setGravity(Gravity.CENTER_VERTICAL);
+            composer.setPadding(dp(3), 0, dp(3), 0);
+            addIcon(composer, 6, false);
+            sampleHint = sampleLabel(context, fontText("Сообщение", "Message"), 14);
+            composer.addView(sampleHint, new LinearLayout.LayoutParams(0, -2, 1f));
+            addIcon(composer, 7, false);
+            addIcon(composer, 8, false);
+            LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, dp(38));
+            composerParams.topMargin = dp(5);
+            addView(composer, composerParams);
+
+            updateSampleColors();
+        }
+
+        private TextView sampleLabel(Context context, CharSequence text, int size) {
+            TextView label = new TextView(context);
+            label.setText(text);
+            label.setTextSize(size);
+            label.setIncludeFontPadding(false);
+            label.setMaxLines(2);
+            return label;
+        }
+
+        private void addIcon(LinearLayout row, int index, boolean weighted) {
+            ImageView image = new ImageView(getContext());
+            image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            image.setPadding(dp(8), dp(7), dp(8), dp(7));
+            image.setImageResource(org.telegram.messenger.OriGramAppearanceSamples.iconId(index));
+            row.addView(image, new LinearLayout.LayoutParams(weighted ? 0 : dp(38), -1, weighted ? 1f : 0f));
+            icons[index] = image;
+        }
+
+        private void updateSampleColors() {
+            setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_chat_wallpaper)));
+            int panel = getThemedColor(Theme.key_chat_messagePanelBackground);
+            header.setBackground(Theme.createRoundRectDrawable(dp(12), panel));
+            actions.setBackground(Theme.createRoundRectDrawable(dp(12), panel));
+            composer.setBackground(Theme.createRoundRectDrawable(dp(12), panel));
+            int radius = dp(Math.max(4, Math.min(20, SharedConfig.bubbleRadius)));
+            incoming.setBackground(Theme.createRoundRectDrawable(radius, getThemedColor(Theme.key_chat_inBubble)));
+            outgoing.setBackground(Theme.createRoundRectDrawable(radius, getThemedColor(Theme.key_chat_outBubble)));
+            sampleTitle.setTextColor(getThemedColor(Theme.key_chat_messagePanelText));
+            sampleText.setTextColor(getThemedColor(Theme.key_chat_messageTextIn));
+            sampleBold.setTextColor(getThemedColor(Theme.key_chat_messageTextOut));
+            sampleItalic.setTextColor(getThemedColor(Theme.key_chat_messageTextOut));
+            sampleTime.setTextColor(getThemedColor(Theme.key_chat_outTimeText));
+            sampleHint.setTextColor(getThemedColor(Theme.key_chat_messagePanelHint));
+            for (int i = 0; i < icons.length; i++) {
+                icons[i].setColorFilter(getThemedColor(i == 8 ? Theme.key_chat_messagePanelSend
+                        : Theme.key_chat_messagePanelIcons));
+            }
+        }
+
+        private void applySampleFonts(android.graphics.Typeface[] faces) {
+            sampleText.setTypeface(faces[0]);
+            sampleHint.setTypeface(faces[0]);
+            sampleTime.setTypeface(faces[0]);
+            sampleTitle.setTypeface(faces[1]);
+            sampleBold.setTypeface(faces[2]);
+            sampleItalic.setTypeface(faces[3]);
         }
 
         void refresh(boolean force) {
+            updateSampleColors();
             final Context app = getContext().getApplicationContext();
-            boolean system = org.telegram.messenger.OriGramSystemFonts.requested(app);
-            String requestedFont = org.telegram.messenger.OriGramSystemFonts.requestedId(app);
-            if (!fontReady || fontSystem != system || !requestedFont.equals(fontId)) {
-                fontReady = true;
-                fontSystem = system;
-                fontId = requestedFont;
+            final boolean system = org.telegram.messenger.OriGramSystemFonts.requested(app);
+            final String fontId = org.telegram.messenger.OriGramSystemFonts.requestedId(app);
+            String nextFont = fontId.isEmpty() ? (system ? "system" : "native") : fontId;
+            if (!nextFont.equals(fontKey)) {
+                fontKey = nextFont;
                 int revision = ++fontRevision;
-                if (!requestedFont.isEmpty()) {
-                    new Thread(() -> {
-                        android.graphics.Typeface face = org.telegram.messenger.OriGramSystemFonts.preview(app);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            if (revision != fontRevision || face == null) return;
-                            sampleTitle.setTypeface(org.telegram.messenger.OriGramSystemFonts.weighted(face, 500, false));
-                            sampleText.setTypeface(face);
-                        });
-                    }, "OriGramTextFontPreview").start();
-                } else if (system) {
-                    android.graphics.Typeface base = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL);
-                    sampleTitle.setTypeface(android.os.Build.VERSION.SDK_INT >= 28 ? android.graphics.Typeface.create(base, 500, false)
-                            : android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-                    sampleText.setTypeface(base);
-                } else {
-                    if (bundledMedium == null) {
-                        try { bundledMedium = android.graphics.Typeface.createFromAsset(app.getAssets(), AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM); }
-                        catch (RuntimeException e) { bundledMedium = android.graphics.Typeface.DEFAULT_BOLD; }
-                    }
-                    sampleTitle.setTypeface(bundledMedium);
-                    sampleText.setTypeface(android.graphics.Typeface.DEFAULT);
-                }
+                java.lang.ref.WeakReference<AppearanceAssetsPreview> target = new java.lang.ref.WeakReference<>(this);
+                org.telegram.messenger.OriGramAppearanceSamples.fonts(app, fontId, system, faces -> {
+                    AppearanceAssetsPreview view = target.get();
+                    if (view == null || revision != view.fontRevision) return;
+                    if (faces != null) view.applySampleFonts(faces);
+                    else view.fontKey = null;
+                });
             }
-            StringBuilder iconState = new StringBuilder().append(org.telegram.messenger.OriGramIconPacks.getRequestedPack());
-            for (org.telegram.messenger.OriGramIconStack.Layer layer : org.telegram.messenger.OriGramCustomIconPack.getRequestedLayers()) {
-                iconState.append(':').append(layer.generation).append(':').append(layer.enabled);
-            }
-            String nextIcons = iconState.toString();
-            if (force || !nextIcons.equals(iconKey)) {
+
+            String nextIcons = org.telegram.messenger.OriGramAppearanceSamples.iconKey();
+            if (!nextIcons.equals(iconKey)) {
                 iconKey = nextIcons;
                 int revision = ++iconRevision;
-                new Thread(() -> {
-                    try {
-                        Drawable[] result = org.telegram.messenger.OriGramCustomIconPack.preview(app, iconIds);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            if (revision != iconRevision) return;
-                            for (int i = 0; i < icons.length; i++) if (result[i] != null) icons[i].setImageDrawable(result[i]);
-                        });
-                    } catch (Exception e) { FileLog.e(e); }
-                }, "OriGramAppearanceIcons").start();
+                java.lang.ref.WeakReference<AppearanceAssetsPreview> target = new java.lang.ref.WeakReference<>(this);
+                org.telegram.messenger.OriGramAppearanceSamples.icons(app, nextIcons, result -> {
+                    AppearanceAssetsPreview view = target.get();
+                    if (view == null || revision != view.iconRevision) return;
+                    if (result == null) { view.iconKey = null; return; }
+                    for (int i = 0; i < view.icons.length; i++) {
+                        if (result[i] != null) view.icons[i].setImageBitmap(result[i]);
+                        else view.icons[i].setImageResource(org.telegram.messenger.OriGramAppearanceSamples.iconId(i));
+                    }
+                });
             }
+
             String nextEmoji = org.telegram.messenger.OriGramLocalEmoji.requestedId(app);
-            if (force || !nextEmoji.equals(emojiKey)) {
+            if (!nextEmoji.equals(emojiKey)) {
                 emojiKey = nextEmoji;
                 int revision = ++emojiRevision;
-                new Thread(() -> {
-                    android.graphics.Bitmap[] result = org.telegram.messenger.OriGramLocalEmoji.preview(app, emojiSamples);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (revision != emojiRevision) {
-                            for (android.graphics.Bitmap bitmap : result) if (bitmap != null) bitmap.recycle();
-                            return;
-                        }
-                        for (int i = 0; i < emojis.length; i++) if (result[i] != null) emojis[i].setImageBitmap(result[i]);
-                    });
-                }, "OriGramAppearanceEmoji").start();
+                java.lang.ref.WeakReference<AppearanceAssetsPreview> target = new java.lang.ref.WeakReference<>(this);
+                org.telegram.messenger.OriGramAppearanceSamples.emojis(app, nextEmoji, result -> {
+                    AppearanceAssetsPreview view = target.get();
+                    if (view == null || revision != view.emojiRevision) return;
+                    if (result == null) { view.emojiKey = null; return; }
+                    for (int i = 0; i < view.emojis.length; i++) {
+                        if (result[i] != null) view.emojis[i].setImageBitmap(result[i]);
+                        else view.emojis[i].setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(
+                                org.telegram.messenger.OriGramAppearanceSamples.emoji(i)));
+                    }
+                });
             }
         }
     }
