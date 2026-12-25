@@ -173,7 +173,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             this.provider = provider; this.source = source; this.target = target; this.text = text;
         }
     }
-    private CancellationSignal signal;
+    private CancellationSignal signal, replySignal;
+    private static final android.util.LruCache<String, String> replyCache = new android.util.LruCache<>(64);
     private Runnable timeout;
     private String result, status;
     private boolean failed, savingCredentials;
@@ -204,6 +205,122 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         timeout = null;
         if (signal != null) signal.cancel();
         signal = null;
+        if (replySignal != null) replySignal.cancel();
+        replySignal = null;
+    }
+
+    private static String localReply(String target) {
+        if (TextUtils.isEmpty(target)) return null;
+        String code = target.toLowerCase(Locale.ROOT).replace('_', '-');
+        if ("zh-hant".equals(code) || "zh-tw".equals(code) || "zh-hk".equals(code)) return "我也愛你";
+        if ("sr-latn".equals(code)) return "I ja tebe volim";
+        if ("mn-mong".equals(code) || "iu-latn".equals(code) || "tlh-piqd".equals(code)) return null;
+        switch (code.split("-")[0]) {
+            case "ru": return "И я тебя";
+            case "en": return "Love you too";
+            case "eo": return "Mi ankaŭ amas vin";
+            case "ja": return "私も愛してる";
+            case "zh": return "我也爱你";
+            case "yue": return "我都愛你";
+            case "ko": return "나도 사랑해";
+            case "uk": return "Я теж тебе кохаю";
+            case "be": return "Я таксама цябе кахаю";
+            case "de": return "Ich liebe dich auch";
+            case "fr": return "Je t’aime aussi";
+            case "es": return "Yo también te quiero";
+            case "pt": return "Também te amo";
+            case "it": return "Ti amo anch’io";
+            case "nl": return "Ik hou ook van jou";
+            case "af": return "Ek is ook lief vir jou";
+            case "fi": return "Minäkin rakastan sinua";
+            case "sv": return "Jag älskar dig också";
+            case "da": return "Jeg elsker også dig";
+            case "no": case "nb": case "nn": return "Jeg elsker deg også";
+            case "is": return "Ég elska þig líka";
+            case "et": return "Ma armastan sind ka";
+            case "lv": return "Es arī tevi mīlu";
+            case "lt": return "Aš irgi tave myliu";
+            case "pl": return "Ja też cię kocham";
+            case "cs": return "Taky tě miluju";
+            case "sk": return "Aj ja ťa ľúbim";
+            case "sl": return "Tudi jaz te ljubim";
+            case "hr": case "bs": return "I ja tebe volim";
+            case "sr": return "И ја тебе волим";
+            case "mk": return "И јас те сакам";
+            case "bg": return "И аз те обичам";
+            case "ro": return "Și eu te iubesc";
+            case "hu": return "Én is szeretlek";
+            case "el": return "Κι εγώ σ’ αγαπώ";
+            case "sq": return "Edhe unë të dua";
+            case "tr": return "Ben de seni seviyorum";
+            case "az": return "Mən də səni sevirəm";
+            case "tt": return "Мин дә сине яратам";
+            case "kk": return "Мен де сені жақсы көремін";
+            case "uz": return "Men ham seni sevaman";
+            case "ky": return "Мен да сени сүйөм";
+            case "tk": return "Men hem seni söýýärin";
+            case "tg": return "Ман ҳам туро дӯст медорам";
+            case "mn": return "Би ч бас чамд хайртай";
+            case "ka": return "მეც მიყვარხარ";
+            case "hy": return "Ես էլ քեզ եմ սիրում";
+            case "ar": return "وأنا أحبك أيضًا";
+            case "he": case "iw": return "גם אני אוהב אותך";
+            case "fa": case "prs": return "من هم دوستت دارم";
+            case "hi": return "मैं भी तुमसे प्यार करता हूँ";
+            case "ur": return "میں بھی تم سے محبت کرتا ہوں";
+            case "bn": return "আমিও তোমাকে ভালোবাসি";
+            case "ne": return "म पनि तिमीलाई माया गर्छु";
+            case "ta": return "நானும் உன்னை காதலிக்கிறேன்";
+            case "te": return "నేను కూడా నిన్ను ప్రేమిస్తున్నాను";
+            case "kn": return "ನಾನೂ ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ";
+            case "ml": return "ഞാനും നിന്നെ സ്നേഹിക്കുന്നു";
+            case "gu": return "હું પણ તને પ્રેમ કરું છું";
+            case "mr": return "मीही तुझ्यावर प्रेम करतो";
+            case "id": case "in": return "Aku juga mencintaimu";
+            case "ms": return "Saya juga sayang awak";
+            case "vi": return "Mình cũng yêu bạn";
+            case "th": return "รักเหมือนกันนะ";
+            case "tl": case "fil": return "Mahal din kita";
+            case "sw": return "Nakupenda pia";
+            case "ca": return "Jo també t’estimo";
+            case "gl": return "Eu tamén te quero";
+            case "eu": return "Nik ere maite zaitut";
+            case "ga": return "Tá grá agam duit freisin";
+            case "cy": return "Dw i’n dy garu di hefyd";
+            case "gd": return "Tha gaol agam ort cuideachd";
+            case "la": return "Ego quoque te amo";
+            case "mi": return "Aroha hoki au ki a koe";
+            default: return null;
+        }
+    }
+
+    private static String replyKey(int account, int provider, String target) {
+        return account + ":" + provider + ":" + target;
+    }
+
+    private static String previewReply(int account, int provider, String target) {
+        String reply = localReply(target);
+        if (reply == null) reply = replyCache.get(replyKey(account, provider, target));
+        return TextUtils.isEmpty(reply) ? "❤️" : reply + (reply.endsWith("❤️") ? "" : " ❤️");
+    }
+
+    private void requestReplyIfNeeded() {
+        final int provider = SharedConfig.translationProvider();
+        final String target = TranslateAlert2.getToLanguage();
+        final String key = replyKey(currentAccount, provider, target);
+        if (localReply(target) != null || replyCache.get(key) != null ||
+                !OriGramTranslationLanguages.supports(provider, target)) return;
+        final int id = generation;
+        replySignal = new CancellationSignal();
+        OriGramTranslationEngine.translateDetailed(currentAccount, provider, "I love you too", "en", target, replySignal,
+                (value, failure) -> {
+                    if (id != generation || previewHost == null || closing) return;
+                    replySignal = null;
+                    if (!TextUtils.isEmpty(value) && value.length() <= 256) {
+                        replyCache.put(key, value.trim());
+                        renderPreview();
+                    }
+                });
     }
 
     private String failureLabel(String code) {
@@ -243,6 +360,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         if (!failed) previewResults.put(currentAccount, new PreviewResult(SharedConfig.translationProvider(), sourceIndex, TranslateAlert2.getToLanguage(), result));
         status = failed ? failureLabel(failure) + " " + tr("Нажмите для повтора.", "Tap to retry.") : null;
         renderPreview();
+        if (!failed) requestReplyIfNeeded();
     }
 
     private void requestPreview() {
@@ -708,7 +826,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         previewHost.removeAllViews();
         final String previewTargetLabel = targetLabel;
         ThemePreviewMessagesCell preview = buildTranslationPreview(previewHost.getContext(), editorOwner().getParentLayout(),
-                resourceProvider, sourceIndex, provider, targetLabel, result, status, failed,
+                resourceProvider, sourceIndex, provider, targetLabel, previewReply(currentAccount, provider, target), result, status, failed,
                 title -> {
                     int[] ids = providerIds();
                     String[] names = new String[ids.length];
@@ -769,16 +887,16 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             }
         }
         return buildTranslationPreview(context, navigation, resources, source, provider,
-                OriGramTranslationLanguages.displayName(target), translated, null, false, null, null, null);
+                OriGramTranslationLanguages.displayName(target), previewReply(account, provider, target), translated, null, false, null, null, null);
     }
 
     private static ThemePreviewMessagesCell buildTranslationPreview(Context context,
             org.telegram.ui.ActionBar.INavigationLayout navigation, Theme.ResourcesProvider resourceProvider,
-            int sourceIndex, int provider, String targetLabel, String result, String status, boolean failed,
+            int sourceIndex, int provider, String targetLabel, String reply, String result, String status, boolean failed,
             java.util.function.Consumer<TextView> titleBinder, java.util.function.Consumer<TextView> languageBinder,
             Runnable retry) {
         ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(context, navigation,
-                ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, resourceProvider, SOURCE_TEXTS[sourceIndex]) {
+                ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, resourceProvider, SOURCE_TEXTS[sourceIndex], reply) {
             @Override protected boolean isPassiveAppearancePreview() { return true; }
         };
         if (result != null && SharedConfig.translationInline()) {
