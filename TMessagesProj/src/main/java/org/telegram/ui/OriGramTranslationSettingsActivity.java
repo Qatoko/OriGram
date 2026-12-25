@@ -16,6 +16,8 @@ import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramInlineLabelIcon;
 import org.telegram.ui.Components.OriGramPreviewLayout;
+import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramPreviewTransition;
 import org.telegram.ui.Components.OriGramPreviewBackground;
@@ -90,6 +92,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         cover.setAlpha(0);
         root.addView(editorHost, root.indexOfChild(list) + 1, new FrameLayout.LayoutParams(-1, -1));
         background.coverHeader(editorHost);
+        installDropdownOverlay();
         updateInlineInsets(list);
         OriGramPreviewTransition.open(editorHost, editorPanel, previewArea, cover, -1, background,
                 () -> !closing && editorHost != null, () -> {
@@ -110,6 +113,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     void closeInline(boolean animated) {
         if (inlineOwner == null || editorHost == null || closing && animated) return;
         closing = true;
+        if (dropdownOverlay != null) dropdownOverlay.close(false);
         cancelPending();
         background.cancelFade();
         background.coverHeader(editorHost);
@@ -117,6 +121,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         Runnable finish = () -> {
             if (editorHost == null) return;
             background.finish();
+            if (dropdownOverlay != null) dropdownOverlay.setTranslationZ(oldOverlayZ);
+            dropdownOverlay = null;
             if (editorHost.getParent() instanceof ViewGroup) ((ViewGroup) editorHost.getParent()).removeView(editorHost);
             previewHost = null;
             editorHost = null;
@@ -129,7 +135,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     OriGramSheetMotion.BackMotion inlineBackMotion() {
-        if (closing || editorPanel == null) return null;
+        if (closing || editorPanel == null || editorOwner().closeOpenMenuOverlay(false)) return null;
         OriGramSheetMotion.BackMotion motion = OriGramPreviewTransition.beginBack(editorPanel, background, () -> {
             closeInline(true);
             return true;
@@ -146,12 +152,18 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private void dismissEditor() {
+        if (editorOwner().closeOpenMenuOverlay(true)) return;
         if (inlineOwner != null) closeInline(true);
         else finishFragment();
     }
     private FrameLayout previewHost;
     private int previewHeightLimit;
-    private OriGramActionButton providerCell, languageCell, credentialsCell, inputLanguageCell, restrictedCell;
+    private OriGramActionButton credentialsCell, restrictedCell;
+    private OriGramDropdown providerCell, languageCell, inputLanguageCell;
+    private ArrayList<TranslateController.Language> availableLanguages = new ArrayList<>();
+    private int languageOffset;
+    private SimpleActionBarMenuOverlay dropdownOverlay;
+    private float oldOverlayZ;
     private ChoiceStrip sourceChoices, displayChoices, positionChoices;
     private EditorToggle manualCell, chatCell;
     private TextInfoPrivacyCell previewInfo;
@@ -284,7 +296,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
         buildEditor(context);
-        fragmentView = editorHost;
+        FrameLayout root = new FrameLayout(context);
+        root.addView(editorHost, new FrameLayout.LayoutParams(-1, -1));
+        fragmentView = root;
+        installDropdownOverlay();
         requestPreview();
         return fragmentView;
     }
@@ -441,10 +456,21 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 requestPreview();
             }
         });
-        providerCell = row(context, R.drawable.msg_settings, OriGramActionButton.Kind.PANEL, this::chooseProvider);
+        int[] providers = providerIds();
+        String[] providerNames = new String[providers.length];
+        for (int i = 0; i < providers.length; i++) providerNames[i] = engineName(providers[i]);
+        providerCell = dropdown(context, R.drawable.msg_settings, og("translator"), providerNames,
+                index -> providers[index] == SharedConfig.translationProvider(),
+                index -> chooseProvider(providers[index]));
         credentialsCell = row(context, R.drawable.msg2_permissions, OriGramActionButton.Kind.PANEL, this::chooseCredentials);
-        languageCell = row(context, R.drawable.settings_language, OriGramActionButton.Kind.PANEL, this::chooseLanguage);
-        inputLanguageCell = row(context, R.drawable.msg_message, OriGramActionButton.Kind.PANEL, this::chooseInputLanguage);
+        languageCell = dropdown(context, R.drawable.settings_language, LocaleController.getString(R.string.TranslateTo),
+                new String[0], this::isTargetLanguageSelected, this::chooseLanguage);
+        inputLanguageCell = dropdown(context, R.drawable.msg_message, tr("Язык перед отправкой", "Translate before sending"),
+                new String[0], index -> index < availableLanguages.size() &&
+                        SharedConfig.translationInputLanguage().equalsIgnoreCase(availableLanguages.get(index).code),
+                this::chooseInputLanguage);
+        languageCell.setMenuMaxHeightDp(320);
+        inputLanguageCell.setMenuMaxHeightDp(320);
         OriGramSettingsCapsules.wrap(content, resourceProvider,
                 OriGramSettingsCapsules.heading(context, resourceProvider, og("translator")),
                 sourceChoices, providerCell, credentialsCell, languageCell, inputLanguageCell);
@@ -639,6 +665,48 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         return cell;
     }
 
+    private OriGramDropdown dropdown(Context context, int icon, String title, String[] choices,
+                                      java.util.function.IntPredicate selected, java.util.function.IntConsumer choose) {
+        OriGramDropdown cell = new OriGramDropdown(context, resourceProvider, title, choices, selected, choose, false, null);
+        cell.setLabelIcon(icon);
+        cell.setUniformSecondaryColor(true);
+        content.addView(cell, LayoutHelper.createLinear(-1, -2));
+        return cell;
+    }
+
+    private void installDropdownOverlay() {
+        dropdownOverlay = editorOwner().getSimpleMenuOverlay();
+        if (dropdownOverlay == null) return;
+        oldOverlayZ = dropdownOverlay.getTranslationZ();
+        dropdownOverlay.bringToFront();
+        dropdownOverlay.setTranslationZ(editorHost.getZ() + 2f);
+        providerCell.setStandaloneOverlay(dropdownOverlay);
+        languageCell.setStandaloneOverlay(dropdownOverlay);
+        inputLanguageCell.setStandaloneOverlay(dropdownOverlay);
+    }
+
+    private boolean isTargetLanguageSelected(int index) {
+        boolean followsApp = !org.telegram.messenger.MessagesController.getGlobalMainSettings().contains("translate_to_language");
+        if (languageOffset == 1 && index == 0) return followsApp;
+        int languageIndex = index - languageOffset;
+        return !(followsApp && languageOffset == 1) && languageIndex >= 0 && languageIndex < availableLanguages.size()
+                && TranslateAlert2.getToLanguage().equalsIgnoreCase(availableLanguages.get(languageIndex).code);
+    }
+
+    private void refreshLanguageDropdowns(int provider) {
+        availableLanguages = OriGramTranslationLanguages.languages(provider);
+        languageOffset = OriGramTranslationLanguages.supports(provider,
+                LocaleController.getInstance().getCurrentLocale().getLanguage()) ? 1 : 0;
+        String[] targetNames = new String[availableLanguages.size() + languageOffset];
+        String[] inputNames = new String[availableLanguages.size()];
+        if (languageOffset == 1) targetNames[0] = tr("Как в приложении", "Follow app language");
+        for (int i = 0; i < availableLanguages.size(); i++) {
+            targetNames[i + languageOffset] = inputNames[i] = availableLanguages.get(i).displayName;
+        }
+        languageCell.setChoices(targetNames);
+        inputLanguageCell.setChoices(inputNames);
+    }
+
     private OriGramActionButton row(Context context, int icon, OriGramActionButton.Kind kind, Runnable action) {
         OriGramActionButton cell = new OriGramActionButton(context, resourceProvider, kind, "");
         cell.setTag(icon);
@@ -658,7 +726,9 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                     && !OriGramTranslationLanguages.sameLanguage(provider, SOURCE_CODES[i], TranslateAlert2.getToLanguage());
             sourceChoices.strip.getChildAt(i).setAlpha(available ? 1f : .45f);
         }
-        setActionValue(providerCell, og("translator"), engineName(provider), true);
+        providerCell.refresh();
+        providerCell.setEnabled(!savingCredentials);
+        refreshLanguageDropdowns(provider);
         credentialsCell.setVisibility(OriGramTranslationEngine.supportsCredentials(provider) ? View.VISIBLE : View.GONE);
         setActionValue(credentialsCell, tr("Настройка API", "API setup"), OriGramTranslationEngine.hasCredential(provider)
                 ? tr("Ключ сохранён", "Key saved") : tr("Необязательно", "Optional"), true);
@@ -669,11 +739,11 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         } else if (provider == SharedConfig.TRANSLATE_ANDROID) {
             targetLabel += " · " + tr("Зависит от устройства", "Device dependent");
         }
-        setActionValue(languageCell, LocaleController.getString(R.string.TranslateTo), targetLabel, true);
+        languageCell.setDisplayedValue(targetLabel);
         String input = SharedConfig.translationInputLanguage();
         String inputLabel = OriGramTranslationLanguages.displayName(input);
         if (!OriGramTranslationLanguages.supports(provider, input)) inputLabel += " · " + tr("Не поддерживается", "Unsupported");
-        setActionValue(inputLanguageCell, tr("Язык перед отправкой", "Translate before sending"), inputLabel, true);
+        inputLanguageCell.setDisplayedValue(inputLabel);
         displayChoices.select(SharedConfig.translationInline() ? 1 : 0);
         positionChoices.select(SharedConfig.translationPosition());
         positionChoices.setVisibility(SharedConfig.translationInline() ? View.VISIBLE : View.GONE);
@@ -712,29 +782,20 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         previewInfo.setClickable(failed);
     }
 
-    private void chooseProvider() {
-        if (editorActivity() == null || savingCredentials) return;
-        int[] ids = providerIds();
-        String[] names = new String[ids.length];
-        for (int i = 0; i < ids.length; i++) names[i] = engineName(ids[i]);
-        AlertDialog.Builder builder = new AlertDialog.Builder(editorActivity(), resourceProvider);
-        builder.setTitle(og("translator"));
-        builder.setItems(names, (dialog, index) -> {
-            int provider = ids[index];
-            if (provider == SharedConfig.translationProvider()) return;
-            boolean keepChat = getMessagesController().getTranslateController().isChatTranslateEnabled();
-            if (OriGramTranslationEngine.external(provider)) {
-                AlertDialog.Builder confirm = new AlertDialog.Builder(editorActivity(), resourceProvider);
-                confirm.setTitle(engineName(provider));
-                confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Личный ключ не требуется. Неофициальные интерфейсы могут быть недоступны; для DeepL можно настроить официальный API.",
-                        "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. A personal key is not required. Unofficial endpoints may be unavailable; an official API is optional for DeepL."));
-                confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-                if (keepChat) confirm.setMessage(tr("Выбранный сервис будет использоваться и для перевода чатов. Обычные сообщения при переводе передаются ему; защищённые не отправляются. Возможен расход лимита API.", "The selected service will also translate chats. Ordinary messages are sent to it when translated; protected messages are not sent. API quotas may apply."));
-                confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> selectProvider(provider, keepChat));
-                editorDialog(confirm.create());
-            } else selectProvider(provider, keepChat);
-        });
-        editorDialog(builder.create());
+    private void chooseProvider(int provider) {
+        if (editorActivity() == null || savingCredentials || closing) return;
+        if (provider == SharedConfig.translationProvider()) return;
+        boolean keepChat = getMessagesController().getTranslateController().isChatTranslateEnabled();
+        if (OriGramTranslationEngine.external(provider)) {
+            AlertDialog.Builder confirm = new AlertDialog.Builder(editorActivity(), resourceProvider);
+            confirm.setTitle(engineName(provider));
+            confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Личный ключ не требуется. Неофициальные интерфейсы могут быть недоступны; для DeepL можно настроить официальный API.",
+                    "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. A personal key is not required. Unofficial endpoints may be unavailable; an official API is optional for DeepL."));
+            confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+            if (keepChat) confirm.setMessage(tr("Выбранный сервис будет использоваться и для перевода чатов. Обычные сообщения при переводе передаются ему; защищённые не отправляются. Возможен расход лимита API.", "The selected service will also translate chats. Ordinary messages are sent to it when translated; protected messages are not sent. API quotas may apply."));
+            confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> selectProvider(provider, keepChat));
+            editorDialog(confirm.create());
+        } else selectProvider(provider, keepChat);
     }
 
     private void notifyChatTranslationChanged() {
@@ -756,6 +817,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         if (savingCredentials) return;
         savingCredentials = true;
         credentialsCell.setEnabled(false);
+        providerCell.setEnabled(false);
         chatCell.setEnabled(false);
         cancelPending();
         // Revoke automatic translation before changing between public and paid transport.
@@ -770,6 +832,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 savingCredentials = false;
                 if (previewHost == null || isFinished || closing) return;
                 credentialsCell.setEnabled(true);
+                providerCell.setEnabled(true);
                 chatCell.setEnabled(true);
                 if (provider != SharedConfig.translationProvider()) return;
                 if (saved) {
@@ -811,39 +874,18 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         if (alert.getWindow() != null) alert.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
     }
 
-    private void chooseInputLanguage() {
-        if (editorActivity() == null) return;
-        int provider = SharedConfig.translationProvider();
-        ArrayList<TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
-        String[] names = new String[languages.size()];
-        for (int i = 0; i < names.length; i++) names[i] = languages.get(i).displayName;
-        AlertDialog.Builder builder = new AlertDialog.Builder(editorActivity(), resourceProvider);
-        builder.setTitle(tr("Язык перед отправкой", "Translate before sending"));
-        builder.setItems(names, (dialog, index) -> {
-            SharedConfig.setTranslationInputLanguage(languages.get(index).code);
-            renderPreview();
-        });
-        editorDialog(builder.create());
+    private void chooseInputLanguage(int index) {
+        if (closing || index < 0 || index >= availableLanguages.size()) return;
+        SharedConfig.setTranslationInputLanguage(availableLanguages.get(index).code);
+        renderPreview();
     }
 
-    private void chooseLanguage() {
-        if (editorActivity() == null) return;
-        int provider = SharedConfig.translationProvider();
-        ArrayList<TranslateController.Language> languages = OriGramTranslationLanguages.languages(provider);
-        boolean followAppSupported = OriGramTranslationLanguages.supports(provider, LocaleController.getInstance().getCurrentLocale().getLanguage());
-        int offset = followAppSupported ? 1 : 0;
-        String[] names = new String[languages.size() + offset];
-        if (followAppSupported) names[0] = tr("Как в приложении", "Follow app language");
-        for (int i = 0; i < languages.size(); i++) names[i + offset] = languages.get(i).displayName;
-        AlertDialog.Builder builder = new AlertDialog.Builder(editorActivity(), resourceProvider);
-        builder.setTitle(LocaleController.getString(R.string.TranslateTo));
-        builder.setItems(names, (dialog, index) -> {
-            if (offset == 1 && index == 0) TranslateAlert2.resetToLanguage();
-            else TranslateAlert2.setToLanguage(languages.get(index - offset).code);
-            notifyChatTranslationChanged();
-            requestPreview();
-        });
-        editorDialog(builder.create());
+    private void chooseLanguage(int index) {
+        if (closing || index < 0 || index >= availableLanguages.size() + languageOffset) return;
+        if (languageOffset == 1 && index == 0) TranslateAlert2.resetToLanguage();
+        else TranslateAlert2.setToLanguage(availableLanguages.get(index - languageOffset).code);
+        notifyChatTranslationChanged();
+        requestPreview();
     }
 
     @Override public void onFragmentDestroy() {
