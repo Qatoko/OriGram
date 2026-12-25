@@ -102,14 +102,18 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
     @SuppressLint("ClickableViewAccessibility")
     protected ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, boolean oriGramAppearance) {
-        this(context, layout, type, dialogId, resourcesProvider, oriGramAppearance, null);
+        this(context, layout, type, dialogId, resourcesProvider, oriGramAppearance, null, null);
     }
 
     public ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, String translationSample) {
-        this(context, layout, type, dialogId, resourcesProvider, false, translationSample);
+        this(context, layout, type, dialogId, resourcesProvider, false, translationSample, null);
     }
 
-    private ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, boolean oriGramAppearance, String translationSample) {
+    public ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, String translationSample, String translationReply) {
+        this(context, layout, type, dialogId, resourcesProvider, false, translationSample, translationReply);
+    }
+
+    private ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider, boolean oriGramAppearance, String translationSample, String translationReply) {
         super(context);
         this.type = type;
         int currentAccount = UserConfig.selectedAccount;
@@ -170,8 +174,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             message2.eventId = 1;
 
             TLRPC.Message reply = new TLRPC.TL_message();
-            reply.message = "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
-                    ? "И я тебя ❤️" : "Love you too ❤️";
+            reply.message = translationReply == null ? "❤️" : translationReply;
             reply.date = incomingDate + 60;
             reply.dialog_id = 1;
             reply.flags = 257;
