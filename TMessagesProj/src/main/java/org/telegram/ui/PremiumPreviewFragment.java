@@ -2576,7 +2576,11 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         popupLayout.useAccentForPlus = true;
         popupLayout.setSelected(documentId);
         popupLayout.setSaveState(3);
-        popupLayout.setScrimDrawable(scrimDrawable, scrimDrawableParent);
+        // The business cell keeps drawing its status while the popup is open.
+        // Do not paint a second, displaced copy of the same animated emoji.
+        if (this.type != FEATURES_BUSINESS) {
+            popupLayout.setScrimDrawable(scrimDrawable, scrimDrawableParent);
+        }
         popup[0] = selectAnimatedEmojiDialog = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
             @Override
             public void dismiss() {
