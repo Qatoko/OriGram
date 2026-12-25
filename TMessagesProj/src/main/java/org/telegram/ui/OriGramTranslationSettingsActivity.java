@@ -459,6 +459,11 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         refreshNativeControls();
         sourceChoices.select(sourceIndex);
         int provider = SharedConfig.translationProvider();
+        for (int i = 0; i < SOURCE_CODES.length; i++) {
+            boolean available = OriGramTranslationLanguages.supports(provider, SOURCE_CODES[i])
+                    && !OriGramTranslationLanguages.sameLanguage(provider, SOURCE_CODES[i], TranslateAlert2.getToLanguage());
+            sourceChoices.strip.getChildAt(i).setAlpha(available ? 1f : .45f);
+        }
         setActionValue(providerCell, og("translator"), engineName(provider), true);
         credentialsCell.setVisibility(OriGramTranslationEngine.supportsCredentials(provider) ? View.VISIBLE : View.GONE);
         setActionValue(credentialsCell, tr("Настройка API", "API setup"), OriGramTranslationEngine.hasCredential(provider)
@@ -514,7 +519,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private void chooseProvider() {
-        if (getParentActivity() == null) return;
+        if (getParentActivity() == null || savingCredentials) return;
         int[] ids = providerIds();
         String[] names = new String[ids.length];
         for (int i = 0; i < ids.length; i++) names[i] = engineName(ids[i]);
@@ -547,11 +552,9 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private void selectProvider(int provider, boolean keepChat) {
-        OriGramTranslationProviderSheet.setDefaultProvider(provider);
-        if (keepChat && OriGramTranslationEngine.external(provider)) {
-            SharedConfig.setTranslationExternalChat(true);
-            notifyChatTranslationChanged();
-        }
+        if (savingCredentials) return;
+        getMessagesController().getTranslateController().setChatTranslateEnabled(keepChat);
+        OriGramTranslationProviderSheet.setDefaultProvider(provider, keepChat);
         requestPreview();
     }
 
