@@ -15,6 +15,7 @@ import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import android.widget.FrameLayout;
 import android.widget.EditText;
@@ -47,6 +48,7 @@ import org.telegram.ui.Components.OriGramTranslationProviderSheet;
 public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private FrameLayout previewHost;
+    private int previewHeightLimit;
     private OriGramActionButton providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell, inputLanguageCell, restrictedCell;
     private EditorToggle manualCell, chatCell;
     private TextInfoPrivacyCell previewInfo;
@@ -178,7 +180,14 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
-        LinearLayout root = new LinearLayout(context);
+        LinearLayout root = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
+                previewHeightLimit = OriGramPreviewLayout.fitPreview(available, Math.round(available * .38f),
+                        AndroidUtilities.dp(42), AndroidUtilities.dp(100));
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider));
         fragmentView = root;
@@ -188,7 +197,20 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         previewHost.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
                 Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider)));
         previewHost.setClipToOutline(true);
-        root.addView(previewHost, LayoutHelper.createLinear(-1, -2, 12, 8, 12, 0));
+        ScrollView previewViewport = new ScrollView(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(Math.max(0, previewHeightLimit), MeasureSpec.AT_MOST));
+            }
+        };
+        previewViewport.setVerticalScrollBarEnabled(false);
+        previewViewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        previewViewport.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
+                Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider)));
+        previewViewport.setClipToOutline(true);
+        previewViewport.addView(previewHost, new ScrollView.LayoutParams(-1, -2));
+        root.addView(previewViewport, LayoutHelper.createLinear(-1, -2,
+                OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
+                OriGramPreviewLayout.PREVIEW_SIDE_DP, 0));
         previewInfo = new TextInfoPrivacyCell(context, resourceProvider);
         previewInfo.setTextGravity(Gravity.CENTER);
         previewInfo.setTopPadding(5);
@@ -200,10 +222,16 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
+        android.graphics.drawable.GradientDrawable panelSurface = new android.graphics.drawable.GradientDrawable();
+        panelSurface.setColor(Theme.getColor(Theme.key_dialogBackground, resourceProvider));
+        float corner = AndroidUtilities.dp(24);
+        panelSurface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+        scroll.setBackground(panelSurface);
+        scroll.setClipToOutline(false);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+        content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
         manualCell = toggle(context, R.drawable.msg_message);
