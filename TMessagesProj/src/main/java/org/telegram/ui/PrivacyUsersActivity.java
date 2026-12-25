@@ -82,6 +82,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     private int blockedCategories = ALL_BLOCKED_CATEGORIES;
     private int blockedFiltersRow = -1, blockedSelectionRow = -1, blockedEmptyRow = -1;
     private final HashSet<Long> selectedBlocked = new HashSet<>();
+    private static final int MENU_UNBLOCK_SELECTED = 71;
 
     private int rowCount;
     private int blockUserRow;
@@ -203,12 +204,17 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1 && onBackPressed(true)) {
+                if (id == MENU_UNBLOCK_SELECTED && currentType == TYPE_BLOCKED) {
+                    confirmSelectedBlocked();
+                } else if (id == -1 && onBackPressed(true)) {
                     finishFragment();
                 }
             }
         });
 
+        if (currentType == TYPE_BLOCKED) {
+            simpleActionBar.createActionMode().addItemWithWidth(MENU_UNBLOCK_SELECTED, R.drawable.msg_user_remove, dp(54));
+        }
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
         ThemeBind.backgroundColor(frameLayout, Theme.key_windowBackgroundGray);
@@ -300,15 +306,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 }
             } else if (position >= usersStartRow && position < usersEndRow) {
                 if (currentType == TYPE_BLOCKED) {
-                    Bundle args = new Bundle();
-                    long uid = blockedPeerAt(position);
-                    if (!selectedBlocked.isEmpty()) {
-                        toggleBlockedSelection(uid);
-                        return;
-                    }
-                    if (uid > 0) args.putLong("user_id", uid);
-                    else args.putLong("chat_id", -uid);
-                    presentFragment(new ProfileActivity(args));
+                    // BlockedTile owns its click and long-click gestures.
+                    return;
                 } else {
                     Bundle args = new Bundle();
                     long uid = uidArray.get(position - usersStartRow);
@@ -326,7 +325,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             if (bulkLoading || bulkRunning) return false;
             if (position >= usersStartRow && position < usersEndRow) {
                 if (currentType == TYPE_BLOCKED) {
-                    toggleBlockedSelection(blockedPeerAt(position));
+                    return false; // BlockedTile owns selection.
                 } else {
                     showUnblockAlert(uidArray.get(position - usersStartRow), view);
                 }
@@ -517,7 +516,34 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     private void toggleBlockedSelection(long id) {
         if (bulkLoading || bulkRunning) return;
         if (!selectedBlocked.add(id)) selectedBlocked.remove(id);
-        updateRows();
+        refreshBlockedSelection();
+    }
+
+    private void refreshBlockedSelection() {
+        if (currentType != TYPE_BLOCKED || simpleActionBar == null) return;
+        int count = selectedBlocked.size();
+        boolean shown = simpleActionBar.isActionModeShowed();
+        if (count > 0) {
+            simpleActionBar.setActionModeCount(count, shown);
+            if (!shown) simpleActionBar.showActionMode();
+        } else if (shown) simpleActionBar.hideActionMode();
+        if (listView == null) return;
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            View child = listView.getChildAt(i);
+            if (child instanceof BlockedTile) ((BlockedTile) child).updateSelection(true);
+        }
+    }
+
+    private void openBlockedPeer(long id) {
+        if (bulkLoading || bulkRunning || id == 0) return;
+        if (!selectedBlocked.isEmpty()) {
+            toggleBlockedSelection(id);
+            return;
+        }
+        Bundle args = new Bundle();
+        if (id > 0) args.putLong("user_id", id);
+        else args.putLong("chat_id", -id);
+        presentFragment(new ProfileActivity(args));
     }
 
     private void confirmSelectedBlocked() {
@@ -600,7 +626,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 blockUserDetailRow = rowCount++;
             }
             blockedFiltersRow = rowCount++;
-            if (!selectedBlocked.isEmpty()) blockedSelectionRow = rowCount++;
             usersHeaderRow = rowCount++;
             usersStartRow = rowCount;
             rowCount += blockedMatches.size();
@@ -608,6 +633,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             if (blockedMatches.isEmpty()) blockedEmptyRow = rowCount++;
             usersDetailRow = rowCount++;
             if (listViewAdapter != null) listViewAdapter.notifyDataSetChanged();
+            refreshBlockedSelection();
             return;
         }
         if (!blockedUsersActivity || getMessagesController().totalBlockedCount >= 0) {
@@ -698,7 +724,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         if (currentType == TYPE_BLOCKED && !selectedBlocked.isEmpty()) {
             if (invoked) {
                 selectedBlocked.clear();
-                updateRows();
+                refreshBlockedSelection();
             }
             return false;
         }
@@ -857,6 +883,12 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -1);
             cardParams.setMargins(dp(4), dp(4), dp(4), dp(4));
             addView(card, cardParams);
+            card.setOnClickListener(v -> { if (bound) openBlockedPeer(peerId); });
+            card.setOnLongClickListener(v -> {
+                if (!bound || bulkLoading || bulkRunning) return false;
+                toggleBlockedSelection(peerId);
+                return true;
+            });
             placeholder = new AvatarDrawable(getResourceProvider());
             avatar = new BackupImageView(context);
             avatar.setRoundRadius(dp(29));
@@ -884,7 +916,16 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             menu.setTextSize(23);
             ThemeBind.textColor(menu, Theme.key_windowBackgroundWhiteGrayText);
             menu.setContentDescription(bulkText("Действия", "Actions"));
-            menu.setOnClickListener(v -> showUnblockAlert(peerId, menu));
+            menu.setOnClickListener(v -> {
+                if (!bound || bulkLoading || bulkRunning) return;
+                if (!selectedBlocked.isEmpty()) toggleBlockedSelection(peerId);
+                else showUnblockAlert(peerId, menu);
+            });
+            menu.setOnLongClickListener(v -> {
+                if (!bound || bulkLoading || bulkRunning) return false;
+                toggleBlockedSelection(peerId);
+                return true;
+            });
             FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(32), dp(36), Gravity.TOP | Gravity.LEFT);
             mp.leftMargin = dp(5);
             mp.topMargin = dp(5);
@@ -899,15 +940,22 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             cp.rightMargin = dp(7);
             addView(checkBox, cp);
         }
+        void updateSelection(boolean animated) {
+            boolean selected = bound && selectedBlocked.contains(peerId);
+            checkBox.setDrawUnchecked(!selectedBlocked.isEmpty());
+            checkBox.setChecked(selected, animated);
+            setSelected(selected);
+            menu.setVisibility(selectedBlocked.isEmpty() ? View.VISIBLE : View.INVISIBLE);
+            menu.setEnabled(!bulkLoading && !bulkRunning);
+            card.setEnabled(!bulkLoading && !bulkRunning);
+        }
         void bind(long id) {
             boolean animate = bound && peerId == id;
             peerId = id;
             bound = true;
-            boolean selected = selectedBlocked.contains(id);
             card.setBackground(blockedSurface(false));
             checkBox.setColor(Theme.key_checkbox, Theme.key_checkbox, Theme.key_checkboxCheck);
-            checkBox.setChecked(selected, animate);
-            setSelected(selected);
+            updateSelection(animate);
             TLRPC.User user = id > 0 ? getMessagesController().getUser(id) : null;
             TLRPC.Chat chat = id < 0 ? getMessagesController().getChat(-id) : null;
             if (user != null) {
@@ -927,8 +975,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 name.setText(Long.toString(id));
                 status.setText(bulkText("Неизвестный", "Unknown"));
             }
-            menu.setVisibility(selectedBlocked.isEmpty() ? View.VISIBLE : View.INVISIBLE);
-            menu.setEnabled(!bulkLoading && !bulkRunning);
         }
     }
 
