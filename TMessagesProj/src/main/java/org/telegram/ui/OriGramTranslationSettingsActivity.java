@@ -4,6 +4,18 @@ import android.content.Context;
 import android.os.CancellationSignal;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.Gravity;
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
+import android.text.style.RelativeSizeSpan;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.text.InputType;
@@ -35,9 +47,10 @@ import org.telegram.ui.Components.OriGramTranslationProviderSheet;
 public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private FrameLayout previewHost;
-    private TextSettingsCell providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell, inputLanguageCell;
+    private EditorAction providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell, inputLanguageCell, restrictedCell;
+    private EditorToggle manualCell, chatCell;
     private TextInfoPrivacyCell previewInfo;
-    private TextCheckCell externalChatCell;
+    private EditorToggle externalChatCell;
     private int sourceIndex, generation;
     private CancellationSignal signal;
     private Runnable timeout;
@@ -156,35 +169,82 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         return new String[]{og("translation_below"), og("translation_above"), og("translation_replace")};
     }
 
+    @Override protected boolean useSimpleActionBar() { return true; }
+
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setTitle(og("translation_tools"));
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(og("translation_tools"));
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider));
+        fragmentView = root;
+
+        // Preview stays above the independently scrollable settings.
+        previewHost = new FrameLayout(context);
+        previewHost.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
+                Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider)));
+        previewHost.setClipToOutline(true);
+        root.addView(previewHost, LayoutHelper.createLinear(-1, -2, 12, 8, 12, 0));
+        previewInfo = new TextInfoPrivacyCell(context, resourceProvider);
+        previewInfo.setTextGravity(Gravity.CENTER);
+        previewInfo.setTopPadding(5);
+        previewInfo.setBottomPadding(8);
+        previewInfo.setOnClickListener(v -> { if (failed) requestPreview(); });
+        root.addView(previewInfo, LayoutHelper.createLinear(-1, -2));
+
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
-        scroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider));
-        fragmentView = scroll;
+        scroll.setVerticalScrollBarEnabled(false);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), AndroidUtilities.dp(8));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-        previewHost = new FrameLayout(context);
-        content.addView(previewHost, LayoutHelper.createLinear(-1, -2, 12, 8, 12, 0));
-        previewInfo = new TextInfoPrivacyCell(context);
-        previewInfo.setOnClickListener(v -> { if (failed) requestPreview(); });
-        content.addView(previewInfo, LayoutHelper.createLinear(-1, -2));
-        sourceCell = row(context, this::chooseSource);
-        providerCell = row(context, this::chooseProvider);
-        credentialsCell = row(context, this::chooseCredentials);
-        languageCell = row(context, this::chooseLanguage);
-        inputLanguageCell = row(context, this::chooseInputLanguage);
-        displayCell = row(context, this::chooseDisplay);
-        positionCell = row(context, this::choosePosition);
-        TextCheckCell fallback = new TextCheckCell(context, 16, false, resourceProvider);
-        fallback.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider));
+
+        manualCell = toggle(context, R.drawable.msg_message);
+        manualCell.setOnClickListener(v -> {
+            boolean value = !getMessagesController().getTranslateController().isContextTranslateEnabled();
+            getMessagesController().getTranslateController().setContextTranslateEnabled(value);
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
+            refreshNativeControls();
+        });
+        chatCell = toggle(context, R.drawable.msg_groups);
+        chatCell.setOnClickListener(v -> {
+            boolean value = !getMessagesController().getTranslateController().isFeatureAvailable();
+            if (value && !getUserConfig().isPremium()) {
+                showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, false));
+                return;
+            }
+            getMessagesController().getTranslateController().setChatTranslateEnabled(value);
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
+            refreshNativeControls();
+        });
+        restrictedCell = row(context, R.drawable.msg_disable, OriGramActionButton.Kind.PAGE, () -> {
+            RestrictedLanguagesSelectActivity next = new RestrictedLanguagesSelectActivity();
+            next.setCurrentAccount(currentAccount);
+            presentFragment(next);
+        });
+        OriGramSettingsCapsules.wrap(content, resourceProvider,
+                OriGramSettingsCapsules.heading(context, resourceProvider, LocaleController.getString(R.string.TranslateMessages)),
+                manualCell, chatCell, restrictedCell);
+
+        sourceCell = row(context, R.drawable.msg2_smile_status, OriGramActionButton.Kind.PANEL, this::chooseSource);
+        providerCell = row(context, R.drawable.msg_settings, OriGramActionButton.Kind.PANEL, this::chooseProvider);
+        credentialsCell = row(context, R.drawable.msg2_permissions, OriGramActionButton.Kind.PANEL, this::chooseCredentials);
+        languageCell = row(context, R.drawable.msg_language, OriGramActionButton.Kind.PANEL, this::chooseLanguage);
+        inputLanguageCell = row(context, R.drawable.msg_message, OriGramActionButton.Kind.PANEL, this::chooseInputLanguage);
+        OriGramSettingsCapsules.wrap(content, resourceProvider,
+                OriGramSettingsCapsules.heading(context, resourceProvider, og("translator")),
+                sourceCell, providerCell, credentialsCell, languageCell, inputLanguageCell);
+
+        displayCell = row(context, R.drawable.msg_view_file, OriGramActionButton.Kind.PANEL, this::chooseDisplay);
+        positionCell = row(context, R.drawable.msg_reorder, OriGramActionButton.Kind.PANEL, this::choosePosition);
+        EditorToggle fallback = toggle(context, R.drawable.msg_link);
         SharedConfig.MessageOption option = SharedConfig.MessageOption.GOOGLE_FALLBACK;
         fallback.setTextAndValueAndCheck(og("google_fallback"), og("google_fallback_info"), option.enabled(), true, false);
         fallback.setOnClickListener(v -> {
@@ -192,9 +252,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             fallback.setChecked(option.enabled());
             notifyChatTranslationChanged();
         });
-        content.addView(fallback, LayoutHelper.createLinear(-1, -2));
-        externalChatCell = new TextCheckCell(context, 16, false, resourceProvider);
-        externalChatCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider));
+        externalChatCell = toggle(context, R.drawable.msg_groups);
         externalChatCell.setOnClickListener(v -> {
             if (SharedConfig.translationExternalChat()) {
                 setExternalChat(false);
@@ -208,15 +266,96 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             confirm.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> setExternalChat(true));
             showDialog(confirm.create());
         });
-        content.addView(externalChatCell, LayoutHelper.createLinear(-1, -2));
+        OriGramSettingsCapsules.wrap(content, resourceProvider, null, displayCell, positionCell, fallback, externalChatCell);
+        refreshNativeControls();
         if ("eo".equalsIgnoreCase(TranslateAlert2.getToLanguage())) sourceIndex = 1;
         requestPreview();
-        return scroll;
+        return root;
     }
 
-    private TextSettingsCell row(Context context, Runnable action) {
-        TextSettingsCell cell = new TextSettingsCell(context, 16, resourceProvider);
-        cell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider));
+    private void refreshNativeControls() {
+        if (manualCell == null) return;
+        boolean manualAllowed = getMessagesController().isTranslationsManualEnabled();
+        boolean chatAllowed = getMessagesController().isTranslationsAutoEnabled() && !getMessagesController().premiumFeaturesBlocked();
+        boolean manual = getMessagesController().getTranslateController().isContextTranslateEnabled();
+        boolean chat = getMessagesController().getTranslateController().isFeatureAvailable();
+        manualCell.setVisibility(manualAllowed ? View.VISIBLE : View.GONE);
+        manualCell.setTextAndValueAndCheck(LocaleController.getString(R.string.ShowTranslateButton), null, manual, false, false);
+        chatCell.setVisibility(chatAllowed ? View.VISIBLE : View.GONE);
+        chatCell.icon = !getUserConfig().isPremium() ? R.drawable.permission_locked : R.drawable.msg_groups;
+        chatCell.setTextAndValueAndCheck(LocaleController.getString(R.string.ShowTranslateChatButton), null, chat, false, false);
+        restrictedCell.setVisibility(manual || chat ? View.VISIBLE : View.GONE);
+        java.util.HashSet<String> codes = RestrictedLanguagesSelectActivity.getRestrictedLanguages();
+        String value = "";
+        if (codes.size() == 1) {
+            value = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(codes.iterator().next(), new boolean[1]));
+        } else if (codes.size() > 1) {
+            value = String.format(LocaleController.getPluralString("Languages", codes.size()), codes.size());
+        }
+        restrictedCell.setTextAndValue(LocaleController.getString(R.string.DoNotTranslate), value, false);
+        if (manualCell.getParent() instanceof View) ((View) manualCell.getParent()).setVisibility(manualAllowed || chatAllowed || manual || chat ? View.VISIBLE : View.GONE);
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        refreshNativeControls();
+    }
+
+    private static CharSequence label(CharSequence title, CharSequence value) {
+        if (TextUtils.isEmpty(value)) return title;
+        SpannableStringBuilder text = new SpannableStringBuilder(title);
+        text.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.append('\n');
+        int from = text.length();
+        text.append(value);
+        text.setSpan(new RelativeSizeSpan(.83f), from, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.CharacterStyle() {
+            @Override public void updateDrawState(android.text.TextPaint paint) {
+                paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+            }
+        }, from, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    private final class EditorAction extends OriGramActionButton {
+        final int icon;
+        EditorAction(Context context, int icon, Kind kind) {
+            super(context, resourceProvider, kind, "");
+            this.icon = icon;
+            setMaxLines(8);
+        }
+        void setTextAndValue(CharSequence title, CharSequence value, boolean divider) {
+            setTypeface(TextUtils.isEmpty(value) ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            setText(label(title, value));
+            OriGramInlineLabelIcon.apply(this, icon);
+            setContentDescription(label(title, value));
+        }
+    }
+
+    private final class EditorToggle extends OriGramToggleButton {
+        int icon;
+        EditorToggle(Context context, int icon) {
+            super(context, resourceProvider, "");
+            this.icon = icon;
+            setMaxLines(12);
+        }
+        void setTextAndValueAndCheck(CharSequence title, CharSequence value, boolean checked, boolean multiline, boolean divider) {
+            setTypeface(TextUtils.isEmpty(value) ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            setText(label(title, value));
+            setLabelIcon(icon);
+            setContentDescription(label(title, value));
+            setChecked(checked);
+        }
+    }
+
+    private EditorToggle toggle(Context context, int icon) {
+        EditorToggle cell = new EditorToggle(context, icon);
+        content.addView(cell, LayoutHelper.createLinear(-1, -2));
+        return cell;
+    }
+
+    private EditorAction row(Context context, int icon, OriGramActionButton.Kind kind, Runnable action) {
+        EditorAction cell = new EditorAction(context, icon, kind);
         cell.setOnClickListener(v -> action.run());
         content.addView(cell, LayoutHelper.createLinear(-1, -2));
         return cell;
@@ -224,6 +363,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
 
     private void renderPreview() {
         if (previewHost == null) return;
+        refreshNativeControls();
         sourceCell.setTextAndValue(tr("Язык примера", "Sample language"), sourceLabels()[sourceIndex], true);
         int provider = SharedConfig.translationProvider();
         externalChatCell.setVisibility(provider == SharedConfig.TRANSLATE_TELEGRAM ? View.GONE : View.VISIBLE);
