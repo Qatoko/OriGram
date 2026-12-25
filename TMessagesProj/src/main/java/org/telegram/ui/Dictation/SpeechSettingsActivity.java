@@ -76,7 +76,6 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static final int ID_PARAGRAPHS = 13; // tinypar: long on-device transcriptions in paragraphs
     private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
     public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
-    private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
 
     private OriGramToggleButton autoRow;
     private UItem languagesItem, whereItem;
@@ -185,9 +184,16 @@ public class SpeechSettingsActivity extends UniversalFragment {
         } else {
             listView.scrollToPosition(pos);
         }
-        languageScroll.post(() -> {
-            if (languageScroll != null && target.getParent() == languageList) {
-                languageScroll.scrollTo(0, target.getTop());
+        final ScrollView scroll = languageScroll;
+        scroll.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override public void onGlobalLayout() {
+                if (scroll != languageScroll || target.getParent() != languageList) {
+                    scroll.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    return;
+                }
+                if (!scroll.isShown() || scroll.getHeight() == 0 || target.getHeight() == 0) return;
+                scroll.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                scroll.scrollTo(0, target.getTop());
                 target.announceForAccessibility(target.name.getText());
             }
         });
@@ -305,8 +311,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
         for (String lang : rowLanguages) {
             if (DictationAsr.isLanguageUserDownloaded(lang)) installed++;
         }
-        languageExpand.setText(label(tr("Выбор языков", "Choose languages"),
-                installed + " / " + rowLanguages.length));
+        CharSequence summary = label(tr("Выбор языков", "Choose languages"),
+                installed + " / " + rowLanguages.length);
+        if (!TextUtils.equals(languageExpand.getText(), summary)) languageExpand.setText(summary);
         languageExpand.setExpanded(languagesExpanded);
     }
 
