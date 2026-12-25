@@ -159,11 +159,10 @@ public class TranslateController extends BaseController {
 
     public void oriGramTranslationSettingsChanged() {
         cancelAllTranslations();
-        for (int i = 0; i < translatingDialogs.size(); i++) {
-            long dialogId = translatingDialogs.keyAt(i);
-            if (Boolean.TRUE.equals(translatingDialogs.valueAt(i))) {
-                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, isTranslatingDialog(dialogId));
-            }
+        HashSet<Long> affected = new HashSet<>(translatableDialogs);
+        for (int i = 0; i < translatingDialogs.size(); i++) affected.add(translatingDialogs.keyAt(i));
+        for (long dialogId : affected) {
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, isTranslatingDialog(dialogId));
         }
     }
 
@@ -237,6 +236,14 @@ public class TranslateController extends BaseController {
         return isChatTranslateEnabled() && (UserConfig.getInstance(currentAccount).isPremium() || oriGramExternalChatEnabled());
     }
 
+    /** The user's per-account switch is separate from server and provider availability. */
+    public boolean isChatTranslateRequested() {
+        if (chatTranslateEnabled == null) {
+            chatTranslateEnabled = messagesController.getMainSettings().getBoolean("translate_chat_button", true);
+        }
+        return chatTranslateEnabled;
+    }
+
     public boolean isFeatureAvailable(long dialogId) {
         if (!isChatTranslateEnabled()) {
             return false;
@@ -253,13 +260,12 @@ public class TranslateController extends BaseController {
     private Boolean contextTranslateEnabled;
 
     public boolean isChatTranslateEnabled() {
-        if (!getMessagesController().isTranslationsAutoEnabled() && !oriGramExternalChatEnabled()) {
-            return false;
+        // A selected external engine requires consent; never fall back silently
+        // to the native whole-chat translator when that consent is absent.
+        if (SharedConfig.translationProvider() != SharedConfig.TRANSLATE_TELEGRAM) {
+            return oriGramExternalChatEnabled() && isChatTranslateRequested();
         }
-        if (chatTranslateEnabled == null) {
-            chatTranslateEnabled = messagesController.getMainSettings().getBoolean("translate_chat_button", true);
-        }
-        return chatTranslateEnabled;
+        return getMessagesController().isTranslationsAutoEnabled() && isChatTranslateRequested();
     }
 
     public boolean isContextTranslateEnabled() {
@@ -847,9 +853,9 @@ public class TranslateController extends BaseController {
             messageObject.messageOwner.translatedText = null;
             messageObject.messageOwner.translatedToLanguage = null;
         }
-        // External access does not unlock native-only message types for non-premium accounts.
-        TLRPC.Chat nativeChat = getMessagesController().getChat(-dialogId);
-        if (oriGramExternalChatEnabled() && !getUserConfig().isPremium() && (nativeChat == null || !nativeChat.autotranslation)) return;
+        // The selected external engine handles only eligible text. Unsupported or
+        // protected messages stay original rather than silently switching providers.
+        if (oriGramExternalChatEnabled()) return;
         MessageObject potentialReplyMessageObject;
         if (!keepReply && messageObject.type != MessageObject.TYPE_ARTICLE && (
                 (messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal ? messageObject.messageOwner.translatedVoiceTranscription : messageObject.messageOwner.translatedText) == null && messageObject.messageOwner.translatedPoll == null ||
@@ -1690,7 +1696,7 @@ public class TranslateController extends BaseController {
     }
 
     private boolean isLanguageRestricted(String lng) {
-        if (getUserConfig().isPremium()) {
+        if (getUserConfig().isPremium() || oriGramExternalChatEnabled()) {
             return RestrictedLanguagesSelectActivity.getRestrictedLanguages().contains(lng);
         }
         try {
