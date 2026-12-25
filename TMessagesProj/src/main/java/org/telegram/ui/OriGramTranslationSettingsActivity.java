@@ -706,6 +706,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             android.transition.TransitionManager.beginDelayedTransition(previewHost, fade);
         }
         previewHost.removeAllViews();
+        final String previewTargetLabel = targetLabel;
         ThemePreviewMessagesCell preview = buildTranslationPreview(previewHost.getContext(), editorOwner().getParentLayout(),
                 resourceProvider, sourceIndex, provider, targetLabel, result, status, failed,
                 title -> {
@@ -722,7 +723,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                     previewLanguages.removeIf(language -> OriGramTranslationLanguages.sameLanguage(provider, language.code, SOURCE_CODES[sourceIndex]));
                     String[] namesForPreview = new String[previewLanguages.size()];
                     for (int i = 0; i < namesForPreview.length; i++) namesForPreview[i] = previewLanguages.get(i).displayName;
-                    TranslateAlert2.setHeaderLink(languages, sourceLabels()[sourceIndex] + " → ", targetLabel,
+                    TranslateAlert2.setHeaderLink(languages, sourceLabels()[sourceIndex] + " → ", previewTargetLabel,
                             Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourceProvider), () ->
                                     TranslateAlert2.openHeaderChoices(languages, resourceProvider, namesForPreview,
                                             index -> OriGramTranslationLanguages.sameLanguage(provider, target, previewLanguages.get(index).code),
