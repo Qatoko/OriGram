@@ -398,7 +398,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             items.add(settingItem(ID_QUICK_REACTION, R.drawable.msg2_reactions2, getString(R.string.DoubleTapSetting), null));
             items.add(UItem.asShadow(addStickersBotSpan(getString(currentType == TYPE_EMOJIPACKS ? R.string.EmojiBotInfo : R.string.StickersBotInfo))));
 
-            items.add(UItem.asHeader(getString(R.string.StickersSettings)));
+            items.add(StickerHeaderFactory.of(getString(R.string.StickersSettings)));
             suggestRow = items.size();
             items.add(settingItem(ID_SUGGEST_STICKERS, R.drawable.msg2_smile_status, getString(R.string.SuggestStickers), suggestStickersName()));
             largeEmojiRow = items.size();
@@ -414,7 +414,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
 
         if (sets.size() > 0) {
-            items.add(UItem.asHeader(getString(currentType == TYPE_EMOJIPACKS
+            items.add(StickerHeaderFactory.of(getString(currentType == TYPE_EMOJIPACKS
                     ? R.string.ChooseStickerMyEmojiPacks : R.string.ChooseStickerMyStickerSets)));
 
             adapter.reorderSectionStart();
@@ -444,7 +444,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 items.add(UItem.asShadow(null));
             }
 
-            items.add(UItem.asHeader(getString(currentType == TYPE_EMOJIPACKS ? R.string.FeaturedEmojiPacks : R.string.FeaturedStickers)));
+            items.add(StickerHeaderFactory.of(getString(currentType == TYPE_EMOJIPACKS ? R.string.FeaturedEmojiPacks : R.string.FeaturedStickers)));
             for (TLRPC.StickerSetCovered set : featured) {
                 final UItem featuredItem =
                     FeaturedStickerSetCell2.Factory.of(set)
@@ -867,6 +867,33 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             if (dropdown != null) dropdown.addColorKeys(keys);
             if (action != null) action.addColorKeys(keys);
         }
+    }
+
+    private static final class StickerHeaderFactory extends UItem.UItemFactory<TextView> {
+        static { setup(new StickerHeaderFactory()); }
+
+        static UItem of(CharSequence label) {
+            UItem item = UItem.ofFactory(StickerHeaderFactory.class);
+            item.text = label;
+            return item;
+        }
+
+        @Override public TextView createView(Context context, RecyclerListView listView, int account,
+                                             int classGuid, Theme.ResourcesProvider provider) {
+            TextView title = org.telegram.ui.Components.OriGramSettingsCapsules.heading(context, provider, "");
+            title.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            title.setTypeface(AndroidUtilities.bold());
+            title.setPadding(dp(6), dp(12), dp(6), dp(6));
+            return title;
+        }
+
+        @Override public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter,
+                                       UniversalRecyclerView listView) {
+            ((TextView) view).setText(item.text);
+        }
+
+        @Override public boolean isClickable() { return false; }
+        @Override public boolean contentsEquals(UItem a, UItem b) { return TextUtils.equals(a.text, b.text); }
     }
 
     private static final class StickerSettingFactory extends UItem.UItemFactory<StickerSettingRow> {
