@@ -90,11 +90,22 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         background.coverHeader(editorHost);
         installDropdownOverlay();
         updateInlineInsets(list);
+        // Render the same initial sample as the overview before the opening layout.
+        // A live translation can complete immediately (e.g. from a provider cache)
+        // and must not replace the message hierarchy during the entrance.
+        result = initialPreviewText(currentAccount, SharedConfig.translationProvider(),
+                sourceIndex, TranslateAlert2.getToLanguage());
+        renderPreview();
+        final int openingGeneration = generation;
         OriGramPreviewTransition.open(editorHost, editorPanel, previewArea, cover, -1, background,
                 () -> !closing && editorHost != null, () -> {
                     if (background.detach()) background.hideHeader(editorHost);
+                    if (editorHost != null) editorHost.postOnAnimation(() -> {
+                        if (!closing && editorHost != null && generation == openingGeneration) {
+                            requestPreview(true);
+                        }
+                    });
                 });
-        requestPreview();
     }
 
     void updateInlineInsets(RecyclerListView list) {
@@ -355,15 +366,23 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private void finishPreview(int id, String value, String engine, String failure) {
         if (id != generation || previewHost == null || closing) return;
         cancelPending();
+        final String oldResult = result, oldStatus = status;
+        final boolean oldFailed = failed;
         result = TextUtils.isEmpty(value) || value.length() > 16384 ? null : value;
         failed = result == null;
         if (!failed) previewResults.put(currentAccount, new PreviewResult(SharedConfig.translationProvider(), sourceIndex, TranslateAlert2.getToLanguage(), result));
         status = failed ? failureLabel(failure) + " " + tr("Нажмите для повтора.", "Tap to retry.") : null;
-        renderPreview();
+        if (!TextUtils.equals(oldResult, result) || !TextUtils.equals(oldStatus, status) || oldFailed != failed) {
+            renderPreview();
+        }
         if (!failed) requestReplyIfNeeded();
     }
 
     private void requestPreview() {
+        requestPreview(false);
+    }
+
+    private void requestPreview(boolean keepInitialSample) {
         if (closing || previewHost == null) return;
         cancelPending();
         int id = generation;
@@ -384,22 +403,24 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         final String from = SOURCE_CODES[sourceIndex];
         final String text = SOURCE_TEXTS[sourceIndex];
         final String engine = engineName(provider);
-        result = null;
+        if (!keepInitialSample) result = null;
         failed = false;
         if (!OriGramTranslationLanguages.supports(provider, target)) {
+            result = null;
             failed = true;
             status = tr("Язык перевода не поддерживается. Выберите другой язык.", "Target language is not supported. Choose another language.");
             renderPreview();
             return;
         }
         if (OriGramTranslationLanguages.sameLanguage(provider, from, target)) {
+            result = null;
             failed = true;
             status = tr("Выберите другой язык оригинала или перевода", "Choose a different source or target language");
             renderPreview();
             return;
         }
         status = null;
-        renderPreview();
+        if (!keepInitialSample) renderPreview();
         timeout = () -> finishPreview(id, null, engine, "timeout");
         AndroidUtilities.runOnUIThread(timeout, 20000);
         signal = new CancellationSignal();
@@ -873,6 +894,12 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         int provider = SharedConfig.translationProvider();
         String target = TranslateAlert2.getToLanguage();
         int source = selectSample(provider, target, lastPreviewSource);
+        String translated = initialPreviewText(account, provider, source, target);
+        return buildTranslationPreview(context, navigation, resources, source, provider,
+                OriGramTranslationLanguages.displayName(target), previewReply(account, provider, target), translated, null, false, null, null, null);
+    }
+
+    private static String initialPreviewText(int account, int provider, int source, String target) {
         PreviewResult cached = previewResults.get(account);
         String translated = null;
         if (cached != null && cached.provider == provider && cached.source == source &&
@@ -886,8 +913,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 case "ja": translated = SOURCE_TEXTS[2]; break;
             }
         }
-        return buildTranslationPreview(context, navigation, resources, source, provider,
-                OriGramTranslationLanguages.displayName(target), previewReply(account, provider, target), translated, null, false, null, null, null);
+        return translated;
     }
 
     private static ThemePreviewMessagesCell buildTranslationPreview(Context context,
