@@ -101,7 +101,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
     private int privacySectionRow;
     @Keep
-    private int blockedRow;
     @Keep
     private int phoneNumberRow;
     @Keep
@@ -130,17 +129,15 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     private int groupsRow;
     private int groupsDetailRow;
     private int securitySectionRow;
-    private int controlSectionRow, sessionSectionRow, loginSpacerRow, controlSpacerRow;
+    private int controlSectionRow, loginSpacerRow, controlSpacerRow;
     @Keep
     private int passwordRow;
-    private int sessionsRow;
     @Keep
     private int passcodeRow;
     @Keep
     private int autoDeleteMesages;
     @Keep
     private int passkeysRow;
-    private int sessionsDetailRow;
     private int newChatsHeaderRow;
     @Keep
     private int newChatsRow;
@@ -206,7 +203,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     private boolean feeValue;
 
     private boolean[] clear = new boolean[2];
-    private SessionsActivity devicesActivityPreload;
     private SessionsActivity webSessionsActivityPreload;
 
     @Override
@@ -214,7 +210,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         super.onFragmentCreate();
 
         getContactsController().loadPrivacySettings();
-        getMessagesController().getBlockedPeers(true);
         currentSync = newSync = getUserConfig().syncContacts;
         currentSuggest = newSuggest = getUserConfig().suggestContacts;
         TLRPC.GlobalPrivacySettings privacySettings = getContactsController().getGlobalPrivacySettings();
@@ -229,7 +224,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         loadPasskeys();
 
         getNotificationCenter().addWeakObserver(this, NotificationCenter.privacyRulesUpdated);
-        getNotificationCenter().addWeakObserver(this, NotificationCenter.blockedUsersDidLoad);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didSetOrRemoveTwoStepPassword);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateGlobalAutoDeleteTimer);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.contentSettingsLoaded);
@@ -239,14 +233,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         }
 
         getUserConfig().loadGlobalTTl();
-
-        devicesActivityPreload = new SessionsActivity(SessionsActivity.TYPE_DEVICES);
-        devicesActivityPreload.setDelegate(() -> {
-            if (listAdapter != null && sessionsRow >= 0) {
-                listAdapter.notifyItemChanged(sessionsRow);
-            }
-        });
-        devicesActivityPreload.loadSessions(false);
 
         webSessionsActivityPreload = new SessionsActivity(SessionsActivity.TYPE_WEB_SESSIONS);
         webSessionsActivityPreload.setDelegate(() -> {
@@ -266,7 +252,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
         getNotificationCenter().removeObserver(this, NotificationCenter.privacyRulesUpdated);
-        getNotificationCenter().removeObserver(this, NotificationCenter.blockedUsersDidLoad);
         getNotificationCenter().removeObserver(this, NotificationCenter.didSetOrRemoveTwoStepPassword);
         getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateGlobalAutoDeleteTimer);
         getNotificationCenter().removeObserver(this, NotificationCenter.contentSettingsLoaded);
@@ -383,11 +368,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                 if (getUserConfig().getGlobalTTl() >= 0) {
                     presentFragment(new AutoDeleteMessagesActivity());
                 }
-            } else if (position == blockedRow) {
-                presentFragment(new PrivacyUsersActivity());
-            } else if (position == sessionsRow) {
-                devicesActivityPreload.resetFragment();
-                presentFragment(devicesActivityPreload);
             } else if (position == webSessionsRow) {
                 webSessionsActivityPreload.resetFragment();
                 presentFragment(webSessionsActivityPreload);
@@ -744,8 +724,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             if (listAdapter != null) {
                 listAdapter.notifyDataSetChanged();
             }
-        } else if (id == NotificationCenter.blockedUsersDidLoad) {
-            if (listAdapter != null) listAdapter.notifyItemChanged(blockedRow);
         } else if (id == NotificationCenter.didSetOrRemoveTwoStepPassword) {
             if (args.length > 0) {
                 currentPassword = (TL_account.Password) args[0];
@@ -793,11 +771,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         loginSpacerRow = rowCount++;
         controlSectionRow = rowCount++;
         autoDeleteMesages = rowCount++;
-        blockedRow = rowCount++;
         controlSpacerRow = rowCount++;
-        sessionSectionRow = rowCount++;
-        sessionsRow = rowCount++;
-        sessionsDetailRow = rowCount++;
 
         privacySectionRow = rowCount++;
         phoneNumberRow = rowCount++;
@@ -1245,7 +1219,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == sensitiveContentRow || position == passcodeRow || position == passwordRow || position == passkeysRow || position == blockedRow || position == sessionsRow || position == secretWebpageRow || position == webSessionsRow ||
+            return position == sensitiveContentRow || position == passcodeRow || position == passwordRow || position == passkeysRow || position == secretWebpageRow || position == webSessionsRow ||
                     position == groupsRow && !getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_INVITE) ||
                     position == lastSeenRow && !getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_LASTSEEN) ||
                     position == callsRow && !getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_CALLS) ||
@@ -1470,8 +1444,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                         headerCell.setText(getString("SecurityTitle", R.string.SecurityTitle));
                     } else if (position == controlSectionRow) {
                         headerCell.setText("ru".equals(OriGramSettingsStrings.language()) ? "Ограничения и контроль" : "Restrictions and controls");
-                    } else if (position == sessionSectionRow) {
-                        headerCell.setText("ru".equals(OriGramSettingsStrings.language()) ? "Сеансы" : "Sessions");
                     } else if (position == advancedSectionRow) {
                         headerCell.setText(getString("DeleteMyAccount", R.string.DeleteMyAccount));
                     } else if (position == secretSectionRow) {
@@ -1515,23 +1487,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             value = getString("PasswordOff", R.string.PasswordOff);
                         }
                         textCell2.setTextAndValueAndIcon(getString("AutoDeleteMessages", R.string.AutoDeleteMessages), value, true, R.drawable.msg2_autodelete, true);
-                    } else if (position == sessionsRow) {
-                        String count = "";
-                        if (devicesActivityPreload.getSessionsCount() == 0) {
-                            if (getMessagesController().lastKnownSessionsCount == 0) {
-                                showLoading = true;
-                            } else {
-                                count = String.format(LocaleController.getInstance().getCurrentLocale(), "%d", getMessagesController().lastKnownSessionsCount);
-                            }
-                        } else {
-                            count = String.format(LocaleController.getInstance().getCurrentLocale(), "%d", devicesActivityPreload.getSessionsCount());
-                        }
-                        if (devicesActivityPreload.getSessionsCount() > 0) {
-                            getMessagesController().lastKnownSessionsCount = devicesActivityPreload.getSessionsCount();
-                        }
-                        CharSequence title = getString(R.string.SessionsTitle);
-                        if (!TextUtils.isEmpty(count)) title = TextUtils.concat(title, " (", count, ")");
-                        textCell2.setTextAndValueAndIcon(title, null, true, R.drawable.msg2_devices, false);
                     } else if (position == emailLoginRow) {
                         CharSequence val = "";
                         if (currentPassword == null) {
@@ -1584,15 +1539,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             icon = R.drawable.msg2_secret;
                         }
                         textCell2.setTextAndValueAndIcon(getString(R.string.Passcode), value, true, icon, true);
-                    } else if (position == blockedRow) {
-                        int totalCount = getMessagesController().totalBlockedCount;
-                        CharSequence title = getString("BlockedUsers", R.string.BlockedUsers);
-                        if (totalCount >= 0) {
-                            title = TextUtils.concat(title, " (", String.format(LocaleController.getInstance().getCurrentLocale(), "%d", totalCount), ")");
-                        } else {
-                            showLoading = true;
-                        }
-                        textCell2.setTextAndValueAndIcon(title, null, true, R.drawable.msg2_block2, true);
                     }
                     textCell2.setDrawLoading(showLoading, loadingLen, animated);
                     break;
@@ -1605,15 +1551,15 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     position == deleteAccountRow || position == webSessionsRow || position == groupsRow || position == paymentsClearRow ||
                     position == secretMapRow || position == contactsDeleteRow || position == botsBiometryRow) {
                 return 0;
-            } else if (position == privacyShadowRow || position == deleteAccountDetailRow || position == groupsDetailRow || position == sessionsDetailRow || position == secretDetailRow || position == botsDetailRow || position == contactsDetailRow || position == newChatsSectionRow || position == loginSpacerRow || position == controlSpacerRow) {
+            } else if (position == privacyShadowRow || position == deleteAccountDetailRow || position == groupsDetailRow || position == secretDetailRow || position == botsDetailRow || position == contactsDetailRow || position == newChatsSectionRow || position == loginSpacerRow || position == controlSpacerRow) {
                 return 4;
-            } else if (position == securitySectionRow || position == controlSectionRow || position == sessionSectionRow || position == advancedSectionRow || position == privacySectionRow || position == secretSectionRow || position == botsSectionRow || position == contactsSectionRow || position == newChatsHeaderRow) {
+            } else if (position == securitySectionRow || position == controlSectionRow || position == advancedSectionRow || position == privacySectionRow || position == secretSectionRow || position == botsSectionRow || position == contactsSectionRow || position == newChatsHeaderRow) {
                 return 2;
             } else if (position == sensitiveContentRow || position == secretWebpageRow || position == contactsSyncRow || position == contactsSuggestRow || position == newChatsRow) {
                 return 3;
             } else if (position == sensitiveContentShadowRow || position == botsAndWebsitesShadowRow) {
                 return 4;
-            } else if (position == autoDeleteMesages || position == sessionsRow || position == emailLoginRow || position == passwordRow || position == passkeysRow || position == passcodeRow || position == blockedRow) {
+            } else if (position == autoDeleteMesages || position == emailLoginRow || position == passwordRow || position == passkeysRow || position == passcodeRow) {
                 return 5;
             }
             return 0;
