@@ -1956,6 +1956,15 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public boolean draw(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
+        return drawInternal(canvas, backgroundThreadDrawHolder, -1);
+    }
+
+    /** Draw with the frame already sampled by the surrounding story contour. */
+    public boolean drawWithOriGramAvatarFrame(Canvas canvas, int frameIndex) {
+        return drawInternal(canvas, null, frameIndex);
+    }
+
+    private boolean drawInternal(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder, int oriGramFrameIndex) {
         boolean result = false;
         int oriGramShapeSave = -1;
         if (backgroundThreadDrawHolder == null && !suppressOriGramAvatarMask && oriGramAvatarShape != null && imageW > 0 && imageH > 0) {
@@ -1964,7 +1973,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 oriGramAvatarShapeMatrix = new Matrix();
                 oriGramAvatarShapeBounds = new RectF();
             }
-            oriGramRenderedFrameIndex=oriGramAvatarShape.currentFrameIndex();
+            oriGramRenderedFrameIndex = oriGramFrameIndex >= 0 ? oriGramFrameIndex : oriGramAvatarShape.currentFrameIndex();
             org.telegram.ui.Components.OriGramAvatarShape renderShape=oriGramAvatarShape.frameAt(oriGramRenderedFrameIndex);
             if (isVisible) oriGramAvatarShape.scheduleFrame(parentView);
             if (oriGramRenderedShape != renderShape || oriGramAvatarShapeBounds.left != imageX || oriGramAvatarShapeBounds.top != imageY

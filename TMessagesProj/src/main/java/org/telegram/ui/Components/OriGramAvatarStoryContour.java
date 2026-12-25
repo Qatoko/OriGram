@@ -19,6 +19,7 @@ public final class OriGramAvatarStoryContour {
     private float length, phase, expansionProgress;
     private OriGramAvatarShape.Expansion profileExpansion;
     private boolean clockwise;
+    private boolean emptyMask;
 
     public OriGramAvatarStoryContour() {
         expansionPaint.setStyle(Paint.Style.FILL_AND_STROKE);
@@ -36,6 +37,7 @@ public final class OriGramAvatarStoryContour {
         expansionProgress=progress;
         photoBounds.set(image); ringBounds.set(ring);
         length = 0;
+        emptyMask = false;
         if (next == null || image.isEmpty() || ring.isEmpty()) return;
         // The native story animation determines the available gap. Offset the
         // actual path rather than merely scaling it (important for concavity).
@@ -49,6 +51,11 @@ public final class OriGramAvatarStoryContour {
             matrix.setScale(bounds.width(), bounds.height());
             matrix.postTranslate(bounds.left, bounds.top);
             photo.transform(matrix);
+        }
+        // A transparent animation frame must not fall back to a circular story ring.
+        if (photo.isEmpty()) {
+            emptyMask = true;
+            return;
         }
         Path source = photo;
         if (gap > .01f) {
@@ -96,6 +103,7 @@ public final class OriGramAvatarStoryContour {
     }
 
     public boolean draw(Canvas canvas, Paint paint, float startAngle, float sweep) {
+        if (emptyMask) return true;
         if (length<=0 || paint==null) return false;
         if (Math.abs(sweep)>=359.999f) {canvas.drawPath(outer,paint);return true;}
         if (Math.abs(sweep)<=.001f) return true;

@@ -191,12 +191,16 @@ public class StoriesUtilities {
             params.inc = false;
         }
         params.showProgress = showProgress;
-        params.oriGramShape = avatarImage.getOriGramAvatarShape();
+        // Snapshot once: a frame boundary can occur while preparing the ring.
+        // The contour and the photograph must use exactly the same mask.
+        final org.telegram.ui.Components.OriGramAvatarShape avatarShape = avatarImage.getOriGramAvatarShape();
+        final int avatarFrame = avatarShape == null ? -1 : avatarShape.currentFrameIndex();
+        params.oriGramShape = avatarShape == null ? null : avatarShape.frameAt(avatarFrame);
         if (params.currentState == STATE_EMPTY && params.progressToSate == 1f) {
             avatarImage.setImageCoords(params.originalAvatarRect);
             canvas.save();
             canvas.scale(scale, scale, params.originalAvatarRect.centerX(), params.originalAvatarRect.centerY());
-            avatarImage.draw(canvas);
+            avatarImage.drawWithOriGramAvatarFrame(canvas, avatarFrame);
             canvas.restore();
             return;
         }
@@ -385,7 +389,7 @@ public class StoriesUtilities {
             }
         }
 
-        avatarImage.draw(canvas);
+        avatarImage.drawWithOriGramAvatarFrame(canvas, avatarFrame);
         params.drawnLive = drawLive > 0.5f;
         if (drawLive > 0) {
             insetTo += params.additionalInset;
