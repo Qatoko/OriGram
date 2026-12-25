@@ -417,7 +417,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     preview.layout(x, y, x + width, y + height);
                 }
             };
-            previewArea.setClipChildren(false);
+            previewArea.setClipChildren(true);
             previewArea.setClipToPadding(false);
             previewArea.setOnClickListener(v -> closeEffectsEditor(true));
             addView(previewArea, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -445,7 +445,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             cap = OriGramPreviewLayout.fitPreview(height, Math.round(MeasureSpec.getSize(heightSpec) * .42f),
                     OriGramPreviewLayout.panelChrome(0), panel.scroll.getPaddingBottom() + dp(44));
             measurePreview(MeasureSpec.getSize(widthSpec));
-            int previewHeight = panel.chatPreview == null ? 0 : panel.chatPreview.getMeasuredHeight();
+            int naturalPreviewHeight = panel.chatPreview == null ? 0 : panel.chatPreview.getMeasuredHeight();
+            int previewHeight = smoothPreviewHeight(widthSpec, cap, naturalPreviewHeight);
             panel.getLayoutParams().height = OriGramPreviewLayout.panelHeight(height, previewHeight);
             super.onMeasure(widthSpec, heightSpec);
         }
