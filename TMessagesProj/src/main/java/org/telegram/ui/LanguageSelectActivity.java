@@ -94,6 +94,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 
     private ActionBarMenuItem searchItem;
     private int translateSettingsBackgroundHeight;
+    private OriGramTranslationSettingsActivity translationEditor;
 
     @Override
     public boolean onFragmentCreate() {
@@ -123,6 +124,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
 
     @Override
     public void onFragmentDestroy() {
+        if (translationEditor != null) translationEditor.closeInline(false);
         super.onFragmentDestroy();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.suggestedLangpack);
     }
@@ -148,7 +150,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1) {
+                if (id == -1 && onBackPressed(true)) {
                     finishFragment();
                 }
             }
@@ -249,9 +251,14 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         listView.setOnItemClickListener((view, position) -> {
             try {
                 if (view instanceof TranslationPreviewRow) {
-                    OriGramTranslationSettingsActivity editor = new OriGramTranslationSettingsActivity();
-                    editor.setCurrentAccount(currentAccount);
-                    presentFragment(editor);
+                    if (translationEditor == null && fragmentView instanceof FrameLayout) {
+                        OriGramTranslationSettingsActivity editor = new OriGramTranslationSettingsActivity();
+                        translationEditor = editor;
+                        editor.openInline(this, (FrameLayout) fragmentView, listView, simpleActionBar, () -> {
+                            if (translationEditor == editor) translationEditor = null;
+                            if (listAdapter != null) listAdapter.notifyDataSetChanged();
+                        });
+                    }
                     return;
                 }
                 if (getParentActivity() == null || parentLayout == null || !(view instanceof LanguageTile)) {
@@ -447,9 +454,30 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
     @Override
     public void onResume() {
         super.onResume();
+        if (translationEditor != null) translationEditor.refreshInline();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
         }
+    }
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (translationEditor == null || hasShownSheet()) return super.onBackPressed(invoked);
+        if (invoked) translationEditor.closeInline(true);
+        return false;
+    }
+
+    @Override public org.telegram.ui.Components.OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (translationEditor == null || hasShownSheet()) return super.createOriGramBackMotion();
+        return translationEditor.inlineBackMotion();
+    }
+
+    @Override public boolean isSwipeBackEnabled(android.view.MotionEvent event) {
+        return translationEditor == null && super.isSwipeBackEnabled(event);
+    }
+
+    @Override public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        if (translationEditor != null) translationEditor.updateInlineInsets(listView);
     }
 
     public void search(final String query) {
