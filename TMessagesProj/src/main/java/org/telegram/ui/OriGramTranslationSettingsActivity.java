@@ -500,7 +500,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         }
         if (result != null && !SharedConfig.translationInline()) {
             LinearLayout windowPreview = new LinearLayout(previewHost.getContext());
-            windowPreview.setOrientation(VERTICAL);
+            windowPreview.setOrientation(LinearLayout.VERTICAL);
             windowPreview.addView(preview, new LinearLayout.LayoutParams(-1, -2));
             TextView translated = new TextView(previewHost.getContext());
             translated.setTextSize(15);
