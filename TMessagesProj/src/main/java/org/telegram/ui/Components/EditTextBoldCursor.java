@@ -216,6 +216,7 @@ public class EditTextBoldCursor extends EditTextEffects {
 
     public EditTextBoldCursor(Context context) {
         super(context);
+        if (org.telegram.messenger.OriGramSystemFonts.regular() != null) setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
         if (Build.VERSION.SDK_INT >= 26) {
             setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         }

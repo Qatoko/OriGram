@@ -191,6 +191,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == REQUEST_LOCAL_TEXT_FONT) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) importTextFont(data.getData());
+            return;
+        }
         if (requestCode == REQUEST_LOCAL_EMOJI_FONT) {
             if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) changeLocalEmoji(data.getData());
             return;
@@ -226,11 +230,56 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private static final int REQUEST_LOCAL_EMOJI_FONT = 28760;
+    private static final int REQUEST_LOCAL_TEXT_FONT = 28761;
+    private boolean localTextFontBusy;
     private int localEmojiRow = -1;
     private int systemFontRow = -1;
     private AppearanceAssetsEditor appearanceAssetsEditor;
     private int appearanceAssetsTab;
     private boolean localEmojiBusy;
+
+    private String fontText(String ru, String en) {
+        return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? ru : en;
+    }
+
+    private void importTextFont(android.net.Uri uri) {
+        Activity activity = getParentActivity();
+        if (activity == null || localTextFontBusy) return;
+        Context app = activity.getApplicationContext();
+        localTextFontBusy = true;
+        if (appearanceAssetsEditor != null) appearanceAssetsEditor.refreshControls();
+        new Thread(() -> {
+            boolean success = false;
+            try {
+                org.telegram.messenger.OriGramSystemFonts.install(app, uri);
+                success = true;
+            } catch (Exception e) { FileLog.e(e); }
+            final boolean ok = success;
+            AndroidUtilities.runOnUIThread(() -> {
+                localTextFontBusy = false;
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                refreshAppearanceAssets();
+                if (!ok) showDialog(new AlertDialog.Builder(activity)
+                        .setTitle(ogText("system_font_title"))
+                        .setMessage(fontText("Не удалось импортировать шрифт. Выберите корректный файл TTF или OTF.",
+                                "Could not import the font. Choose a valid TTF or OTF file."))
+                        .setPositiveButton(getString(R.string.OK), null).create());
+            });
+        }, "OriGramTextFontImport").start();
+    }
+
+    private void removeTextFont(org.telegram.messenger.OriGramSystemFonts.Entry entry) {
+        Activity activity = getParentActivity();
+        if (activity == null || localTextFontBusy) return;
+        showDialog(new AlertDialog.Builder(activity).setTitle(entry.name)
+                .setMessage(fontText("Удалить этот шрифт?", "Remove this font?"))
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.OK), (dialog, which) -> {
+                    if (org.telegram.messenger.OriGramSystemFonts.remove(activity.getApplicationContext(), entry.id)) {
+                        refreshAppearanceAssets();
+                    }
+                }).create());
+    }
 
     private void refreshLocalEmojiRow() {
         refreshAppearanceAssets();
@@ -1348,7 +1397,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         String iconKey, emojiKey;
         int iconRevision, emojiRevision;
         boolean fontSystem;
+        String fontId;
         boolean fontReady;
+        int fontRevision;
         android.graphics.Typeface bundledMedium;
 
         AppearanceAssetsPreview(Context context) {
@@ -1399,10 +1450,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void refresh(boolean force) {
             final Context app = getContext().getApplicationContext();
             boolean system = org.telegram.messenger.OriGramSystemFonts.requested(app);
-            if (!fontReady || fontSystem != system) {
+            String requestedFont = org.telegram.messenger.OriGramSystemFonts.requestedId(app);
+            if (!fontReady || fontSystem != system || !requestedFont.equals(fontId)) {
                 fontReady = true;
                 fontSystem = system;
-                if (system) {
+                fontId = requestedFont;
+                int revision = ++fontRevision;
+                if (!requestedFont.isEmpty()) {
+                    new Thread(() -> {
+                        android.graphics.Typeface face = org.telegram.messenger.OriGramSystemFonts.preview(app);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (revision != fontRevision || face == null) return;
+                            sampleTitle.setTypeface(org.telegram.messenger.OriGramSystemFonts.weighted(face, 500, false));
+                            sampleText.setTypeface(face);
+                        });
+                    }, "OriGramTextFontPreview").start();
+                } else if (system) {
                     android.graphics.Typeface base = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL);
                     sampleTitle.setTypeface(android.os.Build.VERSION.SDK_INT >= 28 ? android.graphics.Typeface.create(base, 500, false)
                             : android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
@@ -1627,7 +1690,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             catch (Exception e) {
                 FileLog.e(e);
                 if (request == REQUEST_LOCAL_EMOJI_FONT) showLocalEmojiMessage(ogText("local_emoji_failed"));
-                else showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
+                else if (request == REQUEST_LOCAL_TEXT_FONT) {
+                    Activity activity = getParentActivity();
+                    if (activity != null) showDialog(new AlertDialog.Builder(activity).setTitle(ogText("system_font_title"))
+                            .setMessage(fontText("Не удалось открыть выбор файла.", "Could not open the file picker."))
+                            .setPositiveButton(getString(R.string.OK), null).create());
+                } else showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
             }
         }
 
@@ -1658,13 +1726,32 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 hint = ogText("icon_pack_restart");
             } else if (selected == 1) {
                 boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(context);
+                String requestedFont = org.telegram.messenger.OriGramSystemFonts.requestedId(context);
                 for (boolean system : new boolean[]{false, true}) addChoice(ogText(system ? "system_font_android" : "system_font_telegram"),
-                        requested == system, () -> {
+                        requestedFont.isEmpty() && requested == system, () -> {
+                            if (localTextFontBusy) return;
                             org.telegram.messenger.OriGramSystemFonts.request(context, system);
                             refreshControls();
                             preview.refresh(false);
                         });
-                hint = ogText("system_font_info");
+                for (org.telegram.messenger.OriGramSystemFonts.Entry entry : org.telegram.messenger.OriGramSystemFonts.entries(context)) {
+                    OriGramToggleButton row = new OriGramToggleButton(context, getResourceProvider(), entry.name);
+                    row.setChecked(entry.id.equals(requestedFont));
+                    row.setOnClickListener(v -> {
+                        if (!localTextFontBusy && org.telegram.messenger.OriGramSystemFonts.select(context, entry.id)) {
+                            refreshControls();
+                            preview.refresh(false);
+                        }
+                    });
+                    row.setOnLongClickListener(v -> { removeTextFont(entry); return true; });
+                    controls.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                }
+                if (org.telegram.messenger.OriGramSystemFonts.supported()) {
+                    addAction(localTextFontBusy ? fontText("Импорт…", "Importing…") : fontText("Добавить шрифт", "Add font"),
+                            () -> { if (!localTextFontBusy) importFile(REQUEST_LOCAL_TEXT_FONT); });
+                }
+                hint = ogText("system_font_info") + "\n" + fontText("Удерживайте собственный шрифт для удаления.",
+                        "Hold a custom font to remove it.");
             } else {
                 String requested = org.telegram.messenger.OriGramLocalEmoji.requestedName(context);
                 addChoice(ogText("local_emoji_native"), requested.isEmpty(), () -> {

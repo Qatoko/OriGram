@@ -7800,7 +7800,9 @@ public class Theme {
                 dialogs_nameEncryptedPaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 dialogs_nameEncryptedPaint[a].setTypeface(AndroidUtilities.bold());
                 dialogs_messagePaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) dialogs_messagePaint[a].setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 dialogs_messagePrintingPaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) dialogs_messagePrintingPaint[a].setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             }
             dialogs_searchNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_searchNamePaint.setTypeface(AndroidUtilities.bold());
@@ -7809,6 +7811,7 @@ public class Theme {
             dialogs_messageNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_messageNamePaint.setTypeface(AndroidUtilities.bold());
             dialogs_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            if (org.telegram.messenger.OriGramSystemFonts.regular() != null) dialogs_timePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
             dialogs_timePaintBold = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_timePaintBoldAccent = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_archiveTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
@@ -7983,7 +7986,9 @@ public class Theme {
         synchronized (sync) {
             if (chat_msgTextPaint == null) {
                 chat_msgTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_msgTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_msgGameTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_msgGameTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_msgTextPaintEmoji = new TextPaint[6];
                 chat_msgTextPaintOneEmoji = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 chat_msgTextPaintTwoEmoji = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -7995,14 +8000,21 @@ public class Theme {
                 chat_replyNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_replyNamePaint.setTypeface(AndroidUtilities.bold());
                 chat_replyTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_replyTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_quoteTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_quoteTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_explanationTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_explanationTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_titleLabelTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_titleLabelTextPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_topicTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_topicTextPaint.setTypeface(AndroidUtilities.bold());
                 chat_forwardNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_forwardNamePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_adminPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_adminPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                if (org.telegram.messenger.OriGramSystemFonts.regular() != null) chat_timePaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
                 chat_msgTextCodePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 chat_msgTextCodePaint.setTypeface(Typeface.MONOSPACE);
                 chat_msgTextCode2Paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);

@@ -12,7 +12,10 @@ public final class OriGramEmojiFontFile {
     private static final int MAX_TABLES = 128;
     private OriGramEmojiFontFile() {}
 
-    public static void validate(File file) throws IOException {
+    public static void validate(File file) throws IOException { validate(file, true); }
+    public static void validateText(File file) throws IOException { validate(file, false); }
+
+    private static void validate(File file, boolean emoji) throws IOException {
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
             long length = in.length();
             if (length < 12 || length > MAX_BYTES) throw new IOException("Font size");
@@ -41,7 +44,10 @@ public final class OriGramEmojiFontFile {
             boolean color = has(tables, "CBDT", 4) && has(tables, "CBLC", 8)
                     || has(tables, "COLR", 14) && has(tables, "CPAL", 12)
                     || has(tables, "sbix", 8);
-            if (!color) throw new IOException("No supported color tables");
+            if (emoji && !color) throw new IOException("No supported color tables");
+            if (!emoji && (color || !(has(tables, "glyf", 1) && has(tables, "loca", 2)
+                    || has(tables, "CFF ", 4) || has(tables, "CFF2", 5))))
+                throw new IOException("Not an outline text font");
         }
     }
 

@@ -147,6 +147,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     public SimpleTextView(Context context) {
         super(context);
         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        if (org.telegram.messenger.OriGramSystemFonts.regular() != null) textPaint.setTypeface(org.telegram.messenger.OriGramSystemFonts.regular());
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
