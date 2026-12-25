@@ -11,6 +11,15 @@ package org.telegram.ui;
 import org.telegram.messenger.FileLog;
 import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.widget.LinearLayout;
+import androidx.recyclerview.widget.GridLayoutManager;
+import org.telegram.ui.Components.AvatarDrawable;
+import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.OriGramToggleButton;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Gravity;
@@ -66,6 +75,12 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     private EmptyTextProgressView emptyView;
     private String blockedQuery = "";
     private final ArrayList<Long> blockedMatches = new ArrayList<>();
+    private static final int ALL_BLOCKED_CATEGORIES = 31;
+    private static final int TYPE_BLOCKED_FILTERS = 6, TYPE_BLOCKED_TILE = 7,
+            TYPE_BLOCKED_CAPTION = 8, TYPE_BLOCKED_SELECTION = 9, TYPE_BLOCKED_EMPTY = 10;
+    private int blockedCategories = ALL_BLOCKED_CATEGORIES;
+    private int blockedFiltersRow = -1, blockedSelectionRow = -1, blockedEmptyRow = -1;
+    private final HashSet<Long> selectedBlocked = new HashSet<>();
 
     private int rowCount;
     private int blockUserRow;
@@ -211,9 +226,23 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             }
             return null;
         });
-        listView.setSectionsDrawBackground(true);
+        listView.setSectionsDrawBackground(currentType != TYPE_BLOCKED);
         listView.setEmptyView(emptyView);
-        listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
+        if (currentType == TYPE_BLOCKED) {
+            GridLayoutManager grid = new GridLayoutManager(context, 3);
+            grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+                @Override public int getSpanSize(int position) {
+                    return position >= usersStartRow && position < usersEndRow ? 1 : 3;
+                }
+            });
+            layoutManager = grid;
+            listView.setPadding(AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6), 0);
+            listView.setClipToPadding(false);
+            listView.setDisableHighlightState(true);
+        } else {
+            layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false);
+        }
+        listView.setLayoutManager(layoutManager);
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(listViewAdapter = new ListAdapter(context));
         listView.setVerticalScrollbarPosition(LocaleController.isRTL ? RecyclerListView.SCROLLBAR_POSITION_LEFT : RecyclerListView.SCROLLBAR_POSITION_RIGHT);
@@ -271,6 +300,10 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 if (currentType == TYPE_BLOCKED) {
                     Bundle args = new Bundle();
                     long uid = blockedPeerAt(position);
+                    if (!selectedBlocked.isEmpty()) {
+                        toggleBlockedSelection(uid);
+                        return;
+                    }
                     if (uid > 0) args.putLong("user_id", uid);
                     else args.putLong("chat_id", -uid);
                     presentFragment(new ProfileActivity(args));
@@ -291,7 +324,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             if (bulkLoading || bulkRunning) return false;
             if (position >= usersStartRow && position < usersEndRow) {
                 if (currentType == TYPE_BLOCKED) {
-                    showUnblockAlert(blockedPeerAt(position), view);
+                    toggleBlockedSelection(blockedPeerAt(position));
                 } else {
                     showUnblockAlert(uidArray.get(position - usersStartRow), view);
                 }
@@ -304,7 +337,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                    if (bulkLoading || bulkRunning || !blockedQuery.isEmpty() || getMessagesController().blockedEndReached) {
+                    if (bulkLoading || bulkRunning || !blockedQuery.isEmpty() || blockedCategories != ALL_BLOCKED_CATEGORIES || getMessagesController().blockedEndReached) {
                         return;
                     }
                     int firstVisibleItem = layoutManager.findFirstVisibleItemPosition();
@@ -440,12 +473,12 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     }
 
     private long blockedPeerAt(int position) {
-        int index = position - usersStartRow;
-        return blockedQuery.isEmpty() ? getMessagesController().blockePeers.keyAt(index) : blockedMatches.get(index);
+        return blockedMatches.get(position - usersStartRow);
     }
 
     private void setBlockedQuery(String query) {
         blockedQuery = query.trim().toLowerCase(Locale.ROOT);
+        selectedBlocked.clear();
         if (emptyView == null) return;
         updateRows();
         if (layoutManager != null) layoutManager.scrollToPositionWithOffset(0, 0);
@@ -454,9 +487,55 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     private void loadMoreBlockedForSearch() {
         MessagesController controller = getMessagesController();
-        if (!bulkLoading && !bulkRunning && !blockedQuery.isEmpty() && !controller.blockedEndReached && !controller.loadingBlockedPeers) {
+        if (!bulkLoading && !bulkRunning && blockedCategories != 0 && (!blockedQuery.isEmpty() || blockedCategories != ALL_BLOCKED_CATEGORIES) && !controller.blockedEndReached && !controller.loadingBlockedPeers) {
             controller.getBlockedPeers(controller.totalBlockedCount < 0);
         }
+    }
+
+    private int blockedCategory(long id) {
+        if (id > 0) {
+            TLRPC.User user = getMessagesController().getUser(id);
+            if (user != null && UserObject.isDeleted(user)) return 4;
+            if (user != null && user.bot) return 2;
+            return 1;
+        }
+        TLRPC.Chat chat = getMessagesController().getChat(-id);
+        return chat != null && ChatObject.isChannel(chat) && !chat.megagroup ? 16 : 8;
+    }
+
+    private void toggleBlockedCategory(int category) {
+        if (bulkLoading || bulkRunning) return;
+        blockedCategories ^= category;
+        selectedBlocked.clear();
+        updateRows();
+        loadMoreBlockedForSearch();
+    }
+
+    private void toggleBlockedSelection(long id) {
+        if (bulkLoading || bulkRunning) return;
+        if (!selectedBlocked.add(id)) selectedBlocked.remove(id);
+        updateRows();
+    }
+
+    private void confirmSelectedBlocked() {
+        if (selectedBlocked.isEmpty() || bulkLoading || bulkRunning || getParentActivity() == null) return;
+        final ArrayList<Long> selected = new ArrayList<>(selectedBlocked);
+        AlertDialog alert = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(bulkText("Разблокировать выбранных", "Unblock selected"))
+                .setMessage(bulkText("Разблокировать выбранные аккаунты? ", "Unblock selected accounts? ") + selected.size())
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .setPositiveButton(LocaleController.getString(R.string.Unblock), (dialog, which) -> {
+                    if (bulkDestroyed || bulkLoading || bulkRunning) return;
+                    bulkPeers.clear();
+                    bulkPeers.addAll(selected);
+                    selectedBlocked.clear();
+                    bulkRunning = true;
+                    bulkIndex = bulkSucceeded = bulkFailed = 0;
+                    updateRows();
+                    unblockNextPeer();
+                }).create();
+        showDialog(alert);
+        alert.redPositive();
     }
 
     private boolean matches(String text, String query) {
@@ -501,29 +580,32 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         deleteAllRow = -1;
         unblockAllRow = unblockDeletedRow = -1;
         usersStartRow = usersEndRow = usersDetailRow = -1;
-        if (currentType == TYPE_BLOCKED && !blockedQuery.isEmpty()) {
-            blockedMatches.clear();
+        blockedFiltersRow = blockedSelectionRow = blockedEmptyRow = -1;
+        if (currentType == TYPE_BLOCKED) {
             MessagesController controller = getMessagesController();
+            blockedMatches.clear();
             for (int i = 0; i < controller.blockePeers.size(); i++) {
                 long id = controller.blockePeers.keyAt(i);
-                if (matchesBlockedPeer(id)) blockedMatches.add(id);
+                if ((blockedCategories & blockedCategory(id)) != 0 &&
+                        (blockedQuery.isEmpty() || matchesBlockedPeer(id))) blockedMatches.add(id);
             }
-            if (!blockedMatches.isEmpty()) {
-                usersStartRow = 0;
-                usersEndRow = rowCount = blockedMatches.size();
+            selectedBlocked.retainAll(blockedMatches);
+            if (blockedQuery.isEmpty()) {
+                unblockAllRow = rowCount++;
+                unblockDeletedRow = rowCount++;
+                blockUserRow = rowCount++;
+                blockUserDetailRow = rowCount++;
             }
-            if (emptyView != null) {
-                emptyView.setText(LocaleController.getString(R.string.NoResult));
-                if (!controller.blockedEndReached) emptyView.showProgress();
-                else emptyView.showTextView();
-            }
+            blockedFiltersRow = rowCount++;
+            if (!selectedBlocked.isEmpty()) blockedSelectionRow = rowCount++;
+            usersHeaderRow = rowCount++;
+            usersStartRow = rowCount;
+            rowCount += blockedMatches.size();
+            usersEndRow = rowCount;
+            if (blockedMatches.isEmpty()) blockedEmptyRow = rowCount++;
+            usersDetailRow = rowCount++;
             if (listViewAdapter != null) listViewAdapter.notifyDataSetChanged();
             return;
-        }
-        if (currentType == TYPE_BLOCKED && emptyView != null) {
-            emptyView.setText(LocaleController.getString(R.string.NoBlocked));
-            if (getMessagesController().totalBlockedCount < 0) emptyView.showProgress();
-            else emptyView.showTextView();
         }
         if (!blockedUsersActivity || getMessagesController().totalBlockedCount >= 0) {
             if (currentType == TYPE_BLOCKED) {
@@ -572,7 +654,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         if (id == NotificationCenter.updateInterfaces) {
             int mask = (Integer) args[0];
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0 || (mask & MessagesController.UPDATE_MASK_NAME) != 0) {
-                if (!blockedQuery.isEmpty()) updateRows();
+                if (currentType == TYPE_BLOCKED) updateRows();
                 else updateVisibleRows(mask);
             }
         } else if (id == NotificationCenter.blockedUsersDidLoad) {
@@ -617,6 +699,212 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         }
     }
 
+    private int dp(float value) {
+        return AndroidUtilities.dp(value);
+    }
+
+    private GradientDrawable blockedSurface(boolean selected) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        int base = getThemedColor(Theme.key_windowBackgroundWhite);
+        int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        bg.setColor(selected ? androidx.core.graphics.ColorUtils.blendARGB(base, accent, .22f) : base);
+        if (selected) bg.setStroke(dp(2), accent);
+        return bg;
+    }
+
+    private TextView blockedCaption(Context context) {
+        TextView text = new TextView(context);
+        text.setGravity(Gravity.CENTER);
+        text.setTextSize(13);
+        text.setPadding(dp(12), dp(10), dp(12), dp(10));
+        ThemeBind.textColor(text, Theme.key_windowBackgroundWhiteGrayText);
+        text.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        return text;
+    }
+
+    private final class BlockedFilters extends LinearLayout {
+        final OriGramToggleButton[] buttons = new OriGramToggleButton[5];
+        final LinearLayout panel;
+        BlockedFilters(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(4), dp(4), dp(4), dp(4));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            panel = new LinearLayout(context);
+            panel.setOrientation(VERTICAL);
+            panel.setPadding(dp(6), dp(6), dp(6), dp(6));
+            addView(panel, new LinearLayout.LayoutParams(-1, -2));
+            TextView title = blockedCaption(context);
+            title.setText(bulkText("Категории", "Categories"));
+            title.setPadding(0, dp(3), 0, dp(8));
+            panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            String[] labels = {bulkText("Люди", "People"), bulkText("Боты", "Bots"),
+                    bulkText("Удалённые", "Deleted"), bulkText("Группы", "Groups"), bulkText("Каналы", "Channels")};
+            for (int line = 0; line < 2; line++) {
+                LinearLayout row = new LinearLayout(context);
+                row.setOrientation(HORIZONTAL);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                if (line > 0) rowParams.topMargin = dp(4);
+                panel.addView(row, rowParams);
+                for (int i = line == 0 ? 0 : 3; i < (line == 0 ? 3 : 5); i++) {
+                    final int category = 1 << i;
+                    OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), labels[i]);
+                    button.setTextSize(13);
+                    button.setPadding(dp(4), dp(6), dp(4), dp(6));
+                    button.setMinHeight(dp(40));
+                    button.setOnClickListener(v -> toggleBlockedCategory(category));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                    if (i != (line == 0 ? 0 : 3)) lp.leftMargin = dp(4);
+                    row.addView(button, lp);
+                    buttons[i] = button;
+                }
+            }
+        }
+        void bind() {
+            panel.setBackground(blockedSurface(false));
+            for (int i = 0; i < buttons.length; i++) {
+                buttons[i].setChecked((blockedCategories & (1 << i)) != 0);
+                buttons[i].setEnabled(!bulkLoading && !bulkRunning);
+            }
+        }
+    }
+
+    private final class BlockedAction extends FrameLayout {
+        private OriGramActionButton button;
+        private int boundPosition = -1;
+        BlockedAction(Context context) {
+            super(context);
+            setPadding(dp(4), dp(3), dp(4), dp(3));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        }
+        void bind(int position) {
+            if (button == null || boundPosition != position) {
+                removeAllViews();
+                boolean destructive = position == unblockAllRow;
+                button = new OriGramActionButton(getContext(), getResourceProvider(), destructive
+                        ? OriGramActionButton.Kind.DESTRUCTIVE : OriGramActionButton.Kind.ACTION, "");
+                button.setOnClickListener(v -> {
+                    if (bulkLoading || bulkRunning) return;
+                    if (boundPosition == blockUserRow) presentFragment(new DialogOrContactPickerActivity());
+                    else if (boundPosition == unblockAllRow || boundPosition == unblockDeletedRow)
+                        confirmBulkUnblock(boundPosition == unblockDeletedRow);
+                });
+                addView(button, new FrameLayout.LayoutParams(-1, -2));
+            }
+            boundPosition = position;
+            boolean block = position == blockUserRow;
+            button.setText(block ? LocaleController.getString(R.string.BlockUser) : bulkTitle(position == unblockDeletedRow));
+            OriGramInlineLabelIcon.apply(button, block ? R.drawable.msg_contact_add
+                    : position == unblockAllRow ? R.drawable.msg_reset : R.drawable.msg_user_remove);
+            button.setEnabled(!bulkLoading && !bulkRunning);
+            button.setAlpha(bulkLoading || bulkRunning ? .5f : 1f);
+        }
+    }
+
+    private final class BlockedSelection extends LinearLayout {
+        final OriGramActionButton unblock, clear;
+        BlockedSelection(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setPadding(dp(4), dp(3), dp(4), dp(3));
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            unblock = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, "");
+            clear = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION,
+                    LocaleController.getString(R.string.Cancel));
+            unblock.setOnClickListener(v -> confirmSelectedBlocked());
+            clear.setOnClickListener(v -> { selectedBlocked.clear(); updateRows(); });
+            addView(unblock, new LinearLayout.LayoutParams(0, -2, 2f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.leftMargin = dp(6);
+            addView(clear, lp);
+        }
+        void bind() {
+            unblock.setText(LocaleController.getString(R.string.Unblock) + " (" + selectedBlocked.size() + ")");
+        }
+    }
+
+    private final class BlockedTile extends FrameLayout {
+        final LinearLayout card;
+        final BackupImageView avatar;
+        final AvatarDrawable placeholder;
+        final TextView name, status, menu;
+        long peerId;
+        BlockedTile(Context context) {
+            super(context);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, dp(142)));
+            card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(dp(5), dp(10), dp(5), dp(7));
+            FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -1);
+            cardParams.setMargins(dp(4), dp(4), dp(4), dp(4));
+            addView(card, cardParams);
+            placeholder = new AvatarDrawable(getResourceProvider());
+            avatar = new BackupImageView(context);
+            avatar.setRoundRadius(dp(29));
+            card.addView(avatar, new LinearLayout.LayoutParams(dp(58), dp(58)));
+            name = new TextView(context);
+            name.setGravity(Gravity.CENTER);
+            name.setTextSize(13);
+            name.setTypeface(AndroidUtilities.bold());
+            name.setMaxLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            ThemeBind.textColor(name, Theme.key_windowBackgroundWhiteBlackText);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, 0, 1f);
+            np.topMargin = dp(4);
+            card.addView(name, np);
+            status = new TextView(context);
+            status.setGravity(Gravity.CENTER);
+            status.setTextSize(11);
+            status.setSingleLine(true);
+            status.setEllipsize(TextUtils.TruncateAt.END);
+            ThemeBind.textColor(status, Theme.key_windowBackgroundWhiteGrayText);
+            card.addView(status, new LinearLayout.LayoutParams(-1, -2));
+            menu = new TextView(context);
+            menu.setText("⋮");
+            menu.setGravity(Gravity.CENTER);
+            menu.setTextSize(23);
+            ThemeBind.textColor(menu, Theme.key_windowBackgroundWhiteGrayText);
+            menu.setContentDescription(bulkText("Действия", "Actions"));
+            menu.setOnClickListener(v -> showUnblockAlert(peerId, menu));
+            FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(32), dp(36), Gravity.TOP | Gravity.LEFT);
+            mp.leftMargin = dp(5);
+            mp.topMargin = dp(5);
+            addView(menu, mp);
+        }
+        void bind(long id) {
+            peerId = id;
+            boolean selected = selectedBlocked.contains(id);
+            card.setBackground(blockedSurface(selected));
+            TLRPC.User user = id > 0 ? getMessagesController().getUser(id) : null;
+            TLRPC.Chat chat = id < 0 ? getMessagesController().getChat(-id) : null;
+            if (user != null) {
+                placeholder.setInfo(currentAccount, user);
+                avatar.setForUserOrChat(user, placeholder);
+                name.setText(UserObject.getUserName(user));
+                status.setText(UserObject.isDeleted(user) ? bulkText("Удалённый", "Deleted") : user.bot
+                        ? LocaleController.getString(R.string.Bot) : bulkText("Пользователь", "User"));
+            } else if (chat != null) {
+                placeholder.setInfo(currentAccount, chat);
+                avatar.setForUserOrChat(chat, placeholder);
+                name.setText(chat.title);
+                status.setText(blockedCategory(id) == 16 ? bulkText("Канал", "Channel") : bulkText("Группа", "Group"));
+            } else {
+                placeholder.setInfo(id);
+                avatar.setImageDrawable(placeholder);
+                name.setText(Long.toString(id));
+                status.setText(bulkText("Неизвестный", "Unknown"));
+            }
+            menu.setText(selected ? "✓" : "⋮");
+            menu.setOnClickListener(v -> {
+                if (!selectedBlocked.isEmpty()) toggleBlockedSelection(peerId);
+                else showUnblockAlert(peerId, menu);
+            });
+            menu.setEnabled(!bulkLoading && !bulkRunning);
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
@@ -633,13 +921,27 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int viewType = holder.getItemViewType();
-            return !bulkLoading && !bulkRunning && (viewType == 0 || viewType == 2 || viewType == 4 || viewType == 5);
+            return !bulkLoading && !bulkRunning && (viewType == 0 || viewType == 2 || viewType == 4 || viewType == 5 ||
+                    viewType == TYPE_BLOCKED_TILE || viewType == TYPE_BLOCKED_FILTERS || viewType == TYPE_BLOCKED_SELECTION);
         }
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
+                case TYPE_BLOCKED_FILTERS:
+                    view = new BlockedFilters(mContext);
+                    break;
+                case TYPE_BLOCKED_TILE:
+                    view = new BlockedTile(mContext);
+                    break;
+                case TYPE_BLOCKED_SELECTION:
+                    view = new BlockedSelection(mContext);
+                    break;
+                case TYPE_BLOCKED_CAPTION:
+                case TYPE_BLOCKED_EMPTY:
+                    view = blockedCaption(mContext);
+                    break;
                 case 0:
                     view = new ManageChatUserCell(mContext, 7, 6, true);
                     ((ManageChatUserCell) view).setDelegate((cell, click) -> {
@@ -662,13 +964,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     view = headerCell;
                     break;
                 case 5:
-                    TextView centered = new TextView(mContext);
-                    centered.setGravity(Gravity.CENTER);
-                    centered.setTextSize(16);
-                    centered.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
-                    centered.setMinHeight(AndroidUtilities.dp(48));
-                    centered.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    view = centered;
+                    view = new BlockedAction(mContext);
                     break;
                 case 4:
                     TextCell textCell = new TextCell(parent.getContext());
@@ -683,13 +979,43 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case TYPE_BLOCKED_FILTERS:
+                    ((BlockedFilters) holder.itemView).bind();
+                    break;
+                case TYPE_BLOCKED_TILE:
+                    ((BlockedTile) holder.itemView).bind(blockedPeerAt(position));
+                    break;
+                case TYPE_BLOCKED_SELECTION:
+                    ((BlockedSelection) holder.itemView).bind();
+                    break;
+                case TYPE_BLOCKED_CAPTION: {
+                    TextView label = (TextView) holder.itemView;
+                    if (position == blockUserDetailRow) {
+                        label.setText(LocaleController.getString(R.string.BlockedUsersInfo));
+                    } else if (position == usersHeaderRow) {
+                        int total = getMessagesController().totalBlockedCount;
+                        if (blockedCategories == ALL_BLOCKED_CATEGORIES && blockedQuery.isEmpty() && total >= 0) {
+                            label.setText(LocaleController.formatPluralString("BlockedUsersCount", total));
+                        } else {
+                            label.setText(bulkText("Показано: ", "Shown: ") + blockedMatches.size() + (total >= 0 ? " / " + total : ""));
+                        }
+                    } else {
+                        label.setText("");
+                    }
+                    break;
+                }
+                case TYPE_BLOCKED_EMPTY: {
+                    TextView label = (TextView) holder.itemView;
+                    boolean loading = blockedCategories != 0 && !getMessagesController().blockedEndReached
+                            && getMessagesController().loadingBlockedPeers;
+                    label.setText(blockedCategories == 0 ? bulkText("Выберите категории", "Select categories")
+                            : loading ? bulkText("Загрузка…", "Loading…")
+                            : blockedCategories == ALL_BLOCKED_CATEGORIES && blockedQuery.isEmpty()
+                            ? LocaleController.getString(R.string.NoBlocked) : LocaleController.getString(R.string.NoResult));
+                    break;
+                }
                 case 5:
-                    TextView centered = (TextView) holder.itemView;
-                    boolean block = position == blockUserRow;
-                    centered.setText(block ? LocaleController.getString(R.string.BlockUser)
-                        : bulkTitle(position == unblockDeletedRow));
-                    centered.setTextColor(getThemedColor(position == unblockAllRow ? Theme.key_text_RedRegular : Theme.key_windowBackgroundWhiteBlueText));
-                    centered.setAlpha(bulkLoading || bulkRunning ? .5f : 1f);
+                    ((BlockedAction) holder.itemView).bind(position);
                     break;
                 case 0:
                     ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
@@ -769,8 +1095,13 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
         @Override
         public int getItemViewType(int position) {
-            if (currentType == TYPE_BLOCKED && (position == unblockAllRow || position == unblockDeletedRow || position == blockUserRow)) {
-                return 5;
+            if (currentType == TYPE_BLOCKED) {
+                if (position == unblockAllRow || position == unblockDeletedRow || position == blockUserRow) return 5;
+                if (position == blockedFiltersRow) return TYPE_BLOCKED_FILTERS;
+                if (position == blockedSelectionRow) return TYPE_BLOCKED_SELECTION;
+                if (position == blockedEmptyRow) return TYPE_BLOCKED_EMPTY;
+                if (position >= usersStartRow && position < usersEndRow) return TYPE_BLOCKED_TILE;
+                return TYPE_BLOCKED_CAPTION;
             } else if (position == deleteAllRow) {
                 return 4;
             } else if (position == usersHeaderRow) {
@@ -833,6 +1164,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         try {
             super.onThemeColorsChanged();
             cellDelegateThemeColors();
+            if (currentType == TYPE_BLOCKED && listViewAdapter != null) listViewAdapter.notifyDataSetChanged();
     
         } catch (Exception e) {
             FileLog.e(e);
