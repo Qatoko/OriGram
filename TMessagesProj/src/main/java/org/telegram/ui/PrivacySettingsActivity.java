@@ -102,7 +102,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
 
     private int privacySectionRow;
     @Keep
-    @Keep
     private int phoneNumberRow;
     @Keep
     private int lastSeenRow;
