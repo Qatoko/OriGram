@@ -1431,8 +1431,26 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return null;
     }
 
+    // A row wrapper can contain an already rounded OriGram button. In that case
+    // drawing the legacy list selector over its padding makes a square flash.
+    private View findSingleOriGramPressSurface(View child) {
+        if (child instanceof OriGramActionButton || child instanceof OriGramToggleButton || child instanceof OriGramDropdown) {
+            return child;
+        }
+        if (!(child instanceof ViewGroup)) return null;
+        ViewGroup group = (ViewGroup) child;
+        View only = null;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View view = group.getChildAt(i);
+            if (view.getVisibility() != VISIBLE) continue;
+            if (only != null) return null;
+            only = view;
+        }
+        return only == null ? null : findSingleOriGramPressSurface(only);
+    }
+
     protected boolean canHighlightChildAt(View child, float x, float y) {
-        return true;
+        return findSingleOriGramPressSurface(child) == null;
     }
 
     public void setDisableHighlightState(boolean value) {
@@ -1447,7 +1465,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (disableHighlightState || child == null) {
             return;
         }
-        child.setPressed(pressed);
+        View surface = findSingleOriGramPressSurface(child);
+        if (surface != null && surface != child) {
+            surface.setPressed(pressed && child.isEnabled() && surface.isEnabled());
+        } else {
+            child.setPressed(pressed);
+        }
     }
 
     protected boolean allowSelectChildAtPosition(float x, float y) {
