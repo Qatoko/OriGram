@@ -646,20 +646,8 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             heading.setText(LocaleController.getString(R.string.TranslateMessages));
             setContentDescription(heading.getText());
             previewHost.removeAllViews();
-            // The overview is a passive illustration, never a network request.
-            String translated = LocaleController.getString(R.string.TranslateMessages);
-            String source = "Translate messages".equalsIgnoreCase(translated) ? "Перевод сообщений" : "Translate messages";
-            ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(getContext(), parentLayout,
-                    ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, getResourceProvider(), source) {
-                @Override protected boolean isPassiveAppearancePreview() { return true; }
-            };
-            for (org.telegram.ui.Cells.ChatMessageCell cell : preview.getCells()) {
-                if (cell != null && cell.getMessageObject() != null) {
-                    cell.getMessageObject().setInlineTranslation(translated);
-                    cell.forceResetMessageObject();
-                    cell.requestLayout();
-                }
-            }
+            ThemePreviewMessagesCell preview = OriGramTranslationSettingsActivity.createOverviewPreview(
+                    getContext(), parentLayout, getResourceProvider(), getCurrentAccount());
             previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
         }
     }
