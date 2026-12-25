@@ -17,7 +17,7 @@ import java.util.HashSet;
 public final class OriGramActionButton extends OriGramPressMotion.Text implements Theme.Colorable {
     @Override protected boolean pressWholeSurface() { return true; }
 
-    public enum Kind { ACTION, PANEL, PAGE, COLLECTION, DESTRUCTIVE, EXPAND }
+    public enum Kind { ACTION, PANEL, PAGE, COLLECTION, DESTRUCTIVE, EXPAND, PAGE_ICON }
     private final Theme.ResourcesProvider provider;
     private final Kind kind;
     private boolean exceptionStyle;
@@ -120,7 +120,7 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         } else {
             setBackground(front);
         }
-        int side = dp(kind == Kind.PAGE || kind == Kind.EXPAND ? 36 : 12);
+        int side = dp(kind == Kind.PAGE_ICON ? 0 : kind == Kind.PAGE || kind == Kind.EXPAND ? 36 : 12);
         setPadding(side, dp(kind == Kind.PANEL ? 15 : kind == Kind.COLLECTION ? 18 : 8), side, dp(8));
         invalidate();
     }
@@ -137,12 +137,12 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
             float y = getHeight() / 2f;
             OriGramDropdown.drawChevron(canvas, marker, arrow, dp(22), y, expanded);
             OriGramDropdown.drawChevron(canvas, marker, arrow, getWidth() - dp(22), y, expanded);
-        } else if (kind == Kind.PAGE) {
+        } else if (kind == Kind.PAGE || kind == Kind.PAGE_ICON) {
             marker.setStyle(Paint.Style.STROKE);
             marker.setStrokeWidth(dp(1.7f));
             marker.setStrokeCap(Paint.Cap.ROUND);
             marker.setStrokeJoin(Paint.Join.ROUND);
-            float x = getWidth() - dp(17), y = getHeight() / 2f;
+            float x = kind == Kind.PAGE_ICON ? getWidth() / 2f : getWidth() - dp(17), y = getHeight() / 2f;
             arrow.rewind();
             arrow.moveTo(x - dp(2), y - dp(4));
             arrow.lineTo(x + dp(2), y);
