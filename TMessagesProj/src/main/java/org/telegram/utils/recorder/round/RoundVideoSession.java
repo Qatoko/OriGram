@@ -1317,6 +1317,25 @@ public final class RoundVideoSession {
         );
     }
 
+    // The encoder and MP4 container may disagree by a few audio or video samples.
+    // Validate the actual finalized file, not just the recording clock.
+    private long finalizedDuration(@NonNull File file, long writerDurationMs) {
+        android.media.MediaMetadataRetriever retriever = null;
+        try {
+            retriever = new android.media.MediaMetadataRetriever();
+            retriever.setDataSource(file.getAbsolutePath());
+            String value = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (value != null) return Math.max(writerDurationMs, Long.parseLong(value));
+        } catch (Exception e) {
+            diagnostics.log("round video duration metadata unavailable: " + e.getClass().getSimpleName());
+        } finally {
+            if (retriever != null) {
+                try { retriever.release(); } catch (Exception ignored) {}
+            }
+        }
+        return writerDurationMs;
+    }
+
     private void completeOutput(
             @NonNull OutputGeneration generation,
             @NonNull File file,
@@ -1324,8 +1343,9 @@ public final class RoundVideoSession {
             boolean hasAudio
     ) throws IOException {
         ensureNotCancelled();
-        if (file.length() > RoundVideoBitratePolicy.FILE_LIMIT_BYTES) {
-            fitOutputToSize(generation, file, durationMs, hasAudio);
+        final long verifiedDurationMs = finalizedDuration(file, durationMs);
+        if (file.length() > RoundVideoBitratePolicy.FILE_LIMIT_BYTES || verifiedDurationMs > maximumDurationMs) {
+            fitOutputToSize(generation, file, verifiedDurationMs, hasAudio);
             return;
         }
         outputExecutor.execute(() -> {
@@ -1337,21 +1357,21 @@ public final class RoundVideoSession {
                     generation.id,
                     file,
                     file.length(),
-                    durationMs,
+                    verifiedDurationMs,
                     hasAudio
             );
             mainHandler.post(() -> {
                 if (state == State.RELEASED || state == State.ERROR) return;
                 setState(State.COMPLETED);
                 diagnostics.log("output completed: generation=" + generation.id
-                        + ", durationMs=" + durationMs
+                        + ", durationMs=" + verifiedDurationMs
                         + ", size=" + file.length()
                         + ", hasAudio=" + hasAudio);
                 logSummary("completed");
                 listener.onCompleted(new Result(
                         generation.id,
                         file,
-                        durationMs,
+                        verifiedDurationMs,
                         hasAudio,
                         activeFrameRate == null ? FrameRate.FPS_30 : activeFrameRate
                 ));
@@ -1370,30 +1390,33 @@ public final class RoundVideoSession {
         int frameRate = writer.getEncoderFrameRate();
         if (frameRate <= 0) frameRate = requestedFrameRate.getValue();
         invalidateOutput(generation, OutputInvalidationReason.SIZE_LIMIT);
-        diagnostics.log("round video exceeds size budget: bytes=" + source.length());
+        final boolean overSize = source.length() > RoundVideoBitratePolicy.FILE_LIMIT_BYTES;
+        final long endMs = durationMs > maximumDurationMs ? Math.max(1L, maximumDurationMs - 200L) : durationMs;
+        diagnostics.log("round video exceeds output budget: bytes=" + source.length() + ", durationMs=" + durationMs);
         try {
             for (int attempt = 0; attempt < 2; attempt++) {
                 ensureNotCancelled();
                 createOutputGenerationOnFileThread(includeAudio);
                 RoundVideoMp4Writer fittedWriter = writer;
-                int bitrate = RoundVideoBitratePolicy.fallback(durationMs, attempt);
+                int bitrate = RoundVideoBitratePolicy.fallback(endMs, attempt);
                 RoundVideoRemuxer.copyRange(
-                        source, fittedWriter, 0, durationMs, includeAudio,
+                        source, fittedWriter, 0, endMs, includeAudio,
                         new RoundVideoRemuxer.EncoderConfig(
-                                outputResolution.getSize(), bitrate, frameRate), true);
+                                outputResolution.getSize(), bitrate, frameRate), overSize || attempt > 0);
                 fittedWriter.finish();
                 ensureNotCancelled();
                 long size = fittedWriter.getFile().length();
                 diagnostics.log("round video size fallback: bitrate=" + bitrate + ", bytes=" + size);
-                if (size <= RoundVideoBitratePolicy.FILE_LIMIT_BYTES) {
+                long fittedDurationMs = finalizedDuration(fittedWriter.getFile(), fittedWriter.getDurationMs());
+                if (size <= RoundVideoBitratePolicy.FILE_LIMIT_BYTES && fittedDurationMs <= maximumDurationMs) {
                     completeOutput(outputGeneration, fittedWriter.getFile(),
-                            fittedWriter.getDurationMs(), includeAudio);
+                            fittedDurationMs, includeAudio);
                     return;
                 }
                 invalidateOutput(outputGeneration, OutputInvalidationReason.SIZE_LIMIT);
                 RoundVideoRemuxer.erase(fittedWriter.getFile());
             }
-            throw new IOException("Round video still exceeds size limit after re-encoding");
+            throw new IOException("Round video still exceeds size or duration limit after fitting");
         } finally {
             RoundVideoRemuxer.erase(source);
         }
