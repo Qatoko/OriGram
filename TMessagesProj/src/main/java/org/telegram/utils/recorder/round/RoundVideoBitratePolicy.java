@@ -3,8 +3,9 @@ package org.telegram.utils.recorder.round;
 /** The legacy 2 Mbps choice now means an adaptive bitrate, without changing its storage key. */
 public final class RoundVideoBitratePolicy {
     public static final int ADAPTIVE = 2_000_000;
-    // Telegram advertises 12 MiB. Keep a conservative decimal 12 MB ceiling.
-    static final long FILE_LIMIT_BYTES = 12_000_000L;
+    // Leave additional headroom below Telegram's recommended 12 MiB budget.
+    // The limit applies to the complete MP4, including audio and container data.
+    static final long FILE_LIMIT_BYTES = 11_000_000L;
     static final int AUDIO_BITRATE = 64_000;
     static final int SAFE_FIXED_BITRATE = 1_200_000;
     private static final long CONTAINER_RESERVE_BYTES = 650_000L;
