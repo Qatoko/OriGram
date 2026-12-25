@@ -21,6 +21,7 @@ import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.text.InputType;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.ScrollView;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -49,10 +50,10 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private FrameLayout previewHost;
     private int previewHeightLimit;
-    private OriGramActionButton providerCell, languageCell, positionCell, sourceCell, displayCell, credentialsCell, inputLanguageCell, restrictedCell;
+    private OriGramActionButton providerCell, languageCell, credentialsCell, inputLanguageCell, restrictedCell;
+    private ChoiceStrip sourceChoices, displayChoices, positionChoices;
     private EditorToggle manualCell, chatCell;
     private TextInfoPrivacyCell previewInfo;
-    private EditorToggle externalChatCell;
     private int sourceIndex, generation;
     private CancellationSignal signal;
     private Runnable timeout;
@@ -242,16 +243,7 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
             refreshNativeControls();
         });
         chatCell = toggle(context, R.drawable.msg_groups);
-        chatCell.setOnClickListener(v -> {
-            boolean value = !getMessagesController().getTranslateController().isFeatureAvailable();
-            if (value && !getUserConfig().isPremium()) {
-                showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, false));
-                return;
-            }
-            getMessagesController().getTranslateController().setChatTranslateEnabled(value);
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
-            refreshNativeControls();
-        });
+        chatCell.setOnClickListener(v -> toggleChatTranslation());
         restrictedCell = row(context, R.drawable.msg_disable, OriGramActionButton.Kind.PAGE, () -> {
             RestrictedLanguagesSelectActivity next = new RestrictedLanguagesSelectActivity();
             next.setCurrentAccount(currentAccount);
@@ -261,40 +253,36 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
                 OriGramSettingsCapsules.heading(context, resourceProvider, LocaleController.getString(R.string.TranslateMessages)),
                 manualCell, chatCell, restrictedCell);
 
-        sourceCell = row(context, R.drawable.msg2_smile_status, OriGramActionButton.Kind.PANEL, this::chooseSource);
+        sourceChoices = choices(context, tr("Язык примера", "Sample language"), sourceLabels(), index -> {
+            int provider = SharedConfig.translationProvider();
+            if (!OriGramTranslationLanguages.supports(provider, SOURCE_CODES[index])
+                    || OriGramTranslationLanguages.sameLanguage(provider, SOURCE_CODES[index], TranslateAlert2.getToLanguage())) {
+                sourceChoices.select(sourceIndex);
+                return;
+            }
+            if (sourceIndex != index) {
+                sourceIndex = index;
+                requestPreview();
+            }
+        });
         providerCell = row(context, R.drawable.msg_settings, OriGramActionButton.Kind.PANEL, this::chooseProvider);
         credentialsCell = row(context, R.drawable.msg2_permissions, OriGramActionButton.Kind.PANEL, this::chooseCredentials);
         languageCell = row(context, R.drawable.settings_language, OriGramActionButton.Kind.PANEL, this::chooseLanguage);
         inputLanguageCell = row(context, R.drawable.msg_message, OriGramActionButton.Kind.PANEL, this::chooseInputLanguage);
         OriGramSettingsCapsules.wrap(content, resourceProvider,
                 OriGramSettingsCapsules.heading(context, resourceProvider, og("translator")),
-                sourceCell, providerCell, credentialsCell, languageCell, inputLanguageCell);
+                sourceChoices, providerCell, credentialsCell, languageCell, inputLanguageCell);
 
-        displayCell = row(context, R.drawable.msg_view_file, OriGramActionButton.Kind.PANEL, this::chooseDisplay);
-        positionCell = row(context, R.drawable.msg_reorder, OriGramActionButton.Kind.PANEL, this::choosePosition);
-        EditorToggle fallback = toggle(context, R.drawable.msg_link);
-        SharedConfig.MessageOption option = SharedConfig.MessageOption.GOOGLE_FALLBACK;
-        fallback.setTextAndValueAndCheck(og("google_fallback"), og("google_fallback_info"), option.enabled(), true, false);
-        fallback.setOnClickListener(v -> {
-            option.set(!option.enabled());
-            fallback.setChecked(option.enabled());
-            notifyChatTranslationChanged();
+        displayChoices = choices(context, tr("Способ отображения", "Display mode"),
+                new String[]{tr("В окне", "In window"), tr("В сообщении", "In message")}, index -> {
+                    SharedConfig.setTranslationInline(index == 1);
+                    renderPreview();
+                });
+        positionChoices = choices(context, tr("Расположение перевода", "Translation position"), positionLabels(), index -> {
+            SharedConfig.setTranslationOption(false, index);
+            renderPreview();
         });
-        externalChatCell = toggle(context, R.drawable.msg_groups);
-        externalChatCell.setOnClickListener(v -> {
-            if (SharedConfig.translationExternalChat()) {
-                setExternalChat(false);
-                return;
-            }
-            AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
-            confirm.setTitle(tr("Перевод чатов", "Chat translation"));
-            confirm.setMessage(tr("При включении перевода чата обычные сообщения, в том числе с поддерживаемым форматированием, будут автоматически передаваться выбранному поставщику. Это может расходовать лимит API. Защищённые сообщения не отправляются.",
-                    "When chat translation is enabled, ordinary messages, including supported formatting, will automatically be sent to the selected provider. API quotas may apply. Protected messages are not sent."));
-            confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-            confirm.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> setExternalChat(true));
-            showDialog(confirm.create());
-        });
-        OriGramSettingsCapsules.wrap(content, resourceProvider, null, displayCell, positionCell, fallback, externalChatCell);
+        OriGramSettingsCapsules.wrap(content, resourceProvider, null, displayChoices, positionChoices);
         refreshNativeControls();
         if ("eo".equalsIgnoreCase(TranslateAlert2.getToLanguage())) sourceIndex = 1;
         requestPreview();
@@ -304,14 +292,16 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private void refreshNativeControls() {
         if (manualCell == null) return;
         boolean manualAllowed = getMessagesController().isTranslationsManualEnabled();
-        boolean chatAllowed = getMessagesController().isTranslationsAutoEnabled() && !getMessagesController().premiumFeaturesBlocked();
+        boolean external = OriGramTranslationEngine.external(SharedConfig.translationProvider());
+        boolean chatAllowed = external || getMessagesController().isTranslationsAutoEnabled() && !getMessagesController().premiumFeaturesBlocked();
         boolean manual = getMessagesController().getTranslateController().isContextTranslateEnabled();
-        boolean chat = getMessagesController().getTranslateController().isFeatureAvailable();
+        boolean chat = getMessagesController().getTranslateController().isChatTranslateEnabled();
         manualCell.setVisibility(manualAllowed ? View.VISIBLE : View.GONE);
         manualCell.setTextAndValueAndCheck(LocaleController.getString(R.string.ShowTranslateButton), null, manual, false, false);
         chatCell.setVisibility(chatAllowed ? View.VISIBLE : View.GONE);
-        chatCell.icon = !getUserConfig().isPremium() ? R.drawable.permission_locked : R.drawable.msg_groups;
-        chatCell.setTextAndValueAndCheck(LocaleController.getString(R.string.ShowTranslateChatButton), null, chat, false, false);
+        chatCell.icon = !external && !getUserConfig().isPremium() ? R.drawable.permission_locked : R.drawable.msg_groups;
+        chatCell.setTextAndValueAndCheck(LocaleController.getString(R.string.ShowTranslateChatButton),
+                chat ? engineName(SharedConfig.translationProvider()) : null, chat, false, false);
         restrictedCell.setVisibility(manual || chat ? View.VISIBLE : View.GONE);
         java.util.HashSet<String> codes = RestrictedLanguagesSelectActivity.getRestrictedLanguages();
         String value = "";
@@ -323,6 +313,86 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         }
         setActionValue(restrictedCell, LocaleController.getString(R.string.DoNotTranslate), value, false);
         if (manualCell.getParent() instanceof View) ((View) manualCell.getParent()).setVisibility(manualAllowed || chatAllowed || manual || chat ? View.VISIBLE : View.GONE);
+    }
+
+    private void toggleChatTranslation() {
+        if (savingCredentials) return;
+        org.telegram.messenger.TranslateController controller = getMessagesController().getTranslateController();
+        if (controller.isChatTranslateEnabled()) {
+            controller.setChatTranslateEnabled(false);
+            notifyChatTranslationChanged();
+            refreshNativeControls();
+            return;
+        }
+        int provider = SharedConfig.translationProvider();
+        if (!OriGramTranslationEngine.external(provider)) {
+            if (!getUserConfig().isPremium()) {
+                showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, false));
+                return;
+            }
+            enableChatTranslation(provider);
+            return;
+        }
+        AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        confirm.setTitle(engineName(provider));
+        confirm.setMessage(tr("При использовании перевода чатов обычные сообщения будут передаваться выбранному сервису. Возможен расход лимита API. Защищённые сообщения не отправляются.", "When chat translation is used, ordinary messages are sent to the selected service. API quotas may apply. Protected messages are not sent."));
+        confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        confirm.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> enableChatTranslation(provider));
+        showDialog(confirm.create());
+    }
+
+    private void enableChatTranslation(int provider) {
+        if (provider != SharedConfig.translationProvider() || isFinished) return;
+        if (OriGramTranslationEngine.external(provider)) SharedConfig.setTranslationExternalChat(true);
+        getMessagesController().getTranslateController().setChatTranslateEnabled(true);
+        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
+        notifyChatTranslationChanged();
+        refreshNativeControls();
+    }
+
+    private final class ChoiceStrip extends LinearLayout {
+        final org.telegram.ui.Components.OriGramPreviewEditor.TabStrip strip;
+        int selected = -1;
+
+        ChoiceStrip(Context context, String title, String[] labels, java.util.function.IntConsumer change) {
+            super(context);
+            setOrientation(VERTICAL);
+            TextView heading = OriGramSettingsCapsules.heading(context, resourceProvider, title);
+            heading.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4));
+            addView(heading, new LinearLayout.LayoutParams(-1, -2));
+            strip = new org.telegram.ui.Components.OriGramPreviewEditor.TabStrip(context,
+                    () -> Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton, resourceProvider), .40f));
+            strip.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(18),
+                    Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider)));
+            for (int i = 0; i < labels.length; i++) {
+                final int index = i;
+                TextView tab = new TextView(context);
+                tab.setGravity(Gravity.CENTER);
+                tab.setText(labels[i]);
+                tab.setTextSize(13);
+                tab.setTypeface(AndroidUtilities.bold());
+                tab.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
+                tab.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8));
+                tab.setMinHeight(AndroidUtilities.dp(44));
+                tab.setOnClickListener(v -> change.accept(index));
+                strip.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
+            }
+            strip.setTabGestures(change);
+            addView(strip, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void select(int index) {
+            boolean animate = selected >= 0;
+            selected = index;
+            strip.select(index, animate);
+            for (int i = 0; i < strip.getChildCount(); i++) strip.getChildAt(i).setSelected(i == index);
+        }
+    }
+
+    private ChoiceStrip choices(Context context, String title, String[] labels, java.util.function.IntConsumer change) {
+        ChoiceStrip row = new ChoiceStrip(context, title, labels, change);
+        content.addView(row, LayoutHelper.createLinear(-1, -2));
+        return row;
     }
 
     @Override public void onResume() {
@@ -387,12 +457,8 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     private void renderPreview() {
         if (previewHost == null) return;
         refreshNativeControls();
-        setActionValue(sourceCell, tr("Язык примера", "Sample language"), sourceLabels()[sourceIndex], true);
+        sourceChoices.select(sourceIndex);
         int provider = SharedConfig.translationProvider();
-        externalChatCell.setVisibility(provider == SharedConfig.TRANSLATE_TELEGRAM ? View.GONE : View.VISIBLE);
-        externalChatCell.setTextAndValueAndCheck(tr("Перевод чатов", "Chat translation"),
-                tr("Использовать выбранный движок для обычных сообщений", "Use the selected engine for ordinary messages"),
-                SharedConfig.translationExternalChat(), true, false);
         setActionValue(providerCell, og("translator"), engineName(provider), true);
         credentialsCell.setVisibility(OriGramTranslationEngine.supportsCredentials(provider) ? View.VISIBLE : View.GONE);
         setActionValue(credentialsCell, tr("Настройка API", "API setup"), OriGramTranslationEngine.hasCredential(provider)
@@ -409,51 +475,42 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         String inputLabel = OriGramTranslationLanguages.displayName(input);
         if (!OriGramTranslationLanguages.supports(provider, input)) inputLabel += " · " + tr("Не поддерживается", "Unsupported");
         setActionValue(inputLanguageCell, tr("Язык перед отправкой", "Translate before sending"), inputLabel, true);
-        setActionValue(displayCell, tr("Способ отображения", "Display mode"), SharedConfig.translationInline()
-                ? tr("В сообщении", "In message") : tr("В отдельном окне", "Separate window"), true);
-        setActionValue(positionCell, og("translation_position"), positionLabels()[SharedConfig.translationPosition()], true);
-        positionCell.setVisibility(SharedConfig.translationInline() ? View.VISIBLE : View.GONE);
+        displayChoices.select(SharedConfig.translationInline() ? 1 : 0);
+        positionChoices.select(SharedConfig.translationPosition());
+        positionChoices.setVisibility(SharedConfig.translationInline() ? View.VISIBLE : View.GONE);
         previewHost.removeAllViews();
         ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(previewHost.getContext(), parentLayout,
                 ThemePreviewMessagesCell.TYPE_ORIGRAM_TRANSLATION, 0, resourceProvider, SOURCE_TEXTS[sourceIndex]) {
             @Override protected boolean isPassiveAppearancePreview() { return true; }
         };
-        if (result != null) {
+        if (result != null && SharedConfig.translationInline()) {
             for (org.telegram.ui.Cells.ChatMessageCell cell : preview.getCells()) {
                 if (cell != null && cell.getMessageObject() != null) {
                     cell.getMessageObject().setInlineTranslation(result);
+                    cell.getMessageObject().generateLayout(null);
                     cell.forceResetMessageObject();
                     cell.requestLayout();
                 }
             }
         }
-        previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
+        if (result != null && !SharedConfig.translationInline()) {
+            LinearLayout windowPreview = new LinearLayout(previewHost.getContext());
+            windowPreview.setOrientation(VERTICAL);
+            windowPreview.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+            TextView translated = new TextView(previewHost.getContext());
+            translated.setTextSize(15);
+            translated.setGravity(Gravity.CENTER);
+            translated.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
+            translated.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), Theme.getColor(Theme.key_dialogBackground, resourceProvider)));
+            translated.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12));
+            translated.setText(LocaleController.getString(R.string.TranslateTo) + " · " + targetLabel + "\n\n" + result);
+            windowPreview.addView(translated, new LinearLayout.LayoutParams(-1, -2));
+            previewHost.addView(windowPreview, LayoutHelper.createFrame(-1, -2));
+        } else {
+            previewHost.addView(preview, LayoutHelper.createFrame(-1, -2));
+        }
         previewInfo.setText(status);
         previewInfo.setClickable(failed);
-    }
-
-    private void chooseSource() {
-        if (getParentActivity() == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
-        builder.setTitle(tr("Язык примера", "Sample language"));
-        ArrayList<Integer> available = new ArrayList<>();
-        ArrayList<String> labels = new ArrayList<>();
-        int provider = SharedConfig.translationProvider();
-        String target = TranslateAlert2.getToLanguage();
-        String[] allLabels = sourceLabels();
-        for (int i = 0; i < SOURCE_CODES.length; i++) {
-            if (OriGramTranslationLanguages.supports(provider, SOURCE_CODES[i])
-                    && !OriGramTranslationLanguages.sameLanguage(provider, SOURCE_CODES[i], target)) {
-                available.add(i);
-                labels.add(allLabels[i]);
-            }
-        }
-        builder.setItems(labels.toArray(new String[0]), (dialog, index) -> {
-            if (sourceIndex == available.get(index)) return;
-            sourceIndex = available.get(index);
-            requestPreview();
-        });
-        showDialog(builder.create());
     }
 
     private void chooseProvider() {
@@ -466,15 +523,17 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         builder.setItems(names, (dialog, index) -> {
             int provider = ids[index];
             if (provider == SharedConfig.translationProvider()) return;
+            boolean keepChat = getMessagesController().getTranslateController().isChatTranslateEnabled();
             if (OriGramTranslationEngine.external(provider)) {
                 AlertDialog.Builder confirm = new AlertDialog.Builder(getParentActivity(), resourceProvider);
                 confirm.setTitle(engineName(provider));
                 confirm.setMessage(tr("При переводе выбранный текст передаётся этому поставщику. Защищённые сообщения не отправляются сторонним движкам. Личный ключ не требуется. Неофициальные интерфейсы могут быть недоступны; для DeepL можно настроить официальный API.",
                         "When translating, selected text is sent to this provider. Protected messages are not sent to external engines. A personal key is not required. Unofficial endpoints may be unavailable; an official API is optional for DeepL."));
                 confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-                confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> selectProvider(provider));
+                if (keepChat) confirm.setMessage(tr("Выбранный сервис будет использоваться и для перевода чатов. Обычные сообщения при переводе передаются ему; защищённые не отправляются. Возможен расход лимита API.", "The selected service will also translate chats. Ordinary messages are sent to it when translated; protected messages are not sent. API quotas may apply."));
+                confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> selectProvider(provider, keepChat));
                 showDialog(confirm.create());
-            } else selectProvider(provider);
+            } else selectProvider(provider, keepChat);
         });
         showDialog(builder.create());
     }
@@ -487,14 +546,12 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         }
     }
 
-    private void setExternalChat(boolean value) {
-        SharedConfig.setTranslationExternalChat(value);
-        externalChatCell.setChecked(value);
-        notifyChatTranslationChanged();
-    }
-
-    private void selectProvider(int provider) {
+    private void selectProvider(int provider, boolean keepChat) {
         OriGramTranslationProviderSheet.setDefaultProvider(provider);
+        if (keepChat && OriGramTranslationEngine.external(provider)) {
+            SharedConfig.setTranslationExternalChat(true);
+            notifyChatTranslationChanged();
+        }
         requestPreview();
     }
 
@@ -502,17 +559,21 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         if (savingCredentials) return;
         savingCredentials = true;
         credentialsCell.setEnabled(false);
-        externalChatCell.setEnabled(false);
+        chatCell.setEnabled(false);
         cancelPending();
         // Revoke automatic translation before changing between public and paid transport.
-        if (SharedConfig.translationExternalChat()) setExternalChat(false);
+        if (SharedConfig.translationExternalChat()) {
+            SharedConfig.setTranslationExternalChat(false);
+            notifyChatTranslationChanged();
+            refreshNativeControls();
+        }
         new Thread(() -> {
             boolean saved = OriGramTranslationEngine.saveCredentials(provider, secret);
             AndroidUtilities.runOnUIThread(() -> {
                 savingCredentials = false;
                 if (previewHost == null || isFinished) return;
                 credentialsCell.setEnabled(true);
-                externalChatCell.setEnabled(true);
+                chatCell.setEnabled(true);
                 if (provider != SharedConfig.translationProvider()) return;
                 if (saved) {
                     requestPreview();
@@ -551,28 +612,6 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
         AlertDialog alert = builder.create();
         showDialog(alert);
         if (alert.getWindow() != null) alert.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-    }
-
-    private void chooseDisplay() {
-        if (getParentActivity() == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
-        builder.setTitle(tr("Способ отображения", "Display mode"));
-        builder.setItems(new String[]{tr("В отдельном окне", "Separate window"), tr("В сообщении", "In message")}, (dialog, index) -> {
-            SharedConfig.setTranslationInline(index == 1);
-            renderPreview();
-        });
-        showDialog(builder.create());
-    }
-
-    private void choosePosition() {
-        if (getParentActivity() == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
-        builder.setTitle(og("translation_position"));
-        builder.setItems(positionLabels(), (dialog, index) -> {
-            SharedConfig.setTranslationOption(false, index);
-            renderPreview();
-        });
-        showDialog(builder.create());
     }
 
     private void chooseInputLanguage() {
