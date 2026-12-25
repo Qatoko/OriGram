@@ -66,6 +66,10 @@ import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.Bulletin;
@@ -336,8 +340,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
         listView = new RecyclerListView(context);
-        listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        OriGramSettingsCapsules.install(listView, getResourceProvider(), type -> type != 1 && type != 4);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
             @Override
             public boolean supportsPredictiveItemAnimations() {
@@ -561,8 +564,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     getMessagesController().secretWebpagePreview = 1;
                 }
                 MessagesController.getGlobalMainSettings().edit().putInt("secretWebpage2", getMessagesController().secretWebpagePreview).commit();
-                if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(getMessagesController().secretWebpagePreview == 1);
+                if (view instanceof PrivacyToggleRow) {
+                    ((PrivacyToggleRow) view).setChecked(getMessagesController().secretWebpagePreview == 1);
                 }
             } else if (position == contactsDeleteRow) {
                 if (getParentActivity() == null) {
@@ -590,7 +593,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     ThemeBind.textColor(button, Theme.key_text_RedBold);
                 }
             } else if (position == contactsSuggestRow) {
-                final TextCheckCell cell = (TextCheckCell) view;
+                final PrivacyToggleRow cell = (PrivacyToggleRow) view;
                 if (newSuggest) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                     builder.setTitle(getString("SuggestContactsTitle", R.string.SuggestContactsTitle));
@@ -617,13 +620,13 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     cell.setChecked(newSuggest = true);
                 }
             } else if (position == newChatsRow) {
-                final TextCheckCell cell = (TextCheckCell) view;
+                final PrivacyToggleRow cell = (PrivacyToggleRow) view;
                 archiveChats = !archiveChats;
                 cell.setChecked(archiveChats);
             } else if (position == contactsSyncRow) {
                 newSync = !newSync;
-                if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(newSync);
+                if (view instanceof PrivacyToggleRow) {
+                    ((PrivacyToggleRow) view).setChecked(newSync);
                 }
             } else if (position == secretMapRow) {
                 AlertsCreator.showSecretLocationAlert(getParentActivity(), currentAccount, () -> {
@@ -1078,6 +1081,155 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         refreshSensitiveContent();
     }
 
+    private CharSequence privacyLabel(CharSequence title, CharSequence value) {
+        if (TextUtils.isEmpty(value)) return title;
+        SpannableStringBuilder label = new SpannableStringBuilder(title);
+        label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.append('\n');
+        int start = label.length();
+        label.append(value);
+        label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.setSpan(new android.text.style.CharacterStyle() {
+            @Override public void updateDrawState(android.text.TextPaint paint) {
+                paint.setAlpha(Math.round(paint.getAlpha() * .75f));
+            }
+        }, start, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return label;
+    }
+
+    private int privacyIcon(int position) {
+        if (position == phoneNumberRow) return R.drawable.msg_newphone;
+        if (position == lastSeenRow) return R.drawable.msg_stories_timer;
+        if (position == profilePhotoRow) return R.drawable.msg_camera;
+        if (position == forwardsRow) return R.drawable.msg_forward;
+        if (position == callsRow) return R.drawable.msg2_call_earpiece;
+        if (position == voicesRow) return R.drawable.input_mic;
+        if (position == groupsRow || position == contactsSuggestRow) return R.drawable.msg_groups;
+        if (position == bioRow || position == noncontactsRow || position == newChatsRow) return R.drawable.msg_message;
+        if (position == musicRow) return R.drawable.msg_filled_data_music;
+        if (position == birthdayRow) return R.drawable.msg_calendar;
+        if (position == giftsRow) return R.drawable.photo_star;
+        if (position == webSessionsRow) return R.drawable.msg2_devices;
+        if (position == passportRow) return R.drawable.msg2_permissions;
+        if (position == deleteAccountRow) return R.drawable.msg2_autodelete;
+        if (position == paymentsClearRow || position == contactsDeleteRow) return R.drawable.msg_delete;
+        if (position == botsBiometryRow) return R.drawable.msg2_permissions;
+        if (position == secretMapRow) return R.drawable.filled_access_location;
+        if (position == secretWebpageRow) return R.drawable.msg_link;
+        if (position == contactsSyncRow) return R.drawable.msg_contacts;
+        if (position == sensitiveContentRow) return R.drawable.msg_disable;
+        return R.drawable.msg2_secret;
+    }
+
+    private class PrivacyActionRow extends LinearLayout {
+        final OriGramActionButton button;
+        private CharSequence title, value;
+        private int icon, position;
+        private boolean destructive;
+        private boolean panel;
+
+        PrivacyActionRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            button = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.PAGE, "");
+            button.setMinHeight(dp(48));
+            button.setMaxLines(8);
+            button.setClickable(false);
+            button.setFocusable(false);
+            button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void begin(int position, boolean last) {
+            this.position = position;
+            icon = privacyIcon(position);
+            title = value = null;
+            destructive = position == contactsDeleteRow || position == paymentsClearRow;
+            panel = position == deleteAccountRow || position == secretMapRow || destructive || position == botsBiometryRow;
+            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+        }
+
+        void setText(CharSequence text, boolean divider) {
+            setTextAndValue(text, null, divider);
+        }
+
+        void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {
+            title = text;
+            this.value = value;
+        }
+
+        void setTextAndValue(CharSequence text, CharSequence value, boolean animate, boolean divider) {
+            setTextAndValue(text, value, divider);
+        }
+
+        void setTextAndValueAndIcon(CharSequence text, CharSequence value, boolean animate, int icon, boolean divider) {
+            this.icon = icon;
+            setTextAndValue(text, value, divider);
+        }
+
+        void setTextAndSpoilersValueAndIcon(CharSequence text, CharSequence value, int icon, boolean divider) {
+            // The server provides a masked pattern; never render any spoiler span as clear text.
+            setTextAndValueAndIcon(text, value == null ? null : value.toString(), false, icon, divider);
+        }
+
+        void setDrawLoading(boolean loading, int len, boolean animate) {
+            CharSequence shown = loading ? getString(R.string.Loading) : value;
+            button.setTypeface(TextUtils.isEmpty(shown) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+            button.setText(privacyLabel(title == null ? "" : title, shown));
+            OriGramInlineLabelIcon.apply(button, icon);
+            button.updateColors();
+            if (destructive) button.setTextColor(Theme.getColor(Theme.key_text_RedBold, getResourceProvider()));
+            button.setAlpha(loading ? .65f : 1f);
+            setContentDescription(TextUtils.isEmpty(shown) ? title : TextUtils.concat(title, ", ", shown));
+        }
+    }
+
+    private class PrivacyToggleRow extends LinearLayout {
+        final OriGramToggleButton button;
+        int position;
+
+        PrivacyToggleRow(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            button = new OriGramToggleButton(context, getResourceProvider(), "");
+            button.setMinHeight(dp(48));
+            button.setMaxLines(12);
+            button.setClickable(false);
+            button.setFocusable(false);
+            button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(button, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        void begin(int position, boolean last) {
+            this.position = position;
+            setPadding(dp(6), dp(3), dp(6), dp(last ? 8 : 3));
+        }
+
+        void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {
+            setTextAndValueAndCheck(text, null, checked, false, divider);
+        }
+
+        void setTextAndValueAndCheck(CharSequence text, CharSequence value, boolean checked, boolean multiline, boolean divider) {
+            button.setTypeface(TextUtils.isEmpty(value) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+            button.setText(privacyLabel(text, value));
+            OriGramInlineLabelIcon.apply(button, privacyIcon(position));
+            setContentDescription(TextUtils.isEmpty(value) ? text : TextUtils.concat(text, ", ", value));
+            setChecked(checked);
+        }
+
+        void setChecked(boolean checked) {
+            button.setChecked(checked);
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.Switch");
+            info.setCheckable(true);
+            info.setChecked(button.isChecked());
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
@@ -1119,30 +1271,45 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             View view;
             switch (viewType) {
                 case 0:
-                    view = new TextSettingsCell(mContext);
+                    view = new PrivacyActionRow(mContext);
                     break;
                 case 1:
-                    view = new TextInfoPrivacyCell(mContext);
+                    TextInfoPrivacyCell info = new TextInfoPrivacyCell(mContext);
+                    info.setTextGravity(Gravity.CENTER);
+                    info.setTag(RecyclerListView.TAG_NOT_SECTION);
+                    view = info;
                     break;
                 case 2:
-                    view = new HeaderCell(mContext);
+                    TextView header = new TextView(mContext);
+                    header.setGravity(Gravity.CENTER);
+                    header.setTextSize(14);
+                    header.setTypeface(AndroidUtilities.bold());
+                    header.setPadding(dp(10), dp(12), dp(10), dp(6));
+                    ThemeBind.textColor(header, Theme.key_windowBackgroundWhiteGrayText);
+                    if (Build.VERSION.SDK_INT >= 28) header.setAccessibilityHeading(true);
+                    view = header;
                     break;
                 case 4:
-                    view = new ShadowSectionCell(mContext);
+                    view = new View(mContext);
+                    view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     break;
                 case 5:
-                    view = new TextCell(mContext);
+                    view = new PrivacyActionRow(mContext);
                     break;
                 case 3:
                 default:
-                    view = new TextCheckCell(mContext);
+                    view = new PrivacyToggleRow(mContext);
                     break;
             }
+            view.setLayoutParams(new RecyclerView.LayoutParams(-1, viewType == 4 ? dp(8) : -2));
             return new RecyclerListView.Holder(view);
         }
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            boolean lastInGroup = position + 1 >= rowCount || getItemViewType(position + 1) == 1 || getItemViewType(position + 1) == 4 || getItemViewType(position + 1) == 2;
+            if (holder.itemView instanceof PrivacyActionRow) ((PrivacyActionRow) holder.itemView).begin(position, lastInGroup);
+            if (holder.itemView instanceof PrivacyToggleRow) ((PrivacyToggleRow) holder.itemView).begin(position, lastInGroup);
             switch (holder.getItemViewType()) {
                 case 0:
                     boolean showLoading = false;
@@ -1150,8 +1317,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     int loadingLen = 16;
                     boolean animated = holder.itemView.getTag() != null && ((Integer) holder.itemView.getTag()) == position;
                     holder.itemView.setTag(position);
-                    TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
-                    textCell.setBetterLayout(true);
+                    PrivacyActionRow textCell = (PrivacyActionRow) holder.itemView;
                     if (position == webSessionsRow) {
                         textCell.setText(getString("WebSessionsTitle", R.string.WebSessionsTitle), false);
                     } else if (position == phoneNumberRow) {
@@ -1244,8 +1410,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             value = formatRulesString(getAccountInstance(), ContactsController.PRIVACY_RULES_TYPE_VOICE_MESSAGES);
                         }
                         textCell.setTextAndValue(addPremiumStar(getString(R.string.PrivacyVoiceMessages)), value, noncontactsRow != -1);
-                        ImageView imageView = textCell.getValueImageView();
-                        ThemeBind.colorFilter(imageView, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.MULTIPLY);
+
                     } else if (position == noncontactsRow) {
                         value = getString(feeValue ? R.string.ContactsAndFee : noncontactsValue ? R.string.ContactsAndPremium : R.string.P2PEverybody);
                         textCell.setTextAndValue(getMessagesController().config.newNoncontactPeersRequirePremiumWithoutOwnpremium.get() && !getMessagesController().config.starsPaidMessagesAvailable.get() ? getString(R.string.PrivacyMessages) : addPremiumStar(getString(R.string.PrivacyMessages)), value, musicRow != -1);
@@ -1326,7 +1491,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     }
                     break;
                 case 2:
-                    HeaderCell headerCell = (HeaderCell) holder.itemView;
+                    TextView headerCell = (TextView) holder.itemView;
                     if (position == privacySectionRow) {
                         headerCell.setText(getString("PrivacyTitle", R.string.PrivacyTitle));
                     } else if (position == securitySectionRow) {
@@ -1344,7 +1509,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     }
                     break;
                 case 3:
-                    TextCheckCell textCheckCell = (TextCheckCell) holder.itemView;
+                    PrivacyToggleRow textCheckCell = (PrivacyToggleRow) holder.itemView;
                     if (position == sensitiveContentRow) {
                         textCheckCell.setTextAndValueAndCheck(getString(R.string.ShowSensitiveContent), getString(R.string.ShowSensitiveContentInfo), getMessagesController().showSensitiveContent(), false, true);
                     } else if (position == secretWebpageRow) {
@@ -1358,13 +1523,12 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     }
                     break;
                 case 5:
-                    TextCell textCell2 = (TextCell) holder.itemView;
+                    PrivacyActionRow textCell2 = (PrivacyActionRow) holder.itemView;
                     animated = holder.itemView.getTag() != null && ((Integer) holder.itemView.getTag()) == position;
                     holder.itemView.setTag(position);
                     showLoading = false;
                     loadingLen = 16;
                     value = null;
-                    textCell2.setPrioritizeTitleOverValue(false);
                     if (position == autoDeleteMesages) {
                         int ttl = getUserConfig().getGlobalTTl();
                         if (ttl == -1) {
@@ -1405,7 +1569,6 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             }
                             val = spannable;
                         }
-                        textCell2.setPrioritizeTitleOverValue(true);
                         textCell2.setTextAndSpoilersValueAndIcon(getString(R.string.EmailLogin), val, R.drawable.msg2_email, true);
                     } else if (position == passwordRow) {
                         value = "";
@@ -1423,7 +1586,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                         value = "";
                         if (currentPasskeys == null) {
                             showLoading = true;
-                        } else if (currentPasskeys.size() == 1 && textCell2.valueTextView.getPaint().measureText(currentPasskeys.get(0).name) < AndroidUtilities.displaySize.x / 3f) {
+                        } else if (currentPasskeys.size() == 1 && textCell2.button.getPaint().measureText(currentPasskeys.get(0).name) < AndroidUtilities.displaySize.x / 3f) {
                             value = currentPasskeys.get(0).name;
                         } else if (currentPasskeys.size() > 0) {
                             value = currentPasskeys.size() + "";
