@@ -661,7 +661,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private ArrayList<TLRPC.Dialog> frozenDialogsList;
     private boolean dialogsListFrozen;
 
-    private AlertDialog permissionDialog;
+
     private boolean askAboutContacts = true;
 
     private boolean closeSearchFieldOnHide;
@@ -7792,93 +7792,39 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return this;
     }
 
+    private boolean showStartupPermissionSheet(BottomSheet sheet) {
+        BaseFragment host = lockscreenPermissionSheetHost();
+        if (host.hasShownSheet() || host.getVisibleDialog() != null && host.getVisibleDialog().isShowing()) return false;
+        return host.showDialog(sheet) != null;
+    }
+
     private boolean showLockscreenPermissionSheet(int messageRes, Runnable openSettings) {
         Activity activity = getParentActivity();
         if (activity == null) return false;
-        BaseFragment host = lockscreenPermissionSheetHost();
-        if (host.hasShownSheet() || host.getVisibleDialog() != null && host.getVisibleDialog().isShowing()) return false;
+        return showStartupPermissionSheet(new OriGramPermissionSheet(activity, getResourceProvider(),
+                R.drawable.msg_calls, null, getString(messageRes),
+                getString(R.string.PermissionOpenSettings), null, true, openSettings, null));
+    }
 
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(16));
+    private void showStartupContactsPermission(Activity activity) {
+        OriGramPermissionSheet sheet = new OriGramPermissionSheet(activity, getResourceProvider(),
+                R.drawable.msg_contacts, null, AndroidUtilities.replaceTags(getString(R.string.ContactsPermissionAlert)),
+                getString(R.string.ContactsPermissionAlertContinue), getString(R.string.ContactsPermissionAlertNotNow), true,
+                () -> finishStartupContactsPermission(true), () -> finishStartupContactsPermission(false));
+        if (!showStartupPermissionSheet(sheet)) {
+            askingForPermissions = false;
+            checkPermission = true;
+        }
+    }
 
-        ImageView icon = OriGramUpdateSheet.createSheetIcon(activity, getResourceProvider(), R.drawable.msg_calls);
-        content.addView(icon, LayoutHelper.createLinear(60, 60, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12));
-
-        TextView message = new TextView(activity);
-        message.setText(getString(messageRes));
-        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        message.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        message.setGravity(Gravity.CENTER);
-        content.addView(message, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 0, 0, 16));
-
-        TextView settings = OriGramUpdateSheet.createActionButton(activity, getResourceProvider(),
-                getString(R.string.PermissionOpenSettings), true);
-        content.addView(settings, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-
-        final long[] actionsUnlockAt = {Long.MAX_VALUE};
-        BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
-            @Override
-            public boolean wantsOriGramInteractiveBackground() {
-                // This is a modal prompt, never a nonmodal chat overlay.
-                return false;
-            }
-
-            @Override
-            public void onBackPressed() {
-                // This prompt has no input or submenus. Back must dismiss the
-                // panel, not be consumed by dialog cancellation or IME heuristics.
-                dismiss();
-            }
-
-            private boolean guardActive() {
-                return android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0];
-            }
-
-            @Override
-            protected boolean canDismissWithSwipe() {
-                return !guardActive() && super.canDismissWithSwipe();
-            }
-
-            @Override
-            protected boolean canDismissWithTouchOutside() {
-                return !guardActive() && super.canDismissWithTouchOutside();
-            }
-
-            @Override
-            public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                // A gesture begun during opening stays blocked even if its UP is later.
-                if (event.getDownTime() < actionsUnlockAt[0]) return true;
-                return super.dispatchTouchEvent(event);
-            }
-
-            // The guard protects touches, not Android's system Back gesture.
-        };
-        sheet.setCustomView(content);
-        sheet.setApplyTopPadding(false);
-        sheet.setApplyBottomPadding(true);
-        sheet.setOriGramDragHandle(true);
-        sheet.setOriGramPredictiveBackRequested(true);
-        // Use the normal focusable dialog path, not ALT_FOCUSABLE_IM (which
-        // registers an overlay-priority callback on a floating window).
-        // There are no text editors here, so focus never opens the keyboard.
-        // Explicitly associate the Activity for OEMs which deliver Back there;
-        // the focusable constructor keeps the window from becoming non-focusable.
-        sheet.setOriGramModalHostRequested(false);
-        sheet.setOriGramActivityBackOwner(activity);
-        settings.setOnTouchListener((v, event) -> event.getDownTime() < actionsUnlockAt[0]);
-        settings.setOnClickListener(v -> {
-            if (android.os.SystemClock.uptimeMillis() < actionsUnlockAt[0]) return;
-            sheet.dismiss();
-            openSettings.run();
-        });
-        // Start guarding touch input before the automatic panel appears.
-        actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
-        if (host.showDialog(sheet) == null) return false;
-        actionsUnlockAt[0] = android.os.SystemClock.uptimeMillis() + 1500L;
-        // Keep Dialog cancelable: setCancelable(false) also disables the
-        // system Back path. Outside taps/swipes are guarded by the overrides.
-        return true;
+    private void finishStartupContactsPermission(boolean accepted) {
+        askAboutContacts = accepted;
+        MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts", accepted).apply();
+        if (getParentActivity() == null || isPaused) {
+            askingForPermissions = false;
+            return;
+        }
+        askForPermissons(false);
     }
 
     private void maybeShowLockscreenPermissionSheet() {
@@ -7989,27 +7935,29 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         if (hasNotNotificationsPermission && NotificationPermissionDialog.shouldAsk(activity)) {
                             PermissionRequest.requestPermission(Manifest.permission.POST_NOTIFICATIONS, granted -> {
                                 if (!granted) {
-                                    showDialog(new NotificationPermissionDialog(activity, !PermissionRequest.canAskPermission(Manifest.permission.POST_NOTIFICATIONS), granted2 -> {
-                                        if (!granted2) return;
+                                    if (!showStartupPermissionSheet(new NotificationPermissionDialog(activity, !PermissionRequest.canAskPermission(Manifest.permission.POST_NOTIFICATIONS), granted2 -> {
+                                        askingForPermissions = false;
+                                        if (!granted2) { showFiltersHint(); return; }
                                         if (!PermissionRequest.canAskPermission(Manifest.permission.POST_NOTIFICATIONS)) {
                                             PermissionRequest.showPermissionSettings(Manifest.permission.POST_NOTIFICATIONS);
                                         } else {
                                             activity.requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
                                         }
-                                    }));
+                                    }, true))) {
+                                        askingForPermissions = false;
+                                        checkPermission = true;
+                                    }
                                 }
                             });
                         } else if (hasNotContactsPermission && askAboutContacts && getUserConfig().syncContacts && activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)) {
-                            AlertDialog.Builder builder = AlertsCreator.createContactsPermissionDialog(activity, param -> {
-                                askAboutContacts = param != 0;
-                                MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts", askAboutContacts).apply();
-                                askForPermissons(false);
-                            });
-                            showDialog(permissionDialog = builder.create());
+                            showStartupContactsPermission(activity);
                         } else if (hasNotStoragePermission && activity.shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
                             if (activity instanceof BasePermissionsActivity) {
                                 BasePermissionsActivity basePermissionsActivity = (BasePermissionsActivity) activity;
-                                showDialog(permissionDialog = basePermissionsActivity.createPermissionErrorAlert(R.raw.permission_request_folder, getString(R.string.PermissionStorageWithHint)));
+                                askingForPermissions = false;
+                                if (!showStartupPermissionSheet(basePermissionsActivity.createPermissionErrorAlert(R.raw.permission_request_folder, getString(R.string.PermissionStorageWithHint), true, null))) {
+                                    checkPermission = true;
+                                }
                             }
                         } else {
                             askForPermissons(true);
@@ -11428,26 +11376,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ArrayList<String> permissons = new ArrayList<>();
         if (folderId == 0 && communityId == 0 && Build.VERSION.SDK_INT >= 33 && NotificationPermissionDialog.shouldAsk(activity)) {
             if (alert) {
-                showDialog(new NotificationPermissionDialog(activity, !PermissionRequest.canAskPermission(Manifest.permission.POST_NOTIFICATIONS), granted2 -> {
-                    if (!granted2) return;
+                if (!showStartupPermissionSheet(new NotificationPermissionDialog(activity, !PermissionRequest.canAskPermission(Manifest.permission.POST_NOTIFICATIONS), granted2 -> {
+                    askingForPermissions = false;
+                    if (!granted2) { showFiltersHint(); return; }
                     if (!PermissionRequest.canAskPermission(Manifest.permission.POST_NOTIFICATIONS)) {
                         PermissionRequest.showPermissionSettings(Manifest.permission.POST_NOTIFICATIONS);
                     } else {
                         activity.requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
                     }
-                }));
+                }, true))) {
+                    askingForPermissions = false;
+                    checkPermission = true;
+                }
                 return;
             }
             permissons.add(Manifest.permission.POST_NOTIFICATIONS);
         }
         if (getUserConfig().syncContacts && askAboutContacts && activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             if (alert) {
-                AlertDialog.Builder builder = AlertsCreator.createContactsPermissionDialog(activity, param -> {
-                    askAboutContacts = param != 0;
-                    MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts", askAboutContacts).commit();
-                    askForPermissons(false);
-                });
-                showDialog(permissionDialog = builder.create());
+                showStartupContactsPermission(activity);
                 return;
             }
             permissons.add(Manifest.permission.READ_CONTACTS);
@@ -11480,14 +11427,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         try {
             activity.requestPermissions(items, 1);
         } catch (Exception ignore) {
-        }
-    }
-
-    @Override
-    protected void onDialogDismiss(Dialog dialog) {
-        super.onDialogDismiss(dialog);
-        if (folderId == 0 && communityId == 0 && permissionDialog != null && dialog == permissionDialog && getParentActivity() != null) {
-            askForPermissons(false);
         }
     }
 
