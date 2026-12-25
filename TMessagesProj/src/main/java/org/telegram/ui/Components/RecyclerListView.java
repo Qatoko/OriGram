@@ -1434,7 +1434,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     // A row wrapper can contain an already rounded OriGram button. In that case
     // drawing the legacy list selector over its padding makes a square flash.
     private View findSingleOriGramPressSurface(View child) {
-        if (child instanceof OriGramActionButton || child instanceof OriGramToggleButton || child instanceof OriGramDropdown) {
+        if (child instanceof OriGramPressMotion.Text && ((OriGramPressMotion.Text) child).pressWholeSurface()
+                || child instanceof OriGramPressMotion.Frame && ((OriGramPressMotion.Frame) child).pressWholeSurface()) {
             return child;
         }
         if (!(child instanceof ViewGroup)) return null;
@@ -1449,8 +1450,23 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return only == null ? null : findSingleOriGramPressSurface(only);
     }
 
+    // A group of capsules (categories, split buttons, choice strips) must not
+    // receive a second, rectangular selector from its enclosing RecyclerView row.
+    private boolean containsOriGramPressSurface(View child) {
+        if (child == null || child.getVisibility() != VISIBLE) return false;
+        if (child instanceof OriGramPressMotion.Text && ((OriGramPressMotion.Text) child).pressWholeSurface()
+                || child instanceof OriGramPressMotion.Frame && ((OriGramPressMotion.Frame) child).pressWholeSurface()) return true;
+        if (child instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) child;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (containsOriGramPressSurface(group.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+
     protected boolean canHighlightChildAt(View child, float x, float y) {
-        return findSingleOriGramPressSurface(child) == null;
+        return !disableHighlightState && !containsOriGramPressSurface(child);
     }
 
     public void setDisableHighlightState(boolean value) {
@@ -1468,7 +1484,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         View surface = findSingleOriGramPressSurface(child);
         if (surface != null && surface != child) {
             surface.setPressed(pressed && child.isEnabled() && surface.isEnabled());
-        } else {
+        } else if (surface == child || !containsOriGramPressSurface(child)) {
             child.setPressed(pressed);
         }
     }
@@ -2792,6 +2808,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void drawSelector(Canvas canvas) {
+        if (disableHighlightState || containsOriGramPressSurface(selectorView)) return;
         if (sectionsItemDecoration != null) {
             canvas.save();
             clipChild(canvas, selectorView);
