@@ -42,6 +42,14 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramToggleButton;
+import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramSheetMotion;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -76,6 +84,197 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
     }
 
     private long cacheSize, cookiesSize, historySize;
+    private BaseFragment panelOwner;
+    private BottomSheet browserPanel;
+    private LinearLayout panelContent;
+    private OriGramSheetMotion.AnimatedScrollView panelScroll;
+    private Runnable afterPanelClosed;
+    private boolean panelRefreshPending;
+
+    public static void showPanel(BaseFragment owner) {
+        if (owner == null || owner.isFinished || owner.getParentActivity() == null) return;
+        WebBrowserSettings settings = new WebBrowserSettings(null);
+        settings.setCurrentAccount(owner.getCurrentAccount());
+        settings.setResourceProvider(owner.getResourceProvider());
+        settings.panelOwner = owner;
+        settings.openPanel();
+    }
+
+    private Context browserContext() {
+        return panelOwner == null ? getContext() : panelOwner.getParentActivity();
+    }
+
+    private void refreshBrowserUi() {
+        if (browserPanel != null) {
+            if (panelRefreshPending || panelContent == null) return;
+            panelRefreshPending = true;
+            panelContent.post(() -> {
+                panelRefreshPending = false;
+                if (browserPanel != null && panelContent != null) rebuildPanel();
+            });
+        } else if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    }
+
+    private void openPanel() {
+        Context context = browserContext();
+        if (context == null) return;
+        final BaseFragment owner = panelOwner;
+        final BottomSheet sheet = browserPanel = new BottomSheet(context, false, getResourceProvider());
+        sheet.setOriGramDragHandle(true);
+        sheet.setAllowNestedScroll(true);
+        sheet.setTitle(getString(R.string.BrowserSettingsTitle), true);
+        panelScroll = new OriGramSheetMotion.AnimatedScrollView(context);
+        panelScroll.setVerticalScrollBarEnabled(false);
+        panelScroll.setFillViewport(false);
+        panelScroll.setClipToPadding(false);
+        panelContent = new LinearLayout(context);
+        panelContent.setOrientation(LinearLayout.VERTICAL);
+        panelContent.setPadding(dp(12), dp(4), dp(12), dp(8));
+        panelScroll.addView(panelContent, new android.widget.ScrollView.LayoutParams(-1, -2));
+        sheet.setCustomView(panelScroll);
+        rebuildPanel();
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.webBrowserSettingsUpdate);
+        if (owner.showDialog(sheet, dialog -> {
+            getNotificationCenter().removeObserver(this, NotificationCenter.webBrowserSettingsUpdate);
+            browserPanel = null;
+            panelContent = null;
+            panelScroll = null;
+            Runnable next = afterPanelClosed;
+            afterPanelClosed = null;
+            if (next != null && !owner.isFinished) AndroidUtilities.runOnUIThread(next);
+        }) == null) {
+            getNotificationCenter().removeObserver(this, NotificationCenter.webBrowserSettingsUpdate);
+            browserPanel = null;
+            panelContent = null;
+            panelScroll = null;
+            return;
+        }
+        loadSizes();
+    }
+
+    private CharSequence panelLabel(CharSequence title, CharSequence subtitle) {
+        if (TextUtils.isEmpty(subtitle)) return title;
+        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(title);
+        text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, text.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.append('\n');
+        int start = text.length();
+        text.append(subtitle);
+        text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, text.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.ForegroundColorSpan(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider())),
+                start, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    private OriGramToggleButton panelToggle(int id, CharSequence title, CharSequence subtitle, boolean checked, int icon) {
+        OriGramToggleButton button = new OriGramToggleButton(panelContent.getContext(), getResourceProvider(), panelLabel(title, subtitle));
+        button.setMaxLines(8);
+        button.setTypeface(TextUtils.isEmpty(subtitle) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+        if (icon != 0) button.setLabelIcon(icon);
+        button.setChecked(checked);
+        button.setOnClickListener(v -> performAction(id, null, null));
+        return button;
+    }
+
+    private OriGramActionButton panelAction(CharSequence title, CharSequence subtitle, int icon,
+                                           OriGramActionButton.Kind kind, Runnable action) {
+        OriGramActionButton button = new OriGramActionButton(panelContent.getContext(), getResourceProvider(), kind, panelLabel(title, subtitle));
+        button.setMaxLines(8);
+        button.setTypeface(TextUtils.isEmpty(subtitle) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+        if (icon != 0) OriGramInlineLabelIcon.apply(button, icon);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private void panelGroup(CharSequence title, View... controls) {
+        if (controls.length == 0) return;
+        for (View control : controls) panelContent.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        OriGramSettingsCapsules.wrap(panelContent, getResourceProvider(),
+                TextUtils.isEmpty(title) ? null : OriGramSettingsCapsules.heading(panelContent.getContext(), getResourceProvider(), title),
+                controls);
+    }
+
+    private String panelText(String ru, String en) {
+        return "ru".equals(org.telegram.messenger.OriGramSettingsStrings.language()) ? ru : en;
+    }
+
+    private void rebuildPanel() {
+        if (browserPanel == null || panelContent == null) return;
+        final int y = panelScroll.getScrollY();
+        final Context context = panelContent.getContext();
+        panelContent.removeAllViews();
+        final boolean enabled = getMessagesController().isWebBrowserInAppEnabled();
+        ArrayList<View> general = new ArrayList<>();
+        general.add(panelToggle(BUTTON_TOGGLE, getString(R.string.BrowserSettingsEnable),
+                getString(R.string.BrowserSettingsEnableInfo), enabled, R.drawable.msg2_language));
+        if (!enabled) {
+            general.add(panelToggle(BUTTON_BROWSER_CLOSE_BUTTON, getString(R.string.WebBrowserShowCloseButton),
+                    getString(R.string.WebBrowserShowCloseButtonInfo), getMessagesController().isWebBrowserUseCustomTabs(), 0));
+        } else {
+            ArrayList<SearchEngine> engines = SearchEngine.getSearchEngines();
+            String[] names = new String[engines.size()];
+            for (int i = 0; i < names.length; i++) names[i] = engines.get(i).name;
+            OriGramDropdown search = new OriGramDropdown(context, getResourceProvider(), getString(R.string.SearchEngine),
+                    names, i -> SharedConfig.searchEngineType == i, SharedConfig::setSearchEngineType, false, browserPanel);
+            search.setLabelIcon(R.drawable.msg_search);
+            search.setUniformSecondaryColor(true);
+            search.setMenuMaxHeightDp(300);
+            general.add(search);
+        }
+        panelGroup(null, general.toArray(new View[0]));
+
+        if (enabled) {
+            ArrayList<View> data = new ArrayList<>();
+            data.add(panelAction(getString(R.string.BrowserSettingsCookiesClear), cookiesSize > 0 ? AndroidUtilities.formatFileSize(cookiesSize) : null,
+                    R.drawable.menu_clear_cookies, OriGramActionButton.Kind.DESTRUCTIVE, () -> performAction(BUTTON_CLEAR_COOKIES, null, null)));
+            data.add(panelAction(getString(R.string.BrowserSettingsCacheClear), cacheSize > 0 ? AndroidUtilities.formatFileSize(cacheSize) : null,
+                    R.drawable.menu_clear_cache, OriGramActionButton.Kind.DESTRUCTIVE, () -> performAction(BUTTON_CLEAR_CACHE, null, null)));
+            if (historySize > 0) {
+                data.add(panelAction(getString(R.string.BrowserSettingsHistoryShow), null, R.drawable.menu_clear_recent,
+                        OriGramActionButton.Kind.PAGE, () -> performAction(BUTTON_OPEN_HISTORY, null, null)));
+                data.add(panelAction(getString(R.string.BrowserSettingsHistoryClear),
+                        formatPluralStringComma("BrowserSettingsHistoryPages", (int) historySize, ','),
+                        R.drawable.menu_clear_cache, OriGramActionButton.Kind.DESTRUCTIVE, () -> performAction(BUTTON_CLEAR_HISTORY, null, null)));
+            }
+            panelGroup(panelText("Данные браузера", "Browser data"), data.toArray(new View[0]));
+        }
+
+        ArrayList<View> sites = new ArrayList<>();
+        sites.add(panelAction(getString(R.string.BrowserSettingsNeverOpenInAdd), null, 0,
+                OriGramActionButton.Kind.ACTION, () -> performAction(enabled ? BUTTON_ADD_IN_APP_EXCEPTION : BUTTON_ADD_EXTERNAL_EXCEPTION, null, null)));
+        final List<TL_account.WebDomainException> exceptions = getMessagesController().getWebBrowserExceptionsList(enabled);
+        for (TL_account.WebDomainException exception : exceptions) {
+            final String domain = exception.domain;
+            CharSequence title = TextUtils.isEmpty(exception.title) ? domain : exception.title;
+            sites.add(panelAction(title, TextUtils.equals(title, domain) ? null : domain, 0, OriGramActionButton.Kind.ACTION, () ->
+                    new AlertDialog.Builder(context, getResourceProvider())
+                            .setTitle(getString(R.string.Remove))
+                            .setMessage(domain)
+                            .setPositiveButton(getString(R.string.Remove), (d, w) -> {
+                                getMessagesController().removeWebBrowserException(domain);
+                                refreshBrowserUi();
+                            })
+                            .setNegativeButton(getString(R.string.Cancel), null)
+                            .makeRed(AlertDialog.BUTTON_POSITIVE).show()));
+        }
+        if (!exceptions.isEmpty()) {
+            sites.add(panelAction(getString(R.string.BrowserSettingsNeverOpenInClearList2), null, 0,
+                    OriGramActionButton.Kind.DESTRUCTIVE, () -> performAction(BUTTON_CLEAR_LIST, null, null)));
+        }
+        panelGroup(getString(enabled ? R.string.BrowserSettingsNeverOpenInTitle2 : R.string.BrowserSettingsAlwaysOpenInTitle2), sites.toArray(new View[0]));
+        if (enabled && BuildVars.DEBUG_PRIVATE_VERSION) {
+            panelGroup(panelText("Отладка", "Debug"),
+                    panelToggle(12, "adaptable colors", null, SharedConfig.adaptableColorInBrowser, 0),
+                    panelToggle(13, "only local IV", null, SharedConfig.onlyLocalInstantView, 0));
+        }
+        final OriGramSheetMotion.AnimatedScrollView scroll = panelScroll;
+        scroll.post(() -> { if (panelScroll == scroll) scroll.scrollTo(0, y); });
+    }
 
     @Override
     public boolean onFragmentCreate() {
@@ -92,36 +291,17 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.webBrowserSettingsUpdate) {
-            if (listView != null) {
-                /*
-                if (enableRow != -1) {
-                    View view = listView.findViewByPosition(enableRow);
-                    if (view instanceof TextCheckCell) {
-                        final boolean inAppBrowserEnabled = getMessagesController().isWebBrowserInAppEnabled();
-                        ((TextCheckCell) view).setChecked(inAppBrowserEnabled);
-                        ((TextCheckCell) view).setBackgroundColorAnimated(inAppBrowserEnabled, Theme.getColor(inAppBrowserEnabled ? Theme.key_windowBackgroundChecked : Theme.key_windowBackgroundUnchecked));
-                    }
-                }
-                */
-
-                listView.adapter.update(true);
-            }
-        }
+        if (id == NotificationCenter.webBrowserSettingsUpdate) refreshBrowserUi();
     }
 
     private void loadSizes() {
         ArrayList<BrowserHistory.Entry> history = BrowserHistory.getHistory(loadedHistory -> {
             this.historySize = loadedHistory.size();
-            if (listView != null && listView.adapter != null && listView.isAttachedToWindow()) {
-                listView.adapter.update(true);
-            }
+            refreshBrowserUi();
         });
         if (history != null) {
             this.historySize = history.size();
-            if (listView != null && listView.adapter != null && listView.isAttachedToWindow()) {
-                listView.adapter.update(true);
-            }
+            refreshBrowserUi();
         }
 
         Utilities.globalQueue.postRunnable(() -> {
@@ -155,9 +335,7 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
             AndroidUtilities.runOnUIThread(() -> {
                 this.cacheSize = finalCacheSize;
                 this.cookiesSize = finalCookiesSize;
-                if (listView != null && listView.adapter != null && listView.isAttachedToWindow()) {
-                    listView.adapter.update(true);
-                }
+                refreshBrowserUi();
             });
         });
     }
@@ -359,33 +537,42 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == 12) {
+        performAction(item.id, item, view);
+    }
+
+    private void performAction(int id, UItem item, View view) {
+        if (browserContext() == null) return;
+        if (id == 12) {
             SharedConfig.toggleBrowserAdaptableColors();
-            ((TextCheckCell) view).setChecked(SharedConfig.adaptableColorInBrowser);
-        } else if (item.id == 13) {
+            if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(SharedConfig.adaptableColorInBrowser);
+            else refreshBrowserUi();
+        } else if (id == 13) {
             SharedConfig.toggleLocalInstantView();
-            ((TextCheckCell) view).setChecked(SharedConfig.onlyLocalInstantView);
-        } else if (item.id == BUTTON_BROWSER_CLOSE_BUTTON) {
+            if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(SharedConfig.onlyLocalInstantView);
+            else refreshBrowserUi();
+        } else if (id == BUTTON_BROWSER_CLOSE_BUTTON) {
             final boolean newUseCustomTabs = !getMessagesController().isWebBrowserUseCustomTabs();
 
             getMessagesController().toggleWebBrowserUseCustomTabs(newUseCustomTabs);
-            ((TextCheckCell) view).setChecked(newUseCustomTabs);
-            listView.adapter.update(true);
-        } else if (item.id == BUTTON_TOGGLE) {
+            if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(newUseCustomTabs);
+            refreshBrowserUi();
+        } else if (id == BUTTON_TOGGLE) {
             getMessagesController().toggleWebBrowserInAppEnabled();
             final boolean inAppBrowserEnabled = getMessagesController().isWebBrowserInAppEnabled();
 
-            ((TextCheckCell) view).setChecked(inAppBrowserEnabled);
-            ((TextCheckCell) view).setBackgroundColorAnimated(inAppBrowserEnabled, Theme.getColor(inAppBrowserEnabled ? Theme.key_windowBackgroundChecked : Theme.key_windowBackgroundUnchecked));
-            listView.adapter.update(true);
-        } else if (item.id == BUTTON_CUSTOMTABS_ON) {
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(inAppBrowserEnabled);
+                ((TextCheckCell) view).setBackgroundColorAnimated(inAppBrowserEnabled, Theme.getColor(inAppBrowserEnabled ? Theme.key_windowBackgroundChecked : Theme.key_windowBackgroundUnchecked));
+            }
+            refreshBrowserUi();
+        } else if (id == BUTTON_CUSTOMTABS_ON) {
             getMessagesController().toggleWebBrowserUseCustomTabs(true);
-            listView.adapter.update(true);
-        } else if (item.id == BUTTON_CUSTOMTABS_OFF) {
+            refreshBrowserUi();
+        } else if (id == BUTTON_CUSTOMTABS_OFF) {
             getMessagesController().toggleWebBrowserUseCustomTabs(false);
-            listView.adapter.update(true);
-        } else if (item.id == BUTTON_CLEAR_CACHE) {
-            new AlertDialog.Builder(getContext(), getResourceProvider())
+            refreshBrowserUi();
+        } else if (id == BUTTON_CLEAR_CACHE) {
+            new AlertDialog.Builder(browserContext(), getResourceProvider())
                 .setTitle(getString(R.string.BrowserSettingsCacheClear))
                 .setMessage(formatString(R.string.BrowserSettingsCacheClearText, cacheSize == 0 ? "" : " (" + AndroidUtilities.formatFileSize(cacheSize)+")"))
                 .setPositiveButton(getString(R.string.Clear), (di, w) -> {
@@ -393,7 +580,7 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
                     ApplicationLoader.applicationContext.deleteDatabase("webviewCache.db");
                     WebStorage.getInstance().deleteAllData();
                     try {
-                        WebView webView = new WebView(getContext());
+                        WebView webView = new WebView(browserContext());
                         webView.clearCache(true);
                         webView.clearHistory();
                         webView.destroy();
@@ -420,8 +607,8 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .makeRed(AlertDialog.BUTTON_POSITIVE)
                 .show();
-        } else if (item.id == BUTTON_CLEAR_COOKIES) {
-            new AlertDialog.Builder(getContext(), getResourceProvider())
+        } else if (id == BUTTON_CLEAR_COOKIES) {
+            new AlertDialog.Builder(browserContext(), getResourceProvider())
                 .setTitle(getString(R.string.BrowserSettingsCookiesClear))
                 .setMessage(formatString(R.string.BrowserSettingsCookiesClearText, cookiesSize == 0 ? "" : " (" + AndroidUtilities.formatFileSize(cookiesSize)+")"))
                 .setPositiveButton(getString(R.string.Clear), (di, w) -> {
@@ -441,24 +628,39 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .makeRed(AlertDialog.BUTTON_POSITIVE)
                 .show();
-        } else if (item.id == BUTTON_CLEAR_HISTORY) {
+        } else if (id == BUTTON_CLEAR_HISTORY) {
             long firstDate = Long.MAX_VALUE;
             ArrayList<BrowserHistory.Entry> entries = BrowserHistory.getHistory();
+            if (entries == null || entries.isEmpty()) { historySize = 0; refreshBrowserUi(); return; }
             for (BrowserHistory.Entry e : entries) {
                 firstDate = Math.min(firstDate, e.time);
             }
-            new AlertDialog.Builder(getContext(), getResourceProvider())
+            new AlertDialog.Builder(browserContext(), getResourceProvider())
                 .setTitle(getString(R.string.BrowserSettingsHistoryClear))
                 .setMessage(formatString(R.string.BrowserSettingsHistoryClearText, LocaleController.formatDateChat(firstDate / 1000L)))
                 .setPositiveButton(getString(R.string.Clear), (di, w) -> {
                     BrowserHistory.clearHistory();
                     historySize = 0;
-                    listView.adapter.update(true);
+                    refreshBrowserUi();
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .makeRed(AlertDialog.BUTTON_POSITIVE)
                 .show();
-        } else if (item.id == BUTTON_OPEN_HISTORY) {
+        } else if (id == BUTTON_OPEN_HISTORY) {
+            if (browserPanel != null && panelOwner != null) {
+                final BaseFragment owner = panelOwner;
+                afterPanelClosed = () -> {
+                    final HistoryFragment[] history = new HistoryFragment[1];
+                    history[0] = new HistoryFragment(null, entry -> {
+                        history[0].finishFragment();
+                        if (owner.getParentActivity() != null) Browser.openUrl(owner.getParentActivity(), entry.url);
+                    });
+                    history[0].setCurrentAccount(owner.getCurrentAccount());
+                    owner.presentFragment(history[0]);
+                };
+                browserPanel.dismiss();
+                return;
+            }
             final HistoryFragment[] fragment = new HistoryFragment[] { null };
             fragment[0] = new HistoryFragment(null, e -> {
                 fragment[0].finishFragment();
@@ -470,28 +672,28 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
                 }
             });
             presentFragment(fragment[0]);
-        } else if (item.id == BUTTON_CLEAR_LIST) {
-            new AlertDialog.Builder(getContext(), getResourceProvider())
+        } else if (id == BUTTON_CLEAR_LIST) {
+            new AlertDialog.Builder(browserContext(), getResourceProvider())
                 .setTitle(getString(R.string.WebBrowserDeleteAllExceptionsTitle))
                 .setMessage(getString(R.string.WebBrowserDeleteAllExceptionsMessage))
                 .setPositiveButton(getString(R.string.Delete), (di, w) -> {
                     getMessagesController().clearAllWebBrowserExceptions();
-                    listView.adapter.update(true);
+                    refreshBrowserUi();
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .makeRed(AlertDialog.BUTTON_POSITIVE)
                 .show();
-        } else if (item.instanceOf(WebsiteView.Factory.class)) {
+        } else if (item != null && item.instanceOf(WebsiteView.Factory.class)) {
             final WebsiteView websiteView = (WebsiteView) view;
             final String domain = websiteView.domain;
             ItemOptions.makeOptions((ViewGroup) fragmentView, websiteView)
                 .setDimAlpha(40)
                 .add(R.drawable.menu_delete_old, LocaleController.getString(R.string.Remove), () -> {
                     getMessagesController().removeWebBrowserException(domain);
-                    listView.adapter.update(true);
+                    refreshBrowserUi();
                 })
                 .show();
-        } else if (item.id == BUTTON_SEARCH_ENGINE) {
+        } else if (id == BUTTON_SEARCH_ENGINE) {
             if (getParentActivity() == null) {
                 return;
             }
@@ -528,16 +730,16 @@ public class WebBrowserSettings extends UniversalFragment implements Notificatio
                     .create();
             dialogRef.set(dialog);
             showDialog(dialog);
-        } else if (item.id == BUTTON_ADD_IN_APP_EXCEPTION || item.id == BUTTON_ADD_EXTERNAL_EXCEPTION) {
+        } else if (id == BUTTON_ADD_IN_APP_EXCEPTION || id == BUTTON_ADD_EXTERNAL_EXCEPTION) {
             final boolean inAppBrowserEnabled = getMessagesController().isWebBrowserInAppEnabled();
             if (getMessagesController().isWebBrowserExceptionsLimitReached(inAppBrowserEnabled)) {
-                AlertsCreator.showSimpleAlert(this,
+                AlertsCreator.showSimpleAlert(panelOwner == null ? this : panelOwner,
                     getString(R.string.WebBrowserExceptionsLimitTitle),
                     getString(R.string.WebBrowserExceptionsLimitMessage));
             } else {
-                AlertsCreator.showAddBrowserException(getContext(), getResourceProvider(), inAppBrowserEnabled, domain -> {
+                AlertsCreator.showAddBrowserException(browserContext(), getResourceProvider(), inAppBrowserEnabled, domain -> {
                     getMessagesController().addWebBrowserException(domain, inAppBrowserEnabled);
-                    listView.adapter.update(true);
+                    refreshBrowserUi();
                 });
             }
         }
