@@ -327,9 +327,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 float alpha,
                 float gradientAlpha
         ) {
+            bounds.setEmpty();
             if (alpha <= 0.0f) return;
             final float gsz = dp(45);
-            bounds.set(cx - gsz / 2, cy - gsz / 2, cx + gsz / 2, cy + gsz / 2);
+            final float hitRadius = gsz / 2f * ascale * bounce.getScale(0.1f);
+            bounds.set(cx - hitRadius, cy - hitRadius, cx + hitRadius, cy + hitRadius);
             canvas.save();
             canvas.translate(cx, cy);
             canvas.rotate(rotate);
@@ -354,6 +356,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         float bubbleX, bubbleY, bubbleScale, bubbleDepth, bubbleAlpha;
 
         void drawBubble(Canvas canvas) {
+            bounds.setEmpty();
             if (bubbleAlpha <= 0f) return;
             final float scale = bubbleScale * bounce.getScale(0.1f);
             final float radius = dp(BUBBLE_RADIUS) * scale;
@@ -515,7 +518,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             return;
         }
-        if (gifts.isEmpty() || expandProgress >= 1.0f || collapseProgress <= 0f) return;
+        if (gifts.isEmpty() || expandProgress >= 1.0f || collapseProgress <= 0f) {
+            for (Gift gift : gifts) gift.bounds.setEmpty();
+            return;
+        }
 
         final float realX = avatarContainer.getX();
         final float realY = avatarContainer.getY();
@@ -719,11 +725,18 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     public Gift getGiftUnder(float x, float y) {
+        // The view covers the entire profile; its content does not. Do not
+        // intercept rows underneath the header, or stale bounds from a hidden orbit.
+        if (!active || !isShown() || getAlpha() <= .01f || accountTransitionAlpha <= .01f
+                || expandProgress >= 1f || collapseProgress <= 0f || actionBarProgress >= 1f
+                || x < 0 || x >= getWidth() || y < 0 || y >= Math.min(getHeight(), expandY)) return null;
         if (bubbles) {
+            if (!bubblesVisible) return null;
             // the nearest first; the ones behind the avatar are hidden by it
             for (int i = sortedGifts.size() - 1; i >= 0; --i) {
                 final Gift gift = sortedGifts.get(i);
-                if (gift.bubbleAlpha <= 0f || !gift.bounds.contains(x, y)) continue;
+                if (gift.bubbleAlpha <= .01f || !gift.bounds.contains(x, y)) continue;
+                if (Math.hypot(x - gift.bounds.centerX(), y - gift.bounds.centerY()) > gift.bounds.width() / 2f) continue;
                 if (gift.bubbleDepth < 0 && Math.hypot(x - avatarCX, y - avatarCY) < avatarR) continue;
                 return gift;
             }
@@ -898,7 +911,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (!active) return false;
+        if (!active) {
+            if (pressedGift != null) pressedGift.bounce.setPressed(false);
+            pressedGift = null;
+            return false;
+        }
         final Gift hit = getGiftUnder(event.getX(), event.getY());
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             pressedGift = hit;
@@ -912,9 +929,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
         } else if (event.getAction() == MotionEvent.ACTION_UP) {
             if (pressedGift != null) {
-                onGiftClick(pressedGift);
+                final Gift clicked = pressedGift;
                 pressedGift.bounce.setPressed(false);
                 pressedGift = null;
+                if (clicked == hit) onGiftClick(clicked);
+                return true;
             }
         } else if (event.getAction() == MotionEvent.ACTION_CANCEL) {
             if (pressedGift != null) {
