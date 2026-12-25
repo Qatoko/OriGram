@@ -31,12 +31,18 @@ public final class OriGramTranslationProviderSheet {
     }
 
     public static void setDefaultProvider(int provider) {
+        setDefaultProvider(provider, false);
+    }
+
+    /** Caller must have obtained consent to keep automatic chat translation when changing to an external provider. */
+    public static void setDefaultProvider(int provider, boolean keepChatConsent) {
         boolean valid = false;
         for (int id : PROVIDERS) if (id == provider) valid = true;
         if (!valid || SharedConfig.translationProvider() == provider) return;
         // A provider switch must never silently enable sending the whole chat to a new service.
         SharedConfig.setTranslationExternalChat(false);
         SharedConfig.setTranslationOption(true, provider);
+        if (keepChatConsent && OriGramTranslationEngine.external(provider)) SharedConfig.setTranslationExternalChat(true);
         for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
             if (UserConfig.getInstance(account).isClientActivated()) {
                 MessagesController.getInstance(account).getTranslateController().oriGramTranslationSettingsChanged();
