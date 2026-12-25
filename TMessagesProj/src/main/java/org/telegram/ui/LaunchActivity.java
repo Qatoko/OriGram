@@ -7688,14 +7688,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             final boolean schedule = (Boolean) args[3];
             BaseFragment fragment = actionBarLayout.getFragmentStack().get(actionBarLayout.getFragmentStack().size() - 1);
 
-            AlertDialog.Builder builder = new AlertDialog.Builder(LaunchActivity.this);
-            builder.setTopAnimation(R.raw.permission_request_contacts, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
-            builder.setTitle(LocaleController.getString(R.string.UpdateContactsTitle));
-            builder.setMessage(LocaleController.getString(R.string.UpdateContactsMessage));
-            builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialogInterface, i) -> ContactsController.getInstance(account).syncPhoneBookByAlert(contactHashMap, first, schedule, false));
-            builder.setNegativeButton(LocaleController.getString(R.string.Cancel), (dialog, which) -> ContactsController.getInstance(account).syncPhoneBookByAlert(contactHashMap, first, schedule, true));
-            builder.setOnBackButtonListener((dialogInterface, i) -> ContactsController.getInstance(account).syncPhoneBookByAlert(contactHashMap, first, schedule, true));
-            AlertDialog dialog = builder.create();
+            OriGramPermissionSheet dialog = new OriGramPermissionSheet(LaunchActivity.this, null,
+                    R.drawable.msg_contacts, LocaleController.getString(R.string.UpdateContactsTitle),
+                    LocaleController.getString(R.string.UpdateContactsMessage), LocaleController.getString(R.string.OK),
+                    LocaleController.getString(R.string.Cancel), true,
+                    () -> ContactsController.getInstance(account).syncPhoneBookByAlert(contactHashMap, first, schedule, false),
+                    () -> ContactsController.getInstance(account).syncPhoneBookByAlert(contactHashMap, first, schedule, true));
             fragment.showDialog(dialog);
             dialog.setCanceledOnTouchOutside(false);
         } else if (id == NotificationCenter.didSetNewTheme) {
