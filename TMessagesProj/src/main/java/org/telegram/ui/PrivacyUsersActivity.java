@@ -81,16 +81,17 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
     private final ArrayList<Long> blockedMatches = new ArrayList<>();
     private static final int ALL_BLOCKED_CATEGORIES = 31;
     private static final int TYPE_BLOCKED_FILTERS = 6, TYPE_BLOCKED_TILE = 7,
-            TYPE_BLOCKED_CAPTION = 8, TYPE_BLOCKED_SELECTION = 9, TYPE_BLOCKED_EMPTY = 10;
+            TYPE_BLOCKED_CAPTION = 8, TYPE_BLOCKED_EMPTY = 10;
+    private static final int MENU_UNBLOCK_SELECTED = 101;
     private int blockedCategories = ALL_BLOCKED_CATEGORIES;
-    private int blockedFiltersRow = -1, blockedSelectionRow = -1, blockedEmptyRow = -1;
+    private int blockedFiltersRow = -1, blockedEmptyRow = -1;
     private final HashSet<Long> selectedBlocked = new HashSet<>();
     private boolean dispatchBlockedCategoryDiff;
 
     private int rowCount;
     private int blockUserRow;
-    private int unblockAllRow = -1, unblockDeletedRow = -1;
-    private boolean bulkLoading, bulkRunning, bulkDeletedOnly, bulkDestroyed;
+    private int unblockAllRow = -1;
+    private boolean bulkLoading, bulkRunning, bulkDestroyed;
     private final ArrayList<Long> bulkPeers = new ArrayList<>();
     private int bulkIndex, bulkSucceeded, bulkFailed;
     private int blockUserDetailRow;
@@ -183,6 +184,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     }
                 });
             search.setSearchFieldHint(LocaleController.getString(R.string.Search));
+            simpleActionBar.createActionMode().addItemWithWidth(MENU_UNBLOCK_SELECTED,
+                    R.drawable.msg_reset, dp(54), LocaleController.getString(R.string.Unblock));
         } else if (currentType == TYPE_FILTER) {
             if (isAlwaysShare) {
                 simpleActionBar.setTitle(LocaleController.getString(R.string.FilterAlwaysShow));
@@ -209,6 +212,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             public void onItemClick(int id) {
                 if (id == -1 && onBackPressed(true)) {
                     finishFragment();
+                } else if (id == MENU_UNBLOCK_SELECTED && currentType == TYPE_BLOCKED) {
+                    confirmSelectedBlocked();
                 }
             }
         });
@@ -278,8 +283,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
         listView.setOnItemClickListener((view, position) -> {
             if (bulkLoading || bulkRunning) return;
-            if (position == unblockAllRow || position == unblockDeletedRow) {
-                confirmBulkUnblock(position == unblockDeletedRow);
+            if (position == unblockAllRow) {
+                confirmBulkUnblock();
             } else if (position == deleteAllRow) {
                 AlertDialog alert = AlertsCreator.createSimpleAlert(getContext(),
                         LocaleController.getString(R.string.NotificationsDeleteAllExceptionTitle), LocaleController.getString(R.string.NotificationsDeleteAllExceptionAlert), LocaleController.getString(R.string.Delete), () -> {
@@ -419,28 +424,24 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         return "ru".equals(OriGramSettingsStrings.language()) ? ru : en;
     }
 
-    private String bulkTitle(boolean deletedOnly) {
-        return deletedOnly ? bulkText("Разблокировать удалённые", "Unblock deleted accounts")
-            : bulkText("Разблокировать всех", "Unblock all");
+    private String bulkTitle() {
+        return bulkText("Разблокировать всех", "Unblock all");
     }
 
-    private void confirmBulkUnblock(boolean deletedOnly) {
+    private void confirmBulkUnblock() {
         if (getParentActivity() == null || bulkLoading || bulkRunning) return;
         if (getMessagesController().totalBlockedCount == 0) {
             showBulkMessage(LocaleController.getString(R.string.NoBlocked));
             return;
         }
         AlertDialog alert = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-            .setTitle(bulkTitle(deletedOnly))
-            .setMessage(deletedOnly
-                ? bulkText("Разблокировать все удалённые аккаунты? Остальные останутся в чёрном списке.",
-                    "Unblock all deleted accounts? Other accounts will remain blocked.")
-                : bulkText("Разблокировать всех из чёрного списка? Они снова смогут связываться с вами согласно настройкам приватности.",
+            .setTitle(bulkTitle())
+            .setMessage(bulkText("Разблокировать всех из чёрного списка? Они снова смогут связываться с вами согласно настройкам приватности.",
                     "Unblock everyone on the list? They may contact you again, subject to your privacy settings."))
             .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
             .setPositiveButton(LocaleController.getString(R.string.Unblock), (dialog, which) -> {
                 if (bulkDestroyed || bulkLoading || bulkRunning) return;
-                bulkDeletedOnly = deletedOnly;
+                selectedBlocked.clear();
                 bulkLoading = true;
                 updateRows();
                 continueBulkLoad();
@@ -460,9 +461,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         }
         bulkPeers.clear();
         for (int i = 0; i < controller.blockePeers.size(); i++) {
-            long id = controller.blockePeers.keyAt(i);
-            TLRPC.User user = id > 0 ? controller.getUser(id) : null;
-            if (!bulkDeletedOnly || (user != null && UserObject.isDeleted(user))) bulkPeers.add(id);
+            bulkPeers.add(controller.blockePeers.keyAt(i));
         }
         bulkLoading = false;
         if (bulkPeers.isEmpty()) {
@@ -568,11 +567,9 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         for (int i = 0; i < rowCount; i++) {
             if (i >= usersStartRow && i < usersEndRow) keys.add("peer:" + blockedPeerAt(i));
             else if (i == unblockAllRow) keys.add("all");
-            else if (i == unblockDeletedRow) keys.add("deleted");
             else if (i == blockUserRow) keys.add("block");
             else if (i == blockUserDetailRow) keys.add("info");
             else if (i == blockedFiltersRow) keys.add("filters");
-            else if (i == blockedSelectionRow) keys.add("selection");
             else if (i == usersHeaderRow) keys.add("header");
             else if (i == blockedEmptyRow) keys.add("empty");
             else keys.add("detail:" + i);
@@ -584,6 +581,18 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         if (bulkLoading || bulkRunning) return;
         if (!selectedBlocked.add(id)) selectedBlocked.remove(id);
         updateRows();
+    }
+
+    private void updateBlockedActionMode() {
+        if (currentType != TYPE_BLOCKED || simpleActionBar == null || !simpleActionBar.actionModeIsExist()) return;
+        int count = selectedBlocked.size();
+        boolean shown = simpleActionBar.isActionModeShowed();
+        if (count > 0 && !bulkLoading && !bulkRunning) {
+            simpleActionBar.setActionModeCount(count, shown);
+            if (!shown) simpleActionBar.showActionMode();
+        } else if (shown) {
+            simpleActionBar.hideActionMode();
+        }
     }
 
     private void confirmSelectedBlocked() {
@@ -647,9 +656,9 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         usersHeaderRow = -1;
         blockUserDetailRow = -1;
         deleteAllRow = -1;
-        unblockAllRow = unblockDeletedRow = -1;
+        unblockAllRow = -1;
         usersStartRow = usersEndRow = usersDetailRow = -1;
-        blockedFiltersRow = blockedSelectionRow = blockedEmptyRow = -1;
+        blockedFiltersRow = blockedEmptyRow = -1;
         if (currentType == TYPE_BLOCKED) {
             MessagesController controller = getMessagesController();
             blockedMatches.clear();
@@ -661,25 +670,23 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             selectedBlocked.retainAll(blockedMatches);
             if (blockedQuery.isEmpty()) {
                 unblockAllRow = rowCount++;
-                unblockDeletedRow = rowCount++;
                 blockUserRow = rowCount++;
                 blockUserDetailRow = rowCount++;
             }
             blockedFiltersRow = rowCount++;
-            if (!selectedBlocked.isEmpty()) blockedSelectionRow = rowCount++;
             usersHeaderRow = rowCount++;
             usersStartRow = rowCount;
             rowCount += blockedMatches.size();
             usersEndRow = rowCount;
             if (blockedMatches.isEmpty()) blockedEmptyRow = rowCount++;
             usersDetailRow = rowCount++;
+            updateBlockedActionMode();
             if (listViewAdapter != null && !dispatchBlockedCategoryDiff) listViewAdapter.notifyDataSetChanged();
             return;
         }
         if (!blockedUsersActivity || getMessagesController().totalBlockedCount >= 0) {
             if (currentType == TYPE_BLOCKED) {
                 unblockAllRow = rowCount++;
-                unblockDeletedRow = rowCount++;
             }
             blockUserRow = rowCount++;
             if (currentType == TYPE_BLOCKED) {
@@ -868,40 +875,16 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 button.setOnClickListener(v -> {
                     if (bulkLoading || bulkRunning) return;
                     if (boundPosition == blockUserRow) presentFragment(new DialogOrContactPickerActivity());
-                    else if (boundPosition == unblockAllRow || boundPosition == unblockDeletedRow)
-                        confirmBulkUnblock(boundPosition == unblockDeletedRow);
+                    else if (boundPosition == unblockAllRow) confirmBulkUnblock();
                 });
                 addView(button, new FrameLayout.LayoutParams(-1, -2));
             }
             boundPosition = position;
             boolean block = position == blockUserRow;
-            button.setText(block ? LocaleController.getString(R.string.BlockUser) : bulkTitle(position == unblockDeletedRow));
-            OriGramInlineLabelIcon.apply(button, block ? R.drawable.msg_contact_add
-                    : position == unblockAllRow ? R.drawable.msg_reset : R.drawable.msg_user_remove);
+            button.setText(block ? LocaleController.getString(R.string.BlockUser) : bulkTitle());
+            OriGramInlineLabelIcon.apply(button, block ? R.drawable.msg_contact_add : R.drawable.msg_reset);
             button.setEnabled(!bulkLoading && !bulkRunning);
             button.setAlpha(bulkLoading || bulkRunning ? .5f : 1f);
-        }
-    }
-
-    private final class BlockedSelection extends LinearLayout {
-        final OriGramActionButton unblock, clear;
-        BlockedSelection(Context context) {
-            super(context);
-            setOrientation(HORIZONTAL);
-            setPadding(dp(4), dp(3), dp(4), dp(3));
-            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            unblock = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, "");
-            clear = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION,
-                    LocaleController.getString(R.string.Cancel));
-            unblock.setOnClickListener(v -> confirmSelectedBlocked());
-            clear.setOnClickListener(v -> { selectedBlocked.clear(); updateRows(); });
-            addView(unblock, new LinearLayout.LayoutParams(0, -2, 2f));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.leftMargin = dp(6);
-            addView(clear, lp);
-        }
-        void bind() {
-            unblock.setText(LocaleController.getString(R.string.Unblock) + " (" + selectedBlocked.size() + ")");
         }
     }
 
@@ -1036,7 +1019,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int viewType = holder.getItemViewType();
             return !bulkLoading && !bulkRunning && (viewType == 0 || viewType == 2 || viewType == 4 || viewType == 5 ||
-                    viewType == TYPE_BLOCKED_TILE || viewType == TYPE_BLOCKED_FILTERS || viewType == TYPE_BLOCKED_SELECTION);
+                    viewType == TYPE_BLOCKED_TILE || viewType == TYPE_BLOCKED_FILTERS);
         }
 
         @Override
@@ -1048,9 +1031,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     break;
                 case TYPE_BLOCKED_TILE:
                     view = new BlockedTile(mContext);
-                    break;
-                case TYPE_BLOCKED_SELECTION:
-                    view = new BlockedSelection(mContext);
                     break;
                 case TYPE_BLOCKED_CAPTION:
                 case TYPE_BLOCKED_EMPTY:
@@ -1098,9 +1078,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     break;
                 case TYPE_BLOCKED_TILE:
                     ((BlockedTile) holder.itemView).bind(blockedPeerAt(position));
-                    break;
-                case TYPE_BLOCKED_SELECTION:
-                    ((BlockedSelection) holder.itemView).bind();
                     break;
                 case TYPE_BLOCKED_CAPTION: {
                     TextView label = (TextView) holder.itemView;
@@ -1210,9 +1187,8 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         @Override
         public int getItemViewType(int position) {
             if (currentType == TYPE_BLOCKED) {
-                if (position == unblockAllRow || position == unblockDeletedRow || position == blockUserRow) return 5;
+                if (position == unblockAllRow || position == blockUserRow) return 5;
                 if (position == blockedFiltersRow) return TYPE_BLOCKED_FILTERS;
-                if (position == blockedSelectionRow) return TYPE_BLOCKED_SELECTION;
                 if (position == blockedEmptyRow) return TYPE_BLOCKED_EMPTY;
                 if (position >= usersStartRow && position < usersEndRow) return TYPE_BLOCKED_TILE;
                 return TYPE_BLOCKED_CAPTION;
