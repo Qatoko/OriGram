@@ -14,6 +14,9 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -82,6 +85,7 @@ public final class OriGramTranslationProviderSheet {
 
         BottomSheet.BottomSheetCell[] rows = new BottomSheet.BottomSheetCell[PROVIDERS.length];
         int[] pending = {0};
+        int[] defaultPending = {-1};
         for (int i = 0; i < PROVIDERS.length; i++) {
             final int provider = PROVIDERS[i];
             BottomSheet.BottomSheetCell row = rows[i] = new BottomSheet.BottomSheetCell(context, 0, resources);
@@ -89,7 +93,7 @@ public final class OriGramTranslationProviderSheet {
             row.setChecked(provider == SharedConfig.translationProvider());
             row.setAlpha(available.test(provider) ? 1f : .45f);
             row.setOnClickListener(v -> {
-                if (pending[0] != 0) return;
+                if (pending[0] != 0 || defaultPending[0] >= 0) return;
                 if (!available.test(provider)) {
                     Toast.makeText(context, tr("Переводчик недоступен для этого сообщения или языка.",
                             "Translator unavailable for this message or language."), Toast.LENGTH_SHORT).show();
@@ -99,17 +103,41 @@ public final class OriGramTranslationProviderSheet {
                 sheet.dismiss();
             });
             row.setOnLongClickListener(v -> {
-                if (pending[0] != 0) return true;
-                setDefaultProvider(provider);
-                for (int j = 0; j < rows.length; j++) {
-                    if (rows[j] != null) rows[j].setChecked(PROVIDERS[j] == SharedConfig.translationProvider());
-                }
+                if (pending[0] != 0 || defaultPending[0] >= 0) return true;
+                if (provider == SharedConfig.translationProvider()) return true;
+                defaultPending[0] = provider;
+                sheet.dismiss();
                 return true;
             });
             content.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         sheet.setCustomView(scroll);
         fragment.showDialog(sheet, dialog -> {
+            int nextDefault = defaultPending[0];
+            if (nextDefault >= 0) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragment.isFinished || fragment.getParentActivity() == null) return;
+                    org.telegram.messenger.TranslateController controller = MessagesController.getInstance(fragment.getCurrentAccount()).getTranslateController();
+                    boolean keepChat = controller.isChatTranslateEnabled();
+                    Runnable apply = () -> {
+                        controller.setChatTranslateEnabled(keepChat);
+                        setDefaultProvider(nextDefault, keepChat);
+                    };
+                    if (!OriGramTranslationEngine.external(nextDefault)) {
+                        apply.run();
+                        return;
+                    }
+                    AlertDialog.Builder confirm = new AlertDialog.Builder(fragment.getParentActivity(), resources);
+                    confirm.setTitle(OriGramTranslationEngine.name(nextDefault));
+                    confirm.setMessage(keepChat
+                            ? tr("Выбранный сервис также будет переводить чаты. Обычные сообщения передаются ему при переводе. Защищённые сообщения не отправляются.", "The selected service will also translate chats. Ordinary messages are sent to it when translated. Protected messages are not sent.")
+                            : tr("При переводе выбранный текст передаётся этому сервису.", "When translating, selected text is sent to this service."));
+                    confirm.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+                    confirm.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> apply.run());
+                    fragment.showDialog(confirm.create());
+                }, 1);
+                return;
+            }
             int provider = pending[0];
             if (provider != 0) {
                 AndroidUtilities.runOnUIThread(() -> {
