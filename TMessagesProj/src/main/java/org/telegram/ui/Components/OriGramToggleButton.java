@@ -12,6 +12,8 @@ import java.util.HashSet;
 
 /** OriGram's centered toggle with muted theme-accent fill by default. */
 public class OriGramToggleButton extends OriGramPressMotion.Text implements Theme.Colorable {
+    @Override protected boolean pressWholeSurface() { return true; }
+
     private final Theme.ResourcesProvider provider;
     private boolean checked;
     private boolean mutedAccent = true;
