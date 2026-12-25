@@ -456,8 +456,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
         final int featuredCount = featured.size();
         final int archivedCount = mediaDataController.getArchivedStickersCount(currentType);
-        final int emojiCount    = mediaDataController.getStickerSets(TYPE_EMOJIPACKS).size();
-        final int stickerCount = mediaDataController.getStickerSets(TYPE_IMAGE).size();
+        emojiPacksRow = reactionsDoubleTapRow = -1;
 
         if (currentType == TYPE_IMAGE) {
             if (!hideTrending) {
@@ -474,8 +473,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     items.add(settingItem(ID_ARCHIVED, R.drawable.msg2_archived_stickers, getString(currentType == TYPE_EMOJIPACKS ? R.string.ArchivedEmojiPacks : R.string.ArchivedMasks), formatNumber(archivedCount, ',')));
                 }
             }
-            emojiPacksRow = items.size();
-            items.add(settingItem(ID_EMOJI, R.drawable.msg2_smile_status, getString(R.string.Emoji), LocaleController.formatNumber(emojiCount, ',')));
         } else {
             if (currentType == TYPE_EMOJIPACKS) {
                 if (!hideTrending) {
@@ -484,7 +481,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 } else {
                     featuredRow = -1;
                 }
-                items.add(settingItem(ID_STICKERS, R.drawable.msg2_sticker, getString(R.string.AccDescrStickers), formatNumber(stickerCount, ',')));
             }
             if (archivedCount > 0) {
                 archivedRow = items.size();
@@ -500,9 +496,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
 
         if (currentType == TYPE_IMAGE) {
-            reactionsDoubleTapRow = items.size();
-            items.add(settingItem(ID_QUICK_REACTION, R.drawable.msg2_reactions2, getString(R.string.DoubleTapSetting), null));
-            items.add(UItem.asShadow(null));
+            if (!items.isEmpty()) items.add(UItem.asShadow(null));
 
             items.add(StickerHeaderFactory.of(getString(R.string.StickersSettings)));
             dynamicPackOrder = items.size();
@@ -510,7 +504,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
 
         if (currentType == TYPE_EMOJIPACKS) {
-            items.add(UItem.asShadow(null));
+            if (!items.isEmpty()) items.add(UItem.asShadow(null));
             items.add(StickerHeaderFactory.of(getString(R.string.StickersSettings)));
             suggestRow = items.size();
             items.add(settingItem(ID_SUGGEST_STICKERS, R.drawable.msg2_smile_status, getString(R.string.SuggestStickers), suggestStickersName()));
