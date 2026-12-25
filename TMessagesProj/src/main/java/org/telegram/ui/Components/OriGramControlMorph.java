@@ -22,6 +22,7 @@ public final class OriGramControlMorph {
     public static final long DURATION = 300L;
     public static final int GROUP = 0, ARTWORK = 1, CAPSULE = 2, NATIVE_VIEWPORT = 3;
     public static final int MENU_ROW = 4, MENU_CAPSULE = 5;
+    public static final int SECTION_SURFACE = 6, LABEL_CAPSULE = 7;
     private static int dp(float value) { return AndroidUtilities.dp(value); }
     private OriGramControlMorph() {}
 
@@ -85,6 +86,23 @@ public final class OriGramControlMorph {
         if (view.getVisibility() != View.VISIBLE || w <= 0 || h <= 0
                 || x >= width || x + w <= 0 || y >= height || y + h <= 0) return;
         int kind = classifier.classify(view);
+        if (kind == SECTION_SURFACE && view instanceof OriGramSettingsCapsules.Group) {
+            OriGramSettingsCapsules.Group group = (OriGramSettingsCapsules.Group) view;
+            View first = group.getChildCount() == 0 ? null : group.getChildAt(0);
+            String key = first instanceof android.widget.TextView
+                    ? "morph:section:" + ((android.widget.TextView) first).getText() : null;
+            Tile section = new Tile(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+                    new RectF(x, y, x + w, y + h), false, false,
+                    group.morphSurfaceColor(), view.getAlpha(), key);
+            section.sectionSurface = true;
+            section.shaped = true;
+            section.topRadius = section.bottomRadius = dp(20);
+            tiles.add(section);
+            // Capture the children independently; do not bake their labels into the group.
+            kind = GROUP;
+        }
+        boolean splitToggle = kind == LABEL_CAPSULE && view instanceof OriGramToggleButton;
+        if (kind == LABEL_CAPSULE) kind = CAPSULE;
         boolean wholeMenuRow = kind == MENU_ROW || kind == MENU_CAPSULE;
         if (wholeMenuRow) kind = kind == MENU_CAPSULE ? CAPSULE : ARTWORK;
         if (kind == GROUP && view instanceof ViewGroup) {
@@ -137,6 +155,7 @@ public final class OriGramControlMorph {
                 : view instanceof OriGramCapsuleSlider
                 ? ((OriGramCapsuleSlider) view).morphLabels()
                 : view instanceof OriGramDropdown ? ((OriGramDropdown) view).morphLabels()
+                : splitToggle ? new android.widget.TextView[]{(OriGramToggleButton) view}
                 : (menuAction || !wholeMenuRow && kind == CAPSULE && shape == null) ? findLabels(view) : null;
         // Keep the main action icon as an independent layer. Its horizontal
         // position changes with the centered title's width, not its identity.
@@ -153,7 +172,10 @@ public final class OriGramControlMorph {
         try {
             if (textViews != null) {
                 for (int i = 0; i < textViews.length; i++)
-                    if (labels[i] != null) textViews[i].setVisibility(View.INVISIBLE);
+                    if (labels[i] != null) {
+                        if (splitToggle && textViews[i] == view) ((OriGramToggleButton) view).setMorphLabelHidden(true);
+                        else textViews[i].setVisibility(View.INVISIBLE);
+                    }
             }
             if (iconLabel != null) menuIcon.setVisibility(View.INVISIBLE);
             view.draw(new Canvas(image));
@@ -162,7 +184,10 @@ public final class OriGramControlMorph {
             // is allowed to be substituted for an animated snapshot.
             if (textViews != null) {
                 for (int i = 0; i < textViews.length; i++)
-                    if (labels[i] != null) textViews[i].setVisibility(View.VISIBLE);
+                    if (labels[i] != null) {
+                        if (splitToggle && textViews[i] == view) ((OriGramToggleButton) view).setMorphLabelHidden(false);
+                        else textViews[i].setVisibility(View.VISIBLE);
+                    }
             }
             if (iconLabel != null) menuIcon.setVisibility(View.VISIBLE);
             if (solid != null) solid.setAlpha(solidAlpha);
@@ -252,7 +277,9 @@ public final class OriGramControlMorph {
         // For ordinary one-line labels, capture glyphs directly. A newly laid
         // out TextView can still have stale drawing state on the first pre-draw.
         CharSequence value = text.getText();
-        if (menuAction && value.toString().indexOf('\n') < 0) {
+        if (text == root && text instanceof OriGramToggleButton) {
+            ((OriGramToggleButton) text).drawMorphLabel(labelCanvas);
+        } else if (menuAction && value.toString().indexOf('\n') < 0) {
             // A TextView can have the correct layout but stale drawing state
             // during RecyclerView rebinding or pre-draw. Rasterize the actual
             // caption with a fresh paint for both ends of a section morph.
@@ -329,6 +356,7 @@ public final class OriGramControlMorph {
             copy.viewport = new RectF(x, y, x + width, y + height);
             copy.labels = tile.labels;
             copy.shaped = tile.shaped;
+            copy.sectionSurface = tile.sectionSurface;
             copy.topRadius = tile.topRadius;
             copy.bottomRadius = tile.bottomRadius;
             destination.add(copy);
@@ -344,6 +372,7 @@ public final class OriGramControlMorph {
         final String key;
         RectF viewport;
         boolean shaped;
+        boolean sectionSurface;
         Label[] labels;
         float topRadius, bottomRadius;
         // Interrupted menu artwork already contains its opacity; the surface does not.
@@ -379,6 +408,7 @@ public final class OriGramControlMorph {
         private boolean flyingBehind;
         private boolean orderedSlots;
         private boolean menuRows;
+        private boolean sequentialLabelChanges;
         private String detachedMenuSurfaceKey;
         private final RectF joinedMenuFrom = new RectF(), joinedMenuTo = new RectF();
         private int joinedMenuFromColor, joinedMenuToColor;
@@ -387,6 +417,9 @@ public final class OriGramControlMorph {
 
         /** Section rows move as indivisible surfaces and artwork. */
         public void setMenuRows(boolean value) { menuRows = value; }
+
+        /** Weather labels fade out/in independently rather than double-exposing text. */
+        public void setSequentialLabelChanges(boolean value) { sequentialLabelChanges = value; }
 
         /** The editor's action card is one surface; the reaction capsule is separate. */
         public void setJoinedMenuSurface(String detachedKey) { detachedMenuSurfaceKey = detachedKey; }
@@ -447,7 +480,7 @@ public final class OriGramControlMorph {
                 float score = Float.MAX_VALUE;
                 for (int i = 0; i < to.size(); i++) {
                     Tile next = to.get(i);
-                    if (used[i] || old.capsule != next.capsule || old.nativeViewport != next.nativeViewport
+                    if (used[i] || old.sectionSurface != next.sectionSurface || old.capsule != next.capsule || old.nativeViewport != next.nativeViewport
                             || (!old.capsule && old.shaped != next.shaped)) continue;
                     // Explicit identity wins over proximity, even across a long reorder.
                     if (old.key != null || next.key != null) {
@@ -496,6 +529,7 @@ public final class OriGramControlMorph {
         private float mix(float a, float b, float t) { return a + (b - a) * t; }
 
         private void image(Canvas canvas, Tile tile, RectF bounds, float opacity) {
+            if (tile.sectionSurface) return;
             paint.setAlpha(Math.round(255f * tile.alpha * opacity));
             // Keep text/icons at natural size while the capsule changes shape.
             canvas.drawBitmap(tile.image, bounds.centerX() - tile.image.getWidth() / 2f,
@@ -539,6 +573,13 @@ public final class OriGramControlMorph {
                 // its own continuous opacity, independent of the surface.
                 if (a != null && b != null && unchangedLabels.get(a) == b && a.alpha == b.alpha) {
                     drawLabel(canvas, a, bounds, x, y, 1f, mix(old.alpha, next.alpha, t));
+                } else if (sequentialLabelChanges && a != null && b != null) {
+                    // The title and subtitle get their own gentle handoff while
+                    // the background continues moving for the entire duration.
+                    float outgoing = 1f - ease(Math.min(1f, t / .56f));
+                    float incoming = ease(Math.max(0f, (t - .44f) / .56f));
+                    drawLabel(canvas, a, bounds, x, y - dp(4) * t, outgoing, old.alpha);
+                    drawLabel(canvas, b, bounds, x, y + dp(4) * (1f - t), incoming, next.alpha);
                 } else {
                     // Keep the new value visible before the live controls
                     // return; the old glyphs leave slightly above the new ones.
@@ -552,7 +593,11 @@ public final class OriGramControlMorph {
 
         public void draw(Canvas canvas) {
             if (to == null || progress <= 0f || progress >= 1f) {
-                for (Tile tile : progress >= 1f && to != null ? to : from) {
+                ArrayList<Tile> endpoint = progress >= 1f && to != null ? to : from;
+                // All group backgrounds are behind every control, including
+                // controls traveling across a section boundary.
+                for (int layer = 0; layer < 2; layer++) for (Tile tile : endpoint) {
+                    if (tile.sectionSurface != (layer == 0)) continue;
                     int save = canvas.save();
                     if (tile.viewport != null) canvas.clipRect(tile.viewport);
                     if (tile.shaped) rowSurface(canvas, tile.bounds, tile.topRadius, tile.bottomRadius, tile.surface, surfaceAlpha(tile));
@@ -570,11 +615,16 @@ public final class OriGramControlMorph {
             if (flyingBehind) {
                 for (Tile[] pair : pairs) if (isFlying(pair)) drawBehind(canvas, pair[0], pair[1], progress);
             }
-            for (Tile[] pair : pairs) if (pair[1] == null && !isFlying(pair)) drawPair(canvas, pair[0], null, t);
-            for (Tile[] pair : pairs) if (pair[0] != null && pair[1] != null && !isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
-            for (Tile[] pair : pairs) if (pair[0] == null && !isFlying(pair)) drawPair(canvas, null, pair[1], t);
+            for (Tile[] pair : pairs) if (isSectionPair(pair)) drawPair(canvas, pair[0], pair[1], t);
+            for (Tile[] pair : pairs) if (!isSectionPair(pair) && pair[1] == null && !isFlying(pair)) drawPair(canvas, pair[0], null, t);
+            for (Tile[] pair : pairs) if (!isSectionPair(pair) && pair[0] != null && pair[1] != null && !isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
+            for (Tile[] pair : pairs) if (!isSectionPair(pair) && pair[0] == null && !isFlying(pair)) drawPair(canvas, null, pair[1], t);
             // The transferred row travels above both panels and never under its neighbors.
             if (!flyingBehind) for (Tile[] pair : pairs) if (isFlying(pair)) drawPair(canvas, pair[0], pair[1], t);
+        }
+
+        private boolean isSectionPair(Tile[] pair) {
+            return (pair[0] != null ? pair[0] : pair[1]).sectionSurface;
         }
 
         private static final class MenuSlot {
@@ -1157,7 +1207,7 @@ public final class OriGramControlMorph {
                     rect.offset(0, dp(4) * (old != null ? -t : 1f - t));
                     opacity = old != null ? 1f - ease(Math.min(1f, t * 1.35f))
                             : ease(Math.max(0f, (t - .12f) / .88f));
-                } else if (!orderedSlots && (tile.capsule || tile.shaped)) {
+                } else if (!orderedSlots && !tile.sectionSurface && (tile.capsule || tile.shaped)) {
                     rect.inset(0, tile.bounds.height() * .12f * (1f - opacity));
                 }
             }
@@ -1205,6 +1255,10 @@ public final class OriGramControlMorph {
                     roundedPath(rect, top, bottom);
                     canvas.clipPath(clip);
                 }
+            }
+            if (tile.sectionSurface) {
+                canvas.restoreToCount(save);
+                return;
             }
             if (orderedSlots) canvas.clipRect(rect);
             if (old != null && next != null && unchangedArtwork.get(old) == next) {
