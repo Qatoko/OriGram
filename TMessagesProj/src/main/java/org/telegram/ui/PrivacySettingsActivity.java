@@ -313,7 +313,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
-                if (id == -1) {
+                if (id == -1 && onBackPressed(true)) {
                     finishFragment();
                 }
             }
