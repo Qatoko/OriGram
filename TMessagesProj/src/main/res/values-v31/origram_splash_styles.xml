@@ -1,48 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Inherit the APK's launcher icon, including after an in-place icon change.
+         Keep old style names for persisted Android splash-theme references. -->
     <style name="OriGramSplashDark" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_dark</item>
-        <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
     <style name="OriGramSplashLight" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_light</item>
-        <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
     <style name="OriGramSplashSky" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_sky</item>
-        <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
     <style name="OriGramSplashShadow" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_shadow</item>
-        <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
     <style name="OriGramSplashRetro" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_retro</item>
-        <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
     <style name="OriGramSplashVintage" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/origram_splash_vintage</item>
-        <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
     <style name="OriGramSplashTelegramDefault" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/tg_splash_320</item>
-        <item name="android:windowSplashScreenAnimationDuration">320</item>
     </style>
     <style name="OriGramSplashTelegramAqua" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_4_launcher</item>
-        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
     <style name="OriGramSplashTelegramPremium" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_3_launcher</item>
-        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
     <style name="OriGramSplashTelegramTurbo" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_5_launcher</item>
-        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
     <style name="OriGramSplashTelegramNox" parent="Theme.TMessages.Start">
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_2_launcher</item>
-        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 
     <!-- Resource-backed background palette for the last active OriGram theme. -->
