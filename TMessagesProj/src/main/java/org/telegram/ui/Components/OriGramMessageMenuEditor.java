@@ -69,7 +69,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     public static String gestureAction(boolean posts, boolean own, int gesture) {
         String action = prefs(posts).getString(gesturePreference(gestureSlot(own, gesture)), GESTURE_NATIVE);
-        return isGestureSideAllowed(action, own) ? action : GESTURE_NATIVE;
+        return isGestureSideAllowed(action, own) && (GESTURE_NATIVE.equals(action) || GESTURE_NONE.equals(action)
+                || GESTURE_REACTION.equals(action) || entry(action, posts) != null) ? action : GESTURE_NATIVE;
     }
 
     private static boolean canAssign(Entry e) {
@@ -156,9 +157,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static final String CHAT_PREFS = "origram_chat_overflow_menu";
-    private static final int MESSAGES = 0, POSTS = 1;
+    private static final int MESSAGES = 0, OVERFLOW_SECTION = 1;
     public static final int OVERFLOW_PRIVATE = 2, OVERFLOW_GROUP = 3, OVERFLOW_CHANNEL = 4;
-    private static final int SECTION_COUNT = 5;
+    private static final int SECTION_COUNT = 2;
 
     // IDs are the ordinary ChatActivity header submenu IDs, not message OPTION_* IDs.
     // The notification swipe-back row has no native ID; its synthetic ID is -1.
@@ -190,7 +191,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         return type >= OVERFLOW_PRIVATE && type <= OVERFLOW_CHANNEL ? type : OVERFLOW_PRIVATE;
     }
 
-    private static SharedPreferences chatPrefs(int type) {
+    private static SharedPreferences legacyChatPrefs(int type) {
         type = overflowType(type);
         SharedPreferences p = ApplicationLoader.applicationContext.getSharedPreferences(
                 CHAT_PREFS + "_" + type, Context.MODE_PRIVATE);
@@ -240,6 +241,98 @@ public final class OriGramMessageMenuEditor extends Dialog {
         return result.toArray(new Entry[0]);
     }
 
+    private static final Entry[] ALL_MESSAGE_ENTRIES = mergeMessageEntries();
+
+    private static Entry[] mergeMessageEntries() {
+        ArrayList<Entry> result = new ArrayList<>();
+        HashSet<String> keys = new HashSet<>();
+        for (Entry e : ENTRIES) if (keys.add(e.key)) result.add(e);
+        for (Entry e : POST_ENTRIES) if (keys.add(e.key)) result.add(e);
+        return result.toArray(new Entry[0]);
+    }
+
+    private static boolean containsKey(Entry[] entries, String key) {
+        for (Entry entry : entries) if (entry.key.equals(key)) return true;
+        return false;
+    }
+
+    private static boolean hasMenuConfig(SharedPreferences p) {
+        return p.contains(ORDER) || p.contains(HIDDEN) || p.contains(HORIZONTAL);
+    }
+
+    /** Migrate each old profile once. Common actions use the first configured
+     * source that represents them; secondary sources retain context-only actions.
+     * The old preference files are left untouched. */
+    private static synchronized SharedPreferences mergedPrefs(String name, Entry[] all,
+            SharedPreferences[] sources, Entry[][] represented, boolean message) {
+        SharedPreferences p = ApplicationLoader.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE);
+        if (p.getBoolean("merged_v1", false)) return p;
+        SharedPreferences.Editor editor = p.edit();
+        ArrayList<String> order = new ArrayList<>();
+        HashSet<String> hidden = new HashSet<>();
+        ArrayList<String> groups = new ArrayList<>();
+        boolean configured = false;
+        for (int i = 0; i < sources.length; i++) {
+            SharedPreferences source = sources[i];
+            if (!hasMenuConfig(source)) continue;
+            configured = true;
+            for (String key : source.getString(ORDER, "").split(",")) {
+                if (containsKey(all, key) && containsKey(represented[i], key) && !order.contains(key)) order.add(key);
+            }
+            for (Entry e : represented[i]) {
+                if (containsKey(all, e.key) && !order.contains(e.key)) order.add(e.key);
+            }
+        }
+        for (Entry e : all) {
+            if (!order.contains(e.key)) order.add(e.key);
+            for (int i = 0; i < sources.length; i++) {
+                SharedPreferences source = sources[i];
+                if (!hasMenuConfig(source) || !containsKey(represented[i], e.key)) continue;
+                if (source.getStringSet(HIDDEN, Collections.emptySet()).contains(e.key)) hidden.add(e.key);
+                String group = readHorizontal(source).get(e.key);
+                if (group != null) groups.add(e.key + ":m" + i + "_" + group);
+                break;
+            }
+        }
+        if (configured) {
+            editor.putString(ORDER, android.text.TextUtils.join(",", order))
+                    .putStringSet(HIDDEN, hidden)
+                    .putString(HORIZONTAL, android.text.TextUtils.join(",", groups));
+        }
+        if (message) {
+            for (String key : new String[]{REACTION_HIDDEN, REACTION_BOTTOM}) {
+                for (SharedPreferences source : sources) if (source.contains(key)) {
+                    editor.putBoolean(key, source.getBoolean(key, false));
+                    break;
+                }
+            }
+            for (int i = 0; i < 6; i++) {
+                String key = gesturePreference(i);
+                for (SharedPreferences source : sources) if (source.contains(key)) {
+                    editor.putString(key, source.getString(key, GESTURE_NATIVE));
+                    break;
+                }
+            }
+        }
+        editor.putBoolean("merged_v1", true).apply();
+        return p;
+    }
+
+    private static SharedPreferences chatPrefs(int type) {
+        SharedPreferences current = ApplicationLoader.applicationContext.getSharedPreferences(CHAT_PREFS + "_merged", Context.MODE_PRIVATE);
+        if (current.getBoolean("merged_v1", false)) return current;
+        return mergedPrefs(CHAT_PREFS + "_merged", CHAT_ENTRIES,
+                new SharedPreferences[]{legacyChatPrefs(OVERFLOW_PRIVATE), legacyChatPrefs(OVERFLOW_GROUP), legacyChatPrefs(OVERFLOW_CHANNEL)},
+                new Entry[][]{chatEntries(OVERFLOW_PRIVATE), chatEntries(OVERFLOW_GROUP), chatEntries(OVERFLOW_CHANNEL)}, false);
+    }
+
+    private static CharSequence displayLabel(Entry e, boolean overflow) {
+        if (overflow && "delete".equals(e.key)) {
+            return "ru".equals(OriGramSettingsStrings.language()) ? "Удалить / покинуть" : "Delete / leave";
+        }
+        return LocaleController.getString(e.label);
+    }
+
     public static String chatOverflowKey(int id) {
         for (Entry entry : CHAT_ENTRIES) for (int option : entry.options) if (option == id) return entry.key;
         return null;
@@ -279,11 +372,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         SharedPreferences p = chatPrefs(type);
         if (!p.contains(ORDER) && !p.contains(HIDDEN)) return null;
         ArrayList<String> result = new ArrayList<>();
-        for (Entry entry : visible(p, chatEntries(type))) result.add(entry.key);
-        // An exceptional native action not represented in this type's editor stays available.
-        HashSet<String> represented = new HashSet<>();
-        for (Entry entry : chatEntries(type)) represented.add(entry.key);
-        for (Entry entry : CHAT_ENTRIES) if (!represented.contains(entry.key)) result.add(entry.key);
+        // ChatActivity supplies only actions available in the actual dialog.
+        for (Entry entry : visible(p, CHAT_ENTRIES)) result.add(entry.key);
         return result;
     }
 
@@ -292,7 +382,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static SharedPreferences prefs(boolean posts) {
-        return ApplicationLoader.applicationContext.getSharedPreferences(posts ? POST_PREFS : PREFS, Context.MODE_PRIVATE);
+        Context app = ApplicationLoader.applicationContext;
+        SharedPreferences current = app.getSharedPreferences(PREFS + "_merged", Context.MODE_PRIVATE);
+        if (current.getBoolean("merged_v1", false)) return current;
+        return mergedPrefs(PREFS + "_merged", ALL_MESSAGE_ENTRIES,
+                new SharedPreferences[]{app.getSharedPreferences(PREFS, Context.MODE_PRIVATE), app.getSharedPreferences(POST_PREFS, Context.MODE_PRIVATE)},
+                new Entry[][]{ENTRIES, POST_ENTRIES}, true);
     }
 
     private static Entry entry(String key, boolean posts) {
@@ -330,11 +425,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (options.size() != icons.size() || options.size() != labels.size() || options.isEmpty()) return;
         SharedPreferences preferences = prefs(posts);
         if (!preferences.contains(ORDER) && !preferences.contains(HIDDEN)) return;
-        ArrayList<Entry> order = visible(preferences, posts);
+        ArrayList<Entry> order = visible(preferences, ALL_MESSAGE_ENTRIES);
         ArrayList<Integer> slots = new ArrayList<>();
         for (int i = 0; i < options.size(); i++) if (entry(options.get(i), posts) != null) slots.add(i);
         ArrayList<Integer> sorted = new ArrayList<>();
-        for (Entry e : order) for (int i : slots) if (entry(options.get(i), posts) == e) sorted.add(i);
+        for (Entry e : order) for (int i : slots) if (e.key.equals(entry(options.get(i), posts).key)) sorted.add(i);
         ArrayList<Integer> newIcons = new ArrayList<>(), newOptions = new ArrayList<>();
         ArrayList<CharSequence> newLabels = new ArrayList<>();
         int next = 0;
@@ -434,18 +529,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private boolean gestureMode;
     private int selectedGesture = -1;
     private boolean posts;
-    private boolean chatOverflow() { return section >= OVERFLOW_PRIVATE; }
-    private Entry[] currentEntries() { return chatOverflow() ? chatEntries(section) : entries(posts); }
-    private SharedPreferences currentPrefs() { return chatOverflow() ? chatPrefs(section) : prefs(posts); }
+    private boolean chatOverflow() { return section == OVERFLOW_SECTION; }
+    private Entry[] currentEntries() { return chatOverflow() ? CHAT_ENTRIES : ALL_MESSAGE_ENTRIES; }
+    private SharedPreferences currentPrefs() { return chatOverflow() ? chatPrefs(OVERFLOW_PRIVATE) : prefs(false); }
 
     private String sectionTitle(int index) {
-        switch (index) {
-            case POSTS: return tr("Посты", "Posts");
-            case OVERFLOW_PRIVATE: return tr("Три точки в ЛС", "More in private chats");
-            case OVERFLOW_GROUP: return tr("Три точки в чатах", "More in groups");
-            case OVERFLOW_CHANNEL: return tr("Три точки в каналах", "More in channels");
-            default: return tr("Сообщения", "Messages");
-        }
+        return index == OVERFLOW_SECTION ? tr("Три точки", "More menu") : tr("Сообщения и посты", "Messages and posts");
     }
     private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
 
@@ -503,16 +592,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         private int color(int key) { return Theme.getColor(key, provider); }
-        private int index(int value) { return (value + SECTION_COUNT) % SECTION_COUNT; }
+        private int index(int value) { return Math.max(0, Math.min(SECTION_COUNT - 1, value)); }
+        private float boundedSlide(float value) {
+            return Math.max(selected == SECTION_COUNT - 1 ? 0f : -stride(),
+                    Math.min(selected == 0 ? 0f : stride(), value));
+        }
         private String name(int section) {
             boolean ru = "ru".equals(OriGramSettingsStrings.language());
-            switch (section) {
-                case POSTS: return ru ? "Посты" : "Posts";
-                case OVERFLOW_PRIVATE: return ru ? "Три точки в ЛС" : "More in private chats";
-                case OVERFLOW_GROUP: return ru ? "Три точки в чатах" : "More in groups";
-                case OVERFLOW_CHANNEL: return ru ? "Три точки в каналах" : "More in channels";
-                default: return ru ? "Сообщения" : "Messages";
-            }
+            return section == OVERFLOW_SECTION ? (ru ? "Три точки" : "More menu")
+                    : (ru ? "Сообщения и посты" : "Messages and posts");
         }
         private void updateDescription() { setContentDescription(title() + " · " + name(selected)); }
 
@@ -603,10 +691,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         private android.graphics.Bitmap card(int section) {
             if (cards[section] != null) return cards[section];
-            final boolean overflow = section >= OVERFLOW_PRIVATE;
-            final boolean post = section == POSTS;
-            SharedPreferences p = overflow ? chatPrefs(section) : prefs(post);
-            Entry[] entries = overflow ? chatEntries(section) : entries(post);
+            final boolean overflow = section == OVERFLOW_SECTION;
+            final boolean post = false;
+            SharedPreferences p = overflow ? chatPrefs(OVERFLOW_PRIVATE) : prefs(false);
+            Entry[] entries = overflow ? CHAT_ENTRIES : ALL_MESSAGE_ENTRIES;
             ArrayList<Entry> rows = visible(p, entries);
             if (rows.isEmpty()) Collections.addAll(rows, entries);
             java.util.HashMap<String, String> groups = readHorizontal(p);
@@ -650,7 +738,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     if (band.size() > 1) {
                         icon(canvas, e.icon, tint, left + (cell - 18) / 2f, top + (rowHeight - 18) / 2f, 18);
                     } else {
-                        String label = android.text.TextUtils.ellipsize(LocaleController.getString(e.label), text, width - 48, android.text.TextUtils.TruncateAt.END).toString();
+                        String label = android.text.TextUtils.ellipsize(displayLabel(e, overflow), text, width - 48, android.text.TextUtils.TruncateAt.END).toString();
                         float start = (width - 18 - 8 - text.measureText(label)) / 2f;
                         icon(canvas, e.icon, tint, start, top + (rowHeight - 18) / 2f, 18);
                         text.setColor(danger ? tint : textColor);
@@ -774,7 +862,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 scrollVelocity = 0f;
             }
             paint.setTextAlign(Paint.Align.CENTER);
-            for (int delta = -2; delta <= 2; delta++) {
+            for (int delta = -selected; delta < SECTION_COUNT - selected; delta++) {
                 float x = center + delta * stride() + slide;
                 if (x + cardWidth() / 2f < 0 || x - cardWidth() / 2f > getWidth()) continue;
                 float emphasis = 1f - Math.min(1f, Math.abs(x - center) / stride());
@@ -819,13 +907,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         private void settleToSection(int target) {
-            int delta = (target - selected + SECTION_COUNT) % SECTION_COUNT;
-            if (delta > SECTION_COUNT / 2) delta -= SECTION_COUNT;
+            int delta = target - selected;
             settleTo(Integer.signum(delta), target);
         }
 
         private void settleTo(int delta) {
-            settleTo(delta, index(selected + delta));
+            int target = index(selected + delta);
+            settleTo(target - selected, target);
         }
 
         private void settleTo(int delta, int targetSection) {
@@ -892,12 +980,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         } else vertical = true;
                     }
                     if (dragging) {
-                        carouselFollow.setTarget(Math.max(-stride(), Math.min(stride(), dragStartSlide + dx)));
+                        carouselFollow.setTarget(boundedSlide(dragStartSlide + dx));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (dragging) {
-                        float raw = Math.max(-stride(), Math.min(stride(), dragStartSlide + event.getX() - downX));
+                        float raw = boundedSlide(dragStartSlide + event.getX() - downX);
                         float moved = raw - dragStartSlide;
                         float threshold = interruptedSettle && (moved * raw <= 0f || Math.abs(moved) < stride() * .22f) ? .5f : .22f;
                         settleTo(Math.abs(raw) > stride() * threshold ? (raw < 0 ? 1 : -1) : 0);
@@ -907,7 +995,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         settleTo(0);
                     } else if (!vertical) {
                         if (event.getY() < dp(VIEWPORT_HEIGHT_DP + 9) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
-                            settleTo(event.getX() > getWidth() / 2f ? 1 : -1);
+                            int target = index(selected + (event.getX() > getWidth() / 2f ? 1 : -1));
+                            if (target != selected) settleToSection(target);
                         } else performClick();
                     }
                     dragging = vertical = touching = false;
@@ -941,7 +1030,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     public void setInitialSection(int target) {
         if (target < 0 || target >= SECTION_COUNT || section == target) return;
         section = sectionTarget = target;
-        posts = target == POSTS;
+        posts = false;
         loadActive();
         adapter.notifyDataSetChanged();
         updateTabs();
@@ -1329,40 +1418,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
         header.addView(gestureButton, LayoutHelper.createFrame(48, 48, Gravity.RIGHT));
 
         OriGramPreviewEditor.TabStrip tabStrip = new OriGramPreviewEditor.TabStrip(context,
-                () -> color(Theme.key_windowBackgroundGray)) {
-            private final Paint groupPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Path groupClip = new Path();
-
-            @Override protected float selectionTop(View tab) { return dp(3); }
-            @Override protected float selectionBottom(View tab) { return getHeight() - dp(3); }
-
-            @Override protected void dispatchDraw(Canvas canvas) {
-                if (getChildCount() != SECTION_COUNT) {
-                    super.dispatchDraw(canvas);
-                    return;
-                }
-                groupPaint.setColor(color(Theme.key_windowBackgroundWhite));
-                groupClip.rewind();
-                for (int[] group : new int[][]{{0, 1}, {2, 4}}) {
-                    float left = getChildAt(group[0]).getLeft() - dp(3);
-                    float right = getChildAt(group[1]).getRight() + dp(3);
-                    float radius = Math.min(dp(22), getHeight() / 2f);
-                    canvas.drawRoundRect(left, 0, right, getHeight(), radius, radius, groupPaint);
-                    groupClip.addRoundRect(left, 0, right, getHeight(), radius, radius, Path.Direction.CW);
-                }
-                int save = canvas.save();
-                canvas.clipPath(groupClip);
-                super.dispatchDraw(canvas);
-                canvas.restoreToCount(save);
-            }
-        };
+                () -> color(Theme.key_windowBackgroundGray));
+        tabStrip.setBackground(OriGramPreviewEditor.tabSurface(color(Theme.key_windowBackgroundWhite)));
+        tabStrip.setClipToOutline(true);
         tabSurface = tabStrip;
         tabStrip.setTabGestures(this::selectSection);
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
         tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
-        int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_edit, R.drawable.msg_addcontact,
-                R.drawable.news_chats, R.drawable.msg_channel};
+        int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_actions};
         for (int i = 0; i < tabs.length; i++) {
             final int target = i;
             ImageView tab = new ImageView(context);
@@ -1373,8 +1437,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             tab.setOnClickListener(v -> selectSection(target));
             tabs[i] = tab;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-            // Both groups share one touch/selection strip; the separation is purely visual.
-            if (i == OVERFLOW_PRIVATE) lp.leftMargin = dp(12);
             tabStrip.addView(tab, lp);
         }
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1,
@@ -2138,7 +2200,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
         if (bodyMorph != null) bodyMorph.setMenuRows(true);
         section = target;
-        posts = section == POSTS;
+        posts = false;
         if (chatOverflow()) gestureMode = false;
         selectedGesture = -1;
         renderedGestureSlot = -1;
@@ -2175,10 +2237,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (sectionChanging) return;
         if (all) {
             clearPreferences(false);
-            clearPreferences(true);
-            for (int type = OVERFLOW_PRIVATE; type <= OVERFLOW_CHANNEL; type++) clearChatPreferences(type);
+            clearChatPreferences(OVERFLOW_PRIVATE);
         } else if (chatOverflow()) {
-            clearChatPreferences(section);
+            clearChatPreferences(OVERFLOW_PRIVATE);
         } else {
             clearPreferences(posts);
         }
@@ -2266,16 +2327,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
             return tr("Выход из чата", "Back to chats");
         }
         Entry e = currentEntry(action);
-        return e == null ? tr("По умолчанию", "Default") : LocaleController.getString(e.label);
+        return e == null ? tr("По умолчанию", "Default") : displayLabel(e, chatOverflow()).toString();
     }
 
-    private String slotAction(int slot) { return chatOverflow() ? chatOverflowGestureAction(section, slot / 2) : gestureAction(posts, slot % 2 == 1, slot / 2); }
+    private String slotAction(int slot) { return chatOverflow() ? GESTURE_NATIVE : currentPrefs().getString(gesturePreference(slot), GESTURE_NATIVE); }
 
     private int gestureMarkers(String key, boolean own) {
         if (chatOverflow()) return 0;
         int mask = 0;
         for (int gesture = 0; gesture < 3; gesture++) {
-            String action = gestureAction(posts, own, gesture);
+            String action = slotAction(gestureSlot(own, gesture));
             if (key.equals(action) || GESTURE_NATIVE.equals(action) &&
                     (gesture == GESTURE_LEFT && key.equals("reply") ||
                      gesture == GESTURE_DOUBLE_TAP && GESTURE_REACTION.equals(key))) {
@@ -2655,7 +2716,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (indexOfAction(e.key) >= 0) continue;
             CenteredRow row = new CenteredRow(getContext());
             CenteredMenuItem item = row.item;
-            item.setTextAndIcon(LocaleController.getString(e.label), e.icon);
+            item.setTextAndIcon(displayLabel(e, chatOverflow()), e.icon);
             int key = "delete".equals(e.key) || "report".equals(e.key)
                     ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
             item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
@@ -3137,7 +3198,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             boolean reaction = isReactionPosition(position);
             int index = activeIndex(position);
             Entry e = reaction ? null : active.get(index);
-            holder.item.setTextAndIcon(reaction ? tr("Реакция", "Reaction") : LocaleController.getString(e.label),
+            holder.item.setTextAndIcon(reaction ? tr("Реакция", "Reaction") : displayLabel(e, chatOverflow()),
                     reaction ? R.drawable.smiles_tab_smiles : e.icon);
             int key = !reaction && (e.key.equals("delete") || e.key.equals("report")) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
             holder.item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
