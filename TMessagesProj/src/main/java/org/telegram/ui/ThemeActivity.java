@@ -248,7 +248,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int localEmojiRow = -1;
     private int systemFontRow = -1;
     private AppearanceAssetsEditor appearanceAssetsEditor;
-    private int appearanceAssetsTab;
     private boolean appearanceApplyAfterExit;
     private boolean localEmojiBusy;
 
@@ -1568,106 +1567,87 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         String iconKey, emojiKey, fontKey;
         int iconRevision, emojiRevision, fontRevision;
         int launcherResource = -1;
-        final LinearLayout[] sampleRows = new LinearLayout[2];
         final LinearLayout[] sections = new LinearLayout[4];
-        int mode = -1;
 
         AppearanceAssetsPreview(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setGravity(Gravity.CENTER);
+            setGravity(Gravity.CENTER_HORIZONTAL);
             setPadding(dp(6), dp(6), dp(6), dp(6));
             setClipToOutline(true);
-            for (int i = 0; i < sampleRows.length; i++) {
-                LinearLayout row = sampleRows[i] = new LinearLayout(context);
-                row.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-                if (i > 0) rp.topMargin = dp(6);
-                addView(row, rp);
-                for (int j = 0; j < 2; j++) {
-                    LinearLayout section = sections[i * 2 + j] = new LinearLayout(context);
-                    section.setOrientation(VERTICAL);
-                    section.setGravity(Gravity.CENTER);
-                    section.setPadding(dp(6), dp(6), dp(6), dp(6));
-                    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(104), 1f);
-                    if (j > 0) sp.leftMargin = dp(6);
-                    row.addView(section, sp);
-                }
-            }
 
-            // Icon samples are grouped by their function, not mixed with text or emoji.
-            for (int start = 0; start < icons.length; start += 3) {
-                LinearLayout row = new LinearLayout(context);
-                row.setGravity(Gravity.CENTER);
-                for (int i = start; i < Math.min(start + 3, icons.length); i++) {
-                    ImageView image = new ImageView(context);
-                    image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    image.setPadding(dp(5), dp(4), dp(5), dp(4));
-                    image.setImageResource(org.telegram.messenger.OriGramAppearanceSamples.iconId(i));
-                    row.addView(image, new LinearLayout.LayoutParams(dp(34), dp(29)));
-                    icons[i] = image;
-                }
-                sections[0].addView(row, new LinearLayout.LayoutParams(-1, -2));
-            }
-
-            sampleTitle = sampleLabel(context, "Аа Bb 0123", 20);
-            sampleText = sampleLabel(context, fontText("Обычный", "Regular"), 13);
-            sampleBold = sampleLabel(context, fontText("Жирный", "Bold"), 13);
-            sampleItalic = sampleLabel(context, fontText("Курсив", "Italic"), 13);
-            for (TextView label : new TextView[]{sampleTitle, sampleText, sampleBold, sampleItalic}) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.topMargin = dp(label == sampleTitle ? 0 : 2);
-                sections[1].addView(label, lp);
-            }
-
-            for (int start = 0; start < emojis.length; start += 3) {
-                LinearLayout row = new LinearLayout(context);
-                row.setGravity(Gravity.CENTER);
-                for (int i = start; i < Math.min(start + 3, emojis.length); i++) {
-                    ImageView image = new ImageView(context);
-                    image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    image.setPadding(dp(4), dp(3), dp(4), dp(3));
-                    image.setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(
-                            org.telegram.messenger.OriGramAppearanceSamples.emoji(i)));
-                    row.addView(image, new LinearLayout.LayoutParams(dp(36), dp(35)));
-                    emojis[i] = image;
-                }
-                sections[2].addView(row, new LinearLayout.LayoutParams(-1, -2));
-            }
-
+            LinearLayout top = new LinearLayout(context);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            addView(top, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout app = sections[0] = sampleSection(context);
             launcherIcon = new ImageView(context);
             launcherIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             launcherIcon.setContentDescription(fontText("Иконка приложения", "App icon"));
-            sections[3].addView(launcherIcon, new LinearLayout.LayoutParams(dp(62), dp(62)));
+            app.addView(launcherIcon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+            top.addView(app, new LinearLayout.LayoutParams(dp(62), -1));
+            LinearLayout typography = sections[1] = sampleSection(context);
+            LinearLayout.LayoutParams fontParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            fontParams.leftMargin = dp(6);
+            top.addView(typography, fontParams);
+
+            sampleTitle = sampleLabel(context, "Aa Бб 0123", 20);
+            typography.addView(sampleTitle, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout styles = new LinearLayout(context);
+            styles.setGravity(Gravity.CENTER);
+            sampleText = sampleLabel(context, fontText("Обычный", "Regular"), 12);
+            sampleBold = sampleLabel(context, fontText("Жирный", "Bold"), 12);
+            sampleItalic = sampleLabel(context, fontText("Курсив", "Italic"), 12);
+            for (TextView label : new TextView[]{sampleText, sampleBold, sampleItalic}) {
+                styles.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            LinearLayout.LayoutParams stylesParams = new LinearLayout.LayoutParams(-1, -2);
+            stylesParams.topMargin = dp(4);
+            typography.addView(styles, stylesParams);
+
+            LinearLayout iconSection = sections[2] = sampleSection(context);
+            LinearLayout iconRow = new LinearLayout(context);
+            iconRow.setGravity(Gravity.CENTER);
+            for (int i = 0; i < icons.length; i++) {
+                ImageView image = new ImageView(context);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                image.setPadding(dp(3), dp(3), dp(3), dp(3));
+                image.setImageResource(org.telegram.messenger.OriGramAppearanceSamples.iconId(i));
+                iconRow.addView(image, new LinearLayout.LayoutParams(0, dp(28), 1f));
+                icons[i] = image;
+            }
+            iconSection.addView(iconRow, new LinearLayout.LayoutParams(-1, -2));
+            addSampleSection(iconSection);
+
+            LinearLayout emojiSection = sections[3] = sampleSection(context);
+            LinearLayout emojiRow = new LinearLayout(context);
+            emojiRow.setGravity(Gravity.CENTER);
+            for (int i = 0; i < emojis.length; i++) {
+                ImageView image = new ImageView(context);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                image.setPadding(dp(3), dp(2), dp(3), dp(2));
+                image.setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(
+                        org.telegram.messenger.OriGramAppearanceSamples.emoji(i)));
+                emojiRow.addView(image, new LinearLayout.LayoutParams(0, dp(31), 1f));
+                emojis[i] = image;
+            }
+            emojiSection.addView(emojiRow, new LinearLayout.LayoutParams(-1, -2));
+            addSampleSection(emojiSection);
             updateSampleColors();
             refreshLauncherIcon();
         }
 
-        void setMode(int next, boolean animate) {
-            if (mode == next) return;
-            mode = next;
-            for (int i = 0; i < sections.length; i++) {
-                LinearLayout section = sections[i];
-                section.setVisibility(next < 0 || next == i ? VISIBLE : GONE);
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) section.getLayoutParams();
-                lp.height = dp(next < 0 ? 104 : 132);
-                lp.leftMargin = dp(next < 0 && i % 2 == 1 ? 6 : 0);
-                section.setLayoutParams(lp);
-            }
-            for (int i = 0; i < sampleRows.length; i++) {
-                sampleRows[i].setVisibility(next < 0 || next / 2 == i ? VISIBLE : GONE);
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) sampleRows[i].getLayoutParams();
-                lp.topMargin = dp(next < 0 && i > 0 ? 6 : 0);
-                sampleRows[i].setLayoutParams(lp);
-            }
-            updateSampleColors();
-            if (animate && next >= 0) {
-                View section = sections[next];
-                section.animate().cancel();
-                section.setAlpha(.65f);
-                section.animate().alpha(1f).setDuration(180).start();
-            }
-            requestLayout();
+        private LinearLayout sampleSection(Context context) {
+            LinearLayout section = new LinearLayout(context);
+            section.setOrientation(VERTICAL);
+            section.setGravity(Gravity.CENTER);
+            section.setPadding(dp(5), dp(5), dp(5), dp(5));
+            return section;
+        }
+
+        private void addSampleSection(LinearLayout section) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(5);
+            addView(section, lp);
         }
 
         private TextView sampleLabel(Context context, CharSequence text, int size) {
@@ -1707,8 +1687,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sampleBold.setTextColor(text);
             sampleItalic.setTextColor(text);
             for (ImageView icon : icons) icon.setColorFilter(text);
-            for (LinearLayout section : sections) section.setBackground(mode < 0
-                    ? Theme.createRoundRectDrawable(dp(12), getThemedColor(Theme.key_windowBackgroundGray)) : null);
+            for (LinearLayout section : sections) section.setBackground(
+                    Theme.createRoundRectDrawable(dp(12), getThemedColor(Theme.key_windowBackgroundGray)));
         }
 
         private void applySampleFonts(android.graphics.Typeface[] faces) {
@@ -1799,7 +1779,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         AppearanceAssetsEditor editor = appearanceAssetsEditor;
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
-        editor.cancelBodyMorph();
         if (animated) appearanceApplyAfterExit = true;
         PreviewSettingsBackground background = previewSettingsBackground;
         if (background != null) {
@@ -1826,21 +1805,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final AppearanceAssetsPreview preview;
         final ScrollView previewViewport;
         final OriGramPreviewEditor.Panel panel;
-        final OriGramPreviewEditor.TabStrip tabs;
         final OriGramSheetMotion.AnimatedScrollView scroll;
         final LinearLayout controls;
         final OriGramPreviewEditor.TitleView title;
         final android.graphics.drawable.ColorDrawable cover;
-        final String[] titles = {ogText("icon_pack_title"), ogText("system_font_title"), ogText("local_emoji_title"),
-                fontText("Иконка приложения", "App icon")};
-        int selected = Math.max(0, Math.min(titles.length - 1, appearanceAssetsTab));
         int controlsRevision;
-        final FrameLayout body;
-        final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
-        final int[] savedScroll = new int[titles.length];
-        OriGramControlMorph.Motion bodyMorph;
-        ValueAnimator bodyAnimator;
-        int morphGeneration, pendingTab = -1;
+        boolean launcherExpanded;
+        LinearLayout axesHost;
         boolean closing;
         private final Runnable refreshFontVariation = this::refreshVariableSample;
 
@@ -1850,7 +1821,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             setBackground(cover);
             setClickable(true);
             preview = new AppearanceAssetsPreview(context);
-            preview.setMode(selected, false);
             previewViewport = new ScrollView(context);
             previewViewport.setVerticalScrollBarEnabled(false);
             previewViewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -1882,23 +1852,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             title.setTypeface(AndroidUtilities.bold());
             title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
             panel.addView(title, LayoutHelper.createLinear(-1, OriGramPreviewLayout.HEADER_DP, 12, 0, 12, 0));
-            tabs = new OriGramPreviewEditor.TabStrip(context, () -> getThemedColor(Theme.key_windowBackgroundGray));
-            tabs.setBackground(OriGramPreviewEditor.tabSurface(getThemedColor(Theme.key_windowBackgroundWhite)));
-            tabs.setClipToOutline(true);
-            tabs.setTabGestures(this::selectTab);
-            int[] tabIcons = {R.drawable.msg_palette, R.drawable.origram_control_text, R.drawable.input_smile, R.drawable.msg_newphone};
-            for (int i = 0; i < titles.length; i++) {
-                final int index = i;
-                ImageView button = new ImageView(context);
-                button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                button.setImageResource(tabIcons[i]);
-                button.setColorFilter(getThemedColor(Theme.key_dialogTextBlack));
-                button.setPadding(dp(8), dp(6), dp(8), dp(6));
-                button.setContentDescription(titles[i]);
-                button.setOnClickListener(v -> selectTab(index));
-                tabs.addView(button, new LinearLayout.LayoutParams(0, -1, 1f));
-            }
-            panel.addView(tabs, LayoutHelper.createLinear(-1, OriGramPreviewEditor.TAB_HEIGHT, 12, 0, 12, OriGramPreviewLayout.TAB_BOTTOM_DP));
+            title.setText(appearanceAssetsTitle());
             scroll = new OriGramSheetMotion.AnimatedScrollView(context);
             scroll.setVerticalScrollBarEnabled(false);
             scroll.setClipToPadding(true);
@@ -1906,25 +1860,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             controls.setOrientation(VERTICAL);
             controls.setPadding(dp(12), 0, dp(12), 0);
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
-            body = new FrameLayout(context) {
-                @Override protected void dispatchDraw(Canvas canvas) {
-                    if (bodyMorph == null) { super.dispatchDraw(canvas); return; }
-                    int save = canvas.save();
-                    canvas.clipRect(0, 0, getWidth(), getHeight());
-                    bodyMorph.draw(canvas);
-                    canvas.restoreToCount(save);
-                }
-                @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                    if (bodyMorph != null && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
-                    return super.dispatchTouchEvent(event);
-                }
-            };
-            body.addView(scroll, LayoutHelper.createFrame(-1, -1));
-            panel.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
-            panel.setBodyTabGestures(body, tabs, () -> selected, this::selectTab,
-                    () -> !closing && bodyMorph == null,
-                    v -> v.getClass().getSimpleName().contains("Slider"));
-            tabs.select(selected, false);
+            panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
             refreshControls();
             preview.refresh(false);
         }
@@ -1941,102 +1877,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             preview.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int previewHeight = OriGramPreviewLayout.fitPreview(height, preview.getMeasuredHeight(),
-                    OriGramPreviewLayout.panelChrome(0), scroll.getPaddingBottom() + dp(48));
+                    OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP, scroll.getPaddingBottom() + dp(48));
             previewViewport.getLayoutParams().height = previewHeight;
             super.onMeasure(widthSpec, heightSpec);
         }
 
-        void selectTab(int index) {
-            if (closing || index < 0 || index >= titles.length) return;
-            if (bodyMorph != null) { pendingTab = index; return; }
-            if (index == selected) return;
-            ArrayList<OriGramControlMorph.Tile> from = captureControls();
-            savedScroll[selected] = scroll.getScrollY();
-            selected = appearanceAssetsTab = index;
-            tabs.select(index, true);
-            preview.setMode(index, true);
-            refreshControls();
-            scroll.scrollTo(0, savedScroll[index]);
-            startBodyMorph(from);
+        private OriGramDropdown dropdown(String title, String[] choices, java.util.function.IntPredicate selected,
+                                         java.util.function.IntConsumer choose, int icon) {
+            OriGramDropdown row = new OriGramDropdown(getContext(), getResourceProvider(), title,
+                    choices, selected, choose, false, null);
+            row.setStandaloneOverlay(getSimpleMenuOverlay());
+            row.setMenuMaxHeightDp(360);
+            row.setUniformSecondaryColor(true);
+            row.setLabelIcon(icon);
+            return row;
         }
 
-        private ArrayList<OriGramControlMorph.Tile> captureControls() {
-            int surface = getThemedColor(Theme.key_windowBackgroundWhite);
-            if (surface == getThemedColor(Theme.key_dialogBackground))
-                surface = getThemedColor(Theme.key_windowBackgroundGray);
-            return OriGramControlMorph.captureScroll(scroll, body, surface, view -> {
-                if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.SECTION_SURFACE;
-                if (view instanceof OriGramToggleButton) return OriGramControlMorph.LABEL_CAPSULE;
-                if (view instanceof OriGramActionButton
-                        || view instanceof org.telegram.ui.Components.OriGramCapsuleSlider) return OriGramControlMorph.CAPSULE;
-                if (view instanceof AppIconsSelectorCell) return OriGramControlMorph.ARTWORK;
-                return view instanceof ViewGroup ? OriGramControlMorph.GROUP : OriGramControlMorph.ARTWORK;
-            });
-        }
-
-        private void startBodyMorph(ArrayList<OriGramControlMorph.Tile> from) {
-            if (from == null || from.isEmpty() || !isAttachedToWindow()) return;
-            OriGramControlMorph.Motion motion = bodyMorph = new OriGramControlMorph.Motion(from);
-            int generation = ++morphGeneration;
-            body.invalidate();
-            androidx.core.view.OneShotPreDrawListener.add(body, () -> {
-                if (closing || generation != morphGeneration || bodyMorph != motion || !isAttachedToWindow()) return;
-                scroll.scrollTo(0, savedScroll[selected]);
-                ArrayList<OriGramControlMorph.Tile> to = captureControls();
-                if (to == null) { finishBodyMorph(motion); return; }
-                motion.setTarget(to);
-                ValueAnimator animator = bodyAnimator = OriGramControlMorph.animator();
-                animator.addUpdateListener(a -> {
-                    motion.setProgress((Float) a.getAnimatedValue());
-                    body.invalidate();
-                });
-                animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                    @Override public void onAnimationEnd(android.animation.Animator animation) {
-                        if (bodyAnimator != animator) return;
-                        bodyAnimator = null;
-                        finishBodyMorph(motion);
-                    }
-                });
-                animator.start();
-            });
-        }
-
-        private void finishBodyMorph(OriGramControlMorph.Motion motion) {
-            if (bodyMorph != motion) return;
-            bodyMorph = null;
-            body.invalidate();
-            int next = pendingTab;
-            pendingTab = -1;
-            if (!closing && next >= 0 && next != selected) selectTab(next);
-        }
-
-        private void cancelBodyMorph() {
-            morphGeneration++;
-            pendingTab = -1;
-            ValueAnimator previous = bodyAnimator;
-            bodyAnimator = null;
-            bodyMorph = null;
-            if (previous != null) previous.cancel();
-            body.invalidate();
-        }
-
-        private void addChoice(CharSequence text, boolean checked, Runnable action) {
-            OriGramToggleButton button = new OriGramToggleButton(getContext(), getResourceProvider(), text);
-            button.setChecked(checked);
-            button.setOnClickListener(v -> {
-                ArrayList<OriGramControlMorph.Tile> from = captureControls();
-                savedScroll[selected] = scroll.getScrollY();
-                action.run();
-                if (!closing && bodyMorph == null) startBodyMorph(from);
-            });
-            controls.addView(button, new LinearLayout.LayoutParams(-1, -2));
-        }
-
-        private OriGramActionButton addAction(CharSequence text, Runnable action) {
-            OriGramActionButton button = new OriGramActionButton(getContext(), getResourceProvider(), OriGramActionButton.Kind.ACTION, text);
-            button.setOnClickListener(v -> action.run());
-            controls.addView(button, new LinearLayout.LayoutParams(-1, -2));
-            return button;
+        private void addGroup(View... rows) {
+            for (View row : rows) controls.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(controls, getResourceProvider(), null, rows);
         }
 
         private void importFile(int request) {
@@ -2054,55 +1913,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             .setMessage(fontText("Не удалось открыть выбор файла.", "Could not open the file picker."))
                             .setPositiveButton(getString(R.string.OK), null).create());
                 } else showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
-            }
-        }
-
-        private LinearLayout thumbnailRow(LinearLayout grid) {
-            LinearLayout row = new LinearLayout(getContext());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            if (grid.getChildCount() > 0) lp.topMargin = dp(6);
-            grid.addView(row, lp);
-            return row;
-        }
-
-        private void addThumbnail(LinearLayout row, String id, String label, boolean emoji,
-                                  boolean checked, Runnable select, Runnable actions) {
-            OriGramToggleButton tile = new OriGramToggleButton(getContext(), getResourceProvider(), label);
-            tile.setTextSize(13);
-            tile.setMaxLines(2);
-            tile.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tile.setPadding(dp(4), dp(7), dp(4), dp(7));
-            tile.setMinHeight(dp(88));
-            tile.setCompoundDrawablePadding(dp(5));
-            tile.setChecked(checked);
-            tile.setContentDescription(label);
-            tile.setOnClickListener(v -> select.run());
-            tile.setOnLongClickListener(v -> { actions.run(); return true; });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
-            if (row.getChildCount() > 0) lp.leftMargin = dp(6);
-            row.addView(tile, lp);
-            java.lang.ref.WeakReference<OriGramToggleButton> target = new java.lang.ref.WeakReference<>(tile);
-            org.telegram.messenger.OriGramFontThumbnails.load(getContext(), id, emoji, bitmap -> {
-                OriGramToggleButton button = target.get();
-                if (button == null) return;
-                android.graphics.drawable.BitmapDrawable drawable =
-                        new android.graphics.drawable.BitmapDrawable(button.getResources(), bitmap);
-                drawable.setBounds(0, 0, dp(72), dp(24));
-                if (!emoji) drawable.setTint(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-                button.setCompoundDrawables(null, drawable, null, null);
-            });
-        }
-
-        private void finishThumbnailRow(LinearLayout row) {
-            if (row == null) return;
-            while (row.getChildCount() < 3) {
-                View space = new View(getContext());
-                space.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 0, 1f);
-                if (row.getChildCount() > 0) lp.leftMargin = dp(6);
-                row.addView(space, lp);
             }
         }
 
@@ -2142,7 +1952,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         org.telegram.messenger.OriGramSystemFonts.axes(app, id);
                 AndroidUtilities.runOnUIThread(() -> {
                     AppearanceAssetsEditor editor = target.get();
-                    if (editor == null || editor.closing || editor.selected != 1
+                    if (editor == null || editor.closing
                             || revision != editor.controlsRevision
                             || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(app))
                             || axes.isEmpty()) return;
@@ -2165,7 +1975,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), axisTitle(axis.tag),
                                 pos -> axisValue(axis, pos * org.telegram.messenger.OriGramFontAxes.STEPS / steps),
                                 pos -> {
-                                    if (closing || localTextFontBusy || selected != 1 || !id.equals(
+                                    if (closing || localTextFontBusy || !id.equals(
                                             org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
                                     float value = axis.value(pos * org.telegram.messenger.OriGramFontAxes.STEPS / steps);
                                     org.telegram.messenger.OriGramSystemFonts.setAxis(context, id, axis, value);
@@ -2182,9 +1992,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
                     OriGramActionButton.Kind.ACTION, fontText("Сбросить параметры", "Reset axes"));
             reset.setOnClickListener(v -> {
-                if (closing || localTextFontBusy || selected != 1 || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
+                if (closing || localTextFontBusy || !id.equals(org.telegram.messenger.OriGramSystemFonts.requestedId(context))) return;
                 org.telegram.messenger.OriGramSystemFonts.resetAxes(context, id);
-                refreshControls();
+                refreshAxes();
                 preview.refresh(false);
             });
             section.addView(reset, new LinearLayout.LayoutParams(-1, -2));
@@ -2193,120 +2003,169 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramSettingsCapsules.wrap(section, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(),
                             fontText("Параметры шрифта", "Font axes")), children);
-            controls.addView(section, new LinearLayout.LayoutParams(-1, -2));
+            if (axesHost != null) {
+                axesHost.removeAllViews();
+                axesHost.addView(section, new LinearLayout.LayoutParams(-1, -2));
+            }
         }
 
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(refreshFontVariation);
             controlsRevision++;
-            cancelBodyMorph();
-            titleMotion.cancel(title);
             super.onDetachedFromWindow();
         }
 
-        private void groupPendingControls() {
-            ArrayList<View> rows = new ArrayList<>();
-            for (int i = 0; i < controls.getChildCount(); i++) {
-                View child = controls.getChildAt(i);
-                if (child instanceof OriGramSettingsCapsules.Group) rows.clear();
-                else rows.add(child);
+        private void refreshAxes() {
+            if (axesHost == null) return;
+            axesHost.removeAllViews();
+            int revision = ++controlsRevision;
+            String id = org.telegram.messenger.OriGramSystemFonts.requestedId(getContext());
+            if (!id.isEmpty()) loadVariableControls(id, revision);
+        }
+
+        private void manageFontEntries(boolean emoji) {
+            Context context = getContext();
+            ArrayList<String> names = new ArrayList<>();
+            ArrayList<String> ids = new ArrayList<>();
+            ArrayList<Runnable> removals = new ArrayList<>();
+            if (emoji) {
+                for (org.telegram.messenger.OriGramLocalEmoji.Entry entry : org.telegram.messenger.OriGramLocalEmoji.entries(context)) {
+                    names.add(entry.name); ids.add(entry.id); removals.add(() -> removeLocalEmoji(entry));
+                }
+            } else {
+                for (org.telegram.messenger.OriGramSystemFonts.Entry entry : org.telegram.messenger.OriGramSystemFonts.entries(context)) {
+                    names.add(entry.name); ids.add(entry.id); removals.add(() -> removeTextFont(entry));
+                }
             }
-            if (!rows.isEmpty()) OriGramSettingsCapsules.wrap(controls, getResourceProvider(), null, rows.toArray(new View[0]));
+            Activity activity = getParentActivity();
+            if (activity == null || names.isEmpty()) return;
+            showDialog(new AlertDialog.Builder(activity)
+                    .setTitle(emoji ? fontText("Свои наборы эмодзи", "Custom emoji sets") : fontText("Свои шрифты", "Custom fonts"))
+                    .setItems(names.toArray(new CharSequence[0]), (dialog, which) ->
+                            AndroidUtilities.runOnUIThread(() -> showLocalFontActions(ids.get(which), names.get(which), emoji, removals.get(which))))
+                    .create());
         }
 
         void refreshControls() {
-            int revision = ++controlsRevision;
+            controlsRevision++;
             controls.removeAllViews();
-            titleMotion.show(title, titles[selected], 20, selected);
             Context context = getContext();
-            if (selected == 0) {
-                int requested = org.telegram.messenger.OriGramIconPacks.getRequestedPack();
-                int[] packs = {org.telegram.messenger.OriGramIconPacks.NATIVE,
-                        org.telegram.messenger.OriGramIconPacks.TABLER, org.telegram.messenger.OriGramIconPacks.SOLAR};
-                for (int pack : packs) addChoice(iconPackName(pack), requested == pack, () -> {
-                    if (customUiIconPackBusy) return;
-                    org.telegram.messenger.OriGramIconPacks.setSelectedPack(context, pack);
-                    refreshControls();
-                    preview.refresh(false);
-                });
-                groupPendingControls();
-                java.util.List<org.telegram.messenger.OriGramIconStack.Layer> layers = org.telegram.messenger.OriGramCustomIconPack.getRequestedLayers();
-                for (int i = 0; i < layers.size(); i++) {
-                    final int index = i;
-                    org.telegram.messenger.OriGramIconStack.Layer layer = layers.get(i);
-                    OriGramActionButton row = addAction((i + 1) + ". " + layer.name + " · " + ogText(layer.enabled ? "icon_pack_enabled" : "icon_pack_disabled"),
-                            () -> showCustomUiIconPackActions(layer, index, layers.size()));
-                    if (layers.size() > 1) attachIconPackDrag(row, null, layer.generation, this::refreshControls);
-                }
-                groupPendingControls();
-                addAction(ogText("icon_pack_create"), () -> { if (!customUiIconPackBusy) createCustomUiIconPack(); });
-                addAction(ogText("icon_pack_import"), () -> { if (!customUiIconPackBusy) importFile(REQUEST_CUSTOM_UI_ICON_PACK); });
-            } else if (selected == 1) {
-                boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(context);
-                String requestedFont = org.telegram.messenger.OriGramSystemFonts.requestedId(context);
-                for (boolean system : new boolean[]{false, true}) addChoice(ogText(system ? "system_font_android" : "system_font_telegram"),
-                        requestedFont.isEmpty() && requested == system, () -> {
-                            if (localTextFontBusy) return;
-                            org.telegram.messenger.OriGramSystemFonts.request(context, system);
-                            refreshControls();
-                            preview.refresh(false);
-                        });
-                groupPendingControls();
-                java.util.List<org.telegram.messenger.OriGramSystemFonts.Entry> fonts =
-                        org.telegram.messenger.OriGramSystemFonts.entries(context);
-                if (!fonts.isEmpty()) {
-                    LinearLayout grid = new LinearLayout(context);
-                    grid.setOrientation(VERTICAL);
-                    LinearLayout row = null;
-                    for (int i = 0; i < fonts.size(); i++) {
-                        org.telegram.messenger.OriGramSystemFonts.Entry entry = fonts.get(i);
-                        if (i % 3 == 0) row = thumbnailRow(grid);
-                        addThumbnail(row, entry.id, entry.name, false, entry.id.equals(requestedFont), () -> {
-                            if (!localTextFontBusy && org.telegram.messenger.OriGramSystemFonts.select(context, entry.id)) {
-                                refreshControls();
-                                preview.refresh(false);
-                            }
-                        }, () -> showLocalFontActions(entry.id, entry.name, false, () -> removeTextFont(entry)));
-                    }
-                    finishThumbnailRow(row);
-                    controls.addView(grid, new LinearLayout.LayoutParams(-1, -2));
-                }
-                if (org.telegram.messenger.OriGramSystemFonts.supported()) {
-                    addAction(localTextFontBusy ? fontText("Импорт…", "Importing…") : fontText("Добавить шрифт", "Add font"),
-                            () -> { if (!localTextFontBusy) importFile(REQUEST_LOCAL_TEXT_FONT); });
-                }
-                if (!requestedFont.isEmpty()) loadVariableControls(requestedFont, revision);
-            } else if (selected == 2) {
-                String requested = org.telegram.messenger.OriGramLocalEmoji.requestedId(context);
-                addChoice(ogText("local_emoji_native"), requested.isEmpty(), () -> {
-                    if (!localEmojiBusy && !requested.isEmpty()) changeLocalEmoji(null);
-                });
-                groupPendingControls();
-                java.util.List<org.telegram.messenger.OriGramLocalEmoji.Entry> packs =
-                        org.telegram.messenger.OriGramLocalEmoji.entries(context);
-                if (!packs.isEmpty()) {
-                    LinearLayout grid = new LinearLayout(context);
-                    grid.setOrientation(VERTICAL);
-                    LinearLayout row = null;
-                    for (int i = 0; i < packs.size(); i++) {
-                        org.telegram.messenger.OriGramLocalEmoji.Entry entry = packs.get(i);
-                        if (i % 3 == 0) row = thumbnailRow(grid);
-                        addThumbnail(row, entry.id, entry.name, true, entry.id.equals(requested),
-                                () -> selectLocalEmoji(entry.id),
-                                () -> showLocalFontActions(entry.id, entry.name, true, () -> removeLocalEmoji(entry)));
-                    }
-                    finishThumbnailRow(row);
-                    controls.addView(grid, new LinearLayout.LayoutParams(-1, -2));
-                }
-                if (org.telegram.messenger.OriGramLocalEmoji.supported()) {
-                    addAction(ogText(localEmojiBusy ? "local_emoji_importing" : "local_emoji_import"),
-                            () -> { if (!localEmojiBusy) importFile(REQUEST_LOCAL_EMOJI_FONT); });
-                }
-            } else {
-                AppIconsSelectorCell selector = new AppIconsSelectorCell(context, ThemeActivity.this, currentAccount);
-                controls.addView(selector, new LinearLayout.LayoutParams(-1, -2));
+
+            int[] packs = {org.telegram.messenger.OriGramIconPacks.NATIVE,
+                    org.telegram.messenger.OriGramIconPacks.TABLER, org.telegram.messenger.OriGramIconPacks.SOLAR};
+            java.util.List<org.telegram.messenger.OriGramIconStack.Layer> layers =
+                    org.telegram.messenger.OriGramCustomIconPack.getRequestedLayers();
+            ArrayList<String> iconChoices = new ArrayList<>();
+            for (int pack : packs) iconChoices.add(iconPackName(pack));
+            for (org.telegram.messenger.OriGramIconStack.Layer layer : layers) {
+                iconChoices.add(layer.name + " · " + ogText(layer.enabled ? "icon_pack_enabled" : "icon_pack_disabled"));
             }
-            groupPendingControls();
+            int create = iconChoices.size();
+            iconChoices.add(ogText("icon_pack_create"));
+            int importIcon = iconChoices.size();
+            iconChoices.add(ogText("icon_pack_import"));
+            OriGramDropdown icons = dropdown(ogText("icon_pack_title"), iconChoices.toArray(new String[0]),
+                    i -> i < packs.length && org.telegram.messenger.OriGramIconPacks.getRequestedPack() == packs[i],
+                    i -> {
+                        if (customUiIconPackBusy) return;
+                        if (i < packs.length) {
+                            org.telegram.messenger.OriGramIconPacks.setSelectedPack(context, packs[i]);
+                            preview.refresh(false);
+                        } else if (i < create) {
+                            int index = i - packs.length;
+                            AndroidUtilities.runOnUIThread(() -> showCustomUiIconPackActions(layers.get(index), index, layers.size()));
+                        } else if (i == create) {
+                            AndroidUtilities.runOnUIThread(ThemeActivity.this::createCustomUiIconPack);
+                        } else if (i == importIcon) {
+                            AndroidUtilities.runOnUIThread(() -> importFile(REQUEST_CUSTOM_UI_ICON_PACK));
+                        }
+                    }, R.drawable.msg_palette);
+            icons.setEnabled(!customUiIconPackBusy);
+            addGroup(icons);
+
+            java.util.List<org.telegram.messenger.OriGramSystemFonts.Entry> fonts =
+                    org.telegram.messenger.OriGramSystemFonts.entries(context);
+            ArrayList<String> fontChoices = new ArrayList<>();
+            fontChoices.add(ogText("system_font_telegram"));
+            fontChoices.add(ogText("system_font_android"));
+            for (org.telegram.messenger.OriGramSystemFonts.Entry entry : fonts) fontChoices.add(entry.name);
+            int importFont = fontChoices.size();
+            if (org.telegram.messenger.OriGramSystemFonts.supported())
+                fontChoices.add(fontText("Импортировать шрифт", "Import font"));
+            int manageFont = fontChoices.size();
+            if (!fonts.isEmpty()) fontChoices.add(fontText("Управление шрифтами", "Manage fonts"));
+            OriGramDropdown font = dropdown(ogText("system_font_title"), fontChoices.toArray(new String[0]),
+                    i -> {
+                        String id = org.telegram.messenger.OriGramSystemFonts.requestedId(context);
+                        if (i < 2) return id.isEmpty() && org.telegram.messenger.OriGramSystemFonts.requested(context) == (i == 1);
+                        return i < 2 + fonts.size() && fonts.get(i - 2).id.equals(id);
+                    }, i -> {
+                        if (localTextFontBusy) return;
+                        if (i < 2) {
+                            org.telegram.messenger.OriGramSystemFonts.request(context, i == 1);
+                        } else if (i < 2 + fonts.size()) {
+                            if (!org.telegram.messenger.OriGramSystemFonts.select(context, fonts.get(i - 2).id)) return;
+                        } else {
+                            if (i == manageFont && !fonts.isEmpty()) AndroidUtilities.runOnUIThread(() -> manageFontEntries(false));
+                            else if (i == importFont && org.telegram.messenger.OriGramSystemFonts.supported())
+                                AndroidUtilities.runOnUIThread(() -> importFile(REQUEST_LOCAL_TEXT_FONT));
+                            return;
+                        }
+                        preview.refresh(false);
+                        refreshAxes();
+                    }, R.drawable.origram_control_text);
+            font.setEnabled(!localTextFontBusy);
+            addGroup(font);
+            axesHost = new LinearLayout(context);
+            axesHost.setOrientation(VERTICAL);
+            controls.addView(axesHost, new LinearLayout.LayoutParams(-1, -2));
+            refreshAxes();
+
+            java.util.List<org.telegram.messenger.OriGramLocalEmoji.Entry> emojiPacks =
+                    org.telegram.messenger.OriGramLocalEmoji.entries(context);
+            ArrayList<String> emojiChoices = new ArrayList<>();
+            emojiChoices.add(ogText("local_emoji_native"));
+            for (org.telegram.messenger.OriGramLocalEmoji.Entry entry : emojiPacks) emojiChoices.add(entry.name);
+            int importEmoji = emojiChoices.size();
+            if (org.telegram.messenger.OriGramLocalEmoji.supported())
+                emojiChoices.add(fontText("Импортировать набор эмодзи", "Import emoji set"));
+            int manageEmoji = emojiChoices.size();
+            if (!emojiPacks.isEmpty()) emojiChoices.add(fontText("Управление наборами", "Manage sets"));
+            OriGramDropdown emoji = dropdown(ogText("local_emoji_title"), emojiChoices.toArray(new String[0]),
+                    i -> {
+                        String id = org.telegram.messenger.OriGramLocalEmoji.requestedId(context);
+                        return i == 0 ? id.isEmpty() : i <= emojiPacks.size() && emojiPacks.get(i - 1).id.equals(id);
+                    }, i -> {
+                        if (localEmojiBusy) return;
+                        if (i == 0) {
+                            if (!org.telegram.messenger.OriGramLocalEmoji.requestedId(context).isEmpty())
+                                AndroidUtilities.runOnUIThread(() -> changeLocalEmoji(null));
+                        } else if (i <= emojiPacks.size()) {
+                            AndroidUtilities.runOnUIThread(() -> selectLocalEmoji(emojiPacks.get(i - 1).id));
+                        } else if (i == manageEmoji && !emojiPacks.isEmpty()) {
+                            AndroidUtilities.runOnUIThread(() -> manageFontEntries(true));
+                        } else if (i == importEmoji && org.telegram.messenger.OriGramLocalEmoji.supported()) {
+                            AndroidUtilities.runOnUIThread(() -> importFile(REQUEST_LOCAL_EMOJI_FONT));
+                        }
+                    }, R.drawable.input_smile);
+            emoji.setEnabled(!localEmojiBusy);
+            addGroup(emoji);
+
+            OriGramActionButton launcher = new OriGramActionButton(context, getResourceProvider(),
+                    OriGramActionButton.Kind.EXPAND, fontText("Иконка приложения", "App icon"));
+            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(launcher, R.drawable.msg_newphone);
+            launcher.setExpanded(launcherExpanded);
+            AppIconsSelectorCell selector = new AppIconsSelectorCell(context, ThemeActivity.this, currentAccount);
+            controls.addView(launcher, new LinearLayout.LayoutParams(-1, -2));
+            controls.addView(selector, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.Group group = OriGramSettingsCapsules.wrap(controls, getResourceProvider(), null, launcher, selector);
+            OriGramSettingsCapsules.Dependency dependency = OriGramSettingsCapsules.dependentRows(group, launcher, selector);
+            dependency.setExpanded(launcherExpanded, false);
+            launcher.setOnClickListener(view -> {
+                launcherExpanded = !launcherExpanded;
+                launcher.setExpanded(launcherExpanded);
+                dependency.setExpanded(launcherExpanded, true);
+            });
         }
     }
 
