@@ -204,9 +204,9 @@ public class DataAutoDownloadActivity extends BaseFragment {
                 cell.setBackgroundColorAnimated(!checked, Theme.getColor(typePreset.enabled ? Theme.key_windowBackgroundChecked : Theme.key_windowBackgroundUnchecked));
                 updateRows();
                 if (typePreset.enabled) {
-                    listAdapter.notifyItemRangeInserted(autoDownloadSectionRow + 1, 9);
+                    listAdapter.notifyItemRangeInserted(autoDownloadSectionRow + 1, 8);
                 } else {
-                    listAdapter.notifyItemRangeRemoved(autoDownloadSectionRow + 1, 9);
+                    listAdapter.notifyItemRangeRemoved(autoDownloadSectionRow + 1, 8);
                 }
                 listAdapter.notifyItemChanged(autoDownloadSectionRow);
                 SharedPreferences.Editor editor = MessagesController.getMainSettings(currentAccount).edit();
@@ -642,7 +642,7 @@ public class DataAutoDownloadActivity extends BaseFragment {
             videosRow = rowCount++;
             filesRow = rowCount++;
             storiesRow = rowCount++;
-            typeSectionRow = rowCount++;
+            typeSectionRow = -1;
         } else {
             usageHeaderRow = -1;
             usageProgressRow = -1;
@@ -784,7 +784,7 @@ public class DataAutoDownloadActivity extends BaseFragment {
                 case 5: {
                     TextInfoPrivacyCell view = (TextInfoPrivacyCell) holder.itemView;
                     if (position == typeSectionRow) {
-                        view.setText(LocaleController.getString(R.string.AutoDownloadAudioInfo));
+                        view.setText("");
                         view.setFixedSize(0);
                         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                     } else if (position == autoDownloadSectionRow) {

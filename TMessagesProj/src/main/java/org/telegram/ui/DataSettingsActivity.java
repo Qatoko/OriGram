@@ -117,6 +117,8 @@ public class DataSettingsActivity extends BaseFragment {
     private int saveToGalleryDividerRow;
 
     private int rowCount;
+    private int expandedDownloadType = -1;
+    private int expandedMediaType = -2;
 
 
     private boolean storageUsageLoading;
@@ -668,73 +670,14 @@ public class DataSettingsActivity extends BaseFragment {
             } else {
                 flag = SharedConfig.SAVE_TO_GALLERY_FLAG_PEER;
             }
-            if (toggleArea) {
-                SaveToGallerySettingsHelper.getSettings(flag).toggle();
-                AndroidUtilities.updateVisibleRows(listView);
-            } else {
-                Bundle bundle = new Bundle();
-                bundle.putInt("type", flag);
-                presentFragment(new SaveToGallerySettingsActivity(bundle));
-            }
-
+            showGallerySettingsPanel(flag);
         } else if (position == mobileRow || position == roamingRow || position == wifiRow) {
-            if (toggleArea) {
-                DataRow cell = (DataRow) view;
-                boolean checked = cell.isChecked();
-
-                DownloadController.Preset preset;
-                DownloadController.Preset defaultPreset;
-                String key;
-                String key2;
-                int num;
-                if (position == mobileRow) {
-                    preset = DownloadController.getInstance(currentAccount).mobilePreset;
-                    defaultPreset = DownloadController.getInstance(currentAccount).mediumPreset;
-                    key = "mobilePreset";
-                    key2 = "currentMobilePreset";
-                    num = 0;
-                } else if (position == wifiRow) {
-                    preset = DownloadController.getInstance(currentAccount).wifiPreset;
-                    defaultPreset = DownloadController.getInstance(currentAccount).highPreset;
-                    key = "wifiPreset";
-                    key2 = "currentWifiPreset";
-                    num = 1;
-                } else {
-                    preset = DownloadController.getInstance(currentAccount).roamingPreset;
-                    defaultPreset = DownloadController.getInstance(currentAccount).lowPreset;
-                    key = "roamingPreset";
-                    key2 = "currentRoamingPreset";
-                    num = 2;
-                }
-                if (!checked && preset.enabled) {
-                    preset.set(defaultPreset);
-                } else {
-                    preset.enabled = !preset.enabled;
-                }
-                SharedPreferences.Editor editor = MessagesController.getMainSettings(currentAccount).edit();
-                editor.putString(key, preset.toString());
-                editor.putInt(key2, 3);
-                editor.commit();
-
-                cell.setChecked(!checked);
-                RecyclerView.ViewHolder holder = listView.findContainingViewHolder(view);
-                if (holder != null) {
-                    listAdapter.onBindViewHolder(holder, position);
-                }
-                DownloadController.getInstance(currentAccount).checkAutodownloadSettings();
-                DownloadController.getInstance(currentAccount).savePresetToServer(num);
-                updateRows(false);
-            } else {
-                int type;
-                if (position == mobileRow) {
-                    type = 0;
-                } else if (position == wifiRow) {
-                    type = 1;
-                } else {
-                    type = 2;
-                }
-                presentFragment(new DataAutoDownloadActivity(type));
-            }
+            int type = position == mobileRow ? 0 : position == wifiRow ? 1 : 2;
+            int old = expandedDownloadType;
+            expandedDownloadType = old == type ? -1 : type;
+            expandedMediaType = -2;
+            if (old >= 0) listAdapter.notifyItemChanged(networkRow(old));
+            if (old != type) listAdapter.notifyItemChanged(position);
         } else if (position == resetDownloadRow) {
             if (getParentActivity() == null || !view.isEnabled()) {
                 return;
@@ -774,8 +717,8 @@ public class DataSettingsActivity extends BaseFragment {
                 for (int a = 0; a < 3; a++) {
                     DownloadController.getInstance(currentAccount).savePresetToServer(a);
                 }
-                listAdapter.notifyItemRangeChanged(mobileRow, 4);
-                updateRows(false);
+                expandedMediaType = -2;
+                updateRows(true);
             });
             builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
             AlertDialog dialog = builder.create();
@@ -980,6 +923,7 @@ public class DataSettingsActivity extends BaseFragment {
         private OriGramActionButton action;
         private OriGramActionButton.Kind kind;
         private View details;
+        private LinearLayout inlineContent;
         private int position;
 
         DataRow(Context context, int type) {
@@ -992,7 +936,7 @@ public class DataSettingsActivity extends BaseFragment {
                 toggle.setTypeface(android.graphics.Typeface.DEFAULT);
                 toggle.setMaxLines(10);
                 toggle.setMinHeight(AndroidUtilities.dp(48));
-                toggle.setOnClickListener(v -> click(true));
+                toggle.setOnClickListener(v -> click(type != 5));
                 if (type == 5) {
                     FrameLayout host = new FrameLayout(context);
                     toggle.setPadding(AndroidUtilities.dp(50), AndroidUtilities.dp(8), AndroidUtilities.dp(50), AndroidUtilities.dp(8));
@@ -1003,7 +947,16 @@ public class DataSettingsActivity extends BaseFragment {
                         @Override protected void onDraw(android.graphics.Canvas canvas) {
                             super.onDraw(canvas);
                             paint.setColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
-                            OriGramDropdown.drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, false);
+                            boolean network = isNetworkRow(position);
+                            boolean open = network && expandedDownloadType == networkType(position);
+                            if (network) {
+                                OriGramDropdown.drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, open);
+                            } else {
+                                canvas.save();
+                                canvas.rotate(-90, getWidth() / 2f, getHeight() / 2f);
+                                OriGramDropdown.drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, false);
+                                canvas.restore();
+                            }
                         }
                         @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
                             super.onInitializeAccessibilityNodeInfo(info);
@@ -1016,6 +969,10 @@ public class DataSettingsActivity extends BaseFragment {
                     details.setOnClickListener(v -> click(false));
                     host.addView(details, new FrameLayout.LayoutParams(AndroidUtilities.dp(48), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
                     addView(host, new LinearLayout.LayoutParams(-1, -2));
+                    inlineContent = new LinearLayout(context);
+                    inlineContent.setOrientation(VERTICAL);
+                    inlineContent.setVisibility(GONE);
+                    addView(inlineContent, new LinearLayout.LayoutParams(-1, -2));
                 } else addView(toggle, new LinearLayout.LayoutParams(-1, -2));
             } else toggle = null;
         }
@@ -1061,8 +1018,279 @@ public class DataSettingsActivity extends BaseFragment {
             setChecked(checked);
         }
 
+        void bindInline() {
+            if (inlineContent == null) return;
+            boolean expanded = isNetworkRow(position) && expandedDownloadType == networkType(position);
+            inlineContent.removeAllViews();
+            inlineContent.setVisibility(expanded ? VISIBLE : GONE);
+            if (expanded) populateDownloadControls(inlineContent, networkType(position));
+            if (details != null) details.invalidate();
+        }
+
         boolean isChecked() { return toggle != null && toggle.isChecked(); }
         void setChecked(boolean value) { if (toggle != null) toggle.setChecked(value); }
+    }
+
+    private boolean isNetworkRow(int position) {
+        return position == mobileRow || position == wifiRow || position == roamingRow;
+    }
+
+    private int networkType(int position) {
+        return position == mobileRow ? 0 : position == wifiRow ? 1 : 2;
+    }
+
+    private int networkRow(int type) {
+        return type == 0 ? mobileRow : type == 1 ? wifiRow : roamingRow;
+    }
+
+    private DownloadController.Preset networkPreset(int type) {
+        DownloadController dc = getDownloadController();
+        return type == 0 ? dc.mobilePreset : type == 1 ? dc.wifiPreset : dc.roamingPreset;
+    }
+
+    private DownloadController.Preset selectedNetworkPreset(int type) {
+        DownloadController dc = getDownloadController();
+        return type == 0 ? dc.getCurrentMobilePreset() : type == 1 ? dc.getCurrentWiFiPreset() : dc.getCurrentRoamingPreset();
+    }
+
+    private void saveNetworkPreset(int type, int number) {
+        DownloadController dc = getDownloadController();
+        String key = type == 0 ? "mobilePreset" : type == 1 ? "wifiPreset" : "roamingPreset";
+        String currentKey = type == 0 ? "currentMobilePreset" : type == 1 ? "currentWifiPreset" : "currentRoamingPreset";
+        if (type == 0) dc.currentMobilePreset = number;
+        else if (type == 1) dc.currentWifiPreset = number;
+        else dc.currentRoamingPreset = number;
+        MessagesController.getMainSettings(currentAccount).edit()
+                .putString(key, networkPreset(type).toString()).putInt(currentKey, number).commit();
+        dc.checkAutodownloadSettings();
+        dc.savePresetToServer(type);
+        updateRows(true);
+    }
+
+    private void editNetworkPreset(int type, java.util.function.Consumer<DownloadController.Preset> edit) {
+        DownloadController.Preset local = networkPreset(type);
+        DownloadController.Preset selected = selectedNetworkPreset(type);
+        if (local != selected) local.set(selected);
+        edit.accept(local);
+        saveNetworkPreset(type, 3);
+    }
+
+    private void addInlineControl(LinearLayout parent, View control) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = AndroidUtilities.dp(6);
+        parent.addView(control, lp);
+    }
+
+    private void inlineToggle(LinearLayout parent, CharSequence label, boolean checked, Runnable change) {
+        OriGramToggleButton button = new OriGramToggleButton(parent.getContext(), getResourceProvider(), label);
+        button.setChecked(checked);
+        button.setOnClickListener(v -> change.run());
+        addInlineControl(parent, button);
+    }
+
+    private void inlineAction(LinearLayout parent, CharSequence label, OriGramActionButton.Kind kind, Runnable action) {
+        OriGramActionButton button = new OriGramActionButton(parent.getContext(), getResourceProvider(), kind, label);
+        button.setOnClickListener(v -> action.run());
+        addInlineControl(parent, button);
+    }
+
+    private String tr(int res) { return LocaleController.getString(res); }
+
+    private void populateDownloadControls(LinearLayout content, int network) {
+        DownloadController dc = getDownloadController();
+        DownloadController.Preset local = networkPreset(network);
+        DownloadController.Preset preset = selectedNetworkPreset(network);
+        inlineToggle(content, tr(R.string.AutoDownloadMedia), local.enabled,
+                () -> editNetworkPreset(network, p -> p.enabled = !p.enabled));
+        if (!local.enabled) return;
+        String[] presetLabels = {tr(R.string.AutoDownloadLow), tr(R.string.AutoDownloadMedium),
+                tr(R.string.AutoDownloadHigh), tr(R.string.AutoDownloadCustom)};
+        int selected = preset.equals(dc.lowPreset) ? 0 : preset.equals(dc.mediumPreset) ? 1
+                : preset.equals(dc.highPreset) ? 2 : 3;
+        org.telegram.ui.Components.OriGramCapsuleSlider traffic =
+                new org.telegram.ui.Components.OriGramCapsuleSlider(content.getContext(), getResourceProvider(),
+                        tr(R.string.AutoDownloadDataUsage), i -> presetLabels[i], i -> {
+                    if (i == 3) return;
+                    DownloadController.Preset chosen = i == 0 ? dc.lowPreset : i == 1 ? dc.mediumPreset : dc.highPreset;
+                    networkPreset(network).set(chosen);
+                    saveNetworkPreset(network, i);
+                }, false, false);
+        traffic.setState(0, selected == 3 ? 3 : 2, selected);
+        addInlineControl(content, traffic);
+        addInlineControl(content, OriGramSettingsCapsules.heading(content.getContext(), getResourceProvider(), tr(R.string.AutoDownloadTypes)));
+        int[] types = {DownloadController.AUTODOWNLOAD_TYPE_PHOTO, DownloadController.AUTODOWNLOAD_TYPE_VIDEO,
+                DownloadController.AUTODOWNLOAD_TYPE_DOCUMENT};
+        int[] titles = {R.string.AutoDownloadPhotos, R.string.AutoDownloadVideos, R.string.AutoDownloadFiles};
+        int[] chats = {R.string.AutodownloadContacts, R.string.AutodownloadPrivateChats, R.string.AutodownloadGroupChats, R.string.AutodownloadChannels};
+        for (int i = 0; i < types.length; i++) {
+            final int media = types[i];
+            int enabled = 0;
+            for (int mask : preset.mask) if ((mask & media) != 0) enabled++;
+            CharSequence info = enabled == 0 ? tr(R.string.AutoDownloadOff) : enabled == 4 ? tr(R.string.AutoDownloadOnAllChats)
+                    : enabled + " / 4";
+            if (media != DownloadController.AUTODOWNLOAD_TYPE_PHOTO && enabled > 0) {
+                info = TextUtils.concat(info, " · ", AndroidUtilities.formatFileSize(preset.sizes[DownloadController.typeToIndex(media)], true, false));
+            }
+            OriGramActionButton expand = new OriGramActionButton(content.getContext(), getResourceProvider(), OriGramActionButton.Kind.EXPAND,
+                    dataLabel(tr(titles[i]), info));
+            expand.setExpanded(expandedMediaType == media);
+            expand.setOnClickListener(v -> {
+                expandedMediaType = expandedMediaType == media ? -2 : media;
+                rebind(networkRow(network));
+            });
+            addInlineControl(content, expand);
+            if (expandedMediaType != media) continue;
+            final boolean allOff = enabled == 0;
+            inlineToggle(content, tr(titles[i]), !allOff, () -> editNetworkPreset(network, p -> {
+                for (int j = 0; j < p.mask.length; j++) {
+                    if (allOff) p.mask[j] |= media; else p.mask[j] &= ~media;
+                }
+            }));
+            for (int j = 0; j < chats.length; j++) {
+                final int chatIndex = j;
+                inlineToggle(content, tr(chats[j]), (preset.mask[j] & media) != 0,
+                        () -> editNetworkPreset(network, p -> p.mask[chatIndex] ^= media));
+            }
+            if (media != DownloadController.AUTODOWNLOAD_TYPE_PHOTO) {
+                final int index = DownloadController.typeToIndex(media);
+                final boolean video = media == DownloadController.AUTODOWNLOAD_TYPE_VIDEO;
+                addSizeControl(content, tr(video ? R.string.AutoDownloadMaxVideoSize : R.string.AutoDownloadMaxFileSize),
+                        preset.sizes[index], 2L * 1024 * 1024 * 1024 - 1, false,
+                        value -> editNetworkPreset(network, p -> p.sizes[index] = value));
+                inlineToggle(content, tr(video ? R.string.AutoDownloadPreloadVideo : R.string.AutoDownloadPreloadMusic),
+                        video ? preset.preloadVideo : preset.preloadMusic, () -> editNetworkPreset(network, p -> {
+                            if (video) p.preloadVideo = !p.preloadVideo; else p.preloadMusic = !p.preloadMusic;
+                        }));
+            }
+        }
+        inlineToggle(content, tr(R.string.AutoDownloadStories), preset.preloadStories,
+                () -> editNetworkPreset(network, p -> p.preloadStories = !p.preloadStories));
+    }
+
+    // Keep an existing exact limit selectable as well as sensible common sizes.
+    private void addSizeControl(LinearLayout parent, String title, long current, long max, boolean panel,
+                                java.util.function.LongConsumer change) {
+        long mb = 1024L * 1024L;
+        java.util.TreeSet<Long> values = new java.util.TreeSet<>();
+        for (long value : new long[]{mb / 2, mb, 2 * mb, 3 * mb, 5 * mb, 10 * mb, 15 * mb, 20 * mb, 30 * mb,
+                50 * mb, 75 * mb, 100 * mb, 150 * mb, 200 * mb, 300 * mb, 500 * mb, 750 * mb, 1024 * mb, 1536 * mb, 2048 * mb, 3072 * mb, max}) {
+            if (value <= max) values.add(value);
+        }
+        long selected = Math.max(mb / 2, Math.min(max, current < 0 ? max : current));
+        values.add(selected);
+        ArrayList<Long> sizes = new ArrayList<>(values);
+        org.telegram.ui.Components.OriGramCapsuleSlider slider = new org.telegram.ui.Components.OriGramCapsuleSlider(
+                parent.getContext(), getResourceProvider(), title,
+                i -> AndroidUtilities.formatFileSize(sizes.get(i), true, false),
+                i -> change.accept(sizes.get(i)), false, panel);
+        slider.setState(0, sizes.size() - 1, sizes.indexOf(selected));
+        addInlineControl(parent, slider);
+    }
+
+    private void showGallerySettingsPanel(int flag) {
+        Context context = getParentActivity();
+        if (context == null) return;
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder = new org.telegram.ui.ActionBar.BottomSheet.Builder(context, false, getResourceProvider());
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        scroll.setFillViewport(false);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(16));
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        builder.setCustomView(scroll);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        sheet.setOriGramNavigationScroll(scroll);
+        sheet.setOriGramModalHostRequested(true);
+        populateGalleryPanel(content, flag, sheet);
+        showDialog(sheet);
+    }
+
+    private void populateGalleryPanel(LinearLayout content, int flag, org.telegram.ui.ActionBar.BottomSheet sheet) {
+        content.removeAllViews();
+        TextView title = new TextView(content.getContext());
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextSize(20);
+        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        title.setText(tr(flag == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER ? R.string.SaveToGalleryPrivate
+                : flag == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP ? R.string.SaveToGalleryGroups : R.string.SaveToGalleryChannels));
+        addInlineControl(content, title);
+        SaveToGallerySettingsHelper.Settings settings = SaveToGallerySettingsHelper.getSettings(flag);
+        inlineToggle(content, tr(R.string.SaveToGalleryPhotos), settings.savePhoto, () -> {
+            settings.savePhoto = !settings.savePhoto;
+            SaveToGallerySettingsHelper.saveSettings(flag);
+            rebindAll();
+            populateGalleryPanel(content, flag, sheet);
+        });
+        inlineToggle(content, tr(R.string.SaveToGalleryVideos), settings.saveVideo, () -> {
+            settings.saveVideo = !settings.saveVideo;
+            SaveToGallerySettingsHelper.saveSettings(flag);
+            rebindAll();
+            populateGalleryPanel(content, flag, sheet);
+        });
+        if (settings.saveVideo) addSizeControl(content, tr(R.string.MaxVideoSize), settings.limitVideo,
+                SaveToGallerySettingsHelper.MAX_VIDEO_LIMIT, true, value -> {
+                    settings.limitVideo = value;
+                    SaveToGallerySettingsHelper.saveSettings(flag);
+                    rebindAll();
+                });
+        inlineAction(content, tr(R.string.AddException), OriGramActionButton.Kind.PANEL, () -> {
+            sheet.dismiss();
+            Bundle args = new Bundle();
+            args.putBoolean("onlySelect", true);
+            args.putBoolean("checkCanWrite", false);
+            args.putBoolean("allowGlobalSearch", false);
+            args.putInt("dialogsType", flag == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP ? DialogsActivity.DIALOGS_TYPE_GROUPS_ONLY
+                    : flag == SharedConfig.SAVE_TO_GALLERY_FLAG_CHANNELS ? DialogsActivity.DIALOGS_TYPE_CHANNELS_ONLY : DialogsActivity.DIALOGS_TYPE_USERS_ONLY);
+            DialogsActivity picker = new DialogsActivity(args);
+            picker.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
+                Bundle edit = new Bundle();
+                edit.putInt("type", flag);
+                edit.putLong("dialog_id", dids.get(0).dialogId);
+                presentFragment(new SaveToGallerySettingsActivity(edit), true);
+                return true;
+            });
+            presentFragment(picker);
+        });
+        android.util.LongSparseArray<SaveToGallerySettingsHelper.DialogException> exceptions = getUserConfig().getSaveGalleryExceptions(flag);
+        for (int i = 0; i < exceptions.size(); i++) {
+            SaveToGallerySettingsHelper.DialogException exception = exceptions.valueAt(i);
+            org.telegram.tgnet.TLObject peer = getMessagesController().getUserOrChat(exception.dialogId);
+            String name = peer instanceof TLRPC.User ? (((TLRPC.User) peer).self ? tr(R.string.SavedMessages)
+                    : org.telegram.messenger.ContactsController.formatName(((TLRPC.User) peer).first_name, ((TLRPC.User) peer).last_name))
+                    : peer instanceof TLRPC.Chat ? ((TLRPC.Chat) peer).title : Long.toString(exception.dialogId);
+            OriGramActionButton row = new OriGramActionButton(content.getContext(), getResourceProvider(), OriGramActionButton.Kind.PAGE,
+                    dataLabel(name, exception.createDescription(currentAccount)));
+            row.setOnClickListener(v -> {
+                sheet.dismiss();
+                Bundle edit = new Bundle();
+                edit.putInt("type", flag);
+                edit.putLong("dialog_id", exception.dialogId);
+                presentFragment(new SaveToGallerySettingsActivity(edit));
+            });
+            row.setOnLongClickListener(v -> {
+                exceptions.remove(exception.dialogId);
+                getUserConfig().updateSaveGalleryExceptions(flag, exceptions);
+                rebindAll();
+                populateGalleryPanel(content, flag, sheet);
+                return true;
+            });
+            addInlineControl(content, row);
+        }
+        if (exceptions.size() > 0) inlineAction(content, tr(R.string.NotificationsDeleteAllExceptionTitle), OriGramActionButton.Kind.DESTRUCTIVE, () -> {
+            AlertDialog dialog = AlertsCreator.createSimpleAlert(getContext(), tr(R.string.NotificationsDeleteAllExceptionTitle),
+                    tr(R.string.NotificationsDeleteAllExceptionAlert), tr(R.string.Delete), () -> {
+                        exceptions.clear();
+                        getUserConfig().updateSaveGalleryExceptions(flag, exceptions);
+                        rebindAll();
+                        populateGalleryPanel(content, flag, sheet);
+                    }, null).create();
+            dialog.show();
+            dialog.redPositive();
+        });
     }
 
     private static final int TYPE_CALL_DATA = 8;
@@ -1286,6 +1514,7 @@ public class DataSettingsActivity extends BaseFragment {
                         checked = enabled;
                     }
                     checkCell.setToggle(text, description, checked);
+                    checkCell.bindInline();
                     break;
                 }
             }
