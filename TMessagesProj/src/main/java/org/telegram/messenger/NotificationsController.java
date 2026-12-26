@@ -5655,67 +5655,35 @@ public class NotificationsController extends BaseController implements Notificat
                             }
                         }
                         if (!setPhoto && preview[0] && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()) {
-                            // Never expose spoiler, expiring or hidden media through the system shade.
-                            if (!waitingForPasscode && !messageObject.isSecretMedia() && !messageObject.hasMediaSpoilers()
+                            // Expiring and locked media are never exported; spoilers use a separate obscured JPEG.
+                            if (!waitingForPasscode && !messageObject.isSecretMedia() && !messageObject.needDrawBluredPreview()
+                                    && !messageObject.isFcmMessage()
                                     && (messageObject.type == MessageObject.TYPE_PHOTO || messageObject.isSticker() || messageObject.isVideo() && !messageObject.isRoundVideo())) {
                                 boolean videoPreview = messageObject.isVideo();
-                                File attach = videoPreview ? null : getFileLoader().getPathToMessage(messageObject.messageOwner);
-                                if (videoPreview || messageObject.type == MessageObject.TYPE_PHOTO && (attach == null || !attach.isFile())) {
-                                    File thumbnail = oriCachedNotificationThumbnail(messageObject);
-                                    if (thumbnail != null) {
-                                        attach = videoPreview ? oriNotificationVideoPoster(messageObject, thumbnail) : thumbnail;
-                                    } else {
-                                        oriRequestNotificationPhoto(messageObject);
-                                    }
+                                boolean spoiler = messageObject.hasMediaSpoilers();
+                                File source = oriCachedNotificationThumbnail(messageObject);
+                                if (source == null && !videoPreview) {
+                                    File full = getFileLoader().getPathToMessage(messageObject.messageOwner);
+                                    if (full != null && full.isFile() && full.length() > 0) source = full;
+                                    else oriWatchNotificationFile(full);
                                 }
-                                NotificationCompat.MessagingStyle.Message msg = new NotificationCompat.MessagingStyle.Message(message, ((long) messageObject.messageOwner.date) * 1000L, person);
-                                String mimeType = messageObject.isSticker() ? "image/webp" : "image/jpeg";
-                                Uri uri;
-                                if (attach != null && attach.isFile()) {
-                                    try {
-                                        uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", attach);
-                                    } catch (Exception e) {
-                                        FileLog.e(e);
-                                        uri = null;
-                                    }
-                                } else {
-                                    // Never hand SystemUI a URI whose provider waits for a download.
-                                    // Post text now; enrich the same notification after fileLoaded.
-                                    if (!videoPreview) {
-                                        oriWatchNotificationFile(attach);
-                                    } else if (messageObject.photoThumbs != null) {
-                                        for (TLRPC.PhotoSize thumbSize : messageObject.photoThumbs) {
-                                            if (thumbSize != null && thumbSize.location != null) {
-                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(thumbSize, true));
-                                                oriWatchNotificationFile(getFileLoader().getPathToAttach(thumbSize, false));
-                                            }
-                                        }
-                                    }
-                                    uri = null;
+                                if (source == null) {
+                                    oriRequestNotificationPhoto(messageObject);
+                                    source = oriEmbeddedNotificationThumbnail(messageObject);
                                 }
-                                if (uri != null) {
-                                    msg.setData(mimeType, uri);
-                                    Uri uriFinal = uri;
-                                    try {
-                                        ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                    } catch (Exception e) {
-                                        FileLog.e(e);
-                                        uri = null;
-                                    }
+                                // Never grant the original or a raw spoiler URI to SystemUI.
+                                File attach = oriSingleNotificationPreview(messageObject, source, spoiler, videoPreview);
+                                if (attach != null) {
+                                    Uri uri = oriGrantNotificationPreview(attach);
                                     if (uri != null) {
-                                    messagingStyle.addMessage(msg);
-                                    AndroidUtilities.runOnUIThread(() -> {
-                                        try {
-                                            ApplicationLoader.applicationContext.revokeUriPermission(uriFinal, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
+                                        NotificationCompat.MessagingStyle.Message msg = new NotificationCompat.MessagingStyle.Message(
+                                                message, ((long) messageObject.messageOwner.date) * 1000L, person);
+                                        msg.setData(attach.getName().endsWith(".png") ? "image/png" : "image/jpeg", uri);
+                                        messagingStyle.addMessage(msg);
+                                        if (!TextUtils.isEmpty(messageObject.caption)) {
+                                            messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000L, person);
                                         }
-                                    }, 20_000);
-
-                                    if (!TextUtils.isEmpty(messageObject.caption)) {
-                                        messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000, person);
-                                    }
-                                    setPhoto = true;
+                                        setPhoto = true;
                                     }
                                 }
                             }
@@ -6017,11 +5985,13 @@ public class NotificationsController extends BaseController implements Notificat
                 ShortcutManagerCompat.removeDynamicShortcuts(ApplicationLoader.applicationContext, ids);
             }
         }
+        oriPruneNotificationPreviewCache();
     }
 
     // Only reuse existing JPEG thumbnails; never download a video for a notification.
     private boolean oriCanCollageMedia(MessageObject message) {
-        return !message.isFcmMessage() && !message.isSecretMedia() && !message.hasMediaSpoilers()
+        return !message.isFcmMessage() && !message.isSecretMedia() && !message.needDrawBluredPreview()
+                && !message.hasMediaSpoilers()
                 && (message.type == MessageObject.TYPE_PHOTO || message.isVideo() && !message.isRoundVideo());
     }
 
@@ -6038,8 +6008,8 @@ public class NotificationsController extends BaseController implements Notificat
 
     private void oriRequestNotificationPhoto(MessageObject message) {
         boolean video = message.isVideo() && !message.isRoundVideo();
-        if (message.isFcmMessage() || message.isSecretMedia() || message.hasMediaSpoilers()
-                || !oriCanCollageMedia(message) || message.photoThumbs == null
+        if (message.isFcmMessage() || message.isSecretMedia() || message.needDrawBluredPreview()
+                || !(message.type == MessageObject.TYPE_PHOTO || video) || message.photoThumbs == null
                 || (video ? message.getDocument() == null : message.getPhoto() == null)) {
             return;
         }
@@ -6230,7 +6200,8 @@ public class NotificationsController extends BaseController implements Notificat
                 if (file == null || !file.isFile() || file.length() == 0) {
                     oriWatchNotificationFile(file);
                     oriRequestNotificationPhoto(photo);
-                    continue;
+                    file = oriEmbeddedNotificationThumbnail(photo);
+                    if (file == null) continue;
                 }
                 Bitmap bitmap = null;
                 try {
@@ -6341,20 +6312,10 @@ public class NotificationsController extends BaseController implements Notificat
                         canvas.drawText(extra, badge.centerX(), badge.centerY() - (paint.ascent() + paint.descent()) / 2, paint);
                     }
                 }
-                try (FileOutputStream stream = new FileOutputStream(output)) {
-                    if (!collage.compress(Bitmap.CompressFormat.JPEG, 86, stream)) {
-                        output.delete();
-                        return null;
-                    }
-                }
+                if (!oriWriteNotificationPreview(collage, output, Bitmap.CompressFormat.JPEG)) return null;
             }
             output.setLastModified(System.currentTimeMillis());
-            Context context = ApplicationLoader.applicationContext;
-            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", output);
-            context.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            // Keep the URI valid when the shade is opened later, and bound the derived cache.
-            oriPruneNotificationPreviewCache(dir, output);
-            return uri;
+            return oriGrantNotificationPreview(output);
         } catch (Exception e) {
             if (output != null && output.length() == 0) {
                 output.delete();
@@ -6371,21 +6332,187 @@ public class NotificationsController extends BaseController implements Notificat
         }
     }
 
-    private void oriPruneNotificationPreviewCache(File dir, File output) {
-        Context context = ApplicationLoader.applicationContext;
-        File[] old = dir.listFiles();
-        if (old != null) {
-            java.util.Arrays.sort(old, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-            for (int i = 0; i < old.length; i++) {
-                File file = old[i];
-                if (!file.equals(output) && (i >= 96 || System.currentTimeMillis() - file.lastModified() > 86_400_000L)) {
-                    try {
-                        context.revokeUriPermission(FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    } catch (Exception ignored) {
+    private static File oriNotificationPreviewDir() {
+        File dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "cache/ori_notification_collages");
+        return dir.isDirectory() || dir.mkdirs() ? dir : null;
+    }
+
+    private static File oriNotificationPreviewFile(File dir, String signature, String suffix) {
+        String key = java.util.UUID.nameUUIDFromBytes(signature.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        return new File(dir, key + suffix);
+    }
+
+    private static boolean oriWriteNotificationPreview(Bitmap bitmap, File output, Bitmap.CompressFormat format) throws Exception {
+        File tmp = new File(output.getParentFile(), output.getName() + ".tmp");
+        try {
+            try (FileOutputStream stream = new FileOutputStream(tmp)) {
+                if (!bitmap.compress(format, 86, stream)) return false;
+            }
+            return tmp.renameTo(output);
+        } finally {
+            if (tmp.exists()) tmp.delete();
+        }
+    }
+
+    private Uri oriGrantNotificationPreview(File file) {
+        try {
+            if (file == null || !file.isFile() || file.length() == 0) return null;
+            Context context = ApplicationLoader.applicationContext;
+            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file);
+            context.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            file.setLastModified(System.currentTimeMillis());
+            return uri;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    // Only prune after posting. Keep files referenced by any active account's
+    // notification, including after process restart. No fixed 20-second expiry.
+    private void oriPruneNotificationPreviewCache() {
+        if (Build.VERSION.SDK_INT < 23 || systemNotificationManager == null) return;
+        File dir = oriNotificationPreviewDir();
+        if (dir == null) return;
+        HashSet<String> active = new HashSet<>();
+        try {
+            for (android.service.notification.StatusBarNotification sbn : systemNotificationManager.getActiveNotifications()) {
+                NotificationCompat.MessagingStyle style =
+                        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(sbn.getNotification());
+                if (style == null) continue;
+                ArrayList<NotificationCompat.MessagingStyle.Message> messages = new ArrayList<>(style.getMessages());
+                messages.addAll(style.getHistoricMessages());
+                for (NotificationCompat.MessagingStyle.Message message : messages) {
+                    Uri uri = message.getDataUri();
+                    if (uri != null && (ApplicationLoader.getApplicationId() + ".provider").equals(uri.getAuthority())) {
+                        active.add(uri.getLastPathSegment());
                     }
-                    file.delete();
                 }
             }
+        } catch (RuntimeException e) {
+            return; // Cannot prove a file is unused; keep it.
+        }
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        long now = System.currentTimeMillis(), retained = 0;
+        int count = 0;
+        Context context = ApplicationLoader.applicationContext;
+        for (File file : files) {
+            if (!file.isFile()) continue;
+            boolean inUse = active.contains(file.getName());
+            boolean fresh = now - file.lastModified() < 120_000L;
+            if (inUse || fresh) {
+                retained += file.length();
+                count++;
+                continue;
+            }
+            // No longer used by SystemUI: revoke its grant even if the cached
+            // encoded image is retained for reuse later.
+            try {
+                context.revokeUriPermission(FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            if (count >= 96 || retained + file.length() > 24L * 1024L * 1024L
+                    || now - file.lastModified() > 86_400_000L || file.getName().endsWith(".tmp")) {
+                file.delete();
+            } else {
+                count++;
+                retained += file.length();
+            }
+        }
+    }
+
+    // Decode the protocol's inline thumbnail without opening a network stream.
+    // The full-size download is requested independently by the caller.
+    private File oriEmbeddedNotificationThumbnail(MessageObject message) {
+        if (message.photoThumbs == null || message.isSecretMedia() || message.needDrawBluredPreview()) return null;
+        for (TLRPC.PhotoSize size : message.photoThumbs) {
+            if (!(size instanceof TLRPC.TL_photoStrippedSize) && !(size instanceof TLRPC.TL_photoCachedSize)) continue;
+            byte[] bytes = size.bytes;
+            if (bytes == null || bytes.length < 3 || bytes.length > 256 * 1024) continue;
+            Bitmap bitmap = null;
+            try {
+                File dir = oriNotificationPreviewDir();
+                if (dir == null) return null;
+                String key = "inline2:" + currentAccount + ":" + message.getDialogId() + ":" + message.getId()
+                        + ":" + java.util.UUID.nameUUIDFromBytes(bytes);
+                File output = oriNotificationPreviewFile(dir, key, ".jpg");
+                if (output.isFile() && output.length() > 0) {
+                    return output;
+                }
+                if (size instanceof TLRPC.TL_photoStrippedSize) {
+                    bitmap = ImageLoader.getStrippedPhotoBitmap(bytes, null);
+                } else {
+                    BitmapFactory.Options options = new BitmapFactory.Options();
+                    options.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+                    if (options.outWidth < 1 || options.outHeight < 1) continue;
+                    options.inJustDecodeBounds = false;
+                    options.inSampleSize = 1;
+                    while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 640) options.inSampleSize *= 2;
+                    bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+                }
+                if (bitmap == null || bitmap.getWidth() < 2 || bitmap.getHeight() < 2) continue;
+                if (oriWriteNotificationPreview(bitmap, output, Bitmap.CompressFormat.JPEG)) return output;
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                // Stripped thumbnails may return ImageLoader's shared fallback.
+                // Only recycle independently decoded cached JPEG data.
+                if (bitmap != null && size instanceof TLRPC.TL_photoCachedSize) bitmap.recycle();
+            }
+        }
+        return null;
+    }
+
+    private File oriSingleNotificationPreview(MessageObject message, File source, boolean spoiler, boolean video) {
+        if (source == null || !source.isFile() || source.length() == 0) return null;
+        Bitmap bitmap = null, result = null, tiny = null;
+        try {
+            File dir = oriNotificationPreviewDir();
+            if (dir == null) return null;
+            boolean sticker = message.isSticker() && !spoiler;
+            String signature = "single3:" + currentAccount + ":" + message.getDialogId() + ":" + message.getId()
+                    + ":" + spoiler + ":" + video + ":" + sticker + ":" + source.getAbsolutePath()
+                    + ":" + source.length() + ":" + source.lastModified();
+            File output = oriNotificationPreviewFile(dir, signature, sticker ? ".png" : ".jpg");
+            if (output.isFile() && output.length() > 0) return output;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(source.getAbsolutePath(), options);
+            if (options.outWidth <= 0 || options.outHeight <= 0) return null;
+            options.inSampleSize = 1;
+            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 640) options.inSampleSize *= 2;
+            options.inJustDecodeBounds = false;
+            bitmap = BitmapFactory.decodeFile(source.getAbsolutePath(), options);
+            if (bitmap == null) return null;
+            float scale = Math.min(1f, 480f / Math.max(bitmap.getWidth(), bitmap.getHeight()));
+            int width = Math.max(1, Math.round(bitmap.getWidth() * scale));
+            int height = Math.max(1, Math.round(bitmap.getHeight() * scale));
+            // An unreadable low-frequency color field, not the original photo.
+            // Never fall back to source on any failure in the spoiler branch.
+            result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(result);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            if (spoiler) {
+                tiny = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.min(5, bitmap.getWidth())),
+                        Math.max(1, Math.min(5, bitmap.getHeight())), true);
+                canvas.drawBitmap(tiny, null, new Rect(0, 0, width, height), paint);
+                canvas.drawColor(0x88777777);
+            } else {
+                canvas.drawBitmap(bitmap, null, new Rect(0, 0, width, height), paint);
+            }
+            if (video && !spoiler) oriDrawNotificationPlayMarker(canvas, paint, width / 2f, height / 2f,
+                    Math.max(3, Math.min(width, height) * .105f));
+            return oriWriteNotificationPreview(result, output, sticker ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG) ? output : null;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            if (tiny != null && tiny != bitmap) tiny.recycle();
+            if (bitmap != null) bitmap.recycle();
+            if (result != null) result.recycle();
         }
     }
 
@@ -6400,64 +6527,6 @@ public class NotificationsController extends BaseController implements Notificat
         triangle.close();
         paint.setColor(Color.WHITE);
         canvas.drawPath(triangle, paint);
-    }
-
-    private File oriNotificationVideoPoster(MessageObject message, File thumbnail) {
-        Bitmap source = null, poster = null;
-        File output = null;
-        try {
-            File dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "cache/ori_notification_collages");
-            if (!dir.isDirectory() && !dir.mkdirs()) {
-                return thumbnail;
-            }
-            String signature = "video1:" + currentAccount + ":" + message.getDialogId() + ":" + message.getId()
-                    + ":" + thumbnail.getAbsolutePath() + ":" + thumbnail.length() + ":" + thumbnail.lastModified();
-            String key = java.util.UUID.nameUUIDFromBytes(signature.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
-            output = new File(dir, key + ".jpg");
-            if (!output.isFile() || output.length() == 0) {
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inJustDecodeBounds = true;
-                BitmapFactory.decodeFile(thumbnail.getAbsolutePath(), options);
-                options.inSampleSize = 1;
-                while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 800) {
-                    options.inSampleSize *= 2;
-                }
-                options.inJustDecodeBounds = false;
-                source = BitmapFactory.decodeFile(thumbnail.getAbsolutePath(), options);
-                if (source == null) {
-                    return thumbnail;
-                }
-                poster = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
-                Canvas canvas = new Canvas(poster);
-                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                canvas.drawBitmap(source, 0, 0, paint);
-                float cx = poster.getWidth() / 2f, cy = poster.getHeight() / 2f;
-                float radius = Math.max(3, Math.min(poster.getWidth(), poster.getHeight()) * .105f);
-                oriDrawNotificationPlayMarker(canvas, paint, cx, cy, radius);
-                try (FileOutputStream stream = new FileOutputStream(output)) {
-                    if (!poster.compress(Bitmap.CompressFormat.JPEG, 86, stream)) {
-                        output.delete();
-                        return thumbnail;
-                    }
-                }
-            }
-            output.setLastModified(System.currentTimeMillis());
-            oriPruneNotificationPreviewCache(dir, output);
-            return output;
-        } catch (Exception e) {
-            if (output != null) {
-                output.delete();
-            }
-            FileLog.e(e);
-            return thumbnail;
-        } finally {
-            if (source != null) {
-                source.recycle();
-            }
-            if (poster != null) {
-                poster.recycle();
-            }
-        }
     }
 
     private File oriCachedNotificationThumbnail(MessageObject message) {
