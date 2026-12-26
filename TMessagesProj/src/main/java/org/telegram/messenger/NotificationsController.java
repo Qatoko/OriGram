@@ -123,13 +123,16 @@ public class NotificationsController extends BaseController implements Notificat
     private final HashMap<String, Long> oriPendingNotificationPhotos = new HashMap<>();
     private final Runnable oriRefreshNotificationPhotos = this::oriRefreshNotificationMedia;
     private boolean oriMediaRefreshPending;
+    private boolean oriAvatarRefreshPending;
+    private final HashMap<String, Long> oriPendingNotificationAvatars = new HashMap<>();
 
     private void oriRefreshNotificationMedia() {
-        if (!oriMediaRefreshPending || ApplicationLoader.isScreenOn) {
+        if (!oriAvatarRefreshPending && (!oriMediaRefreshPending || ApplicationLoader.isScreenOn)) {
             return;
         }
         if (pushMessages.isEmpty()) {
             oriMediaRefreshPending = false;
+            oriAvatarRefreshPending = false;
             return;
         }
         // A scheduled initial alert will already render the most recent media.
@@ -145,10 +148,17 @@ public class NotificationsController extends BaseController implements Notificat
         notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         // Some SystemUI implementations collapse the expanded shade on notify().
         // Keep the existing card intact until the display is off or a real new message arrives.
-        if (!ApplicationLoader.isScreenOn) {
+        if (!ApplicationLoader.isScreenOn || oriAvatarRefreshPending) {
             notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 180);
         }
     }
+
+    private void oriScheduleAvatarRefresh() {
+        oriAvatarRefreshPending = true;
+        notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
+        notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 350);
+    }
+
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
     private final HashSet<Long> openedInBubbleDialogs = new HashSet<>();
@@ -1486,7 +1496,7 @@ public class NotificationsController extends BaseController implements Notificat
                 updateStoryPushesRunnable();
             }
             if (oriHydratedPush && !added && !edited) {
-                oriScheduleMediaRefresh();
+                oriScheduleAvatarRefresh();
             }
             if (countDownLatch != null) {
                 countDownLatch.countDown();
@@ -3421,6 +3431,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void dismissNotification() {
+        oriAvatarRefreshPending = false;
         oriMediaRefreshPending = false;
         notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         FileLog.d("NotificationsController dismissNotification");
@@ -3464,7 +3475,10 @@ public class NotificationsController extends BaseController implements Notificat
             notificationsQueue.postRunnable(() -> {
                 boolean voiceReady = pendingVoiceLoads.remove(path);
                 boolean photoReady = oriPendingNotificationPhotos.remove(path) != null;
-                if (voiceReady || photoReady) {
+                boolean avatarReady = oriPendingNotificationAvatars.remove(path) != null;
+                if (avatarReady) {
+                    oriScheduleAvatarRefresh();
+                } else if (voiceReady || photoReady) {
                     oriScheduleMediaRefresh();
                 }
             });
@@ -3474,6 +3488,9 @@ public class NotificationsController extends BaseController implements Notificat
                 // Keep a short cooldown after failure; do not loop on a bad thumbnail.
                 if (oriPendingNotificationPhotos.containsKey(path)) {
                     oriPendingNotificationPhotos.put(path, SystemClock.elapsedRealtime());
+                }
+                if (oriPendingNotificationAvatars.containsKey(path)) {
+                    oriPendingNotificationAvatars.put(path, SystemClock.elapsedRealtime());
                 }
             });
         }
@@ -4274,6 +4291,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void showOrUpdateNotification(boolean notifyAboutLast) {
+        oriAvatarRefreshPending = false;
         oriMediaRefreshPending = false;
         notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
@@ -5172,6 +5190,10 @@ public class NotificationsController extends BaseController implements Notificat
                 if (DialogObject.isUserDialog(dialogId)) {
                     user = getMessagesController().getUser(dialogId);
                     if (user == null) {
+                        user = getMessagesStorage().getUserSync(dialogId);
+                        if (user != null) getMessagesController().putUser(user, true);
+                    }
+                    if (user == null) {
                         if (lastMessageObject.isFcmMessage()) {
                             name = lastMessageObject.localName;
                         } else {
@@ -5197,6 +5219,10 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                 } else {
                     chat = getMessagesController().getChat(-dialogId);
+                    if (chat == null) {
+                        chat = getMessagesStorage().getChatSync(-dialogId);
+                        if (chat != null) getMessagesController().putChat(chat, true);
+                    }
                     if (chat == null) {
                         canReply = false;
                         if (lastMessageObject.isFcmMessage()) {
@@ -5232,12 +5258,12 @@ public class NotificationsController extends BaseController implements Notificat
                     long did = lastMessageObject.getForwardedFromId();
                     if (DialogObject.isUserDialog(did)) {
                         TLRPC.User fwduser = getMessagesController().getUser(did);
-                        if (fwduser.photo != null && fwduser.photo.photo_small != null && fwduser.photo.photo_small.volume_id != 0 && fwduser.photo.photo_small.local_id != 0) {
+                        if (fwduser != null && fwduser.photo != null && fwduser.photo.photo_small != null && fwduser.photo.photo_small.volume_id != 0 && fwduser.photo.photo_small.local_id != 0) {
                             photoPath = fwduser.photo.photo_small;
                         }
                     } else {
                         TLRPC.Chat fwdchat = getMessagesController().getChat(-did);
-                        if (fwdchat.photo != null && fwdchat.photo.photo_small != null && fwdchat.photo.photo_small.volume_id != 0 && fwdchat.photo.photo_small.local_id != 0) {
+                        if (fwdchat != null && fwdchat.photo != null && fwdchat.photo.photo_small != null && fwdchat.photo.photo_small.volume_id != 0 && fwdchat.photo.photo_small.local_id != 0) {
                             photoPath = fwdchat.photo.photo_small;
                         }
                     }
@@ -5285,37 +5311,25 @@ public class NotificationsController extends BaseController implements Notificat
 
             if (photoPath != null) {
                 avatarFile = getFileLoader().getPathToAttach(photoPath, true);
-                if (Build.VERSION.SDK_INT < 28) {
-                    BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
-                    if (img != null) {
-                        avatarBitmap = img.getBitmap();
-                    } else {
-                        try {
-                            if (avatarFile.exists()) {
-                                float scaleFactor = 160.0f / AndroidUtilities.dp(50);
-                                BitmapFactory.Options options = new BitmapFactory.Options();
-                                options.inSampleSize = scaleFactor < 1 ? 1 : (int) scaleFactor;
-                                avatarBitmap = BitmapFactory.decodeFile(avatarFile.getAbsolutePath(), options);
-                            }
-                        } catch (Throwable ignore) {
-
-                        }
-                    }
-                }
             }
 
-            if (chat != null) {
-                Person.Builder personBuilder = new Person.Builder().setName(name);
-                if (avatarFile != null && Build.VERSION.SDK_INT >= 28) {
-                    if (!waitingForPasscode && !dialogKey.story
-                            && preferences.getBoolean("content_preview_" + dialogId, true)
-                            && preferences.getBoolean(isChannel ? "EnablePreviewChannel" : "EnablePreviewGroup", true)) {
-                        oriLoadNotificationAvatar(dialogId, avatarFile, chat, personBuilder);
-                    } else if (avatarFile.isFile()) {
-                        loadRoundAvatar(dialogId, avatarFile, personBuilder);
-                    }
+            // SystemUI does not consistently take a large icon from MessagingStyle.Person.
+            // Supply the dialog's own bitmap too, but never when previews are restricted.
+            boolean avatarAllowed = !waitingForPasscode && !dialogKey.story
+                    && !DialogObject.isEncryptedDialog(dialogId)
+                    && dialogId != UserObject.VERIFY && dialogId != UserObject.OAUTH
+                    && (lastMessageObject == null || !lastMessageObject.isStoryReactionPush
+                            || preferences.getBoolean("EnableReactionsPreview", true))
+                    && preferences.getBoolean("content_preview_" + dialogId, true)
+                    && preferences.getBoolean(DialogObject.isUserDialog(dialogId) ? "EnablePreviewAll"
+                            : isChannel ? "EnablePreviewChannel" : "EnablePreviewGroup", true);
+            if (avatarAllowed) {
+                TLObject peer = user != null ? user : chat;
+                avatarBitmap = oriNotificationAvatar(dialogId, avatarFile, peer, name);
+                if (chat != null && avatarBitmap != null) {
+                    personCache.put(-chat.id, new Person.Builder().setName(name)
+                            .setIcon(IconCompat.createWithBitmap(avatarBitmap)).build());
                 }
-                personCache.put(-chat.id, personBuilder.build());
             }
 
             NotificationCompat.Action wearReplyAction = null;
@@ -5518,9 +5532,14 @@ public class NotificationsController extends BaseController implements Notificat
                         personName = senderName[0];
                     }
 
-                    if (person == null || !TextUtils.equals(person.getName(), personName)) {
+                    boolean showPersonAvatar = preview[0] && !waitingForPasscode && !DialogObject.isEncryptedDialog(dialogId)
+                            && Build.VERSION.SDK_INT >= 28
+                            && (!messageObject.isStoryReactionPush || preferences.getBoolean("EnableReactionsPreview", true));
+                    if (person == null || !TextUtils.equals(person.getName(), personName)
+                            || (!showPersonAvatar && person.getIcon() != null)
+                            || (showPersonAvatar && person.getIcon() == null)) {
                         Person.Builder personBuilder = new Person.Builder().setName(personName);
-                        if (preview[0] && !DialogObject.isEncryptedDialog(dialogId) && Build.VERSION.SDK_INT >= 28) {
+                        if (showPersonAvatar) {
                             File avatar = null;
                             TLObject avatarPeer = null;
                             if (DialogObject.isUserDialog(dialogId) || isChannel) {
@@ -5555,7 +5574,14 @@ public class NotificationsController extends BaseController implements Notificat
                                     }
                                 }
                             }
-                            oriLoadNotificationAvatar(dialogId, avatar, avatarPeer, personBuilder);
+                            if (avatarAllowed && avatarBitmap != null && (DialogObject.isUserDialog(dialogId) || isChannel)) {
+                                personBuilder.setIcon(IconCompat.createWithBitmap(avatarBitmap));
+                            } else if (dialogId == UserObject.OAUTH) {
+                                loadRoundAvatar(dialogId, avatar, personBuilder);
+                            } else {
+                                Bitmap bitmap = oriNotificationAvatar(uid, avatar, avatarPeer, personName);
+                                if (bitmap != null) personBuilder.setIcon(IconCompat.createWithBitmap(bitmap));
+                            }
                         }
                         person = personBuilder.build();
                         personCache.put(uid, person);
@@ -6515,85 +6541,139 @@ public class NotificationsController extends BaseController implements Notificat
     // Notification previews must not depend on the chat having been opened first.
     // Reuse cached artwork, otherwise request only the small current peer photo.
     // File completion uses the existing coalesced, quiet media refresh.
-    private void oriLoadNotificationAvatar(long dialogId, File avatar, TLObject peer, Person.Builder personBuilder) {
-        if (dialogId == UserObject.OAUTH || avatar == null || avatar.isFile() || peer == null) {
-            loadRoundAvatar(dialogId, avatar, personBuilder);
-            return;
-        }
+    private static Bitmap oriRoundNotificationBitmap(Bitmap source) {
+        if (source == null || source.isRecycled() || source.getWidth() < 1 || source.getHeight() < 1) return null;
+        Bitmap software = source;
         try {
-            TLRPC.FileLocation small = null;
-            TLRPC.FileLocation big = null;
+            if (Build.VERSION.SDK_INT >= 26 && source.getConfig() == Bitmap.Config.HARDWARE) {
+                software = source.copy(Bitmap.Config.ARGB_8888, false);
+                if (software == null) return null;
+            }
+            int size = Math.max(1, Math.min(192, AndroidUtilities.dp(64)));
+            Bitmap rounded = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            BitmapShader shader = new BitmapShader(software, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            Matrix matrix = new Matrix();
+            float scale = Math.max(size / (float) software.getWidth(), size / (float) software.getHeight());
+            matrix.setScale(scale, scale);
+            matrix.postTranslate((size - software.getWidth() * scale) / 2f, (size - software.getHeight() * scale) / 2f);
+            shader.setLocalMatrix(matrix);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            paint.setShader(shader);
+            new Canvas(rounded).drawCircle(size / 2f, size / 2f, size / 2f, paint);
+            return rounded;
+        } catch (RuntimeException e) {
+            return null;
+        } finally {
+            if (software != null && software != source) software.recycle();
+        }
+    }
+
+    private static Bitmap oriDecodeNotificationAvatar(File file) {
+        if (file == null || !file.isFile()) return null;
+        Bitmap bitmap = null;
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            if (options.outWidth < 1 || options.outHeight < 1) return null;
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = 1;
+            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 384) options.inSampleSize *= 2;
+            bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            return oriRoundNotificationBitmap(bitmap);
+        } catch (RuntimeException e) {
+            return null;
+        } finally {
+            if (bitmap != null) bitmap.recycle();
+        }
+    }
+
+    private Bitmap oriNotificationAvatar(long peerId, File avatar, TLObject peer, CharSequence label) {
+        try {
+            Bitmap bitmap = oriDecodeNotificationAvatar(avatar);
+            if (bitmap != null) return bitmap;
+            TLRPC.FileLocation small = null, big = null;
+            byte[] stripped = null;
             if (peer instanceof TLRPC.User) {
                 TLRPC.User owner = (TLRPC.User) peer;
                 if (owner.photo != null) {
                     small = owner.photo.photo_small;
                     big = owner.photo.photo_big;
+                    stripped = owner.photo.stripped_thumb;
                 }
             } else if (peer instanceof TLRPC.Chat) {
                 TLRPC.Chat owner = (TLRPC.Chat) peer;
                 if (owner.photo != null) {
                     small = owner.photo.photo_small;
                     big = owner.photo.photo_big;
+                    stripped = owner.photo.stripped_thumb;
                 }
             }
-            // Never substitute another peer's photo (for example a forwarded code).
-            if (small == null || !avatar.getName().equals(FileLoader.getAttachFileName(small))) {
-                return;
-            }
-            BitmapDrawable cached = ImageLoader.getInstance().getImageFromMemory(small, null, "50_50");
-            if (cached != null) {
-                Bitmap source = cached.getBitmap();
-                if (source != null && !source.isRecycled() && source.getWidth() > 0 && source.getHeight() > 0) {
-                    try {
-                        int size = Math.max(1, Math.min(192, AndroidUtilities.dp(64)));
-                        Bitmap rounded = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-                        BitmapShader shader = new BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                        Matrix matrix = new Matrix();
-                        float scale = Math.max(size / (float) source.getWidth(), size / (float) source.getHeight());
-                        matrix.setScale(scale, scale);
-                        matrix.postTranslate((size - source.getWidth() * scale) / 2f, (size - source.getHeight() * scale) / 2f);
-                        shader.setLocalMatrix(matrix);
-                        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                        paint.setShader(shader);
-                        new Canvas(rounded).drawCircle(size / 2f, size / 2f, size / 2f, paint);
-                        personBuilder.setIcon(IconCompat.createWithBitmap(rounded));
-                        return;
-                    } catch (RuntimeException ignored) {
-                        // A hardware/recycled cache bitmap may not be drawable on a software canvas.
+            // A forwarded verification code may use a different peer's photo.
+            if (small != null && avatar != null && avatar.getName().equals(FileLoader.getAttachFileName(small))) {
+                BitmapDrawable cached = ImageLoader.getInstance().getImageFromMemory(small, null, "50_50");
+                if (cached != null) {
+                    bitmap = oriRoundNotificationBitmap(cached.getBitmap());
+                    if (bitmap != null) return bitmap;
+                }
+                if (big != null && big.volume_id != 0 && big.local_id != 0) {
+                    bitmap = oriDecodeNotificationAvatar(getFileLoader().getPathToAttach(big, true));
+                    if (bitmap != null) return bitmap;
+                }
+                ImageLocation location = ImageLocation.getForUserOrChat(currentAccount, peer, ImageLocation.TYPE_SMALL);
+                if (location != null && location.location != null) {
+                    String key = FileLoader.getAttachFileName(location.location);
+                    if (!TextUtils.isEmpty(key) && key.equals(avatar.getName())) {
+                        long now = SystemClock.elapsedRealtime();
+                        oriPendingNotificationAvatars.entrySet().removeIf(entry -> now - entry.getValue() > 120_000L);
+                        if (!oriPendingNotificationAvatars.containsKey(key) && oriPendingNotificationAvatars.size() < 64) {
+                            oriPendingNotificationAvatars.put(key, now);
+                            if (!getFileLoader().isLoadingFile(key)) {
+                                getFileLoader().loadFile(location, peer, null, FileLoader.PRIORITY_NORMAL, 1);
+                            }
+                        }
+                        if (avatar.isFile()) {
+                            bitmap = oriDecodeNotificationAvatar(avatar);
+                            if (bitmap != null) {
+                                oriPendingNotificationAvatars.remove(key);
+                                return bitmap;
+                            }
+                        }
+                    }
+                }
+                // Telegram often provides a tiny photo in the profile metadata.
+                if (stripped != null && stripped.length >= 3 && stripped.length <= 32768) {
+                    Bitmap tiny = ImageLoader.getStrippedPhotoBitmap(stripped, null);
+                    if (tiny != null && tiny.getWidth() > 1 && tiny.getHeight() > 1) {
+                        bitmap = oriRoundNotificationBitmap(tiny);
+                        if (bitmap != null) return bitmap;
                     }
                 }
             }
-            if (big != null && big.volume_id != 0 && big.local_id != 0) {
-                File bigFile = getFileLoader().getPathToAttach(big, true);
-                if (bigFile != null && bigFile.isFile()) {
-                    loadRoundAvatar(dialogId, bigFile, personBuilder);
-                    return;
-                }
-            }
-            ImageLocation location = ImageLocation.getForUserOrChat(currentAccount, peer, ImageLocation.TYPE_SMALL);
-            if (location == null || location.location == null) {
-                return;
-            }
-            String key = FileLoader.getAttachFileName(location.location);
-            if (TextUtils.isEmpty(key) || !key.equals(avatar.getName())) {
-                return;
-            }
-            long now = SystemClock.elapsedRealtime();
-            oriPendingNotificationPhotos.entrySet().removeIf(entry -> now - entry.getValue() > 120_000L);
-            if (oriPendingNotificationPhotos.containsKey(key) || oriPendingNotificationPhotos.size() >= 64) {
-                return;
-            }
-            oriPendingNotificationPhotos.put(key, now);
-            if (!getFileLoader().isLoadingFile(key)) {
-                getFileLoader().loadFile(location, peer, null, FileLoader.PRIORITY_NORMAL, 1);
-            }
-            // The file may have completed between the initial cache check and registration.
-            if (avatar.isFile()) {
-                oriPendingNotificationPhotos.remove(key);
-                loadRoundAvatar(dialogId, avatar, personBuilder);
-            }
-        } catch (Exception e) {
+            // No photo yet (or no photo at all): use a local initials avatar.
+            // Callers gate this on the same privacy conditions as real photos.
+            if (TextUtils.isEmpty(label)) return null;
+            int size = Math.max(1, Math.min(192, AndroidUtilities.dp(64)));
+            Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(result);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            int index = AvatarDrawable.getColorIndex(peerId);
+            paint.setShader(new LinearGradient(0, 0, 0, size,
+                    Theme.getColor(Theme.keys_avatar_background[index]),
+                    Theme.getColor(Theme.keys_avatar_background2[index]), Shader.TileMode.CLAMP));
+            canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
+            StringBuilder symbols = new StringBuilder();
+            AvatarDrawable.getAvatarSymbols(label.toString(), null, null, symbols);
+            paint.setShader(null);
+            paint.setColor(Color.WHITE);
+            paint.setTypeface(AndroidUtilities.bold());
+            paint.setTextSize(size * .36f);
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(symbols.toString(), size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+            return result;
+        } catch (RuntimeException e) {
             FileLog.e(e);
+            return null;
         }
     }
 
