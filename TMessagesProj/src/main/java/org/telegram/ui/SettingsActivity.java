@@ -4090,7 +4090,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     case 23: resource = 0; break;
                     default: resource = R.drawable.msg_settings_old; break;
                 }
-                artwork = resource == 0 ? null : context.getDrawable(resource).mutate();
+                artwork = resource == 0 ? null : context.getDrawable(
+                        org.telegram.ui.Components.OriGramInlineLabelIcon.resolveSettingsIcon(resource)).mutate();
             }
 
             void setBatteryLevel(int level) {

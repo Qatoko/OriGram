@@ -7,10 +7,31 @@ import android.text.Spanned;
 import android.text.style.ReplacementSpan;
 import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
 
 /** An inline, text-tinted icon that participates in centered text measurement. */
 public final class OriGramInlineLabelIcon {
     private OriGramInlineLabelIcon() {}
+
+    /** Settings captions use outline artwork, never filled data counters or hardcoded pack assets.
+     * Keep this scoped to settings labels so existing Telegram media and badges are unaffected. */
+    public static int resolveSettingsIcon(int resource) {
+        if (resource == R.drawable.msg_filled_storageusage) return R.drawable.ori_settings_storage;
+        if (resource == R.drawable.msg_filled_datausage) return R.drawable.ori_settings_data_usage;
+        if (resource == R.drawable.msg_filled_sdcard) return R.drawable.ori_settings_sdcard;
+        if (resource == R.drawable.msg_filled_data_files) return R.drawable.ori_settings_file;
+        if (resource == R.drawable.msg_filled_data_music) return R.drawable.ori_settings_music;
+        if (resource == R.drawable.msg_filled_data_videos) return R.drawable.ori_logic_video;
+        if (resource == R.drawable.settings_sounds) return R.drawable.ori_logic_volume;
+        if (resource == R.drawable.filled_access_location) return R.drawable.msg_location;
+        if (resource == R.drawable.input_mic) return R.drawable.speech_row_mic;
+        if (resource == R.drawable.origram_pack_native_menu_smile_add) return R.drawable.menu_smile_add;
+        if (resource == R.drawable.origram_pack_native_msg_notifications) return R.drawable.msg_notifications;
+        if (resource == R.drawable.origram_pack_native_msg_block) return R.drawable.msg_block;
+        if (resource == R.drawable.origram_pack_native_ic_action_play) return R.drawable.ori_logic_play;
+        if (resource == R.drawable.origram_pack_native_ic_action_pause) return R.drawable.ori_logic_pause;
+        return resource;
+    }
 
     public static void apply(TextView view, int resource) {
         CharSequence title = view.getText();
@@ -22,7 +43,7 @@ public final class OriGramInlineLabelIcon {
                 title = title.subSequence(spanned.getSpanEnd(icons[0]), title.length());
             }
         }
-        Drawable icon = view.getContext().getDrawable(resource);
+        Drawable icon = view.getContext().getDrawable(resolveSettingsIcon(resource));
         if (icon == null) return;
         android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder("\uFFFC");
         label.append(title);
