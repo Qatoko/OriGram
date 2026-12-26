@@ -1622,7 +1622,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 launcherResource = resource;
             } catch (RuntimeException e) {
                 FileLog.e(e);
-                launcherIcon.setImageResource(R.drawable.origram_icon_sky_foreground);
+                try {
+                    launcherIcon.setImageResource(resource);
+                    launcherResource = resource;
+                } catch (RuntimeException ignored) {
+                    launcherIcon.setImageDrawable(null);
+                }
             }
         }
 

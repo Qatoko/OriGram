@@ -781,11 +781,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             loadTexture(R.drawable.intro_private_door, 19);
             loadTexture(R.drawable.intro_private_screw, 20);
             loadTexture(v -> {
-                // Use the same artwork as the default Sky adaptive launcher icon.
-                // Its 108dp layer is masked to the central 72dp in the launcher.
+                // Use the installed app icon's artwork, with the launcher crop.
                 int size = dp(ICON_HEIGHT_DP);
                 Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-                Drawable bird = getParentActivity().getResources().getDrawable(R.drawable.origram_icon_sky_foreground).mutate();
+                Drawable bird = getParentActivity().getResources().getDrawable(LauncherIconController.getSelectedIcon().foreground).mutate();
                 int inset = Math.round(size / 4f);
                 bird.setBounds(-inset, -inset, size + inset, size + inset);
                 bird.draw(new Canvas(bitmap));
@@ -794,7 +793,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             loadTexture(v -> {
                 int size = dp(ICON_HEIGHT_DP);
                 Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-                GradientDrawable background = (GradientDrawable) getParentActivity().getResources().getDrawable(R.drawable.origram_icon_sky_background).mutate();
+                GradientDrawable background = (GradientDrawable) getParentActivity().getResources().getDrawable(LauncherIconController.getSelectedIcon().background).mutate();
                 background.setShape(GradientDrawable.OVAL);
                 background.setBounds(0, 0, size, size);
                 background.draw(new Canvas(bitmap));

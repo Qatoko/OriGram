@@ -460,15 +460,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         if (closed) return;
         if (checkingCatalog) fail(R.string.OriGramUpdateCheckFailed);
         else if (document == null && filename != null) {
-            if (update && !iconChange && displayedOffer != null && downloadIcon != LauncherIconController.LauncherIcon.DEFAULT) {
-                if (requestId != 0) ConnectionsManager.getInstance(account).cancelRequest(requestId, true);
-                requestId = 0;
-                // A late search response must not start a second download.
-                downloadIcon = LauncherIconController.LauncherIcon.DEFAULT;
-                iconFallback = true;
-                filename = apkName(updateVersion, updateCommit, downloadIcon);
-                load(displayedOffer.message, MessageObject.getDocument(displayedOffer.message));
-            } else fail(R.string.OriGramSystemIconUnavailable);
+            fail(R.string.OriGramSystemIconUnavailable);
         }
     }
 
@@ -862,19 +854,14 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         updateCommit = offer.commit;
         updateTime = offer.time;
         LauncherIconController.LauncherIcon selected = LauncherIconController.getSelectedIcon();
-        if (selected.key.startsWith("Telegram")) selected = LauncherIconController.LauncherIcon.DEFAULT;
         java.util.List<String> variants = offer.icons == null ? java.util.Collections.emptyList() : Arrays.asList(offer.icons);
-        LauncherIconController.LauncherIcon target = selected;
-        if (!variants.contains(variant(selected))) {
-            target = LauncherIconController.LauncherIcon.DEFAULT;
-            if (!variants.contains(variant(target))) {
-                for (LauncherIconController.LauncherIcon candidate : LauncherIconController.LauncherIcon.values()) {
-                    if (!candidate.key.startsWith("Telegram") && variants.contains(variant(candidate))) { target = candidate; break; }
-                }
-            }
+        // Never install a different global icon as a side effect of updating.
+        if (selected != LauncherIconController.LauncherIcon.DEFAULT && !variants.contains(variant(selected))) {
+            fail(R.string.OriGramSystemIconUnavailable);
+            return;
         }
-        downloadIcon = target;
-        iconFallback = target != selected;
+        downloadIcon = selected;
+        iconFallback = false;
         acknowledgeUpdate(account);
         showUpdateSheet(false);
     }
@@ -1141,13 +1128,6 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
                     requestId = 0;
                     if (closed || document != null) return;
                     if (response instanceof TLRPC.messages_Messages && find((TLRPC.messages_Messages) response)) return;
-                    if (update && !iconChange && displayedOffer != null && downloadIcon != LauncherIconController.LauncherIcon.DEFAULT) {
-                        downloadIcon = LauncherIconController.LauncherIcon.DEFAULT;
-                        iconFallback = true;
-                        filename = apkName(updateVersion, updateCommit, downloadIcon);
-                        load(displayedOffer.message, MessageObject.getDocument(displayedOffer.message));
-                        return;
-                    }
                     fail(R.string.OriGramSystemIconUnavailable);
                 }));
     }
