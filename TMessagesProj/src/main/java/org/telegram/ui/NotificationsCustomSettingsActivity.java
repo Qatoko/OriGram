@@ -486,8 +486,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 item = items.get(position);
             }
             if (item != null && item.viewType == VIEW_TYPE_EXPAND) {
-                expanded = !expanded;
-                updateRows(true);
+                toggleAdditionalOptions();
                 return;
             }
             if (currentType == TYPE_STORIES && item != null && item.exception != null) {
@@ -928,6 +927,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     }
 
     private boolean rowEnabled(ItemInner item) {
+        if (isAdditionalOption(item) && !expanded) return false;
         if (item.id == BUTTON_IMPORTANT_STORIES || item.id == BUTTON_NEW_STORIES
                 || item.id == BUTTON_ENABLE || item.viewType == VIEW_TYPE_CHECK2
                 || item.viewType == VIEW_TYPE_BUTTON || item.viewType == VIEW_TYPE_EXPAND) return true;
@@ -1219,8 +1219,65 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     public int priorityRow = -1;
 
     public boolean expanded;
+    private float additionalOptionsProgress;
+    private android.animation.ValueAnimator additionalOptionsAnimator;
+
+    private boolean isAdditionalOption(ItemInner item) {
+        return item != null && (item.viewType == VIEW_TYPE_COLOR
+                || item.viewType == VIEW_TYPE_SETTING && item.id != 3);
+    }
+
+    private void updateAdditionalOptionRows() {
+        if (listView == null || listView.getAdapter() != adapter) return;
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            View child = listView.getChildAt(i);
+            if (child instanceof SettingsRow) {
+                SettingsRow row = (SettingsRow) child;
+                if (isAdditionalOption(row.item)) row.updateAdditionalVisibility();
+            }
+        }
+        listView.requestLayout();
+        listView.invalidate();
+    }
+
+    private void toggleAdditionalOptions() {
+        if (listView == null || listView.getAdapter() != adapter) return;
+        if (listView.getItemAnimator() != null) listView.getItemAnimator().endAnimations();
+        expanded = !expanded;
+        if (settingsEnd >= 0 && settingsEnd < items.size()) {
+            ItemInner next = ItemInner.asExpand(getString(expanded ? R.string.NotifyLessOptions : R.string.NotifyMoreOptions), !expanded);
+            items.set(settingsEnd, next);
+            RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(settingsEnd);
+            if (holder != null && holder.itemView instanceof SettingsRow) {
+                ((SettingsRow) holder.itemView).bind(next, true);
+            }
+        }
+        android.animation.ValueAnimator previous = additionalOptionsAnimator;
+        additionalOptionsAnimator = null;
+        if (previous != null) previous.cancel();
+        android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(
+                additionalOptionsProgress, expanded ? 1f : 0f);
+        additionalOptionsAnimator = animator;
+        animator.setDuration(org.telegram.ui.Components.OriGramSheetMotion.HEIGHT_DURATION);
+        animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        animator.addUpdateListener(animation -> {
+            if (additionalOptionsAnimator != animator) return;
+            additionalOptionsProgress = (Float) animation.getAnimatedValue();
+            updateAdditionalOptionRows();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (additionalOptionsAnimator != animator) return;
+                additionalOptionsAnimator = null;
+                additionalOptionsProgress = expanded ? 1f : 0f;
+                updateAdditionalOptionRows();
+            }
+        });
+        animator.start();
+    }
 
     public void updateRows(boolean animated) {
+        if (additionalOptionsAnimator == null) additionalOptionsProgress = expanded ? 1f : 0f;
         newRow = -1;
         showRow = -1;
         importantRow = -1;
@@ -1317,8 +1374,8 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             soundRow = items.size();
             items.add(ItemInner.asSetting(3, getString("Sound", R.string.Sound), getSound()));
 
-            if (expanded) {
-
+            {
+                // Keep options in the adapter and animate their measured height.
                 lightColorRow = items.size();
                 items.add(ItemInner.asColor(getString("LedColor", R.string.LedColor), getLedColor()));
 
@@ -1355,10 +1412,8 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     items.add(ItemInner.asSetting(4, getString("NotificationsImportance", R.string.NotificationsImportance), getPriorityOption()));
                 }
 
-                items.add(ItemInner.asExpand(getString(R.string.NotifyLessOptions), false));
-            } else {
-                items.add(ItemInner.asExpand(getString(R.string.NotifyMoreOptions), true));
             }
+            items.add(ItemInner.asExpand(getString(expanded ? R.string.NotifyLessOptions : R.string.NotifyMoreOptions), !expanded));
             settingsEnd = items.size() - 1;
 
             items.add(ItemInner.asShadow(-2, null));
@@ -1909,6 +1964,37 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             }
         }
 
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            if (isAdditionalOption(item)) {
+                setMeasuredDimension(getMeasuredWidth(), Math.round(getMeasuredHeight() * additionalOptionsProgress));
+            }
+        }
+
+        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+            if (!isAdditionalOption(item) || additionalOptionsProgress >= 1f) {
+                super.dispatchDraw(canvas);
+                return;
+            }
+            if (additionalOptionsProgress <= 0f) return;
+            int save = canvas.save();
+            canvas.clipRect(0, 0, getWidth(), getHeight());
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(save);
+        }
+
+        void updateAdditionalVisibility() {
+            boolean additional = isAdditionalOption(item);
+            setImportantForAccessibility(additional && additionalOptionsProgress < 1f
+                    ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            if (dropdown != null) dropdown.setAlpha(additional ? additionalOptionsProgress : 1f);
+            if (additional) {
+                boolean enabled = expanded && additionalOptionsProgress >= 1f && rowEnabled(item);
+                if (isEnabled() != enabled) setControlsEnabled(enabled);
+                requestLayout();
+            }
+        }
+
         String reactionKey(boolean contacts) {
             return (item.id == BUTTON_MESSAGES_REACTIONS ? "EnableReactionsMessages" : "EnableReactionsStories")
                     + (contacts ? "Contacts" : "");
@@ -2057,6 +2143,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 action.setContentDescription(label);
             }
             setControlsEnabled(rowEnabled(next));
+            updateAdditionalVisibility();
         }
     }
 
@@ -2138,6 +2225,12 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     ((SettingsRow) holder.itemView).bind(item, last);
                     break;
             }
+        }
+
+        @Override
+        public void onViewAttachedToWindow(RecyclerView.ViewHolder holder) {
+            super.onViewAttachedToWindow(holder);
+            if (holder.itemView instanceof SettingsRow) ((SettingsRow) holder.itemView).updateAdditionalVisibility();
         }
 
         @Override
