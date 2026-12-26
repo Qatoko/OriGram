@@ -185,7 +185,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 });
             search.setSearchFieldHint(LocaleController.getString(R.string.Search));
             simpleActionBar.createActionMode().addItemWithWidth(MENU_UNBLOCK_SELECTED,
-                    R.drawable.msg_reset, dp(54), LocaleController.getString(R.string.Unblock));
+                    R.drawable.menu_unlock, dp(54), LocaleController.getString(R.string.Unblock));
         } else if (currentType == TYPE_FILTER) {
             if (isAlwaysShare) {
                 simpleActionBar.setTitle(LocaleController.getString(R.string.FilterAlwaysShow));
@@ -882,7 +882,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             boundPosition = position;
             boolean block = position == blockUserRow;
             button.setText(block ? LocaleController.getString(R.string.BlockUser) : bulkTitle());
-            OriGramInlineLabelIcon.apply(button, block ? R.drawable.msg_contact_add : R.drawable.msg_reset);
+            OriGramInlineLabelIcon.apply(button, block ? R.drawable.msg_contact_add : R.drawable.menu_unlock);
             button.setEnabled(!bulkLoading && !bulkRunning);
             button.setAlpha(bulkLoading || bulkRunning ? .5f : 1f);
         }
@@ -892,7 +892,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         final LinearLayout card;
         final BackupImageView avatar;
         final AvatarDrawable placeholder;
-        final TextView name, status, menu;
+        final TextView name, status;
         final CheckBox2 checkBox;
         long peerId;
         boolean bound;
@@ -943,21 +943,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             status.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(status, Theme.key_windowBackgroundWhiteGrayText);
             card.addView(status, new LinearLayout.LayoutParams(-1, -2));
-            menu = new OriGramPressMotion.Text(context) {
-                @Override protected boolean pressWholeSurface() { return true; }
-            };
-            menu.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), 0x00000000,
-                    getThemedColor(Theme.key_listSelector), 0xFF000000));
-            menu.setText("⋮");
-            menu.setGravity(Gravity.CENTER);
-            menu.setTextSize(23);
-            ThemeBind.textColor(menu, Theme.key_windowBackgroundWhiteGrayText);
-            menu.setContentDescription(bulkText("Действия", "Actions"));
-            menu.setOnClickListener(v -> showUnblockAlert(peerId, menu));
-            FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(32), dp(36), Gravity.TOP | Gravity.LEFT);
-            mp.leftMargin = dp(5);
-            mp.topMargin = dp(5);
-            addView(menu, mp);
             checkBox = new CheckBox2(context, 21);
             checkBox.setDrawUnchecked(false);
             checkBox.setDrawBackgroundAsArc(7);
@@ -997,8 +982,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 name.setText(Long.toString(id));
                 status.setText(bulkText("Неизвестный", "Unknown"));
             }
-            menu.setVisibility(selectedBlocked.isEmpty() ? View.VISIBLE : View.INVISIBLE);
-            menu.setEnabled(!bulkLoading && !bulkRunning);
         }
     }
 
