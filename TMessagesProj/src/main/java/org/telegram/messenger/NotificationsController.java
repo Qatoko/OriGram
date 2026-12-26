@@ -172,6 +172,7 @@ public class NotificationsController extends BaseController implements Notificat
     private long notificationDelayDeadline;
     private static final long ORI_INITIAL_MEDIA_WAIT_MS = 2000L;
     private long oriInitialNotBefore;
+    private boolean oriInitialWaitingMetadata;
     private final HashSet<String> oriInitialWaitingFiles = new HashSet<>();
     private final HashSet<String> oriInitialFailedFiles = new HashSet<>();
     private boolean inChatSoundEnabled;
@@ -293,6 +294,7 @@ public class NotificationsController extends BaseController implements Notificat
         notificationDelayRunnable = () -> {
             notificationDelayDeadline = 0;
             oriInitialNotBefore = 0;
+            oriInitialWaitingMetadata = false;
             oriInitialWaitingFiles.clear();
             oriInitialFailedFiles.clear();
             delayedPushMessages.removeIf(message -> !pushMessages.contains(message));
@@ -1286,6 +1288,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 if (oldMessageObject != null) {
                     if (oldMessageObject.isFcmMessage()) {
+                        if (messageObject.isFcmMessage()) messageObject.oriWaitForPushMedia |= oldMessageObject.oriWaitForPushMedia;
                         if (sparseArray == null) {
                             sparseArray = new SparseArray<>();
                             pushMessagesDict.put(did, sparseArray);
@@ -1504,7 +1507,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (storiesUpdated) {
                 updateStoryPushesRunnable();
             }
-            if (oriHydratedPush && !added && !edited) {
+            if (oriHydratedPush) {
                 if (notificationDelayDeadline != 0) {
                     scheduleNotificationDelay(false);
                 } else {
@@ -1667,6 +1670,8 @@ public class NotificationsController extends BaseController implements Notificat
         getMessagesController().putEncryptedChats(encryptedChats, true);
 
         notificationsQueue.postRunnable(() -> {
+            ArrayList<MessageObject> oriWaitingBeforeReload = notificationDelayDeadline != 0
+                    ? new ArrayList<>(delayedPushMessages) : null;
             pushDialogs.clear();
             pushMessages.clear();
             pushMessagesDict.clear();
@@ -1866,7 +1871,24 @@ public class NotificationsController extends BaseController implements Notificat
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.notificationsCountUpdated, currentAccount);
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadCounterChanged, pushDialogsCount);
             });
-            showOrUpdateNotification(SystemClock.elapsedRealtime() / 1000 < 60);
+            if (oriWaitingBeforeReload != null) {
+                delayedPushMessages.clear();
+                for (MessageObject old : oriWaitingBeforeReload) {
+                    for (MessageObject current : pushMessages) {
+                        if (current.getDialogId() == old.getDialogId()
+                                && (old.getId() != 0 && current.getId() == old.getId()
+                                || old.messageOwner.random_id != 0 && current.messageOwner.random_id == old.messageOwner.random_id)) {
+                            if (current.isFcmMessage()) current.oriWaitForPushMedia |= old.oriWaitForPushMedia;
+                            if (!delayedPushMessages.contains(current)) delayedPushMessages.add(current);
+                            break;
+                        }
+                    }
+                }
+                if (!delayedPushMessages.isEmpty()) scheduleNotificationDelay(false);
+                else showOrUpdateNotification(false);
+            } else {
+                showOrUpdateNotification(SystemClock.elapsedRealtime() / 1000 < 60);
+            }
 
             if (showBadgeNumber) {
                 setBadge(getTotalAllUnreadCount());
@@ -3502,7 +3524,7 @@ public class NotificationsController extends BaseController implements Notificat
                 boolean avatarReady = oriPendingNotificationAvatars.remove(path) != null;
                 boolean initialReady = oriInitialWaitingFiles.remove(path);
                 if (initialReady && notificationDelayDeadline != 0) {
-                    oriRescheduleInitialNotification();
+                    scheduleNotificationDelay(false);
                 } else if (avatarReady || voiceReady || photoReady) {
                     oriScheduleMediaRefresh();
                 }
@@ -3519,7 +3541,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 if (oriInitialWaitingFiles.remove(path) && notificationDelayDeadline != 0) {
                     oriInitialFailedFiles.add(path);
-                    oriRescheduleInitialNotification();
+                    scheduleNotificationDelay(false);
                 }
             });
         }
@@ -3583,6 +3605,7 @@ public class NotificationsController extends BaseController implements Notificat
     private void oriCancelInitialNotificationDelay() {
         notificationDelayDeadline = 0;
         oriInitialNotBefore = 0;
+        oriInitialWaitingMetadata = false;
         oriInitialWaitingFiles.clear();
         oriInitialFailedFiles.clear();
         notificationsQueue.cancelRunnable(notificationDelayRunnable);
@@ -3596,7 +3619,7 @@ public class NotificationsController extends BaseController implements Notificat
     private void oriRescheduleInitialNotification() {
         if (notificationDelayDeadline == 0) return;
         long now = SystemClock.elapsedRealtime();
-        long target = oriInitialWaitingFiles.isEmpty()
+        long target = !oriInitialWaitingMetadata && oriInitialWaitingFiles.isEmpty()
                 ? Math.min(notificationDelayDeadline, oriInitialNotBefore) : notificationDelayDeadline;
         notificationsQueue.cancelRunnable(notificationDelayRunnable);
         if (target <= now) {
@@ -3628,9 +3651,9 @@ public class NotificationsController extends BaseController implements Notificat
             // Request only small visible images, never a full video or a voice file.
             // Neither new messages nor additional downloads extend an active deadline.
             oriCollectInitialNotificationFiles(first ? now + ORI_INITIAL_MEDIA_WAIT_MS : notificationDelayDeadline);
-            if (!oriInitialWaitingFiles.isEmpty()) getConnectionsManager().resumeNetworkMaybe();
+            if (oriInitialWaitingMetadata || !oriInitialWaitingFiles.isEmpty()) getConnectionsManager().resumeNetworkMaybe();
             if (first) {
-                notificationDelayDeadline = oriInitialWaitingFiles.isEmpty()
+                notificationDelayDeadline = !oriInitialWaitingMetadata && oriInitialWaitingFiles.isEmpty()
                         ? oriInitialNotBefore : now + ORI_INITIAL_MEDIA_WAIT_MS;
             }
             oriRescheduleInitialNotification();
@@ -3642,6 +3665,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void oriCollectInitialNotificationFiles(long deadline) {
+        oriInitialWaitingMetadata = false;
         if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter
                 || !getUserConfig().isClientActivated() || !SharedConfig.showNotificationsForAllAccounts
                 && currentAccount != UserConfig.selectedAccount) {
@@ -3681,8 +3705,13 @@ public class NotificationsController extends BaseController implements Notificat
                 long sender = message.getSenderId();
                 if (sender > 0 && peers.add(sender)) oriAddInitialAvatarFile(oriInitialUser(sender, deadline), wanted);
             }
-            if (!allowMedia || message.isFcmMessage() || message.isSecretMedia() || message.needDrawBluredPreview()
-                    || !(message.type == MessageObject.TYPE_PHOTO || message.isVideo() && !message.isRoundVideo())) continue;
+            if (message.isFcmMessage()) {
+                // Wait for the real message, not a file whose name is still unknown.
+                if (allowMedia && message.oriWaitForPushMedia) oriInitialWaitingMetadata = true;
+                continue;
+            }
+            if (!allowMedia || message.isSecretMedia() || message.needDrawBluredPreview()
+                    || !(message.type == MessageObject.TYPE_PHOTO || message.isSticker() || message.isVideo() && !message.isRoundVideo())) continue;
             if (oriCachedNotificationThumbnail(message) != null) continue;
             if (!message.isVideo()) {
                 File full = getFileLoader().getPathToMessage(message.messageOwner);
@@ -6184,9 +6213,10 @@ public class NotificationsController extends BaseController implements Notificat
 
     private String oriRequestNotificationPhoto(MessageObject message) {
         boolean video = message.isVideo() && !message.isRoundVideo();
+        boolean documentPreview = video || message.isSticker();
         if (message.isFcmMessage() || message.isSecretMedia() || message.needDrawBluredPreview()
-                || !(message.type == MessageObject.TYPE_PHOTO || video) || message.photoThumbs == null
-                || (video ? message.getDocument() == null : message.getPhoto() == null)) {
+                || !(message.type == MessageObject.TYPE_PHOTO || documentPreview) || message.photoThumbs == null
+                || (documentPreview ? message.getDocument() == null : message.getPhoto() == null)) {
             return null;
         }
         try {
@@ -6216,7 +6246,7 @@ public class NotificationsController extends BaseController implements Notificat
                 return getFileLoader().isLoadingFile(key) || oriInitialWaitingFiles.contains(key) ? key : null;
             }
             if (oriPendingNotificationPhotos.size() >= 64) return null;
-            ImageLocation location = video
+            ImageLocation location = documentPreview
                     ? ImageLocation.getForDocument(best, message.getDocument())
                     : ImageLocation.getForPhoto(best, message.getPhoto());
             if (location != null) {

@@ -181,6 +181,7 @@ public class MessageObject {
     public static final int TYPE_UNSUPPORTED = 38;
 
     public int localType;
+    public boolean oriWaitForPushMedia;
     public String localName;
     public String localUserName;
     public long localGroupId;

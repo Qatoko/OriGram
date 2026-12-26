@@ -1498,6 +1498,14 @@ public class PushListenerController {
                                     messageOwner.from_scheduled = scheduled;
 
                                     MessageObject messageObject = new MessageObject(currentAccount, messageOwner, messageText, name, userName, localMessage, channel, supergroup, edited);
+                                    // A lightweight push contains text but not the actual media metadata.
+                                    String mediaKey = loc_key;
+                                    if (mediaKey.startsWith("CHANNEL_")) mediaKey = mediaKey.substring(8);
+                                    else if (mediaKey.startsWith("CHAT_")) mediaKey = mediaKey.substring(5);
+                                    messageObject.oriWaitForPushMedia = "MESSAGE_PHOTO".equals(mediaKey)
+                                            || "MESSAGE_VIDEO".equals(mediaKey) || "MESSAGE_PHOTOS".equals(mediaKey)
+                                            || "MESSAGE_VIDEOS".equals(mediaKey) || "MESSAGE_STICKER".equals(mediaKey)
+                                            || "MESSAGE_ALBUM".equals(mediaKey) || "MESSAGE_MEDIA".equals(mediaKey);
                                     if (topicId != 0) {
                                         messageObject.messageOwner.reply_to = new TLRPC.TL_messageReplyHeader();
                                         messageObject.messageOwner.reply_to.forum_topic = true;
