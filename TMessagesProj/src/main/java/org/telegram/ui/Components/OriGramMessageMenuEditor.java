@@ -312,11 +312,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static ArrayList<Entry> visible(SharedPreferences preferences, Entry[] entries) {
         Set<String> hidden = preferences.getStringSet(HIDDEN, Collections.emptySet());
         ArrayList<Entry> result = new ArrayList<>();
+        Set<String> added = new HashSet<>();
         for (String key : preferences.getString(ORDER, "").split(",")) {
-            for (Entry e : entries) if (e.key.equals(key) && !hidden.contains(e.key) && !result.contains(e)) result.add(e);
+            for (Entry e : entries) if (e.key.equals(key) && !hidden.contains(e.key) && added.add(e.key)) result.add(e);
         }
         // Unknown/new actions remain available after an update.
-        for (Entry e : entries) if (!hidden.contains(e.key) && !result.contains(e)) result.add(e);
+        for (Entry e : entries) if (!hidden.contains(e.key) && added.add(e.key)) result.add(e);
         return result;
     }
 
@@ -2193,7 +2194,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ArrayList<String> order = new ArrayList<>();
         Set<String> hidden = new HashSet<>();
         for (Entry e : active) order.add(e.key);
-        for (Entry e : currentEntries()) if (!active.contains(e)) hidden.add(e.key);
+        for (Entry e : currentEntries()) if (indexOfAction(e.key) < 0) hidden.add(e.key);
         normalizeHorizontal();
         ArrayList<String> groups = new ArrayList<>();
         for (Entry e : active) if (horizontal.containsKey(e.key)) groups.add(e.key + ":" + horizontal.get(e.key));
@@ -2585,7 +2586,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
             boolean hiddenHeading = false;
             for (Entry entry : currentEntries()) {
-                if (active.contains(entry) || !canAssignToSelectedSide(entry)) continue;
+                if (indexOfAction(entry.key) >= 0 || !canAssignToSelectedSide(entry)) continue;
                 if (!hiddenHeading) {
                     addHiddenHeading();
                     hiddenHeading = true;
@@ -2651,17 +2652,20 @@ public final class OriGramMessageMenuEditor extends Dialog {
             additions.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
         }
         for (Entry e : currentEntries()) {
-            if (active.contains(e)) continue;
+            if (indexOfAction(e.key) >= 0) continue;
             CenteredRow row = new CenteredRow(getContext());
             CenteredMenuItem item = row.item;
             item.setTextAndIcon(LocaleController.getString(e.label), e.icon);
+            int key = "delete".equals(e.key) || "report".equals(e.key)
+                    ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
+            item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
             row.bindGestures(e.key, false);
             TextView plus = text("+", 26, color(Theme.key_windowBackgroundWhiteBlueText));
             plus.setGravity(Gravity.CENTER);
             plus.setTag(TRANSFER_GLYPH);
             row.addRight(plus, 28);
             View.OnClickListener add = v -> {
-                if (sectionChanging || modeChanging || active.contains(e)) return;
+                if (sectionChanging || modeChanging || indexOfAction(e.key) >= 0) return;
                 int position = active.size() + (reactionInPreview() && !reactionsBelow(posts) ? 1 : 0);
                 animateActionTransfer(e.key, false, position, () -> {
                     active.add(e);
