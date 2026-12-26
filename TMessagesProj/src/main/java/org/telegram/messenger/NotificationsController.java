@@ -123,6 +123,7 @@ public class NotificationsController extends BaseController implements Notificat
     private final HashMap<String, Long> oriPendingNotificationPhotos = new HashMap<>();
     private final Runnable oriRefreshNotificationPhotos = this::oriRefreshNotificationMedia;
     private boolean oriMediaRefreshPending;
+    private boolean oriQuietMediaRefresh;
     private final HashMap<String, Long> oriPendingNotificationAvatars = new HashMap<>();
 
     private void oriRefreshNotificationMedia() {
@@ -138,7 +139,12 @@ public class NotificationsController extends BaseController implements Notificat
             return;
         }
         oriMediaRefreshPending = false;
-        showOrUpdateNotification(false);
+        oriQuietMediaRefresh = true;
+        try {
+            showOrUpdateNotification(false);
+        } finally {
+            oriQuietMediaRefresh = false;
+        }
     }
 
     private void oriScheduleMediaRefresh() {
@@ -5048,6 +5054,19 @@ public class NotificationsController extends BaseController implements Notificat
             arrayList.add(messageObject);
         }
 
+        // Only a quiet media refresh may skip a redundant publication. Inspect
+        // actual posted cards, not a remembered hash of a dismissed notification.
+        final HashMap<String, Notification> posted = new HashMap<>();
+        if (oriQuietMediaRefresh && Build.VERSION.SDK_INT >= 28) {
+            try {
+                for (android.service.notification.StatusBarNotification sbn : systemNotificationManager.getActiveNotifications()) {
+                    if (TextUtils.equals(sbn.getTag(), oriDialogTag()) || TextUtils.equals(sbn.getTag(), oriSummaryTag())) {
+                        posted.put(sbn.getTag() + ":" + sbn.getId(), sbn.getNotification());
+                    }
+                }
+            } catch (RuntimeException e) { FileLog.e(e); }
+        }
+
         LongSparseArray<Integer> oldIdsWear = new LongSparseArray<>();
         for (int i = 0; i < wearNotificationsIds.size(); i++) {
             oldIdsWear.put(wearNotificationsIds.keyAt(i), wearNotificationsIds.valueAt(i));
@@ -5073,6 +5092,14 @@ public class NotificationsController extends BaseController implements Notificat
                 dialogId = li;
                 this.story = story;
                 this.topicId = topicId;
+            }
+
+            boolean skipQuietRefresh() {
+                Notification previous = posted.get(oriDialogTag() + ":" + id);
+                if (previous == null || !oriQuietMediaRefresh) return false;
+                // Keep the existing channel for an update to its already visible card.
+                notification.setChannelId(previous.getChannelId()).setOnlyAlertOnce(true);
+                return OriGramNotificationVisuals.same(previous, notification.build());
             }
 
             void call() {
@@ -5939,7 +5966,14 @@ public class NotificationsController extends BaseController implements Notificat
                 FileLog.d("show summary with id " + notificationId);
             }
             try {
-                notificationManager.notify(oriSummaryTag(), notificationId, mainNotification);
+                Notification previous = posted.get(oriSummaryTag() + ":" + notificationId);
+                if (previous != null && oriQuietMediaRefresh) {
+                    notificationBuilder.setChannelId(previous.getChannelId()).setOnlyAlertOnce(true);
+                    mainNotification = notificationBuilder.build();
+                }
+                if (previous == null || !oriQuietMediaRefresh || !OriGramNotificationVisuals.same(previous, mainNotification)) {
+                    notificationManager.notify(oriSummaryTag(), notificationId, mainNotification);
+                }
             } catch (SecurityException e) {
                 FileLog.e(e);
                 resetNotificationSound(notificationBuilder, lastDialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType);
@@ -5969,6 +6003,7 @@ public class NotificationsController extends BaseController implements Notificat
         FileLog.d("showExtraNotifications: holders.size()=" + holders.size());
         for (int a = 0, size = holders.size(); a < size; a++) {
             NotificationHolder holder = holders.get(a);
+            if (holder.skipQuietRefresh()) continue;
             ids.clear();
             if (Build.VERSION.SDK_INT >= 29 && !DialogObject.isEncryptedDialog(holder.dialogId)) {
                 String shortcutId = createNotificationShortcut(holder.notification, holder.dialogId, holder.name, holder.user, holder.chat, personCache.get(holder.dialogId), !holder.story);
@@ -6617,7 +6652,7 @@ public class NotificationsController extends BaseController implements Notificat
                         if (!oriPendingNotificationAvatars.containsKey(key) && oriPendingNotificationAvatars.size() < 64) {
                             oriPendingNotificationAvatars.put(key, now);
                             if (!getFileLoader().isLoadingFile(key)) {
-                                getFileLoader().loadFile(location, peer, null, FileLoader.PRIORITY_NORMAL, 1);
+                                getFileLoader().loadFile(location, peer, "jpg", FileLoader.PRIORITY_HIGH, 1);
                             }
                         }
                         if (avatar.isFile()) {
@@ -6638,27 +6673,8 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                 }
             }
-            // No photo yet (or no photo at all): use a local initials avatar.
-            // Callers gate this on the same privacy conditions as real photos.
-            if (TextUtils.isEmpty(label)) return null;
-            int size = Math.max(1, Math.min(192, AndroidUtilities.dp(64)));
-            Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(result);
-            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            int index = AvatarDrawable.getColorIndex(peerId);
-            paint.setShader(new LinearGradient(0, 0, 0, size,
-                    Theme.getColor(Theme.keys_avatar_background[index]),
-                    Theme.getColor(Theme.keys_avatar_background2[index]), Shader.TileMode.CLAMP));
-            canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
-            StringBuilder symbols = new StringBuilder();
-            AvatarDrawable.getAvatarSymbols(label.toString(), null, null, symbols);
-            paint.setShader(null);
-            paint.setColor(Color.WHITE);
-            paint.setTypeface(AndroidUtilities.bold());
-            paint.setTextSize(size * .36f);
-            paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(symbols.toString(), size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
-            return result;
+            // Do not substitute initials for a missing notification photo.
+            return null;
         } catch (RuntimeException e) {
             FileLog.e(e);
             return null;
