@@ -1530,137 +1530,114 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    /** A noninteractive miniature chat shared by the collapsed row and editor. */
+    /** Compact appearance samples, shared by the collapsed row and editor. */
     private final class AppearanceAssetsPreview extends LinearLayout {
         final ImageView[] icons = new ImageView[org.telegram.messenger.OriGramAppearanceSamples.iconCount()];
         final ImageView[] emojis = new ImageView[org.telegram.messenger.OriGramAppearanceSamples.emojiCount()];
-        final TextView sampleTitle, sampleText, sampleBold, sampleItalic, sampleHint, sampleTime;
-        final LinearLayout header, incoming, outgoing, actions, composer;
+        final TextView sampleTitle, sampleText, sampleBold, sampleItalic;
+        final ImageView launcherIcon;
         String iconKey, emojiKey, fontKey;
         int iconRevision, emojiRevision, fontRevision;
+        int launcherResource = -1;
 
         AppearanceAssetsPreview(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(8), dp(8), dp(8), dp(8));
+            setGravity(Gravity.CENTER_HORIZONTAL);
+            setPadding(dp(10), dp(10), dp(10), dp(8));
             setClipToOutline(true);
 
-            header = new LinearLayout(context);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setPadding(dp(4), 0, dp(4), 0);
-            addIcon(header, 0, false);
-            sampleTitle = sampleLabel(context, "OriGram", 16);
-            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
-            titleParams.leftMargin = dp(6);
-            header.addView(sampleTitle, titleParams);
-            addIcon(header, 1, false);
-            addView(header, new LinearLayout.LayoutParams(-1, dp(38)));
+            LinearLayout top = new LinearLayout(context);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            launcherIcon = new ImageView(context);
+            launcherIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            launcherIcon.setContentDescription(fontText("Иконка приложения", "App icon"));
+            top.addView(launcherIcon, new LinearLayout.LayoutParams(dp(62), dp(62)));
 
-            incoming = new LinearLayout(context);
-            incoming.setOrientation(VERTICAL);
-            incoming.setPadding(dp(12), dp(8), dp(12), dp(8));
-            sampleText = sampleLabel(context, fontText("Привет! Как тебе новый стиль?", "Hey! How do you like the new look?"), 14);
-            incoming.addView(sampleText, new LinearLayout.LayoutParams(-2, -2));
-            LinearLayout.LayoutParams inParams = new LinearLayout.LayoutParams(-2, -2);
-            inParams.gravity = Gravity.START;
-            inParams.topMargin = dp(6);
-            inParams.rightMargin = dp(24);
-            addView(incoming, inParams);
+            LinearLayout textSamples = new LinearLayout(context);
+            textSamples.setOrientation(VERTICAL);
+            textSamples.setGravity(Gravity.CENTER);
+            textSamples.setPadding(dp(6), 0, dp(6), 0);
+            sampleTitle = sampleLabel(context, "Аа Bb 0123", 22);
+            textSamples.addView(sampleTitle, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout styles = new LinearLayout(context);
+            styles.setGravity(Gravity.CENTER);
+            sampleText = sampleLabel(context, fontText("Обычный", "Regular"), 13);
+            sampleBold = sampleLabel(context, fontText("Жирный", "Bold"), 13);
+            sampleItalic = sampleLabel(context, fontText("Курсив", "Italic"), 13);
+            for (TextView label : new TextView[]{sampleText, sampleBold, sampleItalic}) {
+                styles.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            textSamples.addView(styles, new LinearLayout.LayoutParams(-1, -2));
+            top.addView(textSamples, new LinearLayout.LayoutParams(0, -2, 1f));
+            addView(top, new LinearLayout.LayoutParams(-1, -2));
 
-            outgoing = new LinearLayout(context);
-            outgoing.setOrientation(VERTICAL);
-            outgoing.setPadding(dp(10), dp(8), dp(10), dp(6));
-            sampleBold = sampleLabel(context, fontText("Отлично!", "Love it!"), 14);
-            sampleItalic = sampleLabel(context, fontText("Всё на своём месте", "Everything in its place"), 14);
-            outgoing.addView(sampleBold, new LinearLayout.LayoutParams(-2, -2));
-            outgoing.addView(sampleItalic, new LinearLayout.LayoutParams(-2, -2));
+            LinearLayout iconRow = new LinearLayout(context);
+            iconRow.setGravity(Gravity.CENTER);
+            for (int i = 0; i < icons.length; i++) {
+                ImageView image = new ImageView(context);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                image.setPadding(dp(5), dp(6), dp(5), dp(6));
+                image.setImageResource(org.telegram.messenger.OriGramAppearanceSamples.iconId(i));
+                iconRow.addView(image, new LinearLayout.LayoutParams(0, dp(32), 1f));
+                icons[i] = image;
+            }
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(-1, -2);
+            iconParams.topMargin = dp(4);
+            addView(iconRow, iconParams);
 
             LinearLayout emojiRow = new LinearLayout(context);
-            emojiRow.setGravity(Gravity.CENTER_VERTICAL);
+            emojiRow.setGravity(Gravity.CENTER);
             for (int i = 0; i < emojis.length; i++) {
                 ImageView image = new ImageView(context);
                 image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                image.setPadding(dp(2), dp(3), dp(2), dp(3));
+                image.setPadding(dp(5), dp(3), dp(5), dp(3));
                 image.setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(
                         org.telegram.messenger.OriGramAppearanceSamples.emoji(i)));
-                emojiRow.addView(image, new LinearLayout.LayoutParams(dp(29), dp(29)));
+                emojiRow.addView(image, new LinearLayout.LayoutParams(0, dp(34), 1f));
                 emojis[i] = image;
             }
-            outgoing.addView(emojiRow, new LinearLayout.LayoutParams(-2, -2));
-            sampleTime = sampleLabel(context, "12:34", 10);
-            sampleTime.setGravity(Gravity.END);
-            outgoing.addView(sampleTime, new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(-2, -2);
-            outParams.gravity = Gravity.END;
-            outParams.topMargin = dp(5);
-            outParams.leftMargin = dp(24);
-            addView(outgoing, outParams);
-
-            actions = new LinearLayout(context);
-            actions.setGravity(Gravity.CENTER);
-            for (int i = 2; i < 6; i++) addIcon(actions, i, true);
-            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(34));
-            actionParams.topMargin = dp(6);
-            addView(actions, actionParams);
-
-            composer = new LinearLayout(context);
-            composer.setGravity(Gravity.CENTER_VERTICAL);
-            composer.setPadding(dp(3), 0, dp(3), 0);
-            addIcon(composer, 6, false);
-            sampleHint = sampleLabel(context, fontText("Сообщение", "Message"), 14);
-            composer.addView(sampleHint, new LinearLayout.LayoutParams(0, -2, 1f));
-            addIcon(composer, 7, false);
-            addIcon(composer, 8, false);
-            LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, dp(38));
-            composerParams.topMargin = dp(5);
-            addView(composer, composerParams);
-
+            addView(emojiRow, new LinearLayout.LayoutParams(-1, -2));
             updateSampleColors();
+            refreshLauncherIcon();
         }
 
         private TextView sampleLabel(Context context, CharSequence text, int size) {
             TextView label = new TextView(context);
             label.setText(text);
             label.setTextSize(size);
+            label.setGravity(Gravity.CENTER);
             label.setIncludeFontPadding(false);
             label.setMaxLines(2);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             return label;
         }
 
-        private void addIcon(LinearLayout row, int index, boolean weighted) {
-            ImageView image = new ImageView(getContext());
-            image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            image.setPadding(dp(8), dp(7), dp(8), dp(7));
-            image.setImageResource(org.telegram.messenger.OriGramAppearanceSamples.iconId(index));
-            row.addView(image, new LinearLayout.LayoutParams(weighted ? 0 : dp(38), -1, weighted ? 1f : 0f));
-            icons[index] = image;
+        private void refreshLauncherIcon() {
+            Context app = getContext().getApplicationContext();
+            int resource = app.getApplicationInfo().icon;
+            if (resource == launcherResource && launcherIcon.getDrawable() != null) return;
+            try {
+                launcherIcon.setImageDrawable(app.getPackageManager().getApplicationIcon(app.getApplicationInfo()));
+                launcherResource = resource;
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+                launcherIcon.setImageResource(R.drawable.origram_icon_sky_foreground);
+            }
         }
 
         private void updateSampleColors() {
-            setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_chat_wallpaper)));
-            int panel = getThemedColor(Theme.key_chat_messagePanelBackground);
-            header.setBackground(Theme.createRoundRectDrawable(dp(12), panel));
-            actions.setBackground(Theme.createRoundRectDrawable(dp(12), panel));
-            composer.setBackground(Theme.createRoundRectDrawable(dp(12), panel));
-            int radius = dp(Math.max(4, Math.min(20, SharedConfig.bubbleRadius)));
-            incoming.setBackground(Theme.createRoundRectDrawable(radius, getThemedColor(Theme.key_chat_inBubble)));
-            outgoing.setBackground(Theme.createRoundRectDrawable(radius, getThemedColor(Theme.key_chat_outBubble)));
-            sampleTitle.setTextColor(getThemedColor(Theme.key_chat_messagePanelText));
-            sampleText.setTextColor(getThemedColor(Theme.key_chat_messageTextIn));
-            sampleBold.setTextColor(getThemedColor(Theme.key_chat_messageTextOut));
-            sampleItalic.setTextColor(getThemedColor(Theme.key_chat_messageTextOut));
-            sampleTime.setTextColor(getThemedColor(Theme.key_chat_outTimeText));
-            sampleHint.setTextColor(getThemedColor(Theme.key_chat_messagePanelHint));
-            for (int i = 0; i < icons.length; i++) {
-                icons[i].setColorFilter(getThemedColor(i == 8 ? Theme.key_chat_messagePanelSend
-                        : Theme.key_chat_messagePanelIcons));
-            }
+            setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_windowBackgroundWhite)));
+            int text = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+            sampleTitle.setTextColor(text);
+            sampleText.setTextColor(text);
+            sampleBold.setTextColor(text);
+            sampleItalic.setTextColor(text);
+            for (ImageView icon : icons) icon.setColorFilter(text);
         }
 
         private void applySampleFonts(android.graphics.Typeface[] faces) {
             sampleText.setTypeface(faces[0]);
-            sampleHint.setTypeface(faces[0]);
-            sampleTime.setTypeface(faces[0]);
             sampleTitle.setTypeface(faces[1]);
             sampleBold.setTypeface(faces[2]);
             sampleItalic.setTypeface(faces[3]);
@@ -1668,6 +1645,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         void refresh(boolean force) {
             updateSampleColors();
+            refreshLauncherIcon();
             final Context app = getContext().getApplicationContext();
             final boolean system = org.telegram.messenger.OriGramSystemFonts.requested(app);
             final String fontId = org.telegram.messenger.OriGramSystemFonts.requestedId(app);
@@ -1775,8 +1753,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout controls;
         final OriGramPreviewEditor.TitleView title;
         final android.graphics.drawable.ColorDrawable cover;
-        final String[] titles = {ogText("icon_pack_title"), ogText("system_font_title"), ogText("local_emoji_title")};
-        int selected = Math.max(0, Math.min(2, appearanceAssetsTab));
+        final String[] titles = {ogText("icon_pack_title"), ogText("system_font_title"), ogText("local_emoji_title"),
+                fontText("Иконка приложения", "App icon")};
+        int selected = Math.max(0, Math.min(titles.length - 1, appearanceAssetsTab));
         int controlsRevision;
         OriGramActionButton applyFontButton;
         boolean closing;
@@ -1823,7 +1802,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             tabs.setBackground(OriGramPreviewEditor.tabSurface(getThemedColor(Theme.key_windowBackgroundWhite)));
             tabs.setClipToOutline(true);
             tabs.setTabGestures(this::selectTab);
-            int[] tabIcons = {R.drawable.msg_palette, R.drawable.origram_control_text, R.drawable.input_smile};
+            int[] tabIcons = {R.drawable.msg_palette, R.drawable.origram_control_text, R.drawable.input_smile, R.drawable.msg_newphone};
             for (int i = 0; i < titles.length; i++) {
                 final int index = i;
                 ImageView button = new ImageView(context);
@@ -2134,7 +2113,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (!requestedFont.isEmpty()) loadVariableControls(requestedFont, revision);
                 hint = fontText("Применение обновляет интерфейс без перезапуска приложения. Удерживайте собственный шрифт для экспорта или удаления.",
                         "Apply updates the interface without restarting the app. Hold a custom font to export or remove it.");
-            } else {
+            } else if (selected == 2) {
                 String requested = org.telegram.messenger.OriGramLocalEmoji.requestedId(context);
                 addChoice(ogText("local_emoji_native"), requested.isEmpty(), () -> {
                     if (!localEmojiBusy && !requested.isEmpty()) changeLocalEmoji(null);
@@ -2161,6 +2140,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     hint = fontText("Эмодзи применяются без перезапуска. Удерживайте набор для экспорта или удаления.",
                             "Emoji are applied without restarting. Hold a set to export or remove it.");
                 } else hint = ogText("local_emoji_unsupported");
+            } else {
+                AppIconsSelectorCell selector = new AppIconsSelectorCell(context, ThemeActivity.this, currentAccount);
+                controls.addView(selector, new LinearLayout.LayoutParams(-1, -2));
+                hint = fontText("Выберите иконку приложения. Для смены системной иконки используется соответствующая сборка OriGram.",
+                        "Choose an app icon. Changing the system icon uses the corresponding OriGram build.");
             }
             View[] children = new View[controls.getChildCount()];
             for (int i = 0; i < children.length; i++) children[i] = controls.getChildAt(i);
@@ -3685,9 +3669,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             createNewThemeRow = rowCount++;
             lastShadowRow = rowCount++;
         } else if (currentType == THEME_TYPE_BASIC) {
-            appIconHeaderRow = rowCount++;
-            appIconSelectorRow = rowCount++;
-            // One passive preview replaces the former three separate rows.
+            // All appearance assets, including the launcher icon, use one preview.
             iconPackRow = rowCount++;
             appIconShadowRow = rowCount++;
 
