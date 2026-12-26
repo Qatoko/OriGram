@@ -6146,8 +6146,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else if (option == MessageOption.POLL_RESULTS) icon = R.drawable.msg_pollstop;
                 else if (option == MessageOption.KEEP_POSITION) icon = R.drawable.msg_pinnedlist;
                 else if (option == MessageOption.DISMISS_KEYBOARD) icon = R.drawable.ori_native_resize;
-                else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.origram_pack_native_ic_action_play;
-                else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.settings_sounds;
+                else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.ori_logic_play;
+                else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.ori_logic_volume;
             } else if (pos == sendByEnterRow) {
                 title = getString(R.string.SendByEnter);
                 icon = R.drawable.msg_send;
@@ -6157,19 +6157,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (pos == directShareRow) {
                 title = getString(R.string.DirectShare); hint = getString(R.string.DirectShareInfo); checked = SharedConfig.directShare; icon = R.drawable.msg_share;
             } else if (pos == nextMediaTapRow) {
-                icon = R.drawable.msg_filled_data_videos;
+                icon = R.drawable.ori_logic_video;
                 title = getString(R.string.NextMediaTap); hint = getString(R.string.NextMediaTapInfo); checked = SharedConfig.nextMediaTap;
             } else if (pos == raiseToListenRow) {
-                icon = R.drawable.settings_sounds;
+                icon = R.drawable.ori_logic_volume;
                 title = getString(R.string.RaiseToListen); hint = getString(R.string.RaiseToListenInfo); checked = SharedConfig.raiseToListen;
             } else if (pos == raiseToSpeakRow) {
                 icon = R.drawable.speech_row_mic;
                 title = getString(R.string.RaiseToSpeak); hint = getString(R.string.RaiseToSpeakInfo); checked = SharedConfig.raiseToSpeak;
             } else if (pos == pauseOnRecordRow) {
-                icon = R.drawable.origram_pack_native_ic_action_pause;
+                icon = R.drawable.ori_logic_pause;
                 title = getString(R.string.PauseMusicOnRecord); hint = getString(R.string.PauseMusicOnRecordInfo); checked = SharedConfig.pauseMusicOnRecord;
             } else if (pos == pauseOnMediaRow) {
-                icon = R.drawable.msg_filled_data_music;
+                icon = R.drawable.ori_logic_play_circle;
                 title = getString(R.string.PauseMusicOnMedia); checked = SharedConfig.pauseMusicOnMedia;
             }
             button.setTypeface(android.text.TextUtils.isEmpty(hint) ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);

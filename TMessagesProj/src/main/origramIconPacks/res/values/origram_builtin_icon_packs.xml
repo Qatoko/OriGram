@@ -65,7 +65,11 @@
         <item>@drawable/origram_builtin_tabler_ic_action_next</item>
         <item>ic_action_pause</item>
         <item>@drawable/origram_builtin_tabler_ic_action_pause</item>
+        <item>ori_logic_pause</item>
+        <item>@drawable/origram_builtin_tabler_ic_action_pause</item>
         <item>ic_action_play</item>
+        <item>@drawable/origram_builtin_tabler_ic_action_play</item>
+        <item>ori_logic_play</item>
         <item>@drawable/origram_builtin_tabler_ic_action_play</item>
         <item>ic_action_previous</item>
         <item>@drawable/origram_builtin_tabler_ic_action_previous</item>
@@ -707,7 +711,11 @@
         <item>@drawable/origram_builtin_solar_ic_action_next</item>
         <item>ic_action_pause</item>
         <item>@drawable/origram_builtin_solar_ic_action_pause</item>
+        <item>ori_logic_pause</item>
+        <item>@drawable/origram_builtin_solar_ic_action_pause</item>
         <item>ic_action_play</item>
+        <item>@drawable/origram_builtin_solar_ic_action_play</item>
+        <item>ori_logic_play</item>
         <item>@drawable/origram_builtin_solar_ic_action_play</item>
         <item>ic_action_previous</item>
         <item>@drawable/origram_builtin_solar_ic_action_previous</item>
