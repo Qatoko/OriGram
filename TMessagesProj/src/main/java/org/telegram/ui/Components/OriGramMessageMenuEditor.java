@@ -157,9 +157,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static final String CHAT_PREFS = "origram_chat_overflow_menu";
-    private static final int MESSAGES = 0, OVERFLOW_SECTION = 1;
+    private static final int MESSAGES = 0, OVERFLOW_SECTION = 1, TEST_SECTION = 2;
     public static final int OVERFLOW_PRIVATE = 2, OVERFLOW_GROUP = 3, OVERFLOW_CHANNEL = 4;
-    private static final int SECTION_COUNT = 2;
+    private static final int SECTION_COUNT = 3, PASSIVE_SECTION_COUNT = 2;
 
     // IDs are the ordinary ChatActivity header submenu IDs, not message OPTION_* IDs.
     // The notification swipe-back row has no native ID; its synthetic ID is -1.
@@ -517,6 +517,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private float tabProgress, headerProgress;
     private int renderedGestureSlot = -1;
     private int section = MESSAGES, sectionTarget = MESSAGES;
+    private int lastConfigSection = MESSAGES;
+    private TestChat testChat;
+    private org.telegram.ui.ActionBar.ActionBarPopupWindow testPopup;
+    private boolean testing() { return section == TEST_SECTION; }
     private boolean sectionChanging, modeChanging;
     private int modeGeneration;
     private int sectionGeneration;
@@ -534,7 +538,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private SharedPreferences currentPrefs() { return chatOverflow() ? chatPrefs(OVERFLOW_PRIVATE) : prefs(false); }
 
     private String sectionTitle(int index) {
-        return index == OVERFLOW_SECTION ? tr("Три точки", "More menu") : tr("Сообщения и посты", "Messages and posts");
+        if (index == TEST_SECTION) return tr("Предпросмотр", "Preview");
+        return index == OVERFLOW_SECTION ? tr("Три точки", "More menu") : tr("Сообщения", "Messages");
     }
     private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
 
@@ -551,7 +556,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private static final int DOT_SPACING_DP = 24;
         private static final int DOT_CENTER_OFFSET_DP = 33;
         private final Theme.ResourcesProvider provider;
-        private final android.graphics.Bitmap[] cards = new android.graphics.Bitmap[SECTION_COUNT];
+        private final android.graphics.Bitmap[] cards = new android.graphics.Bitmap[PASSIVE_SECTION_COUNT];
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.Rect visibleRect = new android.graphics.Rect();
         private final RectF rect = new RectF();
@@ -560,9 +565,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private int fadeColor;
         private boolean fadeColorSet;
         private final android.graphics.Rect iconBounds = new android.graphics.Rect();
-        private final float[] offsets = new float[SECTION_COUNT];
-        private final int[] directions = new int[SECTION_COUNT];
-        private final long[] pauseUntil = new long[SECTION_COUNT];
+        private final float[] offsets = new float[PASSIVE_SECTION_COUNT];
+        private final int[] directions = new int[PASSIVE_SECTION_COUNT];
+        private final long[] pauseUntil = new long[PASSIVE_SECTION_COUNT];
         private final int slop;
         private final java.util.function.IntConsumer open;
         private java.util.function.IntConsumer sectionChanged;
@@ -592,15 +597,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         private int color(int key) { return Theme.getColor(key, provider); }
-        private int index(int value) { return Math.max(0, Math.min(SECTION_COUNT - 1, value)); }
+        private int index(int value) { return Math.max(0, Math.min(PASSIVE_SECTION_COUNT - 1, value)); }
         private float boundedSlide(float value) {
-            return Math.max(selected == SECTION_COUNT - 1 ? 0f : -stride(),
+            return Math.max(selected == PASSIVE_SECTION_COUNT - 1 ? 0f : -stride(),
                     Math.min(selected == 0 ? 0f : stride(), value));
         }
         private String name(int section) {
             boolean ru = "ru".equals(OriGramSettingsStrings.language());
             return section == OVERFLOW_SECTION ? (ru ? "Три точки" : "More menu")
-                    : (ru ? "Сообщения и посты" : "Messages and posts");
+                    : (ru ? "Сообщения" : "Messages");
         }
         private void updateDescription() { setContentDescription(title() + " · " + name(selected)); }
 
@@ -609,7 +614,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         }
 
         public void setSelectedSection(int section) {
-            if (section < 0 || section >= SECTION_COUNT) return;
+            if (section < 0 || section >= PASSIVE_SECTION_COUNT) return;
             if (selected == section && slide == 0f && settle == null && !dragging) return;
             carouselFollow.stop();
             if (settle != null) settle.cancel();
@@ -862,7 +867,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 scrollVelocity = 0f;
             }
             paint.setTextAlign(Paint.Align.CENTER);
-            for (int delta = -selected; delta < SECTION_COUNT - selected; delta++) {
+            for (int delta = -selected; delta < PASSIVE_SECTION_COUNT - selected; delta++) {
                 float x = center + delta * stride() + slide;
                 if (x + cardWidth() / 2f < 0 || x - cardWidth() / 2f > getWidth()) continue;
                 float emphasis = 1f - Math.min(1f, Math.abs(x - center) / stride());
@@ -889,8 +894,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             // Cyclic transitions (last <-> first) crossfade between the endpoints.
             int inactive = ColorUtils.setAlphaComponent(color(Theme.key_windowBackgroundWhiteGrayText), 90);
             int active = color(Theme.key_windowBackgroundWhiteBlueText);
-            for (int i = 0; i < SECTION_COUNT; i++) {
-                float x = center + (i - (SECTION_COUNT - 1) / 2f) * dp(DOT_SPACING_DP);
+            for (int i = 0; i < PASSIVE_SECTION_COUNT; i++) {
+                float x = center + (i - (PASSIVE_SECTION_COUNT - 1) / 2f) * dp(DOT_SPACING_DP);
                 float weight = i == selected ? 1f - progress : i == next ? progress : 0f;
                 paint.setColor(ColorUtils.blendARGB(inactive, active, weight));
                 canvas.drawCircle(x, dp(VIEWPORT_HEIGHT_DP + DOT_CENTER_OFFSET_DP), dp(2) + (dp(3) - dp(2)) * weight, paint);
@@ -901,9 +906,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         private int dotAt(float x, float y) {
             if (y < dp(VIEWPORT_HEIGHT_DP + 25) || y >= getHeight()) return -1;
-            float position = (x - getWidth() / 2f) / dp(DOT_SPACING_DP) + (SECTION_COUNT - 1) / 2f;
+            float position = (x - getWidth() / 2f) / dp(DOT_SPACING_DP) + (PASSIVE_SECTION_COUNT - 1) / 2f;
             int dot = Math.round(position);
-            return dot >= 0 && dot < SECTION_COUNT ? dot : -1;
+            return dot >= 0 && dot < PASSIVE_SECTION_COUNT ? dot : -1;
         }
 
         private void settleToSection(int target) {
@@ -1023,13 +1028,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     /** The last requested editor tab, including an in-flight transition. */
     public int getSelectedSection() {
-        return sectionTarget;
+        return sectionTarget == TEST_SECTION ? lastConfigSection : sectionTarget;
     }
 
     /** Set the carousel's selected section before the editor first becomes visible. */
     public void setInitialSection(int target) {
         if (target < 0 || target >= SECTION_COUNT || section == target) return;
-        section = sectionTarget = target;
+        if (target == TEST_SECTION || testing()) {
+            sectionTarget = target;
+            switchTestSection(target);
+            return;
+        }
+        section = sectionTarget = lastConfigSection = target;
         posts = false;
         loadActive();
         adapter.notifyDataSetChanged();
@@ -1051,6 +1061,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
         root = new OriGramPreviewLayout.Host(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = OriGramPreviewLayout.availableHeight(heightSpec, this);
+                if (testing()) {
+                    super.onMeasure(widthSpec, heightSpec);
+                    return;
+                }
                 int chrome = OriGramPreviewLayout.panelChrome(0);
                 int bottomPadding = OriGramPreviewLayout.contentBottom(navigationInset);
                 // Keep the editable menu's five-row body cap, but use the same
@@ -1426,7 +1440,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         tabStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
         tabStrip.setPadding(dp(3), dp(3), dp(3), dp(3));
-        int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_actions};
+        int[] tabIcons = {R.drawable.msg_discussion, R.drawable.msg_actions, R.drawable.msg_search};
         for (int i = 0; i < tabs.length; i++) {
             final int target = i;
             ImageView tab = new ImageView(context);
@@ -1541,7 +1555,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     public OriGramSheetMotion.BackMotion createSettingsBackMotion(OriGramPreviewBackground background) {
-        if (closingFromDrag || modeChanging || sectionChanging || gestureMode || resetMenuOverlay.isOpen()) return null;
+        if (closingFromDrag || modeChanging || sectionChanging || gestureMode || resetMenuOverlay.isOpen()
+                || testPopup != null && testPopup.isShowing()) return null;
         return OriGramPreviewTransition.beginBack(panel, background, () -> {
             dismissPanelFromDrag();
             return true;
@@ -1581,6 +1596,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private void applyNavigationInsetToContent() {
         OriGramPreviewLayout.setBottomPadding(additionsScroll, OriGramPreviewLayout.contentBottom(navigationInset));
+        panel.setPadding(dp(12), 0, dp(12), testing() ? OriGramPreviewLayout.contentBottom(navigationInset) : 0);
     }
 
     private void dismissPanelFromDrag() {
@@ -1599,6 +1615,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void cleanupEditor() {
+        dismissTestPopup();
         if (oriGramBackCleanup != null) {
             oriGramBackCleanup.run();
             oriGramBackCleanup = null;
@@ -2188,6 +2205,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void startSectionTransition(int target) {
+        if (target == TEST_SECTION || testing()) {
+            switchTestSection(target);
+            return;
+        }
+        lastConfigSection = target;
         int generation = ++sectionGeneration;
         clearPreviewTransition();
         sectionChanging = true;
@@ -2214,6 +2236,241 @@ public final class OriGramMessageMenuEditor extends Dialog {
         animateSection(generation);
     }
 
+    /** The test page is a real scrollable view, not an editable menu snapshot. */
+    private void switchTestSection(int target) {
+        dismissTestPopup();
+        if (resetMenuOverlay.isOpen()) resetMenuOverlay.close(false);
+        ++sectionGeneration;
+        clearPreviewTransition();
+        sectionChanging = false;
+        gestureMode = false;
+        selectedGesture = -1;
+        renderedGestureSlot = -1;
+        section = sectionTarget = target;
+        posts = false;
+        boolean test = testing();
+        preview.setVisibility(test ? View.GONE : View.VISIBLE);
+        if (test && testChat == null) {
+            testChat = new TestChat(getContext());
+            previewHost.addView(testChat, new FrameLayout.LayoutParams(-1, -1));
+        }
+        if (testChat != null) testChat.setVisibility(test ? View.VISIBLE : View.GONE);
+        additionsHost.setVisibility(test ? View.GONE : View.VISIBLE);
+        drag.attachToRecyclerView(test ? null : preview);
+        if (!test) {
+            lastConfigSection = target;
+            loadActive();
+            adapter.notifyDataSetChanged();
+            ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
+            rebuildAdditions();
+            additionsScroll.scrollTo(0, 0);
+        }
+        updateTabs();
+        updateHeader();
+        applyNavigationInsetToContent();
+        root.requestLayout();
+        View page = test ? testChat : preview;
+        page.animate().cancel();
+        page.setAlpha(.65f);
+        page.animate().alpha(1f).setDuration(180).setInterpolator(CubicBezierInterpolator.DEFAULT).start();
+    }
+
+    private void dismissTestPopup() {
+        org.telegram.ui.ActionBar.ActionBarPopupWindow window = testPopup;
+        testPopup = null;
+        if (window != null && window.isShowing()) window.dismiss(false);
+    }
+
+    private void testAction(CharSequence label) {
+        dismissTestPopup();
+        if (!testing()) return;
+        testChat.status.setText(tr("Выбрано: ", "Selected: ") + label);
+    }
+
+    private ArrayList<Entry> sampleRows(Entry[] available, SharedPreferences config) {
+        ArrayList<Entry> rows = visible(config, available);
+        // Same empty-menu fallback as the real message menu.
+        if (rows.isEmpty()) Collections.addAll(rows, available);
+        return rows;
+    }
+
+    private void showTestMenu(View anchor, boolean overflow, int type, boolean own, boolean post, String[] keys) {
+        if (!testing() || closingFromDrag || !anchor.isAttachedToWindow()) return;
+        dismissTestPopup();
+        Context context = anchor.getContext();
+        SharedPreferences config = overflow ? chatPrefs(type) : prefs(post);
+        Entry[] source = overflow ? chatEntries(type) : entries(post);
+        HashSet<String> allowed = new HashSet<>();
+        Collections.addAll(allowed, keys);
+        ArrayList<Entry> available = new ArrayList<>();
+        for (Entry entry : source) if (allowed.contains(entry.key)) available.add(entry);
+        ArrayList<Entry> rows = sampleRows(available.toArray(new Entry[0]), config);
+        boolean reactions = !overflow && reactionsVisible(post);
+        boolean below = reactions && reactionsBelow(post);
+        org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout content =
+                new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(context, provider);
+        content.setFitItems(true);
+        content.setAnimationEnabled(false);
+        java.util.HashMap<String, String> groups = readHorizontal(config);
+        java.util.HashMap<View, String> members = new java.util.HashMap<>();
+        if (reactions && !below) content.addView(testReactions(context), new LinearLayout.LayoutParams(-1, dp(44)));
+        for (Entry entry : rows) {
+            org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
+                    new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
+            item.setTextAndIcon(LocaleController.getString(entry.label), entry.icon);
+            boolean danger = "delete".equals(entry.key) || "report".equals(entry.key);
+            item.setColorKeys(danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem,
+                    danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItemIcon);
+            item.setOnClickListener(v -> testAction(LocaleController.getString(entry.label)));
+            content.addView(item, new LinearLayout.LayoutParams(-1, -2));
+            if (groups.containsKey(entry.key)) members.put(item, groups.get(entry.key));
+        }
+        if (reactions && below) content.addView(testReactions(context), new LinearLayout.LayoutParams(-1, dp(44)));
+        content.applyOriGramHorizontalRows(members);
+        if (rows.isEmpty() && !reactions) return;
+        android.graphics.Rect visible = new android.graphics.Rect();
+        anchor.getWindowVisibleDisplayFrame(visible);
+        int width = Math.min(dp(280), Math.max(dp(160), visible.width() - dp(16)));
+        int maxHeight = Math.max(dp(120), visible.height() - dp(24));
+        content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+        int height = Math.min(maxHeight, Math.max(dp(48), content.getMeasuredHeight()));
+        int[] at = new int[2];
+        anchor.getLocationOnScreen(at);
+        int x = Math.max(visible.left, Math.min(visible.right - width, at[0] + anchor.getWidth() - width));
+        int y = at[1] + anchor.getHeight();
+        if (y + height > visible.bottom) y = at[1] - height;
+        y = Math.max(visible.top, Math.min(visible.bottom - height, y));
+        org.telegram.ui.ActionBar.ActionBarPopupWindow popup =
+                new org.telegram.ui.ActionBar.ActionBarPopupWindow(content, width, height, true);
+        popup.setAnimationEnabled(false);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setClippingEnabled(true);
+        popup.setOnDismissListener(() -> { if (testPopup == popup) testPopup = null; });
+        testPopup = popup;
+        try {
+            popup.showAtLocation(editorHost, Gravity.TOP | Gravity.LEFT, x, y);
+        } catch (RuntimeException e) {
+            testPopup = null;
+            org.telegram.messenger.FileLog.e(e);
+        }
+    }
+
+    private LinearLayout testReactions(Context context) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER);
+        for (String emoji : new String[]{"👍", "❤️", "🔥", "😂", "😮", "😢"}) {
+            TextView label = text(emoji, 23, color(Theme.key_actionBarDefaultSubmenuItem));
+            label.setGravity(Gravity.CENTER);
+            label.setText(org.telegram.messenger.Emoji.replaceEmoji(emoji, label.getPaint().getFontMetricsInt(), false));
+            row.addView(label, new LinearLayout.LayoutParams(0, -1, 1));
+            label.setOnClickListener(v -> testAction(emoji));
+        }
+        return row;
+    }
+
+    private final class TestChat extends LinearLayout {
+        final TextView status;
+        final LinearLayout items;
+
+        TestChat(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setBackground(rounded(color(Theme.key_chat_wallpaper), 12));
+            status = text(tr("Нажмите или удерживайте сообщение, либо откройте три точки.",
+                    "Tap or hold a message, or open the three-dot menu."), 13, color(Theme.key_windowBackgroundWhiteGrayText));
+            status.setGravity(Gravity.CENTER);
+            status.setPadding(dp(10), dp(8), dp(10), dp(8));
+            status.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 12));
+            addView(status, new LinearLayout.LayoutParams(-1, -2));
+
+            ScrollView scroll = new ScrollView(context);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setFillViewport(false);
+            items = new LinearLayout(context);
+            items.setOrientation(VERTICAL);
+            items.setPadding(dp(8), dp(6), dp(8), dp(12));
+            scroll.addView(items, new ScrollView.LayoutParams(-1, -2));
+            addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+            header(tr("Личная переписка", "Private chat"), OVERFLOW_PRIVATE,
+                    "mute", "call", "video_call", "search", "translate", "contact", "timer", "wallpaper", "shortcut", "clear", "delete");
+            bubble(tr("Привет! Проверим новое меню?", "Hi! Shall we test the new menu?"), false, false,
+                    "reply", "copy", "forward", "pin", "translate", "report", "delete");
+            bubble(tr("Да! Попробуй нажать на сообщение.", "Yes! Try tapping a message."), true, false,
+                    "reply", "copy", "forward", "pin", "translate", "edit", "delete");
+            bubble(tr("📎  Пример файла.pdf", "📎  Sample file.pdf"), false, false,
+                    "reply", "save_file", "share", "forward", "pin", "report", "delete");
+            header(tr("Групповой чат", "Group chat"), OVERFLOW_GROUP,
+                    "topics", "mute", "search", "boost", "translate", "report", "wallpaper", "clear", "open_forum", "close_topic", "delete");
+            bubble(tr("Миша · Обсуждение проекта", "Misha · Project discussion"), false, false,
+                    "reply", "copy", "thread", "topic", "forward", "pin", "translate", "report", "delete");
+            bubble(tr("📷  Пример фотографии", "📷  Sample photo"), true, false,
+                    "reply", "save_gallery", "save_file", "share", "forward", "pin", "edit", "delete");
+            bubble(tr("А здесь обычный текст в группе.", "And here is regular group text."), false, false,
+                    "reply", "copy", "forward", "pin", "translate", "report", "delete");
+            header(tr("Канал", "Channel"), OVERFLOW_CHANNEL,
+                    "mute", "direct", "search", "boost", "translate", "report", "wallpaper", "clear", "delete");
+            bubble(tr("Новый пост\nСегодня тестируем оформление OriGram.", "New post\nToday we are testing OriGram's appearance."), false, true,
+                    "copy", "copy_link", "forward", "pin", "translate", "report", "fact_check", "delete");
+            bubble(tr("Опрос\nКакой вариант вам нравится?\n○ Первый     ○ Второй", "Poll\nWhich option do you like?\n○ First     ○ Second"), false, true,
+                    "copy_link", "forward", "poll_stats", "unvote", "report", "delete");
+            bubble(tr("📷  Пост с фотографией", "📷  Photo post"), false, true,
+                    "copy_link", "save_gallery", "save_file", "share", "forward", "report", "delete");
+            bubble(tr("Собственный пост", "Your own post"), true, true,
+                    "copy", "copy_link", "forward", "pin", "translate", "edit", "delete");
+        }
+
+        private void header(CharSequence title, int type, String... keys) {
+            LinearLayout row = new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), 0, dp(4), 0);
+            row.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 12));
+            TextView label = text(title, 16, color(Theme.key_windowBackgroundWhiteBlackText));
+            label.setTypeface(AndroidUtilities.bold());
+            row.addView(label, new LinearLayout.LayoutParams(0, -1, 1));
+            ImageView more = new ImageView(getContext());
+            more.setImageResource(R.drawable.msg_actions);
+            more.setColorFilter(color(Theme.key_windowBackgroundWhiteBlackText));
+            more.setScaleType(ImageView.ScaleType.CENTER);
+            more.setContentDescription(tr("Три точки", "More menu"));
+            row.addView(more, new LinearLayout.LayoutParams(dp(42), -1));
+            more.setOnClickListener(v -> showTestMenu(more, true, type, false, false, keys));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(48));
+            params.topMargin = dp(8);
+            params.bottomMargin = dp(5);
+            items.addView(row, params);
+        }
+
+        private void bubble(String value, boolean own, boolean post, String... keys) {
+            LinearLayout card = new LinearLayout(getContext());
+            card.setOrientation(VERTICAL);
+            card.setPadding(dp(11), dp(8), dp(11), dp(6));
+            card.setBackground(rounded(color(own ? Theme.key_chat_outBubble : Theme.key_chat_inBubble), 14));
+            int tint = color(own ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn);
+            TextView label = text(value, 15, tint);
+            label.setMaxWidth(dp(246));
+            label.setText(org.telegram.messenger.Emoji.replaceEmoji(value, label.getPaint().getFontMetricsInt(), false));
+            card.addView(label, new LinearLayout.LayoutParams(-2, -2));
+            TextView time = text(post ? "12:34  ·  128" : "12:34", 11,
+                    color(own ? Theme.key_chat_outTimeText : Theme.key_chat_inTimeText));
+            time.setGravity(Gravity.RIGHT);
+            card.addView(time, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.gravity = own ? Gravity.RIGHT : Gravity.LEFT;
+            params.topMargin = dp(5);
+            if (own) params.leftMargin = dp(26); else params.rightMargin = dp(26);
+            items.addView(card, params);
+            card.setClickable(true);
+            card.setOnClickListener(v -> showTestMenu(card, false, OVERFLOW_PRIVATE, own, post, keys));
+            card.setOnLongClickListener(v -> {
+                showTestMenu(card, false, OVERFLOW_PRIVATE, own, post, keys);
+                return true;
+            });
+        }
+    }
+
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
         return OriGramControlMorph.captureScroll(additionsScroll, color(Theme.key_dialogBackground), view -> {
             if (sectionChanging && view instanceof CenteredRow && view.getTag() instanceof String
@@ -2228,7 +2485,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void showResetOptions() {
-        if (sectionChanging || modeChanging) return;
+        if (testing() || sectionChanging || modeChanging) return;
         resetMenuOverlay.show(editorHost, reset, provider,
                 new String[]{"effects_reset_tab", "effects_reset_all"}, action -> resetMenu(action == 1));
     }
@@ -2264,7 +2521,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void toggleGestures() {
-        if (chatOverflow() || sectionChanging || modeChanging) return;
+        if (testing() || chatOverflow() || sectionChanging || modeChanging) return;
         animateBodyMode(() -> {
             gestureMode = !gestureMode;
             selectedGesture = -1;
@@ -2277,6 +2534,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     @Override public void onBackPressed() {
+        if (testPopup != null && testPopup.isShowing()) { dismissTestPopup(); return; }
         if (resetMenuOverlay.isOpen()) { resetMenuOverlay.close(true); return; }
         if (modeChanging) return;
         if (gestureMode && selectedGesture >= 0) {
@@ -2294,7 +2552,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void updateHeader(boolean sectionDriven) {
         titleMotion.show(heading, gestureMode ? selectedGesture >= 0 ? tr("Выберите пункт", "Choose action")
                 : tr("Жесты", "Gestures") + " · " + sectionTitle(section) : sectionTitle(section), gestureMode ? 17 : 20, section,
-                new View[]{gestureButton}, new boolean[]{!chatOverflow()}, sectionDriven);
+                new View[]{gestureButton, reset}, new boolean[]{!chatOverflow() && !testing(), !testing()}, sectionDriven);
         float from = headerProgress, to = gestureMode ? 1f : 0f;
         if (from != to) {
             headerAnimator = OriGramPreviewEditor.selectionAnimator(headerAnimator, animator -> {
@@ -2682,6 +2940,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void rebuildAdditions() {
+        if (testing()) return;
         if (gestureSelectionAnimator != null) gestureSelectionAnimator.cancel();
         additions.removeAllViews();
         if (gestureMode) {
