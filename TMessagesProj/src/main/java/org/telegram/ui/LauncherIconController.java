@@ -471,13 +471,9 @@ public class LauncherIconController {
             return;
         }
         try {
-            LauncherIcon selected = LauncherIcon.DEFAULT;
-            for (LauncherIcon icon : LauncherIcon.values()) {
-                if (isEnabled(icon)) {
-                    selected = icon;
-                    break;
-                }
-            }
+            // The installed APK owns the global icon. Stale enabled aliases
+            // and night mode must not select a different splash palette.
+            LauncherIcon selected = getSelectedIcon();
             int background = Theme.getColor(Theme.key_windowBackgroundWhite, null, true);
             int style = themedSplashStyle(selected.splashTheme, background);
             if (style != lastSplashTheme) {

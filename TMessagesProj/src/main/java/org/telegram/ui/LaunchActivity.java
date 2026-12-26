@@ -6965,7 +6965,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private boolean oriGramTaskColorsSet;
-    private int oriGramTaskPrimaryColor, oriGramTaskBackgroundColor;
+    private int oriGramTaskPrimaryColor, oriGramTaskBackgroundColor, oriGramTaskIcon;
 
     /** Keep both Android's persisted splash theme and its task preview fallback
      * synchronized before the Activity can be evicted in the background. */
@@ -6973,12 +6973,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         LauncherIconController.updateSplashScreenTheme(this);
         final int primary = Theme.getColor(Theme.key_actionBarDefault) | 0xff000000;
         final int background = Theme.getColor(Theme.key_windowBackgroundWhite, null, true) | 0xff000000;
-        if (oriGramTaskColorsSet && oriGramTaskPrimaryColor == primary && oriGramTaskBackgroundColor == background) return;
+        final int icon = getApplicationInfo().icon;
+        if (oriGramTaskColorsSet && oriGramTaskPrimaryColor == primary && oriGramTaskBackgroundColor == background
+                && oriGramTaskIcon == icon) return;
         try {
             if (Build.VERSION.SDK_INT >= 33) {
                 setTaskDescription(new ActivityManager.TaskDescription.Builder()
                         .setPrimaryColor(primary)
                         .setBackgroundColor(background)
+                        .setIcon(icon)
                         .build());
             } else {
                 setTaskDescription(new ActivityManager.TaskDescription(null, null, primary));
@@ -6986,6 +6989,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             oriGramTaskColorsSet = true;
             oriGramTaskPrimaryColor = primary;
             oriGramTaskBackgroundColor = background;
+            oriGramTaskIcon = icon;
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -7313,6 +7317,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        updateOriGramLaunchAppearance();
         OriGramSystemIconInstaller.cleanupUpdateCacheOnLaunch();
         WidgetMedia.onAppPaused(false);
         isResumed = true;
