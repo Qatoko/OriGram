@@ -21,7 +21,7 @@ public final class OriGramAppearanceSamples {
             R.drawable.msg_forward, R.drawable.msg_edit, R.drawable.msg_delete,
             R.drawable.input_smile, R.drawable.msg_camera, R.drawable.msg_send
     };
-    private static final String[] EMOJI = {"😀", "😂", "❤️", "👍", "🔥", "🐱"};
+    private static final String[] EMOJI = {"😀", "😂", "😍", "👍", "🔥", "🐱"};
     private static final LruCache<String, Bitmap[]> ICON_CACHE = new LruCache<>(3);
     private static final LruCache<String, Bitmap[]> EMOJI_CACHE = new LruCache<>(3);
     private static final LruCache<String, Typeface[]> FONT_CACHE = new LruCache<>(4);
