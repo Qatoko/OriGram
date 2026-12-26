@@ -14,7 +14,41 @@ public final class OriGramIconPacks {
     public static final int SOLAR = 3;
     private static final String PREFS = "origram_icon_packs";
     private static final String KEY = "selected_pack";
-    private static volatile int selectedPack = NATIVE;
+    private static volatile Selection active = new Selection(NATIVE, OriGramCustomIconPack.Prepared.empty());
+    public static final class Selection {
+        final int pack;
+        final OriGramCustomIconPack.Prepared custom;
+        Selection(int pack, OriGramCustomIconPack.Prepared custom) {
+            this.pack = pack;
+            this.custom = custom;
+        }
+    }
+
+    static Selection active() { return active; }
+
+    /** Worker thread: prepare both parts of the mapping before publishing either. */
+    public static Selection prepare(Context context) {
+        int pack = requestedPack;
+        Resources resources = OriGramIconResources.unwrap(context.getResources());
+        mapsFor(resources, pack);
+        return new Selection(pack, OriGramCustomIconPack.prepare(context));
+    }
+
+    public static boolean matches(Selection selection) {
+        return selection != null && selection.pack == requestedPack
+                && selection.custom.generations.equals(OriGramCustomIconPack.requestedGenerations());
+    }
+
+    /** UI thread: every subsequent resource lookup observes the same combined generation. */
+    public static Selection publish(Selection selection) {
+        Selection previous = active;
+        active = selection;
+        return previous;
+    }
+
+    public static boolean pending() {
+        return !matches(active);
+    }
     private static volatile int requestedPack = NATIVE;
     // IDs are stable for the process. Cache the three maps independently, including previews.
     private static final java.util.concurrent.atomic.AtomicReferenceArray<Maps> maps =
@@ -29,8 +63,8 @@ public final class OriGramIconPacks {
             value = NATIVE;
             prefs.edit().putInt(KEY, value).apply();
         }
-        selectedPack = requestedPack = value;
-        OriGramCustomIconPack.initialize(context);
+        requestedPack = value;
+        active = new Selection(value, OriGramCustomIconPack.initialize(context));
     }
 
     private static boolean validPack(int pack) {
@@ -38,14 +72,14 @@ public final class OriGramIconPacks {
     }
 
     public static int getSelectedPack() {
-        return selectedPack;
+        return active.pack;
     }
 
     public static int getRequestedPack() {
         return requestedPack;
     }
 
-    /** Apply on next process launch, not to an already populated Drawable cache. */
+    /** Persist the requested choice. Apply explicitly from the preview editor. */
     public static void setSelectedPack(Context context, int pack) {
         if (!validPack(pack)) {
             throw new IllegalArgumentException("Unknown icon pack: " + pack);
@@ -56,8 +90,12 @@ public final class OriGramIconPacks {
     }
 
     static int resolve(Resources base, int id) {
+        return resolve(base, id, active);
+    }
+
+    static int resolve(Resources base, int id, Selection selection) {
         if (id == 0) return 0;
-        return mapsFor(base, selectedPack).replacements.get(id, id);
+        return mapsFor(base, selection.pack).replacements.get(id, id);
     }
 
     private static Maps mapsFor(Resources base, int pack) {

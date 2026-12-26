@@ -257,7 +257,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void applyLocalTextFont() {
         Activity activity = getParentActivity();
-        if (!(activity instanceof LaunchActivity) || localTextFontBusy || applyingLocalFont
+        if (!(activity instanceof LaunchActivity) || localTextFontBusy || applyingLocalFont || applyingIconPack
                 || !org.telegram.messenger.OriGramSystemFonts.pending(activity)) return;
         Context app = activity.getApplicationContext();
         applyingLocalFont = localTextFontBusy = true;
@@ -2073,6 +2073,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 int[] packs = {org.telegram.messenger.OriGramIconPacks.NATIVE,
                         org.telegram.messenger.OriGramIconPacks.TABLER, org.telegram.messenger.OriGramIconPacks.SOLAR};
                 for (int pack : packs) addChoice(iconPackName(pack), requested == pack, () -> {
+                    if (customUiIconPackBusy) return;
                     org.telegram.messenger.OriGramIconPacks.setSelectedPack(context, pack);
                     refreshControls();
                     preview.refresh(false);
@@ -2087,7 +2088,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 addAction(ogText("icon_pack_create"), () -> { if (!customUiIconPackBusy) createCustomUiIconPack(); });
                 addAction(ogText("icon_pack_import"), () -> { if (!customUiIconPackBusy) importFile(REQUEST_CUSTOM_UI_ICON_PACK); });
-                hint = ogText("icon_pack_restart");
+                OriGramActionButton apply = addAction(applyingIconPack ? fontText("Применение…", "Applying…")
+                        : fontText("Применить иконки", "Apply icons"), ThemeActivity.this::applyLocalIconPack);
+                boolean canApply = !customUiIconPackBusy && !applyingLocalFont
+                        && org.telegram.messenger.OriGramIconPacks.pending();
+                apply.setEnabled(canApply);
+                apply.setAlpha(canApply ? 1f : .45f);
+                hint = iconApplyHint();
             } else if (selected == 1) {
                 boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(context);
                 String requestedFont = org.telegram.messenger.OriGramSystemFonts.requestedId(context);
@@ -4718,7 +4725,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ThemeBind.textColor(title, Theme.key_dialogTextBlack, getResourceProvider());
         content.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
         TextView subtitle = new TextView(activity);
-        subtitle.setText(org.telegram.messenger.OriGramSettingsStrings.ogText("icon_pack_restart"));
+        subtitle.setText(iconApplyHint());
         subtitle.setTextSize(13);
         subtitle.setGravity(Gravity.CENTER);
         ThemeBind.textColor(subtitle, Theme.key_dialogTextGray2, getResourceProvider());
@@ -4790,6 +4797,55 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private static final int REQUEST_EXPORT_UI_ICON_PACK = 19414;
     private String pendingIconExport;
     private boolean customUiIconPackBusy;
+    private boolean applyingIconPack;
+
+    private String iconApplyHint() {
+        return fontText("Нажмите «Применить иконки», чтобы обновить интерфейс без перезапуска.",
+                "Tap Apply icons to update the interface without restarting.");
+    }
+
+    private void applyLocalIconPack() {
+        Activity activity = getParentActivity();
+        if (!(activity instanceof LaunchActivity) || customUiIconPackBusy || applyingLocalFont
+                || !org.telegram.messenger.OriGramIconPacks.pending()) return;
+        Context app = activity.getApplicationContext();
+        applyingIconPack = customUiIconPackBusy = true;
+        if (appearanceAssetsEditor != null) appearanceAssetsEditor.refreshControls();
+        new Thread(() -> {
+            org.telegram.messenger.OriGramIconPacks.Selection prepared = null;
+            try { prepared = org.telegram.messenger.OriGramIconPacks.prepare(app); }
+            catch (RuntimeException e) { FileLog.e(e); }
+            final org.telegram.messenger.OriGramIconPacks.Selection next = prepared;
+            AndroidUtilities.runOnUIThread(() -> {
+                applyingIconPack = customUiIconPackBusy = false;
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                if (!org.telegram.messenger.OriGramIconPacks.matches(next)) {
+                    refreshAppearanceAssets();
+                    showCustomUiIconPackResult(ogText("icon_pack_import_failed"));
+                    return;
+                }
+                closeAppearanceAssets(false);
+                org.telegram.messenger.OriGramIconPacks.Selection previous =
+                        org.telegram.messenger.OriGramIconPacks.publish(next);
+                try {
+                    Theme.reloadOriGramIcons(activity);
+                    ((LaunchActivity) activity).rebuildAllFragments(true);
+                } catch (RuntimeException e) {
+                    FileLog.e(e);
+                    org.telegram.messenger.OriGramIconPacks.publish(previous);
+                    try {
+                        Theme.reloadOriGramIcons(activity);
+                        ((LaunchActivity) activity).rebuildAllFragments(true);
+                    } catch (RuntimeException restoreError) { FileLog.e(restoreError); }
+                    showCustomUiIconPackResult(fontText("Не удалось обновить иконки. Выбор сохранён; можно перезапустить приложение.",
+                            "Could not update icons. Your choice is saved; you can restart the app."));
+                    return;
+                }
+                new Thread(() -> org.telegram.messenger.OriGramCustomIconPack.pruneInactive(app),
+                        "OriGramIconCleanup").start();
+            });
+        }, "OriGramIconApply").start();
+    }
 
     private TextView addCustomUiIconPackButton(Activity activity, LinearLayout content, String label, Runnable action) {
         TextView button = new org.telegram.ui.Components.OriGramPressMotion.Text(activity);
@@ -5021,14 +5077,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             try {
                 if (uri == null) {
                     org.telegram.messenger.OriGramCustomIconPack.edit(app, generation, action);
-                    result = ogText("icon_pack_restart");
+                    result = iconApplyHint();
                 } else {
                     try (java.io.InputStream input = app.getContentResolver().openInputStream(uri)) {
                         if (input == null) throw new java.io.IOException("Cannot open icon pack");
                         org.telegram.messenger.OriGramCustomIconPack.ImportResult installed =
                                 org.telegram.messenger.OriGramCustomIconPack.install(app, input);
                         result = installed.name + "\n" + ogText("icon_pack_imported_count") + ": " + installed.supported
-                                + " · " + ogText("icon_pack_skipped_count") + ": " + installed.skipped + "\n" + ogText("icon_pack_restart");
+                                + " · " + ogText("icon_pack_skipped_count") + ": " + installed.skipped + "\n" + iconApplyHint();
                     }
                 }
             } catch (Exception e) {

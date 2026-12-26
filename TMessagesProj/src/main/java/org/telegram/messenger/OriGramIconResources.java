@@ -53,8 +53,9 @@ public final class OriGramIconResources extends Resources {
 
     @Override
     public Drawable getDrawableForDensity(int id, int density, Theme theme) throws NotFoundException {
-        Drawable fallback = base.getDrawableForDensity(OriGramIconPacks.resolve(base, id), density, theme);
-        return OriGramCustomIconPack.overlay(base, id, fallback);
+        OriGramIconPacks.Selection selection = OriGramIconPacks.active();
+        Drawable fallback = base.getDrawableForDensity(OriGramIconPacks.resolve(base, id, selection), density, theme);
+        return OriGramCustomIconPack.overlay(base, id, fallback, selection.custom);
     }
 
     @Override

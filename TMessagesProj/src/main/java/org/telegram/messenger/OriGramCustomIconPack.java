@@ -29,10 +29,29 @@ public final class OriGramCustomIconPack {
     private static final int MAX_METADATA = 256 * 1024;
     private static final java.util.regex.Pattern INDEX_FILE = java.util.regex.Pattern.compile("icon-[0-9]{1,4}");
     private static final java.util.regex.Pattern ICON_KEY = java.util.regex.Pattern.compile("[A-Za-z0-9_]+");
-    private static final Object INDEX_LOCK = new Object();
-    private static volatile File activeRoot;
-    private static volatile List<String> activeGenerations = Collections.emptyList();
-    private static volatile Map<String, List<File>> activeFiles;
+    /** Immutable generation identity, with lazy index construction only at cold start. */
+    static final class Prepared {
+        final File root;
+        final List<String> generations;
+        private volatile Map<String, List<File>> files;
+
+        Prepared(File root, List<String> generations, Map<String, List<File>> files) {
+            this.root = root;
+            this.generations = Collections.unmodifiableList(new ArrayList<>(generations));
+            this.files = files;
+        }
+
+        static Prepared empty() { return new Prepared(null, Collections.emptyList(), Collections.emptyMap()); }
+
+        Map<String, List<File>> files() {
+            Map<String, List<File>> result = files;
+            if (result != null) return result;
+            synchronized (this) {
+                if (files == null) files = buildFiles(root, generations);
+                return files;
+            }
+        }
+    }
     private static volatile OriGramIconStack requested = new OriGramIconStack(Collections.emptyList());
     private static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(4 * 1024 * 1024) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getAllocationByteCount(); }
@@ -50,12 +69,27 @@ public final class OriGramCustomIconPack {
     private static File root(Context context) { return new File(context.getFilesDir(), "origram_custom_icons"); }
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     private static boolean generationName(String value) { return value != null && value.matches("pack-[a-f0-9-]{36}"); }
-    static void initialize(Context context) {
+    static Prepared initialize(Context context) {
         requested = readStack(context);
-        activeRoot = root(context);
-        activeGenerations = requested.enabledGenerations();
-        activeFiles = null;
         cache.evictAll();
+        return new Prepared(root(context), requested.enabledGenerations(), null);
+    }
+
+    static List<String> requestedGenerations() { return requested.enabledGenerations(); }
+
+    static synchronized Prepared prepare(Context context) {
+        File root = root(context);
+        List<String> generations = requestedGenerations();
+        return new Prepared(root, generations, buildFiles(root, generations));
+    }
+
+    private static List<String> activeGenerations() {
+        return OriGramIconPacks.active().custom.generations;
+    }
+
+    /** Run after the screen rebuild, on a worker; no referenced bitmaps are recycled. */
+    public static synchronized void pruneInactive(Context context) {
+        cleanup(root(context));
     }
 
     private static OriGramIconStack readStack(Context context) {
@@ -100,7 +134,7 @@ public final class OriGramCustomIconPack {
 
     public static List<OriGramIconStack.Layer> getRequestedLayers() { return requested.layers(); }
     public static boolean isPending(Context context) {
-        return !requested.enabledGenerations().equals(activeGenerations);
+        return !requested.enabledGenerations().equals(activeGenerations());
     }
 
     public static synchronized void edit(Context context, String generation, int action) throws Exception {
@@ -159,7 +193,7 @@ public final class OriGramCustomIconPack {
         throw new IOException("Icon pack no longer available");
     }
 
-    /** Create an empty, exportable layer. No active resources change until restart. */
+    /** Create an empty, exportable layer. No active resources change until explicit apply. */
     public static synchronized OriGramIconStack.Layer create(Context context, String name) throws Exception {
         name = name.trim();
         if (name.isEmpty() || name.length() > 200) throw new IOException("Invalid pack name");
@@ -352,7 +386,7 @@ public final class OriGramCustomIconPack {
                 out.write(data); out.getFD().sync();
             }
             OriGramIconStack next = requested.install(new OriGramIconStack.Layer(id, name, stage.getName(), true));
-            Set<String> retained = new HashSet<>(activeGenerations);
+            Set<String> retained = new HashSet<>(activeGenerations());
             for (OriGramIconStack.Layer layer : next.layers()) retained.add(layer.generation);
             long total = 0;
             for (String generation : retained) total += size(new File(root, generation));
@@ -365,7 +399,7 @@ public final class OriGramCustomIconPack {
     }
 
     private static void cleanup(File root) {
-        Set<String> keep = new HashSet<>(activeGenerations);
+        Set<String> keep = new HashSet<>(activeGenerations());
         for (OriGramIconStack.Layer layer : requested.layers()) keep.add(layer.generation);
         File[] children = root.listFiles();
         if (children == null) return;
@@ -386,14 +420,6 @@ public final class OriGramCustomIconPack {
     private static JSONObject parseJson(String json) throws Exception {
         try { return new JSONObject(json); }
         catch (StackOverflowError e) { throw new IOException("Icon metadata nested too deeply", e); }
-    }
-    private static Map<String, List<File>> files() {
-        Map<String, List<File>> current = activeFiles;
-        if (current != null) return current;
-        synchronized (INDEX_LOCK) {
-            if (activeFiles != null) return activeFiles;
-            return activeFiles = buildFiles(activeRoot, activeGenerations);
-        }
     }
     private static Map<String, List<File>> buildFiles(File root, List<String> generations) {
         Map<String, List<File>> result = new HashMap<>();
@@ -423,8 +449,12 @@ public final class OriGramCustomIconPack {
 
     /** Imported static raster images (including rasterized SVG). Preserve dimensions and mirroring. */
     static Drawable overlay(Resources base, int id, Drawable fallback) {
-        if (activeGenerations.isEmpty() || fallback == null) return fallback;
-        return render(base, id, fallback, files());
+        return overlay(base, id, fallback, OriGramIconPacks.active().custom);
+    }
+
+    static Drawable overlay(Resources base, int id, Drawable fallback, Prepared selection) {
+        if (selection.generations.isEmpty() || fallback == null) return fallback;
+        return render(base, id, fallback, selection.files());
     }
     private static Drawable render(Resources base, int id, Drawable fallback, Map<String, List<File>> candidatesByName) {
         if (fallback == null) return null;

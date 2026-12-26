@@ -7644,31 +7644,7 @@ public class Theme {
 
             Resources resources = context.getResources();
 
-            avatarDrawables[0] = resources.getDrawable(R.drawable.chats_saved);
-            avatarDrawables[1] = resources.getDrawable(R.drawable.ghost);
-            avatarDrawables[2] = resources.getDrawable(R.drawable.msg_folders_private);
-            avatarDrawables[3] = resources.getDrawable(R.drawable.msg_folders_requests);
-            avatarDrawables[4] = resources.getDrawable(R.drawable.msg_folders_groups);
-            avatarDrawables[5] = resources.getDrawable(R.drawable.msg_folders_channels);
-            avatarDrawables[6] = resources.getDrawable(R.drawable.msg_folders_bots);
-            avatarDrawables[7] = resources.getDrawable(R.drawable.msg_folders_muted);
-            avatarDrawables[8] = resources.getDrawable(R.drawable.msg_folders_read);
-            avatarDrawables[9] = resources.getDrawable(R.drawable.msg_folders_archive);
-            avatarDrawables[10] = resources.getDrawable(R.drawable.msg_folders_private);
-            avatarDrawables[11] = resources.getDrawable(R.drawable.chats_replies);
-            avatarDrawables[12] = resources.getDrawable(R.drawable.other_chats);
-            avatarDrawables[13] = resources.getDrawable(R.drawable.msg_stories_closefriends);
-            avatarDrawables[14] = resources.getDrawable(R.drawable.filled_gift_premium);
-            avatarDrawables[15] = resources.getDrawable(R.drawable.filled_unknown);
-            avatarDrawables[16] = resources.getDrawable(R.drawable.filled_unclaimed);
-            avatarDrawables[17] = resources.getDrawable(R.drawable.large_repost_story);
-            avatarDrawables[18] = resources.getDrawable(R.drawable.large_hidden);
-            avatarDrawables[19] = resources.getDrawable(R.drawable.large_notes);
-            avatarDrawables[20] = resources.getDrawable(R.drawable.filled_folder_new);
-            avatarDrawables[21] = resources.getDrawable(R.drawable.filled_folder_existing);
-            avatarDrawables[22] = resources.getDrawable(R.drawable.filled_giveaway_premium);
-            avatarDrawables[23] = resources.getDrawable(R.drawable.filled_giveaway_stars);
-            avatarDrawables[24] = resources.getDrawable(R.drawable.filled_suggest_chat_avatar);
+            reloadCommonIconDrawables(resources);
 
             if (dialogs_archiveAvatarDrawable != null) {
                 dialogs_archiveAvatarDrawable.setCallback(null);
@@ -8033,6 +8009,45 @@ public class Theme {
 
     public static void destroyResources() {
 
+    }
+
+    private static void reloadCommonIconDrawables(Resources resources) {
+        avatarDrawables[0] = resources.getDrawable(R.drawable.chats_saved);
+        avatarDrawables[1] = resources.getDrawable(R.drawable.ghost);
+        avatarDrawables[2] = resources.getDrawable(R.drawable.msg_folders_private);
+        avatarDrawables[3] = resources.getDrawable(R.drawable.msg_folders_requests);
+        avatarDrawables[4] = resources.getDrawable(R.drawable.msg_folders_groups);
+        avatarDrawables[5] = resources.getDrawable(R.drawable.msg_folders_channels);
+        avatarDrawables[6] = resources.getDrawable(R.drawable.msg_folders_bots);
+        avatarDrawables[7] = resources.getDrawable(R.drawable.msg_folders_muted);
+        avatarDrawables[8] = resources.getDrawable(R.drawable.msg_folders_read);
+        avatarDrawables[9] = resources.getDrawable(R.drawable.msg_folders_archive);
+        avatarDrawables[10] = resources.getDrawable(R.drawable.msg_folders_private);
+        avatarDrawables[11] = resources.getDrawable(R.drawable.chats_replies);
+        avatarDrawables[12] = resources.getDrawable(R.drawable.other_chats);
+        avatarDrawables[13] = resources.getDrawable(R.drawable.msg_stories_closefriends);
+        avatarDrawables[14] = resources.getDrawable(R.drawable.filled_gift_premium);
+        avatarDrawables[15] = resources.getDrawable(R.drawable.filled_unknown);
+        avatarDrawables[16] = resources.getDrawable(R.drawable.filled_unclaimed);
+        avatarDrawables[17] = resources.getDrawable(R.drawable.large_repost_story);
+        avatarDrawables[18] = resources.getDrawable(R.drawable.large_hidden);
+        avatarDrawables[19] = resources.getDrawable(R.drawable.large_notes);
+        avatarDrawables[20] = resources.getDrawable(R.drawable.filled_folder_new);
+        avatarDrawables[21] = resources.getDrawable(R.drawable.filled_folder_existing);
+        avatarDrawables[22] = resources.getDrawable(R.drawable.filled_giveaway_premium);
+        avatarDrawables[23] = resources.getDrawable(R.drawable.filled_giveaway_stars);
+        avatarDrawables[24] = resources.getDrawable(R.drawable.filled_suggest_chat_avatar);
+    }
+
+    /** Recreate the already initialized shared drawable groups, without resetting
+     * account data, wallpaper, media caches or the common animated swipe resources. */
+    public static void reloadOriGramIcons(Context context) {
+        if (dividerPaint != null) {
+            reloadCommonIconDrawables(context.getResources());
+            applyCommonTheme();
+        }
+        reloadAllResources(context);
+        applyOriGramFontPaints();
     }
 
     public static void reloadAllResources(Context context) {
