@@ -123,16 +123,14 @@ public class NotificationsController extends BaseController implements Notificat
     private final HashMap<String, Long> oriPendingNotificationPhotos = new HashMap<>();
     private final Runnable oriRefreshNotificationPhotos = this::oriRefreshNotificationMedia;
     private boolean oriMediaRefreshPending;
-    private boolean oriAvatarRefreshPending;
     private final HashMap<String, Long> oriPendingNotificationAvatars = new HashMap<>();
 
     private void oriRefreshNotificationMedia() {
-        if (!oriAvatarRefreshPending && (!oriMediaRefreshPending || ApplicationLoader.isScreenOn)) {
+        if (!oriMediaRefreshPending || ApplicationLoader.isScreenOn) {
             return;
         }
         if (pushMessages.isEmpty()) {
             oriMediaRefreshPending = false;
-            oriAvatarRefreshPending = false;
             return;
         }
         // A scheduled initial alert will already render the most recent media.
@@ -148,15 +146,9 @@ public class NotificationsController extends BaseController implements Notificat
         notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         // Some SystemUI implementations collapse the expanded shade on notify().
         // Keep the existing card intact until the display is off or a real new message arrives.
-        if (!ApplicationLoader.isScreenOn || oriAvatarRefreshPending) {
+        if (!ApplicationLoader.isScreenOn) {
             notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 180);
         }
-    }
-
-    private void oriScheduleAvatarRefresh() {
-        oriAvatarRefreshPending = true;
-        notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
-        notificationsQueue.postRunnable(oriRefreshNotificationPhotos, 350);
     }
 
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
@@ -1496,7 +1488,7 @@ public class NotificationsController extends BaseController implements Notificat
                 updateStoryPushesRunnable();
             }
             if (oriHydratedPush && !added && !edited) {
-                oriScheduleAvatarRefresh();
+                oriScheduleMediaRefresh();
             }
             if (countDownLatch != null) {
                 countDownLatch.countDown();
@@ -3431,7 +3423,6 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void dismissNotification() {
-        oriAvatarRefreshPending = false;
         oriMediaRefreshPending = false;
         notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         FileLog.d("NotificationsController dismissNotification");
@@ -3476,9 +3467,7 @@ public class NotificationsController extends BaseController implements Notificat
                 boolean voiceReady = pendingVoiceLoads.remove(path);
                 boolean photoReady = oriPendingNotificationPhotos.remove(path) != null;
                 boolean avatarReady = oriPendingNotificationAvatars.remove(path) != null;
-                if (avatarReady) {
-                    oriScheduleAvatarRefresh();
-                } else if (voiceReady || photoReady) {
+                if (avatarReady || voiceReady || photoReady) {
                     oriScheduleMediaRefresh();
                 }
             });
@@ -4291,7 +4280,6 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private void showOrUpdateNotification(boolean notifyAboutLast) {
-        oriAvatarRefreshPending = false;
         oriMediaRefreshPending = false;
         notificationsQueue.cancelRunnable(oriRefreshNotificationPhotos);
         if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
