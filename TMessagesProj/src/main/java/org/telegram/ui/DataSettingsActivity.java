@@ -922,8 +922,7 @@ public class DataSettingsActivity extends BaseFragment {
         private final OriGramToggleButton toggle;
         private OriGramActionButton action;
         private OriGramActionButton.Kind kind;
-        private View details;
-        private LinearLayout inlineContent;
+        private final LinearLayout inlineContent;
         private int position;
 
         DataRow(Context context, int type) {
@@ -931,50 +930,24 @@ public class DataSettingsActivity extends BaseFragment {
             this.type = type;
             setOrientation(VERTICAL);
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            if (type == 3 || type == 5) {
+            if (type == 3) {
                 toggle = new OriGramToggleButton(context, getResourceProvider(), "");
                 toggle.setTypeface(android.graphics.Typeface.DEFAULT);
                 toggle.setMaxLines(10);
                 toggle.setMinHeight(AndroidUtilities.dp(48));
-                toggle.setOnClickListener(v -> click(type != 5));
-                if (type == 5) {
-                    FrameLayout host = new FrameLayout(context);
-                    toggle.setPadding(AndroidUtilities.dp(50), AndroidUtilities.dp(8), AndroidUtilities.dp(50), AndroidUtilities.dp(8));
-                    host.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
-                    details = new View(context) {
-                        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                        private final android.graphics.Path path = new android.graphics.Path();
-                        @Override protected void onDraw(android.graphics.Canvas canvas) {
-                            super.onDraw(canvas);
-                            paint.setColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
-                            boolean network = isNetworkRow(position);
-                            boolean open = network && expandedDownloadType == networkType(position);
-                            if (network) {
-                                OriGramDropdown.drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, open);
-                            } else {
-                                canvas.save();
-                                canvas.rotate(-90, getWidth() / 2f, getHeight() / 2f);
-                                OriGramDropdown.drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, false);
-                                canvas.restore();
-                            }
-                        }
-                        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
-                            super.onInitializeAccessibilityNodeInfo(info);
-                            info.setClassName("android.widget.Button");
-                        }
-                    };
-                    details.setFocusable(true);
-                    details.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), 0x00000000,
-                            Theme.getColor(Theme.key_listSelector, getResourceProvider()), 0xFF000000));
-                    details.setOnClickListener(v -> click(false));
-                    host.addView(details, new FrameLayout.LayoutParams(AndroidUtilities.dp(48), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
-                    addView(host, new LinearLayout.LayoutParams(-1, -2));
-                    inlineContent = new LinearLayout(context);
-                    inlineContent.setOrientation(VERTICAL);
-                    inlineContent.setVisibility(GONE);
-                    addView(inlineContent, new LinearLayout.LayoutParams(-1, -2));
-                } else addView(toggle, new LinearLayout.LayoutParams(-1, -2));
-            } else toggle = null;
+                toggle.setOnClickListener(v -> click(true));
+                addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                toggle = null;
+            }
+            if (type == 5) {
+                inlineContent = new LinearLayout(context);
+                inlineContent.setOrientation(VERTICAL);
+                inlineContent.setVisibility(GONE);
+                addView(inlineContent, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                inlineContent = null;
+            }
         }
 
         private void click(boolean toggleArea) {
@@ -986,17 +959,18 @@ public class DataSettingsActivity extends BaseFragment {
             this.position = position;
             org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
             if (toggle != null) return;
-            OriGramActionButton.Kind next = position == resetDownloadRow || position == clearDraftsRow
-                    ? OriGramActionButton.Kind.DESTRUCTIVE : position == storageNumRow
-                    ? OriGramActionButton.Kind.PANEL : OriGramActionButton.Kind.PAGE;
+            OriGramActionButton.Kind next = isNetworkRow(position) ? OriGramActionButton.Kind.EXPAND
+                    : type == 5 || position == storageNumRow ? OriGramActionButton.Kind.PANEL
+                    : position == resetDownloadRow || position == clearDraftsRow ? OriGramActionButton.Kind.DESTRUCTIVE
+                    : OriGramActionButton.Kind.PAGE;
             if (action == null || next != kind) {
-                removeAllViews();
+                if (action != null) removeView(action);
                 kind = next;
                 action = new OriGramActionButton(getContext(), getResourceProvider(), kind, "");
                 action.setTypeface(android.graphics.Typeface.DEFAULT);
                 action.setMaxLines(8);
                 action.setOnClickListener(v -> click(false));
-                addView(action, new LinearLayout.LayoutParams(-1, -2));
+                addView(action, 0, new LinearLayout.LayoutParams(-1, -2));
             }
         }
 
@@ -1014,7 +988,6 @@ public class DataSettingsActivity extends BaseFragment {
             toggle.setText(dataLabel(title, value));
             toggle.setLabelIcon(dataIcon(position));
             toggle.setContentDescription(TextUtils.isEmpty(value) ? title : TextUtils.concat(title, ", ", value));
-            if (details != null) details.setContentDescription(TextUtils.concat(title, ", ", LocaleController.getString(R.string.TapToChange)));
             setChecked(checked);
         }
 
@@ -1024,7 +997,7 @@ public class DataSettingsActivity extends BaseFragment {
             inlineContent.removeAllViews();
             inlineContent.setVisibility(expanded ? VISIBLE : GONE);
             if (expanded) populateDownloadControls(inlineContent, networkType(position));
-            if (details != null) details.invalidate();
+            if (action != null && kind == OriGramActionButton.Kind.EXPAND) action.setExpanded(expanded);
         }
 
         boolean isChecked() { return toggle != null && toggle.isChecked(); }
@@ -1092,6 +1065,14 @@ public class DataSettingsActivity extends BaseFragment {
         OriGramActionButton button = new OriGramActionButton(parent.getContext(), getResourceProvider(), kind, label);
         button.setOnClickListener(v -> action.run());
         addInlineControl(parent, button);
+    }
+
+    private void groupPanelRows(LinearLayout parent, int first) {
+        int count = parent.getChildCount() - first;
+        if (count <= 0) return;
+        View[] children = new View[count];
+        for (int i = 0; i < count; i++) children[i] = parent.getChildAt(first + i);
+        OriGramSettingsCapsules.wrap(parent, getResourceProvider(), null, children);
     }
 
     private String tr(int res) { return LocaleController.getString(res); }
@@ -1237,6 +1218,10 @@ public class DataSettingsActivity extends BaseFragment {
                     SaveToGallerySettingsHelper.saveSettings(flag);
                     rebindAll();
                 });
+        // One group for media options, another for exceptions. The title
+        // belongs to the panel, not to an independently clickable capsule.
+        groupPanelRows(content, 1);
+        int exceptionsStart = content.getChildCount();
         inlineAction(content, tr(R.string.AddException), OriGramActionButton.Kind.PANEL, () -> {
             sheet.dismiss();
             Bundle args = new Bundle();
@@ -1291,6 +1276,7 @@ public class DataSettingsActivity extends BaseFragment {
             dialog.show();
             dialog.redPositive();
         });
+        groupPanelRows(content, exceptionsStart);
     }
 
     private static final int TYPE_CALL_DATA = 8;
@@ -1466,7 +1452,6 @@ public class DataSettingsActivity extends BaseFragment {
                         preset = DownloadController.getInstance(currentAccount).getCurrentRoamingPreset();
                         divider = resetDownloadRow >= 0;
                     }
-                    boolean checked;
                     if (preset != null) {
                         StringBuilder builder = new StringBuilder();
                         boolean photos = false;
@@ -1487,7 +1472,7 @@ public class DataSettingsActivity extends BaseFragment {
                                 count++;
                             }
                         }
-                        if (preset.enabled && count != 0) {
+                        if (enabled && count != 0) {
                             if (photos) {
                                 builder.append(LocaleController.getString(R.string.AutoDownloadPhotosOn));
                             }
@@ -1508,12 +1493,9 @@ public class DataSettingsActivity extends BaseFragment {
                         } else {
                             builder.append(LocaleController.getString(R.string.NoMediaAutoDownload));
                         }
-                        checked = (photos || videos || files) && enabled;
                         description = builder;
-                    } else {
-                        checked = enabled;
                     }
-                    checkCell.setToggle(text, description, checked);
+                    checkCell.setAction(text, description);
                     checkCell.bindInline();
                     break;
                 }
