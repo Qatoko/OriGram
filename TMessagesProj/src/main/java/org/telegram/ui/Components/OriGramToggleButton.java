@@ -26,11 +26,13 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         super(context);
         this.provider = provider;
         setText(title);
-        setTextSize(15);
+        setTextSize(OriGramSettingsCapsules.CONTROL_TITLE_SP);
         setTypeface(AndroidUtilities.bold());
         setGravity(Gravity.CENTER);
         setMaxLines(3);
-        setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+        int side = AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
+        int vertical = AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_VERTICAL_PADDING_DP);
+        setPadding(side, vertical, side, vertical);
         setMinHeight(AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
         setClickable(true);
         setFocusable(true);
@@ -133,10 +135,11 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     public void setDependentStyle(boolean dependent) {
         if (dependentStyle == dependent) return;
         dependentStyle = dependent;
-        setTextSize(dependent ? 14 : 15);
+        setTextSize(dependent ? 14 : OriGramSettingsCapsules.CONTROL_TITLE_SP);
         setMinHeight(AndroidUtilities.dp(dependent ? 38 : OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
-        int vertical = AndroidUtilities.dp(dependent ? 6 : 8);
-        setPadding(AndroidUtilities.dp(12), vertical, AndroidUtilities.dp(12), vertical);
+        int vertical = AndroidUtilities.dp(dependent ? 6 : OriGramSettingsCapsules.CONTROL_VERTICAL_PADDING_DP);
+        int side = AndroidUtilities.dp(OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP);
+        setPadding(side, vertical, side, vertical);
         updateColors();
     }
 
@@ -146,10 +149,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     }
 
     private int surface(boolean state) {
-        int base = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-        if (base == Theme.getColor(Theme.key_dialogBackground, provider)) {
-            base = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-        }
+        int base = OriGramSettingsCapsules.controlSurfaceColor(provider);
         if (!state) return base;
         int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
         if (dependentStyle) return androidx.core.graphics.ColorUtils.blendARGB(base, accent, OriGramSliderStyle.FILL_ACCENT_FRACTION * .5f);

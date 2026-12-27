@@ -35,6 +35,7 @@ import java.util.function.IntFunction;
 public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorable {
     private final Theme.ResourcesProvider provider;
     private String title;
+    private int labelIcon;
     private final IntFunction<CharSequence> formatter;
     private final IntConsumer listener;
     private final boolean live;
@@ -72,9 +73,9 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         previous = new StepButton(context, -1);
         next = new StepButton(context, 1);
         track = new Track(context);
-        addView(previous, new LinearLayout.LayoutParams(dp(42), dp(54)));
+        addView(previous, new LinearLayout.LayoutParams(dp(42), dp(OriGramSettingsCapsules.DROPDOWN_MIN_HEIGHT_DP)));
         addView(track, new LinearLayout.LayoutParams(0, -2, 1f));
-        addView(next, new LinearLayout.LayoutParams(dp(42), dp(54)));
+        addView(next, new LinearLayout.LayoutParams(dp(42), dp(OriGramSettingsCapsules.DROPDOWN_MIN_HEIGHT_DP)));
         LinearLayout labels = new LinearLayout(context);
         labels.setOrientation(VERTICAL);
         labels.setGravity(Gravity.CENTER);
@@ -83,14 +84,14 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         track.addView(labels, LayoutHelper.createFrame(-1, -2, Gravity.CENTER));
         label = new TextView(context);
         label.setGravity(Gravity.CENTER);
-        label.setTextSize(15);
+        label.setTextSize(OriGramSettingsCapsules.CONTROL_TITLE_SP);
         label.setTypeface(AndroidUtilities.bold());
         label.setMaxLines(2);
         label.setText(title);
         labels.addView(label, new LinearLayout.LayoutParams(-1, -2));
         value = new OriGramValueText(context);
         value.setGravity(Gravity.CENTER);
-        value.setTextSize(13);
+        value.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
         value.setMaxLines(2);
         labels.addView(value, new LinearLayout.LayoutParams(-1, -2));
         updateColors();
@@ -105,7 +106,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             lp.width = dp(compact ? 30 : 42);
             step.setLayoutParams(lp);
         }
-        label.setTextSize(compact ? 13 : 15);
+        label.setTextSize(compact ? OriGramSettingsCapsules.CONTROL_VALUE_SP : OriGramSettingsCapsules.CONTROL_TITLE_SP);
     }
 
     /** A single-track editor can omit the two step buttons without changing other sliders. */
@@ -118,23 +119,22 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         if (this.title.equals(title)) return;
         this.title = title;
         label.setText(title);
+        if (labelIcon != 0) OriGramInlineLabelIcon.apply(label, labelIcon);
         previous.updateDescription();
         next.updateDescription();
         render();
     }
 
     /** Optional inline icon, used by weather settings without affecting other sliders. */
-    public void setLabelIcon(int resId) { OriGramInlineLabelIcon.apply(label, resId); }
+    public void setLabelIcon(int resId) {
+        labelIcon = resId;
+        OriGramInlineLabelIcon.apply(label, resId);
+    }
 
     private static int dp(float v) { return AndroidUtilities.dp(v); }
     private int color(int key) { return Theme.getColor(key, provider); }
     private int surface() {
-        int base = color(Theme.key_windowBackgroundWhite);
-        int dialog = color(Theme.key_dialogBackground);
-        if (dialogSurface || base == dialog) {
-            return dialogSurface && base != dialog ? base : color(Theme.key_windowBackgroundGray);
-        }
-        return base;
+        return OriGramSettingsCapsules.controlSurfaceColor(provider);
     }
     private int accent() { return color(Theme.key_featuredStickers_addButton); }
     private int clamp(int v) { return Math.max(min, Math.min(max, v)); }
@@ -237,9 +237,9 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
 
     @Override public void updateColors() {
         int surface = surface(), text = color(Theme.key_windowBackgroundWhiteBlackText);
-        setBackground(Theme.createRoundRectDrawable(dp(16), surface));
+        setBackground(Theme.createRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), surface));
         label.setTextColor(text);
-        value.setTextColor(ColorUtils.blendARGB(text, surface, .10f));
+        value.setTextColor(OriGramSettingsCapsules.secondaryTextColor(text, surface));
         previous.updateColors();
         next.updateColors();
         track.invalidate();
@@ -299,10 +299,10 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             paint.setColor(accent());
             GradientDrawable shape = new GradientDrawable();
             shape.setColor(surface());
-            shape.setCornerRadius(dp(16));
+            shape.setCornerRadius(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
             GradientDrawable mask = new GradientDrawable();
             mask.setColor(0xffffffff);
-            mask.setCornerRadius(dp(16));
+            mask.setCornerRadius(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
             setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.multAlpha(accent(), .20f)), shape, mask));
             invalidate();
         }
@@ -352,7 +352,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         private boolean tracking;
         Track(Context context) {
             super(context);
-            setMinimumHeight(dp(54));
+            setMinimumHeight(dp(OriGramSettingsCapsules.DROPDOWN_MIN_HEIGHT_DP));
             setWillNotDraw(false);
             setClickable(true);
             setFocusable(true);
@@ -362,7 +362,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             bounds.set(0, 0, getWidth(), getHeight());
-            float radius = dp(16);
+            float radius = dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP);
             int surface = surface();
             paint.setColor(ColorUtils.blendARGB(surface, color(Theme.key_windowBackgroundWhiteBlackText), .055f));
             canvas.drawRoundRect(bounds, radius, radius, paint);

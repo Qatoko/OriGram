@@ -92,12 +92,13 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         labels = new LinearLayout(context);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.setGravity(Gravity.CENTER);
-        labels.setPadding(dp(36), dp(6), dp(36), dp(6));
-        titleView = label(context, 15, true);
+        int side = dp(OriGramSettingsCapsules.MARKED_CONTROL_SIDE_PADDING_DP);
+        labels.setPadding(side, dp(6), side, dp(6));
+        titleView = label(context, OriGramSettingsCapsules.CONTROL_TITLE_SP, true);
         titleView.setText(title);
         valueView = new OriGramValueText(context);
         valueView.setGravity(Gravity.CENTER);
-        valueView.setTextSize(13);
+        valueView.setTextSize(OriGramSettingsCapsules.CONTROL_VALUE_SP);
         valueView.setSingleLine(true);
         valueView.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(titleView, new LinearLayout.LayoutParams(-1, -2));
@@ -127,7 +128,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             private final Path path = new Path();
             @Override protected void onDraw(Canvas canvas) {
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(
-                        Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, provider),
+                        OriGramSettingsCapsules.secondaryTextColor(provider),
                         Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(1.7f));
@@ -167,7 +168,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     public void setCompact(boolean compact) {
-        int pad = dp(compact ? 23 : 36);
+        int pad = dp(compact ? 23 : OriGramSettingsCapsules.MARKED_CONTROL_SIDE_PADDING_DP);
         labels.setPadding(pad, dp(6), pad, dp(6));
         for (View side : new View[]{leftArrow, arrow}) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) side.getLayoutParams();
@@ -252,11 +253,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     private int baseSurface() {
-        int color = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-        if (color == Theme.getColor(Theme.key_dialogBackground, provider)) {
-            color = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-        }
-        return color;
+        return OriGramSettingsCapsules.controlSurfaceColor(provider);
     }
 
     private int surface() {
@@ -284,9 +281,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 Theme.getColor(mutedAccent ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_featuredStickers_buttonText, provider), accentProgress);
         titleView.setTextColor(titleColor);
         valueView.setTextColor(uniformSecondaryColor ? OriGramSettingsCapsules.secondaryTextColor(provider)
-                : androidx.core.graphics.ColorUtils.blendARGB(
-                Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, provider),
-                androidx.core.graphics.ColorUtils.blendARGB(titleColor, surface(), .18f), accentProgress));
+                : OriGramSettingsCapsules.secondaryTextColor(titleColor, normal));
         arrow.invalidate();
         leftArrow.invalidate();
     }
@@ -399,7 +394,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         ChoiceRow(Context context, String title) {
             super(context);
             setGravity(Gravity.CENTER);
-            setTextSize(15);
+            setTextSize(OriGramSettingsCapsules.CONTROL_TITLE_SP);
             setTypeface(AndroidUtilities.bold());
             setText(title);
 

@@ -36,26 +36,41 @@ public final class OriGramInlineLabelIcon {
     public static void apply(TextView view, int resource) {
         CharSequence title = view.getText();
         if (title == null || title.length() == 0) return;
+        int resolved = resource == 0 ? 0 : resolveSettingsIcon(resource);
+        boolean hadIcon = false;
         if (title instanceof Spanned) {
             Spanned spanned = (Spanned) title;
             IconSpan[] icons = spanned.getSpans(0, title.length(), IconSpan.class);
             if (icons.length > 0 && spanned.getSpanStart(icons[0]) == 0) {
+                if (icons[0].resource == resolved) return;
+                hadIcon = true;
                 title = title.subSequence(spanned.getSpanEnd(icons[0]), title.length());
             }
         }
-        Drawable icon = view.getContext().getDrawable(resolveSettingsIcon(resource));
-        if (icon == null) return;
+        Drawable icon = resolved == 0 ? null : view.getContext().getDrawable(resolved);
+        if (icon == null) {
+            if (hadIcon) {
+                view.setText(title);
+                view.setContentDescription(title);
+            }
+            return;
+        }
         android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder("\uFFFC");
         label.append(title);
-        label.setSpan(new IconSpan(icon.mutate()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.setSpan(new IconSpan(icon.mutate(), resolved), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         view.setText(label);
         view.setContentDescription(title);
     }
 
     private static final class IconSpan extends ReplacementSpan {
         private final Drawable drawable;
-        private final int size = AndroidUtilities.dp(18), gap = AndroidUtilities.dp(5);
-        IconSpan(Drawable drawable) { this.drawable = drawable; }
+        private final int resource;
+        private final int size = AndroidUtilities.dp(OriGramSettingsCapsules.LABEL_ICON_DP);
+        private final int gap = AndroidUtilities.dp(OriGramSettingsCapsules.LABEL_ICON_GAP_DP);
+        IconSpan(Drawable drawable, int resource) {
+            this.drawable = drawable;
+            this.resource = resource;
+        }
 
         @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
             return size + gap;

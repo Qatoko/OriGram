@@ -29,6 +29,25 @@ public final class OriGramSettingsCapsules {
     public static final int CONTROL_RADIUS_DP = 16;
     public static final int CONTROL_MIN_HEIGHT_DP = 48;
     public static final int DROPDOWN_MIN_HEIGHT_DP = 54;
+    public static final int CONTROL_SIDE_PADDING_DP = 12;
+    public static final int CONTROL_VERTICAL_PADDING_DP = 8;
+    public static final int MARKED_CONTROL_SIDE_PADDING_DP = 36;
+    public static final int CONTROL_TITLE_SP = 15;
+    public static final int CONTROL_VALUE_SP = 13;
+    public static final int LABEL_ICON_DP = 18;
+    public static final int LABEL_ICON_GAP_DP = 5;
+
+    /** Identical neutral surface for actions, toggles, selectors and sliders. */
+    public static int controlSurfaceColor(Theme.ResourcesProvider provider) {
+        int base = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        return base == Theme.getColor(Theme.key_dialogBackground, provider)
+                ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : base;
+    }
+
+    /** Secondary labels follow the actual surface, including muted accent fills. */
+    public static int secondaryTextColor(int primary, int surface) {
+        return ColorUtils.blendARGB(primary, surface, .25f);
+    }
 
     /** The section decorator already supplies the outer 12dp inset. */
     public static void applyRowInsets(View row, int topDp, int bottomDp) {
@@ -40,16 +59,15 @@ public final class OriGramSettingsCapsules {
         applyRowInsets(row, ROW_HALF_GAP_DP, last ? SECTION_GAP_DP : ROW_HALF_GAP_DP);
     }
 
-    /** Readable, theme-relative secondary text shared across notification controls. */
+    /** Readable, theme-relative secondary text shared across settings controls. */
     public static int secondaryTextColor(Theme.ResourcesProvider provider) {
-        return ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
-                Theme.getColor(Theme.key_windowBackgroundWhite, provider), .25f);
+        return secondaryTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
+                controlSurfaceColor(provider));
     }
 
     private static int panelColor(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_dialogBackground, provider);
-        int surface = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-        if (surface == base) surface = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        int surface = controlSurfaceColor(provider);
         return ColorUtils.blendARGB(base, surface, .48f);
     }
 
@@ -86,7 +104,7 @@ public final class OriGramSettingsCapsules {
     public static TextView heading(Context context, Theme.ResourcesProvider provider, CharSequence label) {
         TextView title = new TextView(context);
         title.setText(label);
-        title.setTextSize(13);
+        title.setTextSize(CONTROL_VALUE_SP);
         title.setTypeface(AndroidUtilities.bold());
         title.setGravity(Gravity.CENTER);
         ThemeBind.textColor(title, Theme.key_windowBackgroundWhiteGrayText);

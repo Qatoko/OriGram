@@ -32,7 +32,7 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
         this.provider = provider;
         this.kind = kind;
         setGravity(Gravity.CENTER);
-        setTextSize(15);
+        setTextSize(OriGramSettingsCapsules.CONTROL_TITLE_SP);
         setMinHeight(dp(OriGramSettingsCapsules.CONTROL_MIN_HEIGHT_DP));
         setClickable(true);
         setFocusable(true);
@@ -99,13 +99,14 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
 
     /** Extra symmetric space for a settings action with custom side artwork. */
     protected int sidePaddingDp() {
-        return kind == Kind.PAGE_ICON ? 0 : kind == Kind.PAGE || kind == Kind.EXPAND ? 36 : 12;
+        return kind == Kind.PAGE_ICON ? 0 : kind == Kind.PAGE || kind == Kind.EXPAND
+                ? OriGramSettingsCapsules.MARKED_CONTROL_SIDE_PADDING_DP
+                : OriGramSettingsCapsules.CONTROL_SIDE_PADDING_DP;
     }
 
     @Override public void updateColors() {
-        int base = color(Theme.key_windowBackgroundWhite);
+        int base = OriGramSettingsCapsules.controlSurfaceColor(provider);
         int surrounding = color(Theme.key_dialogBackground);
-        if (base == surrounding) base = color(Theme.key_windowBackgroundGray);
         if (exceptionStyle && kind != Kind.DESTRUCTIVE) {
             int accent = exceptionAccent(base);
             base = ColorUtils.blendARGB(base, accent, .14f);
@@ -126,13 +127,14 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
             setBackground(front);
         }
         int side = dp(sidePaddingDp());
-        setPadding(side, dp(kind == Kind.PANEL ? 15 : kind == Kind.COLLECTION ? 18 : 8), side, dp(8));
+        int vertical = OriGramSettingsCapsules.CONTROL_VERTICAL_PADDING_DP;
+        setPadding(side, dp(kind == Kind.PANEL ? 15 : kind == Kind.COLLECTION ? 18 : vertical), side, dp(vertical));
         invalidate();
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        marker.setColor(color(Theme.key_windowBackgroundWhiteGrayText));
+        marker.setColor(OriGramSettingsCapsules.secondaryTextColor(provider));
         if (kind == Kind.PANEL) {
             marker.setStyle(Paint.Style.FILL);
             float x = getWidth() / 2f;
