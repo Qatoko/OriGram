@@ -32,7 +32,10 @@ import org.telegram.ui.ActionBar.Theme;
 /** Composer-only, native counterpart of the former SlopGram scroll hook. */
 final class OriGramComposerScroll implements TextWatcher {
     private final EditText editor;
-    private final ChatActivityEnterView host;
+    private final FrameLayout host;
+    private final java.util.function.BooleanSupplier isCurrentEditor;
+    private final java.util.function.Supplier<View> sendButton;
+    private final boolean preview;
     private final Theme.ResourcesProvider resourcesProvider;
     private final int slop;
     private final int minSpeed, maxSpeed;
@@ -145,8 +148,17 @@ final class OriGramComposerScroll implements TextWatcher {
 
 
     OriGramComposerScroll(EditText editor, ChatActivityEnterView host, Theme.ResourcesProvider provider) {
+        this(editor, host, provider, () -> host.messageEditText == editor, host::getSendButtonInternal, false);
+    }
+
+    OriGramComposerScroll(EditText editor, FrameLayout host, Theme.ResourcesProvider provider,
+                          java.util.function.BooleanSupplier isCurrentEditor,
+                          java.util.function.Supplier<View> sendButton, boolean preview) {
         this.editor = editor;
         this.host = host;
+        this.isCurrentEditor = isCurrentEditor;
+        this.sendButton = sendButton;
+        this.preview = preview;
         resourcesProvider = provider;
         slop = ViewConfiguration.get(editor.getContext()).getScaledTouchSlop();
         minSpeed = AndroidUtilities.dp(270);
@@ -156,7 +168,7 @@ final class OriGramComposerScroll implements TextWatcher {
     private boolean inertia() { return MessageOption.COMPOSER_INERTIA.enabled(); }
     private boolean keepCaret() { return MessageOption.COMPOSER_KEEP_CARET.enabled(); }
     private boolean arrowEnabled() { return MessageOption.COMPOSER_CURSOR_ARROW.enabled(); }
-    private boolean active() { return attached && host.messageEditText == editor; }
+    private boolean active() { return attached && isCurrentEditor.getAsBoolean(); }
     boolean suppressReveal() { return active() && (browsing && (inertia() || keepCaret()) || restoredBrowsing && MessageOption.COMPOSER_REMEMBER_POSITION.enabled()); }
 
     void attach() {
@@ -364,7 +376,7 @@ final class OriGramComposerScroll implements TextWatcher {
     private boolean onPreDraw() {
         if (!active()) return true;
         if (!MessageOption.COMPOSER_REMEMBER_POSITION.enabled()) {
-            if (!draftPositions.isEmpty()) draftPositions.clear();
+            if (!preview && !draftPositions.isEmpty()) draftPositions.clear();
             restoredBrowsing = false;
         }
         if ((!inertia() && flinging) || (!inertia() && !keepCaret() && browsing)) cancel();
@@ -375,6 +387,12 @@ final class OriGramComposerScroll implements TextWatcher {
         applyPendingPosition();
         updateArrow();
         return true;
+    }
+
+    void optionsChanged() {
+        cancel();
+        editor.invalidate();
+        host.invalidate();
     }
 
     private void updateArrow() {
@@ -388,7 +406,7 @@ final class OriGramComposerScroll implements TextWatcher {
             else if (layout.getLineTop(line) >= editor.getScrollY() + visibleHeight()) next = 1;
         }
         if (next != 0) {
-            View send = host.getSendButtonInternal();
+            View send = sendButton.get();
             int w = arrow.getLayoutParams().width, h = arrow.getLayoutParams().height;
             int x = host.getWidth() - AndroidUtilities.dp(22) - w / 2;
             int y = host.getHeight() - h - AndroidUtilities.dp(48);

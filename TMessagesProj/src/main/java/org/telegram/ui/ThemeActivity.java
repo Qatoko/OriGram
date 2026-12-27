@@ -641,6 +641,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private int displayHeaderRow, displaySectionRow, pollsHeaderRow, pollsSectionRow;
     private int messagesHeaderRow, messagesSectionRow, commentAfterForwardRow;
+    private int composerPreviewRow = -1;
     private int sendByEnterRow;
     private int saveToGalleryOption1Row;
     private int saveToGalleryOption2Row;
@@ -3744,6 +3745,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         textSizeRow = -1;
         chatAppearancePreviewRow = -1;
+        composerPreviewRow = -1;
         messageMenuEditorRow = -1;
         messageMenuInfoRow = -1;
         iconPackRow = -1;
@@ -3861,6 +3863,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             messageOptions.put(rowCount++, MessageOption.KEEP_POSITION);
             messageOptions.put(rowCount++, MessageOption.NO_PREVIEWS);
             messageOptions.put(rowCount++, MessageOption.DISMISS_KEYBOARD);
+            composerPreviewRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.COMPOSER_INERTIA);
             messageOptions.put(rowCount++, MessageOption.COMPOSER_KEEP_CARET);
             messageOptions.put(rowCount++, MessageOption.COMPOSER_CURSOR_ARROW);
@@ -6221,6 +6224,27 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private final class LogicComposerPreviewCell extends LogicCapsuleRow {
+        final org.telegram.ui.Components.OriGramComposerPreview preview;
+        LogicComposerPreviewCell(Context context) {
+            super(context);
+            preview = new org.telegram.ui.Components.OriGramComposerPreview(context, getResourceProvider());
+            addView(preview, new LinearLayout.LayoutParams(-1, dp(162)));
+        }
+        void bind(int pos) {
+            spacing(pos);
+            preview.refreshOptions();
+        }
+    }
+
+    private void refreshComposerPreview() {
+        if (listView == null || composerPreviewRow < 0) return;
+        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(composerPreviewRow);
+        if (holder != null && holder.itemView instanceof LogicComposerPreviewCell) {
+            ((LogicComposerPreviewCell) holder.itemView).preview.refreshOptions();
+        }
+    }
+
     private final class LogicToggleCell extends LogicCapsuleRow {
         final OriGramToggleButton button;
         int position;
@@ -6297,6 +6321,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             MessageOption option = messageOptions.get(pos);
             if (option != null) {
                 option.set(!option.enabled());
+                if (option == MessageOption.COMPOSER_INERTIA || option == MessageOption.COMPOSER_KEEP_CARET
+                        || option == MessageOption.COMPOSER_CURSOR_ARROW) refreshComposerPreview();
                 if (option == MessageOption.ZALGO) {
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                     for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
@@ -6441,6 +6467,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_ORIGRAM_VIDEO_SEEK_INTERVAL = 30;
         private final static int TYPE_LOGIC_TOGGLE = 31, TYPE_LOGIC_DROPDOWN = 32, TYPE_LOGIC_BROWSER = 33, TYPE_LOGIC_HEADER = 34, TYPE_LOGIC_GAP = 35, TYPE_UTILITY_SPEECH = 36, TYPE_APPEARANCE_ASSETS_PREVIEW = 37;
 
+        private final static int TYPE_COMPOSER_PREVIEW = 38;
+
         private Context mContext;
         private boolean first = true;
 
@@ -6520,6 +6548,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
+                case TYPE_COMPOSER_PREVIEW:
+                    view = new LogicComposerPreviewCell(mContext);
+                    break;
                 case TYPE_LOGIC_TOGGLE:
                     view = new LogicToggleCell(mContext);
                     break;
@@ -6839,6 +6870,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
+                case TYPE_COMPOSER_PREVIEW:
+                    ((LogicComposerPreviewCell) holder.itemView).bind(position);
+                    break;
                 case TYPE_LOGIC_TOGGLE:
                     ((LogicToggleCell) holder.itemView).bind(position);
                     break;
@@ -7234,6 +7268,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_LOGIC_TOGGLE;
             }
             if (currentType == THEME_TYPE_LOGIC) {
+                if (position == composerPreviewRow) return TYPE_COMPOSER_PREVIEW;
                 if (position == messagesHeaderRow || position == otherHeaderRow || position == mediaSoundHeaderRow) return TYPE_LOGIC_HEADER;
                 if (position == messagesSectionRow || position == otherSectionRow || position == mediaSoundSectionRow || position == lastShadowRow) return TYPE_LOGIC_GAP;
                 if (position == distanceRow || position == bluetoothScoRow || position == videoSeekIntervalRow) return TYPE_LOGIC_DROPDOWN;

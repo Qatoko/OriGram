@@ -18456,7 +18456,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                     || !TextUtils.equals(source.subSequence(start, end), selected)) return;
             field.composerHistory.boundary();
             int oldLength = source.length();
-            source.replace(start, end, result);
+            boolean wasIgnoring = ignoreTextChange;
+            ignoreTextChange = true; // Case conversion must never trigger Send by Enter.
+            try {
+                source.replace(start, end, result);
+            } finally {
+                ignoreTextChange = wasIgnoring;
+            }
+            if (!wasIgnoring && delegate != null) delegate.onTextChanged(field.getText(), true, false);
             // Select the inserted range even when Unicode casing expands it or a filter truncates it.
             int newEnd = Math.max(start, Math.min(source.length(), end + source.length() - oldLength));
             field.setSelection(Math.min(start, source.length()), newEnd);

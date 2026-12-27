@@ -274,6 +274,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         }
         invalidateQuotes(true);
         invalidateSpoilers();
+        notifySpansChanged();
     }
 
     public void makeSelectedDate() {
