@@ -26,6 +26,7 @@ public class BuildVars {
     public static boolean NO_SCOPED_STORAGE = Build.VERSION.SDK_INT <= 29;
     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
     public static final String ORIGRAM_VERSION = BuildConfig.ORIGRAM_VERSION;
+    public static final String ORIGRAM_MEDIA_FOLDER = "OriGram";
     public static final String ORIGRAM_BUILD_COMMIT = BuildConfig.ORIGRAM_BUILD_COMMIT;
 
     public static String getSessionAppVersion() {
