@@ -127,13 +127,19 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 paint.setStrokeWidth(dp(1.7f));
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
-                drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, false);
+                drawChoiceIndicator(canvas, paint, path, getWidth() / 2f, getHeight() / 2f);
             }
         };
 
     }
 
-    /** Shared centered chevron for dropdowns and expandable settings actions. */
+    /** A selector opens an overlay, rather than expanding the surrounding layout. */
+    private static void drawChoiceIndicator(Canvas canvas, Paint paint, Path path, float x, float y) {
+        drawChevron(canvas, paint, path, x, y - dp(4), true);
+        drawChevron(canvas, paint, path, x, y + dp(4), false);
+    }
+
+    /** Shared centered chevron; a single chevron indicates an expandable section. */
     public static void drawChevron(Canvas canvas, Paint paint, Path path, float x, float y, boolean expanded) {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(1.7f));
