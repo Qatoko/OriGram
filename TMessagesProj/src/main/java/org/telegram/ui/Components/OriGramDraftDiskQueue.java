@@ -14,10 +14,10 @@ import java.util.concurrent.Executors;
 final class OriGramDraftDiskQueue {
     // The existing numeric kinds remain readable; polls may now include
     // supported attachments that do not reference local files.
-    static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3, GALLERY = 4, DOCUMENTS = 5;
+    static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3, GALLERY = 4, DOCUMENTS = 5, MUSIC = 6;
 
     static boolean supportsKind(int kind) {
-        return kind == TEXT_POLL || kind == TEXT_TODO || kind == CONTACTS || kind == GALLERY || kind == DOCUMENTS;
+        return kind == TEXT_POLL || kind == TEXT_TODO || kind == CONTACTS || kind == GALLERY || kind == DOCUMENTS || kind == MUSIC;
     }
 
     interface HeadersLoaded {

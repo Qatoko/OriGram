@@ -73,8 +73,12 @@ final class OriGramDraftDocumentCodec {
         }
 
         static Remote capture(MessageObject object, int account) {
+            return capture(object, account, false);
+        }
+
+        static Remote capture(MessageObject object, int account, boolean music) {
             if (object == null || object.messageOwner == null || object.messageOwner.peer_id == null
-                    || object.getId() <= 0 || !object.isSent() || !object.isDocument()
+                    || object.getId() <= 0 || !object.isSent() || !(music ? object.isMusic() : object.isDocument())
                     || object.isEphemeral() || object.isSecretMedia() || !object.canForwardMessage()
                     || MessagesController.getInstance(account).isPeerNoForwards(object.getDialogId())
                     || DialogObject.isEncryptedDialog(object.getDialogId())
@@ -85,7 +89,11 @@ final class OriGramDraftDocumentCodec {
         }
 
         boolean matches(MessageObject object, int account) {
-            Remote actual = capture(object, account);
+            return matches(object, account, false);
+        }
+
+        boolean matches(MessageObject object, int account, boolean music) {
+            Remote actual = capture(object, account, music);
             return actual != null && dialog == actual.dialog && channel == actual.channel
                     && message == actual.message && document == actual.document;
         }

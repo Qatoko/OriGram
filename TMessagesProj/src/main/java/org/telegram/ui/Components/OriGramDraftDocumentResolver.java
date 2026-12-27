@@ -18,6 +18,11 @@ import java.util.function.Consumer;
 final class OriGramDraftDocumentResolver {
     static void resolve(int account, List<OriGramDraftDocumentCodec.Remote> refs,
                         Consumer<ArrayList<MessageObject>> callback) {
+        resolve(account, refs, false, callback);
+    }
+
+    static void resolve(int account, List<OriGramDraftDocumentCodec.Remote> refs, boolean music,
+                        Consumer<ArrayList<MessageObject>> callback) {
         long user = UserConfig.getInstance(account).getClientUserId();
         if (user == 0) { callback.accept(null); return; }
         if (refs.isEmpty()) { callback.accept(new ArrayList<>()); return; }
@@ -26,13 +31,13 @@ final class OriGramDraftDocumentResolver {
             groups.computeIfAbsent(ref.dialog, key -> new ArrayList<>()).add(ref);
         }
         resolveNext(account, user, refs, new ArrayList<>(groups.values()), 0,
-                new LinkedHashMap<>(), callback);
+                new LinkedHashMap<>(), music, callback);
     }
 
     private static void resolveNext(int account, long user, List<OriGramDraftDocumentCodec.Remote> refs,
                                     ArrayList<ArrayList<OriGramDraftDocumentCodec.Remote>> groups, int index,
                                     LinkedHashMap<String, MessageObject> resolved,
-                                    Consumer<ArrayList<MessageObject>> callback) {
+                                    boolean music, Consumer<ArrayList<MessageObject>> callback) {
         if (UserConfig.getInstance(account).getClientUserId() != user) { callback.accept(null); return; }
         if (index == groups.size()) {
             ArrayList<MessageObject> ordered = new ArrayList<>(refs.size());
@@ -85,13 +90,13 @@ final class OriGramDraftDocumentResolver {
                             if (message.id != ref.message || !(message instanceof TLRPC.TL_message)
                                     || MessageObject.getDialogId(message) != ref.dialog) continue;
                             MessageObject object = new MessageObject(account, message, false, false);
-                            if (ref.matches(object, account)) match = object;
+                            if (ref.matches(object, account, music)) match = object;
                             break;
                         }
                         if (match == null) { callback.accept(null); return; }
                         resolved.put(ref.dialog + ":" + ref.message, match);
                     }
-                    resolveNext(account, user, refs, groups, index + 1, resolved, callback);
+                    resolveNext(account, user, refs, groups, index + 1, resolved, music, callback);
                 }));
     }
 

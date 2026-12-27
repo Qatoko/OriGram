@@ -94,6 +94,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     private ArrayList<MediaController.AudioEntry> audioEntries = new ArrayList<>();
     private final HashSet<MediaController.AudioEntry> selectedAudios;
+    private boolean oriGramRestoredAudio, oriGramCheckingAudio;
+    private OriGramDraftMusicCodec.Snapshot oriGramRestoredSnapshot;
 
     private MessagesController.SavedMusicList savedMusicList;
     private ArrayList<MediaController.AudioEntry> profileEntries = new ArrayList<>();
@@ -112,7 +114,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     public ChatAttachAlertAudioLayout(ChatAttachAlert alert, Context context, Theme.ResourcesProvider resourcesProvider) {
         super(alert, context, resourcesProvider);
         // Keep native chat behavior; articles need the order of selection rather than hash order.
-        selectedAudios = parentAlert.articlePicker ? new LinkedHashSet<>() : new HashSet<>();
+        selectedAudios = new LinkedHashSet<>();
         sharedSheet = parentAlert.usesSharedAttachmentSheet() && !parentAlert.isStoryAudioPicker && !parentAlert.isPollAttach;
 
         NotificationCenter.getInstance(parentAlert.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
@@ -374,19 +376,41 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private int LOAD_MORE_SEARCH_GLOBAL = 2;
     private int LOAD_MORE_SEARCH_PROFILE = 3;
 
+    private MediaController.AudioEntry findSelectedAudio(MediaController.AudioEntry entry) {
+        if (selectedAudios.contains(entry)) return entry;
+        if (!parentAlert.isOriGramChatAttachment() || entry.messageObject == null) return null;
+        MessageObject object = entry.messageObject;
+        for (MediaController.AudioEntry selected : selectedAudios) {
+            if (selected.messageObject == null) continue;
+            if (entry.path != null && entry.path.equals(selected.path)) return selected;
+            if (object.getId() > 0 && object.getId() == selected.messageObject.getId()
+                    && object.getDialogId() == selected.messageObject.getDialogId()) return selected;
+        }
+        return null;
+    }
+
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         // The leading row is the shared header's real spacer, as in contacts.
         // A one-pixel row can disappear during the initial negative scroll offset.
         items.add(UItem.asSpace(-100, sharedSheet ? parentAlert.getHeaderRowHeight() : dp(1)));
         int firstIndex = items.size();
+        if (oriGramRestoredAudio && !selectedAudios.isEmpty()) {
+            adapter.whiteSectionStart();
+            items.add(UItem.asHeader(46, LocaleController.formatPluralString("MessagesSelected", selectedAudios.size())));
+            for (MediaController.AudioEntry entry : selectedAudios) {
+                items.add(SharedAudioCell.Factory.as(entry, this::needPlayMessage).setChecked(true));
+            }
+            adapter.whiteSectionEnd();
+        }
         if (TextUtils.isEmpty(query)) {
             adapter.whiteSectionStart();
             for (int i = 0; i < audioEntries.size(); ++i) {
                 final MediaController.AudioEntry audioEntry = audioEntries.get(i);
+                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
                 audioEntry.messageObject.setQuery(null);
                 items.add(
                     SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                        .setChecked(selectedAudios.contains(audioEntry))
+                        .setChecked(findSelectedAudio(audioEntry) != null)
                         .setId(-1)
                 );
             }
@@ -407,9 +431,10 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 items.add(UItem.asHeader(45, getString(R.string.AudioSearchProfile)));
                 for (int i = 0; i < profileEntries.size(); ++i) {
                     final MediaController.AudioEntry entry = profileEntries.get(i);
+                if (oriGramRestoredAudio && findSelectedAudio(entry) != null) continue;
                     items.add(
                         SharedAudioCell.Factory.as(entry, this::needPlayMessage)
-                            .setChecked(selectedAudios.contains(entry))
+                            .setChecked(findSelectedAudio(entry) != null)
                     );
                 }
                 if (savedMusicList.loading) {
@@ -431,10 +456,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 items.add(UItem.asHeader((searchChatsRequestId >= 0 || loadingSearchChats) && foundInChats.isEmpty() ? 25 : 20, getString(R.string.AudioSearchChats)));
                 for (int i = 0; i < foundInChats.size(); ++i) {
                     final MediaController.AudioEntry audioEntry = foundInChats.get(i);
+                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
                     audioEntry.messageObject.setQuery(query);
                     items.add(
                         SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(selectedAudios.contains(audioEntry))
+                            .setChecked(findSelectedAudio(audioEntry) != null)
                     );
                 }
                 if (searchChatsRequestId >= 0 || loadingSearchChats) {
@@ -454,6 +480,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             boolean addedHeader = false;
             for (int i = 0; i < audioEntries.size(); ++i) {
                 final MediaController.AudioEntry audioEntry = audioEntries.get(i);
+                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
 
                 boolean matches = false;
                 if (audioEntry.author != null) {
@@ -479,7 +506,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     audioEntry.messageObject.setQuery(query);
                     items.add(
                         SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(selectedAudios.contains(audioEntry))
+                            .setChecked(findSelectedAudio(audioEntry) != null)
                             .setId(10)
                     );
                 }
@@ -494,10 +521,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 items.add(UItem.asHeader((searchChatsRequestId >= 0 || loadingSearchChats) && foundInChats.isEmpty() ? 25 : 20, getString(R.string.AudioSearchChats)));
                 for (int i = 0; i < foundInChats.size(); ++i) {
                     final MediaController.AudioEntry audioEntry = foundInChats.get(i);
+                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
                     audioEntry.messageObject.setQuery(query);
                     items.add(
                         SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(selectedAudios.contains(audioEntry))
+                            .setChecked(findSelectedAudio(audioEntry) != null)
                     );
                 }
                 if (searchChatsRequestId >= 0 || loadingSearchChats) {
@@ -520,10 +548,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 int count = foundGlobal.size();
                 for (int i = 0; i < count; ++i) {
                     final MediaController.AudioEntry audioEntry = foundGlobal.get(i);
+                if (oriGramRestoredAudio && findSelectedAudio(audioEntry) != null) continue;
                     audioEntry.messageObject.setQuery(query);
                     items.add(
                         SharedAudioCell.Factory.as(audioEntry, this::needPlayMessage)
-                            .setChecked(selectedAudios.contains(audioEntry))
+                            .setChecked(findSelectedAudio(audioEntry) != null)
                     );
                 }
                 if (searchGlobalRequestId >= 0 || loadingSearchGlobal) {
@@ -614,14 +643,15 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         SharedAudioCell audioCell = (SharedAudioCell) view;
         MediaController.AudioEntry audioEntry = (MediaController.AudioEntry) audioCell.getTag();
         boolean add;
+        MediaController.AudioEntry alreadySelected = findSelectedAudio(audioEntry);
         if (parentAlert.isStoryAudioPicker || parentAlert.isPollAttach) {
             sendPressed = true;
             ArrayList<MessageObject> audios = new ArrayList<>();
             audios.add(audioEntry.messageObject);
             delegate.didSelectAudio(audios, parentAlert.getCommentView().getText(), false, 0, 0, 0, false, 0);
             add = true;
-        } else if (selectedAudios.contains(audioEntry)) {
-            selectedAudios.remove(audioEntry);
+        } else if (alreadySelected != null) {
+            selectedAudios.remove(alreadySelected);
             item.checked = false;
             audioCell.setChecked(false, true);
             add = false;
@@ -636,6 +666,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             add = true;
         }
         parentAlert.updateCountButton(add ? 1 : 2);
+        if (oriGramRestoredAudio) updateWithSavingScroll();
     }
 
     private boolean onItemLongClick(UItem item, View view, int position, float x, float y) {
@@ -924,7 +955,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onHidden() {
-        selectedAudios.clear();
+        if (!parentAlert.canKeepOriGramMusicSelection()) selectedAudios.clear();
     }
 
     @Override
@@ -978,17 +1009,151 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         return selectedAudios.size();
     }
 
+    boolean hasOriGramMusicSelection() {
+        return !selectedAudios.isEmpty() && !sendPressed;
+    }
+
+    OriGramDraftMusicCodec.Snapshot captureOriGramMusicDraft(CharSequence caption) {
+        return hasOriGramMusicSelection() ? OriGramDraftMusicCodec.capture(selectedAudios, caption, parentAlert.currentAccount) : null;
+    }
+
+    boolean canRestoreOriGramMusicDraft(OriGramDraftMusicCodec.Snapshot snapshot) {
+        if (snapshot == null || !snapshot.available()
+                || maxSelectedFiles >= 0 && snapshot.tracks.size() > maxSelectedFiles) return false;
+        boolean premium = UserConfig.getInstance(parentAlert.currentAccount).isPremium();
+        for (OriGramDraftMusicCodec.Track track : snapshot.tracks) {
+            if (track.local != null && (track.local.size > FileLoader.DEFAULT_MAX_FILE_SIZE_PREMIUM
+                    || !premium && track.local.size > FileLoader.DEFAULT_MAX_FILE_SIZE)) return false;
+        }
+        return true;
+    }
+
+    private MediaController.AudioEntry buildOriGramLocalAudio(OriGramDraftMusicCodec.Track track) {
+        MediaController.AudioEntry entry = new MediaController.AudioEntry();
+        entry.path = track.local.path;
+        entry.author = track.artist;
+        entry.title = track.title;
+        entry.duration = track.duration;
+        entry.id = globalAudioMessageId--;
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.id = globalAudioMessageId--;
+        message.out = true;
+        message.peer_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLRPC.TL_peerUser();
+        message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
+        message.date = (int) (System.currentTimeMillis() / 1000);
+        message.message = "";
+        message.attachPath = entry.path;
+        message.media = new TLRPC.TL_messageMediaDocument();
+        message.media.flags |= 3;
+        message.media.document = new TLRPC.TL_document();
+        message.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA | TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
+        TLRPC.Document document = message.media.document;
+        String ext = FileLoader.getFileExtension(new File(entry.path));
+        document.mime_type = "audio/" + (ext.isEmpty() ? "mp3" : ext);
+        document.file_reference = new byte[0];
+        document.date = message.date;
+        document.size = track.local.size;
+        TLRPC.TL_documentAttributeAudio audio = new TLRPC.TL_documentAttributeAudio();
+        audio.duration = entry.duration;
+        audio.title = entry.title;
+        audio.performer = entry.author;
+        audio.flags |= 3;
+        document.attributes.add(audio);
+        TLRPC.TL_documentAttributeFilename filename = new TLRPC.TL_documentAttributeFilename();
+        filename.file_name = track.local.name();
+        document.attributes.add(filename);
+        entry.messageObject = new MessageObject(parentAlert.currentAccount, message, false, true);
+        return entry;
+    }
+
+    boolean restoreOriGramMusicDraft(OriGramDraftMusicCodec.Snapshot snapshot, ArrayList<MessageObject> remote) {
+        if (!canRestoreOriGramMusicDraft(snapshot) || !selectedAudios.isEmpty() || remote == null
+                || remote.size() != snapshot.remotes().size()) return false;
+        ArrayList<MediaController.AudioEntry> restored = new ArrayList<>();
+        int index = 0;
+        for (OriGramDraftMusicCodec.Track track : snapshot.tracks) {
+            if (track.local != null) {
+                restored.add(buildOriGramLocalAudio(track));
+            } else {
+                MessageObject object = remote.get(index++);
+                if (!track.remote.matches(object, parentAlert.currentAccount, true)) return false;
+                MediaController.AudioEntry entry = new MediaController.AudioEntry();
+                entry.messageObject = object;
+                entry.id = globalAudioMessageId--;
+                entry.title = track.title;
+                entry.author = track.artist;
+                entry.duration = track.duration;
+                restored.add(entry);
+            }
+        }
+        selectedAudios.addAll(restored);
+        oriGramRestoredAudio = true;
+        oriGramRestoredSnapshot = snapshot;
+        updateWithSavingScroll();
+        return true;
+    }
+
+    private boolean restoredLocalAudioAvailable() {
+        if (oriGramRestoredSnapshot == null) return true;
+        for (OriGramDraftMusicCodec.Track track : oriGramRestoredSnapshot.tracks) {
+            if (track.local == null) continue;
+            for (MediaController.AudioEntry entry : selectedAudios) {
+                if (track.local.path.equals(entry.path) && !track.local.available()) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean checkOriGramRestoredAudio(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
+        if (oriGramCheckingAudio) return true;
+        OriGramDraftMusicCodec.Snapshot request = captureOriGramMusicDraft(null);
+        if (!restoredLocalAudioAvailable() || request == null || !canRestoreOriGramMusicDraft(request)) {
+            showErrorBox(getString(R.string.AccessError));
+            return true;
+        }
+        if (request.remotes().isEmpty()) return sendSelectedItemsInternal(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+        ArrayList<MediaController.AudioEntry> selection = new ArrayList<>(selectedAudios);
+        long user = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
+        String caption = parentAlert.getCommentView().getText().toString();
+        oriGramCheckingAudio = true;
+        OriGramDraftDocumentResolver.resolve(parentAlert.currentAccount, request.remotes(), true, resolved -> {
+            oriGramCheckingAudio = false;
+            if (!parentAlert.isShowing() || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this
+                    || UserConfig.getInstance(parentAlert.currentAccount).getClientUserId() != user
+                    || !selection.equals(new ArrayList<>(selectedAudios))
+                    || !caption.contentEquals(parentAlert.getCommentView().getText())) return;
+            if (resolved == null || !restoredLocalAudioAvailable() || !canRestoreOriGramMusicDraft(request)) {
+                showErrorBox(getString(R.string.AccessError));
+                return;
+            }
+            int index = 0;
+            for (int i = 0; i < selection.size(); i++) {
+                if (request.tracks.get(i).remote != null) selection.get(i).messageObject = resolved.get(index++);
+            }
+            sendSelectedItemsInternal(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+        });
+        return true;
+    }
+
     @Override
     public boolean sendSelectedItems(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
+        if (oriGramRestoredAudio && hasOriGramMusicSelection()) {
+            return checkOriGramRestoredAudio(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+        }
+        return sendSelectedItemsInternal(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+    }
+
+    private boolean sendSelectedItemsInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
         if (selectedAudios.size() == 0 || delegate == null || sendPressed) {
             return false;
         }
-        sendPressed = true;
         ArrayList<MessageObject> audios = new ArrayList<>();
         for (MediaController.AudioEntry entry : selectedAudios) {
             audios.add(entry.messageObject);
         }
         if (parentAlert.articlePicker) {
+            sendPressed = true;
             if (delegate.didSelectArticleAudio(audios, parentAlert.getCommentView().getText())) {
                 parentAlert.dismiss(true);
             } else {
@@ -998,6 +1163,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             return true;
         }
         return AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), audios.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+            if (sendPressed || !parentAlert.isShowing() || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this) return;
+            sendPressed = true;
             delegate.didSelectAudio(audios, parentAlert.getCommentView().getText(), notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
             parentAlert.dismiss(true);
         });
