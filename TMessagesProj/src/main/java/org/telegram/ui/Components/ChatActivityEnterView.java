@@ -777,6 +777,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private MessageObject editingMessageObject;
     private boolean editingCaption;
+    private OriGramEditDrafts.Session oriGramEditDraft;
 
     private TL_account.TL_businessChatLink editingBusinessLink;
 
@@ -11338,6 +11339,12 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        rememberOriGramEditDraft();
+        oriGramEditDraft = null;
+        if (setTextFieldRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
+            setTextFieldRunnable = null;
+        }
         if (messageEditText instanceof ChatActivityEditTextCaption) {
             ((ChatActivityEditTextCaption) messageEditText).composerHistory.detach();
         }
@@ -11508,6 +11515,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private Runnable hideKeyboardRunnable;
 
     public void onPause() {
+        rememberOriGramEditDraft();
         if (messageEditText instanceof ChatActivityEditTextCaption) {
             ((ChatActivityEditTextCaption) messageEditText).composerHistory.boundary();
         }
@@ -11606,6 +11614,12 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void setDialogId(long id, int account) {
         if (dialog_id != id || currentAccount != account) {
+            rememberOriGramEditDraft();
+            oriGramEditDraft = null;
+            if (setTextFieldRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
+                setTextFieldRunnable = null;
+            }
             if (messageEditText instanceof ChatActivityEditTextCaption) {
                 ((ChatActivityEditTextCaption) messageEditText).composerScroll.cancel();
                 ((ChatActivityEditTextCaption) messageEditText).composerHistory.reset();
@@ -15043,9 +15057,71 @@ public class ChatActivityEnterView extends FrameLayout implements
         return previewMessage;
     }
 
+    private boolean canRememberOriGramEdit(MessageObject message, boolean caption) {
+        return SharedConfig.MessageOption.COMPOSER_EDIT_DRAFTS.enabled()
+                && parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_DEFAULT
+                && !parentFragment.isSecretChat() && !isStories && !isLiveComment && !destroyed
+                && !MessagesController.getInstance(currentAccount).isPeerNoForwards(dialog_id)
+                && message != null && message.messageOwner != null && message.getId() > 0
+                && message.getDialogId() == dialog_id && !message.needResendWhenEdit()
+                && !caption && message.type == MessageObject.TYPE_TEXT && message.isMediaEmpty()
+                && !(message.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage)
+                && UserConfig.getInstance(currentAccount).getClientUserId() != 0;
+    }
+
+    private void rememberOriGramEditDraft() {
+        if (oriGramEditDraft == null) return;
+        if (!canRememberOriGramEdit(editingMessageObject, editingCaption)) {
+            oriGramEditDraft.discard();
+            return;
+        }
+        oriGramEditDraft.remember(editingMessageObject, messageEditText);
+    }
+
+    private void installOriGramEditingText(CharSequence text) {
+        setFieldText(text);
+        if (messageEditText instanceof ChatActivityEditTextCaption) {
+            ((ChatActivityEditTextCaption) messageEditText).composerHistory.reset();
+        }
+    }
+
+    private void applyOriGramEditingText(MessageObject target, CharSequence original, boolean caption) {
+        if (destroyed || editingMessageObject != target || messageEditText == null) return;
+        installOriGramEditingText(original);
+        if (!canRememberOriGramEdit(target, caption)) return;
+        oriGramEditDraft = OriGramEditDrafts.open(UserConfig.getInstance(currentAccount).getClientUserId(),
+                target, messageEditText);
+        if (oriGramEditDraft == null) return;
+        OriGramComposerHistory.State saved = oriGramEditDraft.restored;
+        if (saved == null) return;
+        installOriGramEditingText(saved.materialize(messageEditText));
+        OriGramComposerHistory.State actual = OriGramComposerHistory.snapshot(messageEditText);
+        if (!saved.same(actual)) {
+            oriGramEditDraft.discard();
+            installOriGramEditingText(original);
+            return;
+        }
+        int length = messageEditText.length();
+        messageEditText.setSelection(Math.max(0, Math.min(saved.start, length)),
+                Math.max(0, Math.min(saved.end, length)));
+    }
+
     public void setEditingMessageObject(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean caption) {
         if (audioToSend != null || videoToSendMessageObject != null || editingMessageObject == messageObject) {
             return;
+        }
+        if (oriGramEditDraft != null) {
+            // Explicit exit from edit mode discards; switching directly to another edit suspends it.
+            if (messageObject == null) oriGramEditDraft.discard();
+            else rememberOriGramEditDraft();
+            oriGramEditDraft = null;
+        } else if (messageObject == null && canRememberOriGramEdit(editingMessageObject, editingCaption)) {
+            // Cancel also clears a draft whose delayed editor initialization has not run yet.
+            OriGramEditDrafts.discard(UserConfig.getInstance(currentAccount).getClientUserId(), editingMessageObject);
+        }
+        if (setTextFieldRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
+            setTextFieldRunnable = null;
         }
         createMessageEditText();
         boolean hadEditingMessage = editingMessageObject != null;
@@ -15172,15 +15248,11 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (!keyboardVisible) {
                 final CharSequence textToSetWithKeyboardFinal = textToSetWithKeyboard;
                 AndroidUtilities.runOnUIThread(setTextFieldRunnable = () -> {
-                    setFieldText(textToSetWithKeyboardFinal);
                     setTextFieldRunnable = null;
+                    applyOriGramEditingText(messageObject, textToSetWithKeyboardFinal, caption);
                 }, 200);
             } else {
-                if (setTextFieldRunnable != null) {
-                    AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
-                    setTextFieldRunnable = null;
-                }
-                setFieldText(textToSetWithKeyboard);
+                applyOriGramEditingText(messageObject, textToSetWithKeyboard, caption);
             }
             if (messageEditText != null) {
                 messageEditText.requestFocus();

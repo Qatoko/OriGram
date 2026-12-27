@@ -3870,6 +3870,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             messageOptions.put(rowCount++, MessageOption.COMPOSER_REMEMBER_POSITION);
             messageOptions.put(rowCount++, MessageOption.COMPOSER_UNDO);
             messageOptions.put(rowCount++, MessageOption.COMPOSER_CALCULATOR);
+            messageOptions.put(rowCount++, MessageOption.COMPOSER_EDIT_DRAFTS);
             messagesSectionRow = rowCount++;
 
             otherHeaderRow = rowCount++;
@@ -6280,7 +6281,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else if (option == MessageOption.POLL_RESULTS) icon = R.drawable.msg_pollstop;
                 else if (option == MessageOption.KEEP_POSITION) icon = R.drawable.msg_pinnedlist;
                 else if (option == MessageOption.DISMISS_KEYBOARD || option == MessageOption.COMPOSER_INERTIA) icon = R.drawable.ori_native_resize;
-                else if (option == MessageOption.COMPOSER_KEEP_CARET || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO) icon = R.drawable.origram_control_text;
+                else if (option == MessageOption.COMPOSER_KEEP_CARET || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO || option == MessageOption.COMPOSER_EDIT_DRAFTS) icon = R.drawable.origram_control_text;
                 else if (option == MessageOption.COMPOSER_CALCULATOR) icon = R.drawable.iv_math;
                 else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.ori_logic_play;
                 else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.ori_logic_volume;
@@ -6321,6 +6322,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             MessageOption option = messageOptions.get(pos);
             if (option != null) {
                 option.set(!option.enabled());
+                if (option == MessageOption.COMPOSER_EDIT_DRAFTS && !option.enabled()) {
+                    org.telegram.ui.Components.OriGramEditDrafts.clear();
+                }
                 if (option == MessageOption.COMPOSER_INERTIA || option == MessageOption.COMPOSER_KEEP_CARET
                         || option == MessageOption.COMPOSER_CURSOR_ARROW) refreshComposerPreview();
                 if (option == MessageOption.ZALGO) {

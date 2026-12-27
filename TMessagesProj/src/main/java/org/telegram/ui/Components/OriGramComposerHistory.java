@@ -275,7 +275,9 @@ final class OriGramComposerHistory implements TextWatcher {
         return changed;
     }
 
-    private State capture() {
+    private State capture() { return snapshot(editor); }
+
+    static State snapshot(EditTextCaption editor) {
         Editable text = editor.getText();
         if (text == null || text.length() > MAX_TEXT) return null;
         ArrayList<SpanState> spans = new ArrayList<>();
@@ -354,7 +356,7 @@ final class OriGramComposerHistory implements TextWatcher {
         }
     }
 
-    private static final class State {
+    static final class State {
         final String text;
         final ArrayList<SpanState> spans;
         final ArrayList<String> keys = new ArrayList<>();
