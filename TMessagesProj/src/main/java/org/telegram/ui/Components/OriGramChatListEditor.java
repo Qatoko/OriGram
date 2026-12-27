@@ -1768,6 +1768,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             queueRefreshReal();
         });
         addControl(hideAll);
+        OriGramToggleButton archiveMenu = new OriGramToggleButton(getContext(), provider,
+                OriGramSettingsStrings.ogText("archive_in_folder_menu"));
+        archiveMenu.setLabelIcon(R.drawable.msg_archive);
+        archiveMenu.setChecked(SharedConfig.isOriGramArchiveInFolderMenu());
+        archiveMenu.setOnClickListener(v -> {
+            SharedConfig.setOriGramArchiveInFolderMenu(!SharedConfig.isOriGramArchiveInFolderMenu());
+            archiveMenu.setChecked(SharedConfig.isOriGramArchiveInFolderMenu());
+        });
+        addControl(archiveMenu);
     }
 
     private void refreshFolderPreview() {
@@ -1810,6 +1819,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             else if (i == 6) SharedConfig.setOriGramLoopFolders(false);
             else if (i == 7) SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
             else if (i == 8) SharedConfig.setOriGramHideAllChats(false);
+            else if (i == 9) SharedConfig.setOriGramArchiveInFolderMenu(false);
             else return;
             queueRefreshReal();
             buildControls();
@@ -2462,6 +2472,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.setOriGramLoopFolders(false);
             SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
             SharedConfig.setOriGramHideAllChats(false);
+            SharedConfig.setOriGramArchiveInFolderMenu(false);
         }
         refreshPreview();
         queueRefreshReal();

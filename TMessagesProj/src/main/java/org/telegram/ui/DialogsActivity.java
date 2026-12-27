@@ -4086,6 +4086,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 filterTabsView.setIsEditing(true);
                                 showDoneItem(true);
                             })
+                            .addIf(SharedConfig.isOriGramArchiveInFolderMenu() && oriGramCanRememberFolder()
+                                    && !searching && oriGramHasArchive(), R.drawable.msg_archive,
+                                    LocaleController.getString(R.string.ArchivedChats), DialogsActivity.this::oriGramOpenArchiveFromFolder)
                             .add(R.drawable.msg_edit, defaultTab ? LocaleController.getString(R.string.FilterEditAll) : LocaleController.getString(R.string.FilterEdit), () -> {
                                 presentFragment(defaultTab ? new FiltersSetupActivity() : new FilterCreateActivity(dialogFilter));
                             })
@@ -9904,6 +9907,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             floatingButton3.setImageResource(R.drawable.filled_fab_compose_32);
             floatingButton3.setContentDescription(LocaleController.getString(R.string.NewMessageTitle));
         }
+    }
+
+    private boolean oriGramHasArchive() {
+        return getMessagesController().dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null
+                || !getMessagesController().getDialogs(1).isEmpty();
+    }
+
+    private void oriGramOpenArchiveFromFolder() {
+        if (!SharedConfig.isOriGramArchiveInFolderMenu() || !oriGramCanRememberFolder()
+                || searching || isPaused || getParentActivity() == null
+                || actionBar.isActionModeShowed() || rightSlidingDialogContainer.hasFragment()
+                || !oriGramHasArchive()) return;
+        // Use the real archive screen; never inject its synthetic folder dialog
+        // into a server filter or the adapter's pinned/unread ordering.
+        Bundle args = new Bundle();
+        args.putInt("folderId", 1);
+        DialogsActivity archive = new DialogsActivity(args);
+        archive.setCurrentAccount(currentAccount);
+        presentFragment(archive);
     }
 
     public boolean hasHiddenArchive() {

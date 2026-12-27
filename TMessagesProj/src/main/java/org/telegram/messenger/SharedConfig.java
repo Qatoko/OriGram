@@ -322,6 +322,13 @@ public class SharedConfig {
     private static volatile boolean oriGramLoopFolders;
     private static volatile boolean oriGramHideAllChats;
     private static volatile boolean oriGramQuickArchive, oriGramPreventSwipeUnarchive;
+    private static volatile boolean oriGramArchiveInFolderMenu;
+
+    public static boolean isOriGramArchiveInFolderMenu() { return oriGramArchiveInFolderMenu; }
+    public static void setOriGramArchiveInFolderMenu(boolean enabled) {
+        oriGramArchiveInFolderMenu = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramArchiveInFolderMenu", enabled).apply();
+    }
 
     public static boolean isOriGramQuickArchive() { return oriGramQuickArchive; }
     public static void setOriGramQuickArchive(boolean enabled) {
@@ -828,6 +835,7 @@ public class SharedConfig {
             oriGramLoopFolders = preferences.getBoolean("oriGramLoopFolders", false);
             oriGramHideAllChats = preferences.getBoolean("oriGramHideAllChats", false);
             oriGramQuickArchive = preferences.getBoolean("oriGramQuickArchive", false);
+            oriGramArchiveInFolderMenu = preferences.getBoolean("oriGramArchiveInFolderMenu", false);
             oriGramPreventSwipeUnarchive = preferences.getBoolean("oriGramPreventSwipeUnarchive", false);
             oriGramAvatarTapAction = Math.max(AVATAR_TAP_DEFAULT, Math.min(AVATAR_TAP_PREVIEW, preferences.getInt("oriGramAvatarTapAction", AVATAR_TAP_DEFAULT)));
             oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(preferences.getInt("oriGramFolderSelectorStyle", FOLDER_SELECTOR_FILL));
