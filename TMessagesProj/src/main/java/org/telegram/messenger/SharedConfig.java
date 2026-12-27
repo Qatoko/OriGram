@@ -321,6 +321,19 @@ public class SharedConfig {
     private static volatile boolean oriGramFolderCounterUnmutedOnly;
     private static volatile boolean oriGramLoopFolders;
     private static volatile boolean oriGramHideAllChats;
+    private static volatile boolean oriGramQuickArchive, oriGramPreventSwipeUnarchive;
+
+    public static boolean isOriGramQuickArchive() { return oriGramQuickArchive; }
+    public static void setOriGramQuickArchive(boolean enabled) {
+        oriGramQuickArchive = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramQuickArchive", enabled).apply();
+    }
+
+    public static boolean isOriGramPreventSwipeUnarchive() { return oriGramPreventSwipeUnarchive; }
+    public static void setOriGramPreventSwipeUnarchive(boolean enabled) {
+        oriGramPreventSwipeUnarchive = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramPreventSwipeUnarchive", enabled).apply();
+    }
     public static final int AVATAR_TAP_DEFAULT = 0, AVATAR_TAP_PROFILE = 1, AVATAR_TAP_PREVIEW = 2;
     private static volatile int oriGramAvatarTapAction;
 
@@ -814,6 +827,8 @@ public class SharedConfig {
             oriGramFolderCounterUnmutedOnly = preferences.getBoolean("oriGramFolderCounterUnmutedOnly", false);
             oriGramLoopFolders = preferences.getBoolean("oriGramLoopFolders", false);
             oriGramHideAllChats = preferences.getBoolean("oriGramHideAllChats", false);
+            oriGramQuickArchive = preferences.getBoolean("oriGramQuickArchive", false);
+            oriGramPreventSwipeUnarchive = preferences.getBoolean("oriGramPreventSwipeUnarchive", false);
             oriGramAvatarTapAction = Math.max(AVATAR_TAP_DEFAULT, Math.min(AVATAR_TAP_PREVIEW, preferences.getInt("oriGramAvatarTapAction", AVATAR_TAP_DEFAULT)));
             oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(preferences.getInt("oriGramFolderSelectorStyle", FOLDER_SELECTOR_FILL));
             oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(

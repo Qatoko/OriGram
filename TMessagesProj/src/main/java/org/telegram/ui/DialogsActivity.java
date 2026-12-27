@@ -2421,6 +2421,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             boolean result = super.onTouchEvent(e);
+            boolean openArchiveAfterPull = false;
             if (parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && parentPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN && hasHiddenArchive()) {
                 LinearLayoutManager layoutManager = (LinearLayoutManager) getLayoutManager();
                 int currentPosition = layoutManager.findFirstVisibleItemPosition();
@@ -2453,6 +2454,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 }
                                 ((DialogCell) view).startOutAnimation();
                                 parentPage.archivePullViewState = ARCHIVE_ITEM_STATE_SHOWED;
+                                openArchiveAfterPull = action == MotionEvent.ACTION_UP
+                                        && SharedConfig.isOriGramQuickArchive()
+                                        && startArchivePullingTime > 0
+                                        && parentPage == viewPages[0]
+                                        && oriGramCanRememberFolder()
+                                        && !actionBar.isActionModeShowed()
+                                        && !searching && !rightSlidingDialogContainer.hasFragment();
                                 if (AndroidUtilities.isAccessibilityScreenReaderEnabled()) {
                                     AndroidUtilities.makeAccessibilityAnnouncement(LocaleController.getString(R.string.AccDescrArchivedChatsShown));
                                 }
@@ -2477,6 +2485,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                 }
+            }
+            if (openArchiveAfterPull) {
+                // Finish handling the release before navigating. A cancelled
+                // pull, switched page or newly opened fragment must not launch.
+                post(() -> {
+                    if (!isAttachedToWindow() || isPaused || parentLayout == null
+                            || parentLayout.getLastFragment() != DialogsActivity.this
+                            || parentPage != viewPages[0]
+                            || parentPage.archivePullViewState != ARCHIVE_ITEM_STATE_SHOWED
+                            || !SharedConfig.isOriGramQuickArchive() || !hasHiddenArchive()
+                            || searching || actionBar.isActionModeShowed()
+                            || rightSlidingDialogContainer.hasFragment()) return;
+                    Bundle args = new Bundle();
+                    args.putInt("folderId", 1);
+                    DialogsActivity archive = new DialogsActivity(args);
+                    archive.setCurrentAccount(currentAccount);
+                    presentFragment(archive);
+                });
             }
             return result;
         }
@@ -2664,6 +2690,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         private boolean canSwipeDirection(DialogCell cell, int dialogsType, int action, boolean right) {
+            // In the native archive any accepted row swipe may unarchive,
+            // regardless of the configured main-list action.
+            if (folderId == 1 && SharedConfig.isOriGramPreventSwipeUnarchive()) return false;
             if (action == SharedConfig.CHAT_SWIPE_NONE || action == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) return false;
             long dialogId = cell.getDialogId();
             // The archive row and archived dialogs keep their original native behavior.
@@ -2734,6 +2763,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 DialogCell dialogCell = (DialogCell) viewHolder.itemView;
                 dialogCell.clearOriGramRawSwipeOffset();
                 long dialogId = dialogCell.getDialogId();
+                if (folderId == 1 && SharedConfig.isOriGramPreventSwipeUnarchive()) {
+                    dialogCell.setTranslationX(0);
+                    if (viewHolder.getAdapterPosition() != RecyclerView.NO_POSITION)
+                        parentPage.dialogsAdapter.notifyItemChanged(viewHolder.getAdapterPosition());
+                    return;
+                }
                 if (DialogObject.isFolderDialogId(dialogId)) {
                     parentPage.listView.toggleArchiveHidden(false, dialogCell);
                     return;

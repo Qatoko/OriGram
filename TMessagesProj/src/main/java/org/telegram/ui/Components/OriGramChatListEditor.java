@@ -1489,6 +1489,24 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             avatarTapDropdown.setChoiceIcons(R.drawable.msg_message, R.drawable.msg_openprofile, R.drawable.msg_message);
             avatarTapDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(avatarTapDropdown);
+            OriGramToggleButton quickArchive = new OriGramToggleButton(getContext(), provider,
+                    OriGramSettingsStrings.ogText("quick_archive"));
+            quickArchive.setLabelIcon(R.drawable.msg_archive);
+            quickArchive.setChecked(SharedConfig.isOriGramQuickArchive());
+            quickArchive.setOnClickListener(v -> {
+                SharedConfig.setOriGramQuickArchive(!SharedConfig.isOriGramQuickArchive());
+                quickArchive.setChecked(SharedConfig.isOriGramQuickArchive());
+            });
+            addControl(quickArchive);
+            OriGramToggleButton preventUnarchive = new OriGramToggleButton(getContext(), provider,
+                    OriGramSettingsStrings.ogText("prevent_swipe_unarchive"));
+            preventUnarchive.setLabelIcon(R.drawable.msg_block);
+            preventUnarchive.setChecked(SharedConfig.isOriGramPreventSwipeUnarchive());
+            preventUnarchive.setOnClickListener(v -> {
+                SharedConfig.setOriGramPreventSwipeUnarchive(!SharedConfig.isOriGramPreventSwipeUnarchive());
+                preventUnarchive.setChecked(SharedConfig.isOriGramPreventSwipeUnarchive());
+            });
+            addControl(preventUnarchive);
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
@@ -1768,6 +1786,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i == 2) SharedConfig.setOriGramAvatarTapAction(SharedConfig.AVATAR_TAP_DEFAULT);
+            else if (i == 3) SharedConfig.setOriGramQuickArchive(false);
+            else if (i == 4) SharedConfig.setOriGramPreventSwipeUnarchive(false);
             else if (i < 2) SharedConfig.updateChatListSwipeSetting(-1);
             else return;
             refreshPreview();
@@ -2332,7 +2352,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private boolean hitsControl(float x, float y) {
         for (int i = 0; i < controls.getChildCount(); i++) {
             View child = controls.getChildAt(i);
-            if (child == folderPreview || selected == 3 && i >= 4) continue;
+            if (child == folderPreview) continue;
             int[] location = new int[2];
             child.getLocationOnScreen(location);
             if (child.getVisibility() == VISIBLE && x >= location[0] && x < location[0] + child.getWidth()
@@ -2432,6 +2452,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (!foldersOnly && (all || selected == 3)) {
             SharedConfig.updateChatListSwipeSetting(-1);
             SharedConfig.setOriGramAvatarTapAction(SharedConfig.AVATAR_TAP_DEFAULT);
+            SharedConfig.setOriGramQuickArchive(false);
+            SharedConfig.setOriGramPreventSwipeUnarchive(false);
         }
         if (foldersOnly) {
             SharedConfig.resetOriGramFolderArrangement();
