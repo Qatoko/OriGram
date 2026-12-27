@@ -3165,7 +3165,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, position, undo, calc, edits, quick);
         }
 
-        private ImageView panelIcon(Context context, int icon, String description) {
+        private ImageView panelIcon(Context context, int icon, CharSequence description) {
             ImageView view = new org.telegram.ui.Components.OriGramPressMotion.Image(context);
             view.setImageResource(icon);
             view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
