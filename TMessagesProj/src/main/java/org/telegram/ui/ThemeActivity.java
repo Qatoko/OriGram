@@ -1054,10 +1054,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    /**
-     * The same native message and wallpaper renderer, with state-aware refreshes
-     * for the non-interactive personalization previews.
-     */
     /** Shared transition for native message samples inside the appearance editor. */
     private class AnimatedAppearancePreview extends ThemePreviewMessagesCell {
         AnimatedAppearancePreview(Context context, int type, Theme.ResourcesProvider provider, boolean appearance) {
@@ -1068,6 +1064,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final Rect geometryFrameBounds = new Rect();
         private final Paint geometryFramePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
         private ValueAnimator geometryAnimator;
+        private androidx.core.view.OneShotPreDrawListener geometryStart;
+        private int geometryWidth;
         private float geometryFrameAlpha;
         private boolean capturingGeometryFrame;
 
@@ -1076,18 +1074,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void beginGeometryTransition(Rect affected) {
-            if (geometryAnimator != null || !isAttachedToWindow() || !isShown()
-                    || getWidth() <= 0 || getHeight() <= 0 || isLayoutRequested()) return;
+            if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                finishGeometryTransition();
+                return;
+            }
+            if (!isAttachedToWindow() || !isShown()
+                    || getWidth() <= 0 || getHeight() <= 0) return;
             Rect visible = new Rect();
             if (!getLocalVisibleRect(visible) || visible.isEmpty()) return;
             if (affected != null && !visible.intersect(affected)) return;
+            if (geometryFrame != null) {
+                // A burst of changes to the same visible area shares one old
+                // frame. A different area must not be obscured by stale artwork.
+                if (geometryFrameBounds.contains(visible)) return;
+                finishGeometryTransition();
+            }
+            if (isLayoutRequested()) return;
             // Keep at most one bounded frame of the real preview, not a second
             // message tree. Continuous slider drags update the live layout directly.
             final float scale = Math.min(1f, (float) Math.sqrt(1000000.0 /
                     ((double) visible.width() * visible.height())));
             final int width = Math.max(1, (int) (visible.width() * scale));
             final int height = Math.max(1, (int) (visible.height() * scale));
-            Bitmap frame;
+            Bitmap frame = null;
             try {
                 frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
                 Canvas capture = new Canvas(frame);
@@ -1098,16 +1107,34 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // Some native media requires a hardware canvas; keep the live
                 // renderer usable when this optional transition cannot be captured.
+                // This frame was never submitted to a hardware display list.
+                if (frame != null) frame.recycle();
                 return;
             } finally {
                 capturingGeometryFrame = false;
             }
             geometryFrame = frame;
             geometryFrameBounds.set(visible);
+            geometryWidth = getWidth();
             geometryFrameAlpha = 1f;
+            // Do not spend animation time while the new native cells are still
+            // waiting for measure/layout. Begin at the first drawable frame.
+            geometryStart = androidx.core.view.OneShotPreDrawListener.add(this, () -> {
+                geometryStart = null;
+                if (geometryFrame == null || !isShown() || geometryWidth != getWidth()) {
+                    finishGeometryTransition();
+                    return;
+                }
+                startGeometryFade();
+            });
+            postInvalidateOnAnimation();
+        }
+
+        private void startGeometryFade() {
             ValueAnimator animator = OriGramPreviewTransition.progressAnimator(0f, 1f, 180L);
             geometryAnimator = animator;
             animator.addUpdateListener(a -> {
+                if (geometryAnimator != a) return;
                 geometryFrameAlpha = 1f - (float) a.getAnimatedValue();
                 postInvalidateOnAnimation();
             });
@@ -1120,6 +1147,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void finishGeometryTransition() {
+            if (geometryFrame == null && geometryAnimator == null && geometryStart == null) return;
+            if (geometryStart != null) {
+                geometryStart.removeListener();
+                geometryStart = null;
+            }
             ValueAnimator old = geometryAnimator;
             geometryAnimator = null;
             if (old != null) old.cancel();
@@ -1131,6 +1163,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         @Override public void draw(Canvas canvas) {
+            if (geometryFrame != null && geometryWidth != getWidth()) finishGeometryTransition();
             super.draw(canvas);
             if (!capturingGeometryFrame && geometryFrame != null && geometryFrameAlpha > 0f) {
                 geometryFramePaint.setAlpha(Math.round(255f * geometryFrameAlpha));
@@ -2589,6 +2622,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
         editor.settleStickerSample();
+        editor.flushStickerNotification();
+        editor.cancelPreviewScrollRestore();
         editor.preview.finishGeometryTransition();
         editor.postPreview.finishGeometryTransition();
         editor.mediaPreview.finishGeometryTransition();
@@ -2833,6 +2868,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         boolean resetMode;
         final int[] savedScrollY = new int[TAB_COUNT];
         final int[] savedPreviewScrollY = new int[3];
+        private androidx.core.view.OneShotPreDrawListener previewScrollRestore;
+        private int previewRestoreSection = -1;
+        private boolean stickerNotificationPending;
         ValueAnimator tabColorAnimator;
         final float[] tabFill = new float[]{1f, 0f, 0f, 0f, 0f, 0f};
         final FrameLayout colorsHost;
@@ -2881,7 +2919,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             mediaPreview.invalidate();
         }
 
-        private final Runnable notifyStickerChange = this::notifyEditedIconChanged;
+        private final Runnable notifyStickerChange = () -> {
+            stickerNotificationPending = false;
+            notifyEditedIconChanged();
+        };
+
+        private void flushStickerNotification() {
+            AndroidUtilities.cancelRunOnUIThread(notifyStickerChange);
+            if (stickerNotificationPending) notifyStickerChange.run();
+        }
 
         private void applyStickerSampleFrame(float scale, float radius) {
             stickerSampleScale = scale;
@@ -2907,7 +2953,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void refreshStickerSample() {
             float scale = SharedConfig.oriGramStickerSize() / 100f;
             float radius = dp(SharedConfig.oriGramStickerRadius());
-            if (closing || !stickerSample.isAttachedToWindow() || !stickerSample.isShown()) {
+            Rect visible = new Rect();
+            if (closing || !stickerSample.isAttachedToWindow() || !stickerSample.isShown()
+                    || !stickerSample.getLocalVisibleRect(visible)
+                    || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
                 settleStickerSample();
                 return;
             }
@@ -2939,6 +2988,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void onStickerSettingChanged() {
             refreshStickerSample();
             AndroidUtilities.cancelRunOnUIThread(notifyStickerChange);
+            stickerNotificationPending = true;
             AndroidUtilities.runOnUIThread(notifyStickerChange, 120);
         }
         private void beginMessageMetadataTransition(MessageOption option) {
@@ -3014,6 +3064,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override protected void onDetachedFromWindow() {
             settleStickerSample();
+            flushStickerNotification();
+            cancelPreviewScrollRestore();
             resetMenuOverlay.dispose();
             cancelTabTransition();
             if (tabColorAnimator != null) {
@@ -3702,23 +3754,50 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private boolean usesSettingsScroll(int tab) { return tab != 1 && tab != 2; }
 
+        private void cancelPreviewScrollRestore() {
+            if (previewScrollRestore != null) {
+                previewScrollRestore.removeListener();
+                previewScrollRestore = null;
+            }
+            previewRestoreSection = -1;
+        }
+
+        private void restorePreviewScroll(View content, int section) {
+            cancelPreviewScrollRestore();
+            previewRestoreSection = section;
+            previewScrollRestore = androidx.core.view.OneShotPreDrawListener.add(previewViewport, () -> {
+                previewScrollRestore = null;
+                previewRestoreSection = -1;
+                if (!closing && previewSection(selectedTab) == section && content.getParent() == previewViewport) {
+                    previewViewport.scrollTo(0, savedPreviewScrollY[section]);
+                }
+            });
+        }
+
         private void replaceEditorTab(int index, boolean animate) {
             int previous = selectedTab;
-            savedScrollY[previous] = settingsScroll.getScrollY();
+            if (usesSettingsScroll(previous)) savedScrollY[previous] = settingsScroll.getScrollY();
             selectedTab = index;
             int previousPreview = previewSection(previous), nextSection = previewSection(index);
             if (previousPreview != nextSection) {
                 if (previousPreview == 0) settleStickerSample();
-                savedPreviewScrollY[previousPreview] = previewViewport.getScrollY();
+                // An incoming section may not have been laid out yet. Do not
+                // replace its saved position with the temporary zero offset.
+                if (previewRestoreSection != previousPreview) {
+                    savedPreviewScrollY[previousPreview] = previewViewport.getScrollY();
+                }
+                cancelPreviewScrollRestore();
+                View oldPreview = previewViewport.getChildAt(0);
+                if (oldPreview != null) {
+                    oldPreview.animate().cancel();
+                    oldPreview.setAlpha(1f);
+                }
                 previewViewport.removeAllViews();
                 View nextPreview = index == POSTS_TAB ? postPreview
                         : index == CHAT_UI_TAB ? chatUiPreviewContent : messagePreviewContent;
                 previewViewport.addView(nextPreview, new ScrollView.LayoutParams(-1, -2));
                 previewViewport.scrollTo(0, 0);
-                previewViewport.post(() -> {
-                    if (!closing && previewSection(selectedTab) == nextSection)
-                        previewViewport.scrollTo(0, savedPreviewScrollY[nextSection]);
-                });
+                restorePreviewScroll(nextPreview, nextSection);
                 if (index == CHAT_UI_TAB) refreshChatUiPreview();
                 else (index == POSTS_TAB ? postPreview : preview).refreshAppearance();
                 nextPreview.animate().cancel();
