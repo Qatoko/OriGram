@@ -6314,6 +6314,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 | (SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled() ? 1 << 13 : 0)
                 | (SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled() ? 1 << 14 : 0)
                 | (SharedConfig.MessageOption.REVEAL_MEDIA_SPOILERS.enabled() ? 1 << 15 : 0)
+                | (SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled() ? 1 << 16 : 0)
                 | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
         dataChanged |= options != messageDisplayOptions;
         if (hasOriGramPostCounters(messageObject)) {
@@ -23055,6 +23056,55 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     Paint srcOutPaint;
 
+    // UI thread only. Reuse paint and bounds across cells; never inspect files
+    // or format a size again on every animation frame.
+    private static final Paint ORIGRAM_MEDIA_SIZE_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final RectF ORIGRAM_MEDIA_SIZE_RECT = new RectF();
+    private long oriGramMediaSizeBytes = -1;
+    private String oriGramMediaSizeLabel;
+
+    private void drawOriGramMediaSize(Canvas canvas) {
+        if (!SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled()) return;
+        MessageObject message = currentMessageObject;
+        if (message == null || !drawPhotoImage || isSmallImage || !photoImage.getVisible()
+                || message.isRepostPreview || message.sendPreview || message.isSponsored()
+                || message.isLivePhoto() || message.needDrawBluredPreview() || message.isSecretMedia()
+                || message.isHiddenSensitive() || message.hasMediaSpoilers() && !message.isMediaSpoilersRevealed) return;
+        boolean photo = message.type == MessageObject.TYPE_PHOTO;
+        boolean video = message.type == MessageObject.TYPE_VIDEO || message.type == MessageObject.TYPE_GIF;
+        if (!photo && !video) return;
+        // The native download overlay already contains the size. Do not duplicate it
+        // or cover the progress information during its transition.
+        if (video && (buttonState == 1 || miniButtonState == 1 || animatingLoadingProgressProgress > 0
+                || docTitleLayout != null && animatingDrawVideoImageButtonProgress > 0)) return;
+        long bytes = photo ? currentPhotoObject == null ? 0 : currentPhotoObject.size
+                : documentAttach == null ? 0 : documentAttach.size;
+        if (bytes <= 0) return;
+        if (oriGramMediaSizeBytes != bytes || oriGramMediaSizeLabel == null) {
+            oriGramMediaSizeBytes = bytes;
+            oriGramMediaSizeLabel = AndroidUtilities.formatFileSize(bytes);
+        }
+        float opacity = Math.max(0f, Math.min(1f, controlsAlpha * photoImage.getAlpha()));
+        if (opacity <= .01f) return;
+        Paint paint = ORIGRAM_MEDIA_SIZE_PAINT;
+        paint.setTextSize(dp(11));
+        float width = paint.measureText(oriGramMediaSizeLabel) + dp(12);
+        float height = dp(18);
+        float x = photoImage.getImageX() + dp(6);
+        float y = photoImage.getImageY() + dp(video ? 24 : 6);
+        // Keep clear of the video duration and menu; skip tiny album tiles.
+        if (width + dp(video ? 24 : 12) > photoImage.getImageWidth()
+                || y + height + dp(8) > photoImage.getImageY2()) return;
+        ORIGRAM_MEDIA_SIZE_RECT.set(x, y, x + width, y + height);
+        paint.setColor(0x66000000);
+        paint.setAlpha(Math.round(102 * opacity));
+        canvas.drawRoundRect(ORIGRAM_MEDIA_SIZE_RECT, dp(7), dp(7), paint);
+        paint.setColor(Color.WHITE);
+        paint.setAlpha(Math.round(255 * opacity));
+        canvas.drawText(oriGramMediaSizeLabel, x + dp(6),
+                y + (height - paint.ascent() - paint.descent()) / 2f, paint);
+    }
+
     public void drawOverlays(Canvas canvas) {
         if (!drawFromPinchToZoom && delegate != null && delegate.getPinchToZoomHelper() != null && delegate.getPinchToZoomHelper().isInOverlayModeFor(this)) {
             return;
@@ -23067,6 +23117,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         lastAnimationTime = newAnimationTime;
         closeExplanationX = -1;
         closeExplanationY = -1;
+
+        drawOriGramMediaSize(canvas);
 
         if (currentMessageObject.hadAnimationNotReadyLoading && photoImage.getVisible() && !currentMessageObject.needDrawBluredPreview() && (documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND || documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO || documentAttachType == DOCUMENT_ATTACH_TYPE_GIF)) {
             AnimatedFileDrawable animation = photoImage.getAnimation();

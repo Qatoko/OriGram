@@ -331,6 +331,7 @@ public class SharedConfig {
         ZALGO("hide_zalgo"),
         REVEAL_TEXT_SPOILERS("reveal_text_spoilers"),
         REVEAL_MEDIA_SPOILERS("reveal_media_spoilers"),
+        SHOW_MEDIA_SIZE("show_media_size"),
         HIDE_TRENDING("hide_trending"),
         HIDE_GREETING_STICKER("hide_greeting_sticker"),
         HIDE_AI_EDITOR("hide_ai_editor"),
