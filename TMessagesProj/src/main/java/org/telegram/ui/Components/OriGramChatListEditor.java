@@ -362,7 +362,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (folderSwipe) {
                 int count = previewFolders.size();
                 int target = count <= 1 ? -1 : previewFolder + (dx < 0 ? 1 : -1);
-                if (count > 1 && SharedConfig.isOriGramLoopFolders()) {
+                if (folderPreview != null) {
+                    target = folderPreview.getNextPageId(dx < 0, SharedConfig.isOriGramLoopFolders());
+                } else if (count > 1 && SharedConfig.isOriGramLoopFolders()) {
                     target = (target + count) % count;
                 }
                 if (target >= count) target = -1;
@@ -1371,8 +1373,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         controls.removeAllViews();
         if (selected == 4) {
             createFolderPreview();
-            setPreviewFolder(rememberedPreviewFolder);
-            folderPreview.selectTabWithId(rememberedPreviewFolder, 1f);
+            selectVisiblePreviewFolder(rememberedPreviewFolder);
         }
         if (selected == 0) {
             OriGramToggleButton expanded = new OriGramToggleButton(getContext(), provider,
@@ -1482,6 +1483,24 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         requestLayout();
     }
 
+    private void selectVisiblePreviewFolder(int id) {
+        if (folderPreview == null) return;
+        if (!folderPreview.hasTab(id)) id = folderPreview.getFirstTabId();
+        setPreviewFolder(id);
+        folderPreview.selectTabWithId(id, 1f);
+    }
+
+    private void rebuildVisibleFolderPreview() {
+        if (folderPreview == null) return;
+        int selectedFolder = previewFolder;
+        clearPreviewSwipe();
+        folderPreview.stopAnimatingIndicator();
+        previewCard.removeView(folderPreview);
+        createFolderPreview();
+        selectVisiblePreviewFolder(selectedFolder);
+        requestLayout();
+    }
+
     private void createFolderPreview() {
         // Frozen account folders: no filter selection, edits or network requests.
         folderPreview = createFolderStripPreview(getContext(), provider, previewFolders, id -> {
@@ -1586,8 +1605,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             @Override public void onPageReorder(int fromId, int toId) {}
             @Override public boolean canPerformActions() { return canSelect == null || canSelect.getAsBoolean(); }
         });
+        boolean hideAll = false;
+        if (SharedConfig.isOriGramHideAllChats()) {
+            for (PreviewFolder folder : folders) {
+                if (!folder.isDefault && !folder.locked) { hideAll = true; break; }
+            }
+        }
         for (int i = 0; i < folders.size(); i++) {
             PreviewFolder folder = folders.get(i);
+            if (hideAll && folder.isDefault) continue;
             strip.addTab(i, folder.stableId, folder.name, folder.entities, folder.noanimate,
                     folder.isDefault, folder.locked, folder.iconRes, folder.iconChoice);
         }
@@ -1701,6 +1727,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         folderSelectorDropdown.setLabelIcon(R.drawable.origram_filter_custom);
         folderSelectorDropdown.setStandaloneOverlay(gestureOverlay);
         addControl(folderSelectorDropdown);
+        OriGramToggleButton hideAll = new OriGramToggleButton(getContext(), provider,
+                OriGramSettingsStrings.ogText("hide_all_chats_tab"));
+        hideAll.setLabelIcon(R.drawable.origram_filter_all);
+        hideAll.setChecked(SharedConfig.isOriGramHideAllChats());
+        hideAll.setOnClickListener(v -> {
+            boolean enabled = !SharedConfig.isOriGramHideAllChats();
+            SharedConfig.setOriGramHideAllChats(enabled);
+            hideAll.setChecked(enabled);
+            rebuildVisibleFolderPreview();
+            queueRefreshReal();
+        });
+        addControl(hideAll);
     }
 
     private void refreshFolderPreview() {
@@ -1739,6 +1777,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             else if (i == 5) org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
             else if (i == 6) SharedConfig.setOriGramLoopFolders(false);
             else if (i == 7) SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
+            else if (i == 8) SharedConfig.setOriGramHideAllChats(false);
             else return;
             queueRefreshReal();
             buildControls();
@@ -2387,6 +2426,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
             SharedConfig.setOriGramLoopFolders(false);
             SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
+            SharedConfig.setOriGramHideAllChats(false);
         }
         refreshPreview();
         queueRefreshReal();

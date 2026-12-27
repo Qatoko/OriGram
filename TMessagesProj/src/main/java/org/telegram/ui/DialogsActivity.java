@@ -690,7 +690,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean searching;
     private boolean searchWas;
     private boolean onlySelect;
-    private boolean oriGramInitialFolderResolved;
+    private boolean oriGramInitialFolderResolved, oriGramAllChatsHidden;
     private boolean canSelectTopics;
     private String searchString;
     private String initialSearchString;
@@ -3410,6 +3410,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public View createView(final Context context) {
         oriGramInitialFolderResolved = false;
+        oriGramAllChatsHidden = false;
         searching = false;
         searchWas = false;
         wasDrawn = false;
@@ -7065,11 +7066,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
         }
-        int index = filterTabsView.getTabsCount() - 1;
+        int index = -1;
         ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
         for (int i = 0; i < filters.size(); ++i) {
             if (filters.get(i).id == fid) {
-                index = i;
+                index = filterTabsView.getPositionForTabId(i);
                 break;
             }
         }
@@ -7080,7 +7081,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
             filterTabsView.scrollToTab(tab, index);
-        } else {
+        } else if (!oriGramAllChatsHidden || fid != 0) {
             filterTabsView.selectLastTab();
         }
     }
@@ -7609,6 +7610,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private boolean oriGramShouldHideAllChats(ArrayList<MessagesController.DialogFilter> filters) {
+        if (!SharedConfig.isOriGramHideAllChats() || !oriGramCanRememberFolder()) return false;
+        for (MessagesController.DialogFilter filter : filters) {
+            if (!filter.isDefault() && !filter.locked) return true;
+        }
+        return false;
+    }
+
     private void updateFilterTabs(boolean force, boolean animated) {
         if (filterTabsView == null || inPreviewMode || searchIsShowed || (rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment())) {
             return;
@@ -7618,8 +7627,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             filterOptions = null;
         }
         final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
+        boolean hideAllChats = oriGramShouldHideAllChats(filters);
+        boolean visibilityChanged = oriGramAllChatsHidden != hideAllChats;
+        oriGramAllChatsHidden = hideAllChats;
         if (filters.size() > 1) {
-            if (force || filterTabsView.getVisibility() != View.VISIBLE) {
+            if (force || visibilityChanged || filterTabsView.getVisibility() != View.VISIBLE) {
                 boolean animatedUpdateItems = animated;
                 if (filterTabsView.getVisibility() != View.VISIBLE) {
                     animatedUpdateItems = false;
@@ -7627,60 +7639,48 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 canShowFilterTabsView = true;
                 boolean updateCurrentTab = filterTabsView.isEmpty();
                 updateFilterTabsVisibility(animated);
-                int id = filterTabsView.getCurrentTabId();
-                int stableId = filterTabsView.getCurrentTabStableId();
-                boolean selectWithStableId = false;
-                if (id != filterTabsView.getDefaultTabId() && id >= filters.size()) {
-                    filterTabsView.resetTabId();
-                    selectWithStableId = true;
-                }
+                int oldStableId = filterTabsView.isEmpty() ? -1 : filterTabsView.getCurrentTabStableId();
+                filterTabsView.resetTabId();
                 filterTabsView.removeTabs();
+                int target = -1, fallback = -1, defaultIndex = -1;
                 for (int a = 0, N = filters.size(); a < N; a++) {
-                    if (filters.get(a).isDefault()) {
-                        filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, filters.get(a).locked);
+                    MessagesController.DialogFilter filter = filters.get(a);
+                    if (filter.isDefault()) {
+                        defaultIndex = a;
+                        if (hideAllChats) continue;
+                        filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, filter.locked);
                     } else {
-                        final MessagesController.DialogFilter filter = filters.get(a);
                         filterTabsView.addTab(a, filter.localId, filter.name, filter.entities, filter.title_noanimate, false,
                                 filter.locked, FilterTabsView.oriGramFolderIcon(filter.flags, false),
                                 FilterTabsView.getFolderIconChoice(currentAccount, filter.id));
                     }
-                }
-                if (stableId >= 0) {
-                    if (selectWithStableId) {
-                        if (!filterTabsView.selectTabWithStableId(stableId)) {
-                            while (id >= 0 && !filterTabsView.selectTabWithStableId(filterTabsView.getStableId(id))) {
-                                id--;
-                            }
-                            if (id < 0) {
-                                id = 0;
-                            }
-                        }
-                    }
-                    if (filterTabsView.getStableId(viewPages[0].selectedType) != stableId) {
-                        updateCurrentTab = true;
-                        viewPages[0].selectedType = id;
+                    if (!filter.locked) {
+                        if (fallback < 0) fallback = a;
+                        if ((filter.isDefault() ? 0 : filter.localId) == oldStableId) target = a;
                     }
                 }
                 if (!oriGramInitialFolderResolved && oriGramCanRememberFolder()) {
-                    // Resolve only after actual tabs have been created, never from an empty startup list.
                     oriGramInitialFolderResolved = true;
                     if (isOriGramLastFolderEnabled()) {
                         int savedId = oriGramLastFolderPreferences().getInt(oriGramLastFolderKey(), -1);
                         if (savedId >= 0) {
-                            int target = -1;
-                            int fallback = -1;
+                            target = -1;
                             for (int i = 0; i < filters.size(); i++) {
                                 MessagesController.DialogFilter filter = filters.get(i);
-                                if (filter.isDefault()) fallback = i;
-                                if (!filter.locked && (filter.isDefault() ? 0 : filter.id) == savedId) target = i;
-                            }
-                            if (target < 0) target = fallback;
-                            if (target >= 0 && filterTabsView.selectTabWithStableId(filterTabsView.getStableId(target))) {
-                                viewPages[0].selectedType = target;
-                                updateCurrentTab = true;
+                                if (filterTabsView.hasTab(i) && !filter.locked
+                                        && (filter.isDefault() ? 0 : filter.id) == savedId) {
+                                    target = i;
+                                    break;
+                                }
                             }
                         }
                     }
+                }
+                if (target < 0) target = !hideAllChats && defaultIndex >= 0 ? defaultIndex : fallback;
+                if (target >= 0 && filterTabsView.selectTabWithStableId(filterTabsView.getStableId(target))) {
+                    updateCurrentTab |= viewPages[0].selectedType != target
+                            || oldStableId != filterTabsView.getStableId(target);
+                    viewPages[0].selectedType = target;
                 }
                 for (int a = 0; a < viewPages.length; a++) {
                     if (viewPages[a].selectedType >= filters.size()) {
@@ -7707,8 +7707,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     viewPages[0].setTranslationX(0);
                     viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth());
                 }
-                if (viewPages[0].selectedType != filterTabsView.getDefaultTabId()) {
-                    viewPages[0].selectedType = filterTabsView.getDefaultTabId();
+                int defaultIndex = 0;
+                for (int i = 0; i < filters.size(); i++) {
+                    if (filters.get(i).isDefault()) { defaultIndex = i; break; }
+                }
+                if (viewPages[0].selectedType != defaultIndex || viewPages[0].dialogsType != initialDialogsType) {
+                    viewPages[0].selectedType = defaultIndex;
                     viewPages[0].dialogsAdapter.setDialogsType(0);
                     viewPages[0].dialogsType = initialDialogsType;
                     viewPages[0].dialogsAdapter.notifyDataSetChanged();
@@ -7941,7 +7945,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
-        if (filterTabsView != null) filterTabsView.refreshOriGramFolderPresentation();
+        if (filterTabsView != null) {
+            filterTabsView.refreshOriGramFolderPresentation();
+            if (oriGramAllChatsHidden != oriGramShouldHideAllChats(getMessagesController().getDialogFilters())) {
+                updateFilterTabs(true, false);
+            }
+        }
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();

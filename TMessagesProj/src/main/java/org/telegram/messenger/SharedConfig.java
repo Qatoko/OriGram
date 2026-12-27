@@ -320,6 +320,7 @@ public class SharedConfig {
     private static volatile boolean oriGramFolderCounterVisible = true;
     private static volatile boolean oriGramFolderCounterUnmutedOnly;
     private static volatile boolean oriGramLoopFolders;
+    private static volatile boolean oriGramHideAllChats;
     private static volatile int oriGramFolderSelectorStyle;
     public static final int FOLDER_SELECTOR_FILL = 0, FOLDER_SELECTOR_OUTLINE = 1, FOLDER_SELECTOR_LINE = 2;
     private static volatile int oriGramFolderNamePosition = OriGramFolderLayout.RIGHT;
@@ -780,6 +781,7 @@ public class SharedConfig {
             oriGramFolderCounterVisible = preferences.getBoolean("oriGramFolderCounterVisible", true);
             oriGramFolderCounterUnmutedOnly = preferences.getBoolean("oriGramFolderCounterUnmutedOnly", false);
             oriGramLoopFolders = preferences.getBoolean("oriGramLoopFolders", false);
+            oriGramHideAllChats = preferences.getBoolean("oriGramHideAllChats", false);
             oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(preferences.getInt("oriGramFolderSelectorStyle", FOLDER_SELECTOR_FILL));
             oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(
                     preferences.getInt("oriGramFolderNamePosition", OriGramFolderLayout.RIGHT));
@@ -1643,6 +1645,12 @@ public class SharedConfig {
         oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(style);
         MessagesController.getGlobalMainSettings().edit()
                 .putInt("oriGramFolderSelectorStyle", oriGramFolderSelectorStyle).apply();
+    }
+
+    public static boolean isOriGramHideAllChats() { return oriGramHideAllChats; }
+    public static void setOriGramHideAllChats(boolean enabled) {
+        oriGramHideAllChats = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramHideAllChats", enabled).apply();
     }
 
     public static boolean isOriGramLoopFolders() { return oriGramLoopFolders; }
