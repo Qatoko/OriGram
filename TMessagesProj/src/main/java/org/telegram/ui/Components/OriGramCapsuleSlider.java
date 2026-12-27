@@ -153,7 +153,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         if (next == markerTarget) return;
         markerTarget = next;
         if (markerAnimator != null) markerAnimator.cancel();
-        if (marker < 0f || next < 0f || !isAttachedToWindow()) {
+        if (marker < 0f || next < 0f || !OriGramPressMotion.canAnimate(this)) {
             marker = next;
             track.invalidate();
             return;
@@ -186,8 +186,9 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         renderedIndex = index;
         track.setContentDescription(title + ": " + text);
         float fraction = max == min ? 0f : (index - min) / (float) (max - min);
-        if (Float.isNaN(displayed) || !isAttachedToWindow()) {
+        if (Float.isNaN(displayed) || !OriGramPressMotion.canAnimate(this)) {
             if (progressAnimator != null) progressAnimator.cancel();
+            progressAnimator = null;
             progressFollow.stop();
             displayed = target = fraction;
         } else if (target != fraction) {
@@ -252,6 +253,11 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         colors.add(Theme.key_featuredStickers_addButton);
     }
 
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        render();
+    }
+
     @Override protected void onDetachedFromWindow() {
         track.cancelGesture();
         progressFollow.stop();
@@ -306,7 +312,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             if (!changed) return;
             if (pressAnimator != null) pressAnimator.cancel();
             float target = pressed ? 1f : 0f;
-            if (!isAttachedToWindow()) {
+            if (!OriGramPressMotion.canAnimate(this)) {
                 pressProgress = target;
                 invalidate();
                 return;
@@ -404,8 +410,10 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                         dragging = true;
                         if (progressAnimator != null) progressAnimator.cancel();
                         progressAnimator = null;
-                        progressFollow.snap(Float.isNaN(displayed) ? 0f : displayed);
-                        if (!Float.isNaN(target)) progressFollow.setTarget(target);
+                        if (OriGramPressMotion.canAnimate(OriGramCapsuleSlider.this)) {
+                            progressFollow.snap(Float.isNaN(displayed) ? 0f : displayed);
+                            if (!Float.isNaN(target)) progressFollow.setTarget(target);
+                        }
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     if (dragging) position(event.getX());

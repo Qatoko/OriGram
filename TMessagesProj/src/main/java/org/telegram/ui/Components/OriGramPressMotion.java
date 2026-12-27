@@ -19,11 +19,23 @@ public final class OriGramPressMotion {
         this.owner = owner;
     }
 
+    /** Local feedback must not outlive the visible control or override system settings. */
+    static boolean canAnimate(View view) {
+        return view.isAttachedToWindow() && view.isShown()
+                && (android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
+    }
+
+    private void cancelAnimation() {
+        ValueAnimator old = animator;
+        animator = null;
+        if (old != null) old.cancel();
+    }
+
     public void setPressed(boolean value) {
         if (pressed == value) return;
         pressed = value;
-        if (animator != null) animator.cancel();
-        if (!owner.isAttachedToWindow() || !owner.isShown()) {
+        cancelAnimation();
+        if (!canAnimate(owner)) {
             progress = value ? 1f : 0f;
             owner.invalidate();
             return;
@@ -32,15 +44,20 @@ public final class OriGramPressMotion {
         animator.setDuration(value ? 100L : 200L);
         animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         animator.addUpdateListener(a -> {
+            if (animator != a) return;
             progress = (Float) a.getAnimatedValue();
             owner.invalidate();
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (animator == animation) animator = null;
+            }
         });
         animator.start();
     }
 
     public void reset() {
-        if (animator != null) animator.cancel();
-        animator = null;
+        cancelAnimation();
         pressed = false;
         progress = 0f;
         owner.invalidate();
@@ -59,6 +76,20 @@ public final class OriGramPressMotion {
         @Override public void setPressed(boolean pressed) {
             super.setPressed(pressed);
             if (motion != null) motion.setPressed(pressed && isEnabled());
+        }
+        @Override public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            if (!enabled && motion != null) motion.reset();
+        }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != VISIBLE && motion != null) motion.reset();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE && motion != null) motion.reset();
         }
         /** Rounded settings buttons opt in so the complete visual surface,
          * label and markers share one transform; layout and hit area stay fixed. */
@@ -88,6 +119,20 @@ public final class OriGramPressMotion {
             super.setPressed(pressed);
             if (motion != null) motion.setPressed(pressed && isEnabled());
         }
+        @Override public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            if (!enabled && motion != null) motion.reset();
+        }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != VISIBLE && motion != null) motion.reset();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE && motion != null) motion.reset();
+        }
         @Override protected void onDraw(Canvas canvas) {
             if (motion == null) { super.onDraw(canvas); return; }
             int save = motion.begin(canvas, .12f);
@@ -106,6 +151,20 @@ public final class OriGramPressMotion {
         @Override public void setPressed(boolean pressed) {
             super.setPressed(pressed);
             if (motion != null) motion.setPressed(pressed && isEnabled());
+        }
+        @Override public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            if (!enabled && motion != null) motion.reset();
+        }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != VISIBLE && motion != null) motion.reset();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE && motion != null) motion.reset();
         }
         protected boolean pressWholeSurface() { return false; }
         @Override public void draw(Canvas canvas) {

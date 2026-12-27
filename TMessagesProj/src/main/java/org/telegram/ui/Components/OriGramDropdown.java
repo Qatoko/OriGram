@@ -40,6 +40,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
     public void setDisplayedValue(String value) {
         valueView.setValue(value, 0, true);
+        setContentDescription(title + ": " + value);
     }
     private final IntPredicate selected;
     private final IntConsumer choose;
@@ -51,7 +52,12 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private SimpleButtonMenuHost host;
     private SimpleActionBarMenuOverlay standaloneOverlay;
 
-    public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) { standaloneOverlay = overlay; }
+    public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) {
+        if (standaloneOverlay == overlay) return;
+        standaloneOverlay = overlay;
+        // A retained/recycled control may have moved to another fragment root.
+        if (sheet == null) host = null;
+    }
     private int menuMinWidthDp = 112;
     private int menuMaxHeightDp = 0;
     public void setMenuMaxHeightDp(int value) { menuMaxHeightDp = Math.max(0, value); }
@@ -340,7 +346,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         accentTarget = target;
         cancelAccentAnimation();
         // While the anchor is hidden the menu overlay owns its transition.
-        if (!isAttachedToWindow() || !isShown() || accentProgress == target) {
+        if (!OriGramPressMotion.canAnimate(this) || accentProgress == target) {
             updateColors();
             return;
         }
@@ -352,6 +358,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         accentAnimator.setDuration(220L);
         accentAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         accentAnimator.addUpdateListener(a -> {
+            if (accentAnimator != a) return;
             accentProgress = (Float) a.getAnimatedValue();
             renderColors();
         });
@@ -406,9 +413,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             if (checked == value) return;
             checked = value;
             setSelected(value);
-            if (selectionAnimator != null) selectionAnimator.cancel();
+            cancelSelectionAnimation();
             float target = value ? 1f : 0f;
-            if (!isAttachedToWindow() || !isShown()) {
+            if (!OriGramPressMotion.canAnimate(this)) {
                 selectionProgress = target;
                 renderSelection();
                 return;
@@ -417,8 +424,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             selectionAnimator.setDuration(190L);
             selectionAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             selectionAnimator.addUpdateListener(a -> {
+                if (selectionAnimator != a) return;
                 selectionProgress = (Float) a.getAnimatedValue();
                 renderSelection();
+            });
+            selectionAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (selectionAnimator == animation) selectionAnimator = null;
+                }
             });
             selectionAnimator.start();
         }
@@ -438,9 +451,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             }
         }
 
-        @Override protected void onDetachedFromWindow() {
-            if (selectionAnimator != null) selectionAnimator.cancel();
+        private void cancelSelectionAnimation() {
+            android.animation.ValueAnimator old = selectionAnimator;
             selectionAnimator = null;
+            if (old != null) old.cancel();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            cancelSelectionAnimation();
             selectionProgress = checked ? 1f : 0f;
             renderSelection();
             super.onDetachedFromWindow();

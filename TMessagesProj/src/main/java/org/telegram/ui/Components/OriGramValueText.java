@@ -24,12 +24,15 @@ public final class OriGramValueText extends TextView {
     }
 
     public void setValue(CharSequence value, int direction, boolean animate) {
-        if (TextUtils.equals(getText(), value)) return;
+        if (TextUtils.equals(getText(), value)) {
+            if (!animate || !OriGramPressMotion.canAnimate(this)) finish();
+            return;
+        }
         CharSequence previous = getText();
         // On rapid taps keep the more visible layer, rather than fading from a blank frame.
         if (outgoing != null && progress < .5f) previous = outgoing;
         finish();
-        if (!animate || !isAttachedToWindow() || !isShown()
+        if (!animate || !OriGramPressMotion.canAnimate(this)
                 || getWidth() <= 0 || getHeight() <= 0 || TextUtils.isEmpty(previous)) {
             setText(value);
             return;
@@ -42,6 +45,7 @@ public final class OriGramValueText extends TextView {
         animator.setDuration(160L);
         animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         animator.addUpdateListener(a -> {
+            if (animator != a) return;
             progress = (Float) a.getAnimatedValue();
             if (progress >= 1f) {
                 outgoing = null;
@@ -50,12 +54,18 @@ public final class OriGramValueText extends TextView {
             }
             invalidate();
         });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (animator == animation) finish();
+            }
+        });
         animator.start();
     }
 
     private void finish() {
-        if (animator != null) animator.cancel();
+        ValueAnimator old = animator;
         animator = null;
+        if (old != null && old.isRunning()) old.cancel();
         outgoing = null;
         outgoingLayout = null;
         outgoingPaint = null;

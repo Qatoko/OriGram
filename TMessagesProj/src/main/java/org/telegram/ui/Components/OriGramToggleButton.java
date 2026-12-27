@@ -54,8 +54,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
 
         cancelColorAnimation();
         checked = value;
-        if (!isAttachedToWindow() || !isShown()) {
-
+        if (!OriGramPressMotion.canAnimate(this)) {
             updateColors();
             return;
         }
@@ -71,6 +70,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         colorAnimator.setDuration(220L);
         colorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         colorAnimator.addUpdateListener(anim -> {
+            if (colorAnimator != anim || animatedSurface == null) return;
             float t = (Float) anim.getAnimatedValue();
             animatedSurface.setColor(androidx.core.graphics.ColorUtils.blendARGB(oldSurface,targetSurface,t));
             setTextColor(androidx.core.graphics.ColorUtils.blendARGB(oldText,targetText,t));
@@ -96,10 +96,17 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
     }
 
     @Override protected void onDetachedFromWindow() {
-        cancelColorAnimation();
-
         updateColors();
         super.onDetachedFromWindow();
+    }
+
+    @Override public void setEnabled(boolean enabled) {
+        boolean changed = enabled != isEnabled();
+        super.setEnabled(enabled);
+        if (changed) {
+            setAlpha(enabled ? 1f : .45f);
+            if (!enabled && colorAnimator != null) updateColors();
+        }
     }
 
     // The preview morph draws the label independently of the button background.
