@@ -225,7 +225,7 @@ final class OriGramDraftFormCodec {
         require(in.readInt32(true) == type, "Wrong form draft type");
     }
 
-    private static void richText(SerializedData out, CharSequence value, int account) {
+    static void richText(SerializedData out, CharSequence value, int account) {
         out.writeBool(value != null);
         if (value == null) return;
         CharSequence[] copy = { new SpannableStringBuilder(value) };
@@ -242,7 +242,7 @@ final class OriGramDraftFormCodec {
         }
     }
 
-    private static CharSequence richText(SerializedData in) {
+    static CharSequence richText(SerializedData in) {
         if (!in.readBool(true)) return null;
         SpannableStringBuilder value = new SpannableStringBuilder(in.readString(true));
         int n = count(in);

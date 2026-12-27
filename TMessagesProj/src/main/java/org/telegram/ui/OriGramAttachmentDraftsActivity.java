@@ -262,6 +262,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             case OriGramDraftInventory.TODO: return LocaleController.getString(R.string.Todo);
             case OriGramDraftInventory.CONTACTS: return LocaleController.getString(R.string.AttachContact);
             case OriGramDraftInventory.GALLERY: return LocaleController.getString(R.string.ChatGallery);
+            case OriGramDraftInventory.DOCUMENTS: return LocaleController.getString(R.string.ChatDocument);
             default: return tr("Вложение", "Attachment");
         }
     }

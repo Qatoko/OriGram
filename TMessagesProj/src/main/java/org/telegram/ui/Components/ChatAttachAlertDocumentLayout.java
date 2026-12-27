@@ -1017,6 +1017,41 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
+    boolean hasOriGramLocalDocumentSelection() {
+        return !selectedFiles.isEmpty() && selectedMessages.isEmpty()
+                && selectedFiles.size() == selectedFilesOrder.size() && !sendPressed;
+    }
+
+    OriGramDraftDocumentCodec.Snapshot captureOriGramDocumentDraft(CharSequence caption) {
+        return hasOriGramLocalDocumentSelection()
+                ? OriGramDraftDocumentCodec.capture(selectedFilesOrder, caption) : null;
+    }
+
+    boolean canRestoreOriGramDocumentDraft(OriGramDraftDocumentCodec.Snapshot snapshot) {
+        if (snapshot == null || canSelectOnlyImageFiles || isSoundPicker || !snapshot.available()
+                || maxSelectedFiles >= 0 && snapshot.files.size() > maxSelectedFiles) return false;
+        final boolean premium = UserConfig.getInstance(parentAlert.currentAccount).isPremium();
+        for (OriGramDraftDocumentCodec.Source source : snapshot.files) {
+            if (source.size > FileLoader.DEFAULT_MAX_FILE_SIZE_PREMIUM
+                    || !premium && source.size > FileLoader.DEFAULT_MAX_FILE_SIZE) return false;
+        }
+        return true;
+    }
+
+    boolean restoreOriGramDocumentDraft(OriGramDraftDocumentCodec.Snapshot snapshot) {
+        if (!canRestoreOriGramDocumentDraft(snapshot) || getSelectedItemsCount() != 0) return false;
+        for (OriGramDraftDocumentCodec.Source source : snapshot.files) {
+            ListItem item = new ListItem();
+            item.file = new File(source.path);
+            item.title = source.name();
+            selectedFiles.put(source.path, item);
+            selectedFilesOrder.add(source.path);
+        }
+        listAdapter.notifyDataSetChanged();
+        searchAdapter.notifyDataSetChanged();
+        return true;
+    }
+
     public boolean sendSelectedItems(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
         if (selectedFiles.size() == 0 && selectedMessages.size() == 0 || delegate == null || sendPressed) {
             return false;
@@ -1370,10 +1405,12 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         searchAnchorPending = false;
         if (usesOriGramDocumentSheet() && parentAlert.isReturningToSharedAttachment(this)) {
             layoutManager.scrollToPositionWithOffset(0, 0);
-            selectedFiles.clear();
-            selectedMessages.clear();
-            selectedFilesOrder.clear();
-            articleFileOrder.clear();
+            if (!parentAlert.canKeepOriGramDocumentSelection()) {
+                selectedFiles.clear();
+                selectedMessages.clear();
+                selectedFilesOrder.clear();
+                articleFileOrder.clear();
+            }
             listAdapter.notifyDataSetChanged();
             updateSearchButton();
             updateEmptyView();
