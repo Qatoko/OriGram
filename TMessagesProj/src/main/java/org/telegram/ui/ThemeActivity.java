@@ -1037,6 +1037,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
         private boolean lastEditedIcon = MessageOption.EDITED_ICON.enabled();
         private boolean lastTail = MessageOption.NO_TAILS.enabled();
+        private boolean lastRevealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
+        private boolean lastRevealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
         private boolean lastForwardDate = MessageOption.FORWARD_DATE.enabled();
         private boolean lastCompact = SharedConfig.compactMode;
         private boolean last24Hour = LocaleController.is24HourFormat;
@@ -1094,6 +1096,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     || lastRadius != SharedConfig.bubbleRadius
                     || posts && lastPostOptions != postCounterOptions()
                     || lastTail != MessageOption.NO_TAILS.enabled()
+                    || lastRevealText != MessageOption.REVEAL_TEXT_SPOILERS.enabled()
+                    || lastRevealMedia != MessageOption.REVEAL_MEDIA_SPOILERS.enabled()
                     || lastForwardDate != MessageOption.FORWARD_DATE.enabled()
                     || lastSeconds != SharedConfig.oriGramChatSeconds
                     || lastEditedIcon != MessageOption.EDITED_ICON.enabled()
@@ -1105,6 +1109,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 lastRadius = SharedConfig.bubbleRadius;
                 lastPostOptions = postCounterOptions();
                 lastTail = MessageOption.NO_TAILS.enabled();
+                lastRevealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
+                lastRevealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
                 lastForwardDate = MessageOption.FORWARD_DATE.enabled();
                 lastSeconds = SharedConfig.oriGramChatSeconds;
                 lastEditedIcon = MessageOption.EDITED_ICON.enabled();
@@ -2655,7 +2661,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
-        final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects;
+        final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers;
         private org.telegram.ui.Components.OriGramToggleButton appearanceSwitch(Context context, MessageOption option, int icon) {
             org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
             button.setLabelIcon(icon);
@@ -2664,6 +2670,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 option.set(!option.enabled());
                 button.setChecked(option.enabled());
                 refreshChatAppearancePreview();
+                if (option == MessageOption.REVEAL_TEXT_SPOILERS || option == MessageOption.REVEAL_MEDIA_SPOILERS) {
+                    notifyEditedIconChanged();
+                }
             });
             return button;
         }
@@ -2947,6 +2956,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(forwardDate, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             largeReactionEffects = appearanceSwitch(context, MessageOption.LARGE_REACTION_EFFECTS, R.drawable.msg_reactions);
             content.addView(largeReactionEffects, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            revealTextSpoilers = appearanceSwitch(context, MessageOption.REVEAL_TEXT_SPOILERS, R.drawable.msg_message);
+            revealMediaSpoilers = appearanceSwitch(context, MessageOption.REVEAL_MEDIA_SPOILERS, R.drawable.msg_message);
+            content.addView(revealTextSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            content.addView(revealMediaSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
             quickReactionEditor.setCurrentAccount(currentAccount);
             quickReactionEditor.setParentLayout(parentLayout);
@@ -2972,6 +2985,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
                     seconds, editedIcon, forwardDate);
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("spoilers_section")),
+                    revealTextSpoilers, revealMediaSpoilers);
             OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
                     postReactions, postMultipleTypes, postPaid);
@@ -3024,7 +3040,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int findResetControl(float x, float y) {
             View[] controls = selectedTab == POSTS_TAB
                     ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid}
-                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon};
+                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -3052,6 +3068,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 3) MessageOption.NO_TAILS.set(false);
             if (which == -1 || which == 4) MessageOption.FORWARD_DATE.set(false);
             if (which == -1 || which == 5) MessageOption.LARGE_REACTION_EFFECTS.set(false);
+            if (which == -1 || which == 7) MessageOption.REVEAL_TEXT_SPOILERS.set(false);
+            if (which == -1 || which == 8) MessageOption.REVEAL_MEDIA_SPOILERS.set(false);
+            if (which == -1 || which == 7 || which == 8) notifyEditedIconChanged();
             if ((which == -1 || which == 6) && MessageOption.EDITED_ICON.enabled()) {
                 MessageOption.EDITED_ICON.set(false);
                 notifyEditedIconChanged();
@@ -3394,6 +3413,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             largeReactionEffects.updateColors();
             editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
             editedIcon.updateColors();
+            revealTextSpoilers.setChecked(MessageOption.REVEAL_TEXT_SPOILERS.enabled());
+            revealTextSpoilers.updateColors();
+            revealMediaSpoilers.setChecked(MessageOption.REVEAL_MEDIA_SPOILERS.enabled());
+            revealMediaSpoilers.updateColors();
             postForwards.setChecked(MessageOption.POST_FORWARD_COUNT.enabled());
             postForwards.updateColors();
             postReactions.setChecked(MessageOption.POST_REACTION_TOTAL.enabled());

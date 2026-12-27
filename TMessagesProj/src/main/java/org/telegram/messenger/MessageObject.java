@@ -660,7 +660,11 @@ public class MessageObject {
     }
 
     public boolean hasMediaSpoilers() {
-        return !isRepostPreview && (messageOwner.media != null && messageOwner.media.spoiler || needDrawBluredPreview()) || isHiddenSensitive();
+        // Only ordinary sender-marked spoilers are optional. Keep sensitive and
+        // protected media previews governed by Telegram's existing rules.
+        return !isRepostPreview && (needDrawBluredPreview()
+                || messageOwner.media != null && messageOwner.media.spoiler
+                && !SharedConfig.MessageOption.REVEAL_MEDIA_SPOILERS.enabled()) || isHiddenSensitive();
     }
 
     public Boolean isSensitiveCached;
@@ -7090,7 +7094,7 @@ public class MessageObject {
     private TLRPC.TL_textWithEntities inlineTranslation;
     private int inlineProvider;
     private CharSequence displayLayoutText;
-    private boolean layoutFiltered;
+    private boolean layoutFiltered, layoutRevealSpoilers;
     private int layoutPosition;
 
     public boolean hasInlineTranslation() {
@@ -7152,6 +7156,7 @@ public class MessageObject {
             setInlineTranslation(null);
         }
         if (layoutFiltered != SharedConfig.MessageOption.ZALGO.enabled()
+                || layoutRevealSpoilers != SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled()
                 || inlineTranslation != null && layoutPosition != SharedConfig.translationPosition()) {
             layoutCreated = false;
         }
@@ -9085,6 +9090,7 @@ public class MessageObject {
     public void generateLayout(TLRPC.User fromUser) {
         displayLayoutText = null;
         layoutFiltered = SharedConfig.MessageOption.ZALGO.enabled();
+        layoutRevealSpoilers = SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled();
         layoutPosition = SharedConfig.translationPosition();
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();
@@ -9523,7 +9529,8 @@ public class MessageObject {
             linesOffset += currentBlockLinesCount;
 
             block.spoilers.clear();
-            if (!isSpoilersRevealed && !spoiledLoginCode) {
+            if (!isSpoilersRevealed && !spoiledLoginCode
+                    && !SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled()) {
                 int right = linesMaxWidthWithLeft;
                 if (block.quote) {
                     right -= AndroidUtilities.dp(32);
@@ -9981,7 +9988,8 @@ public class MessageObject {
                 }
 
                 linesOffset += currentBlockLinesCount;
-                if (messageObject != null && !messageObject.isSpoilersRevealed && !messageObject.spoiledLoginCode) {
+                if (messageObject != null && !messageObject.isSpoilersRevealed && !messageObject.spoiledLoginCode
+                        && !SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled()) {
                     int right = linesMaxWidthWithLeft;
                     if (block.quote) {
                         right -= AndroidUtilities.dp(32);

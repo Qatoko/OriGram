@@ -329,6 +329,8 @@ public class SharedConfig {
         GOOGLE_FALLBACK("google_fallback"),
         CLEAN_LINKS("clean_tracking_links"),
         ZALGO("hide_zalgo"),
+        REVEAL_TEXT_SPOILERS("reveal_text_spoilers"),
+        REVEAL_MEDIA_SPOILERS("reveal_media_spoilers"),
         HIDE_TRENDING("hide_trending"),
         HIDE_GREETING_STICKER("hide_greeting_sticker"),
         HIDE_AI_EDITOR("hide_ai_editor"),

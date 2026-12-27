@@ -379,9 +379,14 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 question.resetLayout();
                 TLRPC.Message ready = new TLRPC.TL_message();
                 ready.message = LocaleController.getString(R.string.OriGramPreviewReady) + " 😎";
+                TLRPC.TL_messageEntitySpoiler sampleSpoiler = new TLRPC.TL_messageEntitySpoiler();
+                sampleSpoiler.offset = 0;
+                sampleSpoiler.length = ready.message.length() - " 😎".length();
+                ready.entities.add(sampleSpoiler);
+                ready.flags |= 128;
                 ready.date = incomingDate - 30;
                 ready.dialog_id = 1;
-                ready.flags = 257;
+                ready.flags |= 257;
                 ready.from_id = new TLRPC.TL_peerUser();
                 ready.peer_id = new TLRPC.TL_peerUser();
                 ready.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();

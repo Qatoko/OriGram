@@ -6312,6 +6312,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 | (SharedConfig.MessageOption.POST_REACTION_PAID.enabled() ? 1 << 11 : 0)
                 | (SharedConfig.MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() ? 1 << 12 : 0)
                 | (SharedConfig.MessageOption.HIDE_MESSAGE_SUMMARY.enabled() ? 1 << 13 : 0)
+                | (SharedConfig.MessageOption.REVEAL_TEXT_SPOILERS.enabled() ? 1 << 14 : 0)
+                | (SharedConfig.MessageOption.REVEAL_MEDIA_SPOILERS.enabled() ? 1 << 15 : 0)
                 | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
         dataChanged |= options != messageDisplayOptions;
         if (hasOriGramPostCounters(messageObject)) {
