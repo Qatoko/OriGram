@@ -56,6 +56,7 @@ public final class OriGramEditDrafts {
         final long user;
         final OriGramComposerHistory.State original;
         boolean loading = true;
+        private boolean changedWhileLoading;
         private byte[] lastQueued;
         private boolean deleted;
 
@@ -84,7 +85,7 @@ public final class OriGramEditDrafts {
             OriGramDraftDiskQueue.loadEntry(key, id, entry -> {
                 if (!valid()) return;
                 loading = false;
-                if (!SharedConfig.MessageOption.COMPOSER_EDIT_DRAFTS.enabled()) return;
+                if (changedWhileLoading || !SharedConfig.MessageOption.COMPOSER_EDIT_DRAFTS.enabled()) return;
                 if (entry == null) return;
                 try {
                     if (entry.header.kind != OriGramDraftDiskQueue.EDIT
@@ -105,11 +106,17 @@ public final class OriGramEditDrafts {
         }
 
         void remember(MessageObject message, EditTextCaption field) {
-            if (!valid() || !SharedConfig.MessageOption.COMPOSER_EDIT_DRAFTS.enabled() || loading) return;
+            if (!valid() || !SharedConfig.MessageOption.COMPOSER_EDIT_DRAFTS.enabled()) return;
             if (!matches(message)) { erase(); return; }
             OriGramComposerHistory.State edited = field == null ? null : OriGramComposerHistory.snapshot(field);
             if (edited == null) return; // do not destroy a previous valid snapshot on unsupported formatting
-            if (original.same(edited)) { erase(); return; }
+            if (original.same(edited)) {
+                if (!loading || changedWhileLoading) erase();
+                return;
+            }
+            // Reads and writes share the serial queue. A new edit can be committed
+            // while its old record is still being loaded, even if the host closes.
+            if (loading) changedWhileLoading = true;
             try {
                 byte[] payload = OriGramEditDraftCodec.encode(new OriGramEditDraftCodec.Snapshot(revision, source, original, edited));
                 if (java.util.Arrays.equals(lastQueued, payload)) return;

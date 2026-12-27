@@ -468,6 +468,21 @@ final class OriGramComposerHistory implements TextWatcher {
             Collections.sort(keys);
         }
         boolean same(State other) { return other != null && text.equals(other.text) && keys.equals(other.keys); }
+
+        String previewText() {
+            StringBuilder safe = new StringBuilder(text);
+            for (SpanState span : spans) {
+                boolean spoiler = span.value instanceof TextStyleSpan && ((TextStyleSpan) span.value).isSpoiler();
+                if (span.value instanceof URLSpanReplacement) {
+                    TextStyleSpan.TextStyleRun run = ((URLSpanReplacement) span.value).getTextStyleRun();
+                    spoiler = run != null && (run.flags & TextStyleSpan.FLAG_STYLE_SPOILER) != 0;
+                }
+                if (spoiler) {
+                    for (int i = span.start; i < span.end; i++) safe.setCharAt(i, '\u2588');
+                }
+            }
+            return safe.toString();
+        }
         SpannableStringBuilder materialize(EditTextCaption editor) {
             SpannableStringBuilder result = new SpannableStringBuilder(text);
             for (SpanState span : spans) span.apply(result, editor);

@@ -154,7 +154,8 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private final ArrayList<Object> articleFileOrder = new ArrayList<>();
     private HashMap<FilteredSearchView.MessageHashId, MessageObject> selectedMessages = new java.util.LinkedHashMap<>();
     private boolean oriGramRestoredDocuments, oriGramCheckingDocuments;
-    private OriGramDraftDocumentCodec.Snapshot oriGramRestoredSnapshot;
+    private final HashMap<String, OriGramDraftDocumentCodec.Source> oriGramRestoredSources = new HashMap<>();
+    private long oriGramSendEpoch;
     private boolean scrolling;
     private int maxSelectedFiles = -1;
     private boolean canSelectOnlyImageFiles;
@@ -727,7 +728,13 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
+    public void onHide() {
+        oriGramSendEpoch++;
+    }
+
+    @Override
     public void onDestroy() {
+        oriGramSendEpoch++;
         try {
             if (receiverRegistered) {
                 ApplicationLoader.applicationContext.unregisterReceiver(receiver);
@@ -1018,7 +1025,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         return selectedFiles.size() + selectedMessages.size();
     }
 
-    @Override
     boolean hasOriGramDocumentSelection() {
         return getSelectedItemsCount() > 0 && selectedFiles.size() == selectedFilesOrder.size() && !sendPressed;
     }
@@ -1026,7 +1032,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     OriGramDraftDocumentCodec.Snapshot captureOriGramDocumentDraft(CharSequence caption) {
         return hasOriGramDocumentSelection()
                 ? OriGramDraftDocumentCodec.capture(selectedFilesOrder,
-                        new ArrayList<>(selectedMessages.values()), caption, parentAlert.currentAccount) : null;
+                        new ArrayList<>(selectedMessages.values()), caption, parentAlert.currentAccount, oriGramRestoredSources) : null;
     }
 
     boolean canRestoreOriGramDocumentDraft(OriGramDraftDocumentCodec.Snapshot snapshot) {
@@ -1057,15 +1063,15 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             selectedMessages.put(new FilteredSearchView.MessageHashId(object.getId(), object.getDialogId()), object);
         }
         oriGramRestoredDocuments = true;
-        oriGramRestoredSnapshot = snapshot;
+        oriGramRestoredSources.clear();
+        for (OriGramDraftDocumentCodec.Source source : snapshot.files) oriGramRestoredSources.put(source.path, source);
         listAdapter.notifyDataSetChanged();
         searchAdapter.notifyDataSetChanged();
         return true;
     }
 
     private boolean isOriGramOriginalSelectionValid() {
-        if (oriGramRestoredSnapshot == null) return true;
-        for (OriGramDraftDocumentCodec.Source source : oriGramRestoredSnapshot.files) {
+        for (OriGramDraftDocumentCodec.Source source : oriGramRestoredSources.values()) {
             if (selectedFiles.containsKey(source.path) && !source.available()) return false;
         }
         return true;
@@ -1074,25 +1080,26 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private boolean checkOriGramRestoredDocuments(boolean notify, int scheduleDate, int scheduleRepeatPeriod,
                                                   long effectId, boolean invertMedia) {
         if (oriGramCheckingDocuments) return true;
-        if (!isOriGramOriginalSelectionValid()) {
+        final OriGramDraftDocumentCodec.Snapshot requested = captureOriGramDocumentDraft(null);
+        if (!isOriGramOriginalSelectionValid() || !canRestoreOriGramDocumentDraft(requested)) {
             showErrorBox(LocaleController.getString(R.string.AccessError));
             return true;
         }
         if (selectedMessages.isEmpty()) return sendSelectedItemsInternal(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
-        final OriGramDraftDocumentCodec.Snapshot requested = captureOriGramDocumentDraft(null);
-        if (requested == null) { showErrorBox(LocaleController.getString(R.string.AccessError)); return true; }
         final ArrayList<String> paths = new ArrayList<>(selectedFilesOrder);
         final ArrayList<MessageObject> originals = new ArrayList<>(selectedMessages.values());
         final long user = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
         final String caption = parentAlert.getCommentView().getText().toString();
         oriGramCheckingDocuments = true;
+        final long epoch = ++oriGramSendEpoch;
         OriGramDraftDocumentResolver.resolve(parentAlert.currentAccount, requested.messages, resolved -> {
             oriGramCheckingDocuments = false;
-            if (!parentAlert.isShowing() || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this
+            if (epoch != oriGramSendEpoch || !parentAlert.isShowing() || parentAlert.isDismissed()
+                    || parentAlert.getCurrentAttachLayout() != this || parentAlert.getNextAttachLayout() != null
                     || UserConfig.getInstance(parentAlert.currentAccount).getClientUserId() != user
                     || !paths.equals(selectedFilesOrder) || !originals.equals(new ArrayList<>(selectedMessages.values()))
                     || !caption.contentEquals(parentAlert.getCommentView().getText())) return;
-            if (resolved == null || !isOriGramOriginalSelectionValid()) {
+            if (resolved == null || !isOriGramOriginalSelectionValid() || !canRestoreOriGramDocumentDraft(requested)) {
                 showErrorBox(LocaleController.getString(R.string.AccessError));
                 return;
             }
@@ -1106,6 +1113,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     public boolean sendSelectedItems(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
+        if (sendPressed) return true;
         if (oriGramRestoredDocuments && getSelectedItemsCount() > 0 && !sendPressed) {
             return checkOriGramRestoredDocuments(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
         }
@@ -1151,14 +1159,30 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         final ArrayList<TLRPC.MessageEntity> captionEntities = MediaDataController.getInstance(parentAlert.currentAccount).getEntities(message, true);
         final String caption = message[0].toString();
 
-        return AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), (!TextUtils.isEmpty(caption) ? 1 : 0) + files.size() + fmessages.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+        final long epoch = ++oriGramSendEpoch;
+        final long user = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
+        final String rawCaption = parentAlert.getCommentView().getText().toString();
+        AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), (!TextUtils.isEmpty(caption) ? 1 : 0) + files.size() + fmessages.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+            if (sendPressed || epoch != oriGramSendEpoch || !parentAlert.isShowing() || parentAlert.isDismissed()
+                    || parentAlert.getCurrentAttachLayout() != this || parentAlert.getNextAttachLayout() != null
+                    || user != UserConfig.getInstance(parentAlert.currentAccount).getClientUserId()
+                    || !files.equals(selectedFilesOrder) || !fmessages.equals(new ArrayList<>(selectedMessages.values()))
+                    || !rawCaption.contentEquals(parentAlert.getCommentView().getText())) return;
+            if (oriGramRestoredDocuments && (!isOriGramOriginalSelectionValid()
+                    || !canRestoreOriGramDocumentDraft(captureOriGramDocumentDraft(null)))) {
+                showErrorBox(LocaleController.getString(R.string.AccessError));
+                return;
+            }
             sendPressed = true;
             delegate.didSelectFiles(files, caption, captionEntities, fmessages, notify, scheduleDate, 0, effectId, invertMedia, payStars);
             parentAlert.dismiss(true);
         });
+        // The layout owns completion even when the confirmation callback ran synchronously.
+        return true;
     }
 
     private boolean onItemClick(View view, Object object) {
+        oriGramSendEpoch++;
         boolean add;
         if (object instanceof ListItem) {
             ListItem item = (ListItem) object;
@@ -1169,6 +1193,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             if (selectedFiles.containsKey(path)) {
                 selectedFiles.remove(path);
                 selectedFilesOrder.remove(path);
+                oriGramRestoredSources.remove(path);
                 if (parentAlert.articlePicker) articleFileOrder.remove(path);
                 add = false;
             } else {
@@ -1470,6 +1495,10 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 selectedMessages.clear();
                 selectedFilesOrder.clear();
                 articleFileOrder.clear();
+                oriGramRestoredSources.clear();
+                oriGramRestoredDocuments = false;
+                sendPressed = false;
+                oriGramSendEpoch++;
             }
             listAdapter.notifyDataSetChanged();
             updateSearchButton();
@@ -1482,6 +1511,10 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         searchAdapter.currentSearchFilters.clear();
         selectedFilesOrder.clear();
         articleFileOrder.clear();
+        oriGramRestoredSources.clear();
+        oriGramRestoredDocuments = false;
+        sendPressed = false;
+        oriGramSendEpoch++;
         listAdapter.history.clear();
         listRoots();
         updateSearchButton();

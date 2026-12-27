@@ -41,11 +41,13 @@ final class OriGramDraftMusicCodec {
             return artist.isEmpty() ? name : artist + " — " + name;
         }
 
-        static Track capture(MediaController.AudioEntry entry, int account) {
+        static Track capture(MediaController.AudioEntry entry, int account,
+                             java.util.Map<String, OriGramDraftDocumentCodec.Source> restoredSources) {
             MessageObject object = entry.messageObject;
             if (object == null || !object.isMusic() || object.getDocument() == null) return null;
             if (object.getId() < 0 && object.getDocument().id == 0 && entry.path != null) {
-                OriGramDraftDocumentCodec.Source local = OriGramDraftDocumentCodec.Source.capture(entry.path);
+                OriGramDraftDocumentCodec.Source local = restoredSources.get(entry.path);
+                if (local == null) local = OriGramDraftDocumentCodec.Source.capture(entry.path);
                 return local == null ? null : new Track(local, null, entry.title, entry.author, Math.max(0, entry.duration));
             }
             OriGramDraftDocumentCodec.Remote remote = OriGramDraftDocumentCodec.Remote.capture(object, account, true);
@@ -79,12 +81,13 @@ final class OriGramDraftMusicCodec {
         }
     }
 
-    static Snapshot capture(Collection<MediaController.AudioEntry> entries, CharSequence caption, int account) {
+    static Snapshot capture(Collection<MediaController.AudioEntry> entries, CharSequence caption, int account,
+                            java.util.Map<String, OriGramDraftDocumentCodec.Source> restoredSources) {
         if (entries.isEmpty() || entries.size() > MAX_TRACKS) return null;
         ArrayList<Track> tracks = new ArrayList<>();
         HashSet<String> keys = new HashSet<>();
         for (MediaController.AudioEntry entry : entries) {
-            Track track = Track.capture(entry, account);
+            Track track = Track.capture(entry, account, restoredSources);
             if (track == null || !keys.add(track.key())) return null;
             tracks.add(track);
         }

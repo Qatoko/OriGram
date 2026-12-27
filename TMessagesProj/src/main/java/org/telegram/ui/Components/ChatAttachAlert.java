@@ -4583,6 +4583,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 draft.afterAssetSave = null;
                 draft.afterWorkingCopy = null;
                 draft.workingCopyWanted = null;
+                draft.afterDocumentResolve = null;
+                draft.documentResolveWanted = null;
+                draft.documentResolveFailed = null;
                 draft.releaseWhenSaved = true;
                 draft.releaseCommittedContent();
             }
@@ -4697,6 +4700,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // slot here, never a second snapshot or another capacity reservation.
     private OriGramAttachmentDraftInfo oriGramOpenedDraftInfo;
     private AttachAlertLayout oriGramOpenedDraftOwner;
+    private OriGramAttachmentDraftInfo oriGramOpenedCommittedInfo;
+    private boolean oriGramPreserveOpenedOnHostDismiss;
     private String oriGramOpenedDraftKey;
     private int oriGramOpenedDraftIndex;
 
@@ -4711,6 +4716,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean clearOriGramOpenedDraft() {
         final boolean had = oriGramOpenedDraftInfo != null;
         oriGramOpenedDraftInfo = null;
+        oriGramOpenedCommittedInfo = null;
         oriGramOpenedDraftOwner = null;
         oriGramOpenedDraftKey = null;
         oriGramOpenedDraftIndex = 0;
@@ -4877,6 +4883,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
 
         void discard() {
+            afterDocumentResolve = null;
+            documentResolveWanted = null;
+            documentResolveFailed = null;
             if (savingAssets) {
                 discardAfterSave = true;
                 afterAssetSave = null;
@@ -5051,7 +5060,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (entry.header.kind == OriGramDraftDiskQueue.EDIT && entry.header.codecVersion == OriGramEditDraftCodec.VERSION && entry.assetGeneration == null && !OriGramEditDrafts.isActive(item.chatKey)) {
                         OriGramEditDraftCodec.Snapshot edit = OriGramEditDraftCodec.decode(entry.copyPayload());
                         java.util.ArrayList<OriGramDraftInventory.PreviewLine> lines = new java.util.ArrayList<>();
-                        lines.add(new OriGramDraftInventory.PreviewLine(edit.edited.text, null, false, false, 0));
+                        lines.add(new OriGramDraftInventory.PreviewLine(edit.edited.previewText(), null, false, false, 0));
                         result = new OriGramDraftInventory.Preview(lines, 0, false);
                     } else if (OriGramDraftDiskQueue.supportsKind(entry.header.kind)) {
                         OriGramAttachmentDraft draft = decodeOriGramDraft(entry, account);
@@ -5992,6 +6001,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final java.util.ArrayList<OriGramAttachmentDraft> saved = oriGramChatMediaDrafts.get(key);
         oriGramOpenedDraftIndex = saved == null ? 0 : Math.max(0, saved.indexOf(draft));
         oriGramOpenedDraftInfo = draft.info;
+        oriGramOpenedCommittedInfo = draft.diskCommitted ? draft.info : null;
         oriGramOpenedDraftKey = key;
         oriGramOpenedDraftOwner = oriGramDraftOwner(currentAttachLayout);
         removeOriGramDraft(key, draft);
@@ -14765,8 +14775,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // A reopened draft retains its last committed disk snapshot while the
         // editor owns it. A completed send or explicit dismissal consumes it.
         if (oriGramOpenedDraftInfo != null) {
-            OriGramDraftDiskQueue.delete(oriGramOpenedDraftKey, oriGramOpenedDraftInfo.id);
+            if (oriGramPreserveOpenedOnHostDismiss && oriGramOpenedCommittedInfo != null
+                    && java.util.Objects.equals(oriGramOpenedDraftKey, oriGramChatDraftKey())) {
+                // A failed autosave during host destruction is not an explicit discard.
+                java.util.ArrayList<OriGramAttachmentDraft> drafts = oriGramChatMediaDrafts.computeIfAbsent(
+                        oriGramOpenedDraftKey, k -> new java.util.ArrayList<>());
+                boolean exists = false;
+                for (OriGramAttachmentDraft draft : drafts) {
+                    if (draft.info.id == oriGramOpenedCommittedInfo.id) { exists = true; break; }
+                }
+                if (!exists) {
+                    OriGramAttachmentDraft previous = new OriGramAttachmentDraft();
+                    previous.info = oriGramOpenedCommittedInfo;
+                    previous.diskCommitted = true;
+                    drafts.add(Math.min(oriGramOpenedDraftIndex, drafts.size()), previous);
+                }
+            } else {
+                OriGramDraftDiskQueue.delete(oriGramOpenedDraftKey, oriGramOpenedDraftInfo.id);
+            }
         }
+        oriGramPreserveOpenedOnHostDismiss = false;
         final boolean hadOpenedDraft = clearOriGramOpenedDraft();
         clearOriGramDraftReservations();
         if (hadOpenedDraft && baseFragment instanceof ChatActivity) {
@@ -14988,6 +15016,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * options and the schedule picker.
      */
     public void dismissForHostRecreation() {
+        oriGramPreserveOpenedOnHostDismiss = true;
         if (dismissPrompt != null) {
             final AlertDialog dialog = dismissPrompt;
             dismissPrompt = null;
@@ -15078,7 +15107,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             locationSearchTop = locationSearchHighestTop = -1f;
             cancelLocationSearchReturn();
         }
-        if (currentAttachLayout.onDismiss() || isDismissed()) {
+        // The map's onDismiss destroys the provider; keep it alive if the
+        // user is still deciding whether to discard an unsaved pin.
+        final boolean locationDismiss = currentAttachLayout == locationLayout && locationLayout != null;
+        if ((!locationDismiss && currentAttachLayout.onDismiss()) || isDismissed()) {
             return;
         }
         gramSendDismissalInProgress = currentAttachLayout == gramLayout && gramLayout != null && gramLayout.hasQueuedSend();
@@ -15093,7 +15125,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (baseFragment == null) {
             baseFragment = LaunchActivity.getLastFragment();
         }
-        if (!allowPassConfirmationAlert && baseFragment != null && currentAttachLayout.getSelectedItemsCount() > 0 && !isPhotoPicker) {
+        if (!allowPassConfirmationAlert && baseFragment != null && !isPhotoPicker
+                && (currentAttachLayout.getSelectedItemsCount() > 0
+                    || locationDismiss && usesOriGramDraftLimit() && locationLayout.hasOriGramLocationDraft())) {
             if (confirmationAlertShown) {
                 return;
             }
@@ -15126,6 +15160,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
             return;
         }
+        if (locationDismiss && (currentAttachLayout.onDismiss() || isDismissed())) return;
         for (int a = 0; a < layouts.length; a++) {
             if (layouts[a] != null && currentAttachLayout != layouts[a]) {
                 layouts[a].onDismiss();

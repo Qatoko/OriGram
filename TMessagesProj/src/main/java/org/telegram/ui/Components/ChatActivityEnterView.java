@@ -15119,6 +15119,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             OriGramComposerHistory.State actual = OriGramComposerHistory.snapshot(messageEditText);
             if (!saved.same(actual)) {
                 installOriGramEditingText(original);
+                // Failed rich-text round trip is not a user cancellation.
+                AndroidUtilities.cancelRunOnUIThread(oriGramSaveEdit);
                 return;
             }
             int length = messageEditText.length();

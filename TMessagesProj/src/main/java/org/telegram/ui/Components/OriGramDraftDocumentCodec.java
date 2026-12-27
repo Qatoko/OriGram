@@ -130,10 +130,17 @@ final class OriGramDraftDocumentCodec {
     }
 
     static Snapshot capture(List<String> paths, List<MessageObject> selected, CharSequence caption, int account) {
+        return capture(paths, selected, caption, account, Collections.emptyMap());
+    }
+
+    static Snapshot capture(List<String> paths, List<MessageObject> selected, CharSequence caption, int account,
+                            java.util.Map<String, Source> restoredSources) {
         if (paths.size() + selected.size() == 0 || paths.size() > MAX_FILES || selected.size() > 100) return null;
         ArrayList<Source> files = new ArrayList<>();
         for (String path : paths) {
-            Source source = Source.capture(path);
+            // Re-saving a restored selection must not silently adopt a replacement at the same path.
+            Source source = restoredSources.get(path);
+            if (source == null) source = Source.capture(path);
             if (source == null) return null;
             files.add(source);
         }

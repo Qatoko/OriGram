@@ -95,7 +95,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private ArrayList<MediaController.AudioEntry> audioEntries = new ArrayList<>();
     private final HashSet<MediaController.AudioEntry> selectedAudios;
     private boolean oriGramRestoredAudio, oriGramCheckingAudio;
-    private OriGramDraftMusicCodec.Snapshot oriGramRestoredSnapshot;
+    private final java.util.HashMap<String, OriGramDraftDocumentCodec.Source> oriGramRestoredSources = new java.util.HashMap<>();
+    private long oriGramSendEpoch;
 
     private MessagesController.SavedMusicList savedMusicList;
     private ArrayList<MediaController.AudioEntry> profileEntries = new ArrayList<>();
@@ -642,6 +643,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         }
         SharedAudioCell audioCell = (SharedAudioCell) view;
         MediaController.AudioEntry audioEntry = (MediaController.AudioEntry) audioCell.getTag();
+        oriGramSendEpoch++;
         boolean add;
         MediaController.AudioEntry alreadySelected = findSelectedAudio(audioEntry);
         if (parentAlert.isStoryAudioPicker || parentAlert.isPollAttach) {
@@ -652,6 +654,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             add = true;
         } else if (alreadySelected != null) {
             selectedAudios.remove(alreadySelected);
+            if (alreadySelected.path != null) oriGramRestoredSources.remove(alreadySelected.path);
             item.checked = false;
             audioCell.setChecked(false, true);
             add = false;
@@ -698,6 +701,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onHide() {
+        oriGramSendEpoch++;
         if (playingAudio != null && MediaController.getInstance().isPlayingMessage(playingAudio)) {
             MediaController.getInstance().cleanupPlayer(true, true);
         }
@@ -955,7 +959,12 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onHidden() {
-        if (!parentAlert.canKeepOriGramMusicSelection()) selectedAudios.clear();
+        if (!parentAlert.canKeepOriGramMusicSelection()) {
+            selectedAudios.clear();
+            oriGramRestoredSources.clear();
+            oriGramRestoredAudio = false;
+            sendPressed = false;
+        }
     }
 
     @Override
@@ -1014,7 +1023,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     OriGramDraftMusicCodec.Snapshot captureOriGramMusicDraft(CharSequence caption) {
-        return hasOriGramMusicSelection() ? OriGramDraftMusicCodec.capture(selectedAudios, caption, parentAlert.currentAccount) : null;
+        return hasOriGramMusicSelection() ? OriGramDraftMusicCodec.capture(selectedAudios, caption, parentAlert.currentAccount, oriGramRestoredSources) : null;
     }
 
     boolean canRestoreOriGramMusicDraft(OriGramDraftMusicCodec.Snapshot snapshot) {
@@ -1089,18 +1098,17 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         }
         selectedAudios.addAll(restored);
         oriGramRestoredAudio = true;
-        oriGramRestoredSnapshot = snapshot;
+        oriGramRestoredSources.clear();
+        for (OriGramDraftMusicCodec.Track track : snapshot.tracks) {
+            if (track.local != null) oriGramRestoredSources.put(track.local.path, track.local);
+        }
         updateWithSavingScroll();
         return true;
     }
 
     private boolean restoredLocalAudioAvailable() {
-        if (oriGramRestoredSnapshot == null) return true;
-        for (OriGramDraftMusicCodec.Track track : oriGramRestoredSnapshot.tracks) {
-            if (track.local == null) continue;
-            for (MediaController.AudioEntry entry : selectedAudios) {
-                if (track.local.path.equals(entry.path) && !track.local.available()) return false;
-            }
+        for (OriGramDraftDocumentCodec.Source source : oriGramRestoredSources.values()) {
+            if (!source.available()) return false;
         }
         return true;
     }
@@ -1117,9 +1125,11 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         long user = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
         String caption = parentAlert.getCommentView().getText().toString();
         oriGramCheckingAudio = true;
+        final long epoch = ++oriGramSendEpoch;
         OriGramDraftDocumentResolver.resolve(parentAlert.currentAccount, request.remotes(), true, resolved -> {
             oriGramCheckingAudio = false;
-            if (!parentAlert.isShowing() || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this
+            if (epoch != oriGramSendEpoch || !parentAlert.isShowing() || parentAlert.isDismissed()
+                    || parentAlert.getCurrentAttachLayout() != this || parentAlert.getNextAttachLayout() != null
                     || UserConfig.getInstance(parentAlert.currentAccount).getClientUserId() != user
                     || !selection.equals(new ArrayList<>(selectedAudios))
                     || !caption.contentEquals(parentAlert.getCommentView().getText())) return;
@@ -1138,6 +1148,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public boolean sendSelectedItems(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
+        if (sendPressed) return true;
         if (oriGramRestoredAudio && hasOriGramMusicSelection()) {
             return checkOriGramRestoredAudio(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
         }
@@ -1162,12 +1173,26 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             }
             return true;
         }
-        return AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), audios.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
-            if (sendPressed || !parentAlert.isShowing() || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this) return;
+        final long epoch = ++oriGramSendEpoch;
+        final long user = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
+        final ArrayList<MediaController.AudioEntry> selection = new ArrayList<>(selectedAudios);
+        final CharSequence caption = new android.text.SpannableStringBuilder(parentAlert.getCommentView().getText());
+        AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), audios.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+            if (sendPressed || epoch != oriGramSendEpoch || !parentAlert.isShowing() || parentAlert.isDismissed()
+                    || parentAlert.getCurrentAttachLayout() != this || parentAlert.getNextAttachLayout() != null
+                    || user != UserConfig.getInstance(parentAlert.currentAccount).getClientUserId()
+                    || !selection.equals(new ArrayList<>(selectedAudios))
+                    || !caption.toString().contentEquals(parentAlert.getCommentView().getText())) return;
+            if (oriGramRestoredAudio && (!restoredLocalAudioAvailable()
+                    || !canRestoreOriGramMusicDraft(captureOriGramMusicDraft(null)))) {
+                showErrorBox(getString(R.string.AccessError));
+                return;
+            }
             sendPressed = true;
-            delegate.didSelectAudio(audios, parentAlert.getCommentView().getText(), notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
+            delegate.didSelectAudio(audios, caption, notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia, payStars);
             parentAlert.dismiss(true);
         });
+        return true;
     }
 
     public ArrayList<MessageObject> getSelected() {
