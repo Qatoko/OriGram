@@ -956,7 +956,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
     private final class CapsuleRow extends LinearLayout {
         private final OriGramToggleButton toggle;
         private final OriGramActionButton action;
-        private final View details;
+        private final OriGramActionButton details;
         private int position = -1;
 
         CapsuleRow(Context context, int type) {
@@ -986,33 +986,18 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 addView(action, new LinearLayout.LayoutParams(0, -2, 1f));
             }
             if (type == 3) {
-                // A separate neutral capsule for category details, not part of the toggle.
-                details = new View(context) {
-                    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                    private final android.graphics.Path path = new android.graphics.Path();
-                    @Override protected void onDraw(android.graphics.Canvas canvas) {
-                        super.onDraw(canvas);
-                        paint.setColor(OriGramSettingsCapsules.secondaryTextColor(resourceProvider));
-                        OriGramDropdown.drawChevron(canvas, paint, path, getWidth() / 2f, getHeight() / 2f, false);
-                    }
-                    @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
-                        super.onInitializeAccessibilityNodeInfo(info);
-                        info.setClassName("android.widget.Button");
-                    }
-                };
-                details.setMinimumHeight(dp(48));
-                details.setFocusable(true);
-                int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider);
-                if (surface == Theme.getColor(Theme.key_dialogBackground, resourceProvider)) {
-                    surface = Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
-                }
-                details.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), surface,
-                        Theme.getColor(Theme.key_listSelector, resourceProvider), 0xFF000000));
+                // Category details open a sheet, not a dropdown or inline expansion.
+                // Keep the main switch independent, with a readable second target.
+                details = new OriGramActionButton(context, resourceProvider,
+                        OriGramActionButton.Kind.PANEL, getString(R.string.Settings));
+                details.setTextSize(13);
+                details.setMaxLines(2);
+                details.setMinHeight(dp(48));
                 details.setOnClickListener(v -> {
                     if (position >= 0) onSettingClick(this, position, false);
                 });
-                LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(dp(48), -1);
-                detailsParams.leftMargin = dp(6);
+                LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(0, -1, .52f);
+                detailsParams.leftMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
                 addView(details, detailsParams);
             } else {
                 details = null;
@@ -1041,7 +1026,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             setTextAndValueAndCheck(title, subtitle, checked, true, divider);
             if (icon != 0) toggle.setLabelIcon(icon);
             toggle.setContentDescription(TextUtils.concat(title, ", ", subtitle));
-            details.setContentDescription(TextUtils.concat(title, ", ", getString(R.string.TapToChange)));
+            if (details != null) {
+                details.setContentDescription(TextUtils.concat(title, ", ", getString(R.string.Settings)));
+                details.updateColors();
+            }
         }
 
         void setTextAndValue(CharSequence title, CharSequence subtitle, boolean divider) {
