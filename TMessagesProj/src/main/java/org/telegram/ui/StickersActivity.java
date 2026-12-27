@@ -45,9 +45,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.FileLog;
-import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
@@ -55,7 +53,6 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
@@ -78,15 +75,14 @@ import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
-import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EmojiPacksAlert;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramReactionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramInlineLabelIcon;
@@ -591,8 +587,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 quickReactionPicker.showFromAnchor(this, view, () -> {
                     if (listView != null) listView.adapter.update(true);
                     if (view instanceof StickerSettingRow && ((StickerSettingRow) view).boundId == ID_QUICK_REACTION) {
-                        BackupImageView preview = ((StickerSettingRow) view).reactionPreview;
-                        if (preview != null) setQuickReactionImage(preview);
+                        OriGramReactionButton button = ((StickerSettingRow) view).reactionButton;
+                        if (button != null) button.update(currentAccount, true);
                     }
                 });
                 break;
@@ -822,33 +818,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         checkActionMode();
     }
 
-    private void setQuickReactionImage(BackupImageView preview) {
-        preview.setAnimatedEmojiDrawable(null);
-        preview.setImageDrawable(null);
-        final String reaction = MediaDataController.getInstance(currentAccount).getDoubleTapReaction();
-        if (reaction == null) return;
-        if (reaction.startsWith("animated_")) {
-            try {
-                long id = Long.parseLong(reaction.substring(9));
-                preview.setAnimatedEmojiDrawable(AnimatedEmojiDrawable.make(currentAccount,
-                        AnimatedEmojiDrawable.CACHE_TYPE_KEYBOARD, id));
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        } else {
-            TLRPC.TL_availableReaction available = MediaDataController.getInstance(currentAccount)
-                    .getReactionsMap().get(reaction);
-            if (available != null && available.center_icon != null && available.static_icon != null) {
-                SvgHelper.SvgDrawable thumb = DocumentObject.getSvgThumb(available.static_icon.thumbs,
-                        Theme.key_windowBackgroundGray, 1.0f);
-                preview.getImageReceiver().setImage(ImageLocation.getForDocument(available.center_icon),
-                        "100_100_lastreactframe", thumb, "webp", available, 1);
-            } else {
-                preview.setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(reaction));
-            }
-        }
-    }
-
     private UItem settingItem(int id, int icon, CharSequence label, CharSequence value) {
         if ((id == ID_FEATURED || id == ID_EMOJI || id == ID_STICKERS) && !TextUtils.isEmpty(value)) {
             label = TextUtils.concat(label, " (", value, ")");
@@ -862,7 +831,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         item.onBind(view -> {
             StickerSettingRow row = (StickerSettingRow) view;
             if (row.dropdown != null) row.dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
-            if (row.reactionPreview != null) setQuickReactionImage(row.reactionPreview);
+            if (row.reactionButton != null) row.reactionButton.update(currentAccount, false);
         });
         return item;
     }
@@ -874,8 +843,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         private OriGramToggleButton toggle;
         private OriGramActionButton action;
         private OriGramDropdown dropdown;
-        private BackupImageView reactionPreview;
-        private TextView reactionTitle;
+        private OriGramReactionButton reactionButton;
 
         StickerSettingRow(Context context, Theme.ResourcesProvider provider) {
             super(context);
@@ -896,8 +864,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 toggle = null;
                 action = null;
                 dropdown = null;
-                reactionPreview = null;
-                reactionTitle = null;
+                reactionButton = null;
                 if (next.id == ID_SUGGEST_STICKERS) {
                     dropdown = new OriGramDropdown(getContext(), provider, next.text.toString(),
                             new String[]{getString(R.string.SuggestStickersAll), getString(R.string.SuggestStickersInstalled),
@@ -911,28 +878,15 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     toggle.setOnClickListener(v -> clicked());
                     addView(toggle, LayoutHelper.createFrame(-1, -2));
                 } else {
-                    action = new OriGramActionButton(getContext(), provider,
-                            next.id == ID_QUICK_REACTION ? OriGramActionButton.Kind.ACTION : OriGramActionButton.Kind.PAGE, "");
+                    if (next.id == ID_QUICK_REACTION) {
+                        reactionButton = new OriGramReactionButton(getContext(), provider, next.text);
+                        action = reactionButton;
+                    } else {
+                        action = new OriGramActionButton(getContext(), provider, OriGramActionButton.Kind.PAGE, "");
+                    }
                     action.setTypeface(AndroidUtilities.bold());
                     action.setOnClickListener(v -> clicked());
                     addView(action, LayoutHelper.createFrame(-1, -2));
-                    if (next.id == ID_QUICK_REACTION) {
-                        LinearLayout labelRow = new LinearLayout(getContext());
-                        labelRow.setOrientation(LinearLayout.HORIZONTAL);
-                        labelRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                        labelRow.setGravity(Gravity.CENTER);
-                        labelRow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-                        reactionPreview = new BackupImageView(getContext());
-                        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(22), dp(22));
-                        previewParams.rightMargin = dp(5);
-                        labelRow.addView(reactionPreview, previewParams);
-                        reactionTitle = new TextView(getContext());
-                        reactionTitle.setTextSize(15);
-                        reactionTitle.setTypeface(AndroidUtilities.bold());
-                        reactionTitle.setGravity(Gravity.CENTER);
-                        labelRow.addView(reactionTitle, new LinearLayout.LayoutParams(-2, -2));
-                        addView(labelRow, LayoutHelper.createFrame(-2, -2, Gravity.CENTER));
-                    }
                 }
             }
             if (dropdown != null) {
@@ -945,14 +899,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 toggle.setChecked(next.checked);
             } else if (action != null) {
                 CharSequence label = settingLabel(next.text, next.textValue);
-                if (reactionPreview != null) {
-                    action.setText("");
-                    reactionTitle.setText(label);
-                    reactionTitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
-                } else {
-                    action.setText(label);
-                    if (next.iconResId != 0) OriGramInlineLabelIcon.apply(action, next.iconResId);
-                }
+                action.setText(label);
+                if (reactionButton == null && next.iconResId != 0) OriGramInlineLabelIcon.apply(action, next.iconResId);
                 action.setContentDescription(label);
             }
         }
@@ -979,7 +927,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             if (dropdown != null) dropdown.updateColors();
             if (action != null) {
                 action.updateColors();
-                if (reactionTitle != null) reactionTitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
             }
         }
 

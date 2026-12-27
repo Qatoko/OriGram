@@ -35,7 +35,7 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramReactionButton;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.RecyclerListView;
@@ -49,7 +49,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     private RecyclerListView listView;
     private RecyclerView.Adapter listAdapter;
     private BaseFragment embeddedHost;
-    private EmbeddedReactionButton embeddedCell;
+    private OriGramReactionButton embeddedCell;
     private Runnable directSelectionChanged;
 
     int previewRow;
@@ -212,9 +212,10 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     /** One native reaction selector embedded in OriGram's existing chat preview. */
     public View createEmbeddedReactionCell(Context context, BaseFragment host) {
         embeddedHost = host;
-        embeddedCell = new EmbeddedReactionButton(context, host.getResourceProvider());
+        embeddedCell = new OriGramReactionButton(context, host.getResourceProvider(), LocaleController.getString(R.string.DoubleTapSetting));
+        embeddedCell.update(currentAccount, false);
         embeddedCell.setOnClickListener(v -> {
-            embeddedCell.imageDrawable.play();
+            embeddedCell.playReaction();
             showSelectStatusDialog(null, embeddedCell);
         });
         refreshEmbeddedReactionCell();
@@ -225,7 +226,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     public void refreshEmbeddedReactionCell() {
         if (embeddedCell == null || embeddedHost == null) return;
         embeddedCell.updateColors();
-        embeddedCell.update(false);
+        embeddedCell.update(currentAccount, false);
     }
 
     public void destroyEmbeddedReactionCell() {
@@ -257,45 +258,6 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
         TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reactionString);
         if (reaction != null) {
             imageDrawable.set(reaction.static_icon, animated);
-        }
-    }
-
-    /** Shared settings button; only the live reaction artwork is specialized. */
-    private final class EmbeddedReactionButton extends OriGramActionButton {
-        private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable imageDrawable;
-
-        EmbeddedReactionButton(Context context, Theme.ResourcesProvider provider) {
-            super(context, provider, Kind.ACTION, LocaleController.getString(R.string.DoubleTapSetting));
-            setTypeface(AndroidUtilities.bold());
-            setMaxLines(2);
-            imageDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, AndroidUtilities.dp(24));
-            imageDrawable.setCurrentAccount(currentAccount);
-        }
-
-        @Override protected int sidePaddingDp() { return 48; }
-
-        void update(boolean animated) {
-            updateReactionDrawable(imageDrawable, animated);
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (imageDrawable == null) return;
-            int size = imageDrawable.getIntrinsicWidth();
-            int left = AndroidUtilities.dp(21);
-            int top = (getHeight() - size) / 2;
-            imageDrawable.setBounds(left, top, left + size, top + size);
-            imageDrawable.draw(canvas);
-        }
-
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            imageDrawable.attach();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            imageDrawable.detach();
-            super.onDetachedFromWindow();
         }
     }
 
@@ -415,7 +377,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 if (cell != null) {
                     cell.update(true);
                 } else if (embeddedCell != null && anchor == embeddedCell) {
-                    embeddedCell.update(true);
+                    embeddedCell.update(currentAccount, true);
                 }
                 if (directSelectionChanged != null) directSelectionChanged.run();
                 if (popup[0] != null) {
@@ -431,7 +393,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 if (cell != null) {
                     cell.update(true);
                 } else if (embeddedCell != null && anchor == embeddedCell) {
-                    embeddedCell.update(true);
+                    embeddedCell.update(currentAccount, true);
                 }
                 if (directSelectionChanged != null) directSelectionChanged.run();
                 if (popup[0] != null) {
