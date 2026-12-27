@@ -5004,8 +5004,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             final boolean exported = success;
             AndroidUtilities.runOnUIThread(() -> {
                 customUiIconPackBusy = false;
-                if (getParentActivity() == activity && !activity.isFinishing())
-                    showCustomUiIconPackResult(ogText(exported ? "icon_pack_export_done" : "icon_pack_export_failed"));
+                if (getParentActivity() != activity || activity.isFinishing()) return;
+                refreshAppearanceAssets();
+                showCustomUiIconPackResult(ogText(exported ? "icon_pack_export_done" : "icon_pack_export_failed"));
             });
         }, "OriGramIconExport").start();
     }
