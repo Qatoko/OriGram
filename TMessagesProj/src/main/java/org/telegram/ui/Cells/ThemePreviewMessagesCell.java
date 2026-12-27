@@ -55,6 +55,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     public final static int TYPE_ORIGRAM_WEATHER = 5;
     public final static int TYPE_ORIGRAM_TRANSLATION = 6;
     public final static int TYPE_ORIGRAM_POSTS = 7;
+    public final static int TYPE_ORIGRAM_MEDIA = 8;
 
     private final Runnable invalidateRunnable = this::invalidate;
 
@@ -157,6 +158,12 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                     LocaleController.getString(R.string.OriGramPostSampleOne), 1248, 24, 42, 18, 30);
             message1 = oriGramPostSample(currentAccount, 102, outgoingDate,
                     LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 0, 12, 0, 0);
+        } else if (type == TYPE_ORIGRAM_MEDIA) {
+            // Two local photos so the size toggle is visible even while the
+            // other sample remains covered by its native spoiler.
+            setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4));
+            message2 = oriGramMediaSample(currentAccount, 201, incomingDate, false);
+            message1 = oriGramMediaSample(currentAccount, 202, outgoingDate, true);
         } else if (type == TYPE_ORIGRAM_TRANSLATION) {
             cells = new ChatMessageCell[2];
             TLRPC.Message sample = new TLRPC.TL_message();
@@ -523,13 +530,17 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
                 @Override
                 public int getParentWidth() {
+                    if (type == TYPE_ORIGRAM_MEDIA) {
+                        int width = weatherRowWidth > 0 ? weatherRowWidth : super.getParentWidth();
+                        return Math.min(width, AndroidUtilities.dp(224));
+                    }
                     return (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS) && weatherRowWidth > 0
                             ? weatherRowWidth : super.getParentWidth();
                 }
 
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    if (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS) {
+                    if (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS || type == TYPE_ORIGRAM_MEDIA) {
                         int width = MeasureSpec.getSize(widthMeasureSpec);
                         if (width > 0 && weatherRowWidth != width) {
                             weatherRowWidth = width;
@@ -701,6 +712,40 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             }
             addView(cells[a], row);
         }
+    }
+
+    private static MessageObject oriGramMediaSample(int account, int id, int date, boolean spoiler) {
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.date = date;
+        message.dialog_id = 1;
+        message.id = id;
+        message.flags = 257 | 512;
+        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id.user_id = spoiler ? UserConfig.getInstance(account).getClientUserId() : 0;
+        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id.user_id = spoiler ? 0 : UserConfig.getInstance(account).getClientUserId();
+        message.out = spoiler;
+        message.message = "";
+        message.media = new TLRPC.TL_messageMediaPhoto();
+        message.media.flags = 3;
+        message.media.spoiler = spoiler;
+        message.media.photo = new TLRPC.TL_photo();
+        message.media.photo.id = id;
+        message.media.photo.date = date;
+        message.media.photo.file_reference = new byte[0];
+        TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
+        size.type = "s"; // Local-only thumb; the native cell never requests a full photo.
+        size.w = 320;
+        size.h = 226;
+        size.size = 4140; // Bundled origram_weather_preview.webp at this revision.
+        size.location = new TLRPC.TL_fileLocationUnavailable();
+        message.media.photo.sizes.add(size);
+        MessageObject sample = new MessageObject(account, message, true, false);
+        sample.eventId = 1;
+        sample.useCustomPhoto = true;
+        sample.customPreviewPhotoResId = R.drawable.origram_weather_preview;
+        sample.resetLayout();
+        return sample;
     }
 
     private static MessageObject oriGramPostSample(int account, int id, int date, String text,

@@ -1006,6 +1006,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (chatAppearanceEditor != null) {
             refreshChatPreviewCell(chatAppearanceEditor.preview);
             refreshChatPreviewCell(chatAppearanceEditor.postPreview);
+            chatAppearanceEditor.refreshMediaPreview();
             chatAppearanceEditor.fontSize.reload();
             chatAppearanceEditor.bubbleRadius.reload();
         }
@@ -2663,6 +2664,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final BubbleRadiusCell bubbleRadius;
         final org.telegram.ui.Components.OriGramCapsuleSlider stickerSize, stickerRadius;
         final ImageView stickerSample;
+        final ThemePreviewMessagesCell mediaPreview;
+        private boolean lastMediaPreviewReveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
+        private boolean lastMediaPreviewSize = MessageOption.SHOW_MEDIA_SIZE.enabled();
+
+        private void refreshMediaPreview() {
+            if (mediaPreview == null) return;
+            boolean reveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
+            boolean size = MessageOption.SHOW_MEDIA_SIZE.enabled();
+            if (reveal != lastMediaPreviewReveal || size != lastMediaPreviewSize) {
+                lastMediaPreviewReveal = reveal;
+                lastMediaPreviewSize = size;
+                for (ChatMessageCell cell : mediaPreview.getCells()) {
+                    if (cell == null || cell.getMessageObject() == null) continue;
+                    cell.getMessageObject().resetLayout();
+                    cell.forceResetMessageObject();
+                    cell.requestLayout();
+                }
+                mediaPreview.requestLayout();
+            }
+            mediaPreview.invalidate();
+        }
+
         private final Runnable notifyStickerChange = this::notifyEditedIconChanged;
 
         private void refreshStickerSample() {
@@ -3011,6 +3034,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(revealMediaSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             showMediaSize = appearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_message);
             content.addView(showMediaSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            mediaPreview = new ThemePreviewMessagesCell(context, ThemeActivity.this.parentLayout,
+                    ThemePreviewMessagesCell.TYPE_ORIGRAM_MEDIA, 0, getResourceProvider()) {
+                @Override protected boolean isPassiveAppearancePreview() { return true; }
+            };
+            mediaPreview.setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_windowBackgroundWhite)));
+            mediaPreview.setClipToOutline(true);
+            mediaPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            content.addView(mediaPreview, LayoutHelper.createLinear(-1, -2));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
             quickReactionEditor.setCurrentAccount(currentAccount);
             quickReactionEditor.setParentLayout(parentLayout);
@@ -3035,10 +3066,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             shapeGroup.addView(tails, tailParams);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
-                    seconds, editedIcon, forwardDate, showMediaSize);
+                    seconds, editedIcon, forwardDate);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("spoilers_section")),
-                    revealTextSpoilers, revealMediaSpoilers);
+                    mediaPreview, revealTextSpoilers, revealMediaSpoilers, showMediaSize);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.Stickers)),
                     stickerPreview, stickerSize, stickerRadius);
@@ -3477,6 +3508,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             revealMediaSpoilers.updateColors();
             showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());
             showMediaSize.updateColors();
+            refreshMediaPreview();
             stickerSize.setState(50, 100, SharedConfig.oriGramStickerSize());
             stickerSize.updateColors();
             stickerRadius.setState(0, 32, SharedConfig.oriGramStickerRadius());

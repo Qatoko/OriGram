@@ -23116,6 +23116,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 || docTitleLayout != null && animatingDrawVideoImageButtonProgress > 0)) return;
         long bytes = photo ? currentPhotoObject == null ? 0 : currentPhotoObject.size
                 : documentAttach == null ? 0 : documentAttach.size;
+        // A bundled local preview intentionally has only an "s" thumb.
+        // Never report a remote thumbnail's size as the full photo size.
+        if (photo && bytes <= 0 && message.useCustomPhoto && currentPhotoObjectThumb != null) {
+            bytes = currentPhotoObjectThumb.size;
+        }
         if (bytes <= 0) return;
         if (oriGramMediaSizeBytes != bytes || oriGramMediaSizeLabel == null) {
             oriGramMediaSizeBytes = bytes;
