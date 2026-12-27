@@ -969,7 +969,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (editor == null || editor.closing || editor.bodyMorph != null) return;
         ChatAppearancePreview visible = editor.selectedTab == ChatAppearanceEditor.POSTS_TAB
                 ? editor.postPreview : editor.preview;
-        boolean dragging = font ? editor.fontSize.control.isDragging() : editor.bubbleRadius.isDragging();
+        boolean inPosts = editor.selectedTab == ChatAppearanceEditor.POSTS_TAB;
+        boolean dragging = font ? (inPosts ? editor.postFontSize : editor.fontSize.control).isDragging()
+                : (inPosts ? editor.postBubbleRadius : editor.bubbleRadius).isDragging();
         if (dragging) visible.finishGeometryTransition();
         else visible.beginGeometryTransition();
     }
@@ -1035,8 +1037,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             refreshChatPreviewCell(chatAppearanceEditor.postPreview);
             chatAppearanceEditor.refreshMediaPreview();
             chatAppearanceEditor.refreshChatUiPreview();
-            chatAppearanceEditor.fontSize.reload();
-            chatAppearanceEditor.bubbleRadius.reload();
+            chatAppearanceEditor.refreshSharedAppearanceControls(false);
         }
         if (listView == null || chatAppearancePreviewRow < 0 || !listView.isAttachedToWindow()) {
             return;
@@ -1184,6 +1185,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int lastRadius = SharedConfig.bubbleRadius;
         private final boolean posts;
         private int lastPostOptions = postCounterOptions();
+        private boolean lastExactCounts = MessageOption.EXACT_COUNTS.enabled();
         private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
         private boolean lastEditedIcon = MessageOption.EDITED_ICON.enabled();
         private boolean lastTail = MessageOption.NO_TAILS.enabled();
@@ -1302,6 +1304,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     || lastFontSize != SharedConfig.fontSize
                     || lastRadius != SharedConfig.bubbleRadius
                     || posts && lastPostOptions != postCounterOptions()
+                    || lastExactCounts != MessageOption.EXACT_COUNTS.enabled()
                     || lastTail != MessageOption.NO_TAILS.enabled()
                     || lastRevealText != MessageOption.REVEAL_TEXT_SPOILERS.enabled()
                     || lastRevealMedia != MessageOption.REVEAL_MEDIA_SPOILERS.enabled()
@@ -1317,6 +1320,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 lastFontSize = SharedConfig.fontSize;
                 lastRadius = SharedConfig.bubbleRadius;
                 lastPostOptions = postCounterOptions();
+                lastExactCounts = MessageOption.EXACT_COUNTS.enabled();
                 lastTail = MessageOption.NO_TAILS.enabled();
                 lastRevealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
                 lastRevealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
@@ -2636,9 +2640,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.cancelPreviewScrollRestore();
         editor.preview.finishGeometryTransition();
         editor.postPreview.finishGeometryTransition();
-        for (ChatMessageCell cell : editor.preview.getCells()) {
-            if (cell != null && cell.getMessageObject() != null && cell.getMessageObject().type == MessageObject.TYPE_PHOTO)
-                cell.setOriGramMediaSizePreviewEnabled(MessageOption.SHOW_MEDIA_SIZE.enabled(), false);
+        for (ChatAppearancePreview sample : new ChatAppearancePreview[]{editor.preview, editor.postPreview}) {
+            for (ChatMessageCell cell : sample.getCells()) {
+                if (cell != null && cell.getMessageObject() != null && cell.getMessageObject().type == MessageObject.TYPE_PHOTO)
+                    cell.setOriGramMediaSizePreviewEnabled(MessageOption.SHOW_MEDIA_SIZE.enabled(), false);
+            }
         }
         editor.resetMenuOverlay.dispose();
         editor.cancelTabTransition();
@@ -2892,22 +2898,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
+        final AppearanceSlider postFontSize, postBubbleRadius;
+        final org.telegram.ui.Components.OriGramSecondsControl postSeconds;
+        final java.util.LinkedHashMap<MessageOption, OriGramToggleButton> postAppearanceControls = new java.util.LinkedHashMap<>();
         final org.telegram.ui.Components.OriGramCapsuleSlider stickerSize, stickerRadius;
         // All message samples share the native chat preview and its wallpaper.
         private boolean lastMediaPreviewReveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
         private boolean lastMediaPreviewSize = MessageOption.SHOW_MEDIA_SIZE.enabled();
 
         private void beginMediaSpoilerTransition() {
-            if (closing || selectedTab != 0 || bodyMorph != null) return;
+            if (closing || (selectedTab != 0 && selectedTab != POSTS_TAB) || bodyMorph != null) return;
+            ChatAppearancePreview visible = selectedTab == POSTS_TAB ? postPreview : preview;
             Rect affected = new Rect();
-            for (ChatMessageCell cell : preview.getCells()) {
+            for (ChatMessageCell cell : visible.getCells()) {
                 if (cell == null || cell.getMessageObject() == null) continue;
                 TLRPC.MessageMedia media = MessageObject.getMedia(cell.getMessageObject().messageOwner);
                 if (media != null && media.spoiler) {
-                    affected.union(0, cell.getTop(), preview.getWidth(), cell.getBottom());
+                    affected.union(0, cell.getTop(), visible.getWidth(), cell.getBottom());
                 }
             }
-            if (!affected.isEmpty()) preview.beginGeometryTransition(affected);
+            if (!affected.isEmpty()) visible.beginGeometryTransition(affected);
         }
 
         private void refreshMediaPreview() {
@@ -2918,11 +2928,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             lastMediaPreviewReveal = reveal;
             lastMediaPreviewSize = size;
             if (sizeChanged) {
-                if (!revealChanged) preview.finishGeometryTransition();
-                for (ChatMessageCell cell : preview.getCells()) {
-                    if (cell != null && cell.getMessageObject() != null
-                            && cell.getMessageObject().type == MessageObject.TYPE_PHOTO) {
-                        cell.setOriGramMediaSizePreviewEnabled(size, !closing && !revealChanged);
+                for (ChatAppearancePreview sample : new ChatAppearancePreview[]{preview, postPreview}) {
+                    if (!revealChanged) sample.finishGeometryTransition();
+                    for (ChatMessageCell cell : sample.getCells()) {
+                        if (cell != null && cell.getMessageObject() != null
+                                && cell.getMessageObject().type == MessageObject.TYPE_PHOTO) {
+                            cell.setOriGramMediaSizePreviewEnabled(size, !closing && !revealChanged);
+                        }
                     }
                 }
             }
@@ -2946,8 +2958,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             AndroidUtilities.runOnUIThread(notifyStickerChange, 120);
         }
         private void beginMessageMetadataTransition(MessageOption option) {
-            if (!closing && selectedTab == 0 && bodyMorph == null) {
-                preview.beginMetadataTransition(option);
+            if (!closing && (selectedTab == 0 || selectedTab == POSTS_TAB) && bodyMorph == null) {
+                (selectedTab == POSTS_TAB ? postPreview : preview).beginMetadataTransition(option);
             }
         }
 
@@ -2958,8 +2970,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             button.setChecked(option.enabled());
             button.setOnClickListener(v -> {
                 if (option == MessageOption.NO_TAILS || option == MessageOption.FORWARD_DATE
-                        || option == MessageOption.REVEAL_TEXT_SPOILERS) {
+                        || option == MessageOption.REVEAL_TEXT_SPOILERS || option == MessageOption.EDITED_ICON) {
                     beginMessageMetadataTransition(option);
+                } else if (option == MessageOption.EXACT_COUNTS) {
+                    beginMessageMetadataTransition(null);
                 } else if (option == MessageOption.REVEAL_MEDIA_SPOILERS) {
                     beginMediaSpoilerTransition();
                 }
@@ -2967,7 +2981,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 button.setChecked(option.enabled());
                 refreshChatAppearancePreview();
                 if (option == MessageOption.REVEAL_TEXT_SPOILERS || option == MessageOption.REVEAL_MEDIA_SPOILERS
-                        || option == MessageOption.SHOW_MEDIA_SIZE) {
+                        || option == MessageOption.SHOW_MEDIA_SIZE || option == MessageOption.EDITED_ICON
+                        || option == MessageOption.EXACT_COUNTS) {
+                    if (option == MessageOption.EXACT_COUNTS)
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                     notifyEditedIconChanged();
                 }
             });
@@ -3332,8 +3349,44 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     postReactions, postMultipleTypes, postPaid);
             postReactionDependency = OriGramSettingsCapsules.dependentRows(reactionGroup, postReactions, postMultipleTypes, postPaid);
             postReactionDependency.setExpanded(postReactions.isChecked(), false);
+            LinearLayout postsPage = pages[POSTS_TAB];
+            postFontSize = new AppearanceSlider(context, true);
+            postBubbleRadius = new AppearanceSlider(context, false);
+            postSeconds = new org.telegram.ui.Components.OriGramSecondsControl(context, getResourceProvider(), SharedConfig.SECONDS_CHAT,
+                    () -> beginMessageMetadataTransition(null), () -> {
+                updateSecondsButton();
+                refreshChatAppearancePreview();
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+                notifyEditedIconChanged();
+            });
+            OriGramToggleButton postTails = postAppearanceSwitch(context, MessageOption.NO_TAILS, R.drawable.msg_message);
+            OriGramToggleButton postEdited = postAppearanceSwitch(context, MessageOption.EDITED_ICON, R.drawable.msg_edit);
+            OriGramToggleButton postExact = postAppearanceSwitch(context, MessageOption.EXACT_COUNTS, R.drawable.msg_channel);
+            OriGramToggleButton postText = postAppearanceSwitch(context, MessageOption.REVEAL_TEXT_SPOILERS, R.drawable.msg_message);
+            OriGramToggleButton postMedia = postAppearanceSwitch(context, MessageOption.REVEAL_MEDIA_SPOILERS, R.drawable.msg_message);
+            OriGramToggleButton postSize = postAppearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_message);
+            OriGramToggleButton postEffects = postAppearanceSwitch(context, MessageOption.LARGE_REACTION_EFFECTS, R.drawable.msg_reactions);
+            for (View control : new View[]{postFontSize, postBubbleRadius, postTails, postSeconds, postEdited,
+                    postExact, postEffects, postText, postMedia, postSize}) {
+                postsPage.addView(control, LayoutHelper.createLinear(-1, -2));
+            }
+            OriGramSettingsCapsules.wrap(postsPage, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.MessagesSettings)),
+                    postFontSize, postBubbleRadius, postTails);
+            OriGramSettingsCapsules.wrap(postsPage, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
+                    postSeconds, postEdited, postExact, postEffects);
+            OriGramSettingsCapsules.wrap(postsPage, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("spoilers_section")),
+                    postText, postMedia, postSize);
             buildChatUiControls(context);
             updateEditorColors();
+        }
+
+        private OriGramToggleButton postAppearanceSwitch(Context context, MessageOption option, int icon) {
+            OriGramToggleButton button = appearanceSwitch(context, option, icon);
+            postAppearanceControls.put(option, button);
+            return button;
         }
 
         private CharSequence tabTitle(int index) {
@@ -3400,7 +3453,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     org.telegram.ui.Components.OriGramEditDrafts.clear();
                 }
                 button.setChecked(option.enabled());
-                refreshChatUiPreview();
+                refreshChatAppearancePreview();
                 if (option == MessageOption.EXACT_COUNTS || option == MessageOption.RELATIVE_SEEN) {
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                     notifyEditedIconChanged();
@@ -3472,7 +3525,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private int findResetControl(float x, float y) {
             View[] controls = selectedTab == POSTS_TAB
-                    ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid}
+                    ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
+                    postFontSize, postBubbleRadius, postSeconds,
+                    postAppearanceControls.get(MessageOption.EDITED_ICON),
+                    postAppearanceControls.get(MessageOption.NO_TAILS),
+                    postAppearanceControls.get(MessageOption.EXACT_COUNTS),
+                    postAppearanceControls.get(MessageOption.REVEAL_TEXT_SPOILERS),
+                    postAppearanceControls.get(MessageOption.REVEAL_MEDIA_SPOILERS),
+                    postAppearanceControls.get(MessageOption.SHOW_MEDIA_SIZE),
+                    postAppearanceControls.get(MessageOption.LARGE_REACTION_EFFECTS)}
                     : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
@@ -3493,7 +3554,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         : which == 1 ? ChatAppearancePreview.POST_TOTAL
                         : which == 2 ? ChatAppearancePreview.POST_MULTIPLE
                         : which == 3 ? ChatAppearancePreview.POST_PAID : 0;
-                beginPostCounterTransition(mask, true);
+                if (which == -1 || which >= 4 && which != 12 && which != 13) postPreview.beginGeometryTransition();
+                else beginPostCounterTransition(mask, true);
+                if (which == -1 || which == 4) setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
+                if (which == -1 || which == 5) setBubbleRadius(17, true);
+                if (which == -1 || which == 6) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT, false);
+                if (which == -1 || which == 7) MessageOption.EDITED_ICON.set(false);
+                if (which == -1 || which == 8) MessageOption.NO_TAILS.set(false);
+                if (which == -1 || which == 9) MessageOption.EXACT_COUNTS.set(false);
+                if (which == -1 || which == 10) MessageOption.REVEAL_TEXT_SPOILERS.set(false);
+                if (which == -1 || which == 11) MessageOption.REVEAL_MEDIA_SPOILERS.set(false);
+                if (which == -1 || which == 12) MessageOption.SHOW_MEDIA_SIZE.set(false);
+                if (which == -1 || which == 13) MessageOption.LARGE_REACTION_EFFECTS.set(false);
+                if (which == -1 || which == 6 || which == 9)
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 if (which == -1 || which == 0) MessageOption.POST_FORWARD_COUNT.set(false);
                 if (which == -1 || which == 1) MessageOption.POST_REACTION_TOTAL.set(false);
                 if (which == -1 || which == 2) MessageOption.POST_REACTION_MULTIPLE_TYPES.set(false);
@@ -3870,6 +3944,33 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void updateSecondsButton() {
             seconds.refresh();
             seconds.updateColors();
+            postSeconds.refresh();
+            postSeconds.updateColors();
+        }
+
+        private void refreshSharedAppearanceControls(boolean colors) {
+            fontSize.reload();
+            bubbleRadius.reload();
+            postFontSize.reload();
+            postBubbleRadius.reload();
+            seconds.refresh();
+            postSeconds.refresh();
+            tails.setChecked(MessageOption.NO_TAILS.enabled());
+            editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
+            largeReactionEffects.setChecked(MessageOption.LARGE_REACTION_EFFECTS.enabled());
+            revealTextSpoilers.setChecked(MessageOption.REVEAL_TEXT_SPOILERS.enabled());
+            revealMediaSpoilers.setChecked(MessageOption.REVEAL_MEDIA_SPOILERS.enabled());
+            showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());
+            for (java.util.Map.Entry<MessageOption, OriGramToggleButton> entry : postAppearanceControls.entrySet()) {
+                entry.getValue().setChecked(entry.getKey().enabled());
+                if (colors) entry.getValue().updateColors();
+            }
+            OriGramToggleButton exact = chatUiControls.get(MessageOption.EXACT_COUNTS);
+            if (exact != null) exact.setChecked(MessageOption.EXACT_COUNTS.enabled());
+            if (colors) {
+                postFontSize.updateColors();
+                postBubbleRadius.updateColors();
+            }
         }
 
         void updateEditorColors() {
@@ -3921,6 +4022,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 entry.getValue().updateColors();
             }
             refreshChatUiPreview();
+            refreshSharedAppearanceControls(true);
             updateSecondsButton();
             updateTabColors();
 

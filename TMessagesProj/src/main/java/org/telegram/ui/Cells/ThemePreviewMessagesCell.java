@@ -153,12 +153,12 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
         if (type == TYPE_ORIGRAM_POSTS) {
-            cells = new ChatMessageCell[2];
+            cells = new ChatMessageCell[4];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
             message2 = oriGramPostSample(currentAccount, 101, incomingDate,
-                    LocaleController.getString(R.string.OriGramPostSampleOne), 1248, 24, 42, 18, 30);
+                    LocaleController.getString(R.string.OriGramPostSampleOne), 1248, 24, 42, 18, 30, false, false);
             message1 = oriGramPostSample(currentAccount, 102, outgoingDate,
-                    LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 0, 12, 0, 0);
+                    LocaleController.getString(R.string.OriGramPostSampleTwo), 368, 0, 12, 0, 0, false, true);
         } else if (type == TYPE_ORIGRAM_MEDIA) {
             // Two local photos so the size toggle is visible even while the
             // other sample remains covered by its native spoiler.
@@ -700,7 +700,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             cells[a].isChat = type == TYPE_REACTIONS_DOUBLE_TAP || type == TYPE_GROUP_PEER_COLOR;
             cells[a].setFullyDraw(true);
             MessageObject messageObject;
-            if (unifiedChat && a >= 3) {
+            if (type == TYPE_ORIGRAM_POSTS && a >= 2) {
+                messageObject = oriGramPostSample(currentAccount, 103 + a - 2, outgoingDate + (a - 1) * 60,
+                        "", a == 2 ? 5821 : 2345, a == 2 ? 137 : 8, 27, 6, 0, true, a == 3);
+            } else if (unifiedChat && a >= 3) {
                 messageObject = a == 3 ? oriGramMediaSample(currentAccount, 201, outgoingDate + 60, false)
                         : a == 4 ? oriGramMediaSample(currentAccount, 202, outgoingDate + 120, true)
                         : oriGramStickerSample(context, currentAccount, outgoingDate + 180);
@@ -713,7 +716,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 continue;
             }
             cells[a].setMessageObject(messageObject, null, false, false, false);
-            if (unifiedChat && messageObject.type == MessageObject.TYPE_PHOTO) {
+            if ((unifiedChat || type == TYPE_ORIGRAM_POSTS) && messageObject.type == MessageObject.TYPE_PHOTO) {
                 cells[a].setOriGramMediaSizePreviewEnabled(
                         org.telegram.messenger.SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled(), false);
             }
@@ -778,20 +781,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         message.peer_id.user_id = spoiler ? 0 : UserConfig.getInstance(account).getClientUserId();
         message.out = spoiler;
         message.message = "";
-        message.media = new TLRPC.TL_messageMediaPhoto();
-        message.media.flags = 3;
-        message.media.spoiler = spoiler;
-        message.media.photo = new TLRPC.TL_photo();
-        message.media.photo.id = id;
-        message.media.photo.date = date;
-        message.media.photo.file_reference = new byte[0];
-        TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
-        size.type = "s"; // Local-only thumb; the native cell never requests a full photo.
-        size.w = 320;
-        size.h = 226;
-        size.size = 4140; // Bundled origram_weather_preview.webp at this revision.
-        size.location = new TLRPC.TL_fileLocationUnavailable();
-        message.media.photo.sizes.add(size);
+        message.media = oriGramPreviewPhoto(id, date, spoiler);
         MessageObject sample = new MessageObject(account, message, true, false);
         sample.eventId = 1;
         sample.useCustomPhoto = true;
@@ -800,8 +790,27 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         return sample;
     }
 
+    private static TLRPC.TL_messageMediaPhoto oriGramPreviewPhoto(int id, int date, boolean spoiler) {
+        TLRPC.TL_messageMediaPhoto media = new TLRPC.TL_messageMediaPhoto();
+        media.flags = 3;
+        media.spoiler = spoiler;
+        media.photo = new TLRPC.TL_photo();
+        media.photo.id = id;
+        media.photo.date = date;
+        media.photo.file_reference = new byte[0];
+        TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
+        size.type = "s"; // Local-only thumb; the native cell never requests a full photo.
+        size.w = 320;
+        size.h = 226;
+        size.size = 4140; // Bundled origram_weather_preview.webp at this revision.
+        size.location = new TLRPC.TL_fileLocationUnavailable();
+        media.photo.sizes.add(size);
+        return media;
+    }
+
     private static MessageObject oriGramPostSample(int account, int id, int date, String text,
-                                                    int views, int forwards, int hearts, int thumbs, int stars) {
+                                                    int views, int forwards, int hearts, int thumbs, int stars,
+                                                    boolean photo, boolean spoiler) {
         // Local synthetic post, deliberately not associated with a real channel.
         TLRPC.TL_message message = new TLRPC.TL_message();
         TLRPC.TL_peerChannel peer = new TLRPC.TL_peerChannel();
@@ -812,9 +821,21 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         message.id = id;
         message.date = date;
         message.message = text;
-        message.media = new TLRPC.TL_messageMediaEmpty();
+        message.media = photo ? oriGramPreviewPhoto(id, date, spoiler) : new TLRPC.TL_messageMediaEmpty();
         message.post = true;
         message.flags = 257 | TLRPC.MESSAGE_FLAG_HAS_VIEWS | (1 << 20);
+        if (photo) message.flags |= 512;
+        if (id == 101) {
+            message.flags |= TLRPC.MESSAGE_FLAG_EDITED;
+            message.edit_date = date + 60;
+        }
+        if (!photo && spoiler && !text.isEmpty()) {
+            TLRPC.TL_messageEntitySpoiler entity = new TLRPC.TL_messageEntitySpoiler();
+            entity.offset = 0;
+            entity.length = text.length();
+            message.entities.add(entity);
+            message.flags |= 128;
+        }
         message.views = views;
         message.forwards = forwards;
         message.reactions = new TLRPC.TL_messageReactions();
@@ -834,6 +855,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject sample = new MessageObject(account, message, true, false);
         sample.eventId = 1;
         sample.viewsReloaded = true;
+        if (photo) {
+            sample.useCustomPhoto = true;
+            sample.customPreviewPhotoResId = R.drawable.origram_weather_preview;
+        }
         sample.resetLayout();
         return sample;
     }
