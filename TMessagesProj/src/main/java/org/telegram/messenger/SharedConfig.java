@@ -319,6 +319,7 @@ public class SharedConfig {
     private static volatile boolean oriGramCompactFolders;
     private static volatile boolean oriGramFolderCounterVisible = true;
     private static volatile boolean oriGramFolderCounterUnmutedOnly;
+    private static volatile boolean oriGramLoopFolders;
     private static volatile int oriGramFolderNamePosition = OriGramFolderLayout.RIGHT;
     private static volatile int oriGramFolderCounterPosition = OriGramFolderLayout.RIGHT;
     public enum MessageOption {
@@ -776,6 +777,7 @@ public class SharedConfig {
             oriGramCompactFolders = preferences.getBoolean("oriGramCompactFolders", false);
             oriGramFolderCounterVisible = preferences.getBoolean("oriGramFolderCounterVisible", true);
             oriGramFolderCounterUnmutedOnly = preferences.getBoolean("oriGramFolderCounterUnmutedOnly", false);
+            oriGramLoopFolders = preferences.getBoolean("oriGramLoopFolders", false);
             oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(
                     preferences.getInt("oriGramFolderNamePosition", OriGramFolderLayout.RIGHT));
             oriGramFolderCounterPosition = OriGramFolderLayout.normalizeCounterPosition(
@@ -1627,6 +1629,12 @@ public class SharedConfig {
         oriGramFolderMode = OriGramFolderLayout.normalize(mode);
         MessagesController.getGlobalMainSettings().edit()
                 .putInt("oriGramFolderMode", oriGramFolderMode).apply();
+    }
+
+    public static boolean isOriGramLoopFolders() { return oriGramLoopFolders; }
+    public static void setOriGramLoopFolders(boolean enabled) {
+        oriGramLoopFolders = enabled;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("oriGramLoopFolders", enabled).apply();
     }
 
     public static boolean isOriGramFolderCounterVisible() { return oriGramFolderCounterVisible; }

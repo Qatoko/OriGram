@@ -2101,7 +2101,16 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public int getNextPageId(boolean forward) {
-        return positionToId.get(currentPosition + (forward ? 1 : -1), -1);
+        return getNextPageId(forward, false);
+    }
+
+    public int getNextPageId(boolean forward, boolean loop) {
+        int position = currentPosition + (forward ? 1 : -1);
+        if (loop && tabs.size() > 1 && currentPosition >= 0 && currentPosition < tabs.size()) {
+            if (position < 0) position = tabs.size() - 1;
+            else if (position >= tabs.size()) position = 0;
+        }
+        return positionToId.get(position, -1);
     }
 
     public void removeTabs() {

@@ -864,7 +864,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
 
         private boolean prepareForMoving(MotionEvent ev, boolean forward) {
-            int id = filterTabsView.getNextPageId(forward);
+            int id = filterTabsView.getNextPageId(forward, oriGramCanLoopFolders());
             if (id < 0) {
                 return false;
             }
@@ -14509,6 +14509,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private boolean oriGramCanLoopFolders() {
+        return SharedConfig.isOriGramLoopFolders() && oriGramCanRememberFolder()
+                && SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS
+                && filterTabsView != null && filterTabsView.getTabsCount() > 1;
+    }
+
     @Override
     public boolean canParentTabsSlide(MotionEvent ev, boolean forward) {
         if (searchIsShowed || rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment()) {
@@ -14525,6 +14531,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (isActionBarTouch) {
             return true;
         }
+
+        // A wrap belongs to the folder pager, not to the parent screen pager.
+        if (oriGramCanLoopFolders()) return false;
 
         final boolean isFirstTab = filterTabsView == null || filterTabsView.getTabsCount() < 2 || filterTabsView.getCurrentTabId() == filterTabsView.getFirstTabId();
         final boolean isLastTab = filterTabsView == null || filterTabsView.getTabsCount() < 2 || filterTabsView.getCurrentTabId() == filterTabsView.getLastTabId();

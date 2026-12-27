@@ -361,7 +361,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             if (folderSwipe) {
                 int count = previewFolders.size();
-                int target = count <= 1 ? -1 : (previewFolder + (dx < 0 ? 1 : count - 1)) % count;
+                int target = count <= 1 ? -1 : previewFolder + (dx < 0 ? 1 : -1);
+                if (count > 1 && SharedConfig.isOriGramLoopFolders()) {
+                    target = (target + count) % count;
+                }
+                if (target >= count) target = -1;
                 if (target < 0 || dx == 0f) {
                     resetFolderDrag();
                 } else {
@@ -1672,6 +1676,17 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             lastFolder.setChecked(enabled);
         });
         addControl(lastFolder);
+        OriGramToggleButton loopFolders = new OriGramToggleButton(getContext(), provider,
+                OriGramSettingsStrings.ogText("loop_folders"));
+        loopFolders.setLabelIcon(R.drawable.msg_forward);
+        loopFolders.setChecked(SharedConfig.isOriGramLoopFolders());
+        loopFolders.setOnClickListener(v -> {
+            boolean enabled = !SharedConfig.isOriGramLoopFolders();
+            SharedConfig.setOriGramLoopFolders(enabled);
+            loopFolders.setChecked(enabled);
+            refreshFolderPreview();
+        });
+        addControl(loopFolders);
     }
 
     private void refreshFolderPreview() {
@@ -1708,6 +1723,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             else if (i == 3) SharedConfig.setOriGramFolderCounterUnmutedOnly(false);
             else if (i == 4) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
             else if (i == 5) org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
+            else if (i == 6) SharedConfig.setOriGramLoopFolders(false);
             else return;
             queueRefreshReal();
             buildControls();
@@ -2354,6 +2370,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.resetOriGramFolderArrangement();
             org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
             org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
+            SharedConfig.setOriGramLoopFolders(false);
         }
         refreshPreview();
         queueRefreshReal();
