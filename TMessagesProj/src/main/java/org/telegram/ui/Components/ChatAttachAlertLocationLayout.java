@@ -164,6 +164,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     private boolean ignoreIdleCamera;
     private boolean userLocationMoved;
+    private OriGramDraftLocationCodec.Point oriGramDraftPoint;
+    private boolean oriGramPinGesture;
     private boolean firstWas;
     private LocationActivityDelegate delegate;
 
@@ -408,6 +410,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 locationButton.setTag(Theme.key_location_actionActiveIcon);
                 adapter.setCustomLocation(null);
                 userLocationMoved = false;
+                oriGramDraftPoint = null;
+                oriGramPinGesture = false;
                 animateMapCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLng(new IMapsProvider.LatLng(myLocation.getLatitude(), myLocation.getLongitude())));
             }
         });
@@ -578,8 +582,9 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 if (delegate != null && userLocation != null) {
                     TLRPC.TL_messageMediaGeo location = new TLRPC.TL_messageMediaGeo();
                     location.geo = new TLRPC.TL_geoPoint();
-                    location.geo.lat = AndroidUtilities.fixLocationCoord(userLocation.getLatitude());
-                    location.geo._long = AndroidUtilities.fixLocationCoord(userLocation.getLongitude());
+                    OriGramDraftLocationCodec.Point selected = captureOriGramLocationDraft();
+                    location.geo.lat = AndroidUtilities.fixLocationCoord(selected != null ? selected.lat : userLocation.getLatitude());
+                    location.geo._long = AndroidUtilities.fixLocationCoord(selected != null ? selected.lon : userLocation.getLongitude());
                     AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), 1 + parentAlert.getAdditionalMessagesCount(), payStars -> {
                         if (chatActivity != null && chatActivity.isInScheduleMode()) {
                             AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
@@ -752,7 +757,12 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             if (object != null && locationType != LOCATION_TYPE_STORY) {
                 // a found address only moves the pin, it is sent as the selected location
                 parentAlert.simpleActionBar.closeSearchField();
-                resetMapPosition(object.geo.lat, object.geo._long);
+                if (canUseOriGramLocationDraft() && object.geo != null
+                        && OriGramDraftLocationCodec.valid(object.geo.lat, object.geo._long)) {
+                    selectOriGramDraftPoint(new OriGramDraftLocationCodec.Point(object.geo.lat, object.geo._long));
+                } else if (object.geo != null) {
+                    resetMapPosition(object.geo.lat, object.geo._long);
+                }
                 return;
             }
             if (object != null && delegate != null) {
@@ -1349,9 +1359,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             return;
         }
 
-        userLocation = new Location("network");
-        userLocation.setLatitude(20.659322);
-        userLocation.setLongitude(-11.406250);
+        if (oriGramDraftPoint == null) {
+            userLocation = new Location("network");
+            userLocation.setLatitude(20.659322);
+            userLocation.setLongitude(-11.406250);
+        }
 
         try {
             map.setMyLocationEnabled(!parentAlert.isAutoThemeLocationPicker);
@@ -1364,6 +1376,10 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         map.setOnCameraMoveStartedListener(reason -> {
             pokeMapSnapshot();
             if (reason == IMapsProvider.OnCameraMoveStartedListener.REASON_GESTURE) {
+                if (canUseOriGramLocationDraft()) {
+                    oriGramPinGesture = true;
+                    userLocationMoved = true;
+                }
                 if (!scrolling && listView.getChildCount() > 0) {
                     View view = listView.getChildAt(0);
                     if (view != null) {
@@ -1383,16 +1399,23 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         });
         map.setOnCameraIdleListener(() -> {
             pokeMapSnapshot();
-            if (ignoreIdleCamera) {
+            if (ignoreIdleCamera && !oriGramPinGesture) {
                 ignoreIdleCamera = false;
                 return;
             }
+            ignoreIdleCamera = false;
             if (map != null) {
                 if (userLocation != null) {
                     userLocation.setLatitude(map.getCameraPosition().target.latitude);
                     userLocation.setLongitude(map.getCameraPosition().target.longitude);
                 }
             }
+            if (oriGramPinGesture && userLocation != null && canUseOriGramLocationDraft()
+                    && OriGramDraftLocationCodec.valid(userLocation.getLatitude(), userLocation.getLongitude())) {
+                oriGramDraftPoint = new OriGramDraftLocationCodec.Point(userLocation.getLatitude(), userLocation.getLongitude());
+                userLocationMoved = true;
+            }
+            oriGramPinGesture = false;
             adapter.setCustomLocation(userLocation);
             adapter.fetchLocationAddress();
         });
@@ -1418,6 +1441,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 adapter.setCustomLocation(userLocation);
                 adapter.fetchLocationAddress();
             }
+        } else if (oriGramDraftPoint != null && canUseOriGramLocationDraft()) {
+            selectOriGramDraftPoint(oriGramDraftPoint);
         } else {
             positionMarker();
         }
@@ -1448,6 +1473,54 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
 
         return true;
+    }
+
+    private boolean canUseOriGramLocationDraft() {
+        return parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach
+                && !parentAlert.isStoryLocationPicker && !parentAlert.isBizLocationPicker
+                && !parentAlert.isLocationPicker && !parentAlert.isAutoThemeLocationPicker
+                && (locationType == LOCATION_TYPE_SEND || locationType == LOCATION_TYPE_SEND_WITH_LIVE);
+    }
+
+    OriGramDraftLocationCodec.Point captureOriGramLocationDraft() {
+        if (!canUseOriGramLocationDraft()) return null;
+        if (oriGramPinGesture && map != null && !doNotDrawMap) {
+            IMapsProvider.LatLng target = map.getCameraPosition().target;
+            if (OriGramDraftLocationCodec.valid(target.latitude, target.longitude)) {
+                return new OriGramDraftLocationCodec.Point(target.latitude, target.longitude);
+            }
+        }
+        return oriGramDraftPoint;
+    }
+
+    boolean hasOriGramLocationDraft() {
+        return canUseOriGramLocationDraft() && (oriGramDraftPoint != null || oriGramPinGesture);
+    }
+
+    boolean restoreOriGramLocationDraft(OriGramDraftLocationCodec.Point point) {
+        if (!canUseOriGramLocationDraft() || point == null || doNotDrawMap) return false;
+        selectOriGramDraftPoint(point);
+        return true;
+    }
+
+    private void selectOriGramDraftPoint(OriGramDraftLocationCodec.Point point) {
+        oriGramDraftPoint = point;
+        oriGramPinGesture = false;
+        userLocationMoved = true;
+        userLocation = new Location("");
+        userLocation.setLatitude(point.lat);
+        userLocation.setLongitude(point.lon);
+        ThemeBind.colorFilter(locationButton, Theme.key_location_actionIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        locationButton.setTag(Theme.key_location_actionIcon);
+        adapter.setCustomLocation(userLocation);
+        if (map == null) return; // the map-init callback applies the pending point
+        IMapsProvider.ICameraUpdate position = ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(
+                new IMapsProvider.LatLng(point.lat, point.lon), map.getMaxZoomLevel() - 4);
+        ignoreIdleCamera = true;
+        forceUpdate = position;
+        map.moveCamera(position);
+        adapter.fetchLocationAddress();
+        pokeMapSnapshot();
     }
 
     private void resetMapPosition(double lat, double _long) {

@@ -1039,13 +1039,15 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                                 ? org.telegram.messenger.R.string.Poll : draft.contacts
                                 ? org.telegram.messenger.R.string.AttachContact : draft.documents
                                 ? org.telegram.messenger.R.string.ChatDocument : draft.music
-                                ? org.telegram.messenger.R.string.AttachMusic : org.telegram.messenger.R.string.ChatGallery);
+                                ? org.telegram.messenger.R.string.AttachMusic : draft.location
+                                ? org.telegram.messenger.R.string.ChatLocation : org.telegram.messenger.R.string.ChatGallery);
                         view.bind(draft.id, draft.count > 0 ? Integer.toString(draft.count) : "",
                                 draft.todo ? org.telegram.messenger.R.drawable.dialog_media_checklist_20
                                 : draft.poll ? org.telegram.messenger.R.drawable.dialog_media_poll_20
                                 : draft.contacts ? org.telegram.messenger.R.drawable.menu_contact_existing
                                 : draft.documents ? org.telegram.messenger.R.drawable.files_folder
-                                : draft.music ? org.telegram.messenger.R.drawable.files_music : org.telegram.messenger.R.drawable.msg_media_gallery,
+                                : draft.music ? org.telegram.messenger.R.drawable.files_music
+                                : draft.location ? org.telegram.messenger.R.drawable.msg_current_location : org.telegram.messenger.R.drawable.msg_media_gallery,
                                 type + (draft.count > 0 ? ", " + draft.count : "")
                                         + (form && draft.title != null ? ", " + draft.title : ""), color);
                     }

@@ -4429,7 +4429,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static OriGramAttachmentDraft decodeOriGramDraft(OriGramAttachmentDraftStore.Entry entry, int account) {
         if (!OriGramDraftDiskQueue.supportsKind(entry.header.kind)) return null;
         OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
-        if (entry.header.kind == OriGramDraftDiskQueue.MUSIC) {
+        if (entry.header.kind == OriGramDraftDiskQueue.LOCATION) {
+            if (entry.header.codecVersion != OriGramDraftLocationCodec.VERSION || entry.header.count != 1
+                    || entry.assetGeneration != null) return null;
+            draft.location = OriGramDraftLocationCodec.decode(entry.copyPayload());
+            draft.info = new OriGramAttachmentDraftInfo(entry.header.id, entry.header.kind, 1, null);
+        } else if (entry.header.kind == OriGramDraftDiskQueue.MUSIC) {
             if (entry.header.codecVersion != OriGramDraftMusicCodec.VERSION || entry.assetGeneration != null) return null;
             draft.music = OriGramDraftMusicCodec.decode(entry.copyPayload());
             if (draft.music.tracks.size() != entry.header.count) return null;
@@ -4614,7 +4619,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final boolean gallery = originals || assets != null;
         final boolean documents = draft.documents != null;
         final boolean music = draft.music != null;
-        if (!form && !contacts && !gallery && !assetGallery && !documents && !music) {
+        final boolean location = draft.location != null;
+        if (!form && !contacts && !gallery && !assetGallery && !documents && !music && !location) {
             // A process-local replacement must not erase the last durable
             // snapshot. Keep the same ID until a later successful save or
             // an explicit discard/consumption of this logical draft.
@@ -4654,15 +4660,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         });
                 return;
             }
-            byte[] payload = music ? OriGramDraftMusicCodec.encode(draft.music, account)
+            byte[] payload = location ? OriGramDraftLocationCodec.encode(draft.location)
+                    : music ? OriGramDraftMusicCodec.encode(draft.music, account)
                     : documents ? OriGramDraftDocumentCodec.encode(draft.documents, account)
                     : gallery ? OriGramDraftGalleryCodec.encode(draft.gallery, account)
                     : form ? OriGramDraftFormCodec.encodePoll(draft.poll, account)
                     : OriGramDraftFormCodec.encodeContacts(draft.contacts, account);
-            int kind = music ? OriGramDraftDiskQueue.MUSIC : documents ? OriGramDraftDiskQueue.DOCUMENTS
+            int kind = location ? OriGramDraftDiskQueue.LOCATION : music ? OriGramDraftDiskQueue.MUSIC : documents ? OriGramDraftDiskQueue.DOCUMENTS
                     : gallery ? OriGramDraftDiskQueue.GALLERY : contacts ? OriGramDraftDiskQueue.CONTACTS
                     : draft.poll.todo ? OriGramDraftDiskQueue.TEXT_TODO : OriGramDraftDiskQueue.TEXT_POLL;
-            int version = music ? OriGramDraftMusicCodec.VERSION : documents ? OriGramDraftDocumentCodec.VERSION
+            int version = location ? OriGramDraftLocationCodec.VERSION : music ? OriGramDraftMusicCodec.VERSION : documents ? OriGramDraftDocumentCodec.VERSION
                     : gallery ? OriGramDraftGalleryCodec.VERSION : OriGramDraftFormCodec.VERSION;
             OriGramAttachmentDraftStore.Header header = new OriGramAttachmentDraftStore.Header(
                     draft.info.id, kind, draft.info.count, version, draft.info.title);
@@ -4763,7 +4770,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         public final long id;
         public final int kind;
         // Derived compatibility fields for the existing chip renderer.
-        public final boolean poll, todo, contacts, documents, music;
+        public final boolean poll, todo, contacts, documents, music, location;
         public final int count;
         public final String title;
 
@@ -4783,6 +4790,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             this.contacts = kind == OriGramDraftDiskQueue.CONTACTS;
             this.documents = kind == OriGramDraftDiskQueue.DOCUMENTS;
             this.music = kind == OriGramDraftDiskQueue.MUSIC;
+            this.location = kind == OriGramDraftDiskQueue.LOCATION;
             this.poll = kind == OriGramDraftDiskQueue.TEXT_POLL;
             this.todo = kind == OriGramDraftDiskQueue.TEXT_TODO;
             this.count = count;
@@ -4801,6 +4809,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         ChatAttachAlertContactsLayout.OriGramContactsDraft contacts;
         OriGramDraftDocumentCodec.Snapshot documents;
         OriGramDraftMusicCodec.Snapshot music;
+        OriGramDraftLocationCodec.Point location;
         ArrayList<MessageObject> resolvedDocuments;
         boolean resolvingDocuments;
         Runnable afterDocumentResolve;
@@ -4821,7 +4830,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         String protectedAssetGeneration;
 
         boolean hasContent() {
-            return gallery != null || poll != null || contacts != null || documents != null || music != null;
+            return gallery != null || poll != null || contacts != null || documents != null || music != null || location != null;
         }
 
         void adoptDecodedContent(OriGramAttachmentDraft decoded) {
@@ -4830,6 +4839,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             contacts = decoded.contacts;
             documents = decoded.documents;
             music = decoded.music;
+            location = decoded.location;
             restoredGalleryFromDisk = decoded.restoredGalleryFromDisk;
             restoredContactsFromDisk = decoded.restoredContactsFromDisk;
             restoredPollFromDisk = decoded.restoredPollFromDisk;
@@ -4846,6 +4856,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             contacts = null;
             documents = null;
             music = null;
+            location = null;
             resolvedDocuments = null;
             protectedAssetGeneration = null;
         }
@@ -5054,7 +5065,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         java.util.ArrayList<OriGramDraftInventory.PreviewLine> lines = new java.util.ArrayList<>();
         int omitted = 0;
         boolean unavailable = false;
-        if (draft.music != null) {
+        if (draft.location != null) {
+            lines.add(new OriGramDraftInventory.PreviewLine(draft.location.label(), null, false, false, 0));
+        } else if (draft.music != null) {
             unavailable = !draft.music.available();
             if (!TextUtils.isEmpty(draft.music.caption)) {
                 lines.add(new OriGramDraftInventory.PreviewLine(draft.music.caption, null, false, false, 0));
@@ -5349,7 +5362,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private AttachAlertLayout oriGramDraftOwner(AttachAlertLayout layout) {
         if (layout == null) return null;
         if (layout == photoLayout || layout == photoPreviewLayout) return photoLayout;
-        return layout == pollLayout || layout == todoLayout || layout == contactsLayout || layout == documentLayout || layout == audioLayout ? layout : null;
+        return layout == pollLayout || layout == todoLayout || layout == contactsLayout || layout == documentLayout || layout == audioLayout || layout == locationLayout ? layout : null;
     }
 
     private boolean hasOriGramDraftContent(AttachAlertLayout owner) {
@@ -5357,6 +5370,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (owner == photoLayout || owner == contactsLayout) return owner.getSelectedItemsCount() > 0;
         if (owner == documentLayout) return documentLayout.hasOriGramDocumentSelection();
         if (owner == audioLayout) return audioLayout.hasOriGramMusicSelection();
+        if (owner == locationLayout) return locationLayout.hasOriGramLocationDraft();
         return owner instanceof ChatAttachAlertPollLayout && ((ChatAttachAlertPollLayout) owner).hasOriGramPollDraft();
     }
 
@@ -5524,6 +5538,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return draft;
     }
 
+    private OriGramAttachmentDraft captureOriGramLocationDraft() {
+        final OriGramDraftLocationCodec.Point point = locationLayout.captureOriGramLocationDraft();
+        if (point == null) return null;
+        final OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
+        draft.location = point;
+        draft.info = new OriGramAttachmentDraftInfo(newOriGramAttachmentDraftId(),
+                OriGramDraftDiskQueue.LOCATION, 1, null);
+        return draft;
+    }
+
     public boolean saveOriGramChatMediaDraft() {
         if (!isShowing() || isDismissed() || sent || editingMessageObject != null
                 || restrictEphemeralMessageTypes || isPollAttach) return false;
@@ -5538,7 +5562,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && documentLayout.hasOriGramDocumentSelection();
         final boolean hasMusic = audioLayout != null && currentAttachLayout == audioLayout
                 && audioLayout.hasOriGramMusicSelection();
-        if (!gallery && !hasForm && !hasContacts && !hasDocuments && !hasMusic) return false;
+        final boolean hasLocation = locationLayout != null && currentAttachLayout == locationLayout
+                && locationLayout.hasOriGramLocationDraft();
+        if (!gallery && !hasForm && !hasContacts && !hasDocuments && !hasMusic && !hasLocation) return false;
         final String key = oriGramChatDraftKey();
         if (key == null) {
             if (gallery && isOriGramChatAttachment() && !UserConfig.getInstance(currentAccount).isClientActivated()) {
@@ -5573,6 +5599,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             draft = captureOriGramMusicDraft(getCommentView().getText());
             if (draft == null) return false;
             oriGramDraftReservations.remove(audioLayout);
+        } else if (hasLocation) {
+            draft = captureOriGramLocationDraft();
+            if (draft == null) return false;
+            oriGramDraftReservations.remove(locationLayout);
         } else {
             final int count = photoLayout.getSelectedItemsCount();
             if (!oriGramAttachmentMinimized && !oriGramGalleryMinimizing && currentAttachLayout == photoLayout) {
@@ -5710,7 +5740,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (!(anchor instanceof ChatActivityEnterView.SendButton) || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) return false;
         final int account = chat.getCurrentAccount();
         final ArrayList<MessageObject> messages = new ArrayList<>();
-        if (draft.music != null) {
+        if (draft.location != null) {
+            final TLRPC.TL_message msg = new TLRPC.TL_message();
+            msg.id = 1;
+            msg.out = true;
+            msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
+            msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
+            // Read-only preview: no map tile request just to inspect a draft.
+            msg.message = getString(R.string.ChatLocation) + "\n" + draft.location.label();
+            final MessageObject object = new MessageObject(account, msg, true, false);
+            object.sendPreview = true;
+            object.notime = true;
+            object.isOutOwnerCached = true;
+            messages.add(object);
+        } else if (draft.music != null) {
             final StringBuilder names = new StringBuilder();
             for (OriGramDraftMusicCodec.Track track : draft.music.tracks) {
                 if (names.length() > 3500) { names.append("\n…"); break; }
@@ -5892,6 +5935,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     || !contactsLayout.restoreOriGramContactsDraft(resolved)) return false;
             updateCountButton(0);
             getCommentView().setText(draft.contacts.caption);
+        } else if (draft.location != null) {
+            if (!plainTextEnabled || !AndroidUtilities.isMapsInstalled(baseFragment)) return false;
+            if (locationLayout == null) {
+                layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, true);
+                locationLayout.setDelegate((location, live, notify, scheduleDate, payStars) ->
+                        ((ChatActivity) baseFragment).didSelectLocation(location, live, notify, scheduleDate, payStars));
+            }
+            showLayout(locationLayout, LAYOUT_TYPE_LOCATION, false);
+            if (currentAttachLayout != locationLayout || !locationLayout.restoreOriGramLocationDraft(draft.location)) return false;
         } else if (draft.music != null) {
             if (!musicEnabled) return false;
             openAudioLayout(false);
@@ -12267,7 +12319,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean dismissSharedListFromHeader(float edgeSpeed) {
         if ((currentAttachLayout instanceof ChatAttachAlertPollLayout || currentAttachLayout instanceof ChatAttachAlertContactsLayout
-                || currentAttachLayout instanceof ChatAttachAlertDocumentLayout || currentAttachLayout instanceof ChatAttachAlertAudioLayout)
+                || currentAttachLayout instanceof ChatAttachAlertDocumentLayout || currentAttachLayout instanceof ChatAttachAlertAudioLayout
+                || currentAttachLayout instanceof ChatAttachAlertLocationLayout)
                 && saveOriGramChatMediaDraft()) return true;
         if (currentAttachLayout instanceof ChatAttachAlertPollLayout
                 && !((ChatAttachAlertPollLayout) currentAttachLayout).confirmHeaderDismiss()
@@ -14686,6 +14739,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     stored = true;
                 }
             }
+            if (key != null && locationLayout != null && currentAttachLayout != locationLayout
+                    && locationLayout.hasOriGramLocationDraft() && reserveOriGramDraftSlot(locationLayout)) {
+                final OriGramAttachmentDraft location = captureOriGramLocationDraft();
+                if (location != null) {
+                    storeOriGramDraft(key, location, locationLayout);
+                    oriGramDraftReservations.remove(locationLayout);
+                    stored = true;
+                }
+            }
             if (stored) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
         }
         oriGramFormDraftTransferred = null;
@@ -14993,7 +15055,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // not the explicit downward swipe (which calls dismiss(true)).
         if (!allowPassConfirmationAlert && (oriGramAttachmentMinimized || currentAttachLayout instanceof ChatAttachAlertPollLayout
                 || currentAttachLayout instanceof ChatAttachAlertContactsLayout || currentAttachLayout instanceof ChatAttachAlertDocumentLayout
-                || currentAttachLayout instanceof ChatAttachAlertAudioLayout)
+                || currentAttachLayout instanceof ChatAttachAlertAudioLayout || currentAttachLayout instanceof ChatAttachAlertLocationLayout)
                 && saveOriGramChatMediaDraft()) return;
         if (!allowPassConfirmationAlert && currentAttachLayout instanceof ChatAttachAlertPollLayout
                 && hasOriGramDraftContent(currentAttachLayout) && isOriGramDraftLimitReached(currentAttachLayout)

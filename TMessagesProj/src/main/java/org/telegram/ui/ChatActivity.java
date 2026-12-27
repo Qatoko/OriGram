@@ -15566,7 +15566,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private String getOriGramAttachmentDraftTitle(ChatAttachAlert.OriGramAttachmentDraftInfo draft) {
-        if (!draft.poll && !draft.todo) return getString(draft.music ? R.string.AttachMusic : draft.documents ? R.string.ChatDocument : draft.contacts ? R.string.AttachContact : R.string.ChatGallery) + " · " + draft.count;
+        if (!draft.poll && !draft.todo) return getString(draft.location ? R.string.ChatLocation : draft.music ? R.string.AttachMusic : draft.documents ? R.string.ChatDocument : draft.contacts ? R.string.AttachContact : R.string.ChatGallery) + " · " + draft.count;
         final String type = getString(draft.todo ? R.string.Todo : R.string.Poll);
         if (TextUtils.isEmpty(draft.title)) return type;
         final String line = draft.title.replace('\n', ' ');

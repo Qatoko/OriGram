@@ -19,6 +19,7 @@ public final class OriGramDraftInventory {
     public static final int GALLERY = OriGramDraftDiskQueue.GALLERY;
     public static final int DOCUMENTS = OriGramDraftDiskQueue.DOCUMENTS;
     public static final int MUSIC = OriGramDraftDiskQueue.MUSIC;
+    public static final int LOCATION = OriGramDraftDiskQueue.LOCATION;
 
     public enum State { SAVED, MEMORY, SAVING, EDITING, BUSY }
 
