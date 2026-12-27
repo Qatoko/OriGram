@@ -6316,6 +6316,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 | (SharedConfig.MessageOption.REVEAL_MEDIA_SPOILERS.enabled() ? 1 << 15 : 0)
                 | (SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled() ? 1 << 16 : 0)
                 | (messageObject.hasInlineTranslation() ? (SharedConfig.translationPosition() + 1) << 4 : 0);
+        if (oriGramResizableSticker(messageObject)) {
+            options |= (SharedConfig.oriGramStickerSize() - 50) << 17;
+            options |= SharedConfig.oriGramStickerRadius() << 23;
+        }
         dataChanged |= options != messageDisplayOptions;
         if (hasOriGramPostCounters(messageObject)) {
             MessageObject primary = currentMessageObject == messageObject && currentMessagesGroup == groupedMessages
@@ -9075,6 +9079,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     } else {
                         maxHeight = maxWidth = (int) (Math.min(getParentWidth(), AndroidUtilities.displaySize.y) * 0.5f);
                     }
+                    if (oriGramResizableSticker(messageObject)) {
+                        float scale = SharedConfig.oriGramStickerSize() / 100f;
+                        maxWidth = Math.max(1, Math.round(maxWidth * scale));
+                        maxHeight *= scale;
+                    }
                     String filter;
                     if (messageObject.isAnimatedEmoji() || messageObject.isDice()) {
                         float zoom = MessagesController.getInstance(currentAccount).config.animatedEmojisZoom.get();
@@ -9156,7 +9165,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     availableTimeWidth = photoWidth - dp(14);
                     backgroundWidth = photoWidth + dp(12);
 
-                    photoImage.setRoundRadius(0);
+                    photoImage.setRoundRadius(oriGramResizableSticker(messageObject)
+                            ? Math.min(dp(SharedConfig.oriGramStickerRadius()), Math.min(photoWidth, photoHeight) / 2)
+                            : 0);
                     canChangeRadius = false;
                     if (!messageObject.isOutOwner() && MessageObject.isPremiumSticker(messageObject.getDocument())) {
                         flipImage = true;
@@ -24818,7 +24829,32 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         );
     }
 
+    private static boolean oriGramResizableSticker(MessageObject message) {
+        return message != null && (message.type == MessageObject.TYPE_STICKER
+                || message.type == MessageObject.TYPE_ANIMATED_STICKER)
+                && !message.isAnimatedEmoji() && !message.isDice();
+    }
+
+    private Path oriGramStickerClip;
+
     protected boolean drawPhotoImage(Canvas canvas) {
+        // RLottie does not use ImageReceiver's bitmap rounding. Clip locally
+        // so animated and static stickers use the same visible bounds.
+        if (oriGramResizableSticker(currentMessageObject) && SharedConfig.oriGramStickerRadius() > 0) {
+            float radius = Math.min(dp(SharedConfig.oriGramStickerRadius()),
+                    Math.min(photoImage.getImageWidth(), photoImage.getImageHeight()) / 2f);
+            if (radius > 0) {
+                if (oriGramStickerClip == null) oriGramStickerClip = new Path();
+                oriGramStickerClip.rewind();
+                oriGramStickerClip.addRoundRect(photoImage.getImageX(), photoImage.getImageY(),
+                        photoImage.getImageX2(), photoImage.getImageY2(), radius, radius, Path.Direction.CW);
+                int save = canvas.save();
+                canvas.clipPath(oriGramStickerClip);
+                boolean drawn = photoImage.draw(canvas);
+                canvas.restoreToCount(save);
+                return drawn;
+            }
+        }
         if (currentMessageObject != null && currentMessageObject.isLivePhoto()) {
             final AnimatedFileDrawable animation = photoImage.getAnimation();
             if (animation != null && animation.getDurationMs() > 0) {

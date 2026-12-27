@@ -2661,6 +2661,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         View quickReactionCell;
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
+        final org.telegram.ui.Components.OriGramCapsuleSlider stickerSize, stickerRadius;
+        final ImageView stickerSample;
+        private final Runnable notifyStickerChange = this::notifyEditedIconChanged;
+
+        private void refreshStickerSample() {
+            int side = dp(104) * SharedConfig.oriGramStickerSize() / 100;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) stickerSample.getLayoutParams();
+            if (lp.width != side || lp.height != side) {
+                lp.width = lp.height = side;
+                stickerSample.setLayoutParams(lp);
+            }
+            stickerSample.invalidateOutline();
+            stickerSample.invalidate();
+        }
+
+        private void onStickerSettingChanged() {
+            refreshStickerSample();
+            AndroidUtilities.cancelRunOnUIThread(notifyStickerChange);
+            AndroidUtilities.runOnUIThread(notifyStickerChange, 120);
+        }
         final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers, showMediaSize;
         private org.telegram.ui.Components.OriGramToggleButton appearanceSwitch(Context context, MessageOption option, int icon) {
             org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
@@ -2930,6 +2950,34 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bubbleRadius = new BubbleRadiusCell(context);
             content.addView(bubbleRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
+            FrameLayout stickerPreview = new FrameLayout(context);
+            stickerSample = new ImageView(context);
+            stickerSample.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            stickerSample.setImageResource(R.drawable.origram_preview_cat_gray_white);
+            stickerSample.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    float radius = Math.min(dp(SharedConfig.oriGramStickerRadius()), Math.min(view.getWidth(), view.getHeight()) / 2f);
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+            stickerSample.setClipToOutline(true);
+            stickerPreview.addView(stickerSample, LayoutHelper.createFrame(104, 104, Gravity.CENTER));
+            content.addView(stickerPreview, LayoutHelper.createLinear(-1, 120));
+            stickerSize = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), ogText("sticker_size"),
+                    value -> value + "%", value -> {
+                SharedConfig.setOriGramStickerSize(value);
+                onStickerSettingChanged();
+            }, true, true);
+            stickerSize.setLabelIcon(R.drawable.ori_native_resize);
+            stickerRadius = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), ogText("sticker_radius"),
+                    value -> Integer.toString(value), value -> {
+                SharedConfig.setOriGramStickerRadius(value);
+                onStickerSettingChanged();
+            }, true, true);
+            stickerRadius.setLabelIcon(R.drawable.origram_control_roundness);
+            content.addView(stickerSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            content.addView(stickerRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+
             seconds = new org.telegram.ui.Components.OriGramSecondsControl(context, getResourceProvider(), SharedConfig.SECONDS_CHAT, () -> {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 updateSecondsButton();
@@ -2991,6 +3039,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("spoilers_section")),
                     revealTextSpoilers, revealMediaSpoilers);
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.Stickers)),
+                    stickerPreview, stickerSize, stickerRadius);
             OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
                     postReactions, postMultipleTypes, postPaid);
@@ -3043,7 +3094,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int findResetControl(float x, float y) {
             View[] controls = selectedTab == POSTS_TAB
                     ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid}
-                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize};
+                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -3074,6 +3125,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 7) MessageOption.REVEAL_TEXT_SPOILERS.set(false);
             if (which == -1 || which == 8) MessageOption.REVEAL_MEDIA_SPOILERS.set(false);
             if (which == -1 || which == 9) MessageOption.SHOW_MEDIA_SIZE.set(false);
+            if (which == -1 || which == 10) SharedConfig.setOriGramStickerSize(100);
+            if (which == -1 || which == 11) SharedConfig.setOriGramStickerRadius(0);
+            if (which == -1 || which == 10 || which == 11) onStickerSettingChanged();
             if (which == -1 || which == 7 || which == 8 || which == 9) notifyEditedIconChanged();
             if ((which == -1 || which == 6) && MessageOption.EDITED_ICON.enabled()) {
                 MessageOption.EDITED_ICON.set(false);
@@ -3423,6 +3477,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             revealMediaSpoilers.updateColors();
             showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());
             showMediaSize.updateColors();
+            stickerSize.setState(50, 100, SharedConfig.oriGramStickerSize());
+            stickerSize.updateColors();
+            stickerRadius.setState(0, 32, SharedConfig.oriGramStickerRadius());
+            stickerRadius.updateColors();
+            refreshStickerSample();
             postForwards.setChecked(MessageOption.POST_FORWARD_COUNT.enabled());
             postForwards.updateColors();
             postReactions.setChecked(MessageOption.POST_REACTION_TOTAL.enabled());

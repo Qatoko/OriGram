@@ -465,6 +465,25 @@ public class SharedConfig {
     public static int fontSize = 16;
     public static boolean fontSizeIsDefault;
     public static int bubbleRadius = 17;
+    private static volatile int oriGramStickerSize = 100;
+    private static volatile int oriGramStickerRadius;
+
+    public static int oriGramStickerSize() { return oriGramStickerSize; }
+    public static int oriGramStickerRadius() { return oriGramStickerRadius; }
+
+    public static void setOriGramStickerSize(int value) {
+        value = Math.max(50, Math.min(100, value));
+        if (oriGramStickerSize == value) return;
+        oriGramStickerSize = value;
+        MessagesController.getGlobalMainSettings().edit().putInt("oriGramStickerSize", value).apply();
+    }
+
+    public static void setOriGramStickerRadius(int value) {
+        value = Math.max(0, Math.min(32, value));
+        if (oriGramStickerRadius == value) return;
+        oriGramStickerRadius = value;
+        MessagesController.getGlobalMainSettings().edit().putInt("oriGramStickerRadius", value).apply();
+    }
     public static int ivFontSize = 16;
     public static boolean proxyRotationEnabled;
     public static int proxyRotationTimeout;
@@ -760,6 +779,8 @@ public class SharedConfig {
             fontSize = preferences.getInt("fons_size", AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
             fontSizeIsDefault = !preferences.contains("fons_size");
             bubbleRadius = preferences.getInt("bubbleRadius", 17);
+            oriGramStickerSize = Math.max(50, Math.min(100, preferences.getInt("oriGramStickerSize", 100)));
+            oriGramStickerRadius = Math.max(0, Math.min(32, preferences.getInt("oriGramStickerRadius", 0)));
             ivFontSize = preferences.getInt("iv_font_size", fontSize);
             allowBigEmoji = preferences.getBoolean("allowBigEmoji", true);
             useSystemEmoji = preferences.getBoolean("useSystemEmoji", false);
