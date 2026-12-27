@@ -1379,6 +1379,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private ChatMessageAudio audio;
 
     StaticLayout durationLayout;
+    // Prepared only while laying out the voice message, not on playback frames.
+    private String oriGramVoiceSizeSuffix = "";
+    private int oriGramVoiceDurationWidth;
     private double lastTime;
     int timeWidthAudio;
     int timeAudioX;
@@ -5232,7 +5235,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                 if (lastTime != duration) {
                     lastTime = duration;
-                    String timeString = AndroidUtilities.formatLongDuration((int) duration);
+                    String timeString = AndroidUtilities.formatLongDuration((int) duration) + oriGramVoiceSizeSuffix;
                     timeWidthAudio = (int) Math.ceil(Theme.chat_audioTimePaint.measureText(timeString));
                     durationLayout = new StaticLayout(timeString, Theme.chat_audioTimePaint, timeWidthAudio, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                 }
@@ -6431,6 +6434,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             currentMessagesGroup = groupedMessages;
             wasAllChats = isAllChats;
             lastTime = -2;
+            oriGramVoiceSizeSuffix = "";
+            oriGramVoiceDurationWidth = 0;
             lastPostAuthor = messageObject.messageOwner.post_author;
             if (messageIdChanged || groupChanged) {
                 isHighlightedAnimated = false;
@@ -10118,7 +10123,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         if (captionLayout != null) {
                             lastCaptionLineWidth = (float) captionLayout.lastLineWidth;
                         } else if (currentMessageObject.type == MessageObject.TYPE_VOICE) {
-                            lastCaptionLineWidth = (float) dp(64);
+                            // Include the longest voice label and unread marker in the
+                            // existing timestamp wrapping decision.
+                            lastCaptionLineWidth = (float) Math.max(dp(64),
+                                    oriGramVoiceDurationWidth > 0 ? dp(64 + 12) + oriGramVoiceDurationWidth : 0);
                         }
                         if (lastCaptionLineWidth != null) {
                             if (captionLayout != null) {
@@ -11416,8 +11424,26 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             availableTimeWidth = maxWidth - dp(18);
             measureTime(messageObject);
             int minSize = dp(40 + 14 + 20 + 90 + 10) + timeWidth;
+            oriGramVoiceSizeSuffix = "";
+            oriGramVoiceDurationWidth = 0;
             if (!hasLinkPreview) {
                 String timeString = AndroidUtilities.formatLongDuration((int) duration);
+                if (SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled()
+                        && messageObject.type == MessageObject.TYPE_VOICE
+                        && !messageObject.isVoiceOnce() && !messageObject.isSecretMedia()
+                        && !messageObject.isHiddenSensitive() && !messageObject.needDrawBluredPreview()
+                        && !messageObject.isRepostPreview && !messageObject.sendPreview
+                        && !messageObject.isSponsored() && documentAttach.size > 0) {
+                    String suffix = " \u00b7 " + AndroidUtilities.formatFileSize(documentAttach.size);
+                    int candidateWidth = (int) Math.ceil(Theme.chat_audioTimePaint.measureText(timeString + suffix));
+                    // Leave room for the play button, unread dot and bubble padding.
+                    // On very narrow layouts retain the native duration alone.
+                    if (candidateWidth + dp(100) <= maxWidth) {
+                        oriGramVoiceSizeSuffix = suffix;
+                        oriGramVoiceDurationWidth = candidateWidth;
+                        timeString += suffix;
+                    }
+                }
                 int w = (int) Math.ceil(Theme.chat_audioTimePaint.measureText(timeString));
                 backgroundWidth = Math.min(maxWidth, minSize + w);
             }
