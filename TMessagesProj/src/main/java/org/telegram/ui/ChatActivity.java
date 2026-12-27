@@ -7965,10 +7965,8 @@ public class ChatActivity extends BaseFragment implements
                         wasManualScroll = true;
                         scrollingChatListView = true;
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                        if (SharedConfig.MessageOption.DISMISS_KEYBOARD.enabled() && chatActivityEnterView != null
-                                && chatActivityEnterView.isKeyboardVisible() && chatActivityEnterView.getEditField() != null
-                                && chatActivityEnterView.getEditField().hasFocus()) {
-                            chatActivityEnterView.closeKeyboard();
+                        if (SharedConfig.MessageOption.DISMISS_KEYBOARD.enabled() && chatActivityEnterView != null) {
+                            chatActivityEnterView.dismissInputOnChatDrag();
                         }
                         pollHintCell = null;
                         wasManualScroll = true;

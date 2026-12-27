@@ -18391,6 +18391,19 @@ public class ChatActivityEnterView extends FrameLayout implements
         AndroidUtilities.hideKeyboard(messageEditText);
     }
 
+    /** Use the normal popup dismissal path, without touching a bot reply keyboard. */
+    public void dismissInputOnChatDrag() {
+        if (emojiViewVisible && currentPopupContentType == POPUP_CONTENT_EMOJI_KEYBOARD) {
+            if (panelAnimation == null && !waitingForKeyboardOpen && !waitingForKeyboardOpenAfterAnimation) {
+                hidePopup(true, false, false);
+            }
+            return;
+        }
+        if (isKeyboardVisible() && getEditField() != null && getEditField().hasFocus()) {
+            closeKeyboard();
+        }
+    }
+
     public boolean isPopupShowing() {
         return emojiViewVisible || botKeyboardViewVisible;
     }
