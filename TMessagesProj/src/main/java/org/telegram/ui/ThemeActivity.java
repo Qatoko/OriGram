@@ -22,7 +22,9 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -820,6 +822,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return value + "% · " + getString(R.string.OriGramAutoThemeAmbientNow) + ": " + (ambient < 0 ? "—" : ambient + "%");
         }
 
+        boolean isDragging() { return slider.isDragging(); }
+
         int current() {
             return Math.max(min, Math.min(max, brightness ? Math.round(Theme.autoNightBrighnessThreshold * 100f) : font ? SharedConfig.fontSize : SharedConfig.bubbleRadius));
         }
@@ -960,8 +964,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return this;
     }
 
+    private void beginChatGeometryTransition(boolean font) {
+        ChatAppearanceEditor editor = chatAppearanceEditor;
+        if (editor == null || editor.closing || editor.bodyMorph != null) return;
+        ChatAppearancePreview visible = editor.selectedTab == ChatAppearanceEditor.POSTS_TAB
+                ? editor.postPreview : editor.preview;
+        boolean dragging = font ? editor.fontSize.control.isDragging() : editor.bubbleRadius.isDragging();
+        if (dragging) visible.finishGeometryTransition();
+        else visible.beginGeometryTransition();
+    }
+
     private boolean setBubbleRadius(int size, boolean layout) {
         if (size != SharedConfig.bubbleRadius) {
+            beginChatGeometryTransition(false);
             SharedConfig.bubbleRadius = size;
             SharedPreferences preferences = MessagesController.getGlobalMainSettings();
             SharedPreferences.Editor editor = preferences.edit();
@@ -989,6 +1004,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private boolean setFontSize(int size) {
         if (size != SharedConfig.fontSize) {
+            beginChatGeometryTransition(true);
             SharedConfig.fontSize = size;
             SharedConfig.fontSizeIsDefault = false;
             SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
@@ -1059,6 +1075,75 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int lastAccent = lastTheme == null ? -1 : lastTheme.currentAccentId;
         private int naturalWidth = -1;
         private int naturalHeight = -1;
+        private Bitmap geometryFrame;
+        private final Rect geometryFrameBounds = new Rect();
+        private final Paint geometryFramePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private ValueAnimator geometryAnimator;
+        private float geometryFrameAlpha;
+        private boolean capturingGeometryFrame;
+
+        void beginGeometryTransition() {
+            if (geometryAnimator != null || !isAttachedToWindow() || !isShown()
+                    || getWidth() <= 0 || getHeight() <= 0 || isLayoutRequested()) return;
+            Rect visible = new Rect();
+            if (!getLocalVisibleRect(visible) || visible.isEmpty()) return;
+            // Keep at most one bounded frame of the real preview, not a second
+            // message tree. Continuous slider drags update the live layout directly.
+            final float scale = Math.min(1f, (float) Math.sqrt(1000000.0 /
+                    ((double) visible.width() * visible.height())));
+            final int width = Math.max(1, (int) (visible.width() * scale));
+            final int height = Math.max(1, (int) (visible.height() * scale));
+            Bitmap frame;
+            try {
+                frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                Canvas capture = new Canvas(frame);
+                capture.scale(width / (float) visible.width(), height / (float) visible.height());
+                capture.translate(-visible.left, -visible.top);
+                capturingGeometryFrame = true;
+                draw(capture);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // Some native media requires a hardware canvas; keep the live
+                // renderer usable when this optional transition cannot be captured.
+                return;
+            } finally {
+                capturingGeometryFrame = false;
+            }
+            geometryFrame = frame;
+            geometryFrameBounds.set(visible);
+            geometryFrameAlpha = 1f;
+            ValueAnimator animator = OriGramPreviewTransition.progressAnimator(0f, 1f, 180L);
+            geometryAnimator = animator;
+            animator.addUpdateListener(a -> {
+                geometryFrameAlpha = 1f - (float) a.getAnimatedValue();
+                postInvalidateOnAnimation();
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                    if (geometryAnimator == animation) finishGeometryTransition();
+                }
+            });
+            animator.start();
+        }
+
+        void finishGeometryTransition() {
+            ValueAnimator old = geometryAnimator;
+            geometryAnimator = null;
+            if (old != null) old.cancel();
+            // The previous hardware display list may still reference the bitmap.
+            // Release our reference rather than recycling an in-flight image.
+            geometryFrame = null;
+            geometryFrameAlpha = 0f;
+            postInvalidateOnAnimation();
+        }
+
+        @Override public void draw(Canvas canvas) {
+            super.draw(canvas);
+            if (!capturingGeometryFrame && geometryFrame != null && geometryFrameAlpha > 0f) {
+                geometryFramePaint.setAlpha(Math.round(255f * geometryFrameAlpha));
+                canvas.drawBitmap(geometryFrame, null, geometryFrameBounds, geometryFramePaint);
+            }
+        }
+
         private ChatMessageCell gestureCell, lastTapCell, indicatorCell;
         private ReactionsLayoutInBubble.VisibleReaction pressedPreviewReaction;
         private float gestureX, gestureY, lastTapX, lastTapY, indicatorX, indicatorY, indicatorAlpha;
@@ -1509,6 +1594,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         protected void onDetachedFromWindow() {
+            finishGeometryTransition();
             clearGestureAnimation();
             lastTapCell = gestureCell = null;
             super.onDetachedFromWindow();
@@ -2432,6 +2518,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
         editor.settleStickerSample();
+        editor.preview.finishGeometryTransition();
+        editor.postPreview.finishGeometryTransition();
         editor.resetMenuOverlay.dispose();
         editor.cancelTabTransition();
         editor.destroyWallpaperBrowser();
