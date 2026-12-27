@@ -2431,6 +2431,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ChatAppearanceEditor editor = chatAppearanceEditor;
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
+        editor.settleStickerSample();
         editor.resetMenuOverlay.dispose();
         editor.cancelTabTransition();
         editor.destroyWallpaperBrowser();
@@ -2681,6 +2682,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final BubbleRadiusCell bubbleRadius;
         final org.telegram.ui.Components.OriGramCapsuleSlider stickerSize, stickerRadius;
         final ImageView stickerSample;
+        private ValueAnimator stickerSampleAnimator;
+        private float stickerSampleScale = 1f, stickerSampleRadius;
+        private float stickerTargetScale = 1f, stickerTargetRadius;
         final ThemePreviewMessagesCell mediaPreview;
         private boolean lastMediaPreviewReveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
         private boolean lastMediaPreviewSize = MessageOption.SHOW_MEDIA_SIZE.enabled();
@@ -2705,15 +2709,57 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private final Runnable notifyStickerChange = this::notifyEditedIconChanged;
 
-        private void refreshStickerSample() {
-            int side = dp(104) * SharedConfig.oriGramStickerSize() / 100;
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) stickerSample.getLayoutParams();
-            if (lp.width != side || lp.height != side) {
-                lp.width = lp.height = side;
-                stickerSample.setLayoutParams(lp);
-            }
+        private void applyStickerSampleFrame(float scale, float radius) {
+            stickerSampleScale = scale;
+            stickerSampleRadius = radius;
+            stickerSample.setScaleX(scale);
+            stickerSample.setScaleY(scale);
             stickerSample.invalidateOutline();
-            stickerSample.invalidate();
+        }
+
+        private void stopStickerSampleMotion() {
+            ValueAnimator old = stickerSampleAnimator;
+            stickerSampleAnimator = null;
+            if (old != null) old.cancel();
+        }
+
+        private void settleStickerSample() {
+            stopStickerSampleMotion();
+            stickerTargetScale = SharedConfig.oriGramStickerSize() / 100f;
+            stickerTargetRadius = dp(SharedConfig.oriGramStickerRadius());
+            applyStickerSampleFrame(stickerTargetScale, stickerTargetRadius);
+        }
+
+        private void refreshStickerSample() {
+            float scale = SharedConfig.oriGramStickerSize() / 100f;
+            float radius = dp(SharedConfig.oriGramStickerRadius());
+            if (closing || !stickerSample.isAttachedToWindow() || !stickerSample.isShown()) {
+                settleStickerSample();
+                return;
+            }
+            if (scale == stickerTargetScale && radius == stickerTargetRadius) return;
+            stopStickerSampleMotion();
+            stickerTargetScale = scale;
+            stickerTargetRadius = radius;
+            final float fromScale = stickerSampleScale, fromRadius = stickerSampleRadius;
+            if (fromScale == scale && fromRadius == radius) return;
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            stickerSampleAnimator = animator;
+            animator.setDuration(180L);
+            animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            animator.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                applyStickerSampleFrame(fromScale + (scale - fromScale) * t,
+                        fromRadius + (radius - fromRadius) * t);
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (stickerSampleAnimator != animation) return;
+                    stickerSampleAnimator = null;
+                    applyStickerSampleFrame(scale, radius);
+                }
+            });
+            animator.start();
         }
 
         private void onStickerSettingChanged() {
@@ -2770,6 +2816,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         @Override protected void onDetachedFromWindow() {
+            settleStickerSample();
             resetMenuOverlay.dispose();
             cancelTabTransition();
             if (tabColorAnimator != null) {
@@ -3007,7 +3054,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             stickerSample.setImageResource(R.drawable.origram_preview_cat_gray_white);
             stickerSample.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override public void getOutline(View view, android.graphics.Outline outline) {
-                    float radius = Math.min(dp(SharedConfig.oriGramStickerRadius()), Math.min(view.getWidth(), view.getHeight()) / 2f);
+                    // Compensate for the view transform: radius stays in screen pixels.
+                    float radius = Math.min(stickerSampleRadius / Math.max(.01f, stickerSampleScale),
+                            Math.min(view.getWidth(), view.getHeight()) / 2f);
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
                 }
             });
@@ -3414,6 +3463,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             selectedTab = index;
             int previousPreview = previewSection(previous), nextSection = previewSection(index);
             if (previousPreview != nextSection) {
+                if (previousPreview == 0) settleStickerSample();
                 savedPreviewScrollY[previousPreview] = previewViewport.getScrollY();
                 previewViewport.removeAllViews();
                 View nextPreview = index == POSTS_TAB ? postPreview
