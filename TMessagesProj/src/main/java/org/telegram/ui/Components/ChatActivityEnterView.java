@@ -4155,6 +4155,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             }
         });
+        emojiButton.setOnLongClickListener(v -> showComposerHistoryOptions());
         messageEditTextContainer.addView(emojiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 0, 0));
         setEmojiButtonImage(false, false);
 
@@ -8466,6 +8467,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         @Override
         public boolean onTextContextMenuItem(int id) {
+            if (composerHistory != null && (id == android.R.id.paste || id == android.R.id.pasteAsPlainText || id == android.R.id.cut)) {
+                composerHistory.boundary();
+            }
             if ((id == android.R.id.undo || id == android.R.id.redo) && historyEnabled()) {
                 return performMenuAction(id);
             }
@@ -8678,8 +8682,14 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public boolean onTextContextMenuItem(int id) {
-                if (id == android.R.id.paste && (pasteArticleAttachments(null) || handleRichHtmlPaste())) {
-                    return true;
+                if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText || id == android.R.id.cut) {
+                    ((ChatActivityEditTextCaption) this).composerHistory.boundary();
+                    try {
+                        if (id == android.R.id.paste && (pasteArticleAttachments(null) || handleRichHtmlPaste())) return true;
+                        return super.onTextContextMenuItem(id);
+                    } finally {
+                        ((ChatActivityEditTextCaption) this).composerHistory.boundary();
+                    }
                 }
                 return super.onTextContextMenuItem(id);
             }
@@ -11407,6 +11417,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     private Runnable hideKeyboardRunnable;
 
     public void onPause() {
+        if (messageEditText instanceof ChatActivityEditTextCaption) {
+            ((ChatActivityEditTextCaption) messageEditText).composerHistory.boundary();
+        }
         isPaused = true;
         if (voiceLive != null) voiceLive.dispose("chat paused"); // [VOICE-LIVE]
         if (dictHold() && recordingAudioVideo) dictRecordingStop(); // [DICT-VOICE] nothing records: the text stays
@@ -11427,6 +11440,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void onResume() {
         isPaused = false;
+        if (messageEditText instanceof ChatActivityEditTextCaption) {
+            ((ChatActivityEditTextCaption) messageEditText).composerHistory.boundary();
+        }
         if (SharedConfig.MessageOption.HIDE_AI_EDITOR.enabled()) {
             if (aiBusy) aiAlwaysCancel(false);
             if (autoRewriteHint != null) autoRewriteHint.hide();
@@ -18285,6 +18301,38 @@ public class ChatActivityEnterView extends FrameLayout implements
             formatOptions.dismiss();
             formatOptions = null;
         }
+    }
+
+    private boolean showComposerHistoryOptions() {
+        if (!(messageEditText instanceof ChatActivityEditTextCaption) || !messageEditText.isEnabled()
+                || preventInput || dictTrashShown() || emojiButtonRestricted || recordingAudioVideo
+                || (adjustPanLayoutHelper != null && adjustPanLayoutHelper.animationInProgress())) return false;
+        ChatActivityEditTextCaption field = (ChatActivityEditTextCaption) messageEditText;
+        if (!field.historyEnabled() || !field.isShown()) return false;
+        OriGramComposerHistory history = field.composerHistory;
+        boolean undo = history.canStep(false), redo = history.canStep(true);
+        if (!undo && !redo) return false;
+        history.boundary();
+        if (formatOptions != null) {
+            formatOptions.dismiss();
+            formatOptions = null;
+        }
+        field.hideActionMode();
+        ItemOptions options = ItemOptions.makeOptions(sizeNotifierLayout != null ? sizeNotifierLayout : this,
+                resourcesProvider, emojiButton, false, false, true);
+        if (undo) options.add(R.drawable.iv_undo, getString(R.string.Undo), () -> {
+            if (messageEditText == field && field.historyEnabled() && !preventInput && field.isEnabled()) history.step(false);
+        });
+        if (redo) options.add(R.drawable.iv_redo, getString(R.string.Redo), () -> {
+            if (messageEditText == field && field.historyEnabled() && !preventInput && field.isEnabled()) history.step(true);
+        });
+        options.forceTop(true);
+        options.setOnDismiss(() -> {
+            if (formatOptions == options) formatOptions = null;
+        });
+        formatOptions = options;
+        options.show();
+        return true;
     }
 
     private void toggleFormatOptions() {

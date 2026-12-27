@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -16,7 +17,6 @@ import org.telegram.messenger.R;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Objects;
 
 /** Bounded, view-local undo history. Unknown rich spans form a safe history boundary. */
 final class OriGramComposerHistory implements TextWatcher {
@@ -30,6 +30,11 @@ final class OriGramComposerHistory implements TextWatcher {
     private final ArrayDeque<State> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private boolean attached, applying, pending;
     private State current, before;
+    private static final long GROUP_GAP_MS = 650, GROUP_MAX_MS = 2200;
+    private static final int INSERT = 1, BACKSPACE = 2, DELETE_FORWARD = 3;
+    private int groupKind;
+    private long groupStarted, lastChange;
+    private boolean groupEndedWithSpace, separatePending;
     private final Runnable commit = this::flush;
 
     OriGramComposerHistory(EditTextCaption editor, Enabled enabled, Restore restore) {
@@ -58,10 +63,31 @@ final class OriGramComposerHistory implements TextWatcher {
         redo.clear();
         pending = false;
         before = null;
+        separatePending = false;
+        endGroup();
         current = active() ? capture() : null;
     }
 
     private boolean active() { return attached && enabled.get(); }
+
+    private void endGroup() {
+        groupKind = 0;
+        groupStarted = lastChange = 0;
+        groupEndedWithSpace = false;
+    }
+
+    /** Explicit actions (paste, formatting, leaving the chat) must not merge with typing. */
+    void boundary() {
+        if (applying) return;
+        flush();
+        endGroup();
+    }
+
+    boolean canStep(boolean forward) {
+        if (!active()) { reset(); return false; }
+        flush();
+        return !(forward ? redo : undo).isEmpty();
+    }
 
     @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
         if (applying) return;
@@ -87,12 +113,14 @@ final class OriGramComposerHistory implements TextWatcher {
             before = current;
             pending = true;
         }
+        separatePending = true;
         editor.removeCallbacks(commit);
         editor.post(commit);
     }
 
     void selectionChanged(int start, int end) {
         if (!pending && !applying && current != null) {
+            if (current.start != start || current.end != end) endGroup();
             current.start = start;
             current.end = end;
         }
@@ -103,17 +131,74 @@ final class OriGramComposerHistory implements TextWatcher {
         if (!active()) { reset(); return; }
         if (!pending || applying) return;
         State old = before, next = capture();
+        boolean separate = separatePending;
         pending = false;
+        separatePending = false;
         before = null;
         current = next;
         if (old == null || next == null) {
             undo.clear();
             redo.clear();
+            endGroup();
             return;
         }
         if (old.same(next)) return;
-        push(undo, old);
+        Change change = separate ? null : simpleChange(old, next);
+        long now = SystemClock.uptimeMillis();
+        boolean merge = change != null && groupKind == change.kind && !undo.isEmpty() && redo.isEmpty()
+                && now - lastChange <= GROUP_GAP_MS && now - groupStarted <= GROUP_MAX_MS
+                && !(change.kind == INSERT && groupEndedWithSpace && !change.space);
+        if (!merge) {
+            push(undo, old);
+            endGroup();
+            if (change != null) {
+                groupKind = change.kind;
+                groupStarted = now;
+            }
+        }
+        if (change != null) {
+            lastChange = now;
+            groupEndedWithSpace = change.space;
+        }
         redo.clear();
+    }
+
+    private static final class Change {
+        final int kind;
+        final boolean space;
+        Change(int kind, int codePoint) {
+            this.kind = kind;
+            space = Character.isWhitespace(codePoint);
+        }
+    }
+
+    // Only adjacent one-code-point plain-text edits may coalesce. A replacement,
+    // a selection, a newline, a multi-character paste or rich formatting is atomic.
+    private static Change simpleChange(State old, State next) {
+        if (!old.spans.isEmpty() || !next.spans.isEmpty()
+                || old.start < 0 || old.start != old.end || next.start < 0 || next.start != next.end) return null;
+        int a = old.start, b = next.start;
+        if (a > old.text.length() || b > next.text.length()) return null;
+        int delta = next.text.length() - old.text.length();
+        String longer, shorter;
+        int offset, size, kind;
+        if (delta > 0 && b == a + delta) {
+            longer = next.text; shorter = old.text; offset = a; size = delta; kind = INSERT;
+        } else if (delta < 0 && b == a + delta) {
+            longer = old.text; shorter = next.text; offset = b; size = -delta; kind = BACKSPACE;
+        } else if (delta < 0 && b == a) {
+            longer = old.text; shorter = next.text; offset = a; size = -delta; kind = DELETE_FORWARD;
+        } else {
+            return null;
+        }
+        if (size > 2 || offset < 0 || offset + size > longer.length() || offset > shorter.length()) return null;
+        int cp = longer.codePointAt(offset);
+        if (Character.charCount(cp) != size || cp == '\n' || cp == '\r'
+                || !longer.regionMatches(0, shorter, 0, offset)
+                || !longer.regionMatches(offset + size, shorter, offset, shorter.length() - offset)) return null;
+        // Never group an incomplete surrogate pair (some IMEs deliver them separately).
+        if (cp >= Character.MIN_SURROGATE && cp <= Character.MAX_SURROGATE) return null;
+        return new Change(kind, cp);
     }
 
     private void push(ArrayDeque<State> stack, State state) {
@@ -124,6 +209,7 @@ final class OriGramComposerHistory implements TextWatcher {
     boolean step(boolean forward) {
         if (!active() || applying) return false;
         flush();
+        endGroup();
         State now = capture();
         ArrayDeque<State> source = forward ? redo : undo;
         ArrayDeque<State> destination = forward ? undo : redo;
