@@ -12,6 +12,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 /** Bounded, shared samples for both appearances of the same editor. */
 public final class OriGramAppearanceSamples {
@@ -42,13 +43,16 @@ public final class OriGramAppearanceSamples {
         return key.toString();
     }
 
-    private static <T> void load(LruCache<String, T> cache, String key, Callable<T> work, Consumer<T> done) {
+    private static <T> void load(LruCache<String, T> cache, String key, Callable<T> work, BooleanSupplier wanted, Consumer<T> done) {
+        if (!wanted.getAsBoolean()) return;
         T cached = cache.get(key);
         if (cached != null) {
             done.accept(cached);
             return;
         }
         QUEUE.execute(() -> {
+            // Obsolete previews should not delay the current selection.
+            if (!wanted.getAsBoolean()) return;
             T value = cache.get(key);
             if (value == null) {
                 try { value = work.call(); }
@@ -56,11 +60,17 @@ public final class OriGramAppearanceSamples {
                 if (value != null) cache.put(key, value);
             }
             final T result = value;
-            AndroidUtilities.runOnUIThread(() -> done.accept(result));
+            AndroidUtilities.runOnUIThread(() -> {
+                if (wanted.getAsBoolean()) done.accept(result);
+            });
         });
     }
 
     public static void icons(Context context, String key, Consumer<Bitmap[]> done) {
+        icons(context, key, () -> true, done);
+    }
+
+    public static void icons(Context context, String key, BooleanSupplier wanted, Consumer<Bitmap[]> done) {
         Context app = context.getApplicationContext();
         load(ICON_CACHE, key, () -> {
             if (!key.equals(iconKey())) return null;
@@ -82,12 +92,16 @@ public final class OriGramAppearanceSamples {
                 result[i] = bitmap;
             }
             return result;
-        }, done);
+        }, wanted, done);
     }
 
     public static void emojis(Context context, String id, Consumer<Bitmap[]> done) {
+        emojis(context, id, () -> true, done);
+    }
+
+    public static void emojis(Context context, String id, BooleanSupplier wanted, Consumer<Bitmap[]> done) {
         Context app = context.getApplicationContext();
-        load(EMOJI_CACHE, id, () -> OriGramLocalEmoji.preview(app, id, EMOJI), done);
+        load(EMOJI_CACHE, id, () -> OriGramLocalEmoji.preview(app, id, EMOJI), wanted, done);
     }
 
     public static String fontKey(String id, boolean system, OriGramSystemFonts.Variation variation) {
@@ -96,6 +110,11 @@ public final class OriGramAppearanceSamples {
 
     public static void fonts(Context context, String id, boolean system, OriGramSystemFonts.Variation variation,
                              Consumer<Typeface[]> done) {
+        fonts(context, id, system, variation, () -> true, done);
+    }
+
+    public static void fonts(Context context, String id, boolean system, OriGramSystemFonts.Variation variation,
+                             BooleanSupplier wanted, Consumer<Typeface[]> done) {
         Context app = context.getApplicationContext();
         String key = fontKey(id, system, variation);
         load(FONT_CACHE, key, () -> {
@@ -109,7 +128,7 @@ public final class OriGramAppearanceSamples {
             Typeface italic = system ? OriGramSystemFonts.weighted(regular, 400, true)
                     : asset(app, "fonts/ritalic.ttf", Typeface.create(regular, Typeface.ITALIC));
             return new Typeface[]{regular, medium, bold, italic};
-        }, done);
+        }, wanted, done);
     }
 
     private static Typeface asset(Context context, String path, Typeface fallback) {

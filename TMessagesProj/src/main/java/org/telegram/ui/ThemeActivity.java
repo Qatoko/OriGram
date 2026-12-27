@@ -1565,7 +1565,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final TextView sampleTitle, sampleText, sampleBold, sampleItalic;
         final ImageView launcherIcon;
         String iconKey, emojiKey, fontKey;
-        int iconRevision, emojiRevision, fontRevision;
+        volatile int iconRevision, emojiRevision, fontRevision;
         int launcherResource = -1;
         final LinearLayout[] sections = new LinearLayout[4];
 
@@ -1698,6 +1698,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sampleItalic.setTypeface(faces[3]);
         }
 
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            refresh(false);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            iconRevision++;
+            emojiRevision++;
+            fontRevision++;
+            iconKey = emojiKey = fontKey = null;
+            super.onDetachedFromWindow();
+        }
+
         void refresh(boolean force) {
             updateSampleColors();
             refreshLauncherIcon();
@@ -1711,7 +1724,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 fontKey = nextFont;
                 int revision = ++fontRevision;
                 java.lang.ref.WeakReference<AppearanceAssetsPreview> target = new java.lang.ref.WeakReference<>(this);
-                org.telegram.messenger.OriGramAppearanceSamples.fonts(app, fontId, system, variation, faces -> {
+                org.telegram.messenger.OriGramAppearanceSamples.fonts(app, fontId, system, variation, () -> {
+                    AppearanceAssetsPreview view = target.get();
+                    return view != null && revision == view.fontRevision;
+                }, faces -> {
                     AppearanceAssetsPreview view = target.get();
                     if (view == null || revision != view.fontRevision) return;
                     if (faces != null) view.applySampleFonts(faces);
@@ -1724,7 +1740,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 iconKey = nextIcons;
                 int revision = ++iconRevision;
                 java.lang.ref.WeakReference<AppearanceAssetsPreview> target = new java.lang.ref.WeakReference<>(this);
-                org.telegram.messenger.OriGramAppearanceSamples.icons(app, nextIcons, result -> {
+                org.telegram.messenger.OriGramAppearanceSamples.icons(app, nextIcons, () -> {
+                    AppearanceAssetsPreview view = target.get();
+                    return view != null && revision == view.iconRevision;
+                }, result -> {
                     AppearanceAssetsPreview view = target.get();
                     if (view == null || revision != view.iconRevision) return;
                     if (result == null) { view.iconKey = null; return; }
@@ -1740,7 +1759,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 emojiKey = nextEmoji;
                 int revision = ++emojiRevision;
                 java.lang.ref.WeakReference<AppearanceAssetsPreview> target = new java.lang.ref.WeakReference<>(this);
-                org.telegram.messenger.OriGramAppearanceSamples.emojis(app, nextEmoji, result -> {
+                org.telegram.messenger.OriGramAppearanceSamples.emojis(app, nextEmoji, () -> {
+                    AppearanceAssetsPreview view = target.get();
+                    return view != null && revision == view.emojiRevision;
+                }, result -> {
                     AppearanceAssetsPreview view = target.get();
                     if (view == null || revision != view.emojiRevision) return;
                     if (result == null) { view.emojiKey = null; return; }
