@@ -5861,6 +5861,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (oriGramMediaSizePreviewAlpha != null) {
+            oriGramMediaSizePreviewAlpha.force(SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled());
+        }
 
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -23104,10 +23107,29 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private static final RectF ORIGRAM_MEDIA_SIZE_RECT = new RectF();
     private long oriGramMediaSizeBytes = -1;
     private String oriGramMediaSizeLabel;
+    private AnimatedFloat oriGramMediaSizePreviewAlpha;
+
+    /** Only the synthetic local appearance samples opt into this transition. */
+    public void setOriGramMediaSizePreviewEnabled(boolean enabled, boolean animated) {
+        if (currentMessageObject == null || !currentMessageObject.useCustomPhoto) return;
+        if (oriGramMediaSizePreviewAlpha == null) {
+            oriGramMediaSizePreviewAlpha = new AnimatedFloat(enabled ? 1f : 0f, this, 0, 180,
+                    CubicBezierInterpolator.DEFAULT);
+        } else {
+            boolean visible = animated && isAttachedToWindow() && isShown()
+                    && getLocalVisibleRect(new Rect())
+                    && (!currentMessageObject.hasMediaSpoilers() || currentMessageObject.isMediaSpoilersRevealed)
+                    && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
+            if (visible) oriGramMediaSizePreviewAlpha.getValue();
+            oriGramMediaSizePreviewAlpha.set(enabled, !visible);
+        }
+        invalidate();
+    }
 
     private void drawOriGramMediaSize(Canvas canvas) {
-        if (!SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled()) return;
         MessageObject message = currentMessageObject;
+        boolean preview = oriGramMediaSizePreviewAlpha != null && message != null && message.useCustomPhoto;
+        if (!preview && !SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled()) return;
         if (message == null || !drawPhotoImage || isSmallImage || !photoImage.getVisible()
                 || message.isRepostPreview || message.sendPreview || message.isSponsored()
                 || message.isLivePhoto() || message.needDrawBluredPreview() || message.isSecretMedia()
@@ -23131,7 +23153,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             oriGramMediaSizeBytes = bytes;
             oriGramMediaSizeLabel = AndroidUtilities.formatFileSize(bytes);
         }
-        float opacity = Math.max(0f, Math.min(1f, controlsAlpha * photoImage.getAlpha()));
+        float progress = preview ? oriGramMediaSizePreviewAlpha.getValue() : 1f;
+        float opacity = Math.max(0f, Math.min(1f, controlsAlpha * photoImage.getAlpha() * progress));
         if (opacity <= .01f) return;
         Paint paint = ORIGRAM_MEDIA_SIZE_PAINT;
         paint.setTextSize(dp(11));
@@ -23142,6 +23165,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         // Keep clear of the video duration and menu; skip tiny album tiles.
         if (width + dp(video ? 24 : 12) > photoImage.getImageWidth()
                 || y + height + dp(8) > photoImage.getImageY2()) return;
+        int save = canvas.save();
+        if (preview && progress < 1f) {
+            float scale = .94f + .06f * progress;
+            canvas.scale(scale, scale, x, y);
+        }
         ORIGRAM_MEDIA_SIZE_RECT.set(x, y, x + width, y + height);
         paint.setColor(0x66000000);
         paint.setAlpha(Math.round(102 * opacity));
@@ -23150,6 +23178,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         paint.setAlpha(Math.round(255 * opacity));
         canvas.drawText(oriGramMediaSizeLabel, x + dp(6),
                 y + (height - paint.ascent() - paint.descent()) / 2f, paint);
+        canvas.restoreToCount(save);
     }
 
     public void drawOverlays(Canvas canvas) {
