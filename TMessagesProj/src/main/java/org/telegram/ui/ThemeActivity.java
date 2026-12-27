@@ -3861,6 +3861,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             messageOptions.put(rowCount++, MessageOption.KEEP_POSITION);
             messageOptions.put(rowCount++, MessageOption.NO_PREVIEWS);
             messageOptions.put(rowCount++, MessageOption.DISMISS_KEYBOARD);
+            messageOptions.put(rowCount++, MessageOption.COMPOSER_INERTIA);
+            messageOptions.put(rowCount++, MessageOption.COMPOSER_KEEP_CARET);
+            messageOptions.put(rowCount++, MessageOption.COMPOSER_CURSOR_ARROW);
             messagesSectionRow = rowCount++;
 
             otherHeaderRow = rowCount++;
@@ -6249,7 +6252,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else if (option == MessageOption.ZALGO) icon = R.drawable.origram_control_text;
                 else if (option == MessageOption.POLL_RESULTS) icon = R.drawable.msg_pollstop;
                 else if (option == MessageOption.KEEP_POSITION) icon = R.drawable.msg_pinnedlist;
-                else if (option == MessageOption.DISMISS_KEYBOARD) icon = R.drawable.ori_native_resize;
+                else if (option == MessageOption.DISMISS_KEYBOARD || option == MessageOption.COMPOSER_INERTIA) icon = R.drawable.ori_native_resize;
+                else if (option == MessageOption.COMPOSER_KEEP_CARET || option == MessageOption.COMPOSER_CURSOR_ARROW) icon = R.drawable.origram_control_text;
                 else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.ori_logic_play;
                 else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.ori_logic_volume;
             } else if (pos == sendByEnterRow) {

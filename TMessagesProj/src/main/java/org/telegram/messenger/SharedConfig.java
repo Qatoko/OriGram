@@ -370,6 +370,9 @@ public class SharedConfig {
         KEEP_POSITION("keep_chat_position"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),
+        COMPOSER_INERTIA("composer_input_scroll_inertia"),
+        COMPOSER_KEEP_CARET("composer_keep_caret"),
+        COMPOSER_CURSOR_ARROW("composer_cursor_arrow"),
         VOLUME_KEY_PLAYBACK("volume_key_playback"),
         DIALOG_ACTIVITY_STATUS("dialog_activity_status"),
         NO_TAILS("no_bubble_tails"),
@@ -864,7 +867,9 @@ public class SharedConfig {
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             videoSeekSeconds = normalizeVideoSeekSeconds(preferences.getInt("oriGramVideoSeekSeconds", 10));
             for (MessageOption option : MessageOption.values()) {
-                option.enabled = preferences.getBoolean("oriGram_" + option.key, option == MessageOption.GOOGLE_FALLBACK);
+                option.enabled = preferences.getBoolean("oriGram_" + option.key, option == MessageOption.GOOGLE_FALLBACK
+                        || option == MessageOption.COMPOSER_INERTIA || option == MessageOption.COMPOSER_KEEP_CARET
+                        || option == MessageOption.COMPOSER_CURSOR_ARROW);
             }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);

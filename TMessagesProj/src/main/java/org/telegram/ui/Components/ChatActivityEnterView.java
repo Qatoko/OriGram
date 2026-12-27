@@ -8168,8 +8168,31 @@ public class ChatActivityEnterView extends FrameLayout implements
     private boolean messageEditTextEnabled = true;
 
     private class ChatActivityEditTextCaption extends EditTextCaption {
+        private final OriGramComposerScroll composerScroll;
+
         public ChatActivityEditTextCaption(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context, resourcesProvider);
+            composerScroll = new OriGramComposerScroll(this, ChatActivityEnterView.this, resourcesProvider);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (composerScroll != null && parentFragment != null && !isStories && !isLiveComment) {
+                composerScroll.attach();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (composerScroll != null) composerScroll.detach();
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        public boolean bringPointIntoView(int offset) {
+            if (composerScroll != null && composerScroll.suppressReveal()) return false;
+            return super.bringPointIntoView(offset);
         }
 
         CanvasButton canvasButton;
@@ -8291,9 +8314,13 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 return true;
             }
+            if (composerScroll != null) composerScroll.beforeTouch(event);
             try {
-                return super.onTouchEvent(event);
+                boolean handled = super.onTouchEvent(event);
+                if (composerScroll != null) composerScroll.afterTouch(event, handled);
+                return handled;
             } catch (Exception e) {
+                if (composerScroll != null) composerScroll.cancel();
                 FileLog.e(e);
             }
             return false;
@@ -8304,6 +8331,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (preventInput) {
                 return false;
             }
+            if (composerScroll != null && event.getAction() == KeyEvent.ACTION_DOWN) composerScroll.cancel();
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.isCtrlPressed() && !event.isAltPressed() && handleFormattingShortcut(event)) {
                 return true;
             }
@@ -8364,6 +8392,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         @Override
         public boolean requestRectangleOnScreen(Rect rectangle) {
+            if (composerScroll != null && composerScroll.suppressReveal()) return false;
             rectangle.bottom += dp(1000);
             return super.requestRectangleOnScreen(rectangle);
         }
