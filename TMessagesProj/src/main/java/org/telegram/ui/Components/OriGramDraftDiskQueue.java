@@ -16,6 +16,10 @@ final class OriGramDraftDiskQueue {
     // supported attachments that do not reference local files.
     static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3, GALLERY = 4;
 
+    static boolean supportsKind(int kind) {
+        return kind == TEXT_POLL || kind == TEXT_TODO || kind == CONTACTS || kind == GALLERY;
+    }
+
     interface HeadersLoaded {
         void onLoaded(List<OriGramAttachmentDraftStore.Header> headers);
     }

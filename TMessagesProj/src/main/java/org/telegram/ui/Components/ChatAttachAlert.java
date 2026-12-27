@@ -4389,8 +4389,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             oriGramDiskLoaded.add(key);
             int unsupported = 0;
             for (OriGramAttachmentDraftStore.Header header : entries) {
-                if (header.kind != OriGramDraftDiskQueue.GALLERY && header.kind != OriGramDraftDiskQueue.CONTACTS
-                        && header.kind != OriGramDraftDiskQueue.TEXT_POLL && header.kind != OriGramDraftDiskQueue.TEXT_TODO) unsupported++;
+                if (!OriGramDraftDiskQueue.supportsKind(header.kind)) unsupported++;
             }
             if (unsupported == 0) oriGramUnsupportedDraftCounts.remove(key);
             else oriGramUnsupportedDraftCounts.put(key, unsupported);
@@ -4399,13 +4398,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             java.util.ArrayList<OriGramAttachmentDraft> restored = OriGramDraftHeaderMerge.merge(
                     entries, header -> header.id, existing, draft -> draft.info.id,
                     knownAtStart, opened, header -> {
-                        if (header.kind != OriGramDraftDiskQueue.GALLERY && header.kind != OriGramDraftDiskQueue.CONTACTS
-                                && header.kind != OriGramDraftDiskQueue.TEXT_POLL && header.kind != OriGramDraftDiskQueue.TEXT_TODO) return null;
+                        if (!OriGramDraftDiskQueue.supportsKind(header.kind)) return null;
                         OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
-                        draft.info = new OriGramAttachmentDraftInfo(header.id,
-                                header.kind == OriGramDraftDiskQueue.TEXT_POLL,
-                                header.kind == OriGramDraftDiskQueue.TEXT_TODO,
-                                header.kind == OriGramDraftDiskQueue.CONTACTS, header.count, header.title);
+                        draft.info = new OriGramAttachmentDraftInfo(header.id, header.kind, header.count, header.title);
                         draft.diskCommitted = true;
                         return draft;
                     });
@@ -4432,6 +4427,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private static OriGramAttachmentDraft decodeOriGramDraft(OriGramAttachmentDraftStore.Entry entry, int account) {
+        if (!OriGramDraftDiskQueue.supportsKind(entry.header.kind)) return null;
         OriGramAttachmentDraft draft = new OriGramAttachmentDraft();
         if (entry.header.kind == OriGramDraftDiskQueue.GALLERY) {
             if (entry.header.codecVersion != OriGramDraftGalleryCodec.VERSION) return null;
@@ -4703,8 +4699,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 || (oriGramOpenedDraftOwner != photoLayout && oriGramOpenedDraftOwner != contactsLayout)) return;
         final int count = oriGramOpenedDraftOwner.getSelectedItemsCount();
         if (count == oriGramOpenedDraftInfo.count) return;
-        oriGramOpenedDraftInfo = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id, false, false,
-                oriGramOpenedDraftInfo.contacts, count, null);
+        oriGramOpenedDraftInfo = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id,
+                oriGramOpenedDraftInfo.kind, count, oriGramOpenedDraftInfo.title);
         if (baseFragment instanceof ChatActivity) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
     }
     void updateOriGramOpenedFormDraftCount(ChatAttachAlertPollLayout form) {
@@ -4713,7 +4709,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final String title = form.getOriGramDraftTitle();
         if (count == oriGramOpenedDraftInfo.count && java.util.Objects.equals(title, oriGramOpenedDraftInfo.title)) return;
         oriGramOpenedDraftInfo = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id,
-                oriGramOpenedDraftInfo.poll, oriGramOpenedDraftInfo.todo, count, title);
+                oriGramOpenedDraftInfo.kind, count, title);
         if (baseFragment instanceof ChatActivity) ((ChatActivity) baseFragment).refreshOriGramAttachmentDrafts();
     }
     // At most one temporary replacement candidate per chat. It is not
@@ -4739,8 +4735,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // Replace the logical slot, not its identity. If the new payload
         // cannot be saved, the previous disk snapshot remains its fallback.
         final OriGramAttachmentDraftInfo info = pending.info;
-        pending.info = new OriGramAttachmentDraftInfo(old.info.id, info.poll, info.todo,
-                info.contacts, info.count, info.title);
+        pending.info = info.withId(old.info.id);
         drafts.set(index, pending);
         oriGramPendingDraftReplacements.remove(key);
         persistOriGramDraft(key, pending, 0);
@@ -4750,21 +4745,34 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     public static final class OriGramAttachmentDraftInfo {
         public final long id;
+        public final int kind;
+        // Derived compatibility fields for the existing chip renderer.
         public final boolean poll, todo, contacts;
         public final int count;
         public final String title;
 
         private OriGramAttachmentDraftInfo(long id, boolean poll, boolean todo, int count, String title) {
-            this(id, poll, todo, false, count, title);
+            this(id, poll ? OriGramDraftDiskQueue.TEXT_POLL : todo ? OriGramDraftDiskQueue.TEXT_TODO
+                    : OriGramDraftDiskQueue.GALLERY, count, title);
         }
 
         private OriGramAttachmentDraftInfo(long id, boolean poll, boolean todo, boolean contacts, int count, String title) {
+            this(id, poll ? OriGramDraftDiskQueue.TEXT_POLL : todo ? OriGramDraftDiskQueue.TEXT_TODO
+                    : contacts ? OriGramDraftDiskQueue.CONTACTS : OriGramDraftDiskQueue.GALLERY, count, title);
+        }
+
+        private OriGramAttachmentDraftInfo(long id, int kind, int count, String title) {
             this.id = id;
-            this.contacts = contacts;
-            this.poll = poll;
-            this.todo = todo;
+            this.kind = kind;
+            this.contacts = kind == OriGramDraftDiskQueue.CONTACTS;
+            this.poll = kind == OriGramDraftDiskQueue.TEXT_POLL;
+            this.todo = kind == OriGramDraftDiskQueue.TEXT_TODO;
             this.count = count;
             this.title = title;
+        }
+
+        private OriGramAttachmentDraftInfo withId(long id) {
+            return new OriGramAttachmentDraftInfo(id, kind, count, title);
         }
     }
 
@@ -4844,8 +4852,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final ChatActivity chat = (ChatActivity) baseFragment;
         final long userId = UserConfig.getInstance(currentAccount).getClientUserId();
         if (userId == 0) return null;
-        return currentAccount + ":" + userId
-                + ":" + chat.getDialogId() + ":" + chat.getThreadId() + ":" + chat.getChatMode();
+        return OriGramDraftIdentity.chatKey(currentAccount, userId, chat.getDialogId(), chat.getThreadId(), chat.getChatMode());
     }
 
     public static java.util.ArrayList<OriGramAttachmentDraftInfo> getOriGramChatAttachmentDrafts(String key) {
@@ -4969,10 +4976,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     && !isOriGramManagementDeleting(item.chatKey, item.id)) {
                 try {
                     // Unknown kinds are visible in inventory, not decoded as forms.
-                    if (entry.header.kind == OriGramDraftDiskQueue.GALLERY
-                            || entry.header.kind == OriGramDraftDiskQueue.CONTACTS
-                            || entry.header.kind == OriGramDraftDiskQueue.TEXT_POLL
-                            || entry.header.kind == OriGramDraftDiskQueue.TEXT_TODO) {
+                    if (OriGramDraftDiskQueue.supportsKind(entry.header.kind)) {
                         OriGramAttachmentDraft draft = decodeOriGramDraft(entry, account);
                         if (draft != null) result = buildOriGramInventoryPreview(draft, account);
                     }
@@ -5116,8 +5120,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static OriGramDraftInventory.Item oriGramLiveInventoryItem(String key, OriGramAttachmentDraftInfo info,
             OriGramDraftInventory.Item stored, OriGramDraftInventory.State state) {
         boolean persisted = stored != null && stored.persisted;
-        int kind = info.poll ? OriGramDraftInventory.POLL : info.todo ? OriGramDraftInventory.TODO
-                : info.contacts ? OriGramDraftInventory.CONTACTS : OriGramDraftInventory.GALLERY;
+        int kind = info.kind;
         return new OriGramDraftInventory.Item(key, info.id, kind, info.count,
                 persisted ? stored.codecVersion : 0, info.title,
                 persisted ? stored.payloadBytes : -1L, persisted ? stored.assetBytes : -1L,
@@ -5228,7 +5231,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     /** Called on the UI thread after the account's authorization is cleared. */
     public static void clearOriGramChatMediaDrafts(int account) {
-        final String prefix = account + ":";
+        OriGramEditDrafts.clearAccount(account);
+        final String prefix = OriGramDraftIdentity.accountPrefix(account);
         oriGramInactiveDraftKeys.removeIf(key -> key.startsWith(prefix));
         oriGramDraftHosts.keySet().removeIf(key -> key.startsWith(prefix));
         oriGramDiskLoaded.removeIf(key -> key.startsWith(prefix));
@@ -5367,8 +5371,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (oriGramOpenedDraftInfo != null && oriGramOpenedDraftOwner == owner
                 && java.util.Objects.equals(key, oriGramOpenedDraftKey)) {
             final OriGramAttachmentDraftInfo info = draft.info;
-            draft.info = new OriGramAttachmentDraftInfo(oriGramOpenedDraftInfo.id,
-                    info.poll, info.todo, info.contacts, info.count, info.title);
+            draft.info = info.withId(oriGramOpenedDraftInfo.id);
             drafts.add(Math.min(oriGramOpenedDraftIndex, drafts.size()), draft);
             clearOriGramOpenedDraft();
         } else {

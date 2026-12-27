@@ -163,7 +163,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
                 new String[]{"draft_id", "kind", "item_count", "codec_version", "title",
                         "chat_key", "asset_generation", "length(payload)", "revision"},
-                "chat_key LIKE ?", new String[]{account + ":" + userId + ":%"},
+                "chat_key LIKE ?", new String[]{OriGramDraftIdentity.userPrefix(account, userId) + "%"},
                 null, null, "chat_key ASC, position ASC, draft_id ASC")) {
             while (cursor.moveToNext()) {
                 result.add(new InventoryRow(cursor.getString(5),
@@ -283,7 +283,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
             java.util.Map<String, java.util.Map<Long, String>> selected) {
         checkThread();
         if (account < 0 || userId <= 0) throw new IllegalArgumentException("Invalid draft account");
-        String prefix = account + ":" + userId + ":";
+        String prefix = OriGramDraftIdentity.userPrefix(account, userId);
         SQLiteDatabase db = helper.getWritableDatabase();
         java.util.Map<String, java.util.Set<Long>> removed = new java.util.HashMap<>();
         db.beginTransaction();

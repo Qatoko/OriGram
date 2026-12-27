@@ -15521,8 +15521,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private String oriGramChatMediaDraftKey() {
-        return currentAccount + ":" + getUserConfig().getClientUserId()
-                + ":" + getDialogId() + ":" + getThreadId() + ":" + getChatMode();
+        return org.telegram.ui.Components.OriGramDraftIdentity.chatKey(currentAccount,
+                getUserConfig().getClientUserId(), getDialogId(), getThreadId(), getChatMode());
     }
 
     private boolean saveOriGramChatMediaDraft() {

@@ -15094,7 +15094,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (destroyed || editingMessageObject != target || messageEditText == null) return;
         installOriGramEditingText(original);
         if (!canRememberOriGramEdit(target, caption)) return;
-        oriGramEditDraft = OriGramEditDrafts.open(UserConfig.getInstance(currentAccount).getClientUserId(),
+        oriGramEditDraft = OriGramEditDrafts.open(currentAccount, UserConfig.getInstance(currentAccount).getClientUserId(),
                 target, messageEditText);
         if (oriGramEditDraft == null) return;
         OriGramComposerHistory.State saved = oriGramEditDraft.restored;
@@ -15122,7 +15122,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             oriGramEditDraft = null;
         } else if (messageObject == null && canRememberOriGramEdit(editingMessageObject, editingCaption)) {
             // Cancel also clears a draft whose delayed editor initialization has not run yet.
-            OriGramEditDrafts.discard(UserConfig.getInstance(currentAccount).getClientUserId(), editingMessageObject);
+            OriGramEditDrafts.discard(currentAccount, UserConfig.getInstance(currentAccount).getClientUserId(), editingMessageObject);
         }
         if (setTextFieldRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
