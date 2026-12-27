@@ -8202,12 +8202,27 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         @Override
         protected boolean updateComposerHistoryMenu(Menu menu) {
-            if (composerHistory == null || !historyEnabled()) return false;
-            return composerHistory.updateMenu(menu);
+            boolean changed = false;
+            if (parentFragment != null && !isStories && !isLiveComment && menu != null) {
+                android.view.MenuItem link = menu.findItem(R.id.menu_link);
+                if (link != null) {
+                    CharSequence title = getString(hasEditableUrlAtSelection() ? R.string.EditLink : R.string.CreateLink);
+                    if (!TextUtils.equals(link.getTitle(), title)) {
+                        link.setTitle(title);
+                        changed = true;
+                    }
+                }
+            }
+            if (composerHistory != null && historyEnabled()) changed |= composerHistory.updateMenu(menu);
+            return changed;
         }
 
         @Override
         public boolean performMenuAction(int id) {
+            if (parentFragment != null && !isStories && !isLiveComment && !preventInput && isEnabled()
+                    && removeAppliedComposerStyle(composerMenuStyleFlag(id))) {
+                return true;
+            }
             if (historyEnabled() && composerHistory != null && (id == android.R.id.undo || id == android.R.id.redo)) {
                 if (!preventInput && isEnabled()) composerHistory.step(id == android.R.id.redo);
                 return true;
@@ -18401,6 +18416,58 @@ public class ChatActivityEnterView extends FrameLayout implements
         return true;
     }
 
+    private boolean composerCaseEnabled(ChatActivityEditTextCaption field) {
+        return messageEditText == field && parentFragment != null && !isStories && !isLiveComment
+                && !richDraftActive && !isEditingBusinessLink() && !destroyed && !isPaused
+                && !preventInput && !recordingAudioVideo && field.isEnabled() && field.isShown()
+                && (sendPlainEnabled || isEditingMessage());
+    }
+
+    private static boolean plainComposerRange(Editable text, int start, int end) {
+        if (text == null || start < 0 || end > text.length() || start >= end) return false;
+        for (Object span : text.getSpans(start, end, Object.class)) {
+            if (text.getSpanStart(span) < end && text.getSpanEnd(span) > start
+                    && (span instanceof android.text.style.CharacterStyle || span instanceof android.text.style.ParagraphStyle)
+                    && !(span instanceof Emoji.EmojiSpan)) return false;
+        }
+        // Do not transform transient IME composition.
+        for (Object span : text.getSpans(start, end, Object.class)) {
+            if ((text.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0
+                    && text.getSpanStart(span) < end && text.getSpanEnd(span) > start) return false;
+        }
+        return true;
+    }
+
+    private boolean addComposerCaseOptions(ItemOptions options, ChatActivityEditTextCaption field) {
+        if (field == null || !composerCaseEnabled(field)) return false;
+        final int a = field.getSelectionStart(), b = field.getSelectionEnd();
+        final int start = Math.min(a, b), end = Math.max(a, b);
+        final Editable source = field.getText();
+        if (!plainComposerRange(source, start, end) || end - start > 16384) return false;
+        final String selected = source.subSequence(start, end).toString();
+        final String upper = selected.toUpperCase(Locale.ROOT), lower = selected.toLowerCase(Locale.ROOT);
+        final int account = currentAccount, thread = getThreadMessageId();
+        final long dialog = dialog_id;
+        final MessageObject editing = editingMessageObject;
+        java.util.function.Consumer<String> apply = result -> {
+            if (!composerCaseEnabled(field) || currentAccount != account || dialog_id != dialog
+                    || thread != getThreadMessageId() || editingMessageObject != editing
+                    || field.getText() != source || !plainComposerRange(source, start, end)
+                    || !TextUtils.equals(source.subSequence(start, end), selected)) return;
+            field.composerHistory.boundary();
+            int oldLength = source.length();
+            source.replace(start, end, result);
+            // Select the inserted range even when Unicode casing expands it or a filter truncates it.
+            int newEnd = Math.max(start, Math.min(source.length(), end + source.length() - oldLength));
+            field.setSelection(Math.min(start, source.length()), newEnd);
+            field.composerHistory.boundary();
+        };
+        boolean hasUpper = !selected.equals(upper), hasLower = !selected.equals(lower);
+        if (hasUpper) options.add(org.telegram.messenger.OriGramSettingsStrings.ogText("composer_uppercase"), () -> apply.accept(upper));
+        if (hasLower) options.add(org.telegram.messenger.OriGramSettingsStrings.ogText("composer_lowercase"), () -> apply.accept(lower));
+        return hasUpper || hasLower;
+    }
+
     private void toggleFormatOptions() {
         if (formatOptions != null) {
             formatOptions.dismiss();
@@ -18419,7 +18486,24 @@ public class ChatActivityEnterView extends FrameLayout implements
             addComposerCalculation(options, field, calculation);
             options.addGap();
         }
-        ChatActivity.fillActionModeMenu(new MenuToItemOptions(options, messageEditText), parentFragment.getCurrentEncryptedChat(), true, true);
+        ChatActivity.fillActionModeMenu(new MenuToItemOptions(options, messageEditText) {
+            @Override
+            public android.view.MenuItem add(int groupId, int itemId, int order, CharSequence title) {
+                if (field != null && itemId == R.id.menu_link && field.hasEditableUrlAtSelection()) {
+                    title = getString(R.string.EditLink);
+                }
+                if (field != null) {
+                    int flag = EditTextCaption.composerMenuStyleFlag(itemId);
+                    int start = Math.min(field.getSelectionStart(), field.getSelectionEnd());
+                    int end = Math.max(field.getSelectionStart(), field.getSelectionEnd());
+                    if (flag != 0 && start >= 0 && end > start && (field.getCurrentStyle(start, end) & flag) != 0) {
+                        title = new SpannableStringBuilder("✓ ").append(title);
+                    }
+                }
+                return super.add(groupId, itemId, order, title);
+            }
+        }, parentFragment.getCurrentEncryptedChat(), true, true);
+        addComposerCaseOptions(options, field);
         options.forceTop(true);
         options.setOnDismiss(() -> {
             if (formatOptions == options) {

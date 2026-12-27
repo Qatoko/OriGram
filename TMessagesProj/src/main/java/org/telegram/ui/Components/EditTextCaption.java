@@ -229,6 +229,30 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         }
     }
 
+    protected static int composerMenuStyleFlag(int id) {
+        if (id == R.id.menu_bold) return TextStyleSpan.FLAG_STYLE_BOLD;
+        if (id == R.id.menu_italic) return TextStyleSpan.FLAG_STYLE_ITALIC;
+        if (id == R.id.menu_mono) return TextStyleSpan.FLAG_STYLE_MONO;
+        if (id == R.id.menu_strike) return TextStyleSpan.FLAG_STYLE_STRIKE;
+        if (id == R.id.menu_underline) return TextStyleSpan.FLAG_STYLE_UNDERLINE;
+        if (id == R.id.menu_spoiler) return TextStyleSpan.FLAG_STYLE_SPOILER;
+        return 0;
+    }
+
+    /** Preserve Telegram's normal add path and remove only a fully applied inline style. */
+    protected boolean removeAppliedComposerStyle(int flag) {
+        if (flag == 0) return false;
+        int a = selectionStart >= 0 && selectionEnd >= 0 ? selectionStart : getSelectionStart();
+        int b = selectionStart >= 0 && selectionEnd >= 0 ? selectionEnd : getSelectionEnd();
+        int start = Math.min(a, b), end = Math.max(a, b);
+        Editable editable = getText();
+        if (editable == null || start < 0 || end > editable.length() || start == end
+                || (getCurrentStyle(start, end) & flag) == 0) return false;
+        selectionStart = selectionEnd = -1;
+        removeStyle(flag, start, end);
+        return true;
+    }
+
     public void makeSelectedQuote() {
         makeSelectedQuote(false);
     }
