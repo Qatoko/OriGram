@@ -107,7 +107,7 @@ public final class OriGramDraftInventory {
         public final int attachments;
 
         PreviewLine(CharSequence text, String thumbnail, boolean video, boolean spoiler, int attachments) {
-            this.text = text == null ? "" : text.toString();
+            this.text = OriGramDraftPresentation.safePreview(text);
             this.thumbnail = thumbnail;
             this.video = video;
             this.spoiler = spoiler;

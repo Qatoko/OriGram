@@ -5145,7 +5145,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         omitted++;
                         continue;
                     }
-                    String answer = (form.todo ? "☐ " : "• ") + (form.answers[i] == null ? "" : form.answers[i]);
+                    String answer = (form.todo ? "☐ " : "• ") + OriGramDraftPresentation.safePreview(form.answers[i]);
                     lines.add(new OriGramDraftInventory.PreviewLine(answer, null, false, false, 0));
                 }
             }
@@ -5786,7 +5786,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
             msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
             msg.message = TextUtils.isEmpty(draft.music.caption) ? names.toString()
-                    : draft.music.caption + "\n\n" + names;
+                    : OriGramDraftPresentation.safePreview(draft.music.caption) + "\n\n" + names;
             final MessageObject object = new MessageObject(account, msg, true, false);
             object.sendPreview = true;
             object.notime = true;
@@ -5811,7 +5811,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             msg.from_id = MessagesController.getInstance(account).getPeer(UserConfig.getInstance(account).getClientUserId());
             msg.peer_id = MessagesController.getInstance(account).getPeer(chat.getDialogId());
             msg.message = TextUtils.isEmpty(draft.documents.caption) ? names.toString()
-                    : draft.documents.caption + "\n\n" + names;
+                    : OriGramDraftPresentation.safePreview(draft.documents.caption) + "\n\n" + names;
             final MessageObject object = new MessageObject(account, msg, true, false);
             object.sendPreview = true;
             object.notime = true;
@@ -5895,7 +5895,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     msg.media.photo.sizes.add(size);
                 }
                 msg.media.spoiler = photo.hasSpoiler;
-                msg.message = photo.caption == null ? "" : photo.caption.toString();
+                msg.message = OriGramDraftPresentation.safePreview(photo.caption);
                 final MessageObject object = new MessageObject(account, msg, true, false);
                 object.sendPreviewEntry = photo;
                 object.sendPreview = true;

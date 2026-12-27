@@ -28,6 +28,7 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramDraftInventory;
+import org.telegram.ui.Components.OriGramDraftPresentation;
 import org.telegram.ui.Components.RecyclerListView;
 
 import java.util.ArrayList;
@@ -52,8 +53,14 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         final int type;
         final String text, value;
         final Runnable action;
+        final int icon;
 
         Row(int type, String text, String value, Runnable action) {
+            this(type, text, value, action, 0);
+        }
+
+        Row(int type, String text, String value, Runnable action, int icon) {
+            this.icon = icon;
             this.type = type;
             this.text = text;
             this.value = value;
@@ -144,9 +151,10 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         loading = true;
         previewRequest++;
         final int token = ++request;
-        rows.clear();
-        info(tr("Загрузка сохранённых черновиков…", "Loading saved drafts…"));
-        adapter.notifyDataSetChanged();
+        if (rows.isEmpty()) {
+            info(tr("Загрузка черновиков…", "Loading drafts…"));
+            adapter.notifyDataSetChanged();
+        }
         OriGramDraftInventory.load(currentAccount, snapshot -> {
             if (destroyed || request != token || adapter == null) return;
             loading = false;
@@ -205,6 +213,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                     value(tr("Удалить сохранённые черновики", "Delete saved drafts"),
                             Integer.toString(deletable.size()), () -> confirmDelete(deletable));
                 }
+                header(tr("Черновики", "Drafts"));
                 String lastKey = null;
                 for (OriGramDraftInventory.Item item : snapshot.items) {
                     if (!item.chatKey.equals(lastKey)) {
@@ -216,7 +225,13 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                         name += " · " + oneLine(item.title);
                     }
                     String status = item.state == OriGramDraftInventory.State.SAVED ? "" : " · " + stateLabel(item.state);
-                    value(name + status, Integer.toString(item.count), () -> showDetails(item));
+                    String count = item.isNative() || item.kind == OriGramDraftInventory.EDIT
+                            ? "" : Integer.toString(item.count);
+                    rows.add(new Row(VALUE, name + status, count,
+                            () -> { if (!loading && !deleting) {
+                                if (item.canPreview()) openPreview(item);
+                                else showDetails(item);
+                            } }, OriGramDraftPresentation.icon(item.kind)));
                 }
             }
             info(tr("Размеры относятся только к сохранённым данным OriGram. Текст и голосовые черновики Telegram показаны без копирования и управляются в штатном редакторе. Секретные чаты, новые открытые пикеры и кандидаты на замену не включены.",
@@ -284,7 +299,12 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
             }
             if (name == null || name.trim().isEmpty()) name = tr("Чат ", "Chat ") + dialog;
             if (edit) name += " · " + tr("Сообщение ", "Message ") + parts[4];
-            if (thread != 0) name += " · " + tr("Тема ", "Topic ") + thread;
+            if (thread != 0) {
+                TLRPC.TL_forumTopic topic = DialogObject.isChatDialog(dialog)
+                        ? getMessagesController().getTopicsController().findTopic(-dialog, thread) : null;
+                name += " · " + (topic != null && topic.title != null && !topic.title.isEmpty()
+                        ? topic.title : tr("Тема ", "Topic ") + thread);
+            }
             if (mode != 0) name += " · " + tr("Режим ", "Mode ") + mode;
             return oneLine(name);
         } catch (RuntimeException error) {
@@ -293,19 +313,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
     }
 
     private static String kindLabel(int kind) {
-        switch (kind) {
-            case OriGramDraftInventory.POLL: return LocaleController.getString(R.string.Poll);
-            case OriGramDraftInventory.TODO: return LocaleController.getString(R.string.Todo);
-            case OriGramDraftInventory.CONTACTS: return LocaleController.getString(R.string.AttachContact);
-            case OriGramDraftInventory.GALLERY: return LocaleController.getString(R.string.ChatGallery);
-            case OriGramDraftInventory.DOCUMENTS: return LocaleController.getString(R.string.ChatDocument);
-            case OriGramDraftInventory.MUSIC: return LocaleController.getString(R.string.AttachMusic);
-            case OriGramDraftInventory.LOCATION: return LocaleController.getString(R.string.ChatLocation);
-            case OriGramDraftInventory.EDIT: return LocaleController.getString(R.string.Edit);
-            case OriGramDraftInventory.NATIVE_TEXT: return tr("Текст", "Text");
-            case OriGramDraftInventory.NATIVE_VOICE: return tr("Голосовое сообщение", "Voice message");
-            default: return tr("Вложение", "Attachment");
-        }
+        return OriGramDraftPresentation.label(kind);
     }
 
     private static String stateLabel(OriGramDraftInventory.State state) {
@@ -407,8 +415,8 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         content.setPadding(dp(20), dp(8), dp(20), dp(12));
         scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
         if (preview.sourcesUnavailable) {
-            addPreviewText(content, tr("Некоторые исходные файлы или контакты недоступны. Черновик не изменён.",
-                    "Some source files or contacts are unavailable. The draft has not been changed."));
+            addPreviewText(content, tr("Исходные данные недоступны. Черновик сохранён.",
+                    "Some source data is unavailable. The draft is unchanged."));
         }
         for (OriGramDraftInventory.PreviewLine line : preview.lines) {
             if (item.kind == OriGramDraftInventory.GALLERY) {
@@ -437,8 +445,17 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         if (content.getChildCount() == 0) addPreviewText(content, tr("Нет доступного содержимого.", "No available content."));
         AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
         builder.setTitle(kindLabel(item.kind));
+        builder.setSubtitle(chatLabel(item.chatKey));
         builder.setView(scroll);
         builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        if (item.canDelete()) {
+            builder.setNegativeButton(LocaleController.getString(R.string.Delete),
+                    (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
+        }
+        if (item.isNative() && item.canPreview()) {
+            builder.setNegativeButton(tr("Открыть чат", "Open chat"), (dialog, which) -> openNativeChat(item));
+        }
+        builder.setNeutralButton(tr("Сведения", "Details"), (dialog, which) -> showDetails(item));
         showDialog(builder.create());
     }
 
@@ -520,7 +537,9 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                 ((TextInfoPrivacyCell) holder.itemView).setText(row.text);
             } else {
                 boolean divider = position + 1 < rows.size() && rows.get(position + 1).type == VALUE;
-                ((TextSettingsCell) holder.itemView).setTextAndValue(row.text, row.value, divider);
+                TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+                cell.setIcon(row.icon);
+                cell.setTextAndValue(row.text, row.value, divider);
             }
         }
     }

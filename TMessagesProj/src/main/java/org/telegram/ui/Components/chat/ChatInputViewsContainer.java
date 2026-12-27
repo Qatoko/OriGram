@@ -550,7 +550,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         // the same contour to indicate restoring the attachment.
         private Drawable draftIcon;
         private String draftLabel = "";
-        private int boundCount = -1;
+        private int boundCount = -1, boundKind = -1;
         private String boundTitle;
         private boolean settlingDiscard;
 
@@ -651,7 +651,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             setOnClickListener(v -> activate(false));
             setOnLongClickListener(v -> {
-                if (oriGramDraftListener == null || oriGramDrafts.isEmpty()) return false;
+                if (!isEnabled() || oriGramDraftListener == null || oriGramDrafts.isEmpty()) return false;
                 // A long press owns this stream; subsequent movement must
                 // not turn a preview into a scroll or a destructive swipe.
                 previewClaimed = true;
@@ -661,7 +661,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         }
 
         void activate(boolean discard) {
-            if (!oriGramDrafts.isEmpty() && oriGramDraftListener != null) {
+            if (isEnabled() && !oriGramDrafts.isEmpty() && oriGramDraftListener != null) {
                 if (oriGramDraftReplacement && discard) return;
                 oriGramDraftListener.onDraft(draftId, discard && draftId != 0, false);
             }
@@ -711,7 +711,14 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     if (!settlingDiscard || draftId != removedId || gestureRestoreAnimator != animator) return;
                     settlingDiscard = false;
                     gestureRestoreAnimator = null;
-                    activate(true);
+                    if (!oriGramDraftReplacement && oriGramDraftListener != null) {
+                        for (int i = 0; i < oriGramDrafts.size(); i++) {
+                            if (oriGramDrafts.get(i).id == removedId) {
+                                oriGramDraftListener.onDraft(removedId, true, false);
+                                break;
+                            }
+                        }
+                    }
                     for (int i = 0; i < oriGramDrafts.size(); i++) {
                         if (oriGramDrafts.get(i).id == removedId) {
                             restoreGestureCollapseProgress();
@@ -883,6 +890,15 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         resetOriGramDraftTouch();
         if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
         oriGramDraftSnapPending = false;
+        for (DraftBumpView view : oriGramDraftViews) {
+            view.settlingDiscard = false;
+            view.touchIdentityValid = false;
+            view.swiping = false;
+            view.stopGestureRestore();
+            view.gestureCollapseProgress = 0f;
+            view.cancelLongPress();
+            view.setPressed(false);
+        }
         super.onDetachedFromWindow();
     }
 
@@ -1028,32 +1044,20 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 final int overflowCount = overflow && i == count - 1 ? oriGramDrawnDrafts.size() - i : 0;
                 final long id = overflowCount > 0 ? 0 : draft.id;
                 if (!view.bound || view.draftId != id || view.overflowCount != overflowCount || view.iconColor != color
-                        || view.boundCount != draft.count || !java.util.Objects.equals(view.boundTitle, draft.title)) {
+                        || view.boundCount != draft.count || view.boundKind != draft.kind
+                        || !java.util.Objects.equals(view.boundTitle, draft.title)) {
                     if (overflowCount > 0) {
                         final String label = "+" + overflowCount;
                         view.bind(0, label, 0, label, color);
                     } else {
-                        final boolean form = draft.poll || draft.todo;
-                        final String type = org.telegram.messenger.LocaleController.getString(draft.todo
-                                ? org.telegram.messenger.R.string.Todo : draft.poll
-                                ? org.telegram.messenger.R.string.Poll : draft.contacts
-                                ? org.telegram.messenger.R.string.AttachContact : draft.documents
-                                ? org.telegram.messenger.R.string.ChatDocument : draft.music
-                                ? org.telegram.messenger.R.string.AttachMusic : draft.location
-                                ? org.telegram.messenger.R.string.ChatLocation : org.telegram.messenger.R.string.ChatGallery);
                         view.bind(draft.id, draft.count > 0 ? Integer.toString(draft.count) : "",
-                                draft.todo ? org.telegram.messenger.R.drawable.dialog_media_checklist_20
-                                : draft.poll ? org.telegram.messenger.R.drawable.dialog_media_poll_20
-                                : draft.contacts ? org.telegram.messenger.R.drawable.menu_contact_existing
-                                : draft.documents ? org.telegram.messenger.R.drawable.files_folder
-                                : draft.music ? org.telegram.messenger.R.drawable.files_music
-                                : draft.location ? org.telegram.messenger.R.drawable.msg_current_location : org.telegram.messenger.R.drawable.msg_media_gallery,
-                                type + (draft.count > 0 ? ", " + draft.count : "")
-                                        + (form && draft.title != null ? ", " + draft.title : ""), color);
+                                org.telegram.ui.Components.OriGramDraftPresentation.icon(draft.kind),
+                                org.telegram.ui.Components.OriGramDraftPresentation.title(draft.kind, draft.count, draft.title), color);
                     }
                     view.bound = true;
                     view.overflowCount = overflowCount;
                     view.boundCount = draft.count;
+                    view.boundKind = draft.kind;
                     view.boundTitle = draft.title;
                 }
                 final float targetCenter = period > 0f
@@ -1083,7 +1087,11 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 // The visual and touch widths shrink together at the edge.
                 // Full-size adjacent targets also must not overlap.
                 view.setScaleX(Math.min(1f, spacing / Math.max(1f, dp(48))) * view.viewportVisibility);
-                view.setEnabled(visible && view.viewportVisibility >= .5f && !oriGramDrafts.isEmpty());
+                // An exiting/recycled contour must not accept a touch for a stale draft.
+                boolean current = id == 0;
+                for (int j = 0; !current && j < oriGramDrafts.size(); j++) current = oriGramDrafts.get(j).id == id;
+                view.setEnabled(visible && view.viewportVisibility >= .5f && view.rowVisibility >= .5f
+                        && current && !oriGramDrafts.isEmpty());
                 view.setVisibility(visible ? VISIBLE : INVISIBLE);
             }
         }

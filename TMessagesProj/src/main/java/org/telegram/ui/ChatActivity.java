@@ -15595,12 +15595,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private String getOriGramAttachmentDraftTitle(ChatAttachAlert.OriGramAttachmentDraftInfo draft) {
-        if (!draft.poll && !draft.todo) return getString(draft.location ? R.string.ChatLocation : draft.music ? R.string.AttachMusic : draft.documents ? R.string.ChatDocument : draft.contacts ? R.string.AttachContact : R.string.ChatGallery) + " · " + draft.count;
-        final String type = getString(draft.todo ? R.string.Todo : R.string.Poll);
-        if (TextUtils.isEmpty(draft.title)) return type;
-        final String line = draft.title.replace('\n', ' ');
-        final String title = line.length() > 80 ? line.substring(0, 80) + "…" : line;
-        return type + " · " + title;
+        return org.telegram.ui.Components.OriGramDraftPresentation.title(draft.kind, draft.count, draft.title);
     }
 
     private long oriGramDraftInteraction;
@@ -15623,8 +15618,12 @@ public class ChatActivity extends BaseFragment implements
             for (int i = 0; i < drafts.size(); i++) titles[i] = getOriGramAttachmentDraftTitle(drafts.get(i));
             if (titles.length == 0) return;
             final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
-            builder.setItems(titles, (dialog, which) -> AndroidUtilities.runOnUIThread(
-                    () -> onOriGramAttachmentDraftBump(drafts.get(which).id, false, preview)));
+            builder.setItems(titles, (dialog, which) -> AndroidUtilities.runOnUIThread(() -> {
+                if (oriGramDraftInteraction == interaction && key.equals(oriGramChatMediaDraftKey())
+                        && which >= 0 && which < drafts.size()) {
+                    onOriGramAttachmentDraftBump(drafts.get(which).id, false, preview);
+                }
+            }));
             showDialog(builder.create());
             return;
         }
@@ -15639,6 +15638,7 @@ public class ChatActivity extends BaseFragment implements
             })) return;
             if (!ChatAttachAlert.showOriGramAttachmentDraftPreview(key, id, this, themeDelegate)) {
                 ChatAttachAlert.releaseOriGramIdleDraftContent(key, id);
+                BulletinFactory.of(this).createErrorBulletin(getString(R.string.AccessError)).show();
             }
             return;
         }
@@ -15732,6 +15732,7 @@ public class ChatActivity extends BaseFragment implements
                 if (!chatAttachAlert.restoreOriGramAttachmentDraft(draftId)) {
                     // A restriction changed: keep the draft, don't consume it into an empty picker.
                     chatAttachAlert.dismiss(true);
+                    BulletinFactory.of(this).createErrorBulletin(getString(R.string.AccessError)).show();
                 }
             } else {
                 if (recentPhoto && chatAttachAlert.getCurrentAttachLayout() == chatAttachAlert.getPhotoLayout()) {
