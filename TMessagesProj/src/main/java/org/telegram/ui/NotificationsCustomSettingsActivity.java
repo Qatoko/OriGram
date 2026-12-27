@@ -927,7 +927,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     }
 
     private boolean rowEnabled(ItemInner item) {
-        if (isAdditionalOption(item) && !expanded) return false;
+        if (isAdditionalOption(item) && (!expanded || additionalOptionsProgress < 1f)) return false;
         if (item.id == BUTTON_IMPORTANT_STORIES || item.id == BUTTON_NEW_STORIES
                 || item.id == BUTTON_ENABLE || item.viewType == VIEW_TYPE_CHECK2
                 || item.viewType == VIEW_TYPE_BUTTON || item.viewType == VIEW_TYPE_EXPAND) return true;
@@ -1273,6 +1273,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 updateAdditionalOptionRows();
             }
         });
+        updateAdditionalOptionRows();
         animator.start();
     }
 
@@ -1537,6 +1538,13 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     @Override
     public void onPause() {
         super.onPause();
+        if (additionalOptionsAnimator != null) {
+            android.animation.ValueAnimator previous = additionalOptionsAnimator;
+            additionalOptionsAnimator = null;
+            previous.cancel();
+            additionalOptionsProgress = expanded ? 1f : 0f;
+            updateAdditionalOptionRows();
+        }
         getNotificationCenter().removeObserver(this, NotificationCenter.notificationsSettingsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.reloadHints);
     }
@@ -1985,11 +1993,11 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
 
         void updateAdditionalVisibility() {
             boolean additional = isAdditionalOption(item);
-            setImportantForAccessibility(additional && additionalOptionsProgress < 1f
+            setImportantForAccessibility(additional && (!expanded || additionalOptionsProgress < 1f)
                     ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
             if (dropdown != null) dropdown.setAlpha(additional ? additionalOptionsProgress : 1f);
             if (additional) {
-                boolean enabled = expanded && additionalOptionsProgress >= 1f && rowEnabled(item);
+                boolean enabled = rowEnabled(item);
                 if (isEnabled() != enabled) setControlsEnabled(enabled);
                 requestLayout();
             }
