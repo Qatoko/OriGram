@@ -86,7 +86,6 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckBoxCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
@@ -109,6 +108,10 @@ import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.SlideChooseView;
+import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramCapsuleSlider;
+import org.telegram.ui.Components.OriGramInlineLabelIcon;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.StorageDiagramView;
 import org.telegram.ui.Components.StorageUsageView;
 import org.telegram.ui.Components.TypefaceSpan;
@@ -760,15 +763,10 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             sectionsEndRow = -1;
         }
 
-        itemInners.add(new ItemInner(VIEW_TYPE_HEADER, LocaleController.getString(R.string.AutoDeleteCachedMedia), null));
         itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_USER));
-        itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_GROUP));
-        itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_CHANNEL));
-        itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_STORIES));
         itemInners.add(ItemInner.asInfo(LocaleController.getString(R.string.KeepMediaInfoPart)));
 
         if (totalDeviceSize > 0) {
-            itemInners.add(new ItemInner(VIEW_TYPE_HEADER, LocaleController.getString(R.string.MaxCacheSize), null));
             itemInners.add(new ItemInner(VIEW_TYPE_MAX_CACHE_SIZE));
             itemInners.add(ItemInner.asInfo(LocaleController.getString(R.string.MaxCacheSizeInfo)));
         }
@@ -1322,14 +1320,6 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
 //                    return;
 //                }
                 showClearCacheDialog(item.entities);
-            } else if (item.keepMediaType >= 0) {
-                KeepMediaPopupView windowLayout = new KeepMediaPopupView(this, view.getContext());
-                ActionBarPopupWindow popupWindow = AlertsCreator.createSimplePopup(CacheControlActivity.this, windowLayout, view, x, y);
-                windowLayout.update(itemInners.get(position).keepMediaType);
-                windowLayout.setParentWindow(popupWindow);
-                windowLayout.setCallback((type, keepMedia) -> {
-                    AndroidUtilities.updateVisibleRows(listView);
-                });
             }
         });
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -2386,6 +2376,116 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         updateChart();
     }
 
+    private final class RetentionSettings extends LinearLayout {
+        private final int[] types = {KEEP_MEDIA_TYPE_USER, KEEP_MEDIA_TYPE_GROUP,
+                KEEP_MEDIA_TYPE_CHANNEL, KEEP_MEDIA_TYPE_STORIES};
+        private final int[] titles = {R.string.PrivateChats, R.string.GroupChats, R.string.CacheChannels, R.string.CacheStories};
+        private final int[] icons = {R.drawable.msg_filled_menu_users, R.drawable.msg_filled_menu_groups,
+                R.drawable.msg_filled_menu_channels, R.drawable.msg_filled_stories};
+        private final OriGramActionButton[] buttons = new OriGramActionButton[types.length];
+
+        RetentionSettings(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0,
+                    dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
+            setTag(RecyclerListView.TAG_NOT_SECTION);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            for (int i = 0; i < types.length; i++) {
+                final int type = types[i];
+                OriGramActionButton button = new OriGramActionButton(context, getResourceProvider(),
+                        OriGramActionButton.Kind.ACTION, "");
+                OriGramInlineLabelIcon.apply(button, icons[i]);
+                button.setMaxLines(4);
+                button.setOnClickListener(v -> {
+                    if (getParentActivity() == null || !button.isAttachedToWindow()) return;
+                    KeepMediaPopupView popup = new KeepMediaPopupView(CacheControlActivity.this, context);
+                    popup.update(type);
+                    ActionBarPopupWindow window = AlertsCreator.createSimplePopup(CacheControlActivity.this,
+                            popup, button, button.getWidth() / 2f, button.getHeight() / 2f);
+                    if (window == null) return;
+                    popup.setParentWindow(window);
+                    popup.setCallback((changedType, keepMedia) -> refresh());
+                });
+                buttons[i] = button;
+                addView(button, new LinearLayout.LayoutParams(-1, -2));
+            }
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                            LocaleController.getString(R.string.AutoDeleteCachedMedia)), buttons);
+            refresh();
+        }
+
+        void refresh() {
+            CacheByChatsController controller = getMessagesController().getCacheByChatsController();
+            for (int i = 0; i < types.length; i++) {
+                String title = LocaleController.getString(titles[i]);
+                String value = CacheByChatsController.getKeepMediaString(controller.getKeepMedia(types[i]));
+                int count = controller.getKeepMediaExceptions(types[i]).size();
+                if (count > 0) value += " · " + LocaleController.formatPluralString("ExceptionShort", count, count);
+                android.text.SpannableStringBuilder label = new android.text.SpannableStringBuilder(title);
+                label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                label.append('\n');
+                int start = label.length();
+                label.append(value);
+                label.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, label.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                label.setSpan(new android.text.style.ForegroundColorSpan(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider())),
+                        start, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                buttons[i].setText(label);
+                // Reapply the inline icon after changing the centered label.
+                OriGramInlineLabelIcon.apply(buttons[i], icons[i]);
+                buttons[i].setContentDescription(title + ", " + value);
+            }
+        }
+    }
+
+    private final class CacheLimitSettings extends LinearLayout {
+        private final ArrayList<Integer> options = new ArrayList<>();
+        private final OriGramCapsuleSlider slider;
+
+        CacheLimitSettings(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0,
+                    dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
+            setTag(RecyclerListView.TAG_NOT_SECTION);
+            setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            slider = new OriGramCapsuleSlider(context, getResourceProvider(),
+                    LocaleController.getString(R.string.MaxCacheSize),
+                    i -> i >= 0 && i < options.size() ? limitLabel(options.get(i)) : "",
+                    i -> {
+                        if (i >= 0 && i < options.size())
+                            SharedConfig.getPreferences().edit().putInt("cache_limit", options.get(i)).apply();
+                    }, false, false);
+            addView(slider, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(), null, slider);
+            refresh();
+        }
+
+        private String limitLabel(int limit) {
+            return limit == Integer.MAX_VALUE ? LocaleController.getString(R.string.NoLimit)
+                    : limit == 1 ? "300 MB" : limit + " GB";
+        }
+
+        void refresh() {
+            float totalSizeInGb = (int) (totalDeviceSize / 1024L / 1024L) / 1000.0f;
+            java.util.TreeSet<Integer> available = new java.util.TreeSet<>();
+            if (totalSizeInGb <= 17) available.add(2);
+            if (totalSizeInGb > 5) available.add(5);
+            if (totalSizeInGb > 16) available.add(16);
+            if (totalSizeInGb > 32) available.add(32);
+            available.add(Integer.MAX_VALUE);
+            int current = SharedConfig.getPreferences().getInt("cache_limit", Integer.MAX_VALUE);
+            if (current > 0) available.add(current);
+            options.clear();
+            options.addAll(available);
+            int index = options.indexOf(current);
+            slider.setState(0, options.size() - 1, index < 0 ? options.size() - 1 : index);
+        }
+    }
+
     private class ListAdapter extends AdapterWithDiffUtils {
 
         private Context mContext;
@@ -2397,7 +2497,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == migrateOldFolderRow || (holder.getItemViewType() == VIEW_TYPE_STORAGE && (totalSize > 0) && !calculating) || holder.getItemViewType() == VIEW_TYPE_CHAT || holder.getItemViewType() == VIEW_TYPE_KEEP_MEDIA_CELL || holder.getItemViewType() == VIEW_TYPE_SECTION;
+            return position == migrateOldFolderRow || (holder.getItemViewType() == VIEW_TYPE_STORAGE && (totalSize > 0) && !calculating) || holder.getItemViewType() == VIEW_TYPE_CHAT || holder.getItemViewType() == VIEW_TYPE_SECTION;
         }
 
         @Override
@@ -2454,7 +2554,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     view = flickerLoadingView;
                     break;
                 case VIEW_TYPE_KEEP_MEDIA_CELL:
-                    view = new TextCell(mContext);
+                    view = new RetentionSettings(mContext);
                     break;
                 case VIEW_TYPE_CHART:
                     view = cacheChart = new CacheChart(mContext) {
@@ -2529,46 +2629,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     view = clearCacheButton = new ClearCacheButtonInternal(mContext);
                     break;
                 case VIEW_TYPE_MAX_CACHE_SIZE:
-                    SlideChooseView slideChooseView2 = new SlideChooseView(mContext);
-                    view = slideChooseView2;
-
-                    float totalSizeInGb = (int) (totalDeviceSize / 1024L / 1024L) / 1000.0f;
-                    ArrayList<Integer> options = new ArrayList<>();
-//                    if (BuildVars.DEBUG_PRIVATE_VERSION) {
-//                        options.add(1);
-//                    }
-                    if (totalSizeInGb <= 17) {
-                        options.add(2);
-                    }
-                    if (totalSizeInGb > 5) {
-                        options.add(5);
-                    }
-                    if (totalSizeInGb > 16) {
-                        options.add(16);
-                    }
-                    if (totalSizeInGb > 32) {
-                        options.add(32);
-                    }
-                    options.add(Integer.MAX_VALUE);
-                    String[] values = new String[options.size()];
-                    for (int i = 0; i < options.size(); i++) {
-                        if (options.get(i) == 1) {
-                            values[i] = String.format("300 MB");
-                        } else if (options.get(i) == Integer.MAX_VALUE) {
-                            values[i] = LocaleController.getString(R.string.NoLimit);
-                        } else {
-                            values[i] = String.format("%d GB", options.get(i));
-                        }
-                    }
-                    slideChooseView2.setCallback(i -> {
-                        SharedConfig.getPreferences().edit().putInt("cache_limit", options.get(i)).apply();
-                    });
-                    int currentLimit = SharedConfig.getPreferences().getInt("cache_limit", Integer.MAX_VALUE);
-                    int i = options.indexOf(currentLimit);
-                    if (i < 0) {
-                        i = options.size() - 1;
-                    }
-                    slideChooseView2.setOptions(i, values);
+                    view = new CacheLimitSettings(mContext);
                     break;
             }
             return new RecyclerListView.Holder(view);
@@ -2613,25 +2674,10 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     cell.setPad(item.pad ? 1 : 0);
                     break;
                 case VIEW_TYPE_KEEP_MEDIA_CELL:
-                    TextCell textCell2 = (TextCell) holder.itemView;
-                    CacheByChatsController cacheByChatsController = getMessagesController().getCacheByChatsController();
-                    int keepMediaType = item.keepMediaType;
-                    int exceptionsCount = cacheByChatsController.getKeepMediaExceptions(itemInners.get(position).keepMediaType).size();
-                    String subtitle = null;
-                    if (exceptionsCount > 0) {
-                        subtitle = LocaleController.formatPluralString("ExceptionShort", exceptionsCount, exceptionsCount);
-                    }
-                    String value = CacheByChatsController.getKeepMediaString(cacheByChatsController.getKeepMedia(keepMediaType));
-                    if (itemInners.get(position).keepMediaType == KEEP_MEDIA_TYPE_USER) {
-                        textCell2.setTextAndValueAndColorfulIcon(LocaleController.getString(R.string.PrivateChats), value, true, R.drawable.msg_filled_menu_users, 0xFF4F85F6, 0xFF3568E8, true);
-                    } else if (itemInners.get(position).keepMediaType == KEEP_MEDIA_TYPE_GROUP) {
-                        textCell2.setTextAndValueAndColorfulIcon(LocaleController.getString(R.string.GroupChats), value, true, R.drawable.msg_filled_menu_groups, 0xFF55CA47, 0xFF27B434, true);
-                    } else if (itemInners.get(position).keepMediaType == KEEP_MEDIA_TYPE_CHANNEL) {
-                        textCell2.setTextAndValueAndColorfulIcon(LocaleController.getString(R.string.CacheChannels), value, true, R.drawable.msg_filled_menu_channels, 0xFFF09F1B, 0xFFE18A11, true);
-                    } else if (itemInners.get(position).keepMediaType == KEEP_MEDIA_TYPE_STORIES) {
-                        textCell2.setTextAndValueAndColorfulIcon(LocaleController.getString(R.string.CacheStories), value, false, R.drawable.msg_filled_stories, 0xFFF45255, 0xFFDF3955, false);
-                    }
-                    textCell2.setSubtitle(subtitle);
+                    ((RetentionSettings) holder.itemView).refresh();
+                    break;
+                case VIEW_TYPE_MAX_CACHE_SIZE:
+                    ((CacheLimitSettings) holder.itemView).refresh();
                     break;
                 case VIEW_TYPE_TEXT_SETTINGS:
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
@@ -3105,7 +3151,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 if (viewType == VIEW_TYPE_CHAT && entities != null && itemInner.entities != null) {
                     return entities.dialogId == itemInner.entities.dialogId;
                 }
-                if (viewType == VIEW_TYPE_CACHE_VIEW_PAGER || viewType == VIEW_TYPE_CHOOSER || viewType == VIEW_TYPE_STORAGE || viewType == VIEW_TYPE_TEXT_SETTINGS || viewType == VIEW_TYPE_CLEAR_CACHE_BUTTON) {
+                if (viewType == VIEW_TYPE_CACHE_VIEW_PAGER || viewType == VIEW_TYPE_CHOOSER || viewType == VIEW_TYPE_STORAGE || viewType == VIEW_TYPE_TEXT_SETTINGS || viewType == VIEW_TYPE_CLEAR_CACHE_BUTTON || viewType == VIEW_TYPE_MAX_CACHE_SIZE) {
                     return true;
                 }
                 if (viewType == VIEW_TYPE_HEADER) {
@@ -3248,6 +3294,19 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     }
 
     private void deldegagteThemeColors() {
+        if (listView != null) {
+            OriGramSettingsCapsules.refreshGroups(listView);
+            for (int i = 0; i < listView.getChildCount(); i++) {
+                View child = listView.getChildAt(i);
+                if (child instanceof RetentionSettings) {
+                    RetentionSettings row = (RetentionSettings) child;
+                    row.refresh();
+                    for (OriGramActionButton button : row.buttons) button.updateColors();
+                } else if (child instanceof CacheLimitSettings) {
+                    ((CacheLimitSettings) child).slider.updateColors();
+                }
+            }
+        }
         if (bottomSheet != null) {
             bottomSheet.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
         }
