@@ -471,6 +471,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             return order;
         }
         ArrayList<Integer> order = buildPreviewOrder(previewPeers);
+        if (!foldersOnly && selected == 0) order.add(0, 13);
         order.add(4);
         return order;
     }
@@ -1401,6 +1402,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             priorityDropdown.setChoiceIcons(R.drawable.origram_control_list, R.drawable.msg_pin, R.drawable.msg_pinnedlist);
             priorityDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(priorityDropdown);
+            OriGramToggleButton archiveMenu = new OriGramToggleButton(getContext(), provider,
+                    OriGramSettingsStrings.ogText("archive_in_folder_menu"));
+            archiveMenu.setLabelIcon(R.drawable.msg_archive);
+            archiveMenu.setChecked(SharedConfig.isOriGramArchiveInFolderMenu());
+            archiveMenu.setOnClickListener(v -> {
+                SharedConfig.setOriGramArchiveInFolderMenu(!SharedConfig.isOriGramArchiveInFolderMenu());
+                archiveMenu.setChecked(SharedConfig.isOriGramArchiveInFolderMenu());
+            });
+            addControl(archiveMenu);
 
         } else if (selected == 1 && avatarEditType>=0) {
             buildAvatarEditor();
@@ -1768,15 +1778,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             queueRefreshReal();
         });
         addControl(hideAll);
-        OriGramToggleButton archiveMenu = new OriGramToggleButton(getContext(), provider,
-                OriGramSettingsStrings.ogText("archive_in_folder_menu"));
-        archiveMenu.setLabelIcon(R.drawable.msg_archive);
-        archiveMenu.setChecked(SharedConfig.isOriGramArchiveInFolderMenu());
-        archiveMenu.setOnClickListener(v -> {
-            SharedConfig.setOriGramArchiveInFolderMenu(!SharedConfig.isOriGramArchiveInFolderMenu());
-            archiveMenu.setChecked(SharedConfig.isOriGramArchiveInFolderMenu());
-        });
-        addControl(archiveMenu);
     }
 
     private void refreshFolderPreview() {
@@ -1819,7 +1820,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             else if (i == 6) SharedConfig.setOriGramLoopFolders(false);
             else if (i == 7) SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
             else if (i == 8) SharedConfig.setOriGramHideAllChats(false);
-            else if (i == 9) SharedConfig.setOriGramArchiveInFolderMenu(false);
             else return;
             queueRefreshReal();
             buildControls();
@@ -2392,6 +2392,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i == 0) SharedConfig.setUseThreeLinesLayout(false);
             else if (i == 1) SharedConfig.setOriGramUnreadPriority(0);
+            else if (i == 2) SharedConfig.setOriGramArchiveInFolderMenu(false);
+            else return;
             refreshPreview();
             queueRefreshReal();
             buildControls();
@@ -2446,6 +2448,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (!foldersOnly && (all || selected == 0)) {
             SharedConfig.setUseThreeLinesLayout(false);
             SharedConfig.setOriGramUnreadPriority(0);
+            SharedConfig.setOriGramArchiveInFolderMenu(false);
         }
         if (!foldersOnly && (all || selected == 1)) {
             for (int type = DialogCell.ORIGRAM_AVATAR_PERSON; type < DialogCell.ORIGRAM_AVATAR_COUNT; type++) {
@@ -2472,7 +2475,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             SharedConfig.setOriGramLoopFolders(false);
             SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
             SharedConfig.setOriGramHideAllChats(false);
-            SharedConfig.setOriGramArchiveInFolderMenu(false);
         }
         refreshPreview();
         queueRefreshReal();

@@ -532,7 +532,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 public int getParentWidth() {
                     if (type == TYPE_ORIGRAM_MEDIA) {
                         int width = weatherRowWidth > 0 ? weatherRowWidth : super.getParentWidth();
-                        return Math.min(width, AndroidUtilities.dp(224));
+                        return width;
                     }
                     return (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS) && weatherRowWidth > 0
                             ? weatherRowWidth : super.getParentWidth();

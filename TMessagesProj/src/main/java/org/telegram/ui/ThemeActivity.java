@@ -2229,14 +2229,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 preview.refresh(false);
             });
             section.addView(reset, new LinearLayout.LayoutParams(-1, -2));
-            View[] children = new View[section.getChildCount()];
-            for (int i = 0; i < children.length; i++) children[i] = section.getChildAt(i);
-            OriGramSettingsCapsules.wrap(section, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(),
-                            fontText("Параметры шрифта", "Font axes")), children);
+            section.addView(OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                    fontText("Параметры шрифта", "Font axes")), 0, new LinearLayout.LayoutParams(-1, -2));
+            for (int i = 1; i < section.getChildCount(); i++) {
+                LinearLayout.LayoutParams row = (LinearLayout.LayoutParams) section.getChildAt(i).getLayoutParams();
+                row.topMargin = dp(OriGramSettingsCapsules.ROW_SIDE_DP);
+            }
             if (axesHost != null) {
                 axesHost.removeAllViews();
                 axesHost.addView(section, new LinearLayout.LayoutParams(-1, -2));
+                axesHost.setVisibility(View.VISIBLE);
             }
         }
 
@@ -2249,6 +2251,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void refreshAxes() {
             if (axesHost == null) return;
             axesHost.removeAllViews();
+            axesHost.setVisibility(View.GONE);
             int revision = ++controlsRevision;
             String id = org.telegram.messenger.OriGramSystemFonts.requestedId(getContext());
             if (!id.isEmpty()) loadVariableControls(id, revision);
@@ -2312,7 +2315,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     }, R.drawable.msg_palette);
             icons.setEnabled(!customUiIconPackBusy);
-            addGroup(icons);
+            controls.addView(icons, new LinearLayout.LayoutParams(-1, -2));
 
             java.util.List<org.telegram.messenger.OriGramSystemFonts.Entry> fonts =
                     org.telegram.messenger.OriGramSystemFonts.entries(context);
@@ -2346,11 +2349,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         refreshAxes();
                     }, R.drawable.origram_control_text);
             font.setEnabled(!localTextFontBusy);
-            addGroup(font);
+            controls.addView(font, new LinearLayout.LayoutParams(-1, -2));
             axesHost = new LinearLayout(context);
             axesHost.setOrientation(VERTICAL);
+            axesHost.setVisibility(View.GONE);
             controls.addView(axesHost, new LinearLayout.LayoutParams(-1, -2));
-            refreshAxes();
 
             java.util.List<org.telegram.messenger.OriGramLocalEmoji.Entry> emojiPacks =
                     org.telegram.messenger.OriGramLocalEmoji.entries(context);
@@ -2380,7 +2383,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     }, R.drawable.input_smile);
             emoji.setEnabled(!localEmojiBusy);
-            addGroup(emoji);
+            controls.addView(emoji, new LinearLayout.LayoutParams(-1, -2));
 
             OriGramActionButton launcher = new OriGramActionButton(context, getResourceProvider(),
                     OriGramActionButton.Kind.EXPAND, fontText("Иконка приложения", "App icon"));
@@ -2389,7 +2392,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             AppIconsSelectorCell selector = new AppIconsSelectorCell(context, ThemeActivity.this, currentAccount);
             controls.addView(launcher, new LinearLayout.LayoutParams(-1, -2));
             controls.addView(selector, new LinearLayout.LayoutParams(-1, -2));
-            OriGramSettingsCapsules.Group group = OriGramSettingsCapsules.wrap(controls, getResourceProvider(), null, launcher, selector);
+            OriGramSettingsCapsules.Group group = OriGramSettingsCapsules.wrap(controls, getResourceProvider(), null,
+                    icons, font, axesHost, emoji, launcher, selector);
+            refreshAxes();
             OriGramSettingsCapsules.Dependency dependency = OriGramSettingsCapsules.dependentRows(group, launcher, selector);
             dependency.setExpanded(launcherExpanded, false);
             launcher.setOnClickListener(view -> {
@@ -3098,6 +3103,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             addView(previewArea, new LinearLayout.LayoutParams(-1, 0, 1f));
 
             previewViewport = new ScrollView(context);
+            previewViewport.setFillViewport(true);
             previewViewport.setVerticalScrollBarEnabled(false);
             previewViewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
             previewViewport.setClipToOutline(true);
