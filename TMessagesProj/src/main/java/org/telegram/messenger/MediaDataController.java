@@ -419,6 +419,7 @@ public class MediaDataController extends BaseController {
         draftMessages.clear();
         draftPreferences.edit().clear().apply();
         draftVoices.clear();
+        exactDraftVoices.clear();
         draftVoicesLoaded = false;
         ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE).edit().clear().apply();
         clearAiChatStyles(); // [AI-ALWAYS]
@@ -8136,6 +8137,7 @@ public class MediaDataController extends BaseController {
             boolean sameDraft;
             if (currentDraft != null) {
                 sameDraft = (currentDraft.message.equals(draftMessage.message)
+                    && draftEntitiesEqual(currentDraft.entities, draftMessage.entities)
                     && replyToEquals(currentDraft.reply_to, draftMessage.reply_to)
                     && suggestedPostEquals(currentDraft.suggested_post, draftMessage.suggested_post)
                     && richMessageEquals(currentDraft.rich_message, draftMessage.rich_message)
@@ -8191,7 +8193,7 @@ public class MediaDataController extends BaseController {
         if ((a == null) != (b == null)) {
             return false;
         }
-        if (AmountUtils.Amount.equals(a.price, b.price) || a.schedule_date != b.schedule_date) {
+        if (!AmountUtils.Amount.equals(a.price, b.price) || a.schedule_date != b.schedule_date) {
             return false;
         }
         if (a.accepted != b.accepted || a.rejected != b.rejected) {
@@ -8252,11 +8254,35 @@ public class MediaDataController extends BaseController {
         return input;
     }
 
+    private static boolean draftEntitiesEqual(ArrayList<TLRPC.MessageEntity> a, ArrayList<TLRPC.MessageEntity> b) {
+        if (a == b) return true;
+        int count = a == null ? 0 : a.size();
+        if (count != (b == null ? 0 : b.size())) return false;
+        for (int i = 0; i < count; i++) {
+            TLRPC.MessageEntity left = a.get(i), right = b.get(i);
+            if (left == right) continue;
+            if (left == null || right == null || left.getClass() != right.getClass()) return false;
+            SerializedData first = new SerializedData(), second = new SerializedData();
+            try {
+                left.serializeToStream(first);
+                right.serializeToStream(second);
+                if (!Arrays.equals(first.toByteArray(), second.toByteArray())) return false;
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+                return false;
+            } finally {
+                first.cleanup();
+                second.cleanup();
+            }
+        }
+        return true;
+    }
+
     private static boolean replyToEquals(TLRPC.InputReplyTo a, TLRPC.InputReplyTo b) {
         if (a == b) {
             return true;
         }
-        if (a instanceof TLRPC.TL_inputReplyToMessage != b instanceof TLRPC.TL_inputReplyToMessage) {
+        if (a == null || b == null || a.getClass() != b.getClass()) {
             return false;
         }
         if (a instanceof TLRPC.TL_inputReplyToMessage) {
@@ -8269,12 +8295,19 @@ public class MediaDataController extends BaseController {
             if ((a.quote_rich != null || b.quote_rich != null) && !RichQuote.equals(a.quote_rich, b.quote_rich)) {
                 return false;
             }
-            return a.reply_to_msg_id == b.reply_to_msg_id;
+            return a.reply_to_msg_id == b.reply_to_msg_id
+                    && a.top_msg_id == b.top_msg_id
+                    && a.quote_offset == b.quote_offset
+                    && draftEntitiesEqual(a.quote_entities, b.quote_entities)
+                    && MessageObject.peersEqual(a.monoforum_peer_id, b.monoforum_peer_id);
         }
         if (a instanceof TLRPC.TL_inputReplyToStory) {
             return MessageObject.peersEqual(a.peer, b.peer) && a.story_id == b.story_id;
         }
-        return true;
+        if (a instanceof TLRPC.TL_inputReplyToMonoForum) {
+            return MessageObject.peersEqual(a.monoforum_peer_id, b.monoforum_peer_id);
+        }
+        return false;
     }
 
     private static TLRPC.InputReplyTo toInputReplyTo(int currentAccount, TLRPC.MessageReplyHeader reply_to) {
@@ -8318,7 +8351,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void saveDraft(long dialogId, long threadId, TLRPC.DraftMessage draft, TLRPC.Message replyToMessage, boolean fromServer) {
-        if (getMessagesController().isForum(dialogId) && threadId == 0 && TextUtils.isEmpty(draft.message)) {
+        if (draft != null && getMessagesController().isForum(dialogId) && threadId == 0 && TextUtils.isEmpty(draft.message)) {
             if (draft.reply_to instanceof TLRPC.TL_inputReplyToMessage) {
                 ((TLRPC.TL_inputReplyToMessage) draft.reply_to).reply_to_msg_id = 0;
             }
@@ -10217,12 +10250,27 @@ public class MediaDataController extends BaseController {
     }
 
     private boolean draftVoicesLoaded = false;
+    // Legacy native hash keys remain readable; new records use full identity
+    // in the same preference file, so different chats cannot overwrite each other.
     public LongSparseArray<DraftVoice> draftVoices = new LongSparseArray<>();
+    private final HashMap<String, DraftVoice> exactDraftVoices = new HashMap<>();
+
+    private static String voiceKey(long owner, long dialog, long topic) {
+        return "v:" + owner + ":" + dialog + ":" + topic;
+    }
+
+    private SharedPreferences voiceDraftPreferences() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE);
+    }
+
     private void loadDraftVoiceMessages() {
         if (draftVoicesLoaded) return;
-        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE);
-        Set<? extends Map.Entry<String, ?>> entries = prefs.getAll().entrySet();
+        long user = getUserConfig().getClientUserId();
+        if (user == 0) return;
+        Set<? extends Map.Entry<String, ?>> entries = voiceDraftPreferences().getAll().entrySet();
         draftVoices.clear();
+        exactDraftVoices.clear();
+        // Prefer exact rows over older numeric rows with the same known owner.
         for (Map.Entry<String, ?> entry : entries) {
             try {
                 String key = entry.getKey();
@@ -10230,63 +10278,96 @@ public class MediaDataController extends BaseController {
                 if (!(value instanceof String)) continue;
                 DraftVoice draft = DraftVoice.fromString((String) value);
                 if (draft == null) continue;
-                long hash = Long.parseLong(key);
-                if (draft.oriGramOwner != 0 && (draft.oriGramOwner != getUserConfig().getClientUserId()
-                        || hash != Objects.hash(draft.oriGramDialog, draft.oriGramTopic))) continue;
-                draftVoices.put(hash, draft);
+                if (key.startsWith("v:")) {
+                    if (draft.oriGramOwner == user && key.equals(voiceKey(user, draft.oriGramDialog, draft.oriGramTopic))) {
+                        exactDraftVoices.put(key, draft);
+                    }
+                } else {
+                    long hash = Long.parseLong(key);
+                    if (draft.oriGramOwner != 0 && (draft.oriGramOwner != user
+                            || hash != Objects.hash(draft.oriGramDialog, draft.oriGramTopic))) continue;
+                    draftVoices.put(hash, draft);
+                }
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
         }
         draftVoicesLoaded = true;
     }
+
+    private DraftVoice legacyVoice(long dialog, long topic) {
+        DraftVoice draft = draftVoices.get(Objects.hash(dialog, topic));
+        if (draft != null && draft.oriGramOwner != 0 && (draft.oriGramOwner != getUserConfig().getClientUserId()
+                || draft.oriGramDialog != dialog || draft.oriGramTopic != topic)) return null;
+        return draft;
+    }
+
     public void toggleDraftVoiceOnce(long dialog_id, long topic_id, boolean once) {
         DraftVoice draft = getDraftVoice(dialog_id, topic_id);
         if (draft != null && draft.once != once) {
             draft.once = once;
-            SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE);
-            prefs.edit().putString(Objects.hash(dialog_id, topic_id) + "", draft.toString()).apply();
+            pushDraftVoiceMessage(dialog_id, topic_id, draft);
         }
     }
+
     public void setDraftVoiceRegion(long dialog_id, long topic_id, float left, float right) {
         DraftVoice draft = getDraftVoice(dialog_id, topic_id);
         if (draft != null && (Math.abs(draft.left - left) >= 0.001f || Math.abs(draft.right - right) >= 0.001f)) {
             draft.left = left;
             draft.right = right;
-            SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE);
-            prefs.edit().putString(Objects.hash(dialog_id, topic_id) + "", draft.toString()).apply();
+            pushDraftVoiceMessage(dialog_id, topic_id, draft);
         }
-    }
-    public void pushDraftVoiceMessage(long dialog_id, long topic_id, DraftVoice draft) {
-        loadDraftVoiceMessages();
-        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE);
-        final long hash = Objects.hash(dialog_id, topic_id);
-        final String key = hash + "";
-        if (draft == null) {
-            prefs.edit().remove(key).apply();
-            draftVoices.remove(hash);
-        } else {
-            draft.oriGramOwner = getUserConfig().getClientUserId();
-            draft.oriGramDialog = dialog_id;
-            draft.oriGramTopic = topic_id;
-            prefs.edit().putString(key, draft.toString()).apply();
-            draftVoices.put(hash, draft);
-        }
-    }
-    public DraftVoice getDraftVoice(long dialog_id, long topic_id) {
-        loadDraftVoiceMessages();
-        DraftVoice draft = draftVoices.get(Objects.hash(dialog_id, topic_id));
-        if (draft != null && draft.oriGramOwner != 0 && (draft.oriGramOwner != getUserConfig().getClientUserId()
-                || draft.oriGramDialog != dialog_id || draft.oriGramTopic != topic_id)) return null;
-        return draft;
     }
 
-    /** Read-only inventory of the native voice storage. No audio or waveform copies. */
-    public LongSparseArray<DraftVoice> getOriGramDraftVoices() {
+    public void pushDraftVoiceMessage(long dialog_id, long topic_id, DraftVoice draft) {
+        long user = getUserConfig().getClientUserId();
+        if (user == 0) return;
         loadDraftVoiceMessages();
-        LongSparseArray<DraftVoice> snapshot = new LongSparseArray<>(draftVoices.size());
+        final long hash = Objects.hash(dialog_id, topic_id);
+        final String key = voiceKey(user, dialog_id, topic_id);
+        SharedPreferences.Editor editor = voiceDraftPreferences().edit();
+        DraftVoice exact = exactDraftVoices.get(key);
+        DraftVoice legacy = legacyVoice(dialog_id, topic_id);
+        // Never erase a known different chat on a hash collision. Unknown
+        // legacy entries are consumed only through the native legacy lookup.
+        boolean consumeLegacy = legacy != null && (legacy.oriGramOwner != 0 || exact == null && (draft == null || draft == legacy));
+        if (consumeLegacy) {
+            editor.remove(Long.toString(hash));
+            draftVoices.remove(hash);
+        }
+        if (draft == null) {
+            editor.remove(key);
+            exactDraftVoices.remove(key);
+        } else {
+            draft.oriGramOwner = user;
+            draft.oriGramDialog = dialog_id;
+            draft.oriGramTopic = topic_id;
+            editor.putString(key, draft.toString());
+            exactDraftVoices.put(key, draft);
+        }
+        editor.apply();
+    }
+
+    public DraftVoice getDraftVoice(long dialog_id, long topic_id) {
+        loadDraftVoiceMessages();
+        long user = getUserConfig().getClientUserId();
+        if (user == 0) return null;
+        DraftVoice exact = exactDraftVoices.get(voiceKey(user, dialog_id, topic_id));
+        return exact != null ? exact : legacyVoice(dialog_id, topic_id);
+    }
+
+    /** Header projection of the native voice storage, not a second persistent store. */
+    public Map<String, DraftVoice> getOriGramDraftVoices() {
+        loadDraftVoiceMessages();
+        Map<String, DraftVoice> snapshot = new HashMap<>(exactDraftVoices);
         for (int i = 0; i < draftVoices.size(); i++) {
-            snapshot.put(draftVoices.keyAt(i), draftVoices.valueAt(i));
+            DraftVoice draft = draftVoices.valueAt(i);
+            if (draft.oriGramOwner != 0) {
+                String key = voiceKey(draft.oriGramOwner, draft.oriGramDialog, draft.oriGramTopic);
+                if (!snapshot.containsKey(key)) snapshot.put(key, draft);
+            } else {
+                snapshot.put(Long.toString(draftVoices.keyAt(i)), draft);
+            }
         }
         return snapshot;
     }
@@ -10343,7 +10424,7 @@ public class MediaDataController extends BaseController {
             try {
                 if (string == null) return null;
                 if (!string.startsWith("@")) return null;
-                String[] parts = string.substring(1).split("\n");
+                String[] parts = string.substring(1).split("\n", 6);
                 if (parts.length < 6) return null;
                 DraftVoice draft = new DraftVoice();
                 draft.path = parts[0];
@@ -10365,11 +10446,8 @@ public class MediaDataController extends BaseController {
                     draft.left = 0.0f;
                     draft.right = 1.0f;
                 }
-                String[] recordSamplesParts = new String[parts.length - 5];
-                for (int i = 0; i < recordSamplesParts.length; ++i) {
-                    recordSamplesParts[i] = parts[5 + i];
-                }
-                String recordSamplesString = TextUtils.join("\n", recordSamplesParts);
+                // The waveform is binary char data; preserve embedded and trailing newlines.
+                String recordSamplesString = parts[5];
                 draft.recordSamples = new short[recordSamplesString.length()];
                 for (int i = 0; i < draft.recordSamples.length; ++i) {
                     draft.recordSamples[i] = (short) recordSamplesString.charAt(i);

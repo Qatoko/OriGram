@@ -305,6 +305,7 @@ public class ForumUtilities {
         args.putInt("unread_count", topic.unread_count);
         args.putBoolean("historyPreloaded", false);
         ChatActivity chatActivity = new ChatActivity(args);
+        chatActivity.setCurrentAccount(baseFragment.getCurrentAccount());
         TLRPC.Message message = topic.topicStartMessage;
         if (message == null) {
             TLRPC.TL_forumTopic topicLocal = baseFragment.getMessagesController().getTopicsController().findTopic(chatId, topic.id);

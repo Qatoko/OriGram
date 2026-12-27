@@ -11375,6 +11375,10 @@ public class ChatActivity extends BaseFragment implements
      */
     private void openSavedDialogFromSidebar(long savedDialogId) {
         if (savedDialogId == getSavedDialogId()) return;
+        if (!prepareOriGramDraftScopeChange()) {
+            if (topicsPanel != null) topicsPanel.setCurrentTopic(getSavedDialogId());
+            return;
+        }
 
         getConnectionsManager().cancelRequestsForGuid(classGuid);
         getMessagesStorage().cancelTasksForGuid(classGuid);
@@ -11414,6 +11418,7 @@ public class ChatActivity extends BaseFragment implements
             chatActivityEnterView.updateFieldHint(true);
         }
         applyDraftMaybe(true, true);
+        refreshOriGramAttachmentDrafts();
         if (searchItemListener != null && actionBar.isSearchFieldVisible()) {
             searchItemListener.onSearchPressed(null);
         }
@@ -11645,6 +11650,10 @@ public class ChatActivity extends BaseFragment implements
             if (message == null && topicId != 0) {
                 return;
             }
+            if (!prepareOriGramDraftScopeChange()) {
+                topicsTabs.setCurrentTopic(getTopicId());
+                return;
+            }
 
             lastSwitchTopicTime = SystemClock.uptimeMillis();
             topicChangedFromMessage = fromMessage;
@@ -11718,6 +11727,7 @@ public class ChatActivity extends BaseFragment implements
             hideFloatingDateView(true);
             hideFieldPanel(true);
             applyDraftMaybe(true, true);
+            refreshOriGramAttachmentDrafts();
             if (chatActivityEnterView != null) {
                 if (!UserObject.isBotForum(currentUser)) {
                     chatActivityEnterView.hidePopup(false);
@@ -11745,6 +11755,10 @@ public class ChatActivity extends BaseFragment implements
         });
         topicsTabs.setOnDialogSelected((dialogId, fromMessage) -> {
             if (dialogId == getTopicId()) return;
+            if (!prepareOriGramDraftScopeChange()) {
+                topicsTabs.setCurrentTopic(getTopicId());
+                return;
+            }
 
             lastSwitchTopicTime = SystemClock.uptimeMillis();
             topicChangedFromMessage = fromMessage;
@@ -11834,6 +11848,7 @@ public class ChatActivity extends BaseFragment implements
                 //}
             }
             applyDraftMaybe(true, true);
+            refreshOriGramAttachmentDrafts();
 
             reactionsMentionCount = topic != null ? topic.unread_reactions_count : 0;
             pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
@@ -15517,6 +15532,20 @@ public class ChatActivity extends BaseFragment implements
         if (emojiButton != null) {
             gifHintTextView.showForView(emojiButton, true);
         }
+        return true;
+    }
+
+    /** A forum tab changes this same fragment's identity; never carry its old picker into the next topic. */
+    private boolean prepareOriGramDraftScopeChange() {
+        if (chatActivityEnterView != null && (chatActivityEnterView.isEditingMessage()
+                || chatActivityEnterView.isRecordingAudioVideo() || chatActivityEnterView.hasAudioToSend())) return false;
+        final String oldKey = oriGramChatMediaDraftKey();
+        if (chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()) {
+            if (!chatAttachAlert.saveOriGramChatMediaDraft()) return false;
+        }
+        if (ChatAttachAlert.hasOriGramPendingDraftReplacement(oldKey)) return false;
+        ++oriGramDraftInteraction;
+        ChatAttachAlert.releaseOriGramDraftContent(oldKey, this, false);
         return true;
     }
 
@@ -33486,7 +33515,8 @@ public class ChatActivity extends BaseFragment implements
     private TLRPC.DraftMessage pausedDraft;
     private boolean pausedDraftSaved;
     public void applyDraftMaybe(boolean canClear, boolean forceSet) {
-        if (chatActivityEnterView == null || chatMode != 0 && chatMode != MODE_SUGGESTIONS && (chatMode != MODE_SAVED || getUserConfig().getClientUserId() != getSavedDialogId())) {
+        if (chatActivityEnterView == null || chatActivityEnterView.isEditingMessage()
+                || chatMode != 0 && chatMode != MODE_SUGGESTIONS && (chatMode != MODE_SAVED || getUserConfig().getClientUserId() != getSavedDialogId())) {
             return;
         }
         if (chatMode == MODE_SUGGESTIONS && (!ChatObject.isMonoForum(currentChat) || threadMessageId == 0 && ChatObject.canManageMonoForum(currentAccount, currentChat))) {
@@ -33516,9 +33546,13 @@ public class ChatActivity extends BaseFragment implements
                 CharSequence message;
                 if (!draftMessage.entities.isEmpty()) {
                     SpannableStringBuilder stringBuilder = SpannableStringBuilder.valueOf(draftMessage.message);
-                    MediaDataController.sortEntities(draftMessage.entities);
-                    for (int a = 0; a < draftMessage.entities.size(); a++) {
-                        TLRPC.MessageEntity entity = draftMessage.entities.get(a);
+                    ArrayList<TLRPC.MessageEntity> draftEntities = new ArrayList<>(draftMessage.entities);
+                    MediaDataController.sortEntities(draftEntities);
+                    for (int a = 0; a < draftEntities.size(); a++) {
+                        TLRPC.MessageEntity entity = draftEntities.get(a);
+                        if (entity == null || entity.offset < 0 || entity.length <= 0
+                                || entity.offset > stringBuilder.length()
+                                || entity.length > stringBuilder.length() - entity.offset) continue;
                         if (entity instanceof TLRPC.TL_inputMessageEntityMentionName || entity instanceof TLRPC.TL_messageEntityMentionName) {
                             long user_id;
                             if (entity instanceof TLRPC.TL_inputMessageEntityMentionName) {
@@ -33526,10 +33560,11 @@ public class ChatActivity extends BaseFragment implements
                             } else {
                                 user_id = ((TLRPC.TL_messageEntityMentionName) entity).user_id;
                             }
-                            if (entity.offset + entity.length < stringBuilder.length() && stringBuilder.charAt(entity.offset + entity.length) == ' ') {
-                                entity.length++;
+                            int end = entity.offset + entity.length;
+                            if (end < stringBuilder.length() && stringBuilder.charAt(end) == ' ') {
+                                end++;
                             }
-                            stringBuilder.setSpan(new URLSpanUserMention("" + user_id, 3), entity.offset, entity.offset + entity.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            stringBuilder.setSpan(new URLSpanUserMention("" + user_id, 3), entity.offset, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         } else if (entity instanceof TLRPC.TL_messageEntityCode || entity instanceof TLRPC.TL_messageEntityPre) {
                             TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
                             run.flags |= TextStyleSpan.FLAG_STYLE_MONO;

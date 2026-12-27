@@ -44,20 +44,18 @@ final class OriGramNativeDraftInventory {
                         null, -1, -1, OriGramDraftInventory.State.NATIVE, false, textRevision(draft)));
             }
         }
-        LongSparseArray<MediaDataController.DraftVoice> voices = controller.getOriGramDraftVoices();
-        for (int i = 0; i < voices.size(); i++) {
-            MediaDataController.DraftVoice draft = voices.valueAt(i);
+        java.util.Map<String, MediaDataController.DraftVoice> voices = controller.getOriGramDraftVoices();
+        for (java.util.Map.Entry<String, MediaDataController.DraftVoice> entry : voices.entrySet()) {
+            MediaDataController.DraftVoice draft = entry.getValue();
             if (draft == null) continue;
-            long hash = voices.keyAt(i);
             if (draft.oriGramOwner == 0) {
                 // Older native rows only contain a one-way hash of dialog/topic.
                 // Do not guess ownership or display the original path/recording.
-                String key = OriGramDraftIdentity.userPrefix(account, user) + "0:voice:" + hash;
+                String key = OriGramDraftIdentity.userPrefix(account, user) + "0:voice:" + entry.getKey();
                 items.add(new OriGramDraftInventory.Item(key, -2, OriGramDraftInventory.NATIVE_VOICE, 1, 0,
                         null, -1, -1, OriGramDraftInventory.State.NATIVE, false, null));
             } else if (draft.oriGramOwner == user && draft.oriGramDialog != 0
-                    && !DialogObject.isEncryptedDialog(draft.oriGramDialog)
-                    && hash == Objects.hash(draft.oriGramDialog, draft.oriGramTopic)) {
+                    && !DialogObject.isEncryptedDialog(draft.oriGramDialog)) {
                 String key = OriGramDraftIdentity.chatKey(account, user, draft.oriGramDialog, draft.oriGramTopic, 0);
                 items.add(new OriGramDraftInventory.Item(key, -2, OriGramDraftInventory.NATIVE_VOICE, 1, 0,
                         null, -1, -1, OriGramDraftInventory.State.NATIVE, false, voiceRevision(draft)));
@@ -112,6 +110,10 @@ final class OriGramNativeDraftInventory {
                     }
                 }
                 lines.add(new OriGramDraftInventory.PreviewLine(safe, null, false, false, 0));
+            }
+            if (draft.reply_to != null && draft.reply_to.reply_to_msg_id != 0) {
+                // The original reply/quote stays in Telegram's native editor.
+                lines.add(new OriGramDraftInventory.PreviewLine("#" + draft.reply_to.reply_to_msg_id, null, false, false, 0));
             }
         } else {
             MediaDataController.DraftVoice draft = controller.getDraftVoice(target[0], target[1]);
