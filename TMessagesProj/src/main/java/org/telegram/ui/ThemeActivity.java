@@ -1083,10 +1083,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean capturingGeometryFrame;
 
         void beginGeometryTransition() {
+            beginGeometryTransition(null);
+        }
+
+        private void beginGeometryTransition(Rect affected) {
             if (geometryAnimator != null || !isAttachedToWindow() || !isShown()
                     || getWidth() <= 0 || getHeight() <= 0 || isLayoutRequested()) return;
             Rect visible = new Rect();
             if (!getLocalVisibleRect(visible) || visible.isEmpty()) return;
+            if (affected != null && !visible.intersect(affected)) return;
             // Keep at most one bounded frame of the real preview, not a second
             // message tree. Continuous slider drags update the live layout directly.
             final float scale = Math.min(1f, (float) Math.sqrt(1000000.0 /
@@ -1123,6 +1128,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             });
             animator.start();
+        }
+
+        void beginMetadataTransition(MessageOption option) {
+            if (option == null || option == MessageOption.NO_TAILS) {
+                beginGeometryTransition();
+                return;
+            }
+            Rect affected = new Rect();
+            for (ChatMessageCell cell : getCells()) {
+                if (cell == null || cell.getMessageObject() == null) continue;
+                MessageObject message = cell.getMessageObject();
+                if (option == MessageOption.EDITED_ICON && message.messageOwner.edit_date != 0) {
+                    affected.union(0, cell.getTop(), getWidth(), cell.getBottom());
+                } else if (option == MessageOption.FORWARD_DATE && message.messageOwner.fwd_from != null) {
+                    // Forward metadata may reflow the message and everything below it.
+                    affected.union(0, cell.getTop(), getWidth(), getHeight());
+                }
+            }
+            if (!affected.isEmpty()) beginGeometryTransition(affected);
         }
 
         void finishGeometryTransition() {
@@ -2855,12 +2879,21 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             AndroidUtilities.cancelRunOnUIThread(notifyStickerChange);
             AndroidUtilities.runOnUIThread(notifyStickerChange, 120);
         }
+        private void beginMessageMetadataTransition(MessageOption option) {
+            if (!closing && selectedTab == 0 && bodyMorph == null) {
+                preview.beginMetadataTransition(option);
+            }
+        }
+
         final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers, showMediaSize;
         private org.telegram.ui.Components.OriGramToggleButton appearanceSwitch(Context context, MessageOption option, int icon) {
             org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
             button.setLabelIcon(icon);
             button.setChecked(option.enabled());
             button.setOnClickListener(v -> {
+                if (option == MessageOption.NO_TAILS || option == MessageOption.FORWARD_DATE) {
+                    beginMessageMetadataTransition(option);
+                }
                 option.set(!option.enabled());
                 button.setChecked(option.enabled());
                 refreshChatAppearancePreview();
@@ -3167,7 +3200,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(stickerSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             content.addView(stickerRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-            seconds = new org.telegram.ui.Components.OriGramSecondsControl(context, getResourceProvider(), SharedConfig.SECONDS_CHAT, () -> {
+            seconds = new org.telegram.ui.Components.OriGramSecondsControl(context, getResourceProvider(), SharedConfig.SECONDS_CHAT,
+                    () -> beginMessageMetadataTransition(null), () -> {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 updateSecondsButton();
                 refreshChatAppearancePreview();
@@ -3182,6 +3216,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             editedIcon.setLabelIcon(R.drawable.msg_edit);
             editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
             editedIcon.setOnClickListener(v -> {
+                beginMessageMetadataTransition(MessageOption.EDITED_ICON);
                 MessageOption.EDITED_ICON.set(!MessageOption.EDITED_ICON.enabled());
                 editedIcon.setChecked(MessageOption.EDITED_ICON.enabled());
                 refreshChatAppearancePreview();
@@ -3380,6 +3415,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 refreshChatAppearancePreview();
                 notifyEditedIconChanged();
                 return;
+            }
+            if (which == -1 && (SharedConfig.oriGramChatSeconds || MessageOption.NO_TAILS.enabled()
+                    || MessageOption.FORWARD_DATE.enabled() || MessageOption.EDITED_ICON.enabled())) {
+                beginMessageMetadataTransition(null);
+            } else if (which == 2 && SharedConfig.oriGramChatSeconds) {
+                beginMessageMetadataTransition(null);
+            } else if (which == 3 && MessageOption.NO_TAILS.enabled()) {
+                beginMessageMetadataTransition(MessageOption.NO_TAILS);
+            } else if (which == 4 && MessageOption.FORWARD_DATE.enabled()) {
+                beginMessageMetadataTransition(MessageOption.FORWARD_DATE);
+            } else if (which == 6 && MessageOption.EDITED_ICON.enabled()) {
+                beginMessageMetadataTransition(MessageOption.EDITED_ICON);
             }
             if (which == -1 || which == 0) setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
             if (which == -1 || which == 1) setBubbleRadius(17, true);
