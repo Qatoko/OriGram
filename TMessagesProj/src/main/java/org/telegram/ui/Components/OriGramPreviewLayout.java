@@ -127,6 +127,12 @@ public final class OriGramPreviewLayout {
                 available - Math.max(0, chrome) - Math.max(0, minimumBody) - previewGap()));
     }
 
+    /** A split editor reserves a stable viewport independent of sample content.
+     * Short windows reserve room for panel chrome and at least one control first. */
+    public static int splitPreviewHeight(int available, int chrome, int minimumBody) {
+        return fitPreview(available, Math.round(available * .43f), chrome, minimumBody);
+    }
+
     public static int panelHeight(int available, int previewHeight) {
         return Math.max(0, available - Math.max(0, previewHeight) - previewGap());
     }

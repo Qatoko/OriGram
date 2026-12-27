@@ -2630,6 +2630,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private class ChatAppearanceEditor extends OriGramPreviewLayout.Host {
         final ChatAppearancePreview preview, postPreview;
+        final LinearLayout messagePreviewContent;
         final FrameLayout previewArea;
         final ScrollView previewViewport;
         final LinearLayout panel;
@@ -2784,7 +2785,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             preview = new ChatAppearancePreview(context);
             postPreview = new ChatAppearancePreview(context, true);
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            previewViewport.addView(preview, new ScrollView.LayoutParams(-1, -2));
+            messagePreviewContent = new LinearLayout(context);
+            messagePreviewContent.setOrientation(VERTICAL);
+            messagePreviewContent.addView(preview, LayoutHelper.createLinear(-1, -2));
+            previewViewport.addView(messagePreviewContent, new ScrollView.LayoutParams(-1, -2));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                     OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
                     OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
@@ -2986,7 +2990,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
             stickerSample.setClipToOutline(true);
             stickerPreview.addView(stickerSample, LayoutHelper.createFrame(104, 104, Gravity.CENTER));
-            content.addView(stickerPreview, LayoutHelper.createLinear(-1, 120));
+            // The samples belong to the single scrollable preview above the panel.
+            messagePreviewContent.addView(stickerPreview, LayoutHelper.createLinear(-1, 120));
             stickerSize = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), ogText("sticker_size"),
                     value -> value + "%", value -> {
                 SharedConfig.setOriGramStickerSize(value);
@@ -3039,10 +3044,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     ThemePreviewMessagesCell.TYPE_ORIGRAM_MEDIA, 0, getResourceProvider()) {
                 @Override protected boolean isPassiveAppearancePreview() { return true; }
             };
-            mediaPreview.setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_windowBackgroundWhite)));
-            mediaPreview.setClipToOutline(true);
             mediaPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            content.addView(mediaPreview, LayoutHelper.createLinear(-1, -2));
+            messagePreviewContent.addView(mediaPreview, 1, LayoutHelper.createLinear(-1, -2));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
             quickReactionEditor.setCurrentAccount(currentAccount);
             quickReactionEditor.setParentLayout(parentLayout);
@@ -3057,23 +3060,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.MessagesSettings)),
-                    fontSize, bubbleRadius);
-            // The bubble shape belongs to the first group, while date and edit labels belong together.
-            // Keep the original display controls and their individual reset targets.
-            content.removeView(tails);
-            OriGramSettingsCapsules.Group shapeGroup = (OriGramSettingsCapsules.Group) fontSize.getParent();
-            LinearLayout.LayoutParams tailParams = new LinearLayout.LayoutParams(-1, -2);
-            tailParams.topMargin = dp(6);
-            shapeGroup.addView(tails, tailParams);
+                    fontSize, bubbleRadius, tails);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
-                    seconds, editedIcon, forwardDate);
+                    seconds, editedIcon, forwardDate, largeReactionEffects);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("spoilers_section")),
-                    mediaPreview, revealTextSpoilers, revealMediaSpoilers, showMediaSize);
+                    revealTextSpoilers, revealMediaSpoilers, showMediaSize);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.StickersName)),
-                    stickerPreview, stickerSize, stickerRadius);
+                    stickerSize, stickerRadius);
             OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
                     postReactions, postMultipleTypes, postPaid);
@@ -3313,10 +3309,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             selectedTab = index;
             if ((previous == POSTS_TAB) != (index == POSTS_TAB)) {
                 previewViewport.removeAllViews();
-                ChatAppearancePreview nextPreview = index == POSTS_TAB ? postPreview : preview;
+                View nextPreview = index == POSTS_TAB ? postPreview : messagePreviewContent;
                 previewViewport.addView(nextPreview, new ScrollView.LayoutParams(-1, -2));
                 previewViewport.scrollTo(0, 0);
-                nextPreview.refreshAppearance();
+                (index == POSTS_TAB ? postPreview : preview).refreshAppearance();
                 nextPreview.animate().cancel();
                 nextPreview.setAlpha(animate ? .65f : 1f);
                 if (animate) nextPreview.animate().alpha(1f).setDuration(180).start();
@@ -3549,9 +3545,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updatePanelNavigationInset();
             int height = OriGramPreviewLayout.availableHeight(heightMeasureSpec, this);
             minimumPanelHeight = Math.min(height, OriGramPreviewLayout.panelChrome(panel.getPaddingBottom()));
-            int previewWidth = Math.max(1, MeasureSpec.getSize(widthMeasureSpec)
-                    - getPaddingLeft() - getPaddingRight() - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
-            int previewHeight = OriGramPreviewLayout.fitPreview(height, (selectedTab == POSTS_TAB ? postPreview : preview).getNaturalHeight(previewWidth),
+            // Tab selection, message wrapping and toggles must not move the panel.
+            int previewHeight = OriGramPreviewLayout.splitPreviewHeight(height,
                     minimumPanelHeight, settingsScroll.getPaddingBottom() + dp(44));
             previewViewport.getLayoutParams().height = previewHeight;
             availablePanelHeight = OriGramPreviewLayout.panelHeight(height, previewHeight);
