@@ -338,6 +338,11 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         }
     }
 
+    void clearEditDrafts() {
+        checkThread();
+        helper.getWritableDatabase().delete(TABLE, "kind = ?", new String[]{Integer.toString(OriGramDraftDiskQueue.EDIT)});
+    }
+
     /** Called only on explicit account removal, after pending writes are drained. */
     void clearAccount(int account) {
         checkThread();

@@ -237,8 +237,9 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             String[] parts = key.split(":", -1);
             if (parts.length != 5) throw new IllegalArgumentException();
             long dialog = Long.parseLong(parts[2]);
-            long thread = Long.parseLong(parts[3]);
-            int mode = Integer.parseInt(parts[4]);
+            boolean edit = "edit".equals(parts[3]);
+            long thread = edit ? 0 : Long.parseLong(parts[3]);
+            int mode = edit ? 0 : Integer.parseInt(parts[4]);
             String name = null;
             if (DialogObject.isUserDialog(dialog)) {
                 TLRPC.User user = getMessagesController().getUser(dialog);
@@ -248,6 +249,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
                 if (chat != null) name = chat.title;
             }
             if (name == null || name.trim().isEmpty()) name = tr("Чат ", "Chat ") + dialog;
+            if (edit) name += " · " + tr("Сообщение ", "Message ") + parts[4];
             if (thread != 0) name += " · " + tr("Тема ", "Topic ") + thread;
             if (mode != 0) name += " · " + tr("Режим ", "Mode ") + mode;
             return oneLine(name);
@@ -265,6 +267,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             case OriGramDraftInventory.DOCUMENTS: return LocaleController.getString(R.string.ChatDocument);
             case OriGramDraftInventory.MUSIC: return LocaleController.getString(R.string.AttachMusic);
             case OriGramDraftInventory.LOCATION: return LocaleController.getString(R.string.ChatLocation);
+            case OriGramDraftInventory.EDIT: return LocaleController.getString(R.string.Edit);
             default: return tr("Вложение", "Attachment");
         }
     }

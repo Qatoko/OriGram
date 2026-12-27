@@ -144,6 +144,9 @@ public class TextStyleSpan extends MetricAffectingSpan {
         return new TextStyleSpan(run, textSize, color);
     }
 
+    int composerHistorySize() { return textSize; }
+    int composerHistoryColor() { return color; }
+
     String composerHistoryKey() {
         return style.flags + ":" + style.header + ":" + style.lng + ":" + textSize + ":" + color;
     }

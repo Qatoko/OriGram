@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 final class OriGramDraftDiskQueue {
     // The existing numeric kinds remain readable; polls may now include
     // supported attachments that do not reference local files.
-    static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3, GALLERY = 4, DOCUMENTS = 5, MUSIC = 6, LOCATION = 7;
+    static final int TEXT_POLL = 1, TEXT_TODO = 2, CONTACTS = 3, GALLERY = 4, DOCUMENTS = 5, MUSIC = 6, LOCATION = 7, EDIT = 8;
 
     static boolean supportsKind(int kind) {
         return kind == TEXT_POLL || kind == TEXT_TODO || kind == CONTACTS || kind == GALLERY || kind == DOCUMENTS || kind == MUSIC || kind == LOCATION;
@@ -336,6 +336,13 @@ final class OriGramDraftDiskQueue {
                 FileLog.e(error);
             }
             maybeSweep(false);
+        });
+    }
+
+    static void clearEditDrafts() {
+        queue.execute(() -> {
+            try { store().clearEditDrafts(); }
+            catch (RuntimeException error) { FileLog.e(error); }
         });
     }
 

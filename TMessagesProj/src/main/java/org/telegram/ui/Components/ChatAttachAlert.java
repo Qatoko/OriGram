@@ -4290,7 +4290,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static final java.util.HashMap<String, OriGramManagementDelete> oriGramManagementDeleting =
             new java.util.HashMap<>();
 
-    private static boolean isOriGramManagementDeleting(String key, long id) {
+    static boolean isOriGramManagementDeleting(String key, long id) {
         OriGramManagementDelete pending = oriGramManagementDeleting.get(key);
         return pending != null && pending.ids.containsKey(id);
     }
@@ -5048,7 +5048,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     && !isOriGramManagementDeleting(item.chatKey, item.id)) {
                 try {
                     // Unknown kinds are visible in inventory, not decoded as forms.
-                    if (OriGramDraftDiskQueue.supportsKind(entry.header.kind)) {
+                    if (entry.header.kind == OriGramDraftDiskQueue.EDIT && entry.header.codecVersion == OriGramEditDraftCodec.VERSION && entry.assetGeneration == null && !OriGramEditDrafts.isActive(item.chatKey)) {
+                        OriGramEditDraftCodec.Snapshot edit = OriGramEditDraftCodec.decode(entry.copyPayload());
+                        java.util.ArrayList<OriGramDraftInventory.PreviewLine> lines = new java.util.ArrayList<>();
+                        lines.add(new OriGramDraftInventory.PreviewLine(edit.edited.text, null, false, false, 0));
+                        result = new OriGramDraftInventory.Preview(lines, 0, false);
+                    } else if (OriGramDraftDiskQueue.supportsKind(entry.header.kind)) {
                         OriGramAttachmentDraft draft = decodeOriGramDraft(entry, account);
                         if (draft != null) result = buildOriGramInventoryPreview(draft, account);
                     }
@@ -5170,7 +5175,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 new java.util.TreeMap<>();
         for (OriGramDraftInventory.Item item : disk.items) {
             if (item.chatKey.startsWith(prefix)) {
-                groups.computeIfAbsent(item.chatKey, k -> new java.util.LinkedHashMap<>()).put(item.id, item);
+                OriGramDraftInventory.Item shown = item;
+                if (item.kind == OriGramDraftDiskQueue.EDIT && OriGramEditDrafts.isActive(item.chatKey)) {
+                    shown = new OriGramDraftInventory.Item(item.chatKey, item.id, item.kind, item.count,
+                            item.codecVersion, item.title, item.payloadBytes, item.assetBytes,
+                            OriGramDraftInventory.State.EDITING, item.persisted, item.revision);
+                }
+                groups.computeIfAbsent(item.chatKey, k -> new java.util.LinkedHashMap<>()).put(item.id, shown);
             }
         }
         for (java.util.Map.Entry<String, java.util.ArrayList<OriGramAttachmentDraft>> entry : oriGramChatMediaDrafts.entrySet()) {
@@ -5240,7 +5251,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 continue;
             }
             final String key = item.chatKey;
-            if (hasOriGramDraftHost(key) || oriGramDiskLoading.containsKey(key)
+            if (OriGramEditDrafts.isActive(key) || hasOriGramDraftHost(key) || oriGramDiskLoading.containsKey(key)
                     || oriGramPendingDraftReplacements.containsKey(key) || oriGramManagementDeleting.containsKey(key)) {
                 skipped++;
                 continue;

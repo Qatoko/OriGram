@@ -778,6 +778,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private MessageObject editingMessageObject;
     private boolean editingCaption;
     private OriGramEditDrafts.Session oriGramEditDraft;
+    private final Runnable oriGramSaveEdit = this::rememberOriGramEditDraft;
 
     private TL_account.TL_businessChatLink editingBusinessLink;
 
@@ -9102,6 +9103,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 }
 
+                if (oriGramEditDraft != null) {
+                    AndroidUtilities.cancelRunOnUIThread(oriGramSaveEdit);
+                    AndroidUtilities.runOnUIThread(oriGramSaveEdit, 800);
+                }
                 int beforeLimit;
                 codePointCount = Character.codePointCount(editable, 0, editable.length());
                 boolean doneButtonEnabledLocal = true;
@@ -11345,6 +11350,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void onDestroy() {
         rememberOriGramEditDraft();
+        if (oriGramEditDraft != null) oriGramEditDraft.close();
         oriGramEditDraft = null;
         if (setTextFieldRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
@@ -11620,6 +11626,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     public void setDialogId(long id, int account) {
         if (dialog_id != id || currentAccount != account) {
             rememberOriGramEditDraft();
+            if (oriGramEditDraft != null) oriGramEditDraft.close();
             oriGramEditDraft = null;
             if (setTextFieldRunnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
@@ -15075,9 +15082,10 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void rememberOriGramEditDraft() {
+        AndroidUtilities.cancelRunOnUIThread(oriGramSaveEdit);
         if (oriGramEditDraft == null) return;
         if (!canRememberOriGramEdit(editingMessageObject, editingCaption)) {
-            oriGramEditDraft.discard();
+            oriGramEditDraft.close();
             return;
         }
         oriGramEditDraft.remember(editingMessageObject, messageEditText);
@@ -15097,18 +15105,26 @@ public class ChatActivityEnterView extends FrameLayout implements
         oriGramEditDraft = OriGramEditDrafts.open(currentAccount, UserConfig.getInstance(currentAccount).getClientUserId(),
                 target, messageEditText);
         if (oriGramEditDraft == null) return;
-        OriGramComposerHistory.State saved = oriGramEditDraft.restored;
-        if (saved == null) return;
-        installOriGramEditingText(saved.materialize(messageEditText));
-        OriGramComposerHistory.State actual = OriGramComposerHistory.snapshot(messageEditText);
-        if (!saved.same(actual)) {
-            oriGramEditDraft.discard();
-            installOriGramEditingText(original);
-            return;
-        }
-        int length = messageEditText.length();
-        messageEditText.setSelection(Math.max(0, Math.min(saved.start, length)),
-                Math.max(0, Math.min(saved.end, length)));
+        final OriGramEditDrafts.Session session = oriGramEditDraft;
+        session.load(saved -> {
+            if (destroyed || oriGramEditDraft != session || editingMessageObject != target
+                    || !canRememberOriGramEdit(target, caption) || !session.matches(target)) return;
+            OriGramComposerHistory.State before = OriGramComposerHistory.snapshot(messageEditText);
+            if (!session.original.same(before)) {
+                // User already started typing while disk was loading. Never overwrite new input.
+                rememberOriGramEditDraft();
+                return;
+            }
+            installOriGramEditingText(saved.materialize(messageEditText));
+            OriGramComposerHistory.State actual = OriGramComposerHistory.snapshot(messageEditText);
+            if (!saved.same(actual)) {
+                installOriGramEditingText(original);
+                return;
+            }
+            int length = messageEditText.length();
+            messageEditText.setSelection(Math.max(0, Math.min(saved.start, length)),
+                    Math.max(0, Math.min(saved.end, length)));
+        });
     }
 
     public void setEditingMessageObject(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean caption) {
@@ -15119,6 +15135,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             // Explicit exit from edit mode discards; switching directly to another edit suspends it.
             if (messageObject == null) oriGramEditDraft.discard();
             else rememberOriGramEditDraft();
+            oriGramEditDraft.close();
+            AndroidUtilities.cancelRunOnUIThread(oriGramSaveEdit);
             oriGramEditDraft = null;
         } else if (messageObject == null && canRememberOriGramEdit(editingMessageObject, editingCaption)) {
             // Cancel also clears a draft whose delayed editor initialization has not run yet.

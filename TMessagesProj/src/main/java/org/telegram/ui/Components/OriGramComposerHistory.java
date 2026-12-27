@@ -13,6 +13,7 @@ import android.view.MenuItem;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.tgnet.SerializedData;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -321,6 +322,103 @@ final class OriGramComposerHistory implements TextWatcher {
         TextStyleSpan.TextStyleRun copy = new TextStyleSpan.TextStyleRun(run);
         copy.lng = run.lng;
         return copy;
+    }
+
+    // The durable edit codec uses the same bounded, detached spans as undo.
+    private static void writeRun(SerializedData out, TextStyleSpan.TextStyleRun run) {
+        out.writeBool(run != null);
+        if (run == null) return;
+        out.writeInt32(run.flags);
+        out.writeInt32(run.start);
+        out.writeInt32(run.end);
+        out.writeBool(run.header);
+        out.writeBool(run.lng != null);
+        if (run.lng != null) out.writeString(run.lng);
+    }
+
+    private static TextStyleSpan.TextStyleRun readRun(SerializedData in) {
+        if (!in.readBool(true)) return null;
+        TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
+        run.flags = in.readInt32(true);
+        run.start = in.readInt32(true);
+        run.end = in.readInt32(true);
+        run.header = in.readBool(true);
+        run.lng = in.readBool(true) ? in.readString(true) : null;
+        return run;
+    }
+
+    static void writeState(SerializedData out, State state) {
+        out.writeString(state.text);
+        out.writeInt32(state.start);
+        out.writeInt32(state.end);
+        out.writeInt32(state.spans.size());
+        for (SpanState span : state.spans) {
+            out.writeInt32(span.start);
+            out.writeInt32(span.end);
+            out.writeInt32(span.flags);
+            if (span.value instanceof TextStyleSpan) {
+                TextStyleSpan value = (TextStyleSpan) span.value;
+                out.writeInt32(1);
+                writeRun(out, value.getTextStyleRun());
+                out.writeInt32(value.composerHistorySize());
+                out.writeInt32(value.composerHistoryColor());
+            } else if (span.value instanceof URLSpanReplacement) {
+                URLSpanReplacement value = (URLSpanReplacement) span.value;
+                out.writeInt32(2);
+                out.writeString(value.getURL());
+                writeRun(out, value.getTextStyleRun());
+            } else if (span.value instanceof AnimatedEmojiSpan) {
+                out.writeInt32(3);
+                out.writeInt64(((AnimatedEmojiSpan) span.value).getDocumentId());
+            } else if (span.value instanceof Boolean) {
+                out.writeInt32(4);
+                out.writeBool((Boolean) span.value);
+            } else {
+                throw new IllegalArgumentException("Unsupported edit span");
+            }
+        }
+    }
+
+    static State readState(SerializedData in) {
+        String text = in.readString(true);
+        int start = in.readInt32(true), end = in.readInt32(true), count = in.readInt32(true);
+        if (text.length() > MAX_TEXT || count < 0 || count > MAX_SPANS
+                || start < -1 || end < -1 || start > text.length() || end > text.length())
+            throw new IllegalArgumentException("Invalid edit state");
+        ArrayList<SpanState> spans = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            int a = in.readInt32(true), b = in.readInt32(true), flags = in.readInt32(true);
+            if (a < 0 || b <= a || b > text.length() || (flags & Spanned.SPAN_COMPOSING) != 0)
+                throw new IllegalArgumentException("Invalid edit span");
+            int type = in.readInt32(true);
+            Object value;
+            String key;
+            if (type == 1) {
+                TextStyleSpan.TextStyleRun run = readRun(in);
+                if (run == null) throw new IllegalArgumentException("Missing style");
+                TextStyleSpan style = new TextStyleSpan(run, in.readInt32(true), in.readInt32(true));
+                value = style;
+                key = style.composerHistoryKey();
+            } else if (type == 2) {
+                String url = in.readString(true);
+                TextStyleSpan.TextStyleRun run = readRun(in);
+                value = new URLSpanReplacement(url, run);
+                key = url + ":" + (run == null ? "" : run.flags + ":" + run.header);
+            } else if (type == 3) {
+                long id = in.readInt64(true);
+                if (id == 0) throw new IllegalArgumentException("Missing emoji");
+                value = new AnimatedEmojiSpan(id, null);
+                key = Long.toString(id);
+            } else if (type == 4) {
+                boolean quote = in.readBool(true);
+                value = quote;
+                key = Boolean.toString(quote);
+            } else {
+                throw new IllegalArgumentException("Unknown edit span");
+            }
+            spans.add(new SpanState(a, b, flags, key, value));
+        }
+        return new State(text, spans, start, end);
     }
 
     private static final class SpanState {
