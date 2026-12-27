@@ -2473,6 +2473,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
         return OriGramControlMorph.captureScroll(additionsScroll, color(Theme.key_dialogBackground), view -> {
+            if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.SECTION_SURFACE;
             if (sectionChanging && view instanceof CenteredRow && view.getTag() instanceof String
                     && ((String) view.getTag()).startsWith("morph:action:")) {
                 return view.getBackground() != null ? OriGramControlMorph.MENU_CAPSULE : OriGramControlMorph.MENU_ROW;
@@ -2875,6 +2876,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
         }
         additions.addView(columns, new LinearLayout.LayoutParams(-1, -2));
+        OriGramSettingsCapsules.wrap(additions, provider, null, columns);
         if (!morphingBody && oldSlot != selectedGesture) {
             final int newSlot = selectedGesture;
             gestureSelectionAnimator = OriGramPreviewEditor.selectionAnimator(gestureSelectionAnimator, animator -> {
@@ -2918,14 +2920,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
             choices.setOrientation(LinearLayout.VERTICAL);
             while (additions.getChildCount() > 1) {
                 View child = additions.getChildAt(1);
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
                 additions.removeViewAt(1);
-                choices.addView(child);
+                choices.addView(child, params);
             }
             additions.addView(choices, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.Group group = OriGramSettingsCapsules.wrap(additions, provider, null, choices);
             if (!morphingBody && oldSlot != selectedGesture) {
-                choices.setAlpha(0f);
-                choices.setTranslationY(dp(8));
-                choices.animate().alpha(1f).translationY(0f).setDuration(220)
+                group.setAlpha(0f);
+                group.setTranslationY(dp(8));
+                group.animate().alpha(1f).translationY(0f).setDuration(220)
                         .setInterpolator(CubicBezierInterpolator.DEFAULT).start();
             }
         }
@@ -3006,7 +3010,27 @@ public final class OriGramMessageMenuEditor extends Dialog {
             empty.setTag("morph:empty");
             additions.addView(empty, new LinearLayout.LayoutParams(-1, dp(48)));
         }
+        groupAvailableActions();
         root.requestLayout();
+    }
+
+    private void groupAvailableActions() {
+        int count = additions.getChildCount();
+        if (count == 0) return;
+        View[] rows = new View[count];
+        int[] heights = new int[count];
+        for (int i = 0; i < count; i++) {
+            rows[i] = additions.getChildAt(i);
+            heights[i] = rows[i].getLayoutParams().height;
+        }
+        // Keep the native action-row geometry and tags used by transferMorph.
+        // Only the shared group surface and standard spacing are added.
+        OriGramSettingsCapsules.wrap(additions, provider, null, rows);
+        for (int i = 0; i < count; i++) {
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) rows[i].getLayoutParams();
+            params.height = heights[i];
+            rows[i].setLayoutParams(params);
+        }
     }
 
     // Paint the card without a Drawable background: InsetDrawable also supplies
