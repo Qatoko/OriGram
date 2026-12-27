@@ -235,7 +235,7 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
         WidgetSandboxResources.IO.execute(
                 () -> {
                     try {
-                        if (!isWaitingForManualLaunch()) created.start(width, false);
+                        if (!created.closed() && !isWaitingForManualLaunch()) created.start(width, false);
                     } catch (Exception ignored) {
                         // Reported through onFailure on UI.
                     }

@@ -537,7 +537,7 @@ public final class WidgetMedia {
     }
 
     private static void measureNext() {
-        if (manualLaunchEnabled()) {
+        if (manualLaunchEnabled() || WidgetSandboxSession.disabledByConfig()) {
             toMeasure.clear();
             return;
         }
@@ -654,9 +654,16 @@ public final class WidgetMedia {
         AndroidUtilities.runOnUIThread(() -> {
             if (!WidgetSandboxSession.disabledByConfig()) return;
             toMeasure.clear();
+            for (Entry entry : measuring) AndroidUtilities.cancelRunOnUIThread(entry.measured);
+            measuring.clear();
             for (Entry entry : entries.values()) {
-                if (entry.message != null && entry.message.hasSession()) entry.message.unload();
+                entry.activateOnLoad = false;
+                if (entry.message != null) {
+                    entry.message.unload();
+                    entry.message.invalidateManualLaunch();
+                }
             }
+            updatePolls();
         });
     }
 
@@ -751,7 +758,8 @@ public final class WidgetMedia {
      */
     private static void start(Entry entry) {
         WidgetSandboxMessage message = entry.message;
-        if (message == null || message.isWaitingForManualLaunch() || (manualLaunchEnabled() && (appPaused || entry.shown == 0 || entry.preview))) return;
+        if (message == null || WidgetSandboxSession.disabledByConfig() || message.isWaitingForManualLaunch()
+                || (manualLaunchEnabled() && (appPaused || entry.shown == 0 || entry.preview))) return;
         if (entry.dead) {
             if (entry.crashes >= MAX_CRASHES) return;
             entry.dead = false;
@@ -864,7 +872,8 @@ public final class WidgetMedia {
     }
 
     private static Entry entryOf(WidgetSandboxMessage message) {
-        return message == null ? null : entries.get(message.file);
+        Entry entry = message == null ? null : entries.get(message.file);
+        return entry != null && entry.message == message ? entry : null;
     }
 
     private static String locale() {
@@ -1063,14 +1072,17 @@ public final class WidgetMedia {
         }
         TLRPC.TL_widgetQueryTypeData type = new TLRPC.TL_widgetQueryTypeData();
         type.with_wallet = wallet;
-        query(entry, message, id, type, data.getBytes(StandardCharsets.UTF_8));
+        WidgetSandboxSession origin = message.session();
+        if (origin == null || origin.closed()) return;
+        query(entry, origin, id, type, data.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
      * UI: the widget's query to its bot (a request, or a wallet call's outcome), answered once with the bot's result or a
      * failure: WIDGET_RESPONSE_TIMEOUT a timeout, FLOOD_WAIT rate limited, anything else failed.
      */
-    private static void query(Entry entry, WidgetSandboxMessage message, long id, TLRPC.WidgetQueryType type, byte[] data) {
+    private static void query(Entry entry, WidgetSandboxSession origin, long id, TLRPC.WidgetQueryType type, byte[] data) {
+        // Request IDs belong to one runtime. Never deliver an old reply to a new manual session.
         boolean[] answered = new boolean[1];
         ConnectionsManager connections = ConnectionsManager.getInstance(entry.account);
         int[] requestId = new int[1];
@@ -1078,20 +1090,20 @@ public final class WidgetMedia {
             if (answered[0]) return;
             answered[0] = true;
             connections.cancelRequest(requestId[0], true);
-            message.answerRequest(id, WidgetSandboxSession.REQUEST_FAILED, null);
+            origin.answerRequest(id, WidgetSandboxSession.REQUEST_FAILED, null);
         };
         sendQuery(entry, type, data, requestId, (res, err) -> {
             if (answered[0]) return;
             answered[0] = true;
             AndroidUtilities.cancelRunOnUIThread(limit);
             if (res != null) {
-                message.answerRequest(id, WidgetSandboxSession.REQUEST_ANSWERED, text(res.result));
+                origin.answerRequest(id, WidgetSandboxSession.REQUEST_ANSWERED, text(res.result));
             } else {
                 String error = err != null ? err.text : "";
                 int failure = "WIDGET_RESPONSE_TIMEOUT".equals(error) ? WidgetSandboxSession.REQUEST_TIMEOUT
                         : error != null && error.startsWith("FLOOD_WAIT") ? WidgetSandboxSession.REQUEST_RATE_LIMITED
                         : WidgetSandboxSession.REQUEST_FAILED;
-                message.answerRequest(id, failure, null);
+                origin.answerRequest(id, failure, null);
             }
         });
         AndroidUtilities.runOnUIThread(limit, REQUEST_LIMIT_MS);
@@ -1160,26 +1172,30 @@ public final class WidgetMedia {
             message.answerRequest(id, WidgetSandboxSession.REQUEST_FAILED, null);
             return;
         }
+        WidgetSandboxSession origin = message.session();
+        if (origin == null || origin.closed()) return;
         byte[] data = call.optString("data").getBytes(StandardCharsets.UTF_8);
         GramWalletWidget.open(fragment.getContext(), entry.account, bot, call, fragment.getResourceProvider(), new GramWalletWidget.Delegate() {
             @Override
             public void sendOutcome(TLRPC.WidgetQueryType queryType) {
-                query(entry, message, id, queryType, data);
+                // Report the wallet outcome even if the widget has since closed,
+                // but never send its reply to a replacement runtime.
+                query(entry, origin, id, queryType, data);
             }
 
             @Override
             public void rejected() {
-                message.answerRequest(id, WidgetSandboxSession.REQUEST_REJECTED, null);
+                origin.answerRequest(id, WidgetSandboxSession.REQUEST_REJECTED, null);
             }
 
             @Override
             public void badRequest() {
-                message.answerRequest(id, WidgetSandboxSession.REQUEST_BAD_REQUEST, null);
+                origin.answerRequest(id, WidgetSandboxSession.REQUEST_BAD_REQUEST, null);
             }
 
             @Override
             public void failed() {
-                message.answerRequest(id, WidgetSandboxSession.REQUEST_FAILED, null);
+                origin.answerRequest(id, WidgetSandboxSession.REQUEST_FAILED, null);
             }
         });
     }
@@ -1235,7 +1251,8 @@ public final class WidgetMedia {
     private static void updatePolls() {
         HashMap<String, Entry> wanted = new HashMap<>();
         for (Entry entry : entries.values()) {
-            if (entry.widgetId == 0 && !entry.profile || entry.preview || entry.shown == 0 || appPaused) continue;
+            if (WidgetSandboxSession.disabledByConfig() || entry.widgetId == 0 && !entry.profile
+                    || entry.preview || entry.shown == 0 || appPaused) continue;
             if (entry.message == null || !entry.message.watchesPublicData()) continue;
             wanted.put(pollKey(entry), entry);
         }
@@ -1260,6 +1277,11 @@ public final class WidgetMedia {
 
     /** UI: one carrier on screen of the shared widget is asked for its shared state; a new one goes to every widget of it. */
     private static void poll(Poll poll) {
+        if (polls.get(poll.key()) != poll) return;
+        if (appPaused || WidgetSandboxSession.disabledByConfig()) {
+            updatePolls();
+            return;
+        }
         Entry carrier = null;
         for (Entry entry : entries.values()) {
             if (entry.account != poll.account || entry.preview || entry.shown == 0) continue;
