@@ -53,6 +53,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final LinearLayoutManager manager;
     private final RecyclerView.Adapter<RecyclerView.ViewHolder> adapter;
     private final LinearLayout controls;
+    // Logical rows survive reparenting into shared settings capsules.
+    private final ArrayList<View> controlRows = new ArrayList<>();
     private final OriGramPreviewEditor.Panel panel;
     private final FrameLayout previewArea;
     private final LinearLayout previewCard;
@@ -88,7 +90,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private boolean previewSwiping, previewVertical, folderSwipe;
     private ValueAnimator previewSwipeAnimator;
     private float resetDownX, resetDownY;
-    private boolean resetTap;
+    private int resetRow = -1;
     private final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
     private final String[] titles;
     private int selected = -1, pendingTab = -1;
@@ -272,15 +274,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     case MotionEvent.ACTION_DOWN:
                         resetDownX = event.getRawX();
                         resetDownY = event.getRawY();
-                        resetTap = hitsControl(resetDownX, resetDownY);
+                        resetRow = hitControl(resetDownX, resetDownY);
                         return true;
                     case MotionEvent.ACTION_MOVE:
                         if (Math.hypot(event.getRawX() - resetDownX, event.getRawY() - resetDownY)
-                                > ViewConfiguration.get(getContext()).getScaledTouchSlop()) resetTap = false;
+                                > ViewConfiguration.get(getContext()).getScaledTouchSlop()) resetRow = -1;
                         return true;
                     case MotionEvent.ACTION_UP:
-                        boolean apply = resetTap && hitsControl(event.getRawX(), event.getRawY());
-                        resetTap = false;
+                        boolean apply = resetRow >= 0 && resetRow == hitControl(event.getRawX(), event.getRawY());
+                        resetRow = -1;
                         if (apply) {
                             if (selected == 1) resetAvatarAt(event.getRawX(), event.getRawY());
                             else if (selected == 0) resetLayoutAt(event.getRawY());
@@ -292,7 +294,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         return true;
                     case MotionEvent.ACTION_CANCEL:
                     case MotionEvent.ACTION_POINTER_DOWN:
-                        resetTap = false;
+                        resetRow = -1;
                         return true;
                     default:
                         return true;
@@ -1283,6 +1285,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
         return OriGramControlMorph.captureScroll(controlsScroll, capsuleSurface(), view -> {
+            if (view instanceof OriGramSettingsCapsules.Group) return OriGramControlMorph.ARTWORK;
             if (view instanceof OriGramToggleButton || view instanceof OriGramCapsuleSlider
                     || view instanceof OriGramDropdown
                     || (view instanceof LinearLayout && view.getBackground() != null))
@@ -1357,6 +1360,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         LayoutParams lp = new LayoutParams(-1, -2);
         lp.bottomMargin = dp(6);
         controls.addView(child, lp);
+        controlRows.add(child);
+    }
+
+    private void groupControls(int from, int to) {
+        if (from < 0 || from >= to || to > controlRows.size()) return;
+        View[] rows = controlRows.subList(from, to).toArray(new View[0]);
+        OriGramSettingsCapsules.wrap(controls, provider, null, rows);
     }
 
     private void buildControls() {
@@ -1372,6 +1382,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         // Rebuilding controls does not change chat rows. Leave the live
         // preview (including its scroll anchor) alone during tab morphs.
         controls.removeAllViews();
+        controlRows.clear();
         if (selected == 4) {
             createFolderPreview();
             selectVisiblePreviewFolder(rememberedPreviewFolder);
@@ -1409,6 +1420,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             archiveMenu.setOnClickListener(v -> {
                 SharedConfig.setOriGramArchiveInFolderMenu(!SharedConfig.isOriGramArchiveInFolderMenu());
                 archiveMenu.setChecked(SharedConfig.isOriGramArchiveInFolderMenu());
+                queueRefreshReal();
             });
             addControl(archiveMenu);
 
@@ -1517,6 +1529,18 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 preventUnarchive.setChecked(SharedConfig.isOriGramPreventSwipeUnarchive());
             });
             addControl(preventUnarchive);
+        }
+        // Keep related controls together; the specialized avatar editor owns its
+        // own nested layout and must not be wrapped again.
+        if (selected == 4) {
+            groupControls(0, 4); // arrangement and counter
+            groupControls(4, 7); // remembering and cycling folders
+            groupControls(7, 9); // strip appearance
+        } else if (selected == 3) {
+            groupControls(0, 3); // swipe and avatar gestures
+            groupControls(3, 5); // archive gestures
+        } else if (selected != 1 || avatarEditType < 0) {
+            groupControls(0, controlRows.size());
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
@@ -1791,8 +1815,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void resetGestureAt(float y) {
         int[] location = new int[2];
-        for (int i = 0; i < controls.getChildCount(); i++) {
-            View child = controls.getChildAt(i);
+        for (int i = 0; i < controlRows.size(); i++) {
+            View child = controlRows.get(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i == 2) SharedConfig.setOriGramAvatarTapAction(SharedConfig.AVATAR_TAP_DEFAULT);
@@ -1809,8 +1833,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void resetFolderAt(float y) {
         int[] location = new int[2];
-        for (int i = 0; i < controls.getChildCount(); i++) {
-            View child = controls.getChildAt(i);
+        for (int i = 0; i < controlRows.size(); i++) {
+            View child = controlRows.get(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i <= 2) SharedConfig.resetOriGramFolderArrangement();
@@ -2355,20 +2379,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void setResetMode(boolean enabled) {
         resetMode = enabled;
-        resetTap = false;
+        resetRow = -1;
         updateResetHeader();
     }
 
-    private boolean hitsControl(float x, float y) {
-        for (int i = 0; i < controls.getChildCount(); i++) {
-            View child = controls.getChildAt(i);
-            if (child == folderPreview) continue;
-            int[] location = new int[2];
+    private int hitControl(float x, float y) {
+        int[] location = new int[2];
+        for (int i = 0; i < controlRows.size(); i++) {
+            View child = controlRows.get(i);
+            if (!child.isShown()) continue;
             child.getLocationOnScreen(location);
-            if (child.getVisibility() == VISIBLE && x >= location[0] && x < location[0] + child.getWidth()
-                    && y >= location[1] && y < location[1] + child.getHeight()) return true;
+            if (x >= location[0] && x < location[0] + child.getWidth()
+                    && y >= location[1] && y < location[1] + child.getHeight()) return i;
         }
-        return false;
+        return -1;
     }
 
     private void showResetOptions() {
@@ -2386,8 +2410,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void resetLayoutAt(float y) {
         int[] location = new int[2];
-        for (int i = 0; i < controls.getChildCount(); i++) {
-            View child = controls.getChildAt(i);
+        for (int i = 0; i < controlRows.size(); i++) {
+            View child = controlRows.get(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i == 0) SharedConfig.setUseThreeLinesLayout(false);
@@ -2403,8 +2427,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void resetAvatarAt(float x, float y) {
         int[] location = new int[2];
-        for (int i = 0; i < controls.getChildCount(); i++) {
-            View row = controls.getChildAt(i);
+        for (int i = 0; i < controlRows.size(); i++) {
+            View row = controlRows.get(i);
             row.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + row.getHeight()) continue;
             View target = row;
@@ -2430,8 +2454,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void resetDisplayAt(float y) {
         int[] location = new int[2];
-        for (int i = 0; i < controls.getChildCount(); i++) {
-            View child = controls.getChildAt(i);
+        for (int i = 0; i < controlRows.size(); i++) {
+            View child = controlRows.get(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
             if (i == 0) SharedConfig.setOriGramSeconds(SharedConfig.SECONDS_CHAT_LIST, false);
