@@ -152,7 +152,9 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     public ArrayList<String> selectedFilesOrder = new ArrayList<>();
     // Article-only mixed order of local paths and message keys.
     private final ArrayList<Object> articleFileOrder = new ArrayList<>();
-    private HashMap<FilteredSearchView.MessageHashId, MessageObject> selectedMessages = new HashMap<>();
+    private HashMap<FilteredSearchView.MessageHashId, MessageObject> selectedMessages = new java.util.LinkedHashMap<>();
+    private boolean oriGramRestoredDocuments, oriGramCheckingDocuments;
+    private OriGramDraftDocumentCodec.Snapshot oriGramRestoredSnapshot;
     private boolean scrolling;
     private int maxSelectedFiles = -1;
     private boolean canSelectOnlyImageFiles;
@@ -1017,19 +1019,19 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
-    boolean hasOriGramLocalDocumentSelection() {
-        return !selectedFiles.isEmpty() && selectedMessages.isEmpty()
-                && selectedFiles.size() == selectedFilesOrder.size() && !sendPressed;
+    boolean hasOriGramDocumentSelection() {
+        return getSelectedItemsCount() > 0 && selectedFiles.size() == selectedFilesOrder.size() && !sendPressed;
     }
 
     OriGramDraftDocumentCodec.Snapshot captureOriGramDocumentDraft(CharSequence caption) {
-        return hasOriGramLocalDocumentSelection()
-                ? OriGramDraftDocumentCodec.capture(selectedFilesOrder, caption) : null;
+        return hasOriGramDocumentSelection()
+                ? OriGramDraftDocumentCodec.capture(selectedFilesOrder,
+                        new ArrayList<>(selectedMessages.values()), caption, parentAlert.currentAccount) : null;
     }
 
     boolean canRestoreOriGramDocumentDraft(OriGramDraftDocumentCodec.Snapshot snapshot) {
         if (snapshot == null || canSelectOnlyImageFiles || isSoundPicker || !snapshot.available()
-                || maxSelectedFiles >= 0 && snapshot.files.size() > maxSelectedFiles) return false;
+                || maxSelectedFiles >= 0 && snapshot.count() > maxSelectedFiles) return false;
         final boolean premium = UserConfig.getInstance(parentAlert.currentAccount).isPremium();
         for (OriGramDraftDocumentCodec.Source source : snapshot.files) {
             if (source.size > FileLoader.DEFAULT_MAX_FILE_SIZE_PREMIUM
@@ -1038,8 +1040,12 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         return true;
     }
 
-    boolean restoreOriGramDocumentDraft(OriGramDraftDocumentCodec.Snapshot snapshot) {
-        if (!canRestoreOriGramDocumentDraft(snapshot) || getSelectedItemsCount() != 0) return false;
+    boolean restoreOriGramDocumentDraft(OriGramDraftDocumentCodec.Snapshot snapshot, ArrayList<MessageObject> messages) {
+        if (!canRestoreOriGramDocumentDraft(snapshot) || getSelectedItemsCount() != 0
+                || messages == null || messages.size() != snapshot.messages.size()) return false;
+        for (int i = 0; i < messages.size(); i++) {
+            if (!snapshot.messages.get(i).matches(messages.get(i), parentAlert.currentAccount)) return false;
+        }
         for (OriGramDraftDocumentCodec.Source source : snapshot.files) {
             ListItem item = new ListItem();
             item.file = new File(source.path);
@@ -1047,12 +1053,66 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             selectedFiles.put(source.path, item);
             selectedFilesOrder.add(source.path);
         }
+        for (MessageObject object : messages) {
+            selectedMessages.put(new FilteredSearchView.MessageHashId(object.getId(), object.getDialogId()), object);
+        }
+        oriGramRestoredDocuments = true;
+        oriGramRestoredSnapshot = snapshot;
         listAdapter.notifyDataSetChanged();
         searchAdapter.notifyDataSetChanged();
         return true;
     }
 
+    private boolean isOriGramOriginalSelectionValid() {
+        if (oriGramRestoredSnapshot == null) return true;
+        for (OriGramDraftDocumentCodec.Source source : oriGramRestoredSnapshot.files) {
+            if (selectedFiles.containsKey(source.path) && !source.available()) return false;
+        }
+        return true;
+    }
+
+    private boolean checkOriGramRestoredDocuments(boolean notify, int scheduleDate, int scheduleRepeatPeriod,
+                                                  long effectId, boolean invertMedia) {
+        if (oriGramCheckingDocuments) return true;
+        if (!isOriGramOriginalSelectionValid()) {
+            showErrorBox(LocaleController.getString(R.string.AccessError));
+            return true;
+        }
+        if (selectedMessages.isEmpty()) return sendSelectedItemsInternal(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+        final OriGramDraftDocumentCodec.Snapshot requested = captureOriGramDocumentDraft(null);
+        if (requested == null) { showErrorBox(LocaleController.getString(R.string.AccessError)); return true; }
+        final ArrayList<String> paths = new ArrayList<>(selectedFilesOrder);
+        final ArrayList<MessageObject> originals = new ArrayList<>(selectedMessages.values());
+        final long user = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
+        final String caption = parentAlert.getCommentView().getText().toString();
+        oriGramCheckingDocuments = true;
+        OriGramDraftDocumentResolver.resolve(parentAlert.currentAccount, requested.messages, resolved -> {
+            oriGramCheckingDocuments = false;
+            if (!parentAlert.isShowing() || parentAlert.isDismissed() || parentAlert.getCurrentAttachLayout() != this
+                    || UserConfig.getInstance(parentAlert.currentAccount).getClientUserId() != user
+                    || !paths.equals(selectedFilesOrder) || !originals.equals(new ArrayList<>(selectedMessages.values()))
+                    || !caption.contentEquals(parentAlert.getCommentView().getText())) return;
+            if (resolved == null || !isOriGramOriginalSelectionValid()) {
+                showErrorBox(LocaleController.getString(R.string.AccessError));
+                return;
+            }
+            selectedMessages.clear();
+            for (MessageObject object : resolved) {
+                selectedMessages.put(new FilteredSearchView.MessageHashId(object.getId(), object.getDialogId()), object);
+            }
+            sendSelectedItemsInternal(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+        });
+        return true;
+    }
+
     public boolean sendSelectedItems(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
+        if (oriGramRestoredDocuments && getSelectedItemsCount() > 0 && !sendPressed) {
+            return checkOriGramRestoredDocuments(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+        }
+        return sendSelectedItemsInternal(notify, scheduleDate, scheduleRepeatPeriod, effectId, invertMedia);
+    }
+
+    private boolean sendSelectedItemsInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia) {
         if (selectedFiles.size() == 0 && selectedMessages.size() == 0 || delegate == null || sendPressed) {
             return false;
         }
@@ -1091,7 +1151,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         final ArrayList<TLRPC.MessageEntity> captionEntities = MediaDataController.getInstance(parentAlert.currentAccount).getEntities(message, true);
         final String caption = message[0].toString();
 
-        return AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), (!TextUtils.isEmpty(caption) ? 1 : 0) + files.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+        return AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), (!TextUtils.isEmpty(caption) ? 1 : 0) + files.size() + fmessages.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
             sendPressed = true;
             delegate.didSelectFiles(files, caption, captionEntities, fmessages, notify, scheduleDate, 0, effectId, invertMedia, payStars);
             parentAlert.dismiss(true);

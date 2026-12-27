@@ -15636,6 +15636,11 @@ public class ChatActivity extends BaseFragment implements
                 if (target != null && wanted.getAsBoolean()) {
                     target.onOriGramAttachmentDraftBump(id, false, false);
                 }
+            }, () -> {
+                ChatActivity target = host.get();
+                if (target != null && wanted.getAsBoolean()) {
+                    BulletinFactory.of(target).createErrorBulletin(getString(R.string.AccessError)).show();
+                }
             })) return;
             openAttachMenuForDraft(id);
             // Successful restoration removes the detached record.
