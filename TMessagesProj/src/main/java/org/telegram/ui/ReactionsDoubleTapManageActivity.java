@@ -35,6 +35,7 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.RecyclerListView;
@@ -48,7 +49,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     private RecyclerListView listView;
     private RecyclerView.Adapter listAdapter;
     private BaseFragment embeddedHost;
-    private SetDefaultReactionCell embeddedCell;
+    private EmbeddedReactionButton embeddedCell;
     private Runnable directSelectionChanged;
 
     int previewRow;
@@ -211,9 +212,11 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
     /** One native reaction selector embedded in OriGram's existing chat preview. */
     public View createEmbeddedReactionCell(Context context, BaseFragment host) {
         embeddedHost = host;
-        embeddedCell = new SetDefaultReactionCell(context);
-        embeddedCell.setFocusable(true);
-        embeddedCell.setOnClickListener(v -> showSelectStatusDialog(embeddedCell));
+        embeddedCell = new EmbeddedReactionButton(context, host.getResourceProvider());
+        embeddedCell.setOnClickListener(v -> {
+            embeddedCell.imageDrawable.play();
+            showSelectStatusDialog(null, embeddedCell);
+        });
         refreshEmbeddedReactionCell();
         onFragmentCreate();
         return embeddedCell;
@@ -221,14 +224,7 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
 
     public void refreshEmbeddedReactionCell() {
         if (embeddedCell == null || embeddedHost == null) return;
-        Theme.ResourcesProvider provider = embeddedHost.getResourceProvider();
-        int surface = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-        if (surface == Theme.getColor(Theme.key_dialogBackground, provider)) {
-            surface = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-        }
-        embeddedCell.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16),
-                surface, Theme.getColor(Theme.key_listSelector, provider)));
-        embeddedCell.textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
+        embeddedCell.updateColors();
         embeddedCell.update(false);
     }
 
@@ -249,6 +245,60 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
         return false;
     }
 
+    private void updateReactionDrawable(AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable imageDrawable, boolean animated) {
+        String reactionString = MediaDataController.getInstance(currentAccount).getDoubleTapReaction();
+        if (reactionString != null && reactionString.startsWith("animated_")) {
+            try {
+                long documentId = Long.parseLong(reactionString.substring(9));
+                imageDrawable.set(documentId, animated);
+                return;
+            } catch (Exception ignore) {}
+        }
+        TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reactionString);
+        if (reaction != null) {
+            imageDrawable.set(reaction.static_icon, animated);
+        }
+    }
+
+    /** Shared settings button; only the live reaction artwork is specialized. */
+    private final class EmbeddedReactionButton extends OriGramActionButton {
+        private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable imageDrawable;
+
+        EmbeddedReactionButton(Context context, Theme.ResourcesProvider provider) {
+            super(context, provider, Kind.ACTION, LocaleController.getString(R.string.DoubleTapSetting));
+            setTypeface(AndroidUtilities.bold());
+            setMaxLines(2);
+            imageDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, AndroidUtilities.dp(24));
+            imageDrawable.setCurrentAccount(currentAccount);
+        }
+
+        @Override protected int sidePaddingDp() { return 48; }
+
+        void update(boolean animated) {
+            updateReactionDrawable(imageDrawable, animated);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (imageDrawable == null) return;
+            int size = imageDrawable.getIntrinsicWidth();
+            int left = AndroidUtilities.dp(21);
+            int top = (getHeight() - size) / 2;
+            imageDrawable.setBounds(left, top, left + size, top + size);
+            imageDrawable.draw(canvas);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            imageDrawable.attach();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            imageDrawable.detach();
+            super.onDetachedFromWindow();
+        }
+    }
+
     private class SetDefaultReactionCell extends FrameLayout {
 
         private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable imageDrawable;
@@ -261,31 +311,13 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, ReactionsDoubleTapManageActivity.this.getResourceProvider());
             textView.setText(LocaleController.getString(R.string.DoubleTapSetting));
-            if (embeddedHost != null) {
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                textView.setTypeface(AndroidUtilities.bold());
-                textView.setGravity(Gravity.CENTER);
-                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 48, 0, 48, 0));
-            } else {
-                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, 48, 0));
-            }
+            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, 48, 0));
 
             imageDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, AndroidUtilities.dp(24));
         }
 
         public void update(boolean animated) {
-            String reactionString = MediaDataController.getInstance(currentAccount).getDoubleTapReaction();
-            if (reactionString != null && reactionString.startsWith("animated_")) {
-                try {
-                    long documentId = Long.parseLong(reactionString.substring(9));
-                    imageDrawable.set(documentId, animated);
-                    return;
-                } catch (Exception ignore) {}
-            }
-            TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reactionString);
-            if (reaction != null) {
-                imageDrawable.set(reaction.static_icon, animated);
-            }
+            updateReactionDrawable(imageDrawable, animated);
         }
 
         public void updateImageBounds() {
@@ -382,6 +414,8 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 MediaDataController.getInstance(currentAccount).setDoubleTapReaction("animated_" + documentId);
                 if (cell != null) {
                     cell.update(true);
+                } else if (embeddedCell != null && anchor == embeddedCell) {
+                    embeddedCell.update(true);
                 }
                 if (directSelectionChanged != null) directSelectionChanged.run();
                 if (popup[0] != null) {
@@ -396,6 +430,8 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 MediaDataController.getInstance(currentAccount).setDoubleTapReaction(reaction.emojicon);
                 if (cell != null) {
                     cell.update(true);
+                } else if (embeddedCell != null && anchor == embeddedCell) {
+                    embeddedCell.update(true);
                 }
                 if (directSelectionChanged != null) directSelectionChanged.run();
                 if (popup[0] != null) {

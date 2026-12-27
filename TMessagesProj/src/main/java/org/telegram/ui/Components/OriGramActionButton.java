@@ -14,7 +14,7 @@ import org.telegram.ui.ActionBar.Theme;
 import java.util.HashSet;
 
 /** Centered settings action. The shape identifies what happens, not a row of unrelated icons. */
-public final class OriGramActionButton extends OriGramPressMotion.Text implements Theme.Colorable {
+public class OriGramActionButton extends OriGramPressMotion.Text implements Theme.Colorable {
     @Override protected boolean pressWholeSurface() { return true; }
 
     public enum Kind { ACTION, PANEL, PAGE, COLLECTION, DESTRUCTIVE, EXPAND, PAGE_ICON }
@@ -97,6 +97,11 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         return best;
     }
 
+    /** Extra symmetric space for a settings action with custom side artwork. */
+    protected int sidePaddingDp() {
+        return kind == Kind.PAGE_ICON ? 0 : kind == Kind.PAGE || kind == Kind.EXPAND ? 36 : 12;
+    }
+
     @Override public void updateColors() {
         int base = color(Theme.key_windowBackgroundWhite);
         int surrounding = color(Theme.key_dialogBackground);
@@ -120,7 +125,7 @@ public final class OriGramActionButton extends OriGramPressMotion.Text implement
         } else {
             setBackground(front);
         }
-        int side = dp(kind == Kind.PAGE_ICON ? 0 : kind == Kind.PAGE || kind == Kind.EXPAND ? 36 : 12);
+        int side = dp(sidePaddingDp());
         setPadding(side, dp(kind == Kind.PANEL ? 15 : kind == Kind.COLLECTION ? 18 : 8), side, dp(8));
         invalidate();
     }
