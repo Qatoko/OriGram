@@ -864,6 +864,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private class TextSizeCell extends LinearLayout implements Theme.Colorable {
         private final AppearanceSlider control;
+        private final OriGramToggleButton compactModeCell;
 
         TextSizeCell(Context context) {
             super(context);
@@ -871,9 +872,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             control = new AppearanceSlider(context, true);
             addView(control, LayoutHelper.createLinear(-1, -2));
             if (SharedConfig.isOriGramDeveloperMode()) {
-                TextCheckCell compactModeCell = new TextCheckCell(context);
-                compactModeCell.setBackground(Theme.getSelectorDrawable(false));
-                compactModeCell.setTextAndCheck(getString(R.string.CompactMode), SharedConfig.compactMode, false);
+                compactModeCell = new OriGramToggleButton(context, getResourceProvider(), getString(R.string.CompactMode));
+                compactModeCell.setChecked(SharedConfig.compactMode);
                 compactModeCell.setOnClickListener(v -> {
                     SharedConfig.toggleCompactMode();
                     Theme.applyChatTheme(false, false);
@@ -881,19 +881,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     refreshChatAppearancePreview();
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
                 });
-                addView(compactModeCell, LayoutHelper.createLinear(-1, 50));
+                addView(compactModeCell, LayoutHelper.createLinear(-1, -2, 0, OriGramSettingsCapsules.ROW_SIDE_DP, 0, 0));
+            } else {
+                compactModeCell = null;
             }
         }
 
-        void reload() { control.reload(); }
+        void reload() {
+            control.reload();
+            if (compactModeCell != null) compactModeCell.setChecked(SharedConfig.compactMode);
+        }
 
         @Override public void invalidate() {
             super.invalidate();
             if (control != null) control.reload();
         }
 
-        @Override public void updateColors() { control.updateColors(); }
-        @Override public void addColorKeys(HashSet<Integer> colors) { control.addColorKeys(colors); }
+        @Override public void updateColors() {
+            control.updateColors();
+            if (compactModeCell != null) compactModeCell.updateColors();
+        }
+        @Override public void addColorKeys(HashSet<Integer> colors) {
+            control.addColorKeys(colors);
+            if (compactModeCell != null) compactModeCell.addColorKeys(colors);
+        }
     }
 
     private class BubbleRadiusCell extends AppearanceSlider {
@@ -2648,7 +2659,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final OriGramPreviewEditor.ResetButton resetButton;
         final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
         final ImageView wallpaperSearchButton;
-        final ArrayList<TextView> auxiliaryButtons = new ArrayList<>();
         final FrameLayout editorContent;
         final FrameLayout wallpaperHost;
         WallpapersListActivity wallpaperBrowser;
@@ -3064,6 +3074,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             quickReactionEditor.setParentLayout(parentLayout);
             quickReactionCell = quickReactionEditor.createEmbeddedReactionCell(context, ThemeActivity.this);
             pages[3].addView(quickReactionCell, LayoutHelper.createLinear(-1, -2));
+            OriGramSettingsCapsules.wrap(pages[3], getResourceProvider(), null, quickReactionCell);
             postForwards = postSwitch(context, R.string.OriGramPostForwardCount, MessageOption.POST_FORWARD_COUNT, R.drawable.msg_forward);
             postReactions = postSwitch(context, R.string.OriGramPostReactionTotal, MessageOption.POST_REACTION_TOTAL, R.drawable.msg_reactions);
             postMultipleTypes = postSwitch(context, R.string.OriGramPostReactionMultipleTypes, MessageOption.POST_REACTION_MULTIPLE_TYPES, R.drawable.msg_reactions);
@@ -3083,6 +3094,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.StickersName)),
                     stickerSize, stickerRadius);
+            OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(), null, postForwards);
             OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
                     postReactions, postMultipleTypes, postPaid);
@@ -3442,19 +3454,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
         }
 
-        private TextView auxiliaryButton(Context context, String title, Runnable action) {
-            TextView button = new org.telegram.ui.Components.OriGramPressMotion.Text(context);
-            button.setText(title);
-            button.setTextSize(15);
-            button.setTypeface(AndroidUtilities.bold());
-            button.setGravity(Gravity.CENTER);
-            button.setMaxLines(2);
-            button.setFocusable(true);
-            button.setOnClickListener(v -> action.run());
-            auxiliaryButtons.add(button);
-            return button;
-        }
-
         private void ensureWallpaperBrowser() {
             if (wallpaperBrowser != null) return;
             wallpaperBrowser = new WallpapersListActivity(WallpapersListActivity.TYPE_ALL);
@@ -3561,15 +3560,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             panelTitle.setTextColor(iconColor);
             updatePanelTitle();
             wallpaperSearchButton.setColorFilter(iconColor);
-            int normal = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
-            if (normal == Theme.getColor(Theme.key_dialogBackground, getResourceProvider())) {
-                normal = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
-            }
-            int pressed = Theme.getColor(Theme.key_listSelector, getResourceProvider());
-            for (TextView button : auxiliaryButtons) {
-                button.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(14), normal, pressed, 0xFF000000));
-            }
         }
 
         void updateSecondsButton() {
