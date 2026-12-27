@@ -7,8 +7,10 @@ import org.telegram.messenger.OriGramDraftSendReferences;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /** Serial disk queue. Only encoded bytes cross the UI/worker boundary. */
 final class OriGramDraftDiskQueue {
@@ -28,7 +30,7 @@ final class OriGramDraftDiskQueue {
         void onLoaded(OriGramAttachmentDraftStore.Entry entry);
     }
 
-    private static final ExecutorService queue = Executors.newSingleThreadExecutor(
+    private static final ScheduledExecutorService queue = Executors.newSingleThreadScheduledExecutor(
             runnable -> new Thread(runnable, "OriGramDraftDisk"));
     private static OriGramAttachmentDraftStore store;
     // Worker-owned, conservative session leases. A preview or image loader
@@ -42,12 +44,26 @@ final class OriGramDraftDiskQueue {
     private static boolean workingLeaseUnknown;
     private static boolean sweepEnabled;
     private static long lastSweep = -1;
+    private static ScheduledFuture<?> pendingSweep;
     private static final long SWEEP_INTERVAL = 60_000L;
 
     private static void maybeSweep(boolean force) {
         if (!sweepEnabled) return;
         long now = android.os.SystemClock.elapsedRealtime();
-        if (!force && lastSweep >= 0 && now - lastSweep < SWEEP_INTERVAL) return;
+        if (!force && lastSweep >= 0 && now - lastSweep < SWEEP_INTERVAL) {
+            // Coalesce bursts without losing the last cleanup request.
+            if (pendingSweep == null) {
+                pendingSweep = queue.schedule(() -> {
+                    pendingSweep = null;
+                    maybeSweep(false);
+                }, SWEEP_INTERVAL - (now - lastSweep), TimeUnit.MILLISECONDS);
+            }
+            return;
+        }
+        if (pendingSweep != null) {
+            pendingSweep.cancel(false);
+            pendingSweep = null;
+        }
         lastSweep = now;
         try {
             java.util.Set<String> retained = store().readAssetGenerations();
@@ -55,6 +71,7 @@ final class OriGramDraftDiskQueue {
             OriGramDraftAssetVault assets = vault();
             assets.sweepUnreferenced(retained);
             assets.sweepWorkingStaging(workingSessionGenerations);
+            store().reclaimFreePages();
         } catch (java.io.IOException | RuntimeException error) {
             // A failed reference query must not be interpreted as no drafts.
             FileLog.e(error);
@@ -96,6 +113,8 @@ final class OriGramDraftDiskQueue {
             OriGramDraftInventory.Snapshot result = null;
             try {
                 List<OriGramAttachmentDraftStore.InventoryRow> stored = store().readInventory(account, userId);
+                sweepEnabled = true;
+                maybeSweep(false);
                 OriGramDraftAssetVault assets = vault();
                 java.util.HashMap<String, Long> measured = new java.util.HashMap<>();
                 List<OriGramDraftInventory.Item> items = new ArrayList<>();
@@ -142,8 +161,7 @@ final class OriGramDraftDiskQueue {
             List<OriGramAttachmentDraftStore.Header> result = null;
             try {
                 result = store().readHeaders(key);
-                // Only chat-driven loading enables the cleaner; do not run
-                // it from an isolated account/widget cleanup operation.
+                // A successful explicit draft-store access enables maintenance.
                 sweepEnabled = true;
             } catch (RuntimeException error) {
                 FileLog.e(error);
@@ -176,6 +194,7 @@ final class OriGramDraftDiskQueue {
             boolean success = false;
             try {
                 store().putEntry(key, entry, replacedId);
+                sweepEnabled = true;
                 success = true;
             } catch (RuntimeException error) {
                 FileLog.e(error);
@@ -226,16 +245,17 @@ final class OriGramDraftDiskQueue {
                 OriGramDraftAssetVault assets = vault();
                 result = assets.workingCopy(generation);
                 try {
-                    workingSessionGenerations.add(assets.workingGeneration(result));
                     assets.claimWorkingCopy(result);
+                    workingSessionGenerations.add(assets.workingGeneration(result));
                 } catch (java.io.IOException | RuntimeException error) {
                     // No path has been exposed yet. On an uncertain claim
                     // fail closed; never allow a marked directory into a send.
-                    workingLeaseUnknown = true;
                     FileLog.e(error);
                     try {
+                        // No paths escaped. A verified deletion makes the failed claim harmless.
                         assets.removeUnclaimedWorkingCopy(result);
                     } catch (java.io.IOException | RuntimeException cleanupError) {
+                        workingLeaseUnknown = true;
                         FileLog.e(cleanupError);
                     }
                     result = null;
@@ -315,8 +335,10 @@ final class OriGramDraftDiskQueue {
         queue.execute(() -> {
             boolean success = false;
             try {
+                entry.checkWritable();
                 vault().materialize(plan);
                 store().putEntry(key, entry, replacedId);
+                sweepEnabled = true;
                 success = true;
             } catch (java.io.IOException | RuntimeException error) {
                 FileLog.e(error);
@@ -332,6 +354,7 @@ final class OriGramDraftDiskQueue {
         queue.execute(() -> {
             try {
                 store().deleteEntry(key, id);
+                sweepEnabled = true;
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
@@ -341,8 +364,11 @@ final class OriGramDraftDiskQueue {
 
     static void clearEditDrafts() {
         queue.execute(() -> {
-            try { store().clearEditDrafts(); }
-            catch (RuntimeException error) { FileLog.e(error); }
+            try {
+                store().clearEditDrafts();
+                sweepEnabled = true;
+                maybeSweep(false);
+            } catch (RuntimeException error) { FileLog.e(error); }
         });
     }
 
@@ -350,6 +376,7 @@ final class OriGramDraftDiskQueue {
         queue.execute(() -> {
             try {
                 store().clearAccount(account);
+                sweepEnabled = true;
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }

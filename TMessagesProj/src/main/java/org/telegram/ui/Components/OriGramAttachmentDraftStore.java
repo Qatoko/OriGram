@@ -57,13 +57,21 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         }
 
         Entry(Header header, byte[] payload, String assetGeneration, String revision) {
+            this(header, payload, assetGeneration, revision, false);
+        }
+
+        private Entry(Header header, byte[] payload, String assetGeneration, String revision, boolean ownedPayload) {
             this.revision = revision;
             if (header == null || payload == null) {
                 throw new IllegalArgumentException("Missing attachment draft data");
             }
             this.header = header;
-            this.payload = payload.clone();
+            this.payload = ownedPayload ? payload : payload.clone();
             this.assetGeneration = assetGeneration;
+        }
+
+        void checkWritable() {
+            OriGramDraftStoragePolicy.checkedLength(payload.length);
         }
 
         byte[] copyPayload() {
@@ -80,6 +88,15 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         // Device-local draft paths must never be restored by Android cloud backup.
         File path = new File(app.getNoBackupFilesDir(), "origram_attachment_drafts.db");
         helper = new SQLiteOpenHelper(app, path.getAbsolutePath(), null, 3) {
+            @Override
+            public void onConfigure(SQLiteDatabase db) {
+                super.onConfigure(db);
+                // Only new databases can enable incremental vacuum without a rewrite.
+                if (db.getVersion() == 0 && !db.isReadOnly()) {
+                    db.execSQL("PRAGMA auto_vacuum=INCREMENTAL");
+                }
+            }
+
             @Override
             public void onCreate(SQLiteDatabase db) {
                 db.execSQL("CREATE TABLE " + TABLE + " ("
@@ -178,12 +195,42 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
     Entry readEntry(String chatKey, long id) {
         checkThread();
         checkKey(chatKey);
-        try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
-                new String[]{"draft_id", "kind", "item_count", "codec_version", "title", "payload", "asset_generation", "revision"},
-                "chat_key = ? AND draft_id = ?", new String[]{chatKey, Long.toString(id)},
-                null, null, null)) {
-            return cursor.moveToFirst() ? new Entry(readHeader(cursor), cursor.getBlob(5), cursor.isNull(6) ? null : cursor.getString(6), cursor.getString(7)) : null;
+        SQLiteDatabase db = helper.getReadableDatabase();
+        String[] args = {chatKey, Long.toString(id)};
+        Header header;
+        String generation, revision;
+        int length;
+        // A large BLOB may not fit in Android's CursorWindow.
+        try (Cursor cursor = db.query(TABLE,
+                new String[]{"draft_id", "kind", "item_count", "codec_version", "title",
+                        "length(payload)", "asset_generation", "revision",
+                        "CASE WHEN length(payload) <= " + OriGramDraftStoragePolicy.READ_CHUNK_BYTES + " THEN payload ELSE NULL END"},
+                "chat_key = ? AND draft_id = ?", args, null, null, null)) {
+            if (!cursor.moveToFirst()) return null;
+            header = readHeader(cursor);
+            length = OriGramDraftStoragePolicy.checkedLength(cursor.getLong(5));
+            generation = cursor.isNull(6) ? null : cursor.getString(6);
+            revision = cursor.getString(7);
+            if (!cursor.isNull(8)) {
+                byte[] data = cursor.getBlob(8);
+                if (data.length != length) throw new IllegalStateException("Incomplete draft payload");
+                return new Entry(header, data, generation, revision, true);
+            }
         }
+        byte[] payload = new byte[length];
+        for (int offset = 0; offset < length;) {
+            int count = OriGramDraftStoragePolicy.chunkLength(length, offset);
+            try (Cursor cursor = db.rawQuery("SELECT substr(payload, ?, ?) FROM " + TABLE
+                            + " WHERE chat_key = ? AND draft_id = ? AND revision = ?",
+                    new String[]{Integer.toString(offset + 1), Integer.toString(count), chatKey, Long.toString(id), revision})) {
+                if (!cursor.moveToFirst() || cursor.isNull(0)) throw new IllegalStateException("Draft changed during read");
+                byte[] chunk = cursor.getBlob(0);
+                if (chunk.length != count) throw new IllegalStateException("Incomplete draft chunk");
+                System.arraycopy(chunk, 0, payload, offset, count);
+            }
+            offset += count;
+        }
+        return new Entry(header, payload, generation, revision, true);
     }
 
     /**
@@ -199,6 +246,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
             if (entry == null || !ids.add(entry.header.id)) {
                 throw new IllegalArgumentException("Duplicate or missing attachment draft");
             }
+            entry.checkWritable();
         }
         SQLiteDatabase db = helper.getWritableDatabase();
         db.beginTransaction();
@@ -230,6 +278,7 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
     void putEntry(String chatKey, Entry entry, long replacedId) {
         checkThread();
         checkKey(chatKey);
+        entry.checkWritable();
         SQLiteDatabase db = helper.getWritableDatabase();
         db.beginTransaction();
         try {
@@ -335,6 +384,21 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         try (Cursor cursor = helper.getReadableDatabase().rawQuery(
                 "SELECT COALESCE(MAX(draft_id), 0) FROM " + TABLE, null)) {
             return cursor.moveToFirst() ? cursor.getLong(0) : 0L;
+        }
+    }
+
+    /** Bounded incremental reclaim; no full VACUUM of existing databases. */
+    void reclaimFreePages() {
+        checkThread();
+        SQLiteDatabase db = helper.getWritableDatabase();
+        try (Cursor mode = db.rawQuery("PRAGMA auto_vacuum", null)) {
+            if (!mode.moveToFirst() || mode.getInt(0) != 2) return;
+        }
+        try (Cursor free = db.rawQuery("PRAGMA freelist_count", null)) {
+            if (!free.moveToFirst() || !OriGramDraftStoragePolicy.shouldReclaimPages(free.getLong(0))) return;
+        }
+        try (Cursor result = db.rawQuery("PRAGMA incremental_vacuum(" + OriGramDraftStoragePolicy.VACUUM_PAGES + ")", null)) {
+            while (result.moveToNext()) { /* drain SQLite pragma */ }
         }
     }
 

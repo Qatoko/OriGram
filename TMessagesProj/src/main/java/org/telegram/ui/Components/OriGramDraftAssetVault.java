@@ -25,6 +25,7 @@ final class OriGramDraftAssetVault {
         private final File root;
         private final List<String> sources;
         private final List<String> names;
+        private final java.util.Map<String, Integer> sourceIndices;
         private final java.util.Set<String> trustedWorkingSources, namedSources;
 
         private Plan(File root, List<String> paths, java.util.Map<String, String> originalNames,
@@ -40,12 +41,13 @@ final class OriGramDraftAssetVault {
             generation = UUID.randomUUID().toString();
             ArrayList<String> sourceList = new ArrayList<>();
             ArrayList<String> nameList = new ArrayList<>();
+            java.util.HashMap<String, Integer> indices = new java.util.HashMap<>();
             for (String path : paths) {
                 if (path == null || (!new File(path).isAbsolute()
                         && !(path.startsWith("content://") && namedSources.contains(path)))) {
                     throw new IllegalArgumentException("Invalid asset path");
                 }
-                if (sourceList.contains(path)) continue;
+                if (indices.containsKey(path)) continue;
                 String name = new File(path).getName();
                 int dot = name.lastIndexOf('.');
                 String extension = dot >= 0 ? name.substring(dot) : "";
@@ -59,15 +61,17 @@ final class OriGramDraftAssetVault {
                 // two selected documents have exactly the same name.
                 nameList.add(namedSources.contains(path)
                         ? "item-" + sourceList.size() + "/" + destinationName : destinationName);
+                indices.put(path, sourceList.size());
                 sourceList.add(path);
             }
             sources = Collections.unmodifiableList(sourceList);
             names = Collections.unmodifiableList(nameList);
+            sourceIndices = Collections.unmodifiableMap(indices);
         }
 
         String destination(String source) {
-            int i = sources.indexOf(source);
-            if (i < 0) throw new IllegalArgumentException("Asset was not planned");
+            Integer i = sourceIndices.get(source);
+            if (i == null) throw new IllegalArgumentException("Asset was not planned");
             return new File(new File(root, generation), names.get(i)).getAbsolutePath();
         }
     }
