@@ -11436,6 +11436,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void setDialogId(long id, int account) {
         if (dialog_id != id || currentAccount != account) {
+            if (messageEditText instanceof ChatActivityEditTextCaption) {
+                ((ChatActivityEditTextCaption) messageEditText).composerScroll.cancel();
+            }
             cancelOriGramDraftTranslation();
             clearOriGramDraftUndo();
         }
@@ -15571,6 +15574,24 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (ignoreChange && delegate != null) {
             delegate.onTextChanged(messageEditText.getText(), true, fromDraft);
         }
+    }
+
+    private String oriGramDraftViewportKey(long thread) {
+        if (parentFragment == null || parentFragment.getCurrentEncryptedChat() != null || isStories || isLiveComment) return null;
+        long user = UserConfig.getInstance(currentAccount).getClientUserId();
+        return user == 0 ? null : user + ":" + dialog_id + ":" + thread;
+    }
+
+    public void rememberOriGramDraftViewport(long thread, CharSequence savedText) {
+        if (!(messageEditText instanceof ChatActivityEditTextCaption) || isEditingMessage()) return;
+        String key = oriGramDraftViewportKey(thread);
+        if (key != null) ((ChatActivityEditTextCaption) messageEditText).composerScroll.remember(key, savedText);
+    }
+
+    public void restoreOriGramDraftViewport(long thread) {
+        if (!(messageEditText instanceof ChatActivityEditTextCaption) || isEditingMessage()) return;
+        String key = oriGramDraftViewportKey(thread);
+        if (key != null) ((ChatActivityEditTextCaption) messageEditText).composerScroll.restore(key);
     }
 
     public void setVoiceDraft(MediaDataController.DraftVoice draft) {

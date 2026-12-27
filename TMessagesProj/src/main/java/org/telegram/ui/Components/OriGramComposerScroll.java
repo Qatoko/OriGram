@@ -6,6 +6,13 @@ import android.graphics.Paint;
 import android.text.Editable;
 import android.text.Layout;
 import android.text.TextWatcher;
+import android.text.TextUtils;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
@@ -41,6 +48,101 @@ final class OriGramComposerScroll implements TextWatcher {
     private final int[] hostPosition = new int[2], buttonPosition = new int[2];
     private final ViewTreeObserver.OnPreDrawListener preDraw = this::onPreDraw;
     private ViewTreeObserver observer;
+    private static final int MAX_DRAFTS = 64;
+    // UI-thread only; no draft text, views or disk files are retained.
+    private static final LinkedHashMap<String, DraftPosition> draftPositions =
+            new LinkedHashMap<String, DraftPosition>(16, .75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, DraftPosition> entry) {
+                    return size() > MAX_DRAFTS;
+                }
+            };
+    private static final class DraftPosition {
+        final byte[] fingerprint;
+        final int anchor, lineOffset, caret;
+        final boolean browsing;
+        DraftPosition(byte[] fingerprint, int anchor, int lineOffset, int caret, boolean browsing) {
+            this.fingerprint = fingerprint;
+            this.anchor = anchor;
+            this.lineOffset = lineOffset;
+            this.caret = caret;
+            this.browsing = browsing;
+        }
+    }
+    private DraftPosition pendingPosition;
+    private boolean restoredBrowsing;
+    private int drawnDirection;
+
+    private static byte[] fingerprint(CharSequence value) {
+        if (value == null || value.length() == 0) return null;
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException impossible) {
+            return null;
+        }
+    }
+
+    void remember(String key, CharSequence savedText) {
+        if (!MessageOption.COMPOSER_REMEMBER_POSITION.enabled()) {
+            draftPositions.clear();
+            return;
+        }
+        if (TextUtils.isEmpty(savedText) || !TextUtils.equals(savedText, editor.getText())) {
+            draftPositions.remove(key);
+            return;
+        }
+        if (pendingPosition != null) return;
+        Layout layout = editor.getLayout();
+        if (layout == null || visibleHeight() <= 0 || !editor.isLaidOut()) return;
+        int selection = editor.getSelectionStart();
+        if (selection < 0 || selection != editor.getSelectionEnd()) {
+            draftPositions.remove(key);
+            return;
+        }
+        int y = clamp(editor.getScrollY());
+        int line = layout.getLineForVertical(y);
+        byte[] digest = fingerprint(savedText);
+        if (digest != null) draftPositions.put(key, new DraftPosition(digest, layout.getLineStart(line),
+                y - layout.getLineTop(line), selection, browsing || restoredBrowsing));
+    }
+
+    void restore(String key) {
+        cancel();
+        if (!MessageOption.COMPOSER_REMEMBER_POSITION.enabled()) {
+            draftPositions.clear();
+            return;
+        }
+        DraftPosition saved = draftPositions.get(key);
+        if (saved == null) return;
+        if (!Arrays.equals(saved.fingerprint, fingerprint(editor.getText()))) {
+            draftPositions.remove(key);
+            return;
+        }
+        pendingPosition = saved;
+        editor.invalidate();
+    }
+
+    private void applyPendingPosition() {
+        DraftPosition saved = pendingPosition;
+        if (saved == null) return;
+        if (!MessageOption.COMPOSER_REMEMBER_POSITION.enabled()) {
+            pendingPosition = null;
+            return;
+        }
+        Layout layout = editor.getLayout();
+        if (layout == null || visibleHeight() <= 0 || editor.isLayoutRequested()) return;
+        pendingPosition = null;
+        int length = editor.length();
+        if (saved.anchor > length || saved.caret > length) return;
+        int line = layout.getLineForOffset(saved.anchor);
+        int y = layout.getLineTop(line) + Math.min(saved.lineOffset,
+                Math.max(0, layout.getLineBottom(line) - layout.getLineTop(line) - 1));
+        restoredBrowsing = saved.browsing;
+        if (editor.getSelectionStart() != saved.caret || editor.getSelectionEnd() != saved.caret) {
+            editor.setSelection(saved.caret);
+        }
+        scroll(y);
+    }
+
 
     OriGramComposerScroll(EditText editor, ChatActivityEnterView host, Theme.ResourcesProvider provider) {
         this.editor = editor;
@@ -55,7 +157,7 @@ final class OriGramComposerScroll implements TextWatcher {
     private boolean keepCaret() { return MessageOption.COMPOSER_KEEP_CARET.enabled(); }
     private boolean arrowEnabled() { return MessageOption.COMPOSER_CURSOR_ARROW.enabled(); }
     private boolean active() { return attached && host.messageEditText == editor; }
-    boolean suppressReveal() { return active() && browsing && (inertia() || keepCaret()); }
+    boolean suppressReveal() { return active() && (browsing && (inertia() || keepCaret()) || restoredBrowsing && MessageOption.COMPOSER_REMEMBER_POSITION.enabled()); }
 
     void attach() {
         if (attached) return;
@@ -78,7 +180,7 @@ final class OriGramComposerScroll implements TextWatcher {
             host.removeView(arrow);
             arrow = null;
         }
-        direction = 0;
+        direction = drawnDirection = 0;
     }
 
     private final Runnable installArrow = this::installArrowNow;
@@ -127,7 +229,8 @@ final class OriGramComposerScroll implements TextWatcher {
     void cancel() {
         stopMotion();
         recycleTracker();
-        browsing = dragging = moved = false;
+        browsing = dragging = moved = restoredBrowsing = false;
+        pendingPosition = null;
         caret = -1;
     }
 
@@ -260,11 +363,16 @@ final class OriGramComposerScroll implements TextWatcher {
 
     private boolean onPreDraw() {
         if (!active()) return true;
+        if (!MessageOption.COMPOSER_REMEMBER_POSITION.enabled()) {
+            if (!draftPositions.isEmpty()) draftPositions.clear();
+            restoredBrowsing = false;
+        }
         if ((!inertia() && flinging) || (!inertia() && !keepCaret() && browsing)) cancel();
         if (arrow == null && arrowEnabled()) {
             editor.removeCallbacks(installArrow);
             editor.post(installArrow);
         }
+        applyPendingPosition();
         updateArrow();
         return true;
     }
@@ -295,6 +403,7 @@ final class OriGramComposerScroll implements TextWatcher {
         if (next == direction) return;
         int old = direction;
         direction = next;
+        if (next != 0) drawnDirection = next;
         arrow.invalidate();
         if (old != 0 && next != 0) return;
         arrow.animate().cancel();
@@ -344,10 +453,10 @@ final class OriGramComposerScroll implements TextWatcher {
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (direction == 0) return;
+            if (drawnDirection == 0) return;
             ink.setColor(Theme.getColor(Theme.key_chat_messagePanelCursor, resourcesProvider));
             float x = getWidth() / 2f, y = getHeight() / 2f;
-            float wing = AndroidUtilities.dp(5), tip = AndroidUtilities.dp(3) * direction;
+            float wing = AndroidUtilities.dp(5), tip = AndroidUtilities.dp(3) * drawnDirection;
             canvas.drawLine(x - wing, y - tip, x, y + tip, ink);
             canvas.drawLine(x, y + tip, x + wing, y - tip, ink);
         }
