@@ -3861,6 +3861,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sendByEnterRow = rowCount++;
             commentAfterForwardRow = rowCount++;
             messageOptions.put(rowCount++, MessageOption.KEEP_POSITION);
+            messageOptions.put(rowCount++, MessageOption.SELECT_MESSAGE_RANGE);
             messageOptions.put(rowCount++, MessageOption.NO_PREVIEWS);
             messageOptions.put(rowCount++, MessageOption.DISMISS_KEYBOARD);
             composerPreviewRow = rowCount++;
@@ -6281,6 +6282,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else if (option == MessageOption.ZALGO) icon = R.drawable.origram_control_text;
                 else if (option == MessageOption.POLL_RESULTS) icon = R.drawable.msg_pollstop;
                 else if (option == MessageOption.KEEP_POSITION) icon = R.drawable.msg_pinnedlist;
+                else if (option == MessageOption.SELECT_MESSAGE_RANGE) icon = R.drawable.arrows_select;
                 else if (option == MessageOption.DISMISS_KEYBOARD || option == MessageOption.COMPOSER_INERTIA) icon = R.drawable.ori_native_resize;
                 else if (option == MessageOption.COMPOSER_KEEP_CARET || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO || option == MessageOption.COMPOSER_EDIT_DRAFTS) icon = R.drawable.origram_control_text;
                 else if (option == MessageOption.COMPOSER_CALCULATOR) icon = R.drawable.iv_math;

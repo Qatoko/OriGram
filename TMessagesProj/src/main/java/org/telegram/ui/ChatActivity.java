@@ -2052,6 +2052,7 @@ public class ChatActivity extends BaseFragment implements
 
     private final static int chat_menu_topic_create = 73;
     private final static int chat_menu_topics_panel = 75;
+    private final static int origram_select_range = 1090;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -4178,6 +4179,8 @@ public class ChatActivity extends BaseFragment implements
                         getMessagesController().getTopicsController().toggleViewForumAsMessages(-dialog_id, false);
                         TopicsFragment.prepareToSwitchAnimation(ChatActivity.this);
                     }
+                } else if (id == origram_select_range) {
+                    selectOriGramMessageRange();
                 } else if (id == copy) {
                     SpannableStringBuilder str = new SpannableStringBuilder();
                     long previousUid = 0;
@@ -11966,6 +11969,9 @@ public class ChatActivity extends BaseFragment implements
 
         if (currentEncryptedChat == null) {
             final boolean isSavedMessages = getDialogId() == getUserConfig().getClientUserId() && (chatMode == 0 || chatMode == MODE_SAVED);
+            actionModeViews.add(actionMode.addItemWithWidth(origram_select_range, R.drawable.arrows_select, dp(40),
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_action")));
+            actionMode.setItemVisibility(origram_select_range, View.GONE);
             actionModeViews.add(actionMode.addItemWithWidth(save_to, R.drawable.msg_download, dp(48), LocaleController.getString(R.string.SaveToMusic)));
             actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
             if (isSavedMessages) {
@@ -21722,6 +21728,80 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private boolean canOriGramSelectRange() {
+        return SharedConfig.MessageOption.SELECT_MESSAGE_RANGE.enabled() && chatMode == MODE_DEFAULT
+                && currentEncryptedChat == null && !isReport() && !isFiltered() && !inPreviewMode
+                && !isInsideContainer && !isForumInViewAsMessagesMode() && !ChatObject.isMonoForum(currentChat)
+                && actionBar != null && actionBar.isActionModeShowed()
+                && selectedMessagesIds[0].size() == 2 && selectedMessagesIds[1].size() == 0;
+    }
+
+    private boolean isOriGramRangeMessage(MessageObject message) {
+        if (message == null || message.messageOwner == null || message.getId() <= 0
+                || message.getDialogId() != dialog_id || message.contentType != 0
+                || message.isAnyGift() || message.isSponsored() || message.isEphemeral()
+                || message.isWallpaperAction() || message.type == MessageObject.TYPE_JOINED_CHANNEL
+                || message.type == MessageObject.TYPE_GIFT_STARS || message.type == MessageObject.TYPE_SUGGEST_PHOTO
+                || message.isVoiceOnce() || message.isRoundOnce()
+                || threadMessageObjects != null && threadMessageObjects.contains(message) && !isThreadChat()) return false;
+        int type = getMessageType(message);
+        return type >= 2 && type != 20;
+    }
+
+    private int[] oriGramRangeBounds() {
+        if (!canOriGramSelectRange()) return null;
+        int first = selectedMessagesIds[0].keyAt(0), second = selectedMessagesIds[0].keyAt(1);
+        int start = -1, end = -1;
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject object = messages.get(i);
+            if (object == null || object.getDialogId() != dialog_id) continue;
+            if (object.getId() == first) start = i;
+            else if (object.getId() == second) end = i;
+            if (start >= 0 && end >= 0) break;
+        }
+        if (start < 0 || end < 0 || !isOriGramRangeMessage(messages.get(start))
+                || !isOriGramRangeMessage(messages.get(end))) return null;
+        return new int[]{Math.min(start, end), Math.max(start, end)};
+    }
+
+    private void updateOriGramRangeAction() {
+        if (actionBar == null || selectedMessagesCountTextView == null || !actionBar.isActionModeShowed()) return;
+        ActionBarMenuItem item = actionBar.createActionMode().getItem(origram_select_range);
+        if (item != null) {
+            // No list traversal in the selection/scroll hot path.
+            item.setVisibility(canOriGramSelectRange() ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void selectOriGramMessageRange() {
+        int[] bounds = oriGramRangeBounds();
+        if (bounds == null) return;
+        // Bound synchronous work, even if a large range contains service rows.
+        if (bounds[1] - bounds[0] > 300) {
+            BulletinFactory.of(this).createErrorBulletin(
+                    org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_limit")).show();
+            return;
+        }
+        ArrayList<MessageObject> additions = new ArrayList<>();
+        for (int i = bounds[0] + 1; i < bounds[1]; i++) {
+            MessageObject object = messages.get(i);
+            if (!isOriGramRangeMessage(object) || selectedMessagesIds[0].indexOfKey(object.getId()) >= 0) continue;
+            additions.add(object);
+            if (additions.size() > 98) {
+                BulletinFactory.of(this).createErrorBulletin(
+                        org.telegram.messenger.OriGramSettingsStrings.ogText("select_message_range_limit")).show();
+                return;
+            }
+        }
+        // Reuse the native counters and permission checks, refresh visible rows once.
+        for (int i = 0; i < additions.size(); i++) {
+            addToSelectedMessages(additions.get(i), false, i == additions.size() - 1);
+        }
+        updateActionModeTitle();
+        updateVisibleRows();
+        updateOriGramRangeAction();
+    }
+
     private void addToSelectedMessages(MessageObject messageObject, boolean outside) {
         addToSelectedMessages(messageObject, outside, true);
     }
@@ -22010,6 +22090,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         }
+        if (last) updateOriGramRangeAction();
         updateSelectedMessageReactions();
     }
 

@@ -368,6 +368,7 @@ public class SharedConfig {
         MANUAL_WIDGET_LAUNCH("manual_widget_launch"),
         HIDE_SPONSORED_MESSAGES("hide_sponsored_messages"),
         KEEP_POSITION("keep_chat_position"),
+        SELECT_MESSAGE_RANGE("select_message_range"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),
         COMPOSER_INERTIA("composer_input_scroll_inertia"),
@@ -874,7 +875,7 @@ public class SharedConfig {
             for (MessageOption option : MessageOption.values()) {
                 option.enabled = preferences.getBoolean("oriGram_" + option.key, option == MessageOption.GOOGLE_FALLBACK
                         || option == MessageOption.COMPOSER_INERTIA || option == MessageOption.COMPOSER_KEEP_CARET
-                        || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO || option == MessageOption.COMPOSER_CALCULATOR || option == MessageOption.COMPOSER_EDIT_DRAFTS || option == MessageOption.COMPOSER_QUICK_MEDIA);
+                        || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO || option == MessageOption.COMPOSER_CALCULATOR || option == MessageOption.COMPOSER_EDIT_DRAFTS || option == MessageOption.COMPOSER_QUICK_MEDIA || option == MessageOption.SELECT_MESSAGE_RANGE);
             }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);
