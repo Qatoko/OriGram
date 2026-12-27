@@ -1058,23 +1058,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
      * The same native message and wallpaper renderer, with state-aware refreshes
      * for the non-interactive personalization previews.
      */
-    private class ChatAppearancePreview extends ThemePreviewMessagesCell {
-        private int lastFontSize = SharedConfig.fontSize;
-        private int lastRadius = SharedConfig.bubbleRadius;
-        private final boolean posts;
-        private int lastPostOptions = postCounterOptions();
-        private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
-        private boolean lastEditedIcon = MessageOption.EDITED_ICON.enabled();
-        private boolean lastTail = MessageOption.NO_TAILS.enabled();
-        private boolean lastRevealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
-        private boolean lastRevealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
-        private boolean lastForwardDate = MessageOption.FORWARD_DATE.enabled();
-        private boolean lastCompact = SharedConfig.compactMode;
-        private boolean last24Hour = LocaleController.is24HourFormat;
-        private Theme.ThemeInfo lastTheme = Theme.getCurrentTheme();
-        private int lastAccent = lastTheme == null ? -1 : lastTheme.currentAccentId;
-        private int naturalWidth = -1;
-        private int naturalHeight = -1;
+    /** Shared transition for native message samples inside the appearance editor. */
+    private class AnimatedAppearancePreview extends ThemePreviewMessagesCell {
+        AnimatedAppearancePreview(Context context, int type, Theme.ResourcesProvider provider, boolean appearance) {
+            super(context, ThemeActivity.this.parentLayout, type, 0, provider, appearance);
+        }
+
         private Bitmap geometryFrame;
         private final Rect geometryFrameBounds = new Rect();
         private final Paint geometryFramePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -1086,7 +1075,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             beginGeometryTransition(null);
         }
 
-        private void beginGeometryTransition(Rect affected) {
+        void beginGeometryTransition(Rect affected) {
             if (geometryAnimator != null || !isAttachedToWindow() || !isShown()
                     || getWidth() <= 0 || getHeight() <= 0 || isLayoutRequested()) return;
             Rect visible = new Rect();
@@ -1130,25 +1119,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             animator.start();
         }
 
-        void beginMetadataTransition(MessageOption option) {
-            if (option == null || option == MessageOption.NO_TAILS) {
-                beginGeometryTransition();
-                return;
-            }
-            Rect affected = new Rect();
-            for (ChatMessageCell cell : getCells()) {
-                if (cell == null || cell.getMessageObject() == null) continue;
-                MessageObject message = cell.getMessageObject();
-                if (option == MessageOption.EDITED_ICON && message.messageOwner.edit_date != 0) {
-                    affected.union(0, cell.getTop(), getWidth(), cell.getBottom());
-                } else if (option == MessageOption.FORWARD_DATE && message.messageOwner.fwd_from != null) {
-                    // Forward metadata may reflow the message and everything below it.
-                    affected.union(0, cell.getTop(), getWidth(), getHeight());
-                }
-            }
-            if (!affected.isEmpty()) beginGeometryTransition(affected);
-        }
-
         void finishGeometryTransition() {
             ValueAnimator old = geometryAnimator;
             geometryAnimator = null;
@@ -1166,6 +1136,57 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 geometryFramePaint.setAlpha(Math.round(255f * geometryFrameAlpha));
                 canvas.drawBitmap(geometryFrame, null, geometryFrameBounds, geometryFramePaint);
             }
+        }
+
+        @Override protected boolean isPassiveAppearancePreview() { return true; }
+
+        @Override protected void onDetachedFromWindow() {
+            finishGeometryTransition();
+            super.onDetachedFromWindow();
+        }
+    }
+
+    private class ChatAppearancePreview extends AnimatedAppearancePreview {
+        private int lastFontSize = SharedConfig.fontSize;
+        private int lastRadius = SharedConfig.bubbleRadius;
+        private final boolean posts;
+        private int lastPostOptions = postCounterOptions();
+        private boolean lastSeconds = SharedConfig.oriGramChatSeconds;
+        private boolean lastEditedIcon = MessageOption.EDITED_ICON.enabled();
+        private boolean lastTail = MessageOption.NO_TAILS.enabled();
+        private boolean lastRevealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
+        private boolean lastRevealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
+        private boolean lastForwardDate = MessageOption.FORWARD_DATE.enabled();
+        private boolean lastCompact = SharedConfig.compactMode;
+        private boolean last24Hour = LocaleController.is24HourFormat;
+        private Theme.ThemeInfo lastTheme = Theme.getCurrentTheme();
+        private int lastAccent = lastTheme == null ? -1 : lastTheme.currentAccentId;
+        private int naturalWidth = -1;
+        private int naturalHeight = -1;
+        void beginMetadataTransition(MessageOption option) {
+            if (option == null || option == MessageOption.NO_TAILS) {
+                beginGeometryTransition();
+                return;
+            }
+            Rect affected = new Rect();
+            for (ChatMessageCell cell : getCells()) {
+                if (cell == null || cell.getMessageObject() == null) continue;
+                MessageObject message = cell.getMessageObject();
+                if (option == MessageOption.EDITED_ICON && message.messageOwner.edit_date != 0) {
+                    affected.union(0, cell.getTop(), getWidth(), cell.getBottom());
+                } else if (option == MessageOption.REVEAL_TEXT_SPOILERS && message.messageOwner.entities != null) {
+                    for (TLRPC.MessageEntity entity : message.messageOwner.entities) {
+                        if (entity instanceof TLRPC.TL_messageEntitySpoiler) {
+                            affected.union(0, cell.getTop(), getWidth(), cell.getBottom());
+                            break;
+                        }
+                    }
+                } else if (option == MessageOption.FORWARD_DATE && message.messageOwner.fwd_from != null) {
+                    // Forward metadata may reflow the message and everything below it.
+                    affected.union(0, cell.getTop(), getWidth(), getHeight());
+                }
+            }
+            if (!affected.isEmpty()) beginGeometryTransition(affected);
         }
 
         private ChatMessageCell gestureCell, lastTapCell, indicatorCell;
@@ -1194,8 +1215,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         ChatAppearancePreview(Context context, boolean posts) {
-            super(context, ThemeActivity.this.parentLayout,
-                    posts ? ThemePreviewMessagesCell.TYPE_ORIGRAM_POSTS : 0, 0, null, true);
+            super(context, posts ? ThemePreviewMessagesCell.TYPE_ORIGRAM_POSTS : 0, null, true);
             this.posts = posts;
         }
 
@@ -1618,7 +1638,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         protected void onDetachedFromWindow() {
-            finishGeometryTransition();
             clearGestureAnimation();
             lastTapCell = gestureCell = null;
             super.onDetachedFromWindow();
@@ -2544,6 +2563,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.settleStickerSample();
         editor.preview.finishGeometryTransition();
         editor.postPreview.finishGeometryTransition();
+        editor.mediaPreview.finishGeometryTransition();
         editor.resetMenuOverlay.dispose();
         editor.cancelTabTransition();
         editor.destroyWallpaperBrowser();
@@ -2797,9 +2817,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private ValueAnimator stickerSampleAnimator;
         private float stickerSampleScale = 1f, stickerSampleRadius;
         private float stickerTargetScale = 1f, stickerTargetRadius;
-        final ThemePreviewMessagesCell mediaPreview;
+        final AnimatedAppearancePreview mediaPreview;
         private boolean lastMediaPreviewReveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
         private boolean lastMediaPreviewSize = MessageOption.SHOW_MEDIA_SIZE.enabled();
+
+        private void beginMediaTransition(boolean spoilerOnly) {
+            if (closing || selectedTab != 0 || bodyMorph != null || mediaPreview == null) return;
+            Rect affected = new Rect();
+            for (ChatMessageCell cell : mediaPreview.getCells()) {
+                if (cell == null || cell.getMessageObject() == null) continue;
+                TLRPC.MessageMedia media = MessageObject.getMedia(cell.getMessageObject().messageOwner);
+                if (!spoilerOnly || media != null && media.spoiler) {
+                    affected.union(0, cell.getTop(), mediaPreview.getWidth(), cell.getBottom());
+                }
+            }
+            if (!affected.isEmpty()) mediaPreview.beginGeometryTransition(affected);
+        }
 
         private void refreshMediaPreview() {
             if (mediaPreview == null) return;
@@ -2891,8 +2924,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             button.setLabelIcon(icon);
             button.setChecked(option.enabled());
             button.setOnClickListener(v -> {
-                if (option == MessageOption.NO_TAILS || option == MessageOption.FORWARD_DATE) {
+                if (option == MessageOption.NO_TAILS || option == MessageOption.FORWARD_DATE
+                        || option == MessageOption.REVEAL_TEXT_SPOILERS) {
                     beginMessageMetadataTransition(option);
+                } else if (option == MessageOption.REVEAL_MEDIA_SPOILERS || option == MessageOption.SHOW_MEDIA_SIZE) {
+                    beginMediaTransition(option == MessageOption.REVEAL_MEDIA_SPOILERS);
                 }
                 option.set(!option.enabled());
                 button.setChecked(option.enabled());
@@ -3235,10 +3271,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(revealMediaSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             showMediaSize = appearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_message);
             content.addView(showMediaSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-            mediaPreview = new ThemePreviewMessagesCell(context, ThemeActivity.this.parentLayout,
-                    ThemePreviewMessagesCell.TYPE_ORIGRAM_MEDIA, 0, getResourceProvider()) {
-                @Override protected boolean isPassiveAppearancePreview() { return true; }
-            };
+            mediaPreview = new AnimatedAppearancePreview(context,
+                    ThemePreviewMessagesCell.TYPE_ORIGRAM_MEDIA, getResourceProvider(), false);
             mediaPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             messagePreviewContent.addView(mediaPreview, 1, LayoutHelper.createLinear(-1, -2));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
@@ -3417,7 +3451,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return;
             }
             if (which == -1 && (SharedConfig.oriGramChatSeconds || MessageOption.NO_TAILS.enabled()
-                    || MessageOption.FORWARD_DATE.enabled() || MessageOption.EDITED_ICON.enabled())) {
+                    || MessageOption.FORWARD_DATE.enabled() || MessageOption.EDITED_ICON.enabled()
+                    || MessageOption.REVEAL_TEXT_SPOILERS.enabled())) {
                 beginMessageMetadataTransition(null);
             } else if (which == 2 && SharedConfig.oriGramChatSeconds) {
                 beginMessageMetadataTransition(null);
@@ -3427,6 +3462,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 beginMessageMetadataTransition(MessageOption.FORWARD_DATE);
             } else if (which == 6 && MessageOption.EDITED_ICON.enabled()) {
                 beginMessageMetadataTransition(MessageOption.EDITED_ICON);
+            } else if (which == 7 && MessageOption.REVEAL_TEXT_SPOILERS.enabled()) {
+                beginMessageMetadataTransition(MessageOption.REVEAL_TEXT_SPOILERS);
+            }
+            if ((which == -1 || which == 9) && MessageOption.SHOW_MEDIA_SIZE.enabled()) {
+                beginMediaTransition(false);
+            } else if ((which == -1 || which == 8) && MessageOption.REVEAL_MEDIA_SPOILERS.enabled()) {
+                beginMediaTransition(true);
             }
             if (which == -1 || which == 0) setFontSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
             if (which == -1 || which == 1) setBubbleRadius(17, true);
