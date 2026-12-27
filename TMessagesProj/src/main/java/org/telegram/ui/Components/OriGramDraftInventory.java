@@ -190,6 +190,30 @@ public final class OriGramDraftInventory {
         ChatAttachAlert.deleteOriGramInventory(account, userId, items, callback);
     }
 
+    /** Replace only the native projection, keeping the previous committed disk inventory.
+     * Caller must pass the owner captured by the successful full load. */
+    public static Snapshot refreshNative(int account, long owner, Snapshot previous) {
+        if (previous == null || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT
+                || owner <= 0 || UserConfig.getInstance(account).getClientUserId() != owner) return null;
+        final String prefix = OriGramDraftIdentity.userPrefix(account, owner);
+        ArrayList<Item> local = new ArrayList<>();
+        for (Item item : previous.items) {
+            if (!item.chatKey.startsWith(prefix)) return null;
+            if (!item.isNative()) local.add(item);
+        }
+        Snapshot merged = OriGramNativeDraftInventory.merge(account, owner, new Snapshot(local,
+                previous.payloadBytes, previous.assetBytes, previous.assetBytesComplete,
+                previous.deviceWorkingBytes, previous.savedCount));
+        if (previous.items.size() != merged.items.size()) return merged;
+        for (int i = 0; i < merged.items.size(); i++) {
+            Item before = previous.items.get(i), after = merged.items.get(i);
+            if (!before.chatKey.equals(after.chatKey) || before.id != after.id || before.kind != after.kind
+                    || !java.util.Objects.equals(before.revision, after.revision)) return merged;
+        }
+        // Unchanged projection: don't rebuild the RecyclerView or invalidate previews.
+        return previous;
+    }
+
     /** Call on UI thread. Null means unavailable, never an empty inventory. */
     public static void load(int account, Consumer<Snapshot> callback) {
         if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {

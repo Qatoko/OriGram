@@ -310,6 +310,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private boolean oriGramDraftReplacement;
     private android.widget.LinearLayout oriGramDraftReplacementHint;
     private TextView oriGramDraftReplacementLabel, oriGramDraftReplacementClose;
+    private int oriGramDraftReplacementDesiredWidth;
     private final int[] oriGramDraftTouchLocation = new int[2];
     private final Paint oriGramDraftContentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint.FontMetrics oriGramDraftContentMetrics = new Paint.FontMetrics();
@@ -359,6 +360,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             if (pending) {
                 oriGramDraftReplacementLabel.setText(org.telegram.messenger.LocaleController.getString(
                         org.telegram.messenger.R.string.OriGramDraftTapToReplace));
+                oriGramDraftReplacementDesiredWidth = (int) Math.ceil(oriGramDraftReplacementLabel.getPaint()
+                        .measureText(oriGramDraftReplacementLabel.getText().toString())) + dp(48);
                 final int color = Theme.getColor(Theme.key_dialogTextBlack, oriGramDraftResources);
                 oriGramDraftReplacementLabel.setTextColor(color);
                 oriGramDraftReplacementClose.setTextColor(color);
@@ -890,6 +893,20 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         resetOriGramDraftTouch();
         if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
         oriGramDraftSnapPending = false;
+        if (oriGramDraftAnimator != null) {
+            oriGramDraftAnimator.cancel();
+            oriGramDraftAnimator = null;
+        }
+        if (oriGramDraftRowAnimator != null) {
+            oriGramDraftRowAnimator.cancel();
+            oriGramDraftRowAnimator = null;
+        }
+        oriGramDraftProgress = oriGramDrafts.isEmpty() ? 0f : 1f;
+        oriGramDraftRowProgress = 1f;
+        oriGramDraftRowPending = false;
+        oriGramPreviousDraftCenters.clear();
+        oriGramPreviousDraftProgress.clear();
+        if (oriGramDrafts.isEmpty()) oriGramDrawnDrafts.clear();
         for (DraftBumpView view : oriGramDraftViews) {
             view.settlingDiscard = false;
             view.touchIdentityValid = false;
@@ -1077,22 +1094,26 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 view.center = Math.max(left, Math.min(right, animatedCenter));
                 view.rowVisibility = oriGramDraftRowProgress >= 1f ? 1f
                         : (oldProgress == null ? 0f : oldProgress) * (1f - oriGramDraftRowProgress) + oriGramDraftRowProgress;
-                view.setTranslationX(view.center - view.getLeft() - dp(48) / 2f);
+                final float tx = view.center - view.getLeft() - dp(48) / 2f;
+                if (view.getTranslationX() != tx) view.setTranslationX(tx);
                 // The hit area stays above the input while the foreground
                 // shrinks or stretches. It must not move onto composer controls.
-                view.setTranslationY(oriGramDraftAnchor.top - dp(28) / 2f
-                        - view.getTop() - dp(28) / 2f);
-                view.setAlpha(1f);
+                final float ty = oriGramDraftAnchor.top - dp(28) - view.getTop();
+                if (view.getTranslationY() != ty) view.setTranslationY(ty);
+                if (view.getAlpha() != 1f) view.setAlpha(1f);
                 final boolean visible = view.viewportVisibility > .01f;
                 // The visual and touch widths shrink together at the edge.
                 // Full-size adjacent targets also must not overlap.
-                view.setScaleX(Math.min(1f, spacing / Math.max(1f, dp(48))) * view.viewportVisibility);
+                final float sx = Math.min(1f, spacing / Math.max(1f, dp(48))) * view.viewportVisibility;
+                if (view.getScaleX() != sx) view.setScaleX(sx);
                 // An exiting/recycled contour must not accept a touch for a stale draft.
                 boolean current = id == 0;
                 for (int j = 0; !current && j < oriGramDrafts.size(); j++) current = oriGramDrafts.get(j).id == id;
-                view.setEnabled(visible && view.viewportVisibility >= .5f && view.rowVisibility >= .5f
-                        && current && !oriGramDrafts.isEmpty());
-                view.setVisibility(visible ? VISIBLE : INVISIBLE);
+                final boolean enabled = visible && view.viewportVisibility >= .5f && view.rowVisibility >= .5f
+                        && current && !oriGramDrafts.isEmpty();
+                if (view.isEnabled() != enabled) view.setEnabled(enabled);
+                final int visibility = visible ? VISIBLE : INVISIBLE;
+                if (view.getVisibility() != visibility) view.setVisibility(visibility);
             }
         }
         if (oriGramVisibleDraftSlots == 0) {
@@ -1101,7 +1122,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             if (oriGramDraftScroller != null) oriGramDraftScroller.forceFinished(true);
         }
         for (int i = oriGramVisibleDraftSlots; i < oriGramDraftViews.size(); i++) {
-            oriGramDraftViews.get(i).setVisibility(INVISIBLE);
+            DraftBumpView view = oriGramDraftViews.get(i);
+            if (view.getVisibility() != INVISIBLE) view.setVisibility(INVISIBLE);
         }
         if (oriGramDraftReplacementHint != null) {
             final boolean visible = oriGramDraftReplacement && oriGramVisibleDraftSlots > 0;
@@ -1110,16 +1132,16 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 oriGramDraftReplacementHint.setVisibility(visibility);
             }
             if (visible) {
-                final int desiredWidth = (int) Math.ceil(oriGramDraftReplacementLabel.getPaint().measureText(
-                        oriGramDraftReplacementLabel.getText().toString())) + dp(48);
-                final int width = Math.max(dp(48), Math.min(desiredWidth, (int) oriGramDraftAnchor.width()));
+                final int width = Math.max(dp(48), Math.min(oriGramDraftReplacementDesiredWidth, (int) oriGramDraftAnchor.width()));
                 if (oriGramDraftReplacementHint.getLayoutParams().width != width) {
                     oriGramDraftReplacementHint.getLayoutParams().width = width;
                     oriGramDraftReplacementHint.requestLayout();
                 }
-                oriGramDraftReplacementHint.setTranslationY(oriGramDraftAnchor.top
-                        - getOriGramDraftBumpHeight() - dp(38) - oriGramDraftReplacementHint.getTop());
-                oriGramDraftReplacementHint.bringToFront();
+                final float ty = oriGramDraftAnchor.top
+                        - getOriGramDraftBumpHeight() - dp(38) - oriGramDraftReplacementHint.getTop();
+                if (oriGramDraftReplacementHint.getTranslationY() != ty) oriGramDraftReplacementHint.setTranslationY(ty);
+                // bringToFront requests layout; do not call it on every rendered frame.
+                if (getChildAt(getChildCount() - 1) != oriGramDraftReplacementHint) oriGramDraftReplacementHint.bringToFront();
             }
         }
     }

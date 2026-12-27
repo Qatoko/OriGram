@@ -320,10 +320,10 @@ final class OriGramAttachmentDraftStore implements AutoCloseable {
         }
     }
 
-    void deleteEntry(String chatKey, long id) {
+    int deleteEntry(String chatKey, long id) {
         checkThread();
         checkKey(chatKey);
-        helper.getWritableDatabase().delete(TABLE, "chat_key = ? AND draft_id = ?",
+        return helper.getWritableDatabase().delete(TABLE, "chat_key = ? AND draft_id = ?",
                 new String[]{chatKey, Long.toString(id)});
     }
 

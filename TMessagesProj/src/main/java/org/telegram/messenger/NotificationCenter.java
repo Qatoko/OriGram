@@ -124,6 +124,8 @@ public class NotificationCenter {
     public static final int reloadGuestBotHints = totalEvents++;
     public static final int reloadWebappsHints = totalEvents++;
     public static final int newDraftReceived = totalEvents++;
+    // Boolean argument: true = OriGram disk change; false = native draft change.
+    public static final int oriGramDraftInventoryChanged = totalEvents++;
     public static final int recentDocumentsDidLoad = totalEvents++;
     public static final int needAddArchivedStickers = totalEvents++;
     public static final int archivedStickersCountDidLoad = totalEvents++;

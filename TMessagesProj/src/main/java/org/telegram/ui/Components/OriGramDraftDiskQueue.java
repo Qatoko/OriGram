@@ -4,6 +4,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.OriGramDraftSendReferences;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,6 +80,26 @@ final class OriGramDraftDiskQueue {
         }
     }
 
+    /** Read-only header access must not schedule recurring filesystem sweeps. */
+    private static void firstSuccessfulRead() {
+        if (!sweepEnabled) {
+            sweepEnabled = true;
+            maybeSweep(false);
+        }
+    }
+
+    private static void notifyInventoryChanged(int account) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) return;
+        AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account)
+                .postNotificationName(NotificationCenter.oriGramDraftInventoryChanged, true));
+    }
+
+    private static void notifyInventoryChanged(String key) {
+        try {
+            notifyInventoryChanged(Integer.parseInt(key.substring(0, key.indexOf(':'))));
+        } catch (RuntimeException error) { FileLog.e(error); }
+    }
+
     private OriGramDraftDiskQueue() {}
 
     private static OriGramAttachmentDraftStore store() {
@@ -103,7 +125,10 @@ final class OriGramDraftDiskQueue {
             }
             final java.util.Map<String, java.util.Set<Long>> result = removed;
             AndroidUtilities.runOnUIThread(() -> callback.accept(result));
-            if (result != null) maybeSweep(true);
+            if (result != null && !result.isEmpty()) {
+                notifyInventoryChanged(account);
+                maybeSweep(true);
+            }
         });
     }
 
@@ -113,8 +138,7 @@ final class OriGramDraftDiskQueue {
             OriGramDraftInventory.Snapshot result = null;
             try {
                 List<OriGramAttachmentDraftStore.InventoryRow> stored = store().readInventory(account, userId);
-                sweepEnabled = true;
-                maybeSweep(false);
+                firstSuccessfulRead();
                 OriGramDraftAssetVault assets = vault();
                 java.util.HashMap<String, Long> measured = new java.util.HashMap<>();
                 List<OriGramDraftInventory.Item> items = new ArrayList<>();
@@ -161,14 +185,12 @@ final class OriGramDraftDiskQueue {
             List<OriGramAttachmentDraftStore.Header> result = null;
             try {
                 result = store().readHeaders(key);
-                // A successful explicit draft-store access enables maintenance.
-                sweepEnabled = true;
+                firstSuccessfulRead();
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
             final List<OriGramAttachmentDraftStore.Header> headers = result;
             AndroidUtilities.runOnUIThread(() -> callback.onLoaded(headers));
-            maybeSweep(false);
         });
     }
 
@@ -201,6 +223,8 @@ final class OriGramDraftDiskQueue {
             }
             final boolean saved = success;
             AndroidUtilities.runOnUIThread(() -> callback.onSaved(saved));
+            if (saved) notifyInventoryChanged(key);
+            // Failed asset publication may still have left an orphan generation.
             maybeSweep(false);
         });
     }
@@ -345,6 +369,8 @@ final class OriGramDraftDiskQueue {
             }
             final boolean saved = success;
             AndroidUtilities.runOnUIThread(() -> callback.onSaved(saved));
+            if (saved) notifyInventoryChanged(key);
+            // Failed asset publication may still have left an orphan generation.
             maybeSweep(false);
         });
     }
@@ -353,12 +379,14 @@ final class OriGramDraftDiskQueue {
         if (key == null || id == 0) return;
         queue.execute(() -> {
             try {
-                store().deleteEntry(key, id);
-                sweepEnabled = true;
+                if (store().deleteEntry(key, id) > 0) {
+                    sweepEnabled = true;
+                    notifyInventoryChanged(key);
+                    maybeSweep(false);
+                }
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }
-            maybeSweep(false);
         });
     }
 
@@ -367,6 +395,9 @@ final class OriGramDraftDiskQueue {
             try {
                 store().clearEditDrafts();
                 sweepEnabled = true;
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    notifyInventoryChanged(account);
+                }
                 maybeSweep(false);
             } catch (RuntimeException error) { FileLog.e(error); }
         });
@@ -377,6 +408,7 @@ final class OriGramDraftDiskQueue {
             try {
                 store().clearAccount(account);
                 sweepEnabled = true;
+                notifyInventoryChanged(account);
             } catch (RuntimeException error) {
                 FileLog.e(error);
             }

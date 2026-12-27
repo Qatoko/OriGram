@@ -90,14 +90,15 @@ public final class OriGramEditDrafts {
                 try {
                     if (entry.header.kind != OriGramDraftDiskQueue.EDIT
                             || entry.header.codecVersion != OriGramEditDraftCodec.VERSION || entry.assetGeneration != null) return;
-                    OriGramEditDraftCodec.Snapshot saved = OriGramEditDraftCodec.decode(entry.copyPayload());
+                    byte[] payload = entry.copyPayload();
+                    OriGramEditDraftCodec.Snapshot saved = OriGramEditDraftCodec.decode(payload);
                     if (saved.revision != revision || !TextUtils.equals(saved.source, source)
                             || !original.same(saved.original)) {
                         // Server changed since this edit started; never overwrite it.
                         erase();
                         return;
                     }
-                    lastQueued = entry.copyPayload();
+                    lastQueued = payload;
                     ready.accept(saved.edited);
                 } catch (RuntimeException error) {
                     FileLog.e(error);

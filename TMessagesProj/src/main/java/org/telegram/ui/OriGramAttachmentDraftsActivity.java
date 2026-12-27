@@ -41,11 +41,25 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
     private Adapter adapter;
     private int request, previewRequest, workingReportRequest;
     private boolean inspectingWorkingCopies;
-    private boolean destroyed, loading, deleting, nativeRefreshPending;
+    private boolean destroyed, loading, deleting, foreground, nativeRefreshPending, localRefreshPending;
+    private OriGramDraftInventory.Snapshot lastSnapshot;
+    private long snapshotOwner;
     private final Runnable nativeRefresh = () -> {
-        if (destroyed || deleting) return;
-        if (loading) nativeRefreshPending = true;
-        else reload();
+        if (destroyed || !foreground || deleting || loading) return;
+        boolean full = localRefreshPending || lastSnapshot == null;
+        nativeRefreshPending = false;
+        localRefreshPending = false;
+        if (full) {
+            reload();
+            return;
+        }
+        OriGramDraftInventory.Snapshot updated = OriGramDraftInventory.refreshNative(currentAccount, snapshotOwner, lastSnapshot);
+        if (updated == null) {
+            reload();
+        } else if (updated != lastSnapshot) {
+            lastSnapshot = updated;
+            render(updated);
+        }
     };
     private String deletionNotice;
 
@@ -86,14 +100,16 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
 
     @Override public boolean onFragmentCreate() {
         if (!super.onFragmentCreate()) return false;
-        getNotificationCenter().addObserver(this, NotificationCenter.newDraftReceived);
-        getNotificationCenter().addObserver(this, NotificationCenter.dialogsNeedReload);
+        getNotificationCenter().addObserver(this, NotificationCenter.oriGramDraftInventoryChanged);
         getMediaDataController().loadDraftsIfNeed();
         return true;
     }
 
     @Override public void didReceivedNotification(int id, int account, Object... args) {
-        if (destroyed || account != currentAccount) return;
+        if (destroyed || account != currentAccount || id != NotificationCenter.oriGramDraftInventoryChanged) return;
+        if (args.length > 0 && Boolean.TRUE.equals(args[0])) localRefreshPending = true;
+        else nativeRefreshPending = true;
+        if (!foreground || loading || deleting) return;
         AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
         AndroidUtilities.runOnUIThread(nativeRefresh, 250);
     }
@@ -126,13 +142,20 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
 
     @Override public void onResume() {
         super.onResume();
+        foreground = true;
         if (adapter != null && !loading) reload();
+    }
+
+    @Override public void onPause() {
+        foreground = false;
+        AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
+        super.onPause();
     }
 
     @Override public void onFragmentDestroy() {
         destroyed = true;
-        getNotificationCenter().removeObserver(this, NotificationCenter.newDraftReceived);
-        getNotificationCenter().removeObserver(this, NotificationCenter.dialogsNeedReload);
+        getNotificationCenter().removeObserver(this, NotificationCenter.oriGramDraftInventoryChanged);
+        lastSnapshot = null;
         AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
         request++;
         previewRequest++;
@@ -149,8 +172,11 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
     private void reload() {
         if (destroyed || loading || deleting || adapter == null) return;
         loading = true;
+        nativeRefreshPending = localRefreshPending = false;
+        AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
         previewRequest++;
         final int token = ++request;
+        final long owner = getUserConfig().getClientUserId();
         if (rows.isEmpty()) {
             info(tr("Загрузка черновиков…", "Loading drafts…"));
             adapter.notifyDataSetChanged();
@@ -158,9 +184,10 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         OriGramDraftInventory.load(currentAccount, snapshot -> {
             if (destroyed || request != token || adapter == null) return;
             loading = false;
+            snapshotOwner = owner;
+            lastSnapshot = snapshot;
             render(snapshot);
-            if (nativeRefreshPending) {
-                nativeRefreshPending = false;
+            if (foreground && (nativeRefreshPending || localRefreshPending)) {
                 AndroidUtilities.runOnUIThread(nativeRefresh, 250);
             }
         });

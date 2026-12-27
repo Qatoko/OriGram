@@ -8442,6 +8442,7 @@ public class MediaDataController extends BaseController {
             }
         }
         editor.commit();
+        notifyOriGramNativeDraftChanged();
         if (fromServer && (threadId == 0 || getMessagesController().isForum(dialogId))) {
             if (draft != null && draft.reply_to != null && draft.reply_to.reply_to_msg_id != 0 && (replyToMessage == null || replyToMessage.reply_to instanceof TLRPC.TL_messageReplyHeader && replyToMessage.replyMessage == null)) {
                 final long replyDialogId = (draft.reply_to.flags & 2) != 0 ? DialogObject.getPeerDialogId(draft.reply_to.reply_to_peer_id) : dialogId;
@@ -8557,11 +8558,23 @@ public class MediaDataController extends BaseController {
         });
     }
 
+    private final Runnable oriGramNativeDraftChanged = () ->
+            getNotificationCenter().postNotificationName(NotificationCenter.oriGramDraftInventoryChanged, false);
+
+    private void notifyOriGramNativeDraftChanged() {
+        // Voice region updates and server draft batches can arrive in bursts.
+        // Never run an extra disk inventory or emit one event per trim tick.
+        AndroidUtilities.cancelRunOnUIThread(oriGramNativeDraftChanged);
+        AndroidUtilities.runOnUIThread(oriGramNativeDraftChanged, 150);
+    }
+
     public void clearAllDrafts(boolean notify) {
+        boolean changed = drafts.size() > 0;
         drafts.clear();
         draftMessages.clear();
         draftsFolderIds.clear();
         draftPreferences.edit().clear().commit();
+        if (changed) notifyOriGramNativeDraftChanged();
         if (notify) {
             getMessagesController().sortDialogs(null);
             getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
@@ -8600,6 +8613,7 @@ public class MediaDataController extends BaseController {
             } else {
                 draftPreferences.edit().remove("t_" + dialogId + "_" + threadId).remove("rt_" + dialogId + "_" + threadId).commit();
             }
+            notifyOriGramNativeDraftChanged();
         } else if (draftMessage.reply_to == null || draftMessage.reply_to.reply_to_msg_id != 0) {
             if (draftMessage.reply_to != null) {
                 draftMessage.reply_to.reply_to_msg_id = 0;
@@ -10346,6 +10360,7 @@ public class MediaDataController extends BaseController {
             exactDraftVoices.put(key, draft);
         }
         editor.apply();
+        if (draft != null || exact != null || consumeLegacy) notifyOriGramNativeDraftChanged();
     }
 
     public DraftVoice getDraftVoice(long dialog_id, long topic_id) {
