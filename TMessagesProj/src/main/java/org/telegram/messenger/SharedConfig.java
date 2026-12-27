@@ -377,6 +377,7 @@ public class SharedConfig {
         COMPOSER_UNDO("composer_undo"),
         COMPOSER_CALCULATOR("composer_calculator"),
         COMPOSER_EDIT_DRAFTS("composer_edit_drafts"),
+        COMPOSER_QUICK_MEDIA("composer_quick_media"),
         VOLUME_KEY_PLAYBACK("volume_key_playback"),
         DIALOG_ACTIVITY_STATUS("dialog_activity_status"),
         NO_TAILS("no_bubble_tails"),
@@ -873,7 +874,7 @@ public class SharedConfig {
             for (MessageOption option : MessageOption.values()) {
                 option.enabled = preferences.getBoolean("oriGram_" + option.key, option == MessageOption.GOOGLE_FALLBACK
                         || option == MessageOption.COMPOSER_INERTIA || option == MessageOption.COMPOSER_KEEP_CARET
-                        || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO || option == MessageOption.COMPOSER_CALCULATOR || option == MessageOption.COMPOSER_EDIT_DRAFTS);
+                        || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO || option == MessageOption.COMPOSER_CALCULATOR || option == MessageOption.COMPOSER_EDIT_DRAFTS || option == MessageOption.COMPOSER_QUICK_MEDIA);
             }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);

@@ -4281,6 +4281,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 delegate.didPressAttachButton();
             });
+            attachButton.setOnLongClickListener(v -> {
+                if (!canQuickComposerPhoto() || !v.isShown() || v.getAlpha() < .5f) return false;
+                parentFragment.openOriGramRecentPhoto();
+                return true;
+            });
             attachButton.setContentDescription(getString(R.string.AccDescrAttachButton));
             updateFieldRight(1);
         }
@@ -18539,6 +18544,36 @@ public class ChatActivityEnterView extends FrameLayout implements
         return chat == null || ChatObject.canSendAnyMedia(chat);
     }
 
+    private boolean canQuickComposerMedia() {
+        return SharedConfig.MessageOption.COMPOSER_QUICK_MEDIA.enabled()
+                && parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_DEFAULT
+                && !parentFragment.isSecretChat() && !destroyed && !isPaused && !preventInput
+                && !isStories && !isLiveComment && !richDraftActive && !isEditingMessage() && !isEditingBusinessLink()
+                && !recordingAudioVideo && recordInterfaceState == 0 && audioToSend == null
+                && videoToSendMessageObject == null && dictationButtonsHidden == 0f && moveToSendStateRunnable == null
+                && !isEphemeralMessageVisible() && (adjustPanLayoutHelper == null || !adjustPanLayoutHelper.animationInProgress());
+    }
+
+    private boolean canQuickComposerPhoto() {
+        return canQuickComposerMedia() && attachButton != null
+                && (parentFragment.getCurrentChat() == null || ChatObject.canSendPhoto(parentFragment.getCurrentChat()));
+    }
+
+    private boolean canQuickComposerStickers() {
+        return canQuickComposerMedia() && allowStickers && stickersEnabled && !emojiButtonRestricted
+                && !MediaDataController.getInstance(currentAccount).getRecentStickers(MediaDataController.TYPE_IMAGE, true).isEmpty();
+    }
+
+    private void openQuickComposerStickers() {
+        if (!canQuickComposerStickers()) return;
+        if (searchingType != 0) {
+            setSearchingTypeInternal(0, true);
+            if (emojiView != null) emojiView.closeSearch(false);
+        }
+        showPopup(1, POPUP_CONTENT_EMOJI_KEYBOARD);
+        if (emojiView != null) emojiView.openOriGramRecentStickers();
+    }
+
     private boolean showComposerHistoryOptions() {
         if (!(messageEditText instanceof ChatActivityEditTextCaption) || !messageEditText.isEnabled()
                 || preventInput || dictTrashShown() || emojiButtonRestricted || recordingAudioVideo
@@ -18550,7 +18585,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         boolean redo = history.canStep(true);
         ComposerCalculation calculation = getComposerCalculation(field);
         boolean attach = canComposerAttach(field);
-        if (!undo && !redo && calculation == null && !attach) return false;
+        boolean recentPhoto = attach && canQuickComposerPhoto();
+        boolean recentStickers = canQuickComposerStickers();
+        if (!undo && !redo && calculation == null && !attach && !recentStickers) return false;
         history.boundary();
         if (formatOptions != null) {
             formatOptions.dismiss();
@@ -18571,6 +18608,14 @@ public class ChatActivityEnterView extends FrameLayout implements
             options.add(R.drawable.msg_input_attach2, getString(R.string.AccDescrAttachButton), () -> {
                 if (canComposerAttach(field)) delegate.didPressAttachButton();
             });
+        }
+        if (recentPhoto) {
+            options.add(org.telegram.messenger.OriGramSettingsStrings.ogText("composer_recent_photo"), () -> {
+                if (canComposerAttach(field) && canQuickComposerPhoto()) parentFragment.openOriGramRecentPhoto();
+            });
+        }
+        if (recentStickers) {
+            options.add(org.telegram.messenger.OriGramSettingsStrings.ogText("composer_recent_stickers"), this::openQuickComposerStickers);
         }
         options.forceTop(true);
         options.setOnDismiss(() -> {

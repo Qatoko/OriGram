@@ -15641,7 +15641,20 @@ public class ChatActivity extends BaseFragment implements
         openAttachMenuForDraft(0);
     }
 
+    public void openOriGramRecentPhoto() {
+        if (!SharedConfig.MessageOption.COMPOSER_QUICK_MEDIA.enabled() || chatMode != MODE_DEFAULT
+                || currentEncryptedChat != null || editingMessageObject != null || chatActivityEnterView == null
+                || chatActivityEnterView.isEphemeralMessageVisible()
+                || currentChat != null && !ChatObject.canSendPhoto(currentChat)) return;
+        if (chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()) return;
+        openAttachMenuForDraft(0, true);
+    }
+
     private void openAttachMenuForDraft(long draftId) {
+        openAttachMenuForDraft(draftId, false);
+    }
+
+    private void openAttachMenuForDraft(long draftId, boolean recentPhoto) {
         // Opening a fresh picker does not cancel the pending replacement.
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
@@ -15681,6 +15694,9 @@ public class ChatActivity extends BaseFragment implements
                     chatAttachAlert.dismiss(true);
                 }
             } else {
+                if (recentPhoto && chatAttachAlert.getCurrentAttachLayout() == chatAttachAlert.getPhotoLayout()) {
+                    chatAttachAlert.getPhotoLayout().selectOriGramLatestPhoto();
+                }
                 chatAttachAlert.notifyOriGramDraftLimitOnOpen();
             }
         }

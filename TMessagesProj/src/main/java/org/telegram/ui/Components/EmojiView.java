@@ -6261,6 +6261,29 @@ public class EmojiView extends FrameLayout implements
         reloadStickersAdapter();
     }
 
+    /** Open the existing recent stickers section; no document is selected or sent. */
+    public void openOriGramRecentStickers() {
+        if (stickersBanned || stickersGridAdapter == null || stickersLayoutManager == null) return;
+        refreshTrendingPreference();
+        recentStickers = MediaDataController.getInstance(currentAccount).getRecentStickers(MediaDataController.TYPE_IMAGE, true);
+        reloadStickersAdapter();
+        updateStickerTabs(false);
+        currentPage = 1;
+        onOpen(false, false);
+        int position = stickersGridAdapter.getPositionForPack("recent");
+        if (position >= 0 && recentTabNum >= 0) {
+            stickersGridView.stopScroll();
+            stickersLayoutManager.scrollToPositionWithOffset(position, 0);
+            resetTabsY(Type.STICKERS);
+            if (stickersTab != null) {
+                firstTabUpdate = true;
+                stickersTab.selectTab(recentTabNum);
+                stickersTab.onPageScrolled(recentTabNum, recentTabNum > 0 ? recentTabNum : stickersTabOffset);
+                firstTabUpdate = false;
+            }
+        }
+    }
+
     public void onOpen(boolean forceEmoji, boolean groupEmojiHintWasVisible) {
         refreshTrendingPreference();
         if (currentPage != 0 && stickersBanned) {

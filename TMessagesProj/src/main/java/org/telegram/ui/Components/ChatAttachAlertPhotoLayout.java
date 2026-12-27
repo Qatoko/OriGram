@@ -3666,6 +3666,21 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         updateAlbumsDropDown();
     }
 
+    /** Explicit shortcut only: select one cached photo in the normal gallery, never send it. */
+    public void selectOriGramLatestPhoto() {
+        if (!mediaEnabled || !photoEnabled || noGalleryPermissions || isNoGalleryPermissions()
+                || parentAlert.avatarPicker != 0 || parentAlert.isPollAttach || parentAlert.articlePicker
+                || parentAlert.maxSelectedPhotos == 0 || maxCount() < 1
+                || !pickerSelectedPhotos.isEmpty() || !pickerCameraPhotos.isEmpty()
+                || selectedAlbumEntry != galleryAlbumEntry || gallery == null || gallery.photos.length == 0
+                || !parentAlert.isShowing() || parentAlert.getCurrentAttachLayout() != this) return;
+        MediaController.PhotoEntry photo = pickerPhotoPool().get(gallery.photos[0]);
+        if (photo == null || photo.isVideo || checkSendMediaEnabled(photo)) return;
+        addToSelectedPhotos(photo, -1);
+        updateCheckedPhotos();
+        parentAlert.updateCountButton(1);
+    }
+
     public void loadGalleryPhotos() {
         if (GalleryStore.getInstance().snapshot() == null) {
             MediaController.loadGalleryPhotosAlbums(0);
