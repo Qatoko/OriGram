@@ -14,6 +14,7 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.messenger.SharedConfig.MessageOption;
 import org.telegram.ui.ActionBar.Theme;
 
 /** Isolated sample editor using the same scroll/caret controller as a real chat. */
@@ -22,6 +23,9 @@ public final class OriGramComposerPreview extends FrameLayout {
     private final PreviewField field;
     private final View reset;
     private final OriGramComposerScroll scroll;
+    private int scrollOptions = -1;
+    private boolean colorsInitialized;
+    private int backgroundColor, textColor, cursorColor;
 
     public OriGramComposerPreview(Context context, Theme.ResourcesProvider provider) {
         super(context);
@@ -81,11 +85,32 @@ public final class OriGramComposerPreview extends FrameLayout {
     }
 
     public void refreshOptions() {
-        setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_chat_messagePanelBackground, provider)));
-        field.setTextColor(Theme.getColor(Theme.key_chat_messagePanelText, provider));
-        field.setCursorColor(Theme.getColor(Theme.key_chat_messagePanelCursor, provider));
-        reset.invalidate();
-        scroll.optionsChanged();
+        int background = Theme.getColor(Theme.key_chat_messagePanelBackground, provider);
+        int text = Theme.getColor(Theme.key_chat_messagePanelText, provider);
+        int cursor = Theme.getColor(Theme.key_chat_messagePanelCursor, provider);
+        if (!colorsInitialized || backgroundColor != background) {
+            backgroundColor = background;
+            setBackground(Theme.createRoundRectDrawable(dp(16), background));
+        }
+        if (!colorsInitialized || textColor != text) {
+            textColor = text;
+            field.setTextColor(text);
+        }
+        if (!colorsInitialized || cursorColor != cursor) {
+            cursorColor = cursor;
+            field.setCursorColor(cursor);
+            reset.invalidate();
+            invalidate();
+        }
+        colorsInitialized = true;
+        int options = (MessageOption.COMPOSER_INERTIA.enabled() ? 1 : 0)
+                | (MessageOption.COMPOSER_KEEP_CARET.enabled() ? 2 : 0)
+                | (MessageOption.COMPOSER_CURSOR_ARROW.enabled() ? 4 : 0)
+                | (MessageOption.COMPOSER_REMEMBER_POSITION.enabled() ? 8 : 0);
+        if (scrollOptions != options) {
+            scrollOptions = options;
+            scroll.optionsChanged();
+        }
     }
 
     @Override protected void onAttachedToWindow() {

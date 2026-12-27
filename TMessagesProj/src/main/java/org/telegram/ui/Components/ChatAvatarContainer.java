@@ -1047,16 +1047,21 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
 
     public void setSubtitle(CharSequence value) {
+        setSubtitle(value, true);
+    }
+
+    /** Preview hosts can update a hidden header without animating it. */
+    public void setSubtitle(CharSequence value, boolean animated) {
         if (lastSubtitle == null) {
             if (subtitleTextView != null) {
                 subtitleTextView.setText(value);
             } else if (animatedSubtitleTextView != null) {
-                animatedSubtitleTextView.setText(value);
+                animatedSubtitleTextView.setText(value, animated);
             }
         } else {
             lastSubtitle = value;
         }
-        checkActionBar(true);
+        checkActionBar(animated);
     }
 
     public ImageView getTimeItem() {

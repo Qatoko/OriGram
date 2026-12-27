@@ -2805,6 +2805,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout messagePreviewContent, chatUiPreviewContent;
         final org.telegram.ui.Components.OriGramComposerPreview composerPreview;
         final org.telegram.ui.Components.ChatAvatarContainer userHeaderPreview, channelHeaderPreview;
+        private CharSequence previewUserSubtitle, previewChannelSubtitle;
         final java.util.LinkedHashMap<MessageOption, OriGramToggleButton> chatUiControls = new java.util.LinkedHashMap<>();
         final int sampleSeenTime = Math.max(1, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - 7 * 60 - 23);
         final FrameLayout previewArea;
@@ -3361,6 +3362,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
                     };
             header.setTitle(title);
+            View subtitle = header.getSubtitleTextView();
+            if (subtitle instanceof org.telegram.ui.Components.AnimatedTextView) {
+                org.telegram.ui.Components.AnimatedTextView animated = (org.telegram.ui.Components.AnimatedTextView) subtitle;
+                animated.getDrawable().setHacks(false, false, false);
+                animated.getDrawable().updateAll = true;
+                animated.getDrawable().sequentialFade = true;
+                animated.setAnimationProperties(0f, 0, 180, CubicBezierInterpolator.DEFAULT);
+            }
             header.getAvatarImageView().setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(context,
                     org.telegram.ui.Components.OriGramPreviewAvatars.forSample(sample)));
             header.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -3373,13 +3382,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             userHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
             channelHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
             long age = Math.max(0, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - (long) sampleSeenTime);
-            userHeaderPreview.setSubtitle(MessageOption.RELATIVE_SEEN.enabled() && age < 86400
+            CharSequence userSubtitle = MessageOption.RELATIVE_SEEN.enabled() && age < 86400
                     ? LocaleController.formatString(R.string.LastSeenFormatted, LocaleController.formatRelativeDate(age))
-                    : LocaleController.formatDateOnline(sampleSeenTime, null, SharedConfig.SECONDS_CHAT));
+                    : LocaleController.formatDateOnline(sampleSeenTime, null, SharedConfig.SECONDS_CHAT);
             int[] rounded = new int[1];
             String count = LocaleController.formatShortNumber(12345, rounded);
-            channelHeaderPreview.setSubtitle(LocaleController.formatPluralString("Subscribers", rounded[0])
-                    .replace(String.format(java.util.Locale.US, "%d", rounded[0]), count));
+            CharSequence channelSubtitle = LocaleController.formatPluralString("Subscribers", rounded[0])
+                    .replace(String.format(java.util.Locale.US, "%d", rounded[0]), count);
+            if (!TextUtils.equals(previewUserSubtitle, userSubtitle)) {
+                boolean animate = previewUserSubtitle != null && userHeaderPreview.isAttachedToWindow()
+                        && userHeaderPreview.isShown();
+                previewUserSubtitle = userSubtitle;
+                userHeaderPreview.setSubtitle(userSubtitle, animate);
+            }
+            if (!TextUtils.equals(previewChannelSubtitle, channelSubtitle)) {
+                boolean animate = previewChannelSubtitle != null && channelHeaderPreview.isAttachedToWindow()
+                        && channelHeaderPreview.isShown();
+                previewChannelSubtitle = channelSubtitle;
+                channelHeaderPreview.setSubtitle(channelSubtitle, animate);
+            }
         }
 
         private OriGramToggleButton chatUiSwitch(Context context, MessageOption option, int icon) {
