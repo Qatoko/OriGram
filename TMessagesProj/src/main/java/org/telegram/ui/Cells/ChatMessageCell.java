@@ -15818,11 +15818,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private static long oriGramPostReactionTotal(MessageObject message) {
+        return getOriGramPostReactionTotal(message, SharedConfig.MessageOption.POST_REACTION_PAID.enabled(),
+                SharedConfig.MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled());
+    }
+
+    /** Pure counter calculation shared by message rendering and appearance transitions. */
+    public static long getOriGramPostReactionTotal(MessageObject message, boolean paid, boolean multipleTypes) {
         if (message == null || message.messageOwner == null || message.messageOwner.reactions == null
                 || message.messageOwner.reactions.results == null) return 0;
         long total = 0;
         int types = 0;
-        boolean paid = SharedConfig.MessageOption.POST_REACTION_PAID.enabled();
         for (TLRPC.ReactionCount reaction : message.messageOwner.reactions.results) {
             if (reaction != null && reaction.count > 0 && (paid || !(reaction.reaction instanceof TLRPC.TL_reactionPaid))) {
                 total += reaction.count;
@@ -15831,7 +15836,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         // Cache the visible value, so a change in reaction types with the same
         // total still invalidates the timestamp when it crosses the threshold.
-        return SharedConfig.MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() && types < 2 ? 0 : total;
+        return multipleTypes && types < 2 ? 0 : total;
     }
 
     private static String formatOriGramPostCount(long count) {

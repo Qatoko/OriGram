@@ -1219,11 +1219,39 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             this.posts = posts;
         }
 
+        private static final int POST_FORWARDS = 1, POST_TOTAL = 2, POST_PAID = 4, POST_MULTIPLE = 8;
+
         private int postCounterOptions() {
-            return (MessageOption.POST_FORWARD_COUNT.enabled() ? 1 : 0)
-                    | (MessageOption.POST_REACTION_TOTAL.enabled() ? 2 : 0)
-                    | (MessageOption.POST_REACTION_PAID.enabled() ? 4 : 0)
-                    | (MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() ? 8 : 0);
+            return (MessageOption.POST_FORWARD_COUNT.enabled() ? POST_FORWARDS : 0)
+                    | (MessageOption.POST_REACTION_TOTAL.enabled() ? POST_TOTAL : 0)
+                    | (MessageOption.POST_REACTION_PAID.enabled() ? POST_PAID : 0)
+                    | (MessageOption.POST_REACTION_MULTIPLE_TYPES.enabled() ? POST_MULTIPLE : 0);
+        }
+
+        private long visiblePostReactionTotal(MessageObject message, int options) {
+            return (options & POST_TOTAL) == 0 ? 0 : ChatMessageCell.getOriGramPostReactionTotal(
+                    message, (options & POST_PAID) != 0, (options & POST_MULTIPLE) != 0);
+        }
+
+        void beginPostCounterTransition(int nextOptions) {
+            if (!posts) return;
+            int current = postCounterOptions();
+            if (current == nextOptions) return;
+            Rect affected = new Rect();
+            for (ChatMessageCell cell : getCells()) {
+                if (cell == null || cell.getMessageObject() == null) continue;
+                MessageObject message = cell.getMessageObject();
+                if (message.messageOwner == null || !message.messageOwner.post) continue;
+                boolean forwardsChanged = ((current ^ nextOptions) & POST_FORWARDS) != 0
+                        && message.messageOwner.forwards > 0;
+                boolean reactionsChanged = visiblePostReactionTotal(message, current)
+                        != visiblePostReactionTotal(message, nextOptions);
+                if (forwardsChanged || reactionsChanged) {
+                    // Timestamp width can change the last line and move later posts.
+                    affected.union(0, cell.getTop(), getWidth(), getHeight());
+                }
+            }
+            if (!affected.isEmpty()) beginGeometryTransition(affected);
         }
 
         @Override
@@ -2945,11 +2973,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final org.telegram.ui.Components.OriGramToggleButton postForwards, postReactions, postMultipleTypes, postPaid;
         final OriGramSettingsCapsules.Dependency postReactionDependency;
 
+        private void beginPostCounterTransition(int mask, boolean reset) {
+            if (closing || selectedTab != POSTS_TAB || bodyMorph != null) return;
+            int current = postPreview.postCounterOptions();
+            postPreview.beginPostCounterTransition(reset ? current & ~mask : current ^ mask);
+        }
+
         private org.telegram.ui.Components.OriGramToggleButton postSwitch(Context context, int label, MessageOption option, int icon) {
             org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), getString(label));
             button.setLabelIcon(icon);
             button.setChecked(option.enabled());
             button.setOnClickListener(v -> {
+                int mask = option == MessageOption.POST_FORWARD_COUNT ? ChatAppearancePreview.POST_FORWARDS
+                        : option == MessageOption.POST_REACTION_TOTAL ? ChatAppearancePreview.POST_TOTAL
+                        : option == MessageOption.POST_REACTION_PAID ? ChatAppearancePreview.POST_PAID
+                        : ChatAppearancePreview.POST_MULTIPLE;
+                beginPostCounterTransition(mask, false);
                 option.set(!option.enabled());
                 button.setChecked(option.enabled());
                 if (option == MessageOption.POST_REACTION_TOTAL) {
@@ -3441,10 +3480,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void resetChatControl(int which) {
             if (selectedTab == POSTS_TAB) {
+                int mask = which == -1 ? ChatAppearancePreview.POST_FORWARDS | ChatAppearancePreview.POST_TOTAL
+                        | ChatAppearancePreview.POST_MULTIPLE | ChatAppearancePreview.POST_PAID
+                        : which == 0 ? ChatAppearancePreview.POST_FORWARDS
+                        : which == 1 ? ChatAppearancePreview.POST_TOTAL
+                        : which == 2 ? ChatAppearancePreview.POST_MULTIPLE
+                        : which == 3 ? ChatAppearancePreview.POST_PAID : 0;
+                beginPostCounterTransition(mask, true);
                 if (which == -1 || which == 0) MessageOption.POST_FORWARD_COUNT.set(false);
                 if (which == -1 || which == 1) MessageOption.POST_REACTION_TOTAL.set(false);
                 if (which == -1 || which == 2) MessageOption.POST_REACTION_MULTIPLE_TYPES.set(false);
                 if (which == -1 || which == 3) MessageOption.POST_REACTION_PAID.set(false);
+                postReactionDependency.setExpanded(MessageOption.POST_REACTION_TOTAL.enabled(), true);
                 updateEditorColors();
                 refreshChatAppearancePreview();
                 notifyEditedIconChanged();
