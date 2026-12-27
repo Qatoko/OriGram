@@ -317,6 +317,31 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         makeSelectedUrl(null);
     }
 
+    /**
+     * Resolve an existing user-created text link, never a mention or an
+     * automatically detected URL. A range crossing a link boundary keeps
+     * the existing create-link behavior.
+     */
+    private URLSpanReplacement findEditableUrl(int start, int end) {
+        Editable editable = getText();
+        if (editable == null || start < 0 || end < 0 || start > editable.length() || end > editable.length()) return null;
+        int left = Math.min(start, end), right = Math.max(start, end);
+        URLSpanReplacement found = null;
+        for (URLSpanReplacement span : editable.getSpans(left, right, URLSpanReplacement.class)) {
+            if (span.getClass() != URLSpanReplacement.class) continue;
+            int a = editable.getSpanStart(span), b = editable.getSpanEnd(span);
+            boolean inside = left == right ? a < left && left < b : a <= left && right <= b;
+            if (!inside) continue;
+            if (found != null) return null;
+            found = span;
+        }
+        return found;
+    }
+
+    protected boolean hasEditableUrlAtSelection() {
+        return findEditableUrl(getSelectionStart(), getSelectionEnd()) != null;
+    }
+
     public void makeSelectedUrl(Runnable onApplied) {
         final int start;
         final int end;
@@ -328,6 +353,37 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             start = getSelectionStart();
             end = getSelectionEnd();
         }
+        final Editable source = getText();
+        if (source == null || start < 0 || end < 0 || start > source.length() || end > source.length()) return;
+        final URLSpanReplacement existing = findEditableUrl(start, end);
+        if (existing != null) {
+            final int linkStart = source.getSpanStart(existing);
+            final int linkEnd = source.getSpanEnd(existing);
+            final String label = source.subSequence(linkStart, linkEnd).toString();
+            showInputDialog(
+                LocaleController.getString(R.string.EditLink),
+                LocaleController.getString(R.string.URL),
+                existing.getURL(),
+                true,
+                url -> {
+                    Editable editable = getText();
+                    // A delayed dialog must not edit a new draft or a shifted link.
+                    if (editable != source || editable.getSpanStart(existing) != linkStart
+                            || editable.getSpanEnd(existing) != linkEnd || linkEnd > editable.length()
+                            || !TextUtils.equals(label, editable.subSequence(linkStart, linkEnd))
+                            || TextUtils.isEmpty(url) || TextUtils.equals(url, existing.getURL())) return;
+                    URLSpanReplacement replacement = new URLSpanReplacement(url, existing.getTextStyleRun());
+                    int flags = editable.getSpanFlags(existing);
+                    editable.removeSpan(existing);
+                    editable.setSpan(replacement, linkStart, linkEnd, flags);
+                    if (delegate != null) delegate.onSpansChanged();
+                    if (onApplied != null) onApplied.run();
+                }
+            );
+            return;
+        }
+        if (start >= end) return;
+        final String selectedText = source.subSequence(start, end).toString();
         showInputDialog(
             LocaleController.getString(R.string.CreateLink),
             LocaleController.getString(R.string.URL),
@@ -335,6 +391,8 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             true,
             url -> {
                 Editable editable = getText();
+                if (editable != source || end > editable.length() || TextUtils.isEmpty(url)
+                        || !TextUtils.equals(selectedText, editable.subSequence(start, end))) return;
                 CharacterStyle[] spans = editable.getSpans(start, end, CharacterStyle.class);
                 if (spans != null && spans.length > 0) {
                     for (CharacterStyle oldSpan : spans) {

@@ -8361,7 +8361,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (!link && flag == 0) {
                 return false;
             }
-            if (getSelectionStart() == getSelectionEnd()) {
+            if (getSelectionStart() == getSelectionEnd() && !(link && hasEditableUrlAtSelection())) {
                 return false;
             }
             if (link) {
