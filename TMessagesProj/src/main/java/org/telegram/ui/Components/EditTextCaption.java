@@ -820,6 +820,8 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         return true;
     }
 
+    protected boolean updateComposerHistoryMenu(Menu menu) { return false; }
+
     private ActionMode.Callback overrideCallback(final ActionMode.Callback callback) {
         ActionMode.Callback wrap = new ActionMode.Callback() {
             @Override
@@ -827,14 +829,18 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                 copyPasteShowed = true;
                 onContextMenuOpen();
                 final boolean created = callback.onCreateActionMode(mode, menu);
-                if (created) updatePlainPasteVisibility(menu);
+                if (created) {
+                    updatePlainPasteVisibility(menu);
+                    updateComposerHistoryMenu(menu);
+                }
                 return created;
             }
 
             @Override
             public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
                 final boolean changed = callback.onPrepareActionMode(mode, menu);
-                return updatePlainPasteVisibility(menu) || changed;
+                boolean historyChanged = updateComposerHistoryMenu(menu);
+                return updatePlainPasteVisibility(menu) || changed || historyChanged;
             }
 
             @Override

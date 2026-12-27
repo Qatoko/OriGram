@@ -8169,10 +8169,49 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private class ChatActivityEditTextCaption extends EditTextCaption {
         private final OriGramComposerScroll composerScroll;
+        private final OriGramComposerHistory composerHistory;
 
         public ChatActivityEditTextCaption(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context, resourcesProvider);
             composerScroll = new OriGramComposerScroll(this, ChatActivityEnterView.this, resourcesProvider);
+            composerHistory = new OriGramComposerHistory(this, this::historyEnabled, this::restoreHistoryText);
+        }
+
+        private boolean historyEnabled() {
+            return SharedConfig.MessageOption.COMPOSER_UNDO.enabled() && parentFragment != null
+                    && !parentFragment.isSecretChat() && !isStories && !isLiveComment && !richDraftActive
+                    && !isEditingBusinessLink() && !destroyed && !recordingAudioVideo;
+        }
+
+        private void restoreHistoryText(CharSequence text, int start, int end) {
+            composerScroll.cancel();
+            setFieldText(text, true, false);
+            setSelection(start, end);
+            invalidateQuotes(true);
+            notifySpansChanged();
+        }
+
+        @Override
+        public void setText(CharSequence text, BufferType type) {
+            boolean clear = TextUtils.isEmpty(text);
+            if (clear && composerHistory != null) composerHistory.reset();
+            super.setText(text, type);
+            if (clear && composerHistory != null) composerHistory.reset();
+        }
+
+        @Override
+        protected boolean updateComposerHistoryMenu(Menu menu) {
+            if (composerHistory == null || !historyEnabled()) return false;
+            return composerHistory.updateMenu(menu);
+        }
+
+        @Override
+        public boolean performMenuAction(int id) {
+            if (historyEnabled() && composerHistory != null && (id == android.R.id.undo || id == android.R.id.redo)) {
+                if (!preventInput && isEnabled()) composerHistory.step(id == android.R.id.redo);
+                return true;
+            }
+            return super.performMenuAction(id);
         }
 
         @Override
@@ -8180,11 +8219,13 @@ public class ChatActivityEnterView extends FrameLayout implements
             super.onAttachedToWindow();
             if (composerScroll != null && parentFragment != null && !isStories && !isLiveComment) {
                 composerScroll.attach();
+                if (composerHistory != null) composerHistory.attach();
             }
         }
 
         @Override
         protected void onDetachedFromWindow() {
+            if (composerHistory != null) composerHistory.detach();
             if (composerScroll != null) composerScroll.detach();
             super.onDetachedFromWindow();
         }
@@ -8332,6 +8373,13 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return false;
             }
             if (composerScroll != null && event.getAction() == KeyEvent.ACTION_DOWN) composerScroll.cancel();
+            if (historyEnabled() && composerHistory != null && event.isCtrlPressed() && !event.isAltPressed()
+                    && (event.getKeyCode() == KeyEvent.KEYCODE_Z || event.getKeyCode() == KeyEvent.KEYCODE_Y)) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    composerHistory.step(event.isShiftPressed() || event.getKeyCode() == KeyEvent.KEYCODE_Y);
+                }
+                return true;
+            }
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.isCtrlPressed() && !event.isAltPressed() && handleFormattingShortcut(event)) {
                 return true;
             }
@@ -8375,6 +8423,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         @Override
         protected void onSelectionChanged(int selStart, int selEnd) {
             super.onSelectionChanged(selStart, selEnd);
+            if (composerHistory != null) composerHistory.selectionChanged(selStart, selEnd);
             if (delegate != null) {
                 delegate.onTextSelectionChanged(selStart, selEnd);
             }
@@ -8388,6 +8437,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             } else {
                 ChatActivityEnterView.this.extendActionMode(menu);
             }
+            updateComposerHistoryMenu(menu);
         }
 
         @Override
@@ -8416,6 +8466,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         @Override
         public boolean onTextContextMenuItem(int id) {
+            if ((id == android.R.id.undo || id == android.R.id.redo) && historyEnabled()) {
+                return performMenuAction(id);
+            }
             if (id == android.R.id.paste) {
                 if (pasteArticleAttachments(null)) return true;
                 isPaste = true;
@@ -8709,6 +8762,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             messageEditText.setLocalePreferredLineHeightForMinimumUsed(false);
         }
         messageEditText.setDelegate(() -> {
+            if (messageEditText instanceof ChatActivityEditTextCaption) {
+                ((ChatActivityEditTextCaption) messageEditText).composerHistory.spansChanged();
+            }
             messageEditText.invalidateEffects();
             if (delegate != null) {
                 delegate.onTextSpansChanged(messageEditText.getTextToUse());
@@ -11181,6 +11237,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        if (messageEditText instanceof ChatActivityEditTextCaption) {
+            ((ChatActivityEditTextCaption) messageEditText).composerHistory.detach();
+        }
         stopOriGramRecordFollow();
         cancelOriGramDraftTranslation();
         clearOriGramDraftUndo();
@@ -11438,6 +11497,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (dialog_id != id || currentAccount != account) {
             if (messageEditText instanceof ChatActivityEditTextCaption) {
                 ((ChatActivityEditTextCaption) messageEditText).composerScroll.cancel();
+                ((ChatActivityEditTextCaption) messageEditText).composerHistory.reset();
             }
             cancelOriGramDraftTranslation();
             clearOriGramDraftUndo();
@@ -12228,6 +12288,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             boolean forwarding = delegate != null && delegate.hasForwardingMessages();
             if (processSendingText(message, notify, scheduleDate, scheduleRepeatPeriod, payStars)) {
+                if (messageEditText instanceof ChatActivityEditTextCaption) {
+                    ((ChatActivityEditTextCaption) messageEditText).composerHistory.reset();
+                }
                 if (forwarding || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()) {
                     if (messageEditText != null) {
                         messageEditText.setText("");
@@ -14875,6 +14938,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         createMessageEditText();
         boolean hadEditingMessage = editingMessageObject != null;
+        if (messageEditText instanceof ChatActivityEditTextCaption) {
+            ((ChatActivityEditTextCaption) messageEditText).composerHistory.reset();
+        }
         editingMessageObject = messageObject;
         editingCaption = caption;
         CharSequence textToSetWithKeyboard;
@@ -15566,11 +15632,15 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (messageEditText == null) {
             return;
         }
+        OriGramComposerHistory history = messageEditText instanceof ChatActivityEditTextCaption
+                ? ((ChatActivityEditTextCaption) messageEditText).composerHistory : null;
+        if (fromDraft && history != null) history.reset();
         ignoreTextChange = ignoreChange;
         messageEditText.setText(text);
         messageEditText.invalidateQuotes(true);
         messageEditText.setSelection(messageEditText.getText().length());
         ignoreTextChange = false;
+        if (fromDraft && history != null) history.reset();
         if (ignoreChange && delegate != null) {
             delegate.onTextChanged(messageEditText.getText(), true, fromDraft);
         }

@@ -137,6 +137,17 @@ public class TextStyleSpan extends MetricAffectingSpan {
         color = textColor;
     }
 
+    // Detached editor history must not share mutable style runs with the live text.
+    TextStyleSpan copyForComposerHistory() {
+        TextStyleRun run = new TextStyleRun(style);
+        run.lng = style.lng;
+        return new TextStyleSpan(run, textSize, color);
+    }
+
+    String composerHistoryKey() {
+        return style.flags + ":" + style.header + ":" + style.lng + ":" + textSize + ":" + color;
+    }
+
     public int getStyleFlags() {
         return style.flags;
     }
