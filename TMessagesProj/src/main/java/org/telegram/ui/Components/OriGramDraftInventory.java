@@ -22,7 +22,10 @@ public final class OriGramDraftInventory {
     public static final int LOCATION = OriGramDraftDiskQueue.LOCATION;
     public static final int EDIT = OriGramDraftDiskQueue.EDIT;
 
-    public enum State { SAVED, MEMORY, SAVING, EDITING, BUSY }
+    // Presentation-only values: never pass these to the local draft queue.
+    public static final int NATIVE_TEXT = 1001, NATIVE_VOICE = 1002;
+
+    public enum State { SAVED, MEMORY, SAVING, EDITING, BUSY, NATIVE }
 
     public static final class Item {
         public final String chatKey, title;
@@ -52,8 +55,16 @@ public final class OriGramDraftInventory {
             this.assetBytes = assetBytes;
         }
 
+        public boolean isNative() {
+            return kind == NATIVE_TEXT || kind == NATIVE_VOICE;
+        }
+
+        public boolean canPreview() {
+            return isNative() ? revision != null : persisted && state == State.SAVED;
+        }
+
         public boolean canDelete() {
-            return persisted && state == State.SAVED && revision != null;
+            return !isNative() && persisted && state == State.SAVED && revision != null;
         }
     }
 
@@ -142,6 +153,10 @@ public final class OriGramDraftInventory {
 
     /** Read one immutable saved payload; never restore a picker or make a working copy. */
     public static void loadPreview(int account, Item item, Consumer<Preview> callback) {
+        if (account >= 0 && account < UserConfig.MAX_ACCOUNT_COUNT && item != null && item.isNative()) {
+            callback.accept(OriGramNativeDraftInventory.preview(account, item));
+            return;
+        }
         if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || item == null
                 || !item.persisted || item.state != State.SAVED) {
             callback.accept(null);
@@ -153,6 +168,12 @@ public final class OriGramDraftInventory {
             return;
         }
         ChatAttachAlert.loadOriGramInventoryPreview(account, userId, item, callback);
+    }
+
+    /** Resolve a current native row without modifying or taking ownership of it. */
+    public static long[] nativeTarget(int account, Item item) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) return null;
+        return OriGramNativeDraftInventory.target(account, item);
     }
 
     /** Only selected committed records belonging to the current authorization. */
@@ -183,7 +204,8 @@ public final class OriGramDraftInventory {
         OriGramDraftDiskQueue.loadInventory(account, userId, snapshot -> {
             // An account slot can be reused while disk work is pending.
             callback.accept(UserConfig.getInstance(account).getClientUserId() == userId && snapshot != null
-                    ? ChatAttachAlert.mergeOriGramLiveInventory(account, userId, snapshot) : null);
+                    ? OriGramNativeDraftInventory.merge(account, userId,
+                        ChatAttachAlert.mergeOriGramLiveInventory(account, userId, snapshot)) : null);
         });
     }
 }

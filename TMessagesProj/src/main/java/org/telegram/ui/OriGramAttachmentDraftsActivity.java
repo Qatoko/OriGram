@@ -10,6 +10,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.ui.Components.Forum.ForumUtilities;
+import android.os.Bundle;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
@@ -27,15 +32,20 @@ import org.telegram.ui.Components.RecyclerListView;
 
 import java.util.ArrayList;
 
-/** Device-local attachment drafts, separate from Telegram cloud text drafts. */
-public final class OriGramAttachmentDraftsActivity extends BaseFragment {
+/** Unified overview; Telegram owns text/voice state and OriGram owns attachment/edit state. */
+public final class OriGramAttachmentDraftsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
     private static final int HEADER = 0, VALUE = 1, INFO = 2;
     private final ArrayList<Row> rows = new ArrayList<>();
     private RecyclerListView list;
     private Adapter adapter;
     private int request, previewRequest, workingReportRequest;
     private boolean inspectingWorkingCopies;
-    private boolean destroyed, loading, deleting;
+    private boolean destroyed, loading, deleting, nativeRefreshPending;
+    private final Runnable nativeRefresh = () -> {
+        if (destroyed || deleting) return;
+        if (loading) nativeRefreshPending = true;
+        else reload();
+    };
     private String deletionNotice;
 
     private static class Row {
@@ -56,7 +66,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     }
 
     static String title() {
-        return tr("Черновики вложений", "Attachment drafts");
+        return tr("Черновики", "Drafts");
     }
 
     private static String bytes(long value) {
@@ -66,6 +76,20 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     @Override protected boolean useSimpleActionBar() { return true; }
     @Override public boolean isSupportEdgeToEdge() { return true; }
     @Override protected RecyclerListView getListViewForSimpleGlass() { return list; }
+
+    @Override public boolean onFragmentCreate() {
+        if (!super.onFragmentCreate()) return false;
+        getNotificationCenter().addObserver(this, NotificationCenter.newDraftReceived);
+        getNotificationCenter().addObserver(this, NotificationCenter.dialogsNeedReload);
+        getMediaDataController().loadDraftsIfNeed();
+        return true;
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (destroyed || account != currentAccount) return;
+        AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
+        AndroidUtilities.runOnUIThread(nativeRefresh, 250);
+    }
 
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
@@ -100,6 +124,9 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
 
     @Override public void onFragmentDestroy() {
         destroyed = true;
+        getNotificationCenter().removeObserver(this, NotificationCenter.newDraftReceived);
+        getNotificationCenter().removeObserver(this, NotificationCenter.dialogsNeedReload);
+        AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
         request++;
         previewRequest++;
         workingReportRequest++;
@@ -124,6 +151,10 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             if (destroyed || request != token || adapter == null) return;
             loading = false;
             render(snapshot);
+            if (nativeRefreshPending) {
+                nativeRefreshPending = false;
+                AndroidUtilities.runOnUIThread(nativeRefresh, 250);
+            }
         });
     }
 
@@ -139,15 +170,17 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         } else {
             header(tr("Текущий аккаунт", "Current account"));
             value(tr("Всего черновиков", "Total drafts"), Integer.toString(snapshot.items.size()), null);
-            value(tr("Записано на диск", "Committed to disk"), Integer.toString(snapshot.savedCount), null);
-            int liveCount = 0;
+            value(tr("Локальная база OriGram", "OriGram local database"), Integer.toString(snapshot.savedCount), null);
+            int liveCount = 0, nativeCount = 0;
             for (OriGramDraftInventory.Item item : snapshot.items) {
-                if (!item.persisted || item.state != OriGramDraftInventory.State.SAVED) liveCount++;
+                if (item.isNative()) nativeCount++;
+                else if (!item.persisted || item.state != OriGramDraftInventory.State.SAVED) liveCount++;
             }
+            if (nativeCount > 0) value(tr("Штатные черновики Telegram", "Telegram drafts"), Integer.toString(nativeCount), null);
             if (liveCount > 0) {
                 value(tr("В памяти или в работе", "In memory or in progress"), Integer.toString(liveCount), null);
             }
-            value(tr("Данные черновиков", "Draft data"), bytes(snapshot.payloadBytes), null);
+            value(tr("Данные OriGram", "OriGram data"), bytes(snapshot.payloadBytes), null);
             value(tr("Копии вложений", "Attachment copies"),
                     (snapshot.assetBytesComplete ? "" : "≥ ") + bytes(snapshot.assetBytes), null);
             if (!snapshot.assetBytesComplete) {
@@ -162,7 +195,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             value(tr("Проверить рабочие копии", "Inspect working copies"), "", this::inspectWorkingCopies);
             value(tr("Обновить список", "Refresh list"), "", this::reload);
             if (snapshot.items.isEmpty()) {
-                info(tr("Нет черновиков вложений.", "No attachment drafts."));
+                info(tr("Нет черновиков.", "No drafts."));
             } else {
                 ArrayList<OriGramDraftInventory.Item> deletable = new ArrayList<>();
                 for (OriGramDraftInventory.Item item : snapshot.items) {
@@ -186,8 +219,8 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
                     value(name + status, Integer.toString(item.count), () -> showDetails(item));
                 }
             }
-            info(tr("Размеры относятся к последнему сохранённому состоянию на диске. Черновики в памяти могут отличаться от него. Открытый новый пикер, кандидат на замену и облачные текстовые черновики не входят в список.",
-                    "Sizes describe the last committed disk state. Live drafts may differ. New open pickers, pending replacements and cloud text drafts are excluded."));
+            info(tr("Размеры относятся только к сохранённым данным OriGram. Текст и голосовые черновики Telegram показаны без копирования и управляются в штатном редакторе. Секретные чаты, новые открытые пикеры и кандидаты на замену не включены.",
+                    "Sizes cover only saved OriGram data. Telegram text and voice drafts are shown without copying and managed in the native composer. Secret chats, new open pickers and pending replacements are excluded."));
         }
         adapter.notifyDataSetChanged();
     }
@@ -237,6 +270,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             String[] parts = key.split(":", -1);
             if (parts.length != 5) throw new IllegalArgumentException();
             long dialog = Long.parseLong(parts[2]);
+            if ("voice".equals(parts[3])) return tr("Голосовой черновик · чат неизвестен", "Voice draft · unknown chat");
             boolean edit = "edit".equals(parts[3]);
             long thread = edit ? 0 : Long.parseLong(parts[3]);
             int mode = edit ? 0 : Integer.parseInt(parts[4]);
@@ -268,6 +302,8 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             case OriGramDraftInventory.MUSIC: return LocaleController.getString(R.string.AttachMusic);
             case OriGramDraftInventory.LOCATION: return LocaleController.getString(R.string.ChatLocation);
             case OriGramDraftInventory.EDIT: return LocaleController.getString(R.string.Edit);
+            case OriGramDraftInventory.NATIVE_TEXT: return tr("Текст", "Text");
+            case OriGramDraftInventory.NATIVE_VOICE: return tr("Голосовое сообщение", "Voice message");
             default: return tr("Вложение", "Attachment");
         }
     }
@@ -278,6 +314,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
             case SAVING: return tr("Сохраняется", "Saving");
             case EDITING: return tr("Редактируется", "Editing");
             case BUSY: return tr("Занят", "Busy");
+            case NATIVE: return tr("Telegram", "Telegram");
             default: return tr("Сохранён", "Saved");
         }
     }
@@ -285,15 +322,22 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
     private void showDetails(OriGramDraftInventory.Item item) {
         if (getParentActivity() == null) return;
         String message = chatLabel(item.chatKey)
-                + "\n" + tr("Состояние: ", "Status: ") + stateLabel(item.state)
-                + "\n" + tr("Элементов: ", "Items: ") + item.count
-                + "\n" + tr("Данные: ", "Data: ") + bytes(item.payloadBytes)
-                + "\n" + tr("Копии файлов: ", "File copies: ") + bytes(item.assetBytes);
+                + "\n" + tr("Состояние: ", "Status: ") + stateLabel(item.state);
+        if (!item.isNative()) {
+            message += "\n" + tr("Элементов: ", "Items: ") + item.count
+                    + "\n" + tr("Данные: ", "Data: ") + bytes(item.payloadBytes)
+                    + "\n" + tr("Копии файлов: ", "File copies: ") + bytes(item.assetBytes);
+        } else if (!item.canPreview()) {
+            message += "\n\n" + tr("Старая голосовая запись не содержит идентификатор чата. Откройте её в исходном чате.",
+                    "This older voice record has no chat identifier. Open it in its original chat.");
+        } else {
+            message += "\n\n" + tr("Управляется в штатном редакторе Telegram.", "Managed in Telegram's native composer.");
+        }
         if (item.title != null && !item.title.trim().isEmpty()) message += "\n\n" + oneLine(item.title);
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
         builder.setTitle(kindLabel(item.kind));
         builder.setMessage(message);
-        if (item.persisted && item.state == OriGramDraftInventory.State.SAVED) {
+        if (item.canPreview()) {
             builder.setPositiveButton(tr("Предпросмотр", "Preview"), (dialog, which) -> openPreview(item));
         } else {
             builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
@@ -301,8 +345,38 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         if (item.canDelete()) {
             builder.setNegativeButton(LocaleController.getString(R.string.Delete),
                     (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
+        } else if (item.isNative() && item.canPreview()) {
+            builder.setNegativeButton(tr("Открыть чат", "Open chat"), (dialog, which) -> openNativeChat(item));
         }
         showDialog(builder.create());
+    }
+
+    private void openNativeChat(OriGramDraftInventory.Item item) {
+        long[] target = OriGramDraftInventory.nativeTarget(currentAccount, item);
+        if (target == null) { reload(); return; }
+        long did = target[0], thread = target[1];
+        Bundle args = new Bundle();
+        if (DialogObject.isUserDialog(did)) args.putLong("user_id", did);
+        else if (DialogObject.isChatDialog(did)) args.putLong("chat_id", -did);
+        else return;
+        if (!getMessagesController().checkCanOpenChat(args, this)) return;
+        ChatActivity chat = null;
+        if (thread == 0) {
+            TLRPC.Chat group = did < 0 ? getMessagesController().getChat(-did) : null;
+            if (!ChatObject.isForum(group) && !ChatObject.isMonoForum(group)) chat = new ChatActivity(args);
+        } else if (did < 0 && thread > 0 && thread <= Integer.MAX_VALUE) {
+            TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-did, (int) thread);
+            if (topic != null) chat = ForumUtilities.getChatActivityForTopic(this, -did, topic, 0, args);
+        }
+        if (chat == null) {
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+            builder.setMessage(tr("Откройте исходную тему или чат вручную.", "Open the original topic or chat manually."));
+            builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+            showDialog(builder.create());
+            return;
+        }
+        chat.setCurrentAccount(currentAccount);
+        presentFragment(chat);
     }
 
     private void openPreview(OriGramDraftInventory.Item item) {
@@ -388,7 +462,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment {
         if (getParentActivity() == null || loading || deleting || items.isEmpty()) return;
         final java.util.List<OriGramDraftInventory.Item> selected = new ArrayList<>(items);
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-        builder.setTitle(tr("Удалить черновики вложений?", "Delete attachment drafts?"));
+        builder.setTitle(tr("Удалить локальные черновики?", "Delete local drafts?"));
         builder.setMessage(tr("Выбрано: ", "Selected: ") + selected.size() + "\n\n"
                 + tr("Открытые или занятые черновики будут пропущены. Исходные медиа и отправленные сообщения не удаляются.",
                         "Open or busy drafts will be skipped. Original media and sent messages are not deleted."));

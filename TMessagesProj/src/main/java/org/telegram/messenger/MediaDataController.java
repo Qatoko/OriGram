@@ -418,6 +418,9 @@ public class MediaDataController extends BaseController {
         drafts.clear();
         draftMessages.clear();
         draftPreferences.edit().clear().apply();
+        draftVoices.clear();
+        draftVoicesLoaded = false;
+        ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE).edit().clear().apply();
         clearAiChatStyles(); // [AI-ALWAYS]
 
         botInfos.clear();
@@ -10221,11 +10224,19 @@ public class MediaDataController extends BaseController {
         Set<? extends Map.Entry<String, ?>> entries = prefs.getAll().entrySet();
         draftVoices.clear();
         for (Map.Entry<String, ?> entry : entries) {
-            String key = entry.getKey();
-            String value = (String) entry.getValue();
-            DraftVoice draft = DraftVoice.fromString(value);
-            if (draft == null) continue;
-            draftVoices.put(Long.parseLong(key), draft);
+            try {
+                String key = entry.getKey();
+                Object value = entry.getValue();
+                if (!(value instanceof String)) continue;
+                DraftVoice draft = DraftVoice.fromString((String) value);
+                if (draft == null) continue;
+                long hash = Long.parseLong(key);
+                if (draft.oriGramOwner != 0 && (draft.oriGramOwner != getUserConfig().getClientUserId()
+                        || hash != Objects.hash(draft.oriGramDialog, draft.oriGramTopic))) continue;
+                draftVoices.put(hash, draft);
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
         }
         draftVoicesLoaded = true;
     }
@@ -10247,6 +10258,7 @@ public class MediaDataController extends BaseController {
         }
     }
     public void pushDraftVoiceMessage(long dialog_id, long topic_id, DraftVoice draft) {
+        loadDraftVoiceMessages();
         SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("2voicedrafts_" + currentAccount, Context.MODE_PRIVATE);
         final long hash = Objects.hash(dialog_id, topic_id);
         final String key = hash + "";
@@ -10254,13 +10266,29 @@ public class MediaDataController extends BaseController {
             prefs.edit().remove(key).apply();
             draftVoices.remove(hash);
         } else {
+            draft.oriGramOwner = getUserConfig().getClientUserId();
+            draft.oriGramDialog = dialog_id;
+            draft.oriGramTopic = topic_id;
             prefs.edit().putString(key, draft.toString()).apply();
             draftVoices.put(hash, draft);
         }
     }
     public DraftVoice getDraftVoice(long dialog_id, long topic_id) {
         loadDraftVoiceMessages();
-        return draftVoices.get(Objects.hash(dialog_id, topic_id));
+        DraftVoice draft = draftVoices.get(Objects.hash(dialog_id, topic_id));
+        if (draft != null && draft.oriGramOwner != 0 && (draft.oriGramOwner != getUserConfig().getClientUserId()
+                || draft.oriGramDialog != dialog_id || draft.oriGramTopic != topic_id)) return null;
+        return draft;
+    }
+
+    /** Read-only inventory of the native voice storage. No audio or waveform copies. */
+    public LongSparseArray<DraftVoice> getOriGramDraftVoices() {
+        loadDraftVoiceMessages();
+        LongSparseArray<DraftVoice> snapshot = new LongSparseArray<>(draftVoices.size());
+        for (int i = 0; i < draftVoices.size(); i++) {
+            snapshot.put(draftVoices.keyAt(i), draftVoices.valueAt(i));
+        }
+        return snapshot;
     }
 
     public static class DraftVoice {
@@ -10272,6 +10300,8 @@ public class MediaDataController extends BaseController {
         public short[] recordSamples;
         public boolean once;
         public float left = 0.0f, right = 1.0f;
+        // Optional backward-compatible metadata in the native record, not another store.
+        public long oriGramOwner, oriGramDialog, oriGramTopic;
 
         public static DraftVoice of(MediaController mediaController, String path, boolean once, float left, float right) {
             if (mediaController.recordingAudio == null) {
@@ -10303,7 +10333,8 @@ public class MediaDataController extends BaseController {
                 samplesCount + "\n" +
                 writedFrame + "\n" +
                 recordTimeCount + "\n" +
-                (once ? 1 : 0) + ";" + left + ";" + right + "\n" +
+                (once ? 1 : 0) + ";" + left + ";" + right +
+                (oriGramOwner != 0 ? ";" + oriGramOwner + ";" + oriGramDialog + ";" + oriGramTopic : "") + "\n" +
                 new String(recordSamplesArray)
             );
         }
@@ -10324,6 +10355,11 @@ public class MediaDataController extends BaseController {
                     draft.once = Integer.parseInt(oparts[0]) != 0;
                     draft.left = Float.parseFloat(oparts[1]);
                     draft.right = Float.parseFloat(oparts[2]);
+                    if (oparts.length >= 6) {
+                        draft.oriGramOwner = Long.parseLong(oparts[3]);
+                        draft.oriGramDialog = Long.parseLong(oparts[4]);
+                        draft.oriGramTopic = Long.parseLong(oparts[5]);
+                    }
                 } else {
                     draft.once = Integer.parseInt(parts[4]) != 0;
                     draft.left = 0.0f;
