@@ -9180,7 +9180,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     if (!messageObject.isOutOwner() && MessageObject.isPremiumSticker(messageObject.getDocument())) {
                         flipImage = true;
                     }
-                    if (messageObject.getDocument() != null) {
+                    if (isOriGramLocalStickerSample(messageObject)) {
+                        photoImage.setImageBitmap(getResources().getDrawable(messageObject.customPreviewPhotoResId));
+                    } else if (messageObject.getDocument() != null) {
                         if (messageObject.isVideoSticker()) {
                             photoImage.setImage(ImageLocation.getForDocument(messageObject.getDocument()), ImageLoader.AUTOPLAY_FILTER,
                                     ImageLocation.getForObject(currentPhotoObjectThumb, photoParentObject), "b1",
@@ -14706,6 +14708,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public void updateButtonState(boolean ifSame, boolean animated, boolean fromSet) {
         if (currentMessageObject == null) {
+            return;
+        }
+        if (isOriGramLocalStickerSample(currentMessageObject)) {
+            buttonState = -1;
+            radialProgress.setIcon(MediaActionDrawable.ICON_NONE, ifSame, false);
             return;
         }
         if (currentMessageObject.type == MessageObject.TYPE_STORY && currentMessageObject.isVideoStory()) {
@@ -24892,6 +24899,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             currentMessageObject != null && currentMessageObject.forceAvatar ||
             currentMessageObject != null && currentMessageObject.messageOwner.guestchat_via_from != null
         );
+    }
+
+    private static boolean isOriGramLocalStickerSample(MessageObject message) {
+        return message != null && message.useCustomPhoto && message.type == MessageObject.TYPE_STICKER
+                && message.customPreviewPhotoResId != 0 && message.getDocument() != null
+                && message.getDocument().id == 0;
     }
 
     private static boolean oriGramResizableSticker(MessageObject message) {

@@ -147,8 +147,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject message2 = null;
         MessageObject question = null;
         MessageObject readiness = null;
+        final boolean unifiedChat = oriGramAppearance && type == 0;
         if (oriGramAppearance && type != TYPE_ORIGRAM_POSTS) {
-            cells = new ChatMessageCell[3];
+            cells = new ChatMessageCell[unifiedChat ? 6 : 3];
             setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
         }
         if (type == TYPE_ORIGRAM_POSTS) {
@@ -534,13 +535,13 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                         int width = weatherRowWidth > 0 ? weatherRowWidth : super.getParentWidth();
                         return width;
                     }
-                    return (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS) && weatherRowWidth > 0
+                    return (unifiedChat || type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS) && weatherRowWidth > 0
                             ? weatherRowWidth : super.getParentWidth();
                 }
 
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    if (type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS || type == TYPE_ORIGRAM_MEDIA) {
+                    if (unifiedChat || type == TYPE_ORIGRAM_WEATHER || type == TYPE_ORIGRAM_POSTS || type == TYPE_ORIGRAM_MEDIA) {
                         int width = MeasureSpec.getSize(widthMeasureSpec);
                         if (width > 0 && weatherRowWidth != width) {
                             weatherRowWidth = width;
@@ -698,13 +699,24 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             });
             cells[a].isChat = type == TYPE_REACTIONS_DOUBLE_TAP || type == TYPE_GROUP_PEER_COLOR;
             cells[a].setFullyDraw(true);
-            MessageObject messageObject = oriGramAppearance && type != TYPE_ORIGRAM_POSTS
-                    ? (a == 0 ? readiness : a == 1 ? message2 : message1)
-                    : (a == 0 ? message2 : message1);
+            MessageObject messageObject;
+            if (unifiedChat && a >= 3) {
+                messageObject = a == 3 ? oriGramMediaSample(currentAccount, 201, outgoingDate + 60, false)
+                        : a == 4 ? oriGramMediaSample(currentAccount, 202, outgoingDate + 120, true)
+                        : oriGramStickerSample(context, currentAccount, outgoingDate + 180);
+            } else {
+                messageObject = oriGramAppearance && type != TYPE_ORIGRAM_POSTS
+                        ? (a == 0 ? readiness : a == 1 ? message2 : message1)
+                        : (a == 0 ? message2 : message1);
+            }
             if (messageObject == null) {
                 continue;
             }
             cells[a].setMessageObject(messageObject, null, false, false, false);
+            if (unifiedChat && messageObject.type == MessageObject.TYPE_PHOTO) {
+                cells[a].setOriGramMediaSizePreviewEnabled(
+                        org.telegram.messenger.SharedConfig.MessageOption.SHOW_MEDIA_SIZE.enabled(), false);
+            }
             LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
             if (type == TYPE_ORIGRAM_WEATHER) {
                 if (a == 0) row.leftMargin = AndroidUtilities.dp(38);
@@ -712,6 +724,46 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             }
             addView(cells[a], row);
         }
+    }
+
+    private static MessageObject oriGramStickerSample(Context context, int account, int date) {
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.id = 203;
+        message.date = date;
+        message.dialog_id = 1;
+        message.flags = 257 | 512;
+        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id.user_id = UserConfig.getInstance(account).getClientUserId();
+        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id.user_id = 0;
+        message.out = true;
+        message.message = "";
+        message.media = new TLRPC.TL_messageMediaDocument();
+        message.media.flags = 1;
+        TLRPC.TL_document document = new TLRPC.TL_document();
+        // Zero ID deliberately denotes a bundled sample, never a remote sticker.
+        document.id = 0;
+        document.date = date;
+        document.mime_type = "image/webp";
+        document.file_reference = new byte[0];
+        TLRPC.TL_documentAttributeSticker sticker = new TLRPC.TL_documentAttributeSticker();
+        sticker.alt = "🐱";
+        sticker.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+        document.attributes.add(sticker);
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeResource(context.getResources(), R.drawable.origram_preview_cat_gray_white, bounds);
+        TLRPC.TL_documentAttributeImageSize size = new TLRPC.TL_documentAttributeImageSize();
+        size.w = Math.max(1, bounds.outWidth);
+        size.h = Math.max(1, bounds.outHeight);
+        document.attributes.add(size);
+        message.media.document = document;
+        MessageObject sample = new MessageObject(account, message, true, false);
+        sample.eventId = 1;
+        sample.useCustomPhoto = true;
+        sample.customPreviewPhotoResId = R.drawable.origram_preview_cat_gray_white;
+        sample.resetLayout();
+        return sample;
     }
 
     private static MessageObject oriGramMediaSample(int account, int id, int date, boolean spoiler) {

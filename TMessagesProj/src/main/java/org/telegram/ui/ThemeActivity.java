@@ -1189,6 +1189,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private boolean lastTail = MessageOption.NO_TAILS.enabled();
         private boolean lastRevealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
         private boolean lastRevealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
+        private int lastStickerSize = SharedConfig.oriGramStickerSize();
+        private int lastStickerRadius = SharedConfig.oriGramStickerRadius();
         private boolean lastForwardDate = MessageOption.FORWARD_DATE.enabled();
         private boolean lastCompact = SharedConfig.compactMode;
         private boolean last24Hour = LocaleController.is24HourFormat;
@@ -1295,7 +1297,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         void refreshAppearance() {
             Theme.ThemeInfo theme = Theme.getCurrentTheme();
             int accent = theme == null ? -1 : theme.currentAccentId;
-            boolean changed = lastFontSize != SharedConfig.fontSize
+            boolean changed = lastStickerSize != SharedConfig.oriGramStickerSize()
+                    || lastStickerRadius != SharedConfig.oriGramStickerRadius()
+                    || lastFontSize != SharedConfig.fontSize
                     || lastRadius != SharedConfig.bubbleRadius
                     || posts && lastPostOptions != postCounterOptions()
                     || lastTail != MessageOption.NO_TAILS.enabled()
@@ -1308,6 +1312,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     || last24Hour != LocaleController.is24HourFormat
                     || lastTheme != theme || lastAccent != accent;
             if (changed) {
+                lastStickerSize = SharedConfig.oriGramStickerSize();
+                lastStickerRadius = SharedConfig.oriGramStickerRadius();
                 lastFontSize = SharedConfig.fontSize;
                 lastRadius = SharedConfig.bubbleRadius;
                 lastPostOptions = postCounterOptions();
@@ -2626,14 +2632,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ChatAppearanceEditor editor = chatAppearanceEditor;
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
-        editor.settleStickerSample();
         editor.flushStickerNotification();
         editor.cancelPreviewScrollRestore();
         editor.preview.finishGeometryTransition();
         editor.postPreview.finishGeometryTransition();
-        editor.mediaPreview.finishGeometryTransition();
-        for (ChatMessageCell cell : editor.mediaPreview.getCells()) {
-            if (cell != null) cell.setOriGramMediaSizePreviewEnabled(MessageOption.SHOW_MEDIA_SIZE.enabled(), false);
+        for (ChatMessageCell cell : editor.preview.getCells()) {
+            if (cell != null && cell.getMessageObject() != null && cell.getMessageObject().type == MessageObject.TYPE_PHOTO)
+                cell.setOriGramMediaSizePreviewEnabled(MessageOption.SHOW_MEDIA_SIZE.enabled(), false);
         }
         editor.resetMenuOverlay.dispose();
         editor.cancelTabTransition();
@@ -2888,29 +2893,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final TextSizeCell fontSize;
         final BubbleRadiusCell bubbleRadius;
         final org.telegram.ui.Components.OriGramCapsuleSlider stickerSize, stickerRadius;
-        final ImageView stickerSample;
-        private ValueAnimator stickerSampleAnimator;
-        private float stickerSampleScale = 1f, stickerSampleRadius;
-        private float stickerTargetScale = 1f, stickerTargetRadius;
-        final AnimatedAppearancePreview mediaPreview;
+        // All message samples share the native chat preview and its wallpaper.
         private boolean lastMediaPreviewReveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
         private boolean lastMediaPreviewSize = MessageOption.SHOW_MEDIA_SIZE.enabled();
 
         private void beginMediaSpoilerTransition() {
-            if (closing || selectedTab != 0 || bodyMorph != null || mediaPreview == null) return;
+            if (closing || selectedTab != 0 || bodyMorph != null) return;
             Rect affected = new Rect();
-            for (ChatMessageCell cell : mediaPreview.getCells()) {
+            for (ChatMessageCell cell : preview.getCells()) {
                 if (cell == null || cell.getMessageObject() == null) continue;
                 TLRPC.MessageMedia media = MessageObject.getMedia(cell.getMessageObject().messageOwner);
                 if (media != null && media.spoiler) {
-                    affected.union(0, cell.getTop(), mediaPreview.getWidth(), cell.getBottom());
+                    affected.union(0, cell.getTop(), preview.getWidth(), cell.getBottom());
                 }
             }
-            if (!affected.isEmpty()) mediaPreview.beginGeometryTransition(affected);
+            if (!affected.isEmpty()) preview.beginGeometryTransition(affected);
         }
 
         private void refreshMediaPreview() {
-            if (mediaPreview == null) return;
             boolean reveal = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
             boolean size = MessageOption.SHOW_MEDIA_SIZE.enabled();
             boolean revealChanged = reveal != lastMediaPreviewReveal;
@@ -2918,21 +2918,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             lastMediaPreviewReveal = reveal;
             lastMediaPreviewSize = size;
             if (sizeChanged) {
-                if (!revealChanged) mediaPreview.finishGeometryTransition();
-                for (ChatMessageCell cell : mediaPreview.getCells()) {
-                    if (cell != null) cell.setOriGramMediaSizePreviewEnabled(size, !closing && !revealChanged);
+                if (!revealChanged) preview.finishGeometryTransition();
+                for (ChatMessageCell cell : preview.getCells()) {
+                    if (cell != null && cell.getMessageObject() != null
+                            && cell.getMessageObject().type == MessageObject.TYPE_PHOTO) {
+                        cell.setOriGramMediaSizePreviewEnabled(size, !closing && !revealChanged);
+                    }
                 }
             }
-            if (revealChanged) {
-                for (ChatMessageCell cell : mediaPreview.getCells()) {
-                    if (cell == null || cell.getMessageObject() == null) continue;
-                    cell.getMessageObject().resetLayout();
-                    cell.forceResetMessageObject();
-                    cell.requestLayout();
-                }
-                mediaPreview.requestLayout();
-            }
-            mediaPreview.invalidate();
+            // refreshAppearance owns message layout updates, including spoilers.
         }
 
         private final Runnable notifyStickerChange = () -> {
@@ -2945,64 +2939,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (stickerNotificationPending) notifyStickerChange.run();
         }
 
-        private void applyStickerSampleFrame(float scale, float radius) {
-            stickerSampleScale = scale;
-            stickerSampleRadius = radius;
-            stickerSample.setScaleX(scale);
-            stickerSample.setScaleY(scale);
-            stickerSample.invalidateOutline();
-        }
-
-        private void stopStickerSampleMotion() {
-            ValueAnimator old = stickerSampleAnimator;
-            stickerSampleAnimator = null;
-            if (old != null) old.cancel();
-        }
-
-        private void settleStickerSample() {
-            stopStickerSampleMotion();
-            stickerTargetScale = SharedConfig.oriGramStickerSize() / 100f;
-            stickerTargetRadius = dp(SharedConfig.oriGramStickerRadius());
-            applyStickerSampleFrame(stickerTargetScale, stickerTargetRadius);
-        }
-
-        private void refreshStickerSample() {
-            float scale = SharedConfig.oriGramStickerSize() / 100f;
-            float radius = dp(SharedConfig.oriGramStickerRadius());
-            Rect visible = new Rect();
-            if (closing || !stickerSample.isAttachedToWindow() || !stickerSample.isShown()
-                    || !stickerSample.getLocalVisibleRect(visible)
-                    || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
-                settleStickerSample();
-                return;
-            }
-            if (scale == stickerTargetScale && radius == stickerTargetRadius) return;
-            stopStickerSampleMotion();
-            stickerTargetScale = scale;
-            stickerTargetRadius = radius;
-            final float fromScale = stickerSampleScale, fromRadius = stickerSampleRadius;
-            if (fromScale == scale && fromRadius == radius) return;
-            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-            stickerSampleAnimator = animator;
-            animator.setDuration(180L);
-            animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-            animator.addUpdateListener(a -> {
-                float t = (float) a.getAnimatedValue();
-                applyStickerSampleFrame(fromScale + (scale - fromScale) * t,
-                        fromRadius + (radius - fromRadius) * t);
-            });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(android.animation.Animator animation) {
-                    if (stickerSampleAnimator != animation) return;
-                    stickerSampleAnimator = null;
-                    applyStickerSampleFrame(scale, radius);
-                }
-            });
-            animator.start();
-        }
-
         private void onStickerSettingChanged() {
-            refreshStickerSample();
+            preview.refreshAppearance();
             AndroidUtilities.cancelRunOnUIThread(notifyStickerChange);
             stickerNotificationPending = true;
             AndroidUtilities.runOnUIThread(notifyStickerChange, 120);
@@ -3079,7 +3017,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         @Override protected void onDetachedFromWindow() {
-            settleStickerSample();
             flushStickerNotification();
             cancelPreviewScrollRestore();
             resetMenuOverlay.dispose();
@@ -3314,22 +3251,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             bubbleRadius = new BubbleRadiusCell(context);
             content.addView(bubbleRadius, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-            FrameLayout stickerPreview = new FrameLayout(context);
-            stickerSample = new ImageView(context);
-            stickerSample.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            stickerSample.setImageResource(R.drawable.origram_preview_cat_gray_white);
-            stickerSample.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override public void getOutline(View view, android.graphics.Outline outline) {
-                    // Compensate for the view transform: radius stays in screen pixels.
-                    float radius = Math.min(stickerSampleRadius / Math.max(.01f, stickerSampleScale),
-                            Math.min(view.getWidth(), view.getHeight()) / 2f);
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-                }
-            });
-            stickerSample.setClipToOutline(true);
-            stickerPreview.addView(stickerSample, LayoutHelper.createFrame(104, 104, Gravity.CENTER));
-            // The samples belong to the single scrollable preview above the panel.
-            messagePreviewContent.addView(stickerPreview, LayoutHelper.createLinear(-1, 120));
             stickerSize = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), ogText("sticker_size"),
                     value -> value + "%", value -> {
                 SharedConfig.setOriGramStickerSize(value);
@@ -3380,13 +3301,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(revealMediaSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             showMediaSize = appearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_message);
             content.addView(showMediaSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-            mediaPreview = new AnimatedAppearancePreview(context,
-                    ThemePreviewMessagesCell.TYPE_ORIGRAM_MEDIA, getResourceProvider(), false);
-            for (ChatMessageCell cell : mediaPreview.getCells()) {
-                if (cell != null) cell.setOriGramMediaSizePreviewEnabled(lastMediaPreviewSize, false);
-            }
-            mediaPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            messagePreviewContent.addView(mediaPreview, 1, LayoutHelper.createLinear(-1, -2));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
             quickReactionEditor.setCurrentAccount(currentAccount);
             quickReactionEditor.setParentLayout(parentLayout);
@@ -3798,7 +3712,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             selectedTab = index;
             int previousPreview = previewSection(previous), nextSection = previewSection(index);
             if (previousPreview != nextSection) {
-                if (previousPreview == 0) settleStickerSample();
                 // An incoming section may not have been laid out yet. Do not
                 // replace its saved position with the temporary zero offset.
                 if (previewRestoreSection != previousPreview) {
@@ -3993,7 +3906,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             stickerSize.updateColors();
             stickerRadius.setState(0, 32, SharedConfig.oriGramStickerRadius());
             stickerRadius.updateColors();
-            refreshStickerSample();
+            preview.refreshAppearance();
             postForwards.setChecked(MessageOption.POST_FORWARD_COUNT.enabled());
             postForwards.updateColors();
             postReactions.setChecked(MessageOption.POST_REACTION_TOTAL.enabled());
