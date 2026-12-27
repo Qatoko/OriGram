@@ -83,10 +83,26 @@ final class OriGramComposerHistory implements TextWatcher {
         endGroup();
     }
 
+    private boolean composing() {
+        Editable text = editor.getText();
+        if (text == null) return false;
+        for (Object span : text.getSpans(0, text.length(), Object.class)) {
+            if ((text.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) return true;
+        }
+        return false;
+    }
+
     boolean canStep(boolean forward) {
         if (!active()) { reset(); return false; }
+        if (applying || composing()) return false;
         flush();
-        return !(forward ? redo : undo).isEmpty();
+        if ((forward ? redo : undo).isEmpty()) return false;
+        State now = capture();
+        if (current == null || !current.same(now)) {
+            reset();
+            return false;
+        }
+        return true;
     }
 
     @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -207,7 +223,7 @@ final class OriGramComposerHistory implements TextWatcher {
     }
 
     boolean step(boolean forward) {
-        if (!active() || applying) return false;
+        if (!active() || applying || composing()) return false;
         flush();
         endGroup();
         State now = capture();
@@ -241,9 +257,8 @@ final class OriGramComposerHistory implements TextWatcher {
 
     boolean updateMenu(Menu menu) {
         if (!active() || menu == null) return false;
-        flush();
-        boolean a = updateItem(menu, android.R.id.undo, R.string.Undo, !undo.isEmpty());
-        boolean b = updateItem(menu, android.R.id.redo, R.string.Redo, !redo.isEmpty());
+        boolean a = updateItem(menu, android.R.id.undo, R.string.Undo, canStep(false));
+        boolean b = updateItem(menu, android.R.id.redo, R.string.Redo, canStep(true));
         return a || b;
     }
 

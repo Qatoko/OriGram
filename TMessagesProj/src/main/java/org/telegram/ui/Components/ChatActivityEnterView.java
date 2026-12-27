@@ -8181,7 +8181,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         private boolean historyEnabled() {
             return SharedConfig.MessageOption.COMPOSER_UNDO.enabled() && parentFragment != null
                     && !parentFragment.isSecretChat() && !isStories && !isLiveComment && !richDraftActive
-                    && !isEditingBusinessLink() && !destroyed && !recordingAudioVideo;
+                    && !isEditingBusinessLink() && !destroyed && !recordingAudioVideo
+                    && moveToSendStateRunnable == null;
         }
 
         private void restoreHistoryText(CharSequence text, int start, int end) {
@@ -11436,6 +11437,10 @@ public class ChatActivityEnterView extends FrameLayout implements
             ((ChatActivityEditTextCaption) messageEditText).composerHistory.boundary();
         }
         isPaused = true;
+        if (formatOptions != null) {
+            formatOptions.dismiss();
+            formatOptions = null;
+        }
         if (voiceLive != null) voiceLive.dispose("chat paused"); // [VOICE-LIVE]
         if (dictHold() && recordingAudioVideo) dictRecordingStop(); // [DICT-VOICE] nothing records: the text stays
         if (senderSelectPopupWindow != null) {
@@ -18350,12 +18355,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         int a = field.getSelectionStart(), b = field.getSelectionEnd();
         int start = a < 0 || b < 0 || a == b ? 0 : Math.min(a, b);
         int end = a < 0 || b < 0 || a == b ? text.length() : Math.max(a, b);
-        if (end > text.length() || end - start > 256) return null;
-        // Never replace a custom emoji, link, quote, mention or formatted range.
-        for (Object span : text.getSpans(start, end, Object.class)) {
-            if (text.getSpanStart(span) < end && text.getSpanEnd(span) > start
-                    && (span instanceof android.text.style.CharacterStyle || span instanceof android.text.style.ParagraphStyle)) return null;
-        }
+        if (end - start > 256 || !plainComposerRange(text, start, end)) return null;
         String result = OriGramComposerCalculator.evaluate(text.subSequence(start, end).toString());
         if (result == null) return null;
         return new ComposerCalculation(text.toString(), result, start, end, currentAccount, dialog_id,
@@ -18368,16 +18368,28 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (!composerCalculatorEnabled(field) || currentAccount != calculation.account || dialog_id != calculation.dialog
                     || getThreadMessageId() != calculation.thread || editingMessageObject != calculation.editing
                     || !TextUtils.equals(field.getText(), calculation.draft)) return;
-            field.composerHistory.boundary();
             Editable text = field.getText();
-            for (Object span : text.getSpans(calculation.start, calculation.end, Object.class)) {
-                if (text.getSpanStart(span) < calculation.end && text.getSpanEnd(span) > calculation.start
-                        && (span instanceof android.text.style.CharacterStyle || span instanceof android.text.style.ParagraphStyle)) return;
-            }
+            if (!plainComposerRange(text, calculation.start, calculation.end)) return;
+            field.composerHistory.boundary();
             text.replace(calculation.start, calculation.end, calculation.result);
             field.setSelection(Math.min(text.length(), calculation.start + calculation.result.length()));
             field.composerHistory.boundary();
         });
+    }
+
+    private boolean canComposerAttach(ChatActivityEditTextCaption field) {
+        if (messageEditText != field || parentFragment == null || delegate == null || attachButton == null
+                || destroyed || isPaused || preventInput || !field.isEnabled() || !field.isShown()
+                || !hasText() || !sendPlainEnabled || isStories || isLiveComment || richDraftActive
+                || isEditingMessage() || isEditingBusinessLink() || recordingAudioVideo || recordInterfaceState != 0
+                || audioToSend != null || videoToSendMessageObject != null || dictationButtonsHidden > 0f
+                || moveToSendStateRunnable != null
+                || (adjustPanLayoutHelper != null && adjustPanLayoutHelper.animationInProgress())) return false;
+        // Only offer the shortcut when the normal clip is hidden by the expanded composer.
+        if (attachButton.isShown() && attachButton.getAlpha() >= .5f && attachButton.getScaleX() >= .5f
+                && attachLayoutPaddingAlpha > 0f) return false;
+        TLRPC.Chat chat = parentFragment.getCurrentChat();
+        return chat == null || ChatObject.canSendAnyMedia(chat);
     }
 
     private boolean showComposerHistoryOptions() {
@@ -18387,10 +18399,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         ChatActivityEditTextCaption field = (ChatActivityEditTextCaption) messageEditText;
         if (!field.isShown()) return false;
         OriGramComposerHistory history = field.composerHistory;
-        boolean undo = field.historyEnabled() && history.canStep(false);
-        boolean redo = field.historyEnabled() && history.canStep(true);
+        boolean undo = history.canStep(false);
+        boolean redo = history.canStep(true);
         ComposerCalculation calculation = getComposerCalculation(field);
-        if (!undo && !redo && calculation == null) return false;
+        boolean attach = canComposerAttach(field);
+        if (!undo && !redo && calculation == null && !attach) return false;
         history.boundary();
         if (formatOptions != null) {
             formatOptions.dismiss();
@@ -18407,6 +18420,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         });
         options.addGapIf(calculation != null && (undo || redo));
         addComposerCalculation(options, field, calculation);
+        if (attach) {
+            options.add(R.drawable.msg_input_attach2, getString(R.string.AccDescrAttachButton), () -> {
+                if (canComposerAttach(field)) delegate.didPressAttachButton();
+            });
+        }
         options.forceTop(true);
         options.setOnDismiss(() -> {
             if (formatOptions == options) formatOptions = null;
