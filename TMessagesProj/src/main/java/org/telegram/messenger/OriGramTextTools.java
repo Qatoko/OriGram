@@ -78,7 +78,7 @@ public final class OriGramTextTools {
         for (int i = start + 1, n = text.length(); i + 4 < n; i++) {
             if (!decorative(text.charAt(i))) continue;
             char base = text.charAt(i - 1);
-            if (base > 0x052f || !Character.isLetter(base)) continue;
+            if (!supportedDecorativeBase(base)) continue;
             int end = i + 1;
             while (end < n && decorative(text.charAt(end))) end++;
             if (end - i >= 5) return i;
@@ -87,7 +87,30 @@ public final class OriGramTextTools {
         return -1;
     }
 
+    private static boolean supportedDecorativeBase(char c) {
+        // Keep ordinary script-specific shaping intact. Include extended
+        // Latin, Greek and Cyrillic letters rather than arbitrary letters.
+        return Character.isLetter(c) && (c <= 0x052f
+                || c >= 0x1c80 && c <= 0x1c8f
+                || c >= 0x1d00 && c <= 0x1dbf
+                || c >= 0x1e00 && c <= 0x1fff
+                || c >= 0x2c60 && c <= 0x2c7f
+                || c >= 0xa640 && c <= 0xa69f
+                || c >= 0xa720 && c <= 0xa7ff
+                || c >= 0xab30 && c <= 0xab6f);
+    }
+
     public static boolean decorative(char c) {
-        return c >= 0x0300 && c <= 0x036f && c != 0x034f;
+        // Do not swallow grapheme joiners, keycaps, variation selectors,
+        // emoji modifiers, or marks belonging to other writing systems.
+        if (c == 0x034f || c == 0x20e3) return false;
+        if (!(c >= 0x0300 && c <= 0x036f
+                || c >= 0x1ab0 && c <= 0x1aff
+                || c >= 0x1dc0 && c <= 0x1dff
+                || c >= 0x20d0 && c <= 0x20ff
+                || c >= 0xfe20 && c <= 0xfe2f)) return false;
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK
+                || type == Character.COMBINING_SPACING_MARK;
     }
 }

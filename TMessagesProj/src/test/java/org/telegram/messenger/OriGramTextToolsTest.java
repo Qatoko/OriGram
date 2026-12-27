@@ -55,6 +55,28 @@ public class OriGramTextToolsTest {
         }
     }
 
+    @Test public void recognizesMixedAndExtendedCombiningBlocks() {
+        String run = "\u0301\u1ab0\u1dc0\u20d0\ufe20";
+        String s = "\u1e69" + run + "\u1f04" + run;
+        assertEquals(1, nextRun(s, 0));
+        assertEquals(7, nextRun(s, 6));
+        assertEquals(-1, nextRun(s, 12));
+        assertEquals(1, nextRun("x\u1ab0\u1ab1\u1ab2\u1ab3\u1ab4", 0));
+        assertEquals(-1, nextRun("x\u0301\u1ab0\u1dc0\u20d0", 0));
+    }
+
+    @Test public void preservesScriptSpecificMarksAndEmojiControls() {
+        String run = "\u0301\u1ab0\u1dc0\u20d0\ufe20";
+        for (String base : new String[]{"ع", "ש", "क", "字", "👩", "1", "✈"}) {
+            assertEquals(base, -1, nextRun(base + run, 0));
+        }
+        assertFalse(decorative('\u034f'));
+        assertFalse(decorative('\u20e3'));
+        assertFalse(decorative('\ufe0f'));
+        assertEquals(-1, nextRun("x\u0301\u0302\u034f\u0303\u0304\u0305", 0));
+        assertEquals(-1, nextRun("x\u0301\u0302\u20e3\u0303\u0304\u0305", 0));
+    }
+
     @Test public void findsOnlyExcessiveRuns() {
         String run = "\u0300\u0301\u0302\u0303\u0304";
         String s = "x" + run + "Я" + run;
