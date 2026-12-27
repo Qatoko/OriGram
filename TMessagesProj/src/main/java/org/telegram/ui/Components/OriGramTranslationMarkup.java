@@ -25,6 +25,53 @@ public final class OriGramTranslationMarkup {
         return true;
     }
 
+    /** Slice complete entities; never clip an entity or a surrogate pair. */
+    static TLRPC.TL_textWithEntities slice(TLRPC.TL_textWithEntities source, int start, int end) {
+        if (source == null || start < 0 || end <= start || end > source.text.length()
+                || !validBoundary(source.text, start) || !validBoundary(source.text, end)
+                || !supports(source.text, source.entities)) return null;
+        TLRPC.TL_textWithEntities result = new TLRPC.TL_textWithEntities();
+        result.text = source.text.substring(start, end);
+        for (TLRPC.MessageEntity entity : source.entities) {
+            int a = entity.offset, b = a + entity.length;
+            if (b <= start || a >= end) continue;
+            if (a < start || b > end) return null;
+            TLRPC.MessageEntity shifted = copy(entity);
+            if (shifted == null) return null;
+            shifted.offset -= start;
+            result.entities.add(shifted);
+        }
+        return result;
+    }
+
+    /** Expected complete draft after replacing a selection, without mutating input entities. */
+    static TLRPC.TL_textWithEntities replaceRange(TLRPC.TL_textWithEntities source, int start, int end,
+                                                  TLRPC.TL_textWithEntities replacement) {
+        if (slice(source, start, end) == null || replacement == null
+                || replacement.text == null || replacement.text.isEmpty()
+                || !supports(replacement.text, replacement.entities)) return null;
+        int delta = replacement.text.length() - (end - start);
+        if (source.text.length() + delta > 16000) return null;
+        TLRPC.TL_textWithEntities result = new TLRPC.TL_textWithEntities();
+        result.text = source.text.substring(0, start) + replacement.text + source.text.substring(end);
+        for (TLRPC.MessageEntity entity : source.entities) {
+            if (entity.offset >= start && entity.offset < end) continue;
+            TLRPC.MessageEntity shifted = copy(entity);
+            if (shifted == null) return null;
+            if (entity.offset >= end) shifted.offset += delta;
+            result.entities.add(shifted);
+        }
+        for (TLRPC.MessageEntity entity : replacement.entities) {
+            TLRPC.MessageEntity shifted = copy(entity);
+            if (shifted == null) return null;
+            shifted.offset += start;
+            result.entities.add(shifted);
+        }
+        if (!supports(result.text, result.entities)) return null;
+        org.telegram.messenger.MediaDataController.sortEntities(result.entities);
+        return result;
+    }
+
     /** Include formatting in cache identity; text alone is insufficient after formatting-only edits. */
     public static String identity(String text, List<TLRPC.MessageEntity> entities) {
         if (entities == null || entities.isEmpty()) return text;
