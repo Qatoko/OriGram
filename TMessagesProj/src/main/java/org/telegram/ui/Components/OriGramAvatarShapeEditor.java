@@ -76,6 +76,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private final int photoAccount;
     private final org.telegram.tgnet.TLObject photoPeer;
     private final View undoButton, redoButton;
+    private ToolIconView fitButton;
     private final ToolIconView eraserButton;
     private boolean erasing;
     private ChatAttachAlert importPicker;
@@ -221,8 +222,10 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         redoButton=historyIcon(true,()->restore(redo,undo));
         right.addView(undoButton,new LayoutParams(dp(42),dp(38)));
         right.addView(redoButton,new LayoutParams(dp(42),dp(38)));
+        fitButton=new ToolIconView(R.drawable.ori_native_resize,tr("Вписать форму","Fit shape"),this::fitCurrentShape);
+        right.addView(fitButton,new LayoutParams(dp(42),dp(38)));
         leftToolGroup=groupSideTools(left,modes[0],modes[1],drawToolButton,eraserButton);
-        groupSideTools(right,modes[2],undoButton,redoButton);
+        groupSideTools(right,modes[2],fitButton,undoButton,redoButton);
         tools.addView(left,new LayoutParams(dp(52),-1));
         tools.addView(outline,new LayoutParams(0,-1,1f));
         // Keep the overview above the right tool capsule without resizing
@@ -405,6 +408,7 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         setToolSelected(drawToolButton,false);
         setToolSelected(eraserButton,erasing);
         for(int i=0;i<modes.length;i++)setToolSelected(modes[i],i==mode);
+        if(fitButton!=null)setToolSelected(fitButton,false);
     }
     private final class ToolIconView extends ImageView {
         private int iconRes,iconColor;
@@ -607,6 +611,14 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
     private boolean hasSavedMatch(){
         for(PresetView view:savedViews)if(matchesSaved(view.entry))return true;
         return false;
+    }
+    private void fitCurrentShape(){
+        if(shape==null||shape.isAnimated())return;
+        OriGramAvatarShape fitted=shape.fit();
+        if(sameShape(shape,fitted))return;
+        remember();
+        shape=fitted;selected=-1;
+        refresh();saveLive();animateOutline();
     }
     private void saveCurrentPreset(){
         if(standardShape()||hasSavedMatch())return;
@@ -951,6 +963,11 @@ public final class OriGramAvatarShapeEditor extends LinearLayout {
         updateModes();refresh();saveLive();animateOutline();
     }
     private void updateActions(){
+        if(fitButton!=null){
+            boolean enabled=shape!=null&&!shape.isAnimated();
+            fitButton.setEnabled(enabled);
+            fitButton.setAlpha(enabled?1f:.38f);
+        }
         undoButton.setEnabled(!undo.isEmpty());redoButton.setEnabled(!redo.isEmpty());
         for(View b:new View[]{undoButton,redoButton}){
             float target=b.isEnabled()?1f:.38f;

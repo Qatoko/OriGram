@@ -471,19 +471,32 @@ public final class OriGramAvatarShape {
         return new OriGramAvatarShape(a,rounding);
     }
 
-    /** Uniformly fit the control polygon into the unit square without distorting it. */
+    /** Fit the editing geometry uniformly, preserving the original mask pixels and rounding. */
     public OriGramAvatarShape fit() {
-        if(mask!=null)return this;
+        // Animation frames can have different occupied bounds. Do not normalize
+        // one preview frame and accidentally crop the rest of the animation.
+        if(isAnimated())return this;
+        float[] source=mask!=null?frame:xy;
         float l=1,t=1,r=0,b=0;
-        for(int i=0;i<size();i++){l=Math.min(l,x(i));t=Math.min(t,y(i));r=Math.max(r,x(i));b=Math.max(b,y(i));}
-        float scale=1f/Math.max(.0001f,Math.max(r-l,b-t));
-        float cx=(l+r)/2f,cy=(t+b)/2f;
-        float[] a=xy.clone();
-        for(int i=0;i<size();i++){
-            a[2*i]=Math.max(0f,Math.min(1f,.5f+(x(i)-cx)*scale));
-            a[2*i+1]=Math.max(0f,Math.min(1f,.5f+(y(i)-cy)*scale));
+        for(int i=0;i<source.length;i+=2){
+            l=Math.min(l,source[i]);t=Math.min(t,source[i+1]);
+            r=Math.max(r,source[i]);b=Math.max(b,source[i+1]);
         }
-        if(java.util.Arrays.equals(a,xy))return this;
+        float extent=Math.max(r-l,b-t);
+        if(!Float.isFinite(extent)||extent<=.0001f)return this;
+        float cx=(l+r)/2f,cy=(t+b)/2f;
+        // Already centered and fitted; avoid numerical drift on repeated taps.
+        if(Math.abs(extent-1f)<.00001f&&Math.abs(cx-.5f)<.00001f&&Math.abs(cy-.5f)<.00001f)return this;
+        float scale=1f/extent;
+        float[] a=source.clone();
+        for(int i=0;i<a.length;i+=2){
+            a[i]=Math.max(0f,Math.min(1f,.5f+(source[i]-cx)*scale));
+            a[i+1]=Math.max(0f,Math.min(1f,.5f+(source[i+1]-cy)*scale));
+        }
+        if(java.util.Arrays.equals(a,source))return this;
+        if(mask!=null){
+            try{return new OriGramAvatarShape(mask,a);}catch(IllegalArgumentException ex){return this;}
+        }
         OriGramAvatarShape next=validated(a,rounding);return next==null?this:next;
     }
     public static OriGramAvatarShape square(int radius) {
