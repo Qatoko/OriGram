@@ -23,16 +23,14 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.TextCheckCell;
-import org.telegram.ui.Cells.TextInfoPrivacyCell;
-import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.OriGramCameraGestures;
+import org.telegram.ui.Components.OriGramDropdown;
+import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 import org.telegram.utils.recorder.round.RoundVideoBitratePolicy;
 import org.telegram.utils.settings.SharedSettings;
@@ -46,18 +44,27 @@ import java.util.function.Supplier;
 
 /** Personalization of the round-video camera; the preview never opens hardware. */
 public final class OriGramCameraSettingsActivity extends BaseFragment {
-    private static final int PREVIEW=0, HEADER=1, VALUE=2, CHECK=3, INFO=4;
+    private static final int PREVIEW = 0;
     private static final int[] BITRATES={750000,1000000,1200000,RoundVideoBitratePolicy.ADAPTIVE};
-    private final ArrayList<Row> rows=new ArrayList<>();
+    private final ArrayList<Section> sections = new ArrayList<>();
     private RecyclerListView list;
     private Adapter adapter;
     private Preview preview;
-    private static class Row {
-        final int type,title;
+    private static final class Section {
+        final int title;
+        final ArrayList<Row> rows = new ArrayList<>();
+        Section(int title) { this.title = title; }
+    }
+
+    private static final class Row {
+        final int title;
         Supplier<String> value;
+        String[] choices;
+        IntConsumer choose;
         Supplier<Boolean> checked;
+        Supplier<Boolean> enabled;
         Runnable action;
-        Row(int type,int title){this.type=type;this.title=title;}
+        Row(int title) { this.title = title; }
     }
     @Override protected boolean useSimpleActionBar(){return true;}
     @Override public boolean isSupportEdgeToEdge(){return true;}
@@ -72,31 +79,60 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         buildRows();
         FrameLayout root=new FrameLayout(context);fragmentView=root;
         list=new RecyclerListView(context);
-        list.setSections();list.setSectionsDrawBackground(true);list.setVerticalScrollBarEnabled(false);
+        root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+        list.setVerticalScrollBarEnabled(false);
         list.setLayoutManager(new LinearLayoutManager(context));
-        list.setAdapter(adapter=new Adapter(context));
-        list.setOnItemClickListener((v,p)->{if(p>=0&&p<rows.size()&&rows.get(p).action!=null)rows.get(p).action.run();});
+        // The small, fixed sections contain their own shared clickable controls.
+        // Refresh them in place, rather than rebinding the menu anchor during a selection.
+        list.setItemAnimator(null);
         root.addView(list,LayoutHelper.createFrame(-1,-1));
+        list.setAdapter(adapter=new Adapter(context));
         return root;
     }
-    private void header(int title){rows.add(new Row(HEADER,title));}
-    private void info(int title){rows.add(new Row(INFO,title));}
-    private void value(int title,Supplier<String> val,Runnable action){Row r=new Row(VALUE,title);r.value=val;r.action=action;rows.add(r);}
-    private void check(int title,Supplier<Boolean> val,Runnable action){Row r=new Row(CHECK,title);r.checked=val;r.action=()->{action.run();refresh();};rows.add(r);}
-    private void refresh(){if(preview!=null)preview.reload();if(adapter!=null)adapter.notifyItemRangeChanged(1,Math.max(0,rows.size()-1));}
-    private String[] strings(int... ids){String[] a=new String[ids.length];for(int i=0;i<ids.length;i++)a[i]=getString(ids[i]);return a;}
-    private void choose(int title,CharSequence[] choices,IntConsumer change){
-        if(getParentActivity()==null)return;
-        BottomSheet.Builder b=new BottomSheet.Builder(getParentActivity(),false,getResourceProvider());
-        b.setTitle(getString(title));b.setItems(choices,(d,i)->{change.accept(i);refresh();});
-        BottomSheet sheet=b.create();sheet.setOriGramDragHandle(true);sheet.setOriGramModalHostRequested(true);showDialog(sheet);
+    private void header(int title) { sections.add(new Section(title)); }
+    private void add(Row row) { sections.get(sections.size() - 1).rows.add(row); }
+    private void info(int title) { add(new Row(title)); }
+
+    private void value(int title, Supplier<String> val, String[] choices, IntConsumer change) {
+        Row row = new Row(title);
+        row.value = val;
+        row.choices = choices;
+        row.choose = change;
+        add(row);
     }
-    private void gesture(int title,EnumSetting<RoundVideoDoubleTap> setting){
-        value(title,()->gestureLabel(setting.get()),()->{
-            RoundVideoDoubleTap[] a=RoundVideoDoubleTap.values();String[] labels=new String[a.length];
-            for(int i=0;i<a.length;i++)labels[i]=gestureLabel(a[i]);
-            choose(title,labels,i->setting.set(a[i]));
-        });
+
+    private void check(int title, Supplier<Boolean> val, Runnable action) {
+        check(title, val, () -> true, action);
+    }
+
+    private void check(int title, Supplier<Boolean> val, Supplier<Boolean> enabled, Runnable action) {
+        Row row = new Row(title);
+        row.checked = val;
+        row.enabled = enabled;
+        row.action = action;
+        add(row);
+    }
+
+    private void refresh() {
+        if (preview != null) preview.reload();
+        if (list == null) return;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            RecyclerView.ViewHolder holder = list.getChildViewHolder(list.getChildAt(i));
+            if (holder instanceof SectionHolder) ((SectionHolder) holder).refreshControls();
+        }
+    }
+
+    private String[] strings(int... ids) {
+        String[] labels = new String[ids.length];
+        for (int i = 0; i < ids.length; i++) labels[i] = getString(ids[i]);
+        return labels;
+    }
+
+    private void gesture(int title, EnumSetting<RoundVideoDoubleTap> setting) {
+        RoundVideoDoubleTap[] actions = RoundVideoDoubleTap.values();
+        String[] labels = new String[actions.length];
+        for (int i = 0; i < actions.length; i++) labels[i] = gestureLabel(actions[i]);
+        value(title, () -> gestureLabel(setting.get()), labels, i -> setting.set(actions[i]));
     }
     private static String gestureLabel(RoundVideoDoubleTap a){
         switch(a){
@@ -111,10 +147,12 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     }
     private static String bitrate(int n){if(n==RoundVideoBitratePolicy.ADAPTIVE)return getString(R.string.OriGramRoundVideoAdaptiveBitrate);return n%1000000==0?(n/1000000)+" Mbps":n>1000000?String.format(Locale.US,"%.1f Mbps",n/1000000f):(n/1000)+" kbps";}
     private void percentages(int title,IntSetting setting,int... values){
-        value(title,()->setting.get()+"%",()->{String[] a=new String[values.length];for(int i=0;i<a.length;i++)a[i]=values[i]+"%";choose(title,a,i->setting.set(values[i]));});
+        String[] labels = new String[values.length];
+        for (int i = 0; i < values.length; i++) labels[i] = values[i] + "%";
+        value(title, () -> setting.get() + "%", labels, i -> setting.set(values[i]));
     }
     private void buildRows(){
-        rows.clear();rows.add(new Row(PREVIEW,0));
+        sections.clear();
         header(R.string.OriGramCameraGestures);
         gesture(R.string.OriGramCameraSingleTap,SharedSettings.roundVideoSingleTap);
         gesture(R.string.OriGramRoundVideoDoubleTap,SharedSettings.roundVideoDoubleTap);
@@ -124,53 +162,132 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         gesture(R.string.OriGramCameraSwipeRight,SharedSettings.roundVideoSwipeRight);
         check(R.string.OriGramCameraHaptics,SharedSettings.roundVideoHaptics::get,()->SharedSettings.roundVideoHaptics.set(!SharedSettings.roundVideoHaptics.get()));
         header(R.string.OriGramCameraControls);
-        check(R.string.OriGramCameraCameraButton,()->SharedSettings.roundVideoShowSwitch.get()||!SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA),()->{if(SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA))SharedSettings.roundVideoShowSwitch.set(!SharedSettings.roundVideoShowSwitch.get());});
-        check(R.string.OriGramCameraFlashButton,()->SharedSettings.roundVideoShowFlash.get()||!SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH),()->{if(SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH))SharedSettings.roundVideoShowFlash.set(!SharedSettings.roundVideoShowFlash.get());});
-        check(R.string.OriGramCameraResetButton,()->SharedSettings.roundVideoShowReset.get()||!SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM),()->{if(SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM))SharedSettings.roundVideoShowReset.set(!SharedSettings.roundVideoShowReset.get());});
+        check(R.string.OriGramCameraCameraButton, () -> SharedSettings.roundVideoShowSwitch.get() || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA),
+                () -> SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA),
+                () -> { if (SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA)) SharedSettings.roundVideoShowSwitch.set(!SharedSettings.roundVideoShowSwitch.get()); });
+        check(R.string.OriGramCameraFlashButton, () -> SharedSettings.roundVideoShowFlash.get() || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH),
+                () -> SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH),
+                () -> { if (SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH)) SharedSettings.roundVideoShowFlash.set(!SharedSettings.roundVideoShowFlash.get()); });
+        check(R.string.OriGramCameraResetButton, () -> SharedSettings.roundVideoShowReset.get() || !SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM),
+                () -> SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM),
+                () -> { if (SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM)) SharedSettings.roundVideoShowReset.set(!SharedSettings.roundVideoShowReset.get()); });
         check(R.string.OriGramCameraReverseButtons,SharedSettings.roundVideoReverseButtons::get,()->SharedSettings.roundVideoReverseButtons.set(!SharedSettings.roundVideoReverseButtons.get()));
-        value(R.string.OriGramCameraControlPosition,()->strings(R.string.OriGramCameraLeft,R.string.OriGramCameraCenter,R.string.OriGramCameraRight)[SharedSettings.roundVideoControlPosition.get().ordinal()],()->choose(R.string.OriGramCameraControlPosition,strings(R.string.OriGramCameraLeft,R.string.OriGramCameraCenter,R.string.OriGramCameraRight),i->SharedSettings.roundVideoControlPosition.set(SharedSettings.RoundVideoControlPosition.values()[i])));
+        String[] positions = strings(R.string.OriGramCameraLeft,R.string.OriGramCameraCenter,R.string.OriGramCameraRight);
+        value(R.string.OriGramCameraControlPosition, () -> positions[SharedSettings.roundVideoControlPosition.get().ordinal()],
+                positions, i -> SharedSettings.roundVideoControlPosition.set(SharedSettings.RoundVideoControlPosition.values()[i]));
         info(R.string.OriGramCameraButtonsInfo);
         header(R.string.OriGramCameraZoom);
         check(R.string.OriGramRoundVideoKeepZoom,SharedSettings.roundVideoKeepZoom::get,()->SharedSettings.roundVideoKeepZoom.set(!SharedSettings.roundVideoKeepZoom.get()));
         check(R.string.OriGramCameraRememberZoom,SharedSettings.roundVideoRememberZoom::get,()->SharedSettings.roundVideoRememberZoom.set(!SharedSettings.roundVideoRememberZoom.get()));
         percentages(R.string.OriGramCameraSensitivity,SharedSettings.roundVideoZoomSensitivity,50,75,100,125,150,200);
         header(R.string.OriGramCameraRecording);
-        value(R.string.RoundVideoOutputResolution,()->SharedSettings.roundVideoOutputResolution.get().getSize()+"p",()->choose(R.string.RoundVideoOutputResolution,new String[]{"480p","360p"},i->SharedSettings.roundVideoOutputResolution.set(i==0?RoundVideoSession.OutputResolution.P480:RoundVideoSession.OutputResolution.P360)));
-        value(R.string.RoundVideoCameraResolution,()->strings(R.string.RoundVideoCameraResolutionHigh,R.string.RoundVideoCameraResolutionMedium,R.string.RoundVideoCameraResolutionLow)[SharedSettings.roundVideoCameraResolution.get().ordinal()],()->choose(R.string.RoundVideoCameraResolution,strings(R.string.RoundVideoCameraResolutionHigh,R.string.RoundVideoCameraResolutionMedium,R.string.RoundVideoCameraResolutionLow),i->SharedSettings.roundVideoCameraResolution.set(RoundVideoSession.CameraResolution.values()[i])));
-        value(R.string.RoundVideoFrameRate,()->SharedSettings.roundVideoFrameRate.get().getValue()+" FPS",()->choose(R.string.RoundVideoFrameRate,new String[]{"30 FPS","60 FPS"},i->SharedSettings.roundVideoFrameRate.set(i==0?RoundVideoSession.FrameRate.FPS_30:RoundVideoSession.FrameRate.FPS_60)));
-        value(R.string.RoundVideoBitrate,()->bitrate(SharedSettings.roundVideoVideoBitrate.get()),()->{String[] a=new String[BITRATES.length];for(int i=0;i<a.length;i++)a[i]=bitrate(BITRATES[i]);choose(R.string.RoundVideoBitrate,a,i->SharedSettings.roundVideoVideoBitrate.set(BITRATES[i]));});
-        value(R.string.OriGramCameraInitialCamera,()->strings(R.string.OriGramCameraLastCamera,R.string.OriGramCameraFront,R.string.OriGramCameraBack)[SharedSettings.roundVideoInitialCamera.get().ordinal()],()->choose(R.string.OriGramCameraInitialCamera,strings(R.string.OriGramCameraLastCamera,R.string.OriGramCameraFront,R.string.OriGramCameraBack),i->SharedSettings.roundVideoInitialCamera.set(SharedSettings.RoundVideoInitialCamera.values()[i])));
+        value(R.string.RoundVideoOutputResolution, () -> SharedSettings.roundVideoOutputResolution.get().getSize()+"p",
+                new String[]{"480p","360p"}, i -> SharedSettings.roundVideoOutputResolution.set(i == 0 ? RoundVideoSession.OutputResolution.P480 : RoundVideoSession.OutputResolution.P360));
+        String[] resolutions = strings(R.string.RoundVideoCameraResolutionHigh,R.string.RoundVideoCameraResolutionMedium,R.string.RoundVideoCameraResolutionLow);
+        value(R.string.RoundVideoCameraResolution, () -> resolutions[SharedSettings.roundVideoCameraResolution.get().ordinal()],
+                resolutions, i -> SharedSettings.roundVideoCameraResolution.set(RoundVideoSession.CameraResolution.values()[i]));
+        value(R.string.RoundVideoFrameRate, () -> SharedSettings.roundVideoFrameRate.get().getValue()+" FPS",
+                new String[]{"30 FPS","60 FPS"}, i -> SharedSettings.roundVideoFrameRate.set(i == 0 ? RoundVideoSession.FrameRate.FPS_30 : RoundVideoSession.FrameRate.FPS_60));
+        String[] bitrates = new String[BITRATES.length];
+        for (int i = 0; i < bitrates.length; i++) bitrates[i] = bitrate(BITRATES[i]);
+        value(R.string.RoundVideoBitrate, () -> bitrate(SharedSettings.roundVideoVideoBitrate.get()),
+                bitrates, i -> SharedSettings.roundVideoVideoBitrate.set(BITRATES[i]));
+        String[] cameras = strings(R.string.OriGramCameraLastCamera,R.string.OriGramCameraFront,R.string.OriGramCameraBack);
+        value(R.string.OriGramCameraInitialCamera, () -> cameras[SharedSettings.roundVideoInitialCamera.get().ordinal()],
+                cameras, i -> SharedSettings.roundVideoInitialCamera.set(SharedSettings.RoundVideoInitialCamera.values()[i]));
         info(R.string.OriGramRoundVideoAdaptiveBitrateInfo);
         info(R.string.RoundVideoGeneralInfo);
         header(R.string.OriGramCameraAppearance);
         percentages(R.string.OriGramCameraCircleSize,SharedSettings.roundVideoCircleSize,70,80,90,100);
         percentages(R.string.OriGramCameraBackgroundDim,SharedSettings.roundVideoBackgroundDim,0,25,50,75,100);
     }
-    private class Adapter extends RecyclerListView.SelectionAdapter{
-        final Context context;Adapter(Context c){context=c;}
-        @Override public int getItemCount(){return rows.size();}
-        @Override public int getItemViewType(int p){return rows.get(p).type;}
-        @Override public boolean isEnabled(RecyclerView.ViewHolder h){int p=h.getAdapterPosition();return p>=0&&p<rows.size()&&rows.get(p).action!=null;}
-        @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent,int type){
-            View v;
-            switch(type){
-                case PREVIEW:v=preview=new Preview(context);break;
-                case HEADER:v=new HeaderCell(context);break;
-                case CHECK:v=new TextCheckCell(context);break;
-                case INFO:v=new TextInfoPrivacyCell(context);break;
-                default:v=new TextSettingsCell(context);break;
+    private final class SectionHolder extends RecyclerView.ViewHolder {
+        final ArrayList<Runnable> bindings = new ArrayList<>();
+
+        SectionHolder(LinearLayout host, Section section) {
+            super(host);
+            Context context = host.getContext();
+            ArrayList<View> controls = new ArrayList<>();
+            for (Row row : section.rows) {
+                View control;
+                if (row.checked != null) {
+                    OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(), getString(row.title));
+                    toggle.setOnClickListener(v -> {
+                        if (!row.enabled.get()) return;
+                        row.action.run();
+                        refresh();
+                    });
+                    bindings.add(() -> {
+                        toggle.setChecked(row.checked.get());
+                        toggle.setEnabled(row.enabled.get());
+                    });
+                    control = toggle;
+                } else if (row.choices != null) {
+                    OriGramDropdown dropdown = new OriGramDropdown(context, getResourceProvider(), getString(row.title),
+                            row.choices, i -> row.choices[i].equals(row.value.get()), i -> {
+                        row.choose.accept(i);
+                        refresh();
+                    }, false, null);
+                    dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+                    dropdown.setMenuMaxHeightDp(320);
+                    bindings.add(() -> {
+                        dropdown.refresh();
+                        // Older/custom numeric values need not be present in the preset list.
+                        boolean matched = false;
+                        String value = row.value.get();
+                        for (String choice : row.choices) matched |= choice.equals(value);
+                        if (!matched) dropdown.setDisplayedValue(value);
+                    });
+                    control = dropdown;
+                } else {
+                    TextView info = new TextView(context);
+                    info.setText(getString(row.title));
+                    info.setTextSize(13);
+                    info.setGravity(Gravity.CENTER);
+                    info.setPadding(dp(8), dp(4), dp(8), dp(4));
+                    info.setTextColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
+                    control = info;
+                }
+                host.addView(control, new LinearLayout.LayoutParams(-1, -2));
+                controls.add(control);
             }
-            v.setLayoutParams(new RecyclerView.LayoutParams(-1,type==PREVIEW?dp(246):-2));
-            return new RecyclerListView.Holder(v);
+            OriGramSettingsCapsules.wrap(host, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(section.title)),
+                    controls.toArray(new View[0]));
         }
-        @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder,int p){
-            Row r=rows.get(p);boolean divider=p+1<rows.size()&&(rows.get(p+1).type==CHECK||rows.get(p+1).type==VALUE);
-            switch(r.type){
-                case HEADER:((HeaderCell)holder.itemView).setText(getString(r.title));break;
-                case CHECK:((TextCheckCell)holder.itemView).setTextAndCheck(getString(r.title),r.checked.get(),divider);break;
-                case VALUE:((TextSettingsCell)holder.itemView).setTextAndValue(getString(r.title),r.value.get(),divider);break;
-                case INFO:((TextInfoPrivacyCell)holder.itemView).setText(getString(r.title));break;
-                case PREVIEW:((Preview)holder.itemView).reload();break;
+
+        void refreshControls() {
+            for (Runnable binding : bindings) binding.run();
+        }
+    }
+
+    private class Adapter extends RecyclerListView.SelectionAdapter {
+        final Context context;
+        Adapter(Context context) { this.context = context; }
+        @Override public int getItemCount() { return sections.size() + 1; }
+        // Each section has a fixed, distinct control tree.
+        @Override public int getItemViewType(int position) { return position; }
+        @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
+        @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            if (type == PREVIEW) {
+                preview = new Preview(context);
+                preview.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(246)));
+                return new RecyclerListView.Holder(preview);
+            }
+            LinearLayout host = new LinearLayout(context);
+            host.setOrientation(LinearLayout.VERTICAL);
+            host.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0,
+                    dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
+            host.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            return new SectionHolder(host, sections.get(type - 1));
+        }
+
+        @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            if (position == PREVIEW) {
+                preview = (Preview) holder.itemView;
+                preview.reload();
+            } else {
+                ((SectionHolder) holder).refreshControls();
             }
         }
     }
@@ -182,6 +299,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         final OriGramCameraGestures gestures;
         final RLottieDrawable flipIcon,flashOn,flashOff;
         boolean rear,lit,paused;
+        SharedSettings.RoundVideoInitialCamera lastInitialCamera;
         float zoom,startZoom;
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path clip=new Path();
@@ -230,7 +348,11 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         void reload(){
             gestures.reload();
             if(controls.indexOfChild(flip)!=(SharedSettings.roundVideoReverseButtons.get()?1:0)){controls.removeView(flip);controls.addView(flip,SharedSettings.roundVideoReverseButtons.get()?1:0,LayoutHelper.createLinear(44,44));}
-            switch(SharedSettings.roundVideoInitialCamera.get()){case FRONT:rear=false;break;case BACK:rear=true;break;default:break;}
+            SharedSettings.RoundVideoInitialCamera initial = SharedSettings.roundVideoInitialCamera.get();
+            if (lastInitialCamera != initial) {
+                lastInitialCamera = initial;
+                switch(initial){case FRONT:rear=false;break;case BACK:rear=true;break;default:break;}
+            }
             FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)controls.getLayoutParams();
             lp.gravity=Gravity.BOTTOM|Gravity.LEFT;lp.rightMargin=dp(4);
             switch(SharedSettings.roundVideoControlPosition.get()){case CENTER:lp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;break;case RIGHT:lp.gravity=Gravity.BOTTOM|Gravity.RIGHT;lp.rightMargin=dp(56);break;}
