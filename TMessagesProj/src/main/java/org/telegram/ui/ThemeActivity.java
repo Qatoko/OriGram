@@ -3072,7 +3072,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("spoilers_section")),
                     mediaPreview, revealTextSpoilers, revealMediaSpoilers, showMediaSize);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.Stickers)),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.StickersName)),
                     stickerPreview, stickerSize, stickerRadius);
             OriGramSettingsCapsules.Group reactionGroup = OriGramSettingsCapsules.wrap(pages[POSTS_TAB], getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.NotificationReactions)),
