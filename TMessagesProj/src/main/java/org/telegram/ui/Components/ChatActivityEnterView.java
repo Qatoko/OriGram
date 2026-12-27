@@ -18303,15 +18303,79 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
     }
 
+    private boolean composerCalculatorEnabled(ChatActivityEditTextCaption field) {
+        return SharedConfig.MessageOption.COMPOSER_CALCULATOR.enabled() && messageEditText == field
+                && parentFragment != null && !isStories && !isLiveComment && !richDraftActive
+                && !isEditingBusinessLink() && !destroyed && !isPaused && !preventInput
+                && !recordingAudioVideo && field.isEnabled() && field.isShown()
+                && (sendPlainEnabled || isEditingMessage());
+    }
+
+    private static final class ComposerCalculation {
+        final String draft, result;
+        final int start, end, account, thread;
+        final long dialog;
+        final MessageObject editing;
+        ComposerCalculation(String draft, String result, int start, int end, int account, long dialog, int thread, MessageObject editing) {
+            this.draft = draft;
+            this.result = result;
+            this.start = start;
+            this.end = end;
+            this.account = account;
+            this.dialog = dialog;
+            this.thread = thread;
+            this.editing = editing;
+        }
+    }
+
+    private ComposerCalculation getComposerCalculation(ChatActivityEditTextCaption field) {
+        if (!composerCalculatorEnabled(field)) return null;
+        Editable text = field.getText();
+        if (text == null || text.length() == 0 || text.length() > 16384) return null;
+        int a = field.getSelectionStart(), b = field.getSelectionEnd();
+        int start = a < 0 || b < 0 || a == b ? 0 : Math.min(a, b);
+        int end = a < 0 || b < 0 || a == b ? text.length() : Math.max(a, b);
+        if (end > text.length() || end - start > 256) return null;
+        // Never replace a custom emoji, link, quote, mention or formatted range.
+        for (Object span : text.getSpans(start, end, Object.class)) {
+            if (text.getSpanStart(span) < end && text.getSpanEnd(span) > start
+                    && (span instanceof android.text.style.CharacterStyle || span instanceof android.text.style.ParagraphStyle)) return null;
+        }
+        String result = OriGramComposerCalculator.evaluate(text.subSequence(start, end).toString());
+        if (result == null) return null;
+        return new ComposerCalculation(text.toString(), result, start, end, currentAccount, dialog_id,
+                getThreadMessageId(), editingMessageObject);
+    }
+
+    private void addComposerCalculation(ItemOptions options, ChatActivityEditTextCaption field, ComposerCalculation calculation) {
+        if (calculation == null) return;
+        options.add(R.drawable.iv_math, oriGramDraftLabel("Результат: ", "Result: ") + calculation.result, () -> {
+            if (!composerCalculatorEnabled(field) || currentAccount != calculation.account || dialog_id != calculation.dialog
+                    || getThreadMessageId() != calculation.thread || editingMessageObject != calculation.editing
+                    || !TextUtils.equals(field.getText(), calculation.draft)) return;
+            field.composerHistory.boundary();
+            Editable text = field.getText();
+            for (Object span : text.getSpans(calculation.start, calculation.end, Object.class)) {
+                if (text.getSpanStart(span) < calculation.end && text.getSpanEnd(span) > calculation.start
+                        && (span instanceof android.text.style.CharacterStyle || span instanceof android.text.style.ParagraphStyle)) return;
+            }
+            text.replace(calculation.start, calculation.end, calculation.result);
+            field.setSelection(Math.min(text.length(), calculation.start + calculation.result.length()));
+            field.composerHistory.boundary();
+        });
+    }
+
     private boolean showComposerHistoryOptions() {
         if (!(messageEditText instanceof ChatActivityEditTextCaption) || !messageEditText.isEnabled()
                 || preventInput || dictTrashShown() || emojiButtonRestricted || recordingAudioVideo
                 || (adjustPanLayoutHelper != null && adjustPanLayoutHelper.animationInProgress())) return false;
         ChatActivityEditTextCaption field = (ChatActivityEditTextCaption) messageEditText;
-        if (!field.historyEnabled() || !field.isShown()) return false;
+        if (!field.isShown()) return false;
         OriGramComposerHistory history = field.composerHistory;
-        boolean undo = history.canStep(false), redo = history.canStep(true);
-        if (!undo && !redo) return false;
+        boolean undo = field.historyEnabled() && history.canStep(false);
+        boolean redo = field.historyEnabled() && history.canStep(true);
+        ComposerCalculation calculation = getComposerCalculation(field);
+        if (!undo && !redo && calculation == null) return false;
         history.boundary();
         if (formatOptions != null) {
             formatOptions.dismiss();
@@ -18326,6 +18390,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (redo) options.add(R.drawable.iv_redo, getString(R.string.Redo), () -> {
             if (messageEditText == field && field.historyEnabled() && !preventInput && field.isEnabled()) history.step(true);
         });
+        options.addGapIf(calculation != null && (undo || redo));
+        addComposerCalculation(options, field, calculation);
         options.forceTop(true);
         options.setOnDismiss(() -> {
             if (formatOptions == options) formatOptions = null;
@@ -18344,9 +18410,15 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (messageEditText == null || parentFragment == null) {
             return;
         }
+        ChatActivityEditTextCaption field = messageEditText instanceof ChatActivityEditTextCaption ? (ChatActivityEditTextCaption) messageEditText : null;
+        ComposerCalculation calculation = field == null ? null : getComposerCalculation(field);
         messageEditText.hideActionMode();
         final ItemOptions options = ItemOptions.makeOptions(sizeNotifierLayout != null ? sizeNotifierLayout : this, resourcesProvider, emojiButton, false, false, true);
         options.setMaxHeight(dp(280));
+        if (calculation != null) {
+            addComposerCalculation(options, field, calculation);
+            options.addGap();
+        }
         ChatActivity.fillActionModeMenu(new MenuToItemOptions(options, messageEditText), parentFragment.getCurrentEncryptedChat(), true, true);
         options.forceTop(true);
         options.setOnDismiss(() -> {

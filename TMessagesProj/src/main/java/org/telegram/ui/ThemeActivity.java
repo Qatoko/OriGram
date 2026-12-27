@@ -3866,6 +3866,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             messageOptions.put(rowCount++, MessageOption.COMPOSER_CURSOR_ARROW);
             messageOptions.put(rowCount++, MessageOption.COMPOSER_REMEMBER_POSITION);
             messageOptions.put(rowCount++, MessageOption.COMPOSER_UNDO);
+            messageOptions.put(rowCount++, MessageOption.COMPOSER_CALCULATOR);
             messagesSectionRow = rowCount++;
 
             otherHeaderRow = rowCount++;
@@ -6256,6 +6257,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 else if (option == MessageOption.KEEP_POSITION) icon = R.drawable.msg_pinnedlist;
                 else if (option == MessageOption.DISMISS_KEYBOARD || option == MessageOption.COMPOSER_INERTIA) icon = R.drawable.ori_native_resize;
                 else if (option == MessageOption.COMPOSER_KEEP_CARET || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO) icon = R.drawable.origram_control_text;
+                else if (option == MessageOption.COMPOSER_CALCULATOR) icon = R.drawable.iv_math;
                 else if (option == MessageOption.MANUAL_WIDGET_LAUNCH) icon = R.drawable.ori_logic_play;
                 else if (option == MessageOption.VOLUME_KEY_PLAYBACK) icon = R.drawable.ori_logic_volume;
             } else if (pos == sendByEnterRow) {
