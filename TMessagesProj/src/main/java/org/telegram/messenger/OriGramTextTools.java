@@ -13,6 +13,28 @@ public final class OriGramTextTools {
     private static final Pattern SENSITIVE = Pattern.compile(
             "auth|token|key|signature|signed|sig$|^sig|hmac|hash|secret|pass|session|oauth|login|invite|redirect|return_url|callback|referrer|nonce|credential|policy|expires|payment|checkout|x-amz-|x-goog-|^code$|^state$|^jwt$|^sso$|^s$|^h$|^url$|^next$|^continue$|^access$|^ticket$|^proof$");
 
+    private static boolean hostMatches(String host, String domain) {
+        return host.equals(domain) || host.endsWith("." + domain);
+    }
+
+    /** Ambiguous parameter names are removed only on known public sharing URLs. */
+    private static boolean isTracker(String host, String path, String key) {
+        if (TRACKER.matcher(key).matches()) return true;
+        if ("si".equals(key) && (hostMatches(host, "youtube.com") || host.equals("youtu.be"))) {
+            return host.equals("youtu.be") && path.matches("/[A-Za-z0-9_-]{11}/?")
+                    || hostMatches(host, "youtube.com") && (path.equals("/watch")
+                    || path.matches("/(?:shorts|live|embed)/[A-Za-z0-9_-]{11}/?"));
+        }
+        if (hostMatches(host, "instagram.com")
+                && ("igsh".equals(key) || "igshid".equals(key))) {
+            return path.matches("/(?:p|reels?|tv|stories)/[^/]+(?:/[^/]+)?/?");
+        }
+        if (hostMatches(host, "open.spotify.com") && "si".equals(key)) {
+            return path.matches("/(?:intl-[a-zA-Z-]+/)?(?:track|album|playlist|artist|episode|show)/[A-Za-z0-9]+/?");
+        }
+        return false;
+    }
+
     public static String cleanUrl(String raw) {
         if (raw == null || raw.length() > 16384 || raw.indexOf('?') < 0 ||
                 !(raw.regionMatches(true, 0, "https://", 0, 8) || raw.regionMatches(true, 0, "http://", 0, 7))) return raw;
@@ -38,7 +60,7 @@ public final class OriGramTextTools {
             int eq = part.indexOf('=');
             String key = (eq < 0 ? part : part.substring(0, eq)).toLowerCase(Locale.ROOT);
             if (key.isEmpty() || key.indexOf('%') >= 0 || SENSITIVE.matcher(key).find()) return raw;
-            if (eq > 0 && TRACKER.matcher(key).matches()) {
+            if (eq > 0 && isTracker(host, uri.getPath(), key)) {
                 changed = true;
             } else {
                 if (kept.length() > 0) kept.append('&');

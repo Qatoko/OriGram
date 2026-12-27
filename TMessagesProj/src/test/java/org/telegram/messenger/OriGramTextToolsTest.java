@@ -28,6 +28,27 @@ public class OriGramTextToolsTest {
         }
     }
 
+    @Test public void removesKnownServiceSharingTagsOnly() {
+        assertEquals("https://youtu.be/dQw4w9WgXcQ?t=42#top",
+                cleanUrl("https://youtu.be/dQw4w9WgXcQ?si=abc&t=42#top"));
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabc&t=30&feature=share",
+                cleanUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc&list=PLabc&t=30&feature=share"));
+        assertEquals("https://www.instagram.com/reel/ABC123/",
+                cleanUrl("https://www.instagram.com/reel/ABC123/?igsh=abc&igshid=def"));
+        assertEquals("https://open.spotify.com/track/ABC123?context=album",
+                cleanUrl("https://open.spotify.com/track/ABC123?si=abc&context=album"));
+        for (String url : new String[]{
+                "https://youtube.com.example.org/watch?v=abc&si=def",
+                "https://example.org/watch?si=abc&igsh=def",
+                "https://youtube.com/other?si=abc",
+                "https://youtu.be/short?si=abc",
+                "https://youtube.com/watch?v=abc&si=def&token=secret",
+                "https://instagram.com/accounts/login/?igsh=abc",
+                "https://open.spotify.com/track/ABC123?si=abc&signature=secret"}) {
+            assertEquals(url, cleanUrl(url));
+        }
+    }
+
     @Test public void preservesNormalWritingAndEmoji() {
         for (String s : new String[]{"café", "Việt", "Ἔ", "Й", "á̀̅̈", "العَرَبِيَّة", "क्षि", "שָׁלוֹם", "🇪🇸👩🏽‍💻✈️1️⃣"}) {
             assertEquals(s, -1, nextRun(s, 0));
