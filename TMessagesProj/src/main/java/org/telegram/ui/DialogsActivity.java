@@ -4715,6 +4715,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             dialogCell.avatarImage.getImageX(), dialogCell.avatarImage.getImageY(),
                             dialogCell.avatarImage.getImageX2(), dialogCell.avatarImage.getImageY2()
                     );
+                    if (AndroidUtilities.rectTmp.contains(x, y)
+                            && oriGramHandleAvatarTap(dialogCell, viewPage.dialogsAdapter, position)) return;
                 }
                 onItemClick(view, position, viewPage.dialogsAdapter, x, y);
             });
@@ -8771,6 +8773,43 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             });
         }
+    }
+
+    private boolean oriGramHandleAvatarTap(DialogCell cell, DialogsAdapter adapter, int position) {
+        int action = SharedConfig.getOriGramAvatarTapAction();
+        if (action == SharedConfig.AVATAR_TAP_DEFAULT || !oriGramCanRememberFolder()
+                || oriGramAvatarPeerSelection || searching || getParentActivity() == null
+                || filterTabsView != null && filterTabsView.isEditing()) return false;
+        int type = adapter.getDialogsType();
+        if (type != DIALOGS_TYPE_DEFAULT && type != DIALOGS_TYPE_FOLDER1 && type != DIALOGS_TYPE_FOLDER2) return false;
+        Object item = adapter.getItem(position);
+        if (!(item instanceof TLRPC.Dialog) || item instanceof TLRPC.TL_dialogFolder) return false;
+        long did = ((TLRPC.Dialog) item).id;
+        if (did != cell.getDialogId() || did == 0 || cell.isDialogFolder()
+                || cell.isDialogCommunity() || DialogObject.isEncryptedDialog(did)) return false;
+        // The cell's native story/community touch handling retains priority.
+        // Fall back to the normal row action for unsupported or missing peers.
+        Bundle args = new Bundle();
+        if (DialogObject.isUserDialog(did)) {
+            TLRPC.User user = getMessagesController().getUser(did);
+            if (user == null || UserObject.isUserSelf(user) || user.linked_community_id != 0
+                    || !user.stories_unavailable && user.stories_max_id != null && user.stories_max_id.max_id > 0) return false;
+            args.putLong("user_id", did);
+        } else if (DialogObject.isChatDialog(did)) {
+            TLRPC.Chat chat = getMessagesController().getChat(-did);
+            if (chat == null || chat.linked_community_id != 0
+                    || !chat.stories_unavailable && chat.stories_max_id != null && chat.stories_max_id.max_id > 0) return false;
+            args.putLong("chat_id", -did);
+        } else return false;
+        if (getStoriesController().hasStories(did)) return false;
+        if (action == SharedConfig.AVATAR_TAP_PREVIEW) {
+            return !AndroidUtilities.isTablet() && !getMessagesController().isForum(did) && showChatPreview(cell);
+        }
+        if (!getMessagesController().checkCanOpenChat(args, this)) return true;
+        ProfileActivity profile = new ProfileActivity(args, null);
+        profile.setCurrentAccount(currentAccount);
+        presentFragment(profile);
+        return true;
     }
 
     private void onItemClick(View view, int position, RecyclerListView.Adapter adapter, float x, float y) {

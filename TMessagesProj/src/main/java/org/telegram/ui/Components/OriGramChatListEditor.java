@@ -67,7 +67,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private boolean resetMode;
     private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay gestureOverlay;
-    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown, folderSelectorDropdown;
+    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown, folderSelectorDropdown, avatarTapDropdown;
     private FilterTabsView folderPreview;
     private ArrayList<Integer> previewOrder;
     private final PreviewPeer[] previewPeers;
@@ -1359,7 +1359,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void buildControls() {
-        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderSelectorDropdown = null;
+        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderSelectorDropdown = avatarTapDropdown = null;
         clearPreviewSwipe();
         if (folderPreview != null) {
             rememberedPreviewFolder = previewFolder;
@@ -1478,6 +1478,17 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             rightSwipeDropdown = gestureDropdown(true, actions);
             addControl(leftSwipeDropdown);
             addControl(rightSwipeDropdown);
+            avatarTapDropdown = new OriGramDropdown(getContext(), provider,
+                    OriGramSettingsStrings.ogText("avatar_tap_action"),
+                    new String[]{OriGramSettingsStrings.ogText("avatar_tap_default"),
+                            OriGramSettingsStrings.ogText("avatar_tap_profile"),
+                            OriGramSettingsStrings.ogText("avatar_tap_preview")},
+                    i -> SharedConfig.getOriGramAvatarTapAction() == i,
+                    SharedConfig::setOriGramAvatarTapAction, false, null);
+            avatarTapDropdown.setLabelIcon(R.drawable.msg_contacts);
+            avatarTapDropdown.setChoiceIcons(R.drawable.msg_message, R.drawable.msg_openprofile, R.drawable.msg_message);
+            avatarTapDropdown.setStandaloneOverlay(gestureOverlay);
+            addControl(avatarTapDropdown);
         }
         controlsScroll.scrollTo(0, 0);
         requestLayout();
@@ -1756,8 +1767,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             View child = controls.getChildAt(i);
             child.getLocationOnScreen(location);
             if (y < location[1] || y >= location[1] + child.getHeight()) continue;
-            if (i >= 2) return;
-            SharedConfig.updateChatListSwipeSetting(-1);
+            if (i == 2) SharedConfig.setOriGramAvatarTapAction(SharedConfig.AVATAR_TAP_DEFAULT);
+            else if (i < 2) SharedConfig.updateChatListSwipeSetting(-1);
+            else return;
             refreshPreview();
             queueRefreshReal();
             buildControls();
@@ -2419,6 +2431,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
         if (!foldersOnly && (all || selected == 3)) {
             SharedConfig.updateChatListSwipeSetting(-1);
+            SharedConfig.setOriGramAvatarTapAction(SharedConfig.AVATAR_TAP_DEFAULT);
         }
         if (foldersOnly) {
             SharedConfig.resetOriGramFolderArrangement();
@@ -2443,6 +2456,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (folderSelectorDropdown != null) folderSelectorDropdown.setStandaloneOverlay(gestureOverlay);
             if (leftSwipeDropdown != null) leftSwipeDropdown.setStandaloneOverlay(gestureOverlay);
             if (rightSwipeDropdown != null) rightSwipeDropdown.setStandaloneOverlay(gestureOverlay);
+            if (avatarTapDropdown != null) avatarTapDropdown.setStandaloneOverlay(gestureOverlay);
         });
     }
 

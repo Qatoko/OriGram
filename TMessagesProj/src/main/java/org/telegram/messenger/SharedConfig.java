@@ -321,6 +321,14 @@ public class SharedConfig {
     private static volatile boolean oriGramFolderCounterUnmutedOnly;
     private static volatile boolean oriGramLoopFolders;
     private static volatile boolean oriGramHideAllChats;
+    public static final int AVATAR_TAP_DEFAULT = 0, AVATAR_TAP_PROFILE = 1, AVATAR_TAP_PREVIEW = 2;
+    private static volatile int oriGramAvatarTapAction;
+
+    public static int getOriGramAvatarTapAction() { return oriGramAvatarTapAction; }
+    public static void setOriGramAvatarTapAction(int action) {
+        oriGramAvatarTapAction = Math.max(AVATAR_TAP_DEFAULT, Math.min(AVATAR_TAP_PREVIEW, action));
+        MessagesController.getGlobalMainSettings().edit().putInt("oriGramAvatarTapAction", oriGramAvatarTapAction).apply();
+    }
     private static volatile int oriGramFolderSelectorStyle;
     public static final int FOLDER_SELECTOR_FILL = 0, FOLDER_SELECTOR_OUTLINE = 1, FOLDER_SELECTOR_LINE = 2;
     private static volatile int oriGramFolderNamePosition = OriGramFolderLayout.RIGHT;
@@ -806,6 +814,7 @@ public class SharedConfig {
             oriGramFolderCounterUnmutedOnly = preferences.getBoolean("oriGramFolderCounterUnmutedOnly", false);
             oriGramLoopFolders = preferences.getBoolean("oriGramLoopFolders", false);
             oriGramHideAllChats = preferences.getBoolean("oriGramHideAllChats", false);
+            oriGramAvatarTapAction = Math.max(AVATAR_TAP_DEFAULT, Math.min(AVATAR_TAP_PREVIEW, preferences.getInt("oriGramAvatarTapAction", AVATAR_TAP_DEFAULT)));
             oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(preferences.getInt("oriGramFolderSelectorStyle", FOLDER_SELECTOR_FILL));
             oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(
                     preferences.getInt("oriGramFolderNamePosition", OriGramFolderLayout.RIGHT));
