@@ -320,6 +320,8 @@ public class SharedConfig {
     private static volatile boolean oriGramFolderCounterVisible = true;
     private static volatile boolean oriGramFolderCounterUnmutedOnly;
     private static volatile boolean oriGramLoopFolders;
+    private static volatile int oriGramFolderSelectorStyle;
+    public static final int FOLDER_SELECTOR_FILL = 0, FOLDER_SELECTOR_OUTLINE = 1, FOLDER_SELECTOR_LINE = 2;
     private static volatile int oriGramFolderNamePosition = OriGramFolderLayout.RIGHT;
     private static volatile int oriGramFolderCounterPosition = OriGramFolderLayout.RIGHT;
     public enum MessageOption {
@@ -778,6 +780,7 @@ public class SharedConfig {
             oriGramFolderCounterVisible = preferences.getBoolean("oriGramFolderCounterVisible", true);
             oriGramFolderCounterUnmutedOnly = preferences.getBoolean("oriGramFolderCounterUnmutedOnly", false);
             oriGramLoopFolders = preferences.getBoolean("oriGramLoopFolders", false);
+            oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(preferences.getInt("oriGramFolderSelectorStyle", FOLDER_SELECTOR_FILL));
             oriGramFolderNamePosition = OriGramFolderLayout.normalizeNamePosition(
                     preferences.getInt("oriGramFolderNamePosition", OriGramFolderLayout.RIGHT));
             oriGramFolderCounterPosition = OriGramFolderLayout.normalizeCounterPosition(
@@ -1629,6 +1632,17 @@ public class SharedConfig {
         oriGramFolderMode = OriGramFolderLayout.normalize(mode);
         MessagesController.getGlobalMainSettings().edit()
                 .putInt("oriGramFolderMode", oriGramFolderMode).apply();
+    }
+
+    private static int normalizeFolderSelectorStyle(int style) {
+        return style >= FOLDER_SELECTOR_FILL && style <= FOLDER_SELECTOR_LINE ? style : FOLDER_SELECTOR_FILL;
+    }
+
+    public static int getOriGramFolderSelectorStyle() { return oriGramFolderSelectorStyle; }
+    public static void setOriGramFolderSelectorStyle(int style) {
+        oriGramFolderSelectorStyle = normalizeFolderSelectorStyle(style);
+        MessagesController.getGlobalMainSettings().edit()
+                .putInt("oriGramFolderSelectorStyle", oriGramFolderSelectorStyle).apply();
     }
 
     public static boolean isOriGramLoopFolders() { return oriGramLoopFolders; }

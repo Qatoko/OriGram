@@ -67,7 +67,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
     private boolean resetMode;
     private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay gestureOverlay;
-    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown;
+    private OriGramDropdown leftSwipeDropdown, rightSwipeDropdown, priorityDropdown, folderSelectorDropdown;
     private FilterTabsView folderPreview;
     private ArrayList<Integer> previewOrder;
     private final PreviewPeer[] previewPeers;
@@ -1357,7 +1357,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void buildControls() {
-        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = null;
+        leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderSelectorDropdown = null;
         clearPreviewSwipe();
         if (folderPreview != null) {
             rememberedPreviewFolder = previewFolder;
@@ -1687,6 +1687,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             refreshFolderPreview();
         });
         addControl(loopFolders);
+        ensureGestureOverlay();
+        folderSelectorDropdown = new OriGramDropdown(getContext(), provider,
+                OriGramSettingsStrings.ogText("folder_selector_style"),
+                new String[]{OriGramSettingsStrings.ogText("folder_selector_fill"),
+                        OriGramSettingsStrings.ogText("folder_selector_outline"),
+                        OriGramSettingsStrings.ogText("folder_selector_line")},
+                i -> SharedConfig.getOriGramFolderSelectorStyle() == i, i -> {
+                    SharedConfig.setOriGramFolderSelectorStyle(i);
+                    refreshFolderPreview();
+                    queueRefreshReal();
+                }, false, null);
+        folderSelectorDropdown.setLabelIcon(R.drawable.origram_filter_custom);
+        folderSelectorDropdown.setStandaloneOverlay(gestureOverlay);
+        addControl(folderSelectorDropdown);
     }
 
     private void refreshFolderPreview() {
@@ -1724,6 +1738,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             else if (i == 4) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
             else if (i == 5) org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
             else if (i == 6) SharedConfig.setOriGramLoopFolders(false);
+            else if (i == 7) SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
             else return;
             queueRefreshReal();
             buildControls();
@@ -2371,6 +2386,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
             org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
             SharedConfig.setOriGramLoopFolders(false);
+            SharedConfig.setOriGramFolderSelectorStyle(SharedConfig.FOLDER_SELECTOR_FILL);
         }
         refreshPreview();
         queueRefreshReal();
@@ -2384,6 +2400,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (!isAttachedToWindow()) return;
             ensureGestureOverlay();
             if (priorityDropdown != null) priorityDropdown.setStandaloneOverlay(gestureOverlay);
+            if (folderSelectorDropdown != null) folderSelectorDropdown.setStandaloneOverlay(gestureOverlay);
             if (leftSwipeDropdown != null) leftSwipeDropdown.setStandaloneOverlay(gestureOverlay);
             if (rightSwipeDropdown != null) rightSwipeDropdown.setStandaloneOverlay(gestureOverlay);
         });

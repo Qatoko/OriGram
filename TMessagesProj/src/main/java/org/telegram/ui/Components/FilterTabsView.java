@@ -1282,7 +1282,10 @@ public class FilterTabsView extends FrameLayout {
         int counterPosition = SharedConfig.getOriGramFolderCounterPosition();
         if (oriGramMode == mode && oriGramCompact == compact && oriGramCounterVisible == counter
                 && oriGramNamePosition == namePosition && oriGramCounterPosition == counterPosition
-                && oriGramCounterUnmutedOnly == unmutedOnly) return;
+                && oriGramCounterUnmutedOnly == unmutedOnly) {
+            invalidate(); // Selector style changes do not affect tab geometry.
+            return;
+        }
         oriGramMode = mode;
         oriGramCompact = compact;
         oriGramCounterVisible = counter;
@@ -1505,6 +1508,7 @@ public class FilterTabsView extends FrameLayout {
 
     private int scrollingToChild = -1;
     private final GradientDrawable selectorDrawable;
+    private final Paint folderSelectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private int tabLineColorKey = Theme.key_actionBarTabLine;
     private int activeTextColorKey = Theme.key_actionBarTabActiveText;
@@ -2365,6 +2369,40 @@ public class FilterTabsView extends FrameLayout {
         return dp(getFolderBarHeightDp() == TABS_HEIGHT_DP ? 14 : 23);
     }
 
+    /** All selection paths share the same interpolated bounds. Only the paint changes. */
+    private void drawFolderSelection(Canvas canvas, int left, int top, int right, int bottom) {
+        if (right <= left || bottom <= top) return;
+        int style = oriGramFolderPresentationEnabled && !isEditing
+                ? SharedConfig.getOriGramFolderSelectorStyle() : SharedConfig.FOLDER_SELECTOR_FILL;
+        if (style == SharedConfig.FOLDER_SELECTOR_FILL) {
+            selectorDrawable.setBounds(left, top, right, bottom);
+            selectorDrawable.setAlpha(31);
+            selectorDrawable.draw(canvas);
+            return;
+        }
+        int color = Theme.getColor(tabLineColorKey, resourcesProvider);
+        if (aTabLineColorKey != -1) {
+            color = ColorUtils.blendARGB(color, Theme.getColor(aTabLineColorKey, resourcesProvider), animationValue);
+        }
+        folderSelectorPaint.setColor(color);
+        if (style == SharedConfig.FOLDER_SELECTOR_OUTLINE) {
+            float stroke = dpf2(1.5f);
+            float inset = stroke / 2f;
+            if (right - left <= stroke || bottom - top <= stroke) return;
+            float radius = Math.max(0, Math.min(dpf2(14), (Math.min(right - left, bottom - top) - stroke) / 2f));
+            folderSelectorPaint.setStyle(Paint.Style.STROKE);
+            folderSelectorPaint.setStrokeWidth(stroke);
+            canvas.drawRoundRect(left + inset, top + inset, right - inset, bottom - inset,
+                    radius, radius, folderSelectorPaint);
+        } else {
+            float height = Math.min(dpf2(2), bottom - top);
+            float inset = Math.min(dpf2(5), (right - left) / 4f);
+            folderSelectorPaint.setStyle(Paint.Style.FILL);
+            canvas.drawRoundRect(left + inset, bottom - height, right - inset, bottom,
+                    height / 2f, height / 2f, folderSelectorPaint);
+        }
+    }
+
     private void drawFolderSelector(Canvas canvas) {
         boolean moving = animatingIndicator || manualScrollingToPosition != -1;
         int from = animatingIndicator ? previousPosition : currentPosition;
@@ -2406,9 +2444,7 @@ public class FilterTabsView extends FrameLayout {
         canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
         int halfHeight = folderSelectorHalfHeight();
         int y = listView.getTop() + listView.getMeasuredHeight() / 2 - halfHeight;
-        selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + 2 * halfHeight);
-        selectorDrawable.setAlpha(31);
-        selectorDrawable.draw(canvas);
+        drawFolderSelection(canvas, Math.round(left), y, Math.round(right), y + 2 * halfHeight);
         canvas.restore();
     }
 
@@ -2432,9 +2468,7 @@ public class FilterTabsView extends FrameLayout {
         float right = Math.min(listView.getWidth() - listView.getPaddingRight(), center + width / 2f + stretch * (folderSelectorStretch > 0 ? .65f : .35f));
         int halfHeight = folderSelectorHalfHeight();
         int y = listView.getTop() + listView.getMeasuredHeight() / 2 - halfHeight;
-        selectorDrawable.setBounds(Math.round(left), y, Math.round(right), y + 2 * halfHeight);
-        selectorDrawable.setAlpha(31);
-        selectorDrawable.draw(canvas);
+        drawFolderSelection(canvas, Math.round(left), y, Math.round(right), y + 2 * halfHeight);
         if (stretch > .25f) postInvalidateOnAnimation();
     }
 
@@ -2526,9 +2560,7 @@ public class FilterTabsView extends FrameLayout {
             final float padding = compactActive ? compactSelectorPadding : dp(TAB_INTERNAL_PADDING) + additionalTabWidth / 2f;
 
             final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            selectorDrawable.setBounds((int) (indicatorX - padding), y, (int) (indicatorX + indicatorWidth + padding), y + dp(28));
-            selectorDrawable.setAlpha(31);
-            selectorDrawable.draw(canvas);
+            drawFolderSelection(canvas, (int) (indicatorX - padding), y, (int) (indicatorX + indicatorWidth + padding), y + dp(28));
             canvas.restore();
         }
     }
