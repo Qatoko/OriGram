@@ -690,6 +690,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean searching;
     private boolean searchWas;
     private boolean onlySelect;
+    private boolean oriGramInitialFolderResolved;
     private boolean canSelectTopics;
     private String searchString;
     private String initialSearchString;
@@ -1649,6 +1650,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 actionBar.setEnabled(true);
                                 filterTabsView.setEnabled(true);
                                 checkListLoad(viewPages[0]);
+                                oriGramSaveSelectedFolder();
                             }
                         });
                         tabsAnimation.start();
@@ -3256,6 +3258,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        oriGramSaveSelectedFolder();
         if (viewPages != null && viewPages.length > 0) {
             origramSaveScrollPosition(viewPages[0]);
             for (ViewPage page : viewPages) {
@@ -3406,6 +3409,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public View createView(final Context context) {
+        oriGramInitialFolderResolved = false;
         searching = false;
         searchWas = false;
         wasDrawn = false;
@@ -3892,6 +3896,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         updateUnreadOnlyBanner(true);
                         filterTabsView.stopAnimatingIndicator();
                         checkListLoad(viewPages[0]);
+                        oriGramSaveSelectedFolder();
                         viewPages[0].dialogsAdapter.resume();
                         viewPages[1].dialogsAdapter.pause();
                     }
@@ -7157,6 +7162,45 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         editor.putBoolean("enabled", enabled).apply();
     }
 
+    private static SharedPreferences oriGramLastFolderPreferences() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("origram_last_folder", Context.MODE_PRIVATE);
+    }
+
+    public static boolean isOriGramLastFolderEnabled() {
+        return oriGramLastFolderPreferences().getBoolean("enabled", true);
+    }
+
+    public static void setOriGramLastFolderEnabled(boolean enabled) {
+        SharedPreferences.Editor editor = oriGramLastFolderPreferences().edit();
+        if (!enabled) editor.clear();
+        editor.putBoolean("enabled", enabled).apply();
+    }
+
+    private boolean oriGramCanRememberFolder() {
+        return initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && !inPreviewMode
+                && folderId == 0 && communityId == 0 && TextUtils.isEmpty(searchString)
+                && getUserConfig().getClientUserId() != 0;
+    }
+
+    private String oriGramLastFolderKey() {
+        return "user:" + getUserConfig().getClientUserId();
+    }
+
+    private void oriGramSaveSelectedFolder() {
+        if (!isOriGramLastFolderEnabled() || !oriGramCanRememberFolder()
+                || !oriGramInitialFolderResolved || viewPages == null || viewPages.length == 0
+                || filterTabsView == null || origramSwitchingFolders()) return;
+        ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
+        int index = viewPages[0].selectedType;
+        if (index < 0 || index >= filters.size() || index != filterTabsView.getCurrentTabId()) return;
+        MessagesController.DialogFilter filter = filters.get(index);
+        if (filter.locked) return;
+        int id = filter.isDefault() ? 0 : filter.id;
+        SharedPreferences prefs = oriGramLastFolderPreferences();
+        String key = oriGramLastFolderKey();
+        if (prefs.getInt(key, -1) != id) prefs.edit().putInt(key, id).apply();
+    }
+
     private static SharedPreferences origramFolderScrollPreferences() {
         return ApplicationLoader.applicationContext.getSharedPreferences("slopgram_folder_scroll", Context.MODE_PRIVATE);
     }
@@ -7617,6 +7661,27 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         viewPages[0].selectedType = id;
                     }
                 }
+                if (!oriGramInitialFolderResolved && oriGramCanRememberFolder()) {
+                    // Resolve only after actual tabs have been created, never from an empty startup list.
+                    oriGramInitialFolderResolved = true;
+                    if (isOriGramLastFolderEnabled()) {
+                        int savedId = oriGramLastFolderPreferences().getInt(oriGramLastFolderKey(), -1);
+                        if (savedId >= 0) {
+                            int target = -1;
+                            int fallback = -1;
+                            for (int i = 0; i < filters.size(); i++) {
+                                MessagesController.DialogFilter filter = filters.get(i);
+                                if (filter.isDefault()) fallback = i;
+                                if (!filter.locked && (filter.isDefault() ? 0 : filter.id) == savedId) target = i;
+                            }
+                            if (target < 0) target = fallback;
+                            if (target >= 0 && filterTabsView.selectTabWithStableId(filterTabsView.getStableId(target))) {
+                                viewPages[0].selectedType = target;
+                                updateCurrentTab = true;
+                            }
+                        }
+                    }
+                }
                 for (int a = 0; a < viewPages.length; a++) {
                     if (viewPages[a].selectedType >= filters.size()) {
                         viewPages[a].selectedType = filters.size() - 1;
@@ -8061,6 +8126,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        oriGramSaveSelectedFolder();
         if (viewPages != null && viewPages.length > 0) {
             origramSaveScrollPosition(viewPages[0]);
             for (ViewPage page : viewPages) {

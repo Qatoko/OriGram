@@ -1662,6 +1662,16 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             remember.setChecked(enabled);
         });
         addControl(remember);
+        OriGramToggleButton lastFolder = new OriGramToggleButton(getContext(), provider,
+                OriGramSettingsStrings.ogText("remember_last_folder"));
+        lastFolder.setLabelIcon(R.drawable.origram_filter_custom);
+        lastFolder.setChecked(org.telegram.ui.DialogsActivity.isOriGramLastFolderEnabled());
+        lastFolder.setOnClickListener(v -> {
+            boolean enabled = !org.telegram.ui.DialogsActivity.isOriGramLastFolderEnabled();
+            org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(enabled);
+            lastFolder.setChecked(enabled);
+        });
+        addControl(lastFolder);
     }
 
     private void refreshFolderPreview() {
@@ -1697,6 +1707,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (i <= 2) SharedConfig.resetOriGramFolderArrangement();
             else if (i == 3) SharedConfig.setOriGramFolderCounterUnmutedOnly(false);
             else if (i == 4) org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
+            else if (i == 5) org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
             else return;
             queueRefreshReal();
             buildControls();
@@ -2342,6 +2353,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (foldersOnly) {
             SharedConfig.resetOriGramFolderArrangement();
             org.telegram.ui.DialogsActivity.setOriFolderScrollEnabled(true);
+            org.telegram.ui.DialogsActivity.setOriGramLastFolderEnabled(true);
         }
         refreshPreview();
         queueRefreshReal();
