@@ -86,6 +86,10 @@ public final class OriGramControlMorph {
         if (view.getVisibility() != View.VISIBLE || w <= 0 || h <= 0
                 || x >= width || x + w <= 0 || y >= height || y + h <= 0) return;
         int kind = classifier.classify(view);
+        if (view instanceof OriGramSettingsCapsules.DependencyRows
+                && ((OriGramSettingsCapsules.DependencyRows) view).transitioning) {
+            kind = ARTWORK;
+        }
         if (kind == SECTION_SURFACE && view instanceof OriGramSettingsCapsules.Group) {
             OriGramSettingsCapsules.Group group = (OriGramSettingsCapsules.Group) view;
             View first = group.getChildCount() == 0 ? null : group.getChildAt(0);
@@ -96,7 +100,7 @@ public final class OriGramControlMorph {
                     group.morphSurfaceColor(), view.getAlpha(), key);
             section.sectionSurface = true;
             section.shaped = true;
-            section.topRadius = section.bottomRadius = dp(20);
+            section.topRadius = section.bottomRadius = dp(OriGramSettingsCapsules.SECTION_RADIUS_DP);
             tiles.add(section);
             // Capture the children independently; do not bake their labels into the group.
             kind = GROUP;
@@ -211,7 +215,7 @@ public final class OriGramControlMorph {
         } else if (tile.capsule) {
             // Ripple/selector and custom backgrounds are kept in the bitmap,
             // but still participate in the same rounded geometry as solid ones.
-            tile.topRadius = tile.bottomRadius = dp(16);
+            tile.topRadius = tile.bottomRadius = dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP);
         }
         tile.labels = labels;
         tiles.add(tile);

@@ -144,13 +144,34 @@ public final class OriGramSettingsCapsules {
      * A subordinate block inside a settings capsule. Visibility follows its
      * parent setting without changing any stored preference or replacing rows.
      */
+    // While its height is changing, capture this clipped block as one piece
+    // instead of collecting partially hidden children as independent tiles.
+    static final class DependencyRows extends LinearLayout {
+        boolean transitioning;
+        DependencyRows(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setClipChildren(true);
+            setClipToPadding(true);
+        }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            if (transitioning) return true;
+            return super.dispatchTouchEvent(event);
+        }
+
+        @Override public void addFocusables(ArrayList<View> views, int direction, int mode) {
+            if (!transitioning) super.addFocusables(views, direction, mode);
+        }
+    }
+
     public static final class Dependency {
         private final Group group;
-        private final LinearLayout rows;
+        private final DependencyRows rows;
         private android.animation.ValueAnimator motion;
         private boolean expanded = true;
 
-        private Dependency(Group group, LinearLayout rows) {
+        private Dependency(Group group, DependencyRows rows) {
             this.group = group;
             this.rows = rows;
             rows.setClipChildren(true);
@@ -159,12 +180,18 @@ public final class OriGramSettingsCapsules {
                 @Override public void onViewAttachedToWindow(View v) {}
                 @Override public void onViewDetachedFromWindow(View v) { settle(); }
             });
+            group.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (motion != null && right - left != oldRight - oldLeft) settle();
+            });
         }
 
         private void settle() {
             android.animation.ValueAnimator previous = motion;
             motion = null;
             if (previous != null) previous.cancel();
+            rows.transitioning = false;
+            rows.setImportantForAccessibility(expanded ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             rows.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
             rows.setAlpha(1f);
             rows.setVisibility(expanded ? View.VISIBLE : View.GONE);
@@ -172,22 +199,43 @@ public final class OriGramSettingsCapsules {
         }
 
         public void setExpanded(boolean value, boolean animated) {
-            if (expanded == value) return;
+            if (expanded == value) {
+                if (motion != null && !OriGramPressMotion.canAnimate(group)) settle();
+                return;
+            }
             expanded = value;
-            int start = rows.getVisibility() == View.VISIBLE ? rows.getHeight() : 0;
-            float startAlpha = rows.getVisibility() == View.VISIBLE ? rows.getAlpha() : 0f;
+            boolean visible = rows.getVisibility() == View.VISIBLE;
+            // Layout may not yet have consumed the last animator frame.
+            int pendingHeight = rows.getLayoutParams().height;
+            int start = visible ? (motion != null && pendingHeight >= 0 ? pendingHeight : rows.getHeight()) : 0;
+            float startAlpha = visible ? rows.getAlpha() : 0f;
             android.animation.ValueAnimator previous = motion;
             motion = null;
             if (previous != null) previous.cancel();
-            if (!animated || !group.isShown() || !group.isLaidOut() || group.getWidth() <= 0) {
+            if (!animated || !OriGramPressMotion.canAnimate(group) || !group.isLaidOut() || group.getWidth() <= 0) {
                 settle();
                 return;
             }
+            View focused = rows.findFocus();
+            if (focused != null) focused.clearFocus();
+            // Cancel an ongoing child gesture before taking over its geometry.
+            if (visible && !rows.transitioning) {
+                long now = android.os.SystemClock.uptimeMillis();
+                android.view.MotionEvent cancel = android.view.MotionEvent.obtain(now, now,
+                        android.view.MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+                try { rows.dispatchTouchEvent(cancel); } finally { cancel.recycle(); }
+            }
+            rows.transitioning = true;
+            rows.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             rows.setVisibility(View.VISIBLE);
             int width = Math.max(0, group.getWidth() - group.getPaddingLeft() - group.getPaddingRight());
             rows.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
             int end = value ? rows.getMeasuredHeight() : 0;
+            if (start == end && startAlpha == (value ? 1f : 0f)) {
+                settle();
+                return;
+            }
             rows.getLayoutParams().height = start;
             rows.requestLayout();
             rows.setAlpha(startAlpha);
@@ -220,8 +268,7 @@ public final class OriGramSettingsCapsules {
                 throw new IllegalArgumentException("Dependent rows must follow their parent");
             }
         }
-        LinearLayout rows = new LinearLayout(group.getContext());
-        rows.setOrientation(LinearLayout.VERTICAL);
+        DependencyRows rows = new DependencyRows(group.getContext());
         for (int i = 0; i < children.length; i++) {
             View child = children[i];
             group.removeView(child);
