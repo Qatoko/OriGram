@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="OriGramDrawerTitle">Side menu</string>
-    <string name="OriGramDrawerJoinPrevious">Join above</string>
+    <string name="OriGramDrawerAddActions">Add actions</string>
+    <string name="OriGramDrawerHideAction">Hide action</string>
 </resources>

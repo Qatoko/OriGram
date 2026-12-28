@@ -147,6 +147,52 @@ public final class OriGramDrawerItems {
         prefs().edit().putStringSet(JOINS, joins).apply();
     }
 
+    private static ArrayList<Item> rowOf(ArrayList<ArrayList<Item>> rows, Item item) {
+        for (ArrayList<Item> row : rows) if (row.contains(item)) return row;
+        return null;
+    }
+
+    public static boolean canMove(Item source, Item target, boolean join) {
+        if (source == null || target == null || !isVisible(source) || !isVisible(target)) return false;
+        ArrayList<ArrayList<Item>> rows = rows();
+        ArrayList<Item> from = rowOf(rows, source), to = rowOf(rows, target);
+        if (from == null || to == null) return false;
+        if (source == target) return !join && from.size() > 1;
+        return !join || from == to || to.size() < MAX_HORIZONTAL;
+    }
+
+    /** Move one action, keeping the other members of both rows together.
+     * Save the flattened order and joins in one preference transaction. */
+    public static boolean move(Item source, Item target, boolean join, boolean before) {
+        if (!canMove(source, target, join)) return false;
+        ArrayList<ArrayList<Item>> rows = rows();
+        ArrayList<Item> from = rowOf(rows, source), to = rowOf(rows, target);
+        if (from == null || to == null) return false;
+        from.remove(source);
+        if (from.isEmpty()) rows.remove(from);
+        if (join) {
+            int index = to.indexOf(target);
+            to.add(before ? index : index + 1, source);
+        } else {
+            ArrayList<Item> row = new ArrayList<>();
+            row.add(source);
+            int index = rows.indexOf(to);
+            rows.add(before ? index : index + 1, row);
+        }
+        StringBuilder order = new StringBuilder();
+        HashSet<String> joins = new HashSet<>();
+        for (ArrayList<Item> row : rows) {
+            for (int i = 0; i < row.size(); i++) {
+                Item item = row.get(i);
+                if (order.length() > 0) order.append(',');
+                order.append(item.key);
+                if (i > 0) joins.add(joinKey(row.get(i - 1), item));
+            }
+        }
+        prefs().edit().putString(ORDER, order.toString()).putStringSet(JOINS, joins).apply();
+        return true;
+    }
+
     public static void reset() {
         prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).apply();
     }

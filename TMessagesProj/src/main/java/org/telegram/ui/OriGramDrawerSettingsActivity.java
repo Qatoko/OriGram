@@ -4,14 +4,20 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DefaultItemAnimator;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.R;
@@ -22,176 +28,348 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDrawerItems;
 import org.telegram.ui.Components.OriGramDrawerContent;
-import org.telegram.ui.Components.OriGramPreviewSampleSection;
+import org.telegram.ui.Components.OriGramReorderFollow;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.RecyclerListView;
 
 import java.util.ArrayList;
 
-/** Local drawer configuration. Long press a row to change its position. */
+/** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private final ArrayList<OriGramDrawerItems.Item> items = new ArrayList<>();
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3;
+    private static final class Entry {
+        final OriGramDrawerItems.Item item;
+        final int type, count;
+        Entry(OriGramDrawerItems.Item item, int type, int count) {
+            this.item = item;
+            this.type = type;
+            this.count = count;
+        }
+    }
+
+    private static final class Drop {
+        final OriGramDrawerItems.Item target;
+        final boolean join, before;
+        Drop(OriGramDrawerItems.Item target, boolean join, boolean before) {
+            this.target = target;
+            this.join = join;
+            this.before = before;
+        }
+    }
+
+    private final ArrayList<Entry> entries = new ArrayList<>();
+    private final OriGramReorderFollow follow = new OriGramReorderFollow();
     private RecyclerListView list;
+    private GridLayoutManager grid;
     private Adapter adapter;
     private ItemTouchHelper drag;
-    private OriGramPreviewSampleSection preview;
-    private boolean dragging;
+    private RecyclerView.ViewHolder lifted;
+    private OriGramDrawerItems.Item source;
+    private Drop candidate, released;
+    private float touchX, touchY, startX, startY;
+    private boolean cancelled, destroyed;
 
     @Override protected boolean useSimpleActionBar() { return true; }
     @Override public boolean isSupportEdgeToEdge() { return true; }
     @Override protected RecyclerListView getListViewForSimpleGlass() { return list; }
 
+    private Entry entry(int position) {
+        return position < 0 || position >= entries.size() ? null : entries.get(position);
+    }
+
+    private void rebuild() {
+        entries.clear();
+        for (ArrayList<OriGramDrawerItems.Item> group : OriGramDrawerItems.rows()) {
+            ArrayList<OriGramDrawerItems.Item> shown = new ArrayList<>();
+            for (OriGramDrawerItems.Item item : group) if (OriGramDrawerItems.isVisible(item)) shown.add(item);
+            for (OriGramDrawerItems.Item item : shown) entries.add(new Entry(item, ACTIVE, shown.size()));
+        }
+        boolean heading = false;
+        for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
+            if (OriGramDrawerItems.isVisible(item)) continue;
+            if (!heading) {
+                entries.add(new Entry(null, HEADING, 1));
+                heading = true;
+            }
+            entries.add(new Entry(item, HIDDEN, 1));
+        }
+        entries.add(new Entry(null, RESET, 1));
+        if (grid != null) {
+            grid.getSpanSizeLookup().invalidateSpanIndexCache();
+            grid.getSpanSizeLookup().invalidateSpanGroupIndexCache();
+        }
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
     @Override public View createView(Context context) {
+        destroyed = false;
         setHasOwnBackground(true);
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         simpleActionBar.setTitle(getString(R.string.OriGramDrawerTitle));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
-        items.clear();
-        items.addAll(OriGramDrawerItems.order());
         FrameLayout root = new FrameLayout(context);
         fragmentView = root;
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
-        list = new RecyclerListView(context);
+        list = new RecyclerListView(context) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                touchX = event.getX();
+                touchY = event.getY();
+                int action = event.getActionMasked();
+                if (lifted != null) {
+                    if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                        cancelled = true;
+                        candidate = released = null;
+                        invalidateTargets();
+                    } else if (!cancelled && action == MotionEvent.ACTION_MOVE) {
+                        candidate = findDrop();
+                        invalidateTargets();
+                    } else if (action == MotionEvent.ACTION_UP) {
+                        released = cancelled ? null : findDrop();
+                        candidate = null;
+                        invalidateTargets();
+                    }
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
         list.setVerticalScrollBarEnabled(false);
-        list.setLayoutManager(new LinearLayoutManager(context));
-        list.setAdapter(adapter = new Adapter());
+        list.setPadding(dp(12), 0, dp(12), 0);
+        list.setClipToPadding(false);
+        grid = new GridLayoutManager(context, SPANS);
+        grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) {
+                Entry e = entry(position);
+                return e == null ? SPANS : SPANS / e.count;
+            }
+        });
+        list.setLayoutManager(grid);
+        DefaultItemAnimator animator = new DefaultItemAnimator();
+        animator.setSupportsChangeAnimations(false);
+        animator.setMoveDuration(240);
+        animator.setAddDuration(180);
+        animator.setRemoveDuration(180);
+        list.setItemAnimator(animator);
+        adapter = null;
+        rebuild();
+        adapter = new Adapter();
+        adapter.setHasStableIds(true);
+        list.setAdapter(adapter);
         root.addView(list, LayoutHelper.createFrame(-1, -1));
-        drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+        drag = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
             @Override public int getDragDirs(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder holder) {
-                int position = holder.getBindingAdapterPosition();
-                return position > 0 && position <= items.size() ? super.getDragDirs(recycler, holder) : 0;
+                Entry e = entry(holder.getBindingAdapterPosition());
+                return e != null && e.type == ACTIVE ? super.getDragDirs(recycler, holder) : 0;
             }
 
+            // Do not mutate spans while ItemTouchHelper is holding a view.
+            // A drop is applied once, after recovery, to the actual row model.
             @Override public boolean onMove(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder from,
-                                            @NonNull RecyclerView.ViewHolder to) {
-                int old = from.getBindingAdapterPosition() - 1, next = to.getBindingAdapterPosition() - 1;
-                if (old < 0 || next < 0 || old >= items.size() || next >= items.size() || old == next) return false;
-                items.add(next, items.remove(old));
-                adapter.notifyItemMoved(old + 1, next + 1);
-                OriGramDrawerItems.setOrder(items);
-                return true;
+                                            @NonNull RecyclerView.ViewHolder to) { return false; }
+            @Override public void onSwiped(@NonNull RecyclerView.ViewHolder holder, int direction) {}
+            @Override public boolean isLongPressDragEnabled() { return false; }
+
+            @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int state) {
+                super.onSelectedChanged(holder, state);
+                if (state != ItemTouchHelper.ACTION_STATE_DRAG || holder == null) return;
+                Entry e = entry(holder.getBindingAdapterPosition());
+                if (e == null || e.type != ACTIVE) return;
+                lifted = holder;
+                source = e.item;
+                startX = touchX;
+                startY = touchY;
+                candidate = released = null;
+                cancelled = false;
+                holder.itemView.setAlpha(.86f);
             }
 
-            @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int actionState) {
-                super.onSelectedChanged(holder, actionState);
-                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) dragging = true;
+            @Override public void onChildDraw(Canvas canvas, RecyclerView recycler, RecyclerView.ViewHolder holder,
+                                              float dx, float dy, int state, boolean active) {
+                super.onChildDraw(canvas, recycler, holder, dx, dy, state, active);
+                follow.draw(recycler, holder, dx, dy, state, active);
             }
 
             @Override public void clearView(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder holder) {
+                follow.clear(holder);
                 super.clearView(recycler, holder);
-                if (!dragging) return;
-                dragging = false;
-                OriGramDrawerItems.normalizeGroups();
-                refreshPreview(true);
-                if (adapter != null) adapter.notifyItemRangeChanged(1, items.size());
+                holder.itemView.setAlpha(1f);
+                if (lifted != holder) return;
+                final OriGramDrawerItems.Item moved = source;
+                final Drop drop = cancelled ? null : released;
+                candidate = released = null;
+                invalidateTargets();
+                // Keep the editor locked until the native helper has left its callback.
+                recycler.post(() -> {
+                    if (destroyed || list != recycler || lifted != holder) return;
+                    lifted = null;
+                    source = null;
+                    if (drop != null && recycler.isAttachedToWindow()
+                            && OriGramDrawerItems.move(moved, drop.target, drop.join, drop.before)) rebuild();
+                });
             }
-
-            @Override public void onSwiped(@NonNull RecyclerView.ViewHolder holder, int direction) {}
-            @Override public boolean isLongPressDragEnabled() { return false; }
         });
         drag.attachToRecyclerView(list);
         return root;
     }
 
-    private void refreshPreview(boolean animate) {
-        if (preview == null) return;
-        if (animate) preview.beginContentChange();
-        OriGramDrawerContent.populate(preview, getResourceProvider(), Theme.isCurrentThemeDark(), item -> true, null);
+    private Drop findDrop() {
+        if (list == null || source == null || Math.hypot(touchX - startX, touchY - startY) < dp(14)) return null;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View view = list.getChildAt(i);
+            Entry e = entry(list.getChildAdapterPosition(view));
+            if (e == null || e.type != ACTIVE || view.getWidth() == 0 || view.getHeight() == 0) continue;
+            // Use the laid-out cells, not the floating item's translation.
+            if (touchX < view.getLeft() || touchX > view.getRight()
+                    || touchY < view.getTop() || touchY > view.getBottom()) continue;
+            float y = (touchY - view.getTop()) / view.getHeight();
+            boolean join = y >= .25f && y <= .75f;
+            boolean before = join ? touchX < (view.getLeft() + view.getRight()) / 2f : y < .5f;
+            if (OriGramDrawerItems.canMove(source, e.item, join)) return new Drop(e.item, join, before);
+            return null;
+        }
+        return null;
+    }
+
+    private void invalidateTargets() {
+        if (list == null) return;
+        for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).invalidate();
+    }
+
+    private void setVisible(OriGramDrawerItems.Item item, boolean visible) {
+        if (lifted != null || destroyed) return;
+        OriGramDrawerItems.setVisible(item, visible);
+        rebuild();
     }
 
     @Override public void onFragmentDestroy() {
+        destroyed = true;
+        candidate = released = null;
+        lifted = null;
+        source = null;
         if (drag != null) drag.attachToRecyclerView(null);
+        follow.reset();
         drag = null;
-        preview = null;
         super.onFragmentDestroy();
     }
 
+    private final class ActionRow extends FrameLayout {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final LinearLayout content;
+        OriGramDrawerItems.Item item;
+
+        ActionRow(Context context) {
+            super(context);
+            setPadding(dp(2), dp(2), dp(2), dp(2));
+            content = new LinearLayout(context);
+            content.setBackground(Theme.createRoundRectDrawable(dp(16),
+                    OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider())));
+            addView(content, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        void bind(Entry e, RecyclerView.ViewHolder holder) {
+            item = e.item;
+            boolean compact = e.count > 1;
+            boolean dark = Theme.isCurrentThemeDark();
+            content.removeAllViews();
+            content.setOrientation(compact ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            content.setGravity(Gravity.CENTER);
+            View label = OriGramDrawerContent.createCell(getContext(), getResourceProvider(),
+                    item.icon(dark), getString(item.label(dark)), compact, null);
+            View.OnLongClickListener hold = v -> {
+                if (drag == null || lifted != null || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return false;
+                drag.startDrag(holder);
+                return lifted == holder;
+            };
+            label.setOnLongClickListener(hold);
+            label.setFocusable(true);
+            setOnLongClickListener(hold);
+            content.addView(label, compact ? new LinearLayout.LayoutParams(-1, 0, 1f)
+                    : new LinearLayout.LayoutParams(0, -1, 1f));
+            ImageView remove = new ImageView(getContext());
+            remove.setImageResource(R.drawable.origram_menu_close);
+            remove.setColorFilter(Theme.getColor(Theme.key_text_RedRegular, getResourceProvider()));
+            remove.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            remove.setPadding(dp(5), dp(5), dp(5), dp(5));
+            remove.setContentDescription(getString(R.string.OriGramDrawerHideAction) + ": " + getString(item.label(dark)));
+            remove.setOnClickListener(v -> setVisible(e.item, false));
+            remove.setFocusable(true);
+            content.addView(remove, compact ? new LinearLayout.LayoutParams(-1, dp(28))
+                    : new LinearLayout.LayoutParams(dp(36), -1));
+            ViewGroup.LayoutParams lp = getLayoutParams();
+            int height = dp(compact ? 82 : 54);
+            if (lp.height != height) {
+                lp.height = height;
+                setLayoutParams(lp);
+            }
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
+            Drop drop = candidate;
+            if (drop == null || drop.target != item) return;
+            paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()));
+            paint.setStrokeWidth(dp(2));
+            if (drop.join) {
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawRoundRect(dp(3), dp(3), getWidth() - dp(3), getHeight() - dp(3), dp(12), dp(12), paint);
+                paint.setStyle(Paint.Style.FILL);
+                float x = drop.before ? dp(4) : getWidth() - dp(4);
+                canvas.drawLine(x, dp(12), x, getHeight() - dp(12), paint);
+            } else {
+                float y = drop.before ? dp(3) : getHeight() - dp(3);
+                canvas.drawLine(dp(8), y, getWidth() - dp(8), y, paint);
+            }
+        }
+    }
+
     private final class Adapter extends RecyclerListView.SelectionAdapter {
-        @Override public int getItemCount() { return items.size() + 2; }
-        @Override public int getItemViewType(int position) { return position == 0 ? 2 : position == items.size() + 1 ? 1 : 0; }
+        @Override public int getItemCount() { return entries.size(); }
+        @Override public int getItemViewType(int position) { return entries.get(position).type; }
+        @Override public long getItemId(int position) {
+            Entry e = entries.get(position);
+            return e.item != null ? e.item.ordinal() + 1L : -1L - e.type;
+        }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
 
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-            LinearLayout row = new LinearLayout(parent.getContext());
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), dp(3),
-                    dp(OriGramSettingsCapsules.SECTION_SIDE_DP), dp(3));
-            row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            if (type == 2) {
-                OriGramPreviewSampleSection sample = new OriGramPreviewSampleSection(parent.getContext(), 800_000L, false);
-                sample.setOrientation(LinearLayout.VERTICAL);
-                sample.setPadding(dp(12), dp(12), dp(12), dp(12));
-                sample.setBackground(Theme.createRoundRectDrawable(dp(24),
-                        Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider())));
-                int width = Math.max(dp(160), Math.min(dp(320), org.telegram.messenger.AndroidUtilities.displaySize.x - dp(24)));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, -2);
-                lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
-                row.addView(sample, lp);
-            } else if (type == 1) {
-                OriGramActionButton reset = new OriGramActionButton(parent.getContext(), getResourceProvider(),
+            Context context = parent.getContext();
+            View view;
+            if (type == ACTIVE) view = new ActionRow(context);
+            else if (type == HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                    getString(R.string.OriGramDrawerAddActions));
+            else if (type == HIDDEN) {
+                OriGramToggleButton add = new OriGramToggleButton(context, getResourceProvider(), "");
+                view = add;
+            } else {
+                OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
                         OriGramActionButton.Kind.ACTION, getString(R.string.ThemeResetToDefaults));
                 reset.setOnClickListener(v -> {
-                    if (dragging) return;
+                    if (lifted != null || destroyed) return;
                     OriGramDrawerItems.reset();
-                    items.clear();
-                    items.addAll(OriGramDrawerItems.order());
-                    refreshPreview(true);
-                    notifyItemRangeChanged(1, items.size());
+                    rebuild();
                 });
-                row.addView(reset, new LinearLayout.LayoutParams(-1, -2));
-            } else {
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                OriGramToggleButton toggle = new OriGramToggleButton(parent.getContext(), getResourceProvider(), "");
-                row.addView(toggle, new LinearLayout.LayoutParams(0, -2, 2f));
-                OriGramToggleButton join = new OriGramToggleButton(parent.getContext(), getResourceProvider(),
-                        getString(R.string.OriGramDrawerJoinPrevious));
-                LinearLayout.LayoutParams joinParams = new LinearLayout.LayoutParams(0, -2, 1f);
-                joinParams.leftMargin = dp(6);
-                row.addView(join, joinParams);
+                view = reset;
             }
-            return new RecyclerListView.Holder(row);
+            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, type == ACTIVE ? dp(54) : -2);
+            if (type != ACTIVE) { lp.topMargin = dp(6); lp.bottomMargin = dp(2); }
+            view.setLayoutParams(lp);
+            return new RecyclerListView.Holder(view);
         }
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            if (position == 0) {
-                preview = (OriGramPreviewSampleSection) ((LinearLayout) holder.itemView).getChildAt(0);
-                refreshPreview(false);
-                return;
+            Entry e = entries.get(position);
+            if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
+            else if (e.type == HIDDEN) {
+                OriGramToggleButton add = (OriGramToggleButton) holder.itemView;
+                boolean dark = Theme.isCurrentThemeDark();
+                add.setText(getString(e.item.label(dark)));
+                add.setLabelIcon(e.item.icon(dark));
+                add.setChecked(false);
+                add.setOnClickListener(v -> setVisible(e.item, true));
             }
-            if (position > items.size()) return;
-            OriGramDrawerItems.Item item = items.get(position - 1);
-            OriGramToggleButton toggle = (OriGramToggleButton) ((LinearLayout) holder.itemView).getChildAt(0);
-            boolean dark = Theme.isCurrentThemeDark();
-            toggle.setText(getString(item.label(dark)));
-            toggle.setLabelIcon(item.icon(dark));
-            toggle.setChecked(OriGramDrawerItems.isVisible(item));
-            OriGramToggleButton join = (OriGramToggleButton) ((LinearLayout) holder.itemView).getChildAt(1);
-            join.setChecked(OriGramDrawerItems.joinsPrevious(item));
-            join.setEnabled(OriGramDrawerItems.canJoinPrevious(item));
-            join.setOnClickListener(v -> {
-                if (dragging || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
-                OriGramDrawerItems.setJoinedPrevious(item, !OriGramDrawerItems.joinsPrevious(item));
-                refreshPreview(true);
-                notifyItemRangeChanged(1, items.size());
-            });
-            toggle.setOnClickListener(v -> {
-                if (dragging || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
-                boolean visible = !OriGramDrawerItems.isVisible(item);
-                OriGramDrawerItems.setVisible(item, visible);
-                toggle.setChecked(visible);
-                refreshPreview(true);
-            });
-            toggle.setOnLongClickListener(v -> {
-                if (drag != null && holder.getBindingAdapterPosition() != RecyclerView.NO_POSITION) {
-                    drag.startDrag(holder);
-                    return true;
-                }
-                return false;
-            });
         }
     }
 }

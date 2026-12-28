@@ -38,7 +38,7 @@ public final class OriGramDrawerContent {
             row.setGravity(Gravity.CENTER_VERTICAL);
             for (OriGramDrawerItems.Item item : shown) {
                 CharSequence label = LocaleController.getString(item.label(dark));
-                View cell = cell(host.getContext(), provider, item.icon(dark), label, compact,
+                View cell = createCell(host.getContext(), provider, item.icon(dark), label, compact,
                         action == null ? null : () -> action.accept(item));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
                 if (row.getChildCount() != 0) lp.leftMargin = dp(4);
@@ -48,7 +48,7 @@ public final class OriGramDrawerContent {
         }
     }
 
-    private static View cell(Context context, Theme.ResourcesProvider provider, int icon,
+    public static View createCell(Context context, Theme.ResourcesProvider provider, int icon,
                              CharSequence label, boolean compact, Runnable action) {
         int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider);
         LinearLayout cell = new LinearLayout(context);

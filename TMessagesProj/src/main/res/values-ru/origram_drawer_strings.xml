@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="OriGramDrawerTitle">Боковое меню</string>
-    <string name="OriGramDrawerJoinPrevious">С верхним</string>
+    <string name="OriGramDrawerAddActions">Добавить пункты</string>
+    <string name="OriGramDrawerHideAction">Убрать из меню</string>
 </resources>
