@@ -7,6 +7,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -317,6 +318,7 @@ public final class OriGramDrawerChats {
         private final boolean compact;
         private FrameLayout avatarGroup;
         private View badge;
+        private ImageView muteIcon;
         private String name;
         private int lastCount = -1;
         private boolean lastMark, lastMuted;
@@ -334,31 +336,69 @@ public final class OriGramDrawerChats {
             TLRPC.Dialog dialog = controller.dialogs_dict.get(did);
             int count = dialog == null ? 0 : Math.max(0, dialog.unread_count);
             boolean marked = dialog != null && dialog.unread_mark;
-            boolean muted = (count > 0 || marked) && controller.isDialogMuted(did, 0);
+            boolean muted = dialog != null && did != UserConfig.getInstance(account).getClientUserId()
+                    && controller.isDialogMuted(did, 0);
             if (lastCount == count && lastMark == marked && lastMuted == muted) return;
+            boolean badgeChanged = lastCount != count || lastMark != marked
+                    || (count > 0 || marked) && lastMuted != muted;
             lastCount = count;
             lastMark = marked;
             lastMuted = muted;
-            if (badge != null) {
-                if (compact) avatarGroup.removeView(badge);
-                else removeView(badge);
-            }
-            badge = unreadBadge(getContext(), provider, controller, did, dialog, compact);
-            if (badge != null) {
-                boolean dot = count == 0;
-                if (compact) {
-                    avatarGroup.addView(badge, new FrameLayout.LayoutParams(
-                            dot ? dp(10) : -2, dp(dot ? 10 : 17), Gravity.TOP | Gravity.RIGHT));
-                } else {
-                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                            dot ? dp(10) : -2, dp(dot ? 10 : 22));
-                    params.leftMargin = dp(8);
-                    addView(badge, params);
+            updateMuteIcon(muted);
+            if (badgeChanged) {
+                if (badge != null) {
+                    if (compact) avatarGroup.removeView(badge);
+                    else removeView(badge);
+                }
+                badge = unreadBadge(getContext(), provider, controller, did, dialog, compact);
+                if (badge != null) {
+                    boolean dot = count == 0;
+                    if (compact) {
+                        avatarGroup.addView(badge, new FrameLayout.LayoutParams(
+                                dot ? dp(10) : -2, dp(dot ? 10 : 17), Gravity.TOP | Gravity.RIGHT));
+                    } else {
+                        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                                dot ? dp(10) : -2, dp(dot ? 10 : 22));
+                        params.setMarginStart(dp(8));
+                        addView(badge, params);
+                    }
                 }
             }
-            setContentDescription(badge == null ? name : name + ", " + (count > 0
+            String description = badge == null ? name : name + ", " + (count > 0
                     ? LocaleController.formatPluralString("NewMessages", count)
-                    : LocaleController.getString(R.string.OriGramDrawerMarkedUnread)));
+                    : LocaleController.getString(R.string.OriGramDrawerMarkedUnread));
+            if (muted) description += ", " + LocaleController.getString(R.string.OriGramDrawerMutedStatus);
+            setContentDescription(description);
+        }
+
+        /** Keep the notification state visible even when there are no unread messages. */
+        private void updateMuteIcon(boolean muted) {
+            if (!muted) {
+                if (muteIcon != null) {
+                    if (compact) avatarGroup.removeView(muteIcon);
+                    else removeView(muteIcon);
+                    muteIcon = null;
+                }
+                return;
+            }
+            if (muteIcon != null) return;
+            muteIcon = new ImageView(getContext());
+            muteIcon.setImageResource(R.drawable.msg_mute);
+            muteIcon.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, provider));
+            muteIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            muteIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (compact) {
+                muteIcon.setBackground(Theme.createRoundRectDrawable(dp(8),
+                        Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+                muteIcon.setPadding(dp(2), dp(2), dp(2), dp(2));
+                avatarGroup.addView(muteIcon, new FrameLayout.LayoutParams(
+                        dp(16), dp(16), Gravity.BOTTOM | Gravity.LEFT));
+            } else {
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(18), dp(18));
+                params.setMarginStart(dp(6));
+                // After the name, before the unread counter if it exists.
+                addView(muteIcon, badge == null ? getChildCount() : indexOfChild(badge), params);
+            }
         }
     }
 
