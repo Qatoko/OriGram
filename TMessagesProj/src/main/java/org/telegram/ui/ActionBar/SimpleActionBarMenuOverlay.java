@@ -295,6 +295,27 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
     }
 
+    /** A transient settings anchor is being removed or recycled. Do not retain
+     * its popup rows, callbacks or glass in a shared overlay after that point. */
+    public void releaseMenuHost(MenuOverlayHost host) {
+        if (host == null) return;
+        if (bar == host) close(false);
+        // Closing callbacks may have opened a different menu. Leave it intact.
+        if (bar == null && glassBar == host) {
+            if (content != null) {
+                AndroidUtilities.removeFromParent(content);
+                content = null;
+            }
+            if (glass != null) {
+                glass.clearReservedBounds();
+                glass.setBounds(0, 0, 0, 0);
+            }
+            glass = null;
+            glassBar = null;
+        }
+        if (bar != host) glasses.remove(host);
+    }
+
     /** Closes the menu: animated pours it back into the button, otherwise it disappears at once. */
     public void close(boolean animated) {
         if (!opened && !animating) {

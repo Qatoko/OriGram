@@ -152,7 +152,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         float next = fraction < 0f ? -1f : Math.min(1f, fraction);
         if (next == markerTarget) return;
         markerTarget = next;
-        if (markerAnimator != null) markerAnimator.cancel();
+        cancelMarkerAnimation();
         if (marker < 0f || next < 0f || !OriGramPressMotion.canAnimate(this)) {
             marker = next;
             track.invalidate();
@@ -162,10 +162,28 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         markerAnimator.setDuration(300);
         markerAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         markerAnimator.addUpdateListener(a -> {
+            if (markerAnimator != a) return;
             marker = (Float) a.getAnimatedValue();
             track.invalidate();
         });
+        markerAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (markerAnimator == animation) markerAnimator = null;
+            }
+        });
         markerAnimator.start();
+    }
+
+    private void cancelMarkerAnimation() {
+        ValueAnimator old = markerAnimator;
+        markerAnimator = null;
+        if (old != null) old.cancel();
+    }
+
+    private void cancelProgressAnimation() {
+        ValueAnimator old = progressAnimator;
+        progressAnimator = null;
+        if (old != null) old.cancel();
     }
 
     public boolean isDragging() { return dragging; }
@@ -187,13 +205,11 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         track.setContentDescription(title + ": " + text);
         float fraction = max == min ? 0f : (index - min) / (float) (max - min);
         if (Float.isNaN(displayed) || !OriGramPressMotion.canAnimate(this)) {
-            if (progressAnimator != null) progressAnimator.cancel();
-            progressAnimator = null;
+            cancelProgressAnimation();
             progressFollow.stop();
             displayed = target = fraction;
         } else if (target != fraction) {
-            if (progressAnimator != null) progressAnimator.cancel();
-            progressAnimator = null;
+            cancelProgressAnimation();
             target = fraction;
             if (dragging) {
                 progressFollow.setTarget(fraction);
@@ -205,8 +221,14 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             progressAnimator.setDuration(220);
             progressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             progressAnimator.addUpdateListener(a -> {
+                if (progressAnimator != a) return;
                 displayed = (Float) a.getAnimatedValue();
                 track.invalidate();
+            });
+            progressAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (progressAnimator == animation) progressAnimator = null;
+                }
             });
             progressAnimator.start();
         }
@@ -261,9 +283,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     @Override protected void onDetachedFromWindow() {
         track.cancelGesture();
         progressFollow.stop();
-        if (progressAnimator != null) progressAnimator.cancel();
-        if (markerAnimator != null) markerAnimator.cancel();
-        progressAnimator = markerAnimator = null;
+        cancelProgressAnimation();
+        cancelMarkerAnimation();
         displayed = target = Float.NaN;
         marker = markerTarget;
         dragging = false;
@@ -310,7 +331,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             boolean changed = pressed != isPressed();
             super.setPressed(pressed);
             if (!changed) return;
-            if (pressAnimator != null) pressAnimator.cancel();
+            cancelPressAnimation();
             float target = pressed ? 1f : 0f;
             if (!OriGramPressMotion.canAnimate(this)) {
                 pressProgress = target;
@@ -321,15 +342,36 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             pressAnimator.setDuration(pressed ? 100L : 180L);
             pressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             pressAnimator.addUpdateListener(a -> {
+                if (pressAnimator != a) return;
                 pressProgress = (Float) a.getAnimatedValue();
                 invalidate();
             });
+            pressAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (pressAnimator == animation) pressAnimator = null;
+                }
+            });
             pressAnimator.start();
         }
-        @Override protected void onDetachedFromWindow() {
-            if (pressAnimator != null) pressAnimator.cancel();
+        private void cancelPressAnimation() {
+            ValueAnimator old = pressAnimator;
             pressAnimator = null;
+            if (old != null) old.cancel();
+        }
+
+        private void resetPressAnimation() {
+            cancelPressAnimation();
             pressProgress = 0f;
+            invalidate();
+        }
+
+        @Override public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            if (!enabled) resetPressAnimation();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            resetPressAnimation();
             super.onDetachedFromWindow();
         }
         @Override protected void onDraw(Canvas canvas) {
@@ -408,8 +450,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                     if (!dragging && Math.abs(event.getX() - downX) > slop
                             && Math.abs(event.getX() - downX) > Math.abs(event.getY() - downY)) {
                         dragging = true;
-                        if (progressAnimator != null) progressAnimator.cancel();
-                        progressAnimator = null;
+                        cancelProgressAnimation();
                         if (OriGramPressMotion.canAnimate(OriGramCapsuleSlider.this)) {
                             progressFollow.snap(Float.isNaN(displayed) ? 0f : displayed);
                             if (!Float.isNaN(target)) progressFollow.setTarget(target);

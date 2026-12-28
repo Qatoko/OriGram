@@ -50,13 +50,24 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private final OriGramValueText valueView;
     private final View arrow, leftArrow;
     private SimpleButtonMenuHost host;
+    private SimpleActionBarMenuOverlay hostOverlay;
     private SimpleActionBarMenuOverlay standaloneOverlay;
+
+    private void releaseHost() {
+        SimpleButtonMenuHost previousHost = host;
+        SimpleActionBarMenuOverlay previousOverlay = hostOverlay;
+        host = null;
+        hostOverlay = null;
+        if (previousHost != null && previousOverlay != null) {
+            previousOverlay.releaseMenuHost(previousHost);
+        }
+    }
 
     public void setStandaloneOverlay(SimpleActionBarMenuOverlay overlay) {
         if (standaloneOverlay == overlay) return;
-        standaloneOverlay = overlay;
         // A retained/recycled control may have moved to another fragment root.
-        if (sheet == null) host = null;
+        if (sheet == null) releaseHost();
+        standaloneOverlay = overlay;
     }
     private int menuMinWidthDp = 112;
     private int menuMaxHeightDp = 0;
@@ -367,6 +378,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     @Override protected void onDetachedFromWindow() {
+        releaseHost();
         updateColors();
         super.onDetachedFromWindow();
     }
@@ -374,6 +386,10 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     @Override public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
         setAlpha(enabled ? 1f : .45f);
+        if (!enabled) {
+            releaseHost();
+            if (accentAnimator != null) updateColors();
+        }
     }
 
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
@@ -464,6 +480,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         if (!isEnabled() || !isAttachedToWindow() || getWidth() <= 0) return;
         SimpleActionBarMenuOverlay overlay = sheet == null ? standaloneOverlay : sheet.getSimpleMenuOverlay();
         if (overlay == null || overlay.getVisibility() == View.VISIBLE && overlay.isOpened()) return;
+        if (hostOverlay != overlay) releaseHost();
         if (host == null) {
             host = new SimpleButtonMenuHost(overlay, sheet == null ? null : sheet.getSimpleMenuGlass(), provider) {
                 @Override public org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createMenuGlass(View owner) {
@@ -485,6 +502,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 }
             };
             host.setButton(this);
+            hostOverlay = overlay;
         }
         ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                 new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), provider);
@@ -506,11 +524,12 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                     Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));
             row.setFocusable(true);
             row.setOnClickListener(v -> {
-                if (!overlay.isOpened()) return;
+                if (!isEnabled() || !isAttachedToWindow() || host == null
+                        || hostOverlay != overlay || !overlay.isOpened() || !overlay.isShown(host)) return;
                 choose.accept(index);
                 refresh();
                 updateRows(rows);
-                if (!multiple) overlay.close(true);
+                if (!multiple && host != null && overlay.isShown(host)) overlay.close(true);
             });
             popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
