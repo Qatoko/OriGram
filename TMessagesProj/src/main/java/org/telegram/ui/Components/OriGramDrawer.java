@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
@@ -30,9 +31,26 @@ import org.telegram.ui.ActionBar.Theme;
 import java.util.IdentityHashMap;
 
 /** Main-screen navigation drawer. It never replaces the underlying tabs or fragment stack. */
-public final class OriGramDrawer extends FrameLayout {
+public final class OriGramDrawer extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
     private final Theme.ResourcesProvider provider;
     private final boolean fromRight;
+    private final int account;
+    private LinearLayout destinations;
+    private boolean watchChats, observingChats, touching, refreshQueued;
+    private static final int[] CHAT_EVENTS = {NotificationCenter.updateInterfaces,
+            NotificationCenter.dialogsNeedReload, NotificationCenter.dialogsUnreadCounterChanged,
+            NotificationCenter.notificationsSettingsUpdated};
+    private final Runnable refreshChats = new Runnable() {
+        @Override public void run() {
+            refreshQueued = false;
+            if (removed || closing || !isAttachedToWindow() || destinations == null) return;
+            if (touching || closeDragging || animator != null || progress < 1f) {
+                queueChatRefresh();
+                return;
+            }
+            OriGramDrawerContent.refreshChats(destinations);
+        }
+    };
     private float downX, downY, downProgress;
     private boolean closeTracking, closeDragging;
     private final Runnable onClosed;
@@ -53,6 +71,7 @@ public final class OriGramDrawer extends FrameLayout {
         super(context);
         this.provider = provider;
         this.fromRight = fromRight;
+        this.account = account;
         this.onClosed = onClosed;
         setClickable(true);
         setFocusable(true);
@@ -177,7 +196,8 @@ public final class OriGramDrawer extends FrameLayout {
     public void setDestinations(int account, boolean dark, boolean showActions, boolean showChats,
                                 java.util.Map<OriGramDrawerItems.Item, Runnable> actions,
                                 java.util.function.LongConsumer openChat) {
-        LinearLayout destinations = new LinearLayout(getContext());
+        watchChats = showChats;
+        destinations = new LinearLayout(getContext());
         destinations.setOrientation(LinearLayout.VERTICAL);
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
         OriGramDrawerContent.populate(destinations, provider, account, dark, showActions, showChats, actions::containsKey,
@@ -243,6 +263,23 @@ public final class OriGramDrawer extends FrameLayout {
             }
         }
         requestFocus();
+        if (watchChats && !observingChats) {
+            observingChats = true;
+            for (int event : CHAT_EVENTS) NotificationCenter.getInstance(account).addObserver(this, event);
+            queueChatRefresh();
+        }
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (account != this.account || !observingChats || closing || removed) return;
+        // Coalesce bursts without postponing indefinitely on a busy account.
+        queueChatRefresh();
+    }
+
+    private void queueChatRefresh() {
+        if (refreshQueued) return;
+        refreshQueued = true;
+        postDelayed(refreshChats, 100);
     }
 
     private void render() {
@@ -281,6 +318,9 @@ public final class OriGramDrawer extends FrameLayout {
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         int action = event.getActionMasked();
         if (closing || removed) return true;
+        if (action == android.view.MotionEvent.ACTION_DOWN) touching = true;
+        else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL)
+            touching = false;
         if (action == android.view.MotionEvent.ACTION_DOWN) {
             closeDragging = false;
             downX = event.getX();
@@ -378,6 +418,12 @@ public final class OriGramDrawer extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         stopAnimation();
+        removeCallbacks(refreshChats);
+        refreshQueued = touching = false;
+        if (observingChats) {
+            observingChats = false;
+            for (int event : CHAT_EVENTS) NotificationCenter.getInstance(account).removeObserver(this, event);
+        }
         for (java.util.Map.Entry<View, Integer> entry : accessibility.entrySet())
             entry.getKey().setImportantForAccessibility(entry.getValue());
         accessibility.clear();

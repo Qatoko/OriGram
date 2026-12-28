@@ -220,6 +220,59 @@ public final class OriGramDrawerChats {
         return badge;
     }
 
+    /** Existing cells keep their avatar, click listener and position when unread state changes. */
+    static final class ChatCell extends LinearLayout {
+        private final Theme.ResourcesProvider provider;
+        private final int account;
+        private final long did;
+        private final boolean compact;
+        private FrameLayout avatarGroup;
+        private View badge;
+        private String name;
+        private int lastCount = -1;
+        private boolean lastMark, lastMuted;
+
+        ChatCell(Context context, Theme.ResourcesProvider provider, int account, long did, boolean compact) {
+            super(context);
+            this.provider = provider;
+            this.account = account;
+            this.did = did;
+            this.compact = compact;
+        }
+
+        void refreshUnread() {
+            MessagesController controller = MessagesController.getInstance(account);
+            TLRPC.Dialog dialog = controller.dialogs_dict.get(did);
+            int count = dialog == null ? 0 : Math.max(0, dialog.unread_count);
+            boolean marked = dialog != null && dialog.unread_mark;
+            boolean muted = (count > 0 || marked) && controller.isDialogMuted(did, 0);
+            if (lastCount == count && lastMark == marked && lastMuted == muted) return;
+            lastCount = count;
+            lastMark = marked;
+            lastMuted = muted;
+            if (badge != null) {
+                if (compact) avatarGroup.removeView(badge);
+                else removeView(badge);
+            }
+            badge = unreadBadge(getContext(), provider, controller, did, dialog, compact);
+            if (badge != null) {
+                boolean dot = count == 0;
+                if (compact) {
+                    avatarGroup.addView(badge, new FrameLayout.LayoutParams(
+                            dot ? dp(10) : -2, dp(dot ? 10 : 17), Gravity.TOP | Gravity.RIGHT));
+                } else {
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                            dot ? dp(10) : -2, dp(dot ? 10 : 22));
+                    params.leftMargin = dp(8);
+                    addView(badge, params);
+                }
+            }
+            setContentDescription(badge == null ? name : name + ", " + (count > 0
+                    ? LocaleController.formatPluralString("NewMessages", count)
+                    : LocaleController.getString(R.string.OriGramDrawerMarkedUnread)));
+        }
+    }
+
     public static View createRow(Context context, Theme.ResourcesProvider provider, int account,
                                  long did, Runnable action) {
         return createCell(context, provider, account, did, false, action);
@@ -229,7 +282,7 @@ public final class OriGramDrawerChats {
                                  long did, boolean compact, Runnable action) {
         if (chatArguments(account, did) == null) return null;
         MessagesController controller = MessagesController.getInstance(account);
-        LinearLayout row = new LinearLayout(context);
+        ChatCell row = new ChatCell(context, provider, account, did, compact);
         boolean captions = compact && OriGramDrawerItems.horizontalCaptions();
         row.setOrientation(captions ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         row.setGravity(compact ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
@@ -257,17 +310,11 @@ public final class OriGramDrawerChats {
             name = chat.title;
         }
         avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        TLRPC.Dialog dialog = controller.dialogs_dict.get(did);
-        View badge = unreadBadge(context, provider, controller, did, dialog, compact);
-        boolean dot = badge != null && dialog.unread_count <= 0;
-        if (compact && badge != null) {
-            // Reserve a little horizontal space so the counter is not clipped in a four-cell row.
-            FrameLayout avatarGroup = new FrameLayout(context);
-            avatarGroup.addView(avatar, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
-            FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(
-                    dot ? dp(10) : -2, dp(dot ? 10 : 17), Gravity.TOP | Gravity.RIGHT);
-            avatarGroup.addView(badge, badgeParams);
-            row.addView(avatarGroup, new LinearLayout.LayoutParams(dp(48), dp(36)));
+        if (compact) {
+            // Fixed geometry avoids moving avatars when the count appears or disappears.
+            row.avatarGroup = new FrameLayout(context);
+            row.avatarGroup.addView(avatar, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
+            row.addView(row.avatarGroup, new LinearLayout.LayoutParams(dp(48), dp(36)));
         } else {
             row.addView(avatar, new LinearLayout.LayoutParams(dp(36), dp(36)));
         }
@@ -286,19 +333,8 @@ public final class OriGramDrawerChats {
             title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.addView(title, lp);
         }
-        if (!compact && badge != null) {
-            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
-                    dot ? dp(10) : -2, dp(dot ? 10 : 22));
-            badgeParams.leftMargin = dp(8);
-            row.addView(badge, badgeParams);
-        }
-        CharSequence description = name;
-        if (badge != null) {
-            description = name + ", " + (dialog.unread_count > 0
-                    ? LocaleController.formatPluralString("NewMessages", dialog.unread_count)
-                    : LocaleController.getString(R.string.OriGramDrawerMarkedUnread));
-        }
-        row.setContentDescription(description);
+        row.name = name;
+        row.refreshUnread();
         if (action != null) {
             if (compact && android.os.Build.VERSION.SDK_INT >= 26) row.setTooltipText(name);
             row.setFocusable(true);
