@@ -20,4 +20,5 @@
     <string name="OriGramDrawerLeftPanel">Левая панель</string>
     <string name="OriGramDrawerRightPanel">Правая панель</string>
     <string name="OriGramDrawerMoveHint">Нажмите на пункт или перетащите его в другую панель</string>
+    <string name="OriGramDrawerProfileSide">Профиль и аккаунты</string>
 </resources>

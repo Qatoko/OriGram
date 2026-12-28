@@ -176,10 +176,11 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         });
     }
 
-    public void setChatPanelHeader(Runnable edit) {
+    public void setPanelHeader(Runnable edit) {
         profile.setVisibility(GONE);
         TextView heading = new TextView(getContext());
-        heading.setText(LocaleController.getString(R.string.OriGramDrawerRightPanel));
+        heading.setText(LocaleController.getString(fromRight
+                ? R.string.OriGramDrawerRightPanel : R.string.OriGramDrawerLeftPanel));
         heading.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
         heading.setTextSize(20);
         heading.setTypeface(AndroidUtilities.bold());

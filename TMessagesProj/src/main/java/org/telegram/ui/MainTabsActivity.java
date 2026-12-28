@@ -1028,9 +1028,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         oriGramDrawer = drawer;
         boolean split = org.telegram.ui.Components.OriGramDrawerItems.side()
                 == org.telegram.ui.Components.OriGramDrawerItems.SPLIT;
-        boolean chatPanel = split && fromRight;
-        if (chatPanel) {
-            drawer.setChatPanelHeader(() -> presentFragment(new OriGramDrawerSettingsActivity()));
+        boolean showProfile = !split || (fromRight
+                ? org.telegram.ui.Components.OriGramDrawerItems.RIGHT
+                : org.telegram.ui.Components.OriGramDrawerItems.LEFT)
+                == org.telegram.ui.Components.OriGramDrawerItems.profileSide();
+        if (!showProfile) {
+            drawer.setPanelHeader(() -> presentFragment(new OriGramDrawerSettingsActivity()));
         } else {
             ArrayList<View> accountRows = new ArrayList<>();
             for (int account : activeAccounts()) {
@@ -1090,7 +1093,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             chat.setCurrentAccount(currentAccount);
             presentFragment(chat);
         });
-        if (!chatPanel) drawer.setProfileAction(this::openProfileFromSettings);
+        if (showProfile) drawer.setProfileAction(this::openProfileFromSettings);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();
         if (!gesture) drawer.open();

@@ -44,7 +44,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -142,6 +142,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             entries.add(new Entry(null, ADD_CHAT, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, SIDE, 1));
+        if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT)
+            entries.add(new Entry(null, PROFILE_SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
         entries.add(new Entry(null, RECENT, 1));
         entries.add(new Entry(null, UNREAD, 1));
@@ -608,6 +610,17 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                                 rebuild();
                             });
                         }, false, null);
+            } else if (type == PROFILE_SIDE) {
+                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                        getString(R.string.OriGramDrawerProfileSide), new String[]{
+                        getString(R.string.OriGramDrawerLeft), getString(R.string.OriGramDrawerRight)},
+                        side -> OriGramDrawerItems.profileSide() == side, side -> {
+                            if (lifted != null || destroyed || OriGramDrawerItems.profileSide() == side) return;
+                            animateChange(null, () -> {
+                                OriGramDrawerItems.setProfileSide(side);
+                                rebuild();
+                            });
+                        }, false, null);
             } else if (type == RECENT || type == UNREAD) {
                 final String block = type == RECENT ? OriGramDrawerLayout.RECENT : OriGramDrawerLayout.UNREAD;
                 final int[] limits = {0, 3, 5, 10};
@@ -658,10 +671,17 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             holder.itemView.setTag(e.key() == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.key());
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
             else if (e.type == LEFT_HEADING || e.type == RIGHT_HEADING) {
+                int side = e.type == LEFT_HEADING ? OriGramDrawerItems.LEFT : OriGramDrawerItems.RIGHT;
+                String title = getString(side == OriGramDrawerItems.LEFT
+                        ? R.string.OriGramDrawerLeftPanel : R.string.OriGramDrawerRightPanel);
+                if (OriGramDrawerItems.profileSide() == side) {
+                    title += " · " + getString(R.string.OriGramDrawerProfileSide);
+                }
+                ((android.widget.TextView) holder.itemView).setText(title);
                 setHeadingTarget(holder.itemView, candidate != null && candidate.target == null
-                        && candidate.panel == (e.type == LEFT_HEADING ? OriGramDrawerItems.LEFT : OriGramDrawerItems.RIGHT));
+                        && candidate.panel == side);
             }
-            else if (e.type == SIDE || e.type == RECENT || e.type == UNREAD) {
+            else if (e.type == SIDE || e.type == PROFILE_SIDE || e.type == RECENT || e.type == UNREAD) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;

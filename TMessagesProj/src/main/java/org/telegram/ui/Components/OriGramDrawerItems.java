@@ -14,7 +14,7 @@ import java.util.Set;
 public final class OriGramDrawerItems {
     private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
             SHOWN = "shown_optional", CAPTIONS = "horizontal_captions",
-            SIDE = "side", EDGE = "edge_gesture";
+            SIDE = "side", EDGE = "edge_gesture", PROFILE_SIDE = "profile_side";
     public static final int LEFT = 0, RIGHT = 1, BOTH = 2, SPLIT = 3;
     public static final int MAX_HORIZONTAL = 4;
 
@@ -238,6 +238,15 @@ public final class OriGramDrawerItems {
         edit.apply();
     }
 
+    /** Profile and account switching remain together and appear once in split mode. */
+    public static int profileSide() {
+        return prefs().getInt(PROFILE_SIDE, LEFT) == RIGHT ? RIGHT : LEFT;
+    }
+
+    public static void setProfileSide(int side) {
+        prefs().edit().putInt(PROFILE_SIDE, side == RIGHT ? RIGHT : LEFT).apply();
+    }
+
     public static boolean edgeGesture() {
         return prefs().getBoolean(EDGE, false);
     }
@@ -248,6 +257,6 @@ public final class OriGramDrawerItems {
 
     public static void reset() {
         prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS)
-                .remove(SIDE).remove(EDGE).apply();
+                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).apply();
     }
 }
