@@ -101,16 +101,16 @@ public final class OriGramControlMorph {
         CaptureBudget budget = new CaptureBudget();
         try {
             collect(root, x, y, viewport.getWidth(), viewport.getHeight(), fallback, classifier, tiles, budget);
+            tiles.sort((a, b) -> {
+                int row = Float.compare(a.bounds.top, b.bounds.top);
+                return row != 0 ? row : Float.compare(a.bounds.left, b.bounds.left);
+            });
+            return tiles;
         } catch (OutOfMemoryError | RuntimeException ignored) {
-            // Keep the new live controls usable if a snapshot cannot be created.
+            // Keep the new live controls usable if capture or sorting fails.
             budget.discard();
             return null;
         }
-        tiles.sort((a, b) -> {
-            int row = Float.compare(a.bounds.top, b.bounds.top);
-            return row != 0 ? row : Float.compare(a.bounds.left, b.bounds.left);
-        });
-        return tiles;
     }
 
     private static void collect(View view, int x, int y, int width, int height,
@@ -397,6 +397,7 @@ public final class OriGramControlMorph {
             copy.sectionSurface = tile.sectionSurface;
             copy.topRadius = tile.topRadius;
             copy.bottomRadius = tile.bottomRadius;
+            copy.menuSurfaceAlpha = tile.menuSurfaceAlpha;
             destination.add(copy);
         }
     }
@@ -436,6 +437,9 @@ public final class OriGramControlMorph {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final RectF labelRect = new RectF();
+        private final RectF imageRect = new RectF();
+        private final RectF blendRect = new RectF();
+        private final RectF blendSecond = new RectF();
         final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
         final RectF rect = new RectF();
         final RectF viewport = new RectF();
@@ -583,14 +587,20 @@ public final class OriGramControlMorph {
 
         private float mix(float a, float b, float t) { return a + (b - a) * t; }
 
+        private void imageBounds(Tile tile, RectF bounds, RectF result) {
+            float hw = tile.image.getWidth() / 2f, hh = tile.image.getHeight() / 2f;
+            float cx = bounds.centerX(), cy = bounds.centerY();
+            result.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        }
+
         private void image(Canvas canvas, Tile tile, RectF bounds, float opacity) {
             if (tile.sectionSurface || tile.image == null) return;
             int alpha = Math.round(255f * tile.alpha * opacity);
             if (alpha <= 0) return;
             paint.setAlpha(alpha);
             // Keep text/icons at natural size while the capsule changes shape.
-            canvas.drawBitmap(tile.image, bounds.centerX() - tile.image.getWidth() / 2f,
-                    bounds.centerY() - tile.image.getHeight() / 2f, paint);
+            imageBounds(tile, bounds, imageRect);
+            canvas.drawBitmap(tile.image, null, imageRect, paint);
         }
 
         /** Only a genuine two-image blend needs an isolated additive layer. */
@@ -608,7 +618,11 @@ public final class OriGramControlMorph {
                 canvas.restoreToCount(save);
                 return;
             }
-            int layer = canvas.saveLayer(bounds, null);
+            imageBounds(old, bounds, blendRect);
+            imageBounds(next, bounds, blendSecond);
+            blendRect.union(blendSecond);
+            if (!blendRect.intersect(bounds)) return;
+            int layer = canvas.saveLayer(blendRect, null);
             image(canvas, old, bounds, 1f - t);
             paint.setXfermode(additive);
             image(canvas, next, bounds, t);
@@ -620,9 +634,7 @@ public final class OriGramControlMorph {
             return tile != null && tile.labels != null && i < tile.labels.length ? tile.labels[i] : null;
         }
 
-        private void drawLabel(Canvas canvas, Label label, RectF bounds,
-                               float x, float y, float opacity, float tileAlpha) {
-            if (label == null || opacity <= 0f || bounds.isEmpty()) return;
+        private void labelBounds(Label label, RectF bounds, float x, float y, RectF result) {
             // Keep the entire subtitle visible even when the new capsule is taller.
             // Shrink only if it physically cannot fit, not for ordinary height changes.
             float scale = Math.min(1f, Math.min(bounds.width() / label.image.getWidth(),
@@ -631,12 +643,18 @@ public final class OriGramControlMorph {
             float hh = label.image.getHeight() * scale / 2f;
             float cx = Math.max(bounds.left + hw, Math.min(bounds.right - hw, bounds.centerX() + x));
             float cy = Math.max(bounds.top + hh, Math.min(bounds.bottom - hh, bounds.centerY() + y));
+            result.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        }
+
+        private void drawLabel(Canvas canvas, Label label, RectF bounds,
+                               float x, float y, float opacity, float tileAlpha) {
+            if (label == null || opacity <= 0f || bounds.isEmpty()) return;
             // Explicit destination rectangle avoids density conversion and
             // nested alpha layers, which can suppress fine subtitle glyphs.
             int alpha = Math.round(255f * opacity * label.alpha * tileAlpha);
             if (alpha <= 0) return;
             labelPaint.setAlpha(alpha);
-            labelRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+            labelBounds(label, bounds, x, y, labelRect);
             canvas.drawBitmap(label.image, null, labelRect, labelPaint);
         }
 
@@ -1003,7 +1021,18 @@ public final class OriGramControlMorph {
                     // Same action icon with a different tint or raster size:
                     // blend at one moving center, never fade the whole icon out.
                     float x = mix(old.x, next.x, t), y = mix(old.y, next.y, t);
-                    int layer = canvas.saveLayer(bounds, null);
+                    int oldAlpha = Math.round(255f * (1f - t) * old.alpha * a.alpha);
+                    int nextAlpha = Math.round(255f * t * next.alpha * b.alpha);
+                    if (oldAlpha <= 0 || nextAlpha <= 0) {
+                        if (oldAlpha > 0) drawLabel(canvas, old, bounds, x, y, 1f - t, a.alpha);
+                        if (nextAlpha > 0) drawLabel(canvas, next, bounds, x, y, t, b.alpha);
+                        continue;
+                    }
+                    labelBounds(old, bounds, x, y, blendRect);
+                    labelBounds(next, bounds, x, y, blendSecond);
+                    blendRect.union(blendSecond);
+                    if (!blendRect.intersect(bounds)) continue;
+                    int layer = canvas.saveLayer(blendRect, null);
                     drawLabel(canvas, old, bounds, x, y, 1f - t, a.alpha);
                     labelPaint.setXfermode(additive);
                     drawLabel(canvas, next, bounds, x, y, t, b.alpha);
@@ -1201,14 +1230,19 @@ public final class OriGramControlMorph {
                     Tile source = slot.old != null && (slot.next == null || !slot.sequential || t < .5f)
                             ? slot.old : slot.next;
                     if (opacity <= 0f && (!source.shaped || surfaceOpacity <= 0f)) continue;
-                    int width = Math.max(1, Math.round(bounds.width()));
-                    int height = Math.max(1, Math.round(bounds.height()));
-                    if ((long) width * height > 2_000_000L)
-                        throw new IllegalStateException("Morph row too large");
-                    Bitmap bitmap = budget.allocate(width, height);
-                    Canvas canvas = new Canvas(bitmap);
-                    canvas.translate(-bounds.left, -bounds.top);
-                    drawMenuArtwork(canvas, slot, bounds, t, opacity);
+                    // A collapsing row may still have an analytic surface
+                    // after its artwork has disappeared. No bitmap is needed.
+                    Bitmap bitmap = null;
+                    if (Math.round(255f * opacity) > 0) {
+                        int width = Math.max(1, Math.round(bounds.width()));
+                        int height = Math.max(1, Math.round(bounds.height()));
+                        if ((long) width * height > 2_000_000L)
+                            throw new IllegalStateException("Morph row too large");
+                        bitmap = budget.allocate(width, height);
+                        Canvas canvas = new Canvas(bitmap);
+                        canvas.translate(-bounds.left, -bounds.top);
+                        drawMenuArtwork(canvas, slot, bounds, t, opacity);
+                    }
                     // An interrupted frame must own its geometry; the slot's
                     // cached rectangle will be overwritten by the next frame.
                     Tile tile = new Tile(bitmap, new RectF(bounds), source.capsule, source.nativeViewport,
