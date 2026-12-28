@@ -22,7 +22,7 @@ final class OriGramNativeDraftInventory {
         return System.identityHashCode(draft) + ":" + draft.recordTimeCount + ":" + draft.left + ":" + draft.right + ":" + draft.once;
     }
 
-    private static boolean visibleText(TLRPC.DraftMessage draft) {
+    static boolean visibleText(TLRPC.DraftMessage draft) {
         return draft != null && !(draft instanceof TLRPC.TL_draftMessageEmpty)
                 && (!TextUtils.isEmpty(draft.message) || draft.reply_to != null || draft.rich_message != null
                     || draft.effect != 0 || draft.suggested_post != null);

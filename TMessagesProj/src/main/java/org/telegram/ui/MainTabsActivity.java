@@ -1079,6 +1079,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 case DEVICES: action = () -> presentFragment(new SessionsActivity(0)); break;
                 case LANGUAGE: action = () -> presentFragment(new LanguageSelectActivity()); break;
                 case EDIT_DRAWER: action = () -> presentFragment(new OriGramDrawerSettingsActivity()); break;
+                case DRAFT_INVENTORY: action = () -> {
+                    OriGramAttachmentDraftsActivity page = new OriGramAttachmentDraftsActivity();
+                    page.setCurrentAccount(currentAccount);
+                    presentFragment(page);
+                }; break;
                 default: continue;
             }
             actions.put(item, action);

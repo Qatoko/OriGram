@@ -25,5 +25,6 @@
     <string name="OriGramDrawerUnpinShortcut">Unpin from side menu</string>
     <string name="OriGramDrawerForgetRecent">Remove from recent chats</string>
     <string name="OriGramDrawerClearHistory">Clear recent chats</string>
-    <string name="OriGramDrawerDraftChats">Chats with text drafts</string>
+    <string name="OriGramDrawerDraftChats">Chats with drafts</string>
+    <string name="OriGramDrawerDraftInventory">All drafts</string>
 </resources>

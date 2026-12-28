@@ -37,7 +37,8 @@ public final class OriGramDrawerItems {
         PROXY("proxy", R.drawable.msg2_data, R.string.ProxySettings, false),
         DEVICES("devices", R.drawable.msg2_devices, R.string.Devices, false),
         LANGUAGE("language", R.drawable.msg2_language, R.string.Language, false),
-        EDIT_DRAWER("edit_drawer", R.drawable.msg_settings_old, R.string.OriGramDrawerTitle, false);
+        EDIT_DRAWER("edit_drawer", R.drawable.msg_settings_old, R.string.OriGramDrawerTitle, false),
+        DRAFT_INVENTORY("draft_inventory", R.drawable.filled_fab_compose_32, R.string.OriGramDrawerDraftInventory, false);
 
         public final String key;
         private final int icon, label;

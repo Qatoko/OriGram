@@ -25,5 +25,6 @@
     <string name="OriGramDrawerUnpinShortcut">Открепить из бокового меню</string>
     <string name="OriGramDrawerForgetRecent">Убрать из недавних</string>
     <string name="OriGramDrawerClearHistory">Очистить недавние чаты</string>
-    <string name="OriGramDrawerDraftChats">Чаты с текстовыми черновиками</string>
+    <string name="OriGramDrawerDraftChats">Чаты с черновиками</string>
+    <string name="OriGramDrawerDraftInventory">Все черновики</string>
 </resources>

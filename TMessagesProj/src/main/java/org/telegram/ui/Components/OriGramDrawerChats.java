@@ -82,7 +82,7 @@ public final class OriGramDrawerChats {
         prefs().edit().putInt(owner + "_draft_limit", n).apply();
     }
 
-    /** Read native, nonempty text drafts only; do not copy their contents to preferences. */
+    /** Read native drafts using the same eligibility rules as the unified inventory. */
     static ArrayList<Long> drafts(int account) {
         ArrayList<Long> ids = new ArrayList<>();
         int max = draftLimit(account);
@@ -94,11 +94,22 @@ public final class OriGramDrawerChats {
         for (int i = 0; i < drafts.size(); i++) {
             long did = drafts.keyAt(i);
             TLRPC.DraftMessage draft = media.getDraft(did, 0);
-            if (draft == null || draft instanceof TLRPC.TL_draftMessageEmpty
-                    || TextUtils.isEmpty(draft.message) || pinned.contains(did)
+            if (!OriGramNativeDraftInventory.visibleText(draft) || pinned.contains(did)
                     || chatArguments(account, did) == null) continue;
             dates.put(did, draft.date);
             ids.add(did);
+        }
+        long user = UserConfig.getInstance(account).getClientUserId();
+        if (user != 0) {
+            for (MediaDataController.DraftVoice voice : media.getOriGramDraftVoices().values()) {
+                if (voice == null || voice.oriGramOwner != user || voice.oriGramTopic != 0
+                        || pinned.contains(voice.oriGramDialog) || dates.containsKey(voice.oriGramDialog)
+                        || chatArguments(account, voice.oriGramDialog) == null) continue;
+                // Native voice records have no reliable modification date.
+                // Keep them after dated text drafts; never guess from audio paths or IDs.
+                dates.put(voice.oriGramDialog, Integer.MIN_VALUE);
+                ids.add(voice.oriGramDialog);
+            }
         }
         ids.sort((a, b) -> {
             int byDate = Integer.compare(dates.get(b), dates.get(a));
