@@ -15,7 +15,9 @@ import androidx.core.view.OneShotPreDrawListener;
 
 /** A small live preview section: keep its previous artwork only during a local change. */
 public final class OriGramPreviewSampleSection extends LinearLayout {
-    private static final long PIXEL_LIMIT = 400_000L;
+    private static final long DEFAULT_PIXEL_LIMIT = 400_000L;
+    private final long pixelLimit;
+    private final boolean centerOldFrame;
     private static final long DURATION = 180L;
     private final Paint framePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect visible = new Rect();
@@ -26,7 +28,13 @@ public final class OriGramPreviewSampleSection extends LinearLayout {
     private float oldAlpha;
 
     public OriGramPreviewSampleSection(Context context) {
+        this(context, DEFAULT_PIXEL_LIMIT, true);
+    }
+
+    public OriGramPreviewSampleSection(Context context, long pixelLimit, boolean centerOldFrame) {
         super(context);
+        this.pixelLimit = pixelLimit;
+        this.centerOldFrame = centerOldFrame;
     }
 
     /** Call just before replacing the native content. A burst shares its first frame. */
@@ -37,7 +45,7 @@ public final class OriGramPreviewSampleSection extends LinearLayout {
         }
         if (previousFrame != null || getWidth() <= 0 || getHeight() <= 0
                 || getAlpha() == 0f || !getLocalVisibleRect(visible) || visible.isEmpty()
-                || (long) getWidth() * getHeight() > PIXEL_LIMIT) return;
+                || (long) getWidth() * getHeight() > pixelLimit) return;
         Bitmap frame = null;
         try {
             frame = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
@@ -73,7 +81,7 @@ public final class OriGramPreviewSampleSection extends LinearLayout {
         invalidate();
     }
 
-    private void finishContentChange() {
+    public void finishContentChange() {
         if (pending == null && animator == null && previousFrame == null) return;
         if (pending != null) {
             pending.removeListener();
@@ -94,7 +102,7 @@ public final class OriGramPreviewSampleSection extends LinearLayout {
         if (!canvas.isHardwareAccelerated() || previousFrame == null || oldAlpha <= 0f) return;
         // A font may change the section height. Preserve the old glyph scale,
         // centering it in the new block rather than stretching its pixels.
-        int top = (getHeight() - previousFrame.getHeight()) / 2;
+        int top = centerOldFrame ? (getHeight() - previousFrame.getHeight()) / 2 : 0;
         destination.set(0, top, getWidth(), top + previousFrame.getHeight());
         int save = canvas.save();
         canvas.clipRect(0, 0, getWidth(), getHeight());

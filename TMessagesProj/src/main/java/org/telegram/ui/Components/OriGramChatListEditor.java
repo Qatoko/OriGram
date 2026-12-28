@@ -58,7 +58,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final ArrayList<View> controlRows = new ArrayList<>();
     private final OriGramPreviewEditor.Panel panel;
     private final FrameLayout previewArea;
-    private final LinearLayout previewCard;
+    private final OriGramPreviewSampleSection previewCard;
     private int previewFolder, rememberedPreviewFolder, folderTarget = -1;
     private android.graphics.Bitmap incomingFolder;
     private final ScrollView controlsScroll;
@@ -146,7 +146,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         previewArea.setOnClickListener(v -> {if(avatarEditType>=0)openAvatarEditor(-1);else close.run();});
         addView(previewArea, new LayoutParams(-1, 0, 1f));
 
-        previewCard = new LinearLayout(context);
+        previewCard = new OriGramPreviewSampleSection(context, 1_500_000L, false);
         previewCard.setOrientation(VERTICAL);
         previewCard.setBackground(rounded(color(Theme.key_windowBackgroundWhite), 16));
         previewCard.setClipToOutline(true);
@@ -343,6 +343,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private boolean handlePreviewSwipe(RecyclerView list, MotionEvent event) {
         int type = event.getActionMasked();
         if (type == MotionEvent.ACTION_DOWN) {
+            previewCard.finishContentChange();
             clearPreviewSwipe();
             swipeDownX = event.getX();
             swipeDownY = event.getY();
@@ -1192,6 +1193,14 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         });
     }
 
+    /** Discrete settings changes only. Native drag/scroll rendering stays live. */
+    private void beginPreviewChange() {
+        if (previewSwiping || previewSwipeAnimator != null || folderOffset != 0f
+                || preview.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
+                || bodyMorph != null || pendingTab >= 0) return;
+        previewCard.beginContentChange();
+    }
+
     private void refreshPreview() {
         updatePreviewOrder(true);
     }
@@ -1304,6 +1313,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             buildControls();
             return;
         }
+        previewCard.finishContentChange();
         startBodyMorph(tab);
     }
 
@@ -1460,6 +1470,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             expanded.setLabelIcon(R.drawable.origram_control_list);
             expanded.setChecked(SharedConfig.useThreeLinesLayout);
             expanded.setOnClickListener(v -> {
+                beginPreviewChange();
                 SharedConfig.setUseThreeLinesLayout(!SharedConfig.useThreeLinesLayout);
                 expanded.setChecked(SharedConfig.useThreeLinesLayout);
                 refreshPreview();
@@ -1472,6 +1483,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     new String[]{tr("Стандартный порядок", "Standard order"),
                             tr("Под закреплёнными", "Below pinned"), tr("Над закреплёнными", "Above pinned")},
                     i -> SharedConfig.getOriGramUnreadPriority() == i, i -> {
+                        if (SharedConfig.getOriGramUnreadPriority() != i) beginPreviewChange();
                         SharedConfig.setOriGramUnreadPriority(i);
                         updatePreviewOrder(false);
                         queueRefreshReal();
@@ -1505,6 +1517,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             senders.setLabelIcon(R.drawable.msg_groups);
             senders.setChecked(SharedConfig.isOriGramSenderAvatars());
             senders.setOnClickListener(v -> {
+                beginPreviewChange();
                 SharedConfig.setOriGramSenderAvatars(!SharedConfig.isOriGramSenderAvatars());
                 senders.setChecked(SharedConfig.isOriGramSenderAvatars());
                 refreshPreview();
@@ -1516,6 +1529,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             online.setLabelIcon(R.drawable.msg_online);
             online.setChecked(SharedConfig.isOriGramOnlineIndicator());
             online.setOnClickListener(v -> {
+                beginPreviewChange();
                 SharedConfig.setOriGramOnlineIndicator(!SharedConfig.isOriGramOnlineIndicator());
                 online.setChecked(SharedConfig.isOriGramOnlineIndicator());
                 refreshPreview();
@@ -1530,6 +1544,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             updateExceptions.run();
             exceptions.setOnClickListener(v->OriGramAvatarExceptionsDialog.show(getContext(),account,provider,russian,()->{
                 updateExceptions.run();
+                beginPreviewChange();
                 refreshPreviewAvatarType(-1);
                 queueRefreshReal();
             }));
@@ -1537,6 +1552,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         } else if (selected == 2) {
             OriGramSecondsControl seconds = new OriGramSecondsControl(getContext(), provider,
                     SharedConfig.SECONDS_CHAT_LIST, () -> {
+                beginPreviewChange();
                 refreshPreview();
                 queueRefreshReal();
             });
@@ -1547,6 +1563,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             activity.setChecked(SharedConfig.MessageOption.DIALOG_ACTIVITY_STATUS.enabled());
             activity.setOnClickListener(v -> {
                 SharedConfig.MessageOption option = SharedConfig.MessageOption.DIALOG_ACTIVITY_STATUS;
+                beginPreviewChange();
                 option.set(!option.enabled());
                 activity.setChecked(option.enabled());
                 refreshPreview();
@@ -1639,6 +1656,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private void createFolderPreview() {
         // Frozen account folders: no filter selection, edits or network requests.
         folderPreview = createFolderStripPreview(getContext(), provider, previewFolders, id -> {
+            previewCard.finishContentChange();
             if (!foldersOnly) {
                 clearPreviewSwipe();
                 setPreviewFolder(id);
@@ -1787,6 +1805,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             int next = v == name ? OriGramFolderLayout.toggleName(mode)
                     : v == icon ? OriGramFolderLayout.toggleIcon(mode) : mode;
             if (v != counter && mode == next) return;
+            beginPreviewChange();
             SharedConfig.setOriGramFolderArrangement(next,
                     v == counter ? !SharedConfig.isOriGramFolderCounterVisible() : SharedConfig.isOriGramFolderCounterVisible(),
                     SharedConfig.getOriGramFolderNamePosition(), SharedConfig.getOriGramFolderCounterPosition());
@@ -1811,6 +1830,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         onlyUnmuted.setChecked(SharedConfig.isOriGramFolderCounterUnmutedOnly());
         onlyUnmuted.setOnClickListener(v -> {
             boolean enabled = !SharedConfig.isOriGramFolderCounterUnmutedOnly();
+            beginPreviewChange();
             SharedConfig.setOriGramFolderCounterUnmutedOnly(enabled);
             onlyUnmuted.setChecked(enabled);
             refreshFolderPreview();
@@ -1855,6 +1875,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         OriGramSettingsStrings.ogText("folder_selector_outline"),
                         OriGramSettingsStrings.ogText("folder_selector_line")},
                 i -> SharedConfig.getOriGramFolderSelectorStyle() == i, i -> {
+                    if (SharedConfig.getOriGramFolderSelectorStyle() != i) beginPreviewChange();
                     SharedConfig.setOriGramFolderSelectorStyle(i);
                     refreshFolderPreview();
                     queueRefreshReal();
@@ -1868,6 +1889,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         hideAll.setChecked(SharedConfig.isOriGramHideAllChats());
         hideAll.setOnClickListener(v -> {
             boolean enabled = !SharedConfig.isOriGramHideAllChats();
+            beginPreviewChange();
             SharedConfig.setOriGramHideAllChats(enabled);
             hideAll.setChecked(enabled);
             rebuildVisibleFolderPreview();
@@ -2236,6 +2258,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             settling = true;
             releaseProgress = 0f;
             if (apply && candidate != initialPosition()) {
+                beginPreviewChange();
                 SharedConfig.setOriGramFolderArrangement(SharedConfig.getOriGramFolderMode(),
                         SharedConfig.isOriGramFolderCounterVisible(),
                         movesName() ? candidate : namePosition, movesName() ? counterPosition : candidate);
