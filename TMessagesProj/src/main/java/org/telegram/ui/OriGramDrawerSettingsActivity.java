@@ -47,7 +47,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_STYLE = 20, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -189,12 +189,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             appendPanel(OriGramDrawerItems.BOTH);
             if (canAdd) entries.add(new Entry(null, ADD_ITEM, 1));
         }
-        entries.add(new Entry(null, PROFILE_STYLE, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
-        if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT)
-            entries.add(new Entry(null, PROFILE_SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
         if (OriGramDrawerChats.hasHistory(currentAccount))
             entries.add(new Entry(null, CLEAR_HISTORY, 1));
@@ -456,6 +453,44 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         return !destroyed && lifted == null && currentAccount == account
                 && UserConfig.getInstance(account).getClientUserId() == owner
                 && (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) == (panel != OriGramDrawerItems.BOTH);
+    }
+
+    private void chooseProfileAppearance(View anchor) {
+        if (destroyed || lifted != null) return;
+        final int account = currentAccount;
+        final long owner = UserConfig.getInstance(account).getClientUserId();
+        if (owner == 0) return;
+        ItemOptions options = ItemOptions.makeOptions(this, anchor);
+        for (boolean compact : new boolean[]{false, true}) {
+            options.addChecked(OriGramDrawerItems.compactProfile() == compact,
+                    getString(compact ? R.string.OriGramDrawerProfileCompact : R.string.OriGramDrawerProfileLarge), () -> {
+                        if (destroyed || lifted != null || currentAccount != account
+                                || UserConfig.getInstance(account).getClientUserId() != owner
+                                || OriGramDrawerItems.compactProfile() == compact) return;
+                        animateChange(null, () -> {
+                            OriGramDrawerItems.setCompactProfile(compact);
+                            rebuild();
+                        });
+                    });
+        }
+        if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
+            options.addGap();
+            for (int side : new int[]{OriGramDrawerItems.LEFT, OriGramDrawerItems.RIGHT}) {
+                options.addChecked(OriGramDrawerItems.profileSide() == side,
+                        getString(side == OriGramDrawerItems.LEFT
+                                ? R.string.OriGramDrawerLeftPanel : R.string.OriGramDrawerRightPanel), () -> {
+                            if (destroyed || lifted != null || currentAccount != account
+                                    || UserConfig.getInstance(account).getClientUserId() != owner
+                                    || OriGramDrawerItems.side() != OriGramDrawerItems.SPLIT
+                                    || OriGramDrawerItems.profileSide() == side) return;
+                            animateChange(null, () -> {
+                                OriGramDrawerItems.setProfileSide(side);
+                                rebuild();
+                            });
+                        });
+            }
+        }
+        options.show();
     }
 
     private void chooseItem(View anchor, int panel) {
@@ -826,28 +861,6 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 sample.setOrientation(LinearLayout.VERTICAL);
                 sample.setGravity(Gravity.CENTER_HORIZONTAL);
                 view = sample;
-            } else if (type == PROFILE_STYLE) {
-                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
-                        getString(R.string.OriGramDrawerProfileStyle), new String[]{
-                        getString(R.string.OriGramDrawerProfileLarge), getString(R.string.OriGramDrawerProfileCompact)},
-                        i -> OriGramDrawerItems.compactProfile() == (i == 1), i -> {
-                            if (lifted != null || destroyed || OriGramDrawerItems.compactProfile() == (i == 1)) return;
-                            animateChange(null, () -> {
-                                OriGramDrawerItems.setCompactProfile(i == 1);
-                                rebuild();
-                            });
-                        }, false, null);
-            } else if (type == PROFILE_SIDE) {
-                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
-                        getString(R.string.OriGramDrawerProfileSide), new String[]{
-                        getString(R.string.OriGramDrawerLeft), getString(R.string.OriGramDrawerRight)},
-                        side -> OriGramDrawerItems.profileSide() == side, side -> {
-                            if (lifted != null || destroyed || OriGramDrawerItems.profileSide() == side) return;
-                            animateChange(null, () -> {
-                                OriGramDrawerItems.setProfileSide(side);
-                                rebuild();
-                            });
-                        }, false, null);
             } else if (type == INDICATORS) {
                 view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
                         getString(R.string.OriGramDrawerIndicators), new String[]{
@@ -934,8 +947,13 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 LinearLayout card = org.telegram.ui.Components.OriGramDrawer.createProfileCard(
                         sample.getContext(), getResourceProvider(), currentAccount, OriGramDrawerItems.compactProfile());
                 sample.addView(card, new LinearLayout.LayoutParams(-1, -2));
+                card.setFocusable(true);
+                card.setContentDescription(getString(R.string.OriGramDrawerProfileStyle) + " · "
+                        + getString(OriGramDrawerItems.compactProfile()
+                                ? R.string.OriGramDrawerProfileCompact : R.string.OriGramDrawerProfileLarge));
+                card.setOnClickListener(v -> chooseProfileAppearance(v));
             }
-            else if (e.type == SIDE || e.type == PROFILE_STYLE || e.type == PROFILE_SIDE || e.type == INDICATORS ) {
+            else if (e.type == SIDE || e.type == INDICATORS) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;
