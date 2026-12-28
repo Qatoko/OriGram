@@ -113,6 +113,29 @@ public final class OriGramDrawerChats {
         return dates;
     }
 
+    /** Read lightweight draft headers for the existing editor, without exposing content. */
+    public static void loadPreviewDraftDialogs(int account, java.util.function.Consumer<java.util.Set<Long>> callback) {
+        long user = UserConfig.getInstance(account).getClientUserId();
+        if (user == 0) {
+            callback.accept(java.util.Collections.emptySet());
+            return;
+        }
+        MediaDataController.getInstance(account).loadDraftsIfNeed();
+        OriGramDraftInventory.loadShortcutDialogs(account, local -> {
+            if (UserConfig.getInstance(account).getClientUserId() != user) {
+                callback.accept(java.util.Collections.emptySet());
+                return;
+            }
+            callback.accept(new java.util.HashSet<>(draftDates(account,
+                    local == null ? java.util.Collections.emptySet() : local).keySet()));
+        });
+    }
+
+    /** Apply the same status artwork to an existing editor cell. */
+    public static void applyPreviewDraftState(View view, java.util.Set<Long> ids) {
+        if (view instanceof ChatCell) ((ChatCell) view).refreshState(ids);
+    }
+
     static ArrayList<Long> drafts(int account, java.util.Map<Long, Integer> dates) {
         ArrayList<Long> ids = new ArrayList<>();
         int max = draftLimit(account);

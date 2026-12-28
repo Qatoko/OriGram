@@ -101,6 +101,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     private Drop candidate, released;
     private float touchX, touchY, startX, startY;
     private boolean cancelled, destroyed;
+    private int previewDraftGeneration;
+    private java.util.Set<Long> previewDraftIds = java.util.Collections.emptySet();
     private OriGramControlMorph.Motion morph;
     private OneShotPreDrawListener morphStart;
     private ValueAnimator morphAnimator;
@@ -459,13 +461,40 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         });
     }
 
+    private void refreshPreviewDrafts() {
+        final int generation = ++previewDraftGeneration;
+        final int account = currentAccount;
+        final long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (destroyed || list == null || !OriGramDrawerItems.draftIndicator()
+                || OriGramDrawerChats.pinned(account).isEmpty()) return;
+        OriGramDrawerChats.loadPreviewDraftDialogs(account, ids -> {
+            if (destroyed || generation != previewDraftGeneration || account != currentAccount
+                    || owner != org.telegram.messenger.UserConfig.getInstance(account).getClientUserId()) return;
+            previewDraftIds = ids;
+            if (list == null) return;
+            // Do not rebind the adapter or change drag identities when a snapshot arrives.
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                if (child instanceof ActionRow) ((ActionRow) child).refreshPreviewDraft();
+            }
+        });
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        refreshPreviewDrafts();
+    }
+
     @Override public void onPause() {
+        previewDraftGeneration++;
         finishMorph();
         super.onPause();
     }
 
     @Override public void onFragmentDestroy() {
         destroyed = true;
+        previewDraftGeneration++;
+        previewDraftIds = java.util.Collections.emptySet();
         finishMorph();
         candidate = released = null;
         lifted = null;
@@ -479,6 +508,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     private final class ActionRow extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final LinearLayout content;
+        private View previewLabel;
         String key;
 
         ActionRow(Context context) {
@@ -488,6 +518,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             content.setBackground(Theme.createRoundRectDrawable(dp(16),
                     OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider())));
             addView(content, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        void refreshPreviewDraft() {
+            OriGramDrawerChats.applyPreviewDraftState(previewLabel, previewDraftIds);
         }
 
         void bind(Entry e, RecyclerView.ViewHolder holder) {
@@ -514,6 +548,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 label = OriGramDrawerContent.createCell(getContext(), getResourceProvider(), R.drawable.msg_contacts,
                         getString(R.string.OriGramDrawerUnavailableChat), compact, null);
             }
+            previewLabel = label;
+            refreshPreviewDraft();
             View.OnLongClickListener hold = v -> {
                 if (drag == null || lifted != null || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return false;
                 drag.startDrag(holder);
@@ -677,6 +713,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                                 else OriGramDrawerItems.setDraftIndicator(!OriGramDrawerItems.draftIndicator());
                                 rebuild();
                             });
+                            if (i == 2) refreshPreviewDrafts();
                         }, true, null);
             } else if (type == RECENT || type == UNREAD || type == DRAFTS) {
                 final String block = type == RECENT ? OriGramDrawerLayout.RECENT

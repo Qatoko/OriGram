@@ -172,9 +172,15 @@ public final class OriGramDrawerContent {
         // Avoid loading native voice inventory for a navigation-only panel.
         for (int i = 0; i < host.getChildCount(); i++) {
             if (hasChatContent(host.getChildAt(i))) {
-                if (OriGramDrawerItems.draftIndicator() || OriGramDrawerChats.draftLimit(account) > 0)
+                if (OriGramDrawerItems.draftIndicator()) {
                     dates = OriGramDrawerChats.draftDates(account, localDrafts);
-                break;
+                    break;
+                }
+                View child = host.getChildAt(i);
+                if (child instanceof ChatSection && OriGramDrawerLayout.DRAFTS.equals(((ChatSection) child).key)) {
+                    dates = OriGramDrawerChats.draftDates(account, localDrafts);
+                    break;
+                }
             }
         }
         java.util.Set<Long> draftIds = dates.keySet();
