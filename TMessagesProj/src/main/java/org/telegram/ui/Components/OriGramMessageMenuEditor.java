@@ -526,6 +526,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private int modeGeneration;
     private int sectionGeneration;
     private androidx.core.view.OneShotPreDrawListener transitionStart, additionsRestore;
+    private android.view.ViewTreeObserver.OnPreDrawListener sectionStart;
+    private android.view.ViewTreeObserver sectionStartObserver;
     private final android.util.SparseIntArray additionsPositions = new android.util.SparseIntArray();
     private int builtAdditionsPage = -1, restoreAdditionsPage = -1;
     private OriGramPreviewEditor.TabStrip tabSurface;
@@ -1972,7 +1974,18 @@ public final class OriGramMessageMenuEditor extends Dialog {
         });
     }
 
+    private void clearSectionStart() {
+        android.view.ViewTreeObserver.OnPreDrawListener listener = sectionStart;
+        android.view.ViewTreeObserver observer = sectionStartObserver;
+        sectionStart = null;
+        sectionStartObserver = null;
+        if (listener == null) return;
+        if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(listener);
+        else if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(listener);
+    }
+
     private void clearPreviewTransition() {
+        clearSectionStart();
         if (transitionStart != null) {
             transitionStart.removeListener();
             transitionStart = null;
@@ -2189,9 +2202,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void animateSection(int generation) {
         // Capture the real target layout, then restore the starting geometry
         // before any frame is drawn. Both lists and the header use one clock.
-        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+        clearSectionStart();
+        sectionStartObserver = root.getViewTreeObserver();
+        sectionStart = new android.view.ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
-                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (sectionStart != this) return true;
+                clearSectionStart();
                 if (generation != sectionGeneration || !root.isAttachedToWindow()) return true;
                 restoreAdditionsNow();
                 preparePreviewMorph();
@@ -2202,7 +2218,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 runSectionMotion(generation);
                 return !resize;
             }
-        });
+        };
+        sectionStartObserver.addOnPreDrawListener(sectionStart);
     }
 
     private void runSectionMotion(int generation) {
@@ -2540,21 +2557,23 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void resetMenu(boolean all) {
-        if (sectionChanging) return;
-        if (all) {
-            clearPreferences(false);
-            clearChatPreferences(OVERFLOW_PRIVATE);
-        } else if (chatOverflow()) {
-            clearChatPreferences(OVERFLOW_PRIVATE);
-        } else {
-            clearPreferences(posts);
-        }
-        selectedGesture = -1;
-        loadActive();
-        updateHeader();
-        adapter.notifyDataSetChanged();
-        ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
-        rebuildAdditions();
+        if (testing() || sectionChanging || modeChanging) return;
+        animateBodyMode(() -> {
+            if (all) {
+                clearPreferences(false);
+                clearChatPreferences(OVERFLOW_PRIVATE);
+            } else if (chatOverflow()) {
+                clearChatPreferences(OVERFLOW_PRIVATE);
+            } else {
+                clearPreferences(posts);
+            }
+            selectedGesture = -1;
+            loadActive();
+            updateHeader();
+            adapter.notifyDataSetChanged();
+            ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
+            rebuildAdditions();
+        });
     }
 
     private void save() {
@@ -3247,17 +3266,29 @@ public final class OriGramMessageMenuEditor extends Dialog {
         PreviewRow(Context context) { super(context); }
 
         void setLifted(boolean lifted, boolean animate) {
-            if (liftAnimator != null) liftAnimator.cancel();
+            ValueAnimator previous = liftAnimator;
+            liftAnimator = null;
+            if (previous != null) previous.cancel();
             float target = lifted ? 1f : 0f;
-            if (!animate || !isAttachedToWindow() || liftProgress == target) {
+            if (!animate || !OriGramPressMotion.canAnimate(this) || liftProgress == target) {
                 applyLift(target);
                 return;
             }
-            liftAnimator = ValueAnimator.ofFloat(liftProgress, target);
-            liftAnimator.setDuration(lifted ? 140L : 180L);
-            liftAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            liftAnimator.addUpdateListener(a -> applyLift((Float) a.getAnimatedValue()));
-            liftAnimator.start();
+            ValueAnimator motion = ValueAnimator.ofFloat(liftProgress, target);
+            liftAnimator = motion;
+            motion.setDuration(lifted ? 140L : 180L);
+            motion.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            motion.addUpdateListener(a -> {
+                if (liftAnimator == motion) applyLift((Float) a.getAnimatedValue());
+            });
+            motion.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (liftAnimator != motion) return;
+                    liftAnimator = null;
+                    applyLift(target);
+                }
+            });
+            motion.start();
         }
 
         private void applyLift(float progress) {
