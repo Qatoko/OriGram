@@ -126,7 +126,9 @@ public final class OriGramDrawerContent {
                         removeView(row);
                         addView(row, position, new LinearLayout.LayoutParams(-1, -2));
                     }
-                    refreshCell(row);
+                }
+                if (row instanceof OriGramDrawerChats.ChatCell) {
+                    ((OriGramDrawerChats.ChatCell) row).refreshState(OriGramDrawerLayout.DRAFTS.equals(key));
                 }
                 position++;
             }

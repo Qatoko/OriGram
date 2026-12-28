@@ -33,4 +33,5 @@
     <string name="OriGramDrawerProfileLarge">Крупный</string>
     <string name="OriGramDrawerProfileCompact">Компактный</string>
     <string name="OriGramDrawerMutedStatus">Уведомления отключены</string>
+    <string name="OriGramDrawerHasDraft">Есть черновик</string>
 </resources>

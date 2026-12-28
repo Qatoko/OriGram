@@ -321,6 +321,8 @@ public final class OriGramDrawerChats {
         private ImageView muteIcon;
         private String name;
         private int lastCount = -1;
+        private TextView title;
+        private boolean lastDraft;
         private boolean lastMark, lastMuted;
 
         ChatCell(Context context, Theme.ResourcesProvider provider, int account, long did, boolean compact) {
@@ -332,13 +334,21 @@ public final class OriGramDrawerChats {
         }
 
         void refreshUnread() {
+            refreshState(false);
+        }
+
+        void refreshState(boolean draft) {
             MessagesController controller = MessagesController.getInstance(account);
             TLRPC.Dialog dialog = controller.dialogs_dict.get(did);
             int count = dialog == null ? 0 : Math.max(0, dialog.unread_count);
             boolean marked = dialog != null && dialog.unread_mark;
             boolean muted = dialog != null && did != UserConfig.getInstance(account).getClientUserId()
                     && controller.isDialogMuted(did, 0);
-            if (lastCount == count && lastMark == marked && lastMuted == muted) return;
+            if (lastCount == count && lastMark == marked && lastMuted == muted && lastDraft == draft) return;
+            if (lastCount < 0 || lastDraft != draft) {
+                lastDraft = draft;
+                updateDraftStyle(draft);
+            }
             boolean badgeChanged = lastCount != count || lastMark != marked
                     || (count > 0 || marked) && lastMuted != muted;
             lastCount = count;
@@ -368,7 +378,24 @@ public final class OriGramDrawerChats {
                     ? LocaleController.formatPluralString("NewMessages", count)
                     : LocaleController.getString(R.string.OriGramDrawerMarkedUnread));
             if (muted) description += ", " + LocaleController.getString(R.string.OriGramDrawerMutedStatus);
+            if (draft) description += ", " + LocaleController.getString(R.string.OriGramDrawerHasDraft);
             setContentDescription(description);
+        }
+
+        /** A neutral compose glyph indicates pending content without exposing draft text. */
+        private void updateDraftStyle(boolean draft) {
+            if (title == null || compact) return;
+            android.graphics.drawable.Drawable glyph = null;
+            if (draft) {
+                glyph = getContext().getDrawable(R.drawable.filled_fab_compose_32);
+                if (glyph != null) {
+                    glyph = glyph.mutate();
+                    glyph.setTint(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, provider));
+                    glyph.setBounds(0, 0, dp(14), dp(14));
+                }
+            }
+            title.setCompoundDrawablePadding(dp(5));
+            title.setCompoundDrawablesRelative(null, null, glyph, null);
         }
 
         /** Keep the notification state visible even when there are no unread messages. */
@@ -449,6 +476,7 @@ public final class OriGramDrawerChats {
         }
         if (!compact || captions) {
             TextView title = new TextView(context);
+            row.title = title;
             title.setText(name);
             title.setTextSize(captions ? 11 : 15);
             title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
