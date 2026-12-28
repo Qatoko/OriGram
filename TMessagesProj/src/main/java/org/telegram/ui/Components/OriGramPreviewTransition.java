@@ -12,6 +12,10 @@ public final class OriGramPreviewTransition {
     private OriGramPreviewTransition() {}
 
     public static final int OPEN_DURATION = 300;
+    /** Local artwork and labels use the same short transition as preview changes. */
+    public static final long CONTENT_DURATION = 180L;
+    /** Settings state colors use a slightly slower, symmetric easing. */
+    public static final long STATE_DURATION = 220L;
     private static final int MIN_CLOSE_DURATION = 220;
 
     public static float lerp(float from, float to, float progress) {
@@ -26,6 +30,17 @@ public final class OriGramPreviewTransition {
         ValueAnimator animator = ValueAnimator.ofFloat(from, to);
         animator.setDuration(duration);
         animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        return animator;
+    }
+
+    public static ValueAnimator contentAnimator(float from, float to) {
+        return progressAnimator(from, to, CONTENT_DURATION);
+    }
+
+    public static ValueAnimator stateAnimator(float from, float to) {
+        ValueAnimator animator = ValueAnimator.ofFloat(from, to);
+        animator.setDuration(STATE_DURATION);
+        animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         return animator;
     }
 

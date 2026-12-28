@@ -42,9 +42,7 @@ public final class OriGramValueText extends TextView {
         this.direction = Integer.signum(direction);
         progress = 0f;
         setText(value);
-        animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(160L);
-        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animator = OriGramPreviewTransition.contentAnimator(0f, 1f);
         animator.addUpdateListener(a -> {
             if (animator != a) return;
             progress = (Float) a.getAnimatedValue();
@@ -66,7 +64,7 @@ public final class OriGramValueText extends TextView {
     private void finish() {
         ValueAnimator old = animator;
         animator = null;
-        if (old != null && old.isRunning()) old.cancel();
+        if (old != null) old.cancel();
         outgoing = null;
         outgoingLayout = null;
         outgoingPaint = null;

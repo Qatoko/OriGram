@@ -18,7 +18,6 @@ public final class OriGramPreviewSampleSection extends LinearLayout {
     private static final long DEFAULT_PIXEL_LIMIT = 400_000L;
     private final long pixelLimit;
     private final boolean centerOldFrame;
-    private static final long DURATION = 180L;
     private final Paint framePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect visible = new Rect();
     private final Rect destination = new Rect();
@@ -78,7 +77,7 @@ public final class OriGramPreviewSampleSection extends LinearLayout {
                 finishContentChange();
                 return;
             }
-            ValueAnimator fade = OriGramPreviewTransition.progressAnimator(1f, 0f, DURATION);
+            ValueAnimator fade = OriGramPreviewTransition.contentAnimator(1f, 0f);
             animator = fade;
             fade.addUpdateListener(a -> {
                 if (animator != a) return;

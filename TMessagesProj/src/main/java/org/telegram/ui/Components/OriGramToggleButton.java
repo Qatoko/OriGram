@@ -68,9 +68,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         animatedSurface.setColor(oldSurface);
         setBackground(animatedSurface);
         setSelected(checked);
-        colorAnimator = android.animation.ValueAnimator.ofFloat(0f,1f);
-        colorAnimator.setDuration(220L);
-        colorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        colorAnimator = OriGramPreviewTransition.stateAnimator(0f, 1f);
         colorAnimator.addUpdateListener(anim -> {
             if (colorAnimator != anim || animatedSurface == null) return;
             float t = (Float) anim.getAnimatedValue();

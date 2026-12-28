@@ -355,11 +355,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     private void setAccentTarget(float target) {
-        if (accentTarget == target) return;
+        if (accentTarget == target) {
+            if (accentAnimator != null && (!isEnabled() || !OriGramPressMotion.canAnimate(this))) updateColors();
+            return;
+        }
         accentTarget = target;
         cancelAccentAnimation();
         // While the anchor is hidden the menu overlay owns its transition.
-        if (!OriGramPressMotion.canAnimate(this) || accentProgress == target) {
+        if (!isEnabled() || !OriGramPressMotion.canAnimate(this) || accentProgress == target) {
             updateColors();
             return;
         }
@@ -367,9 +370,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         animatedSurface.setCornerRadius(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP));
         animatedSurface.setColor(surface());
         setBackground(animatedSurface);
-        accentAnimator = android.animation.ValueAnimator.ofFloat(accentProgress, target);
-        accentAnimator.setDuration(220L);
-        accentAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        accentAnimator = OriGramPreviewTransition.stateAnimator(accentProgress, target);
         accentAnimator.addUpdateListener(a -> {
             if (accentAnimator != a) return;
             accentProgress = (Float) a.getAnimatedValue();
@@ -382,6 +383,16 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             }
         });
         accentAnimator.start();
+    }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE && accentAnimator != null) updateColors();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE && accentAnimator != null) updateColors();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -438,9 +449,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 renderSelection();
                 return;
             }
-            selectionAnimator = android.animation.ValueAnimator.ofFloat(selectionProgress, target);
-            selectionAnimator.setDuration(190L);
-            selectionAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            selectionAnimator = OriGramPreviewTransition.stateAnimator(selectionProgress, target);
             selectionAnimator.addUpdateListener(a -> {
                 if (selectionAnimator != a) return;
                 selectionProgress = (Float) a.getAnimatedValue();
@@ -475,10 +484,24 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             if (old != null) old.cancel();
         }
 
-        @Override protected void onDetachedFromWindow() {
+        private void settleSelection() {
             cancelSelectionAnimation();
             selectionProgress = checked ? 1f : 0f;
             renderSelection();
+        }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != VISIBLE && selectionAnimator != null) settleSelection();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE && selectionAnimator != null) settleSelection();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            settleSelection();
             super.onDetachedFromWindow();
         }
     }

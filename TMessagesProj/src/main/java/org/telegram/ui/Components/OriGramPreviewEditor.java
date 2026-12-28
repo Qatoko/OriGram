@@ -38,7 +38,7 @@ public final class OriGramPreviewEditor {
     public static ValueAnimator selectionAnimator(ValueAnimator previous, ValueAnimator.AnimatorUpdateListener update) {
         if (previous != null) previous.cancel();
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(240);
+        animator.setDuration(OriGramSheetMotion.HEIGHT_DURATION);
         animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         animator.addUpdateListener(update);
         return animator;

@@ -1153,7 +1153,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void startGeometryFade() {
-            ValueAnimator animator = OriGramPreviewTransition.progressAnimator(0f, 1f, 180L);
+            ValueAnimator animator = OriGramPreviewTransition.contentAnimator(0f, 1f);
             geometryAnimator = animator;
             animator.addUpdateListener(a -> {
                 if (geometryAnimator != a) return;
@@ -3965,8 +3965,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (index == CHAT_UI_TAB) refreshChatUiPreview();
                 else (index == POSTS_TAB ? postPreview : preview).refreshAppearance();
                 nextPreview.animate().cancel();
-                nextPreview.setAlpha(animate ? .65f : 1f);
-                if (animate) nextPreview.animate().alpha(1f).setDuration(180).start();
+                boolean fadePreview = animate && nextPreview.isShown()
+                        && nextPreview.getWindowVisibility() == View.VISIBLE
+                        && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
+                nextPreview.setAlpha(fadePreview ? .65f : 1f);
+                if (fadePreview) nextPreview.animate().alpha(1f)
+                        .setDuration(OriGramPreviewTransition.CONTENT_DURATION)
+                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
             }
             if (previous == 1 && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
             if (index == 1) ensureWallpaperBrowser();
