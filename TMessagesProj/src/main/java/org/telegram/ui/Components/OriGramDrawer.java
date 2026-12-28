@@ -42,7 +42,8 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private boolean watchChats, observingChats, touching, refreshQueued;
     private static final int[] CHAT_EVENTS = {NotificationCenter.updateInterfaces,
             NotificationCenter.dialogsNeedReload, NotificationCenter.dialogsUnreadCounterChanged,
-            NotificationCenter.notificationsSettingsUpdated};
+            NotificationCenter.notificationsSettingsUpdated, NotificationCenter.newDraftReceived,
+            NotificationCenter.oriGramDraftInventoryChanged};
     private final Runnable refreshChats = new Runnable() {
         @Override public void run() {
             refreshQueued = false;

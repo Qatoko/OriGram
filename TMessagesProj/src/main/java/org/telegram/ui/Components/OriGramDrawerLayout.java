@@ -11,26 +11,29 @@ import java.util.LinkedHashSet;
 
 /** A single row model for actions and account-owned chat shortcuts. */
 public final class OriGramDrawerLayout {
-    public static final String RECENT = "block:recent", UNREAD = "block:unread";
+    public static final String RECENT = "block:recent", UNREAD = "block:unread", DRAFTS = "block:drafts";
 
     private OriGramDrawerLayout() {}
 
     public static boolean isBlock(String key) {
-        return RECENT.equals(key) || UNREAD.equals(key);
+        return RECENT.equals(key) || UNREAD.equals(key) || DRAFTS.equals(key);
     }
 
     public static int blockLimit(int account, String key) {
         return RECENT.equals(key) ? OriGramDrawerChats.limit(account)
-                : UNREAD.equals(key) ? OriGramDrawerChats.unreadLimit(account) : 0;
+                : UNREAD.equals(key) ? OriGramDrawerChats.unreadLimit(account)
+                : DRAFTS.equals(key) ? OriGramDrawerChats.draftLimit(account) : 0;
     }
 
     public static void setBlockLimit(int account, String key, int limit) {
         if (RECENT.equals(key)) OriGramDrawerChats.setLimit(account, limit);
         else if (UNREAD.equals(key)) OriGramDrawerChats.setUnreadLimit(account, limit);
+        else if (DRAFTS.equals(key)) OriGramDrawerChats.setDraftLimit(account, limit);
     }
 
     public static int blockTitle(String key) {
         return RECENT.equals(key) ? org.telegram.messenger.R.string.OriGramDrawerRecentChats
+                : DRAFTS.equals(key) ? org.telegram.messenger.R.string.OriGramDrawerDraftChats
                 : org.telegram.messenger.R.string.OriGramDrawerUnreadChats;
     }
 
@@ -69,7 +72,7 @@ public final class OriGramDrawerLayout {
             row.add(chatKey(did));
             result.add(row);
         }
-        for (String key : new String[]{RECENT, UNREAD}) {
+        for (String key : new String[]{RECENT, UNREAD, DRAFTS}) {
             ArrayList<String> row = new ArrayList<>();
             row.add(key);
             result.add(row);

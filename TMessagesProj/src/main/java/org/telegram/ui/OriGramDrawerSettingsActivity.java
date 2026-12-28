@@ -44,7 +44,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -149,6 +149,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         if (OriGramDrawerChats.hasHistory(currentAccount))
             entries.add(new Entry(null, CLEAR_HISTORY, 1));
         entries.add(new Entry(null, UNREAD, 1));
+        entries.add(new Entry(null, DRAFTS, 1));
         boolean heading = false;
         for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
             if (OriGramDrawerItems.isVisible(item)) continue;
@@ -484,7 +485,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             content.setGravity(Gravity.CENTER);
             View label = e.blockKey != null
                     ? OriGramDrawerContent.createCell(getContext(), getResourceProvider(),
-                            OriGramDrawerLayout.RECENT.equals(e.blockKey) ? R.drawable.msg_contacts : R.drawable.msg_markread,
+                            OriGramDrawerLayout.RECENT.equals(e.blockKey) ? R.drawable.msg_contacts
+                                    : OriGramDrawerLayout.DRAFTS.equals(e.blockKey) ? R.drawable.filled_fab_compose_32
+                                    : R.drawable.msg_markread,
                             getString(OriGramDrawerLayout.blockTitle(e.blockKey)) + " · "
                                     + OriGramDrawerLayout.blockLimit(currentAccount, e.blockKey), false, null)
                     : item != null ? OriGramDrawerContent.createCell(getContext(), getResourceProvider(),
@@ -579,7 +582,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         @Override public int getItemViewType(int position) { return entries.get(position).type; }
         @Override public long getItemId(int position) {
             Entry e = entries.get(position);
-            if (e.blockKey != null) return OriGramDrawerLayout.RECENT.equals(e.blockKey) ? -100L : -101L;
+            if (e.blockKey != null) return OriGramDrawerLayout.RECENT.equals(e.blockKey) ? -100L
+                    : OriGramDrawerLayout.DRAFTS.equals(e.blockKey) ? -102L : -101L;
             if (e.dialogId != 0) return Long.MIN_VALUE ^ e.dialogId;
             return e.item != null ? e.item.ordinal() + 1L : -1L - e.type;
         }
@@ -623,8 +627,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                                 rebuild();
                             });
                         }, false, null);
-            } else if (type == RECENT || type == UNREAD) {
-                final String block = type == RECENT ? OriGramDrawerLayout.RECENT : OriGramDrawerLayout.UNREAD;
+            } else if (type == RECENT || type == UNREAD || type == DRAFTS) {
+                final String block = type == RECENT ? OriGramDrawerLayout.RECENT
+                        : type == DRAFTS ? OriGramDrawerLayout.DRAFTS : OriGramDrawerLayout.UNREAD;
                 final int[] limits = {0, 3, 5, 10};
                 view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
                         getString(OriGramDrawerLayout.blockTitle(block)), new String[]{
@@ -667,6 +672,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                         OriGramDrawerItems.reset();
                         OriGramDrawerChats.setLimit(currentAccount, 0);
                         OriGramDrawerChats.setUnreadLimit(currentAccount, 0);
+                        OriGramDrawerChats.setDraftLimit(currentAccount, 0);
                         OriGramDrawerChats.resetPinned(currentAccount);
                         OriGramDrawerLayout.reset(currentAccount);
                         rebuild();
@@ -698,7 +704,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 setHeadingTarget(holder.itemView, candidate != null && candidate.target == null
                         && candidate.panel == side);
             }
-            else if (e.type == SIDE || e.type == PROFILE_SIDE || e.type == RECENT || e.type == UNREAD) {
+            else if (e.type == SIDE || e.type == PROFILE_SIDE || e.type == RECENT || e.type == UNREAD || e.type == DRAFTS) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;

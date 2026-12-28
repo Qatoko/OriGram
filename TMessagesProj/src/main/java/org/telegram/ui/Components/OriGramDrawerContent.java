@@ -136,22 +136,30 @@ public final class OriGramDrawerContent {
     static void refreshChats(View view) {
         if (!(view instanceof LinearLayout)) return;
         LinearLayout host = (LinearLayout) view;
-        ChatSection recent = null, unread = null;
+        ChatSection recent = null, unread = null, drafts = null;
         for (int i = 0; i < host.getChildCount(); i++) {
             View child = host.getChildAt(i);
             if (child instanceof ChatSection) {
                 ChatSection section = (ChatSection) child;
                 if (OriGramDrawerLayout.RECENT.equals(section.key)) recent = section;
                 else if (OriGramDrawerLayout.UNREAD.equals(section.key)) unread = section;
+                else if (OriGramDrawerLayout.DRAFTS.equals(section.key)) drafts = section;
             } else {
                 refreshCell(child);
             }
         }
-        // Unread has priority only within this drawer. A recent block on the
-        // opposite side remains independent, and hidden blocks reserve nothing.
-        if (unread != null) unread.refresh(OriGramDrawerChats.unread(unread.account));
-        if (recent != null) recent.refresh(OriGramDrawerChats.recent(recent.account,
-                unread == null ? java.util.Collections.emptySet() : unread.cells.keySet()));
+        // A pending text draft takes priority over unread and recent in this drawer.
+        // Sections on the opposite side remain independent.
+        java.util.HashSet<Long> used = new java.util.HashSet<>();
+        if (drafts != null) {
+            drafts.refresh(OriGramDrawerChats.drafts(drafts.account));
+            used.addAll(drafts.cells.keySet());
+        }
+        if (unread != null) {
+            unread.refresh(OriGramDrawerChats.unread(unread.account, used));
+            used.addAll(unread.cells.keySet());
+        }
+        if (recent != null) recent.refresh(OriGramDrawerChats.recent(recent.account, used));
     }
 
     private static void refreshCell(View view) {

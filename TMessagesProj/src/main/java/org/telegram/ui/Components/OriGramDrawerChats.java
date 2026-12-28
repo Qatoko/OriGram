@@ -16,6 +16,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
@@ -67,12 +68,57 @@ public final class OriGramDrawerChats {
         prefs().edit().putInt(owner + "_unread_limit", n).apply();
     }
 
+    public static int draftLimit(int account) {
+        String owner = owner(account);
+        if (owner == null) return 0;
+        int n = prefs().getInt(owner + "_draft_limit", 0);
+        return n == 3 || n == 5 || n == 10 ? n : 0;
+    }
+
+    public static void setDraftLimit(int account, int value) {
+        String owner = owner(account);
+        if (owner == null) return;
+        int n = value == 3 || value == 5 || value == 10 ? value : 0;
+        prefs().edit().putInt(owner + "_draft_limit", n).apply();
+    }
+
+    /** Read native, nonempty text drafts only; do not copy their contents to preferences. */
+    static ArrayList<Long> drafts(int account) {
+        ArrayList<Long> ids = new ArrayList<>();
+        int max = draftLimit(account);
+        if (max == 0) return ids;
+        MediaDataController media = MediaDataController.getInstance(account);
+        androidx.collection.LongSparseArray<androidx.collection.LongSparseArray<TLRPC.DraftMessage>> drafts = media.getDrafts();
+        java.util.HashSet<Long> pinned = new java.util.HashSet<>(pinned(account));
+        java.util.HashMap<Long, Integer> dates = new java.util.HashMap<>();
+        for (int i = 0; i < drafts.size(); i++) {
+            long did = drafts.keyAt(i);
+            TLRPC.DraftMessage draft = media.getDraft(did, 0);
+            if (draft == null || draft instanceof TLRPC.TL_draftMessageEmpty
+                    || TextUtils.isEmpty(draft.message) || pinned.contains(did)
+                    || chatArguments(account, did) == null) continue;
+            dates.put(did, draft.date);
+            ids.add(did);
+        }
+        ids.sort((a, b) -> {
+            int byDate = Integer.compare(dates.get(b), dates.get(a));
+            return byDate != 0 ? byDate : Long.compare(a, b);
+        });
+        if (ids.size() > max) ids.subList(max, ids.size()).clear();
+        return ids;
+    }
+
     public static ArrayList<Long> unread(int account) {
+        return unread(account, java.util.Collections.emptySet());
+    }
+
+    static ArrayList<Long> unread(int account, java.util.Collection<Long> excluded) {
         ArrayList<Long> result = new ArrayList<>();
         int max = unreadLimit(account);
         if (max == 0) return result;
         MessagesController controller = MessagesController.getInstance(account);
         java.util.HashSet<Long> seen = new java.util.HashSet<>(pinned(account));
+        seen.addAll(excluded);
         // Keep the native dialog order and avoid repeating pinned shortcuts.
         for (int folder : new int[]{0, 1}) {
             ArrayList<TLRPC.Dialog> dialogs = controller.getDialogs(folder);
