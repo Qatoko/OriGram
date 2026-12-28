@@ -2887,6 +2887,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         boolean resetMode;
         final int[] savedScrollY = new int[TAB_COUNT];
         final int[] savedPreviewScrollY = new int[3];
+        private androidx.core.view.OneShotPreDrawListener settingsScrollRestore, bodyStart;
+        private int settingsRestoreTab = -1;
         private androidx.core.view.OneShotPreDrawListener previewScrollRestore;
         private int previewRestoreSection = -1;
         private boolean stickerNotificationPending;
@@ -3698,7 +3700,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void startBodyMorph(int index) {
-            ArrayList<OriGramControlMorph.Tile> from = captureTiles();
+            ArrayList<OriGramControlMorph.Tile> from = android.os.Build.VERSION.SDK_INT >= 26
+                    && !ValueAnimator.areAnimatorsEnabled() ? null : captureTiles();
             int generation = ++bodyGeneration;
             pendingTab = -1;
             if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
@@ -3706,9 +3709,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (bodyMorph == null) return;
             OriGramControlMorph.Motion morph = bodyMorph;
             editorContent.invalidate();
-            androidx.core.view.OneShotPreDrawListener.add(editorContent, () -> {
+            bodyStart = androidx.core.view.OneShotPreDrawListener.add(editorContent, () -> {
+                bodyStart = null;
                 if (closing || generation != bodyGeneration || bodyMorph != morph || !isAttachedToWindow()) return;
-                if (usesSettingsScroll(selectedTab)) settingsScroll.scrollTo(0, savedScrollY[selectedTab]);
+                restoreSettingsScrollNow();
                 ArrayList<OriGramControlMorph.Tile> to = captureTiles();
                 if (to == null) {
                     finishBodyMorph(morph);
@@ -3718,6 +3722,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 ValueAnimator animator = OriGramControlMorph.animator();
                 bodyAnimator = animator;
                 animator.addUpdateListener(animation -> {
+                    if (bodyAnimator != animator || bodyMorph != morph) return;
                     morph.setProgress((Float) animation.getAnimatedValue());
                     editorContent.invalidate();
                 });
@@ -3747,6 +3752,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void cancelBodyMorph() {
             bodyGeneration++;
+            if (bodyStart != null) {
+                bodyStart.removeListener();
+                bodyStart = null;
+            }
+            cancelSettingsScrollRestore();
             ValueAnimator old = bodyAnimator;
             bodyAnimator = null;
             bodyMorph = null;
@@ -3780,9 +3790,27 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             });
         }
 
+        private void cancelSettingsScrollRestore() {
+            if (settingsScrollRestore != null) {
+                settingsScrollRestore.removeListener();
+                settingsScrollRestore = null;
+            }
+            settingsRestoreTab = -1;
+        }
+
+        private void restoreSettingsScrollNow() {
+            int tab = settingsRestoreTab;
+            cancelSettingsScrollRestore();
+            if (!closing && tab >= 0 && tab == selectedTab && usesSettingsScroll(tab)) {
+                settingsScroll.scrollTo(0, savedScrollY[tab]);
+            }
+        }
+
         private void replaceEditorTab(int index, boolean animate) {
             int previous = selectedTab;
-            if (usesSettingsScroll(previous)) savedScrollY[previous] = settingsScroll.getScrollY();
+            if (usesSettingsScroll(previous) && settingsRestoreTab != previous)
+                savedScrollY[previous] = settingsScroll.getScrollY();
+            cancelSettingsScrollRestore();
             selectedTab = index;
             int previousPreview = previewSection(previous), nextSection = previewSection(index);
             if (previousPreview != nextSection) {
@@ -3828,9 +3856,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             animateTabColors();
             if (index == 3 && quickReactionEditor != null) quickReactionEditor.refreshEmbeddedReactionCell();
             requestLayout();
-            if (usesSettingsScroll(index)) settingsScroll.post(() -> {
-                if (!closing && selectedTab == index && pendingTab < 0 && bodyMorph == null) settingsScroll.scrollTo(0, savedScrollY[index]);
-            });
+            if (usesSettingsScroll(index)) {
+                settingsScroll.scrollTo(0, 0);
+                settingsRestoreTab = index;
+                settingsScrollRestore = androidx.core.view.OneShotPreDrawListener.add(settingsScroll, this::restoreSettingsScrollNow);
+            }
         }
 
         private void ensureWallpaperBrowser() {

@@ -98,6 +98,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private ValueAnimator tabAnimator, bodyAnimator;
     private OriGramControlMorph.Motion bodyMorph;
     private int bodyGeneration;
+    private androidx.core.view.OneShotPreDrawListener bodyStart, scrollRestore;
+    private final android.util.SparseIntArray savedControlScroll = new android.util.SparseIntArray();
+    private int builtControlPage = -1;
+    private int restoreControlPage = -1;
     private int avatarEditType=-1;
     private final OriGramAvatarShapeEditor[] avatarEditors=new OriGramAvatarShapeEditor[DialogCell.ORIGRAM_AVATAR_COUNT];
     private int lastChatAvatarType=DialogCell.ORIGRAM_AVATAR_PERSON;
@@ -1299,12 +1303,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private void startBodyMorph(int tab) {startBodyMorph(tab,-1);}
 
     private void startBodyMorph(int tab,int editType) {
-        ArrayList<OriGramControlMorph.Tile> from = captureTiles();
+        restoreControlsNow();
+        ArrayList<OriGramControlMorph.Tile> from = OriGramPressMotion.canAnimate(this) ? captureTiles() : null;
         int generation = ++bodyGeneration;
         if (from != null && !from.isEmpty()) bodyMorph = new OriGramControlMorph.Motion(from);
         selected = tab;
         avatarEditType=editType;
-        if(!folderOrder(previewFolder).equals(previewOrder)) refreshPreview();
         if(editType<0)java.util.Arrays.fill(avatarEditors,null);
         pendingTab = -1;
         updateResetHeader();
@@ -1312,8 +1316,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         if (bodyMorph == null) return;
         OriGramControlMorph.Motion morph = bodyMorph;
         controlsScroll.invalidate();
-        androidx.core.view.OneShotPreDrawListener.add(controlsScroll, () -> {
+        bodyStart = androidx.core.view.OneShotPreDrawListener.add(controlsScroll, () -> {
+            bodyStart = null;
             if (generation != bodyGeneration || bodyMorph != morph || !isAttachedToWindow()) return;
+            restoreControlsNow();
             ArrayList<OriGramControlMorph.Tile> to = captureTiles();
             if (to == null) {
                 finishBodyMorph(morph);
@@ -1323,6 +1329,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             ValueAnimator animator = OriGramControlMorph.animator();
             bodyAnimator = animator;
             animator.addUpdateListener(animation -> {
+                if (bodyAnimator != animator || bodyMorph != morph) return;
                 morph.setProgress((Float) animation.getAnimatedValue());
                 controlsScroll.invalidate();
             });
@@ -1349,6 +1356,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void cancelBodyMorph() {
         bodyGeneration++;
+        if (bodyStart != null) {
+            bodyStart.removeListener();
+            bodyStart = null;
+        }
+        cancelControlScrollRestore();
         ValueAnimator old = bodyAnimator;
         bodyAnimator = null;
         bodyMorph = null;
@@ -1369,7 +1381,36 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         OriGramSettingsCapsules.wrap(controls, provider, null, rows);
     }
 
+    private int controlPage() {
+        if (selected == 1 && avatarEditType >= 0)
+            return avatarEditType >= DialogCell.ORIGRAM_AVATAR_SAVED ? 6 : 5;
+        return selected;
+    }
+
+    private void cancelControlScrollRestore() {
+        if (scrollRestore != null) {
+            scrollRestore.removeListener();
+            scrollRestore = null;
+        }
+        restoreControlPage = -1;
+    }
+
+    private void restoreControlsNow() {
+        int page = restoreControlPage;
+        cancelControlScrollRestore();
+        if (page >= 0 && page == builtControlPage && page == controlPage()) {
+            controlsScroll.scrollTo(0, savedControlScroll.get(page, 0));
+        }
+    }
+
     private void buildControls() {
+        // Preserve the outgoing page, including rebuilds after a single reset.
+        // Do not save an incoming page's temporary zero before its first layout.
+        if (builtControlPage >= 0 && restoreControlPage != builtControlPage) {
+            savedControlScroll.put(builtControlPage, controlsScroll.getScrollY());
+        }
+        cancelControlScrollRestore();
+        builtControlPage = controlPage();
         leftSwipeDropdown = rightSwipeDropdown = priorityDropdown = folderSelectorDropdown = avatarTapDropdown = null;
         clearPreviewSwipe();
         if (folderPreview != null) {
@@ -1542,7 +1583,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         } else if (selected != 1 || avatarEditType < 0) {
             groupControls(0, controlRows.size());
         }
+        if (!folderOrder(previewFolder).equals(previewOrder)) refreshPreview();
         controlsScroll.scrollTo(0, 0);
+        restoreControlPage = builtControlPage;
+        scrollRestore = androidx.core.view.OneShotPreDrawListener.add(controlsScroll, this::restoreControlsNow);
         requestLayout();
     }
 
