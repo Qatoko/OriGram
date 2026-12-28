@@ -86,7 +86,8 @@ public final class OriGramDrawerContent {
         private final java.util.function.BiPredicate<View, Long> chatMenu;
         private final java.util.LinkedHashMap<Long, View> cells = new java.util.LinkedHashMap<>();
         private final OriGramActionButton heading;
-        private final LinearLayout chatRows;
+        private final OriGramSettingsCapsules.DependencyRows chatRows;
+        private final OriGramSettingsCapsules.Dependency expansion;
         private final java.util.Set<String> collapsedSections;
         private final String label;
         private int displayedCount = -1;
@@ -107,30 +108,23 @@ public final class OriGramDrawerContent {
             heading = new OriGramActionButton(context, provider, OriGramActionButton.Kind.EXPAND, label);
             heading.setExpanded(!collapsedSections.contains(key));
             addView(heading, new LinearLayout.LayoutParams(-1, -2));
-            chatRows = new LinearLayout(context);
-            chatRows.setOrientation(VERTICAL);
-            chatRows.setVisibility(collapsedSections.contains(key) ? GONE : VISIBLE);
+            chatRows = new OriGramSettingsCapsules.DependencyRows(context);
             addView(chatRows, new LinearLayout.LayoutParams(-1, -2));
+            expansion = OriGramSettingsCapsules.dynamicDependency(this, chatRows);
+            expansion.setExpanded(!collapsedSections.contains(key), false);
             heading.setOnClickListener(v -> {
                 boolean expand = collapsedSections.remove(key);
                 if (!expand) collapsedSections.add(key);
                 if (onSectionsChanged != null) onSectionsChanged.run();
                 heading.setExpanded(expand);
-                // No layout transition during live reconciliation; use one native
-                // bounds transition only for an explicit expand/collapse.
-                if (OriGramPressMotion.canAnimate(this)) {
-                    android.transition.AutoTransition transition = new android.transition.AutoTransition();
-                    transition.setDuration(180L);
-                    transition.excludeChildren(chatRows, true);
-                    android.transition.TransitionManager.beginDelayedTransition(this, transition);
-                }
-                chatRows.setVisibility(expand ? VISIBLE : GONE);
+                expansion.setExpanded(expand, true);
             });
             setVisibility(GONE);
         }
 
         void refresh(ArrayList<Long> ids, java.util.Set<Long> draftIds) {
             java.util.HashSet<Long> wanted = new java.util.HashSet<>(ids);
+            if (!cells.keySet().equals(wanted)) expansion.contentWillChange();
             java.util.Iterator<java.util.Map.Entry<Long, View>> iterator = cells.entrySet().iterator();
             while (iterator.hasNext()) {
                 java.util.Map.Entry<Long, View> entry = iterator.next();
@@ -152,6 +146,7 @@ public final class OriGramDrawerContent {
                 } else {
                     int oldPosition = chatRows.indexOfChild(row);
                     if (oldPosition != position) {
+                        expansion.contentWillChange();
                         chatRows.removeView(row);
                         chatRows.addView(row, position, new LinearLayout.LayoutParams(-1, -2));
                     }

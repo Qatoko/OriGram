@@ -166,12 +166,12 @@ public final class OriGramSettingsCapsules {
     }
 
     public static final class Dependency {
-        private final Group group;
+        private final LinearLayout group;
         private final DependencyRows rows;
         private android.animation.ValueAnimator motion;
         private boolean expanded = true;
 
-        private Dependency(Group group, DependencyRows rows) {
+        private Dependency(LinearLayout group, DependencyRows rows) {
             this.group = group;
             this.rows = rows;
             rows.setClipChildren(true);
@@ -196,6 +196,11 @@ public final class OriGramSettingsCapsules {
             rows.setAlpha(1f);
             rows.setVisibility(expanded ? View.VISIBLE : View.GONE);
             rows.requestLayout();
+        }
+
+        /** Settle before a structural update changes the target's measured height. */
+        void contentWillChange() {
+            if (motion != null) settle();
         }
 
         public void setExpanded(boolean value, boolean animated) {
@@ -264,6 +269,12 @@ public final class OriGramSettingsCapsules {
             });
             animator.start();
         }
+    }
+
+    /** Reuse the same height/opacity motion for a dynamically populated drawer section. */
+    static Dependency dynamicDependency(LinearLayout group, DependencyRows rows) {
+        if (rows.getParent() != group) throw new IllegalArgumentException("Dependency rows must be attached to their group");
+        return new Dependency(group, rows);
     }
 
     /** Attach a consecutive set of existing rows as children of a parent control. */

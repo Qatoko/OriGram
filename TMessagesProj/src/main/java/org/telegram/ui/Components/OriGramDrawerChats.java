@@ -324,7 +324,7 @@ public final class OriGramDrawerChats {
         private String name;
         private int lastCount = -1;
         private TextView title;
-        private boolean lastDraft, lastShowUnread, lastShowMute;
+        private boolean lastDraft, lastShowDraft, lastShowUnread, lastShowMute;
         private boolean lastMark, lastMuted;
 
         ChatCell(Context context, Theme.ResourcesProvider provider, int account, long did, boolean compact) {
@@ -354,13 +354,11 @@ public final class OriGramDrawerChats {
             boolean showMute = muted && OriGramDrawerItems.muteIndicator();
             boolean showUnread = OriGramDrawerItems.unreadBadges();
             // The accessibility description still reflects actual dialog state.
-            draft = showDraft;
             if (lastCount == count && lastMark == marked && lastMuted == muted && lastDraft == draft
-                    && lastShowUnread == showUnread && lastShowMute == showMute) return;
-            if (lastCount < 0 || lastDraft != draft) {
-                lastDraft = draft;
-                updateDraftStyle(draft);
-            }
+                    && lastShowDraft == showDraft && lastShowUnread == showUnread && lastShowMute == showMute) return;
+            if (lastCount < 0 || lastShowDraft != showDraft) updateDraftStyle(showDraft);
+            lastDraft = draft;
+            lastShowDraft = showDraft;
             boolean badgeChanged = lastCount != count || lastMark != marked
                     || lastShowUnread != showUnread || (count > 0 || marked) && lastMuted != muted;
             lastShowUnread = showUnread;
