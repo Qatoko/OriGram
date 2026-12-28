@@ -27,6 +27,8 @@ public class OriGramPreviewBackground {
     private OpeningLayout pendingLayout;
     private Runnable pendingStart;
     private View pendingStartHost;
+    private View openingAnimationHost;
+    private View.OnAttachStateChangeListener openingAnimationAttachment;
     private boolean detached, backInProgress;
     private View previewHost, preview;
     private Runnable backDestination;
@@ -78,15 +80,28 @@ public class OriGramPreviewBackground {
     }
 
     public boolean isAnimating() {
-        return fade != null;
+        return fade != null || pendingLayout != null;
+    }
+
+    boolean completeOpeningLayout() {
+        OpeningLayout layout = pendingLayout;
+        if (layout == null) return true;
+        if (!layout.host.isAttachedToWindow() || !layout.host.isLaidOut()
+                || layout.host.isLayoutRequested() || layout.host.getHeight() <= 0) return false;
+        clearPendingLayout();
+        layout.ready.run();
+        return true;
     }
 
     /** Own the first-layout callback together with the rest of the transition. */
     void awaitOpeningLayout(View host, Runnable ready) {
-        clearPendingLayout();
+        cancelFade();
         pendingLayout = new OpeningLayout(host, ready);
         host.addOnLayoutChangeListener(pendingLayout);
         host.addOnAttachStateChangeListener(pendingLayout);
+        // Reopening an already measured host need not wait for a layout that
+        // might never happen. The animation still starts on the next frame.
+        completeOpeningLayout();
     }
 
     private final class OpeningLayout implements View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
@@ -129,9 +144,17 @@ public class OriGramPreviewBackground {
         pendingStartHost = null;
     }
 
+    private void clearOpeningAttachment() {
+        if (openingAnimationHost != null && openingAnimationAttachment != null)
+            openingAnimationHost.removeOnAttachStateChangeListener(openingAnimationAttachment);
+        openingAnimationHost = null;
+        openingAnimationAttachment = null;
+    }
+
     public void cancelFade() {
         clearPendingLayout();
         clearPendingStart();
+        clearOpeningAttachment();
         if (fade != null) {
             ValueAnimator old = fade;
             fade = null;
@@ -171,12 +194,21 @@ public class OriGramPreviewBackground {
             @Override public void onAnimationEnd(Animator animation) {
                 if (fade != animator) return;
                 fade = null;
+                clearOpeningAttachment();
                 if (end != null) end.run();
             }
         });
         if (openingHost == null) {
             animator.start();
         } else {
+            openingAnimationHost = openingHost;
+            openingAnimationAttachment = new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {}
+                @Override public void onViewDetachedFromWindow(View view) {
+                    if (fade == animator) cancelFade();
+                }
+            };
+            openingHost.addOnAttachStateChangeListener(openingAnimationAttachment);
             pendingStartHost = openingHost;
             pendingStart = () -> {
                 if (fade != animator) return;

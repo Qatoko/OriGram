@@ -66,8 +66,11 @@ public final class OriGramPreviewTransition {
                             int sourceY, RectF anchor, OriGramPreviewBackground background,
                             BooleanSupplier valid, Runnable finish) {
         background.bindPreview(host, preview);
+        panel.animate().cancel();
+        preview.animate().cancel();
         if (panel instanceof OriGramPreviewEditor.Panel) {
             OriGramPreviewEditor.Panel editorPanel = (OriGramPreviewEditor.Panel) panel;
+            editorPanel.cancelPositionSettle();
             editorPanel.setTranslationChanged(null);
             editorPanel.setOpeningTransition(true);
         }
@@ -116,6 +119,14 @@ public final class OriGramPreviewTransition {
             panel.animate().cancel();
         }
         preview.animate().cancel();
+        if (!host.isAttachedToWindow() || panel.getHeight() <= 0
+                || panel.getAlpha() == 0f && preview.getAlpha() == 0f && surface.getAlpha() == 0) {
+            // Nothing has appeared yet. Do not spend a full close animation
+            // on an invisible editor or on a host that has already gone away.
+            background.cancelFade();
+            finish.run();
+            return;
+        }
         final float panelStart = panel.getTranslationY(), panelEnd = panel.getHeight();
         final float panelAlpha = panel.getAlpha(), previewAlpha = preview.getAlpha();
         final float previewStart = preview.getTranslationY(), previewEnd = previewExitY(host, preview);
@@ -139,6 +150,7 @@ public final class OriGramPreviewTransition {
     public static OriGramSheetMotion.BackMotion beginBack(View panel, OriGramPreviewBackground background,
                                                           java.util.function.BooleanSupplier commit) {
         if (panel == null || !panel.isAttachedToWindow() || !panel.isShown() || panel.getHeight() <= 0) return null;
+        if (background != null && !background.completeOpeningLayout()) return null;
         final boolean opening = background != null && background.isAnimating();
         final float visibleY = panel.getTranslationY();
         if (opening) background.endFade();
