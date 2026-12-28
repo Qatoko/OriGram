@@ -35,7 +35,6 @@ public final class OriGramDrawerContent {
                 if (OriGramDrawerLayout.blockLimit(account, key) > 0) {
                     ChatSection section = new ChatSection(host.getContext(), provider, account, key, openChat, chatMenu);
                     host.addView(section, new LinearLayout.LayoutParams(-1, -2));
-                    section.refresh();
                 }
                 continue;
             }
@@ -72,16 +71,17 @@ public final class OriGramDrawerContent {
             }
             if (row.getChildCount() > 0) host.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
+        refreshChats(host);
     }
 
-    /** Only dynamic blocks whose membership changed are rebuilt; ordinary rows stay in place. */
+    /** Reconcile dynamic sections by dialog identity rather than recreating every avatar. */
     private static final class ChatSection extends LinearLayout {
         private final Theme.ResourcesProvider provider;
         private final int account;
         private final String key;
         private final java.util.function.LongConsumer openChat;
         private final java.util.function.BiPredicate<View, Long> chatMenu;
-        private ArrayList<Long> shown;
+        private final java.util.LinkedHashMap<Long, View> cells = new java.util.LinkedHashMap<>();
 
         ChatSection(Context context, Theme.ResourcesProvider provider, int account,
                     String key, java.util.function.LongConsumer openChat,
@@ -93,42 +93,73 @@ public final class OriGramDrawerContent {
             this.openChat = openChat;
             this.chatMenu = chatMenu;
             setOrientation(VERTICAL);
+            addView(OriGramSettingsCapsules.heading(context, provider,
+                    LocaleController.getString(OriGramDrawerLayout.blockTitle(key))),
+                    new LinearLayout.LayoutParams(-1, -2));
+            setVisibility(GONE);
         }
 
-        void refresh() {
-            ArrayList<Long> ids = OriGramDrawerLayout.RECENT.equals(key)
-                    ? OriGramDrawerChats.recent(account) : OriGramDrawerChats.unread(account);
-            if (!ids.equals(shown)) {
-                removeAllViews();
-                shown = new ArrayList<>();
-                for (long did : ids) {
-                    View row = OriGramDrawerChats.createRow(getContext(), provider, account, did,
+        void refresh(ArrayList<Long> ids) {
+            java.util.HashSet<Long> wanted = new java.util.HashSet<>(ids);
+            java.util.Iterator<java.util.Map.Entry<Long, View>> iterator = cells.entrySet().iterator();
+            while (iterator.hasNext()) {
+                java.util.Map.Entry<Long, View> entry = iterator.next();
+                if (!wanted.contains(entry.getKey())) {
+                    removeView(entry.getValue());
+                    iterator.remove();
+                }
+            }
+            int position = 1; // The section heading is always the first child.
+            for (long did : ids) {
+                View row = cells.get(did);
+                if (row == null) {
+                    row = OriGramDrawerChats.createRow(getContext(), provider, account, did,
                             () -> openChat.accept(did));
                     if (row == null) continue;
                     if (chatMenu != null) row.setOnLongClickListener(view -> chatMenu.test(view, did));
-                    if (shown.isEmpty()) {
-                        addView(OriGramSettingsCapsules.heading(getContext(), provider,
-                                LocaleController.getString(OriGramDrawerLayout.blockTitle(key))),
-                                new LinearLayout.LayoutParams(-1, -2));
+                    cells.put(did, row);
+                    addView(row, position, new LinearLayout.LayoutParams(-1, -2));
+                } else {
+                    int oldPosition = indexOfChild(row);
+                    if (oldPosition != position) {
+                        removeView(row);
+                        addView(row, position, new LinearLayout.LayoutParams(-1, -2));
                     }
-                    shown.add(did);
-                    addView(row, new LinearLayout.LayoutParams(-1, -2));
+                    refreshCell(row);
                 }
-                setVisibility(shown.isEmpty() ? GONE : VISIBLE);
-            } else {
-                for (int i = 0; i < getChildCount(); i++) refreshChats(getChildAt(i));
+                position++;
             }
+            setVisibility(cells.isEmpty() ? GONE : VISIBLE);
         }
     }
 
     static void refreshChats(View view) {
-        if (view instanceof ChatSection) {
-            ((ChatSection) view).refresh();
-        } else if (view instanceof OriGramDrawerChats.ChatCell) {
+        if (!(view instanceof LinearLayout)) return;
+        LinearLayout host = (LinearLayout) view;
+        ChatSection recent = null, unread = null;
+        for (int i = 0; i < host.getChildCount(); i++) {
+            View child = host.getChildAt(i);
+            if (child instanceof ChatSection) {
+                ChatSection section = (ChatSection) child;
+                if (OriGramDrawerLayout.RECENT.equals(section.key)) recent = section;
+                else if (OriGramDrawerLayout.UNREAD.equals(section.key)) unread = section;
+            } else {
+                refreshCell(child);
+            }
+        }
+        // Unread has priority only within this drawer. A recent block on the
+        // opposite side remains independent, and hidden blocks reserve nothing.
+        if (unread != null) unread.refresh(OriGramDrawerChats.unread(unread.account));
+        if (recent != null) recent.refresh(OriGramDrawerChats.recent(recent.account,
+                unread == null ? java.util.Collections.emptySet() : unread.cells.keySet()));
+    }
+
+    private static void refreshCell(View view) {
+        if (view instanceof OriGramDrawerChats.ChatCell) {
             ((OriGramDrawerChats.ChatCell) view).refreshUnread();
         } else if (view instanceof LinearLayout) {
             LinearLayout group = (LinearLayout) view;
-            for (int i = 0; i < group.getChildCount(); i++) refreshChats(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) refreshCell(group.getChildAt(i));
         }
     }
 

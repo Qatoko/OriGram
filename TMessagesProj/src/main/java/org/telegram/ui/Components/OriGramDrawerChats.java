@@ -204,12 +204,17 @@ public final class OriGramDrawerChats {
     }
 
     public static ArrayList<Long> recent(int account) {
+        return recent(account, java.util.Collections.emptySet());
+    }
+
+    static ArrayList<Long> recent(int account, java.util.Collection<Long> excluded) {
         ArrayList<Long> ids = new ArrayList<>();
         int max = limit(account);
         if (max == 0) return ids;
         ArrayList<Long> pinned = pinned(account);
         for (long did : read(owner(account))) {
-            if (!pinned.contains(did) && chatArguments(account, did) != null) ids.add(did);
+            if (!pinned.contains(did) && !excluded.contains(did) && chatArguments(account, did) != null)
+                ids.add(did);
             if (ids.size() >= max) break;
         }
         return ids;
