@@ -21,7 +21,7 @@ public final class OriGramPressMotion {
 
     /** Local feedback must not outlive the visible control or override system settings. */
     static boolean canAnimate(View view) {
-        return view.isAttachedToWindow() && view.isShown()
+        return view.isAttachedToWindow() && view.isShown() && view.getWindowVisibility() == View.VISIBLE
                 && (android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
     }
 

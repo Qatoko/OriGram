@@ -56,7 +56,7 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
 
         cancelColorAnimation();
         checked = value;
-        if (!OriGramPressMotion.canAnimate(this)) {
+        if (!isEnabled() || !OriGramPressMotion.canAnimate(this)) {
             updateColors();
             return;
         }
@@ -95,6 +95,16 @@ public class OriGramToggleButton extends OriGramPressMotion.Text implements Them
         colorAnimator = null;
         if (previous != null) previous.cancel();
         animatedSurface = null;
+    }
+
+    @Override protected void onVisibilityChanged(android.view.View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE && colorAnimator != null) updateColors();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE && colorAnimator != null) updateColors();
     }
 
     @Override protected void onDetachedFromWindow() {

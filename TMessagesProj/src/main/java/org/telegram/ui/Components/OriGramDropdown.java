@@ -162,11 +162,15 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
 
     /** Shared centered chevron; a single chevron indicates an expandable section. */
     public static void drawChevron(Canvas canvas, Paint paint, Path path, float x, float y, boolean expanded) {
+        drawChevron(canvas, paint, path, x, y, expanded ? 1f : 0f);
+    }
+
+    static void drawChevron(Canvas canvas, Paint paint, Path path, float x, float y, float expansion) {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(1.7f));
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        float offset = expanded ? -dp(2) : dp(2);
+        float offset = dp(2) * (1f - 2f * expansion);
         path.rewind();
         path.moveTo(x - dp(4), y - offset);
         path.lineTo(x, y + offset);

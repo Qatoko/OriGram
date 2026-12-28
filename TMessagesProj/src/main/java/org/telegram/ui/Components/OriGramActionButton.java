@@ -22,6 +22,8 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
     private final Kind kind;
     private boolean exceptionStyle;
     private boolean expanded;
+    private float expansionProgress;
+    private android.animation.ValueAnimator expansionAnimator;
     private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path arrow = new Path();
 
@@ -43,7 +45,59 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
     public void setExpanded(boolean value) {
         if (expanded == value) return;
         expanded = value;
+        cancelExpansion();
+        if (kind != Kind.EXPAND || !isEnabled() || !OriGramPressMotion.canAnimate(this)) {
+            settleExpansion();
+            return;
+        }
+        final android.animation.ValueAnimator animator =
+                android.animation.ValueAnimator.ofFloat(expansionProgress, value ? 1f : 0f);
+        expansionAnimator = animator;
+        animator.setDuration(OriGramSheetMotion.HEIGHT_DURATION);
+        animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        animator.addUpdateListener(a -> {
+            if (expansionAnimator != a) return;
+            expansionProgress = (Float) a.getAnimatedValue();
+            invalidate();
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (expansionAnimator == animation) settleExpansion();
+            }
+        });
+        animator.start();
+    }
+
+    private void cancelExpansion() {
+        android.animation.ValueAnimator old = expansionAnimator;
+        expansionAnimator = null;
+        if (old != null) old.cancel();
+    }
+
+    private void settleExpansion() {
+        cancelExpansion();
+        expansionProgress = expanded ? 1f : 0f;
         invalidate();
+    }
+
+    @Override public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        if (!enabled && expansionAnimator != null) settleExpansion();
+    }
+
+    @Override protected void onVisibilityChanged(android.view.View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE && expansionAnimator != null) settleExpansion();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE && expansionAnimator != null) settleExpansion();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        settleExpansion();
+        super.onDetachedFromWindow();
     }
 
     private int color(int key) { return Theme.getColor(key, provider); }
@@ -142,8 +196,8 @@ public class OriGramActionButton extends OriGramPressMotion.Text implements Them
             canvas.drawRoundRect(x - dp(10), y - dp(1.5f), x + dp(10), y + dp(1.5f), dp(2), dp(2), marker);
         } else if (kind == Kind.EXPAND) {
             float y = getHeight() / 2f;
-            OriGramDropdown.drawChevron(canvas, marker, arrow, dp(22), y, expanded);
-            OriGramDropdown.drawChevron(canvas, marker, arrow, getWidth() - dp(22), y, expanded);
+            OriGramDropdown.drawChevron(canvas, marker, arrow, dp(22), y, expansionProgress);
+            OriGramDropdown.drawChevron(canvas, marker, arrow, getWidth() - dp(22), y, expansionProgress);
         } else if (kind == Kind.PAGE || kind == Kind.PAGE_ICON) {
             marker.setStyle(Paint.Style.STROKE);
             marker.setStrokeWidth(dp(1.7f));
