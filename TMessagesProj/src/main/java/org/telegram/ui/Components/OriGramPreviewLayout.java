@@ -1,6 +1,9 @@
 package org.telegram.ui.Components;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Path;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.view.View;
 import android.view.ViewGroup;
@@ -60,6 +63,38 @@ public final class OriGramPreviewLayout {
             motion.reset();
             super.onDetachedFromWindow();
         }
+    }
+
+    /** Inset wallpaper inside a settings capsule, not a second fullscreen editor.
+     * Clip the whole artwork (including effects drawn after children) on every edge. */
+    public static class WallpaperCard extends FrameLayout {
+        private final Path clip = new Path();
+
+        public WallpaperCard(Context context) {
+            super(context);
+            // ViewGroup must not skip draw() and bypass the rounded clip.
+            setWillNotDraw(false);
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            clip.rewind();
+            float radius = Math.min(dp(12), Math.min(w, h) / 2f);
+            clip.addRoundRect(0, 0, w, h, radius, radius, Path.Direction.CW);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            int save = canvas.save();
+            canvas.clipPath(clip);
+            super.draw(canvas);
+            canvas.restoreToCount(save);
+        }
+    }
+
+    public static LinearLayout.LayoutParams wallpaperCardParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(8), dp(4), dp(8), dp(8));
+        return params;
     }
 
     public static final int PREVIEW_SIDE_DP = 12;

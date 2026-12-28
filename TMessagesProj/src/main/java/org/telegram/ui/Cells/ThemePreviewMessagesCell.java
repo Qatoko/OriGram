@@ -1056,8 +1056,9 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 }
             }
         }
-        // inside a section the preview has no shadow edge
-        if (!(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
+        // An inset wallpaper card already has its own complete rounded edge.
+        if (!(getParent() instanceof org.telegram.ui.Components.OriGramPreviewLayout.WallpaperCard)
+                && !(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
             shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
             shadowDrawable.draw(canvas);
         }

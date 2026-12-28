@@ -119,38 +119,29 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                     }
                 };
                 group.setOrientation(LinearLayout.VERTICAL);
+                GradientDrawable capsule = new GradientDrawable();
+                capsule.setCornerRadius(dp(16));
+                capsule.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                group.setBackground(new android.graphics.drawable.InsetDrawable(capsule,
+                        dp(12), dp(12), dp(12), dp(6)));
+                org.telegram.ui.ActionBar.ThemeBind.drawableColorFilter(group, capsule,
+                        Theme.key_windowBackgroundWhite, getResourceProvider(), PorterDuff.Mode.SRC_IN);
                 group.setPadding(dp(12), dp(12), dp(12), dp(6));
                 group.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
                 // Same heading + passive native chat preview pattern as chat personalization.
                 TextView heading = centered(context, text("effects_title"), 14, true, Theme.key_windowBackgroundWhiteBlueHeader);
                 heading.setIncludeFontPadding(false);
-                GradientDrawable headingSurface = new GradientDrawable();
-                headingSurface.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                float r = dp(16);
-                headingSurface.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
-                heading.setBackground(headingSurface);
+                org.telegram.ui.ActionBar.ThemeBind.textColor(heading, Theme.key_windowBackgroundWhiteBlueHeader, getResourceProvider());
                 group.addView(heading, new LinearLayout.LayoutParams(-1, dp(34)));
-                FrameLayout previewCard = new FrameLayout(context) {
-                    private final Path previewClip = new Path();
+                FrameLayout previewCard = new OriGramPreviewLayout.WallpaperCard(context) {
                     @Override protected void dispatchDraw(Canvas canvas) {
-                        int save = canvas.save();
-                        float r = dp(16);
-                        previewClip.rewind();
-                        previewClip.addRoundRect(0, 0, getWidth(), getHeight(),
-                                new float[]{0,0,0,0,r,r,r,r}, Path.Direction.CW);
-                        canvas.clipPath(previewClip);
                         super.dispatchDraw(canvas);
                         if (getChildCount() > 0 && getChildAt(0) instanceof ThemePreviewMessagesCell) {
                             org.telegram.ui.Components.OriGramStaticWeatherPreview.draw(canvas, this,
                                     (ThemePreviewMessagesCell) getChildAt(0));
                         }
-                        canvas.restoreToCount(save);
                     }
                 };
-                GradientDrawable background = new GradientDrawable();
-                background.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                background.setCornerRadii(new float[]{0,0,0,0,r,r,r,r});
-                previewCard.setBackground(background);
                 ThemePreviewMessagesCell preview = new ThemePreviewMessagesCell(context, parentLayout,
                         ThemePreviewMessagesCell.TYPE_ORIGRAM_WEATHER, 0, getResourceProvider()) {
                     @Override protected boolean isPassiveAppearancePreview() { return true; }
@@ -168,7 +159,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 previewCard.setContentDescription(text("effects_title"));
                 previewCard.setOnClickListener(v -> showEffectsSheet());
                 heading.setOnClickListener(v -> showEffectsSheet());
-                group.addView(previewCard, new LinearLayout.LayoutParams(-1, -2));
+                group.addView(previewCard, OriGramPreviewLayout.wallpaperCardParams());
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}

@@ -4272,7 +4272,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             header.getTextView().setGravity(Gravity.CENTER);
             header.setOnClickListener(v -> open.run());
             addView(header, new LinearLayout.LayoutParams(-1, dp(34)));
-            addView(preview, new LinearLayout.LayoutParams(-1, -2));
+            if (preview instanceof ThemePreviewMessagesCell) {
+                OriGramPreviewLayout.WallpaperCard card = new OriGramPreviewLayout.WallpaperCard(context);
+                card.addView(preview, new FrameLayout.LayoutParams(-1, -2));
+                addView(card, OriGramPreviewLayout.wallpaperCardParams());
+            } else {
+                addView(preview, new LinearLayout.LayoutParams(-1, -2));
+            }
         }
     }
 
