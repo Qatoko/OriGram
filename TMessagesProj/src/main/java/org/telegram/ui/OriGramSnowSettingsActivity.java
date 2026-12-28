@@ -326,22 +326,13 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             return;
         }
         FrameLayout root = (FrameLayout) fragmentView;
-        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-            int passes;
-            @Override public boolean onPreDraw() {
-                if (effectsPanel == panel && listView.isLayoutRequested() && ++passes < 4) {
-                    root.postInvalidateOnAnimation();
-                    return true;
-                }
-                root.getViewTreeObserver().removeOnPreDrawListener(this);
-                if (effectsPanel == panel && panel.host.getParent() == root) {
-                    OriGramPreviewTransition.close(panel.host, panel, panel.chatPreview, panel.host.surface,
-                            -1, effectsPreviewBounds(), panel.background, finish);
-                }
-                return true;
-            }
-        });
-        root.postInvalidateOnAnimation();
+        panel.background.awaitClosingLayout(panel.host, 4,
+                () -> effectsPanel != panel || !listView.isLayoutRequested(), () -> {
+                    if (effectsPanel == panel && panel.host.getParent() == root) {
+                        OriGramPreviewTransition.close(panel.host, panel, panel.chatPreview, panel.host.surface,
+                                -1, effectsPreviewBounds(), panel.background, finish);
+                    }
+                });
     }
 
     @Override public OriGramSheetMotion.BackMotion createOriGramBackMotion() {

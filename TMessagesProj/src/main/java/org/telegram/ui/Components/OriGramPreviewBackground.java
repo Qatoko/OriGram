@@ -25,6 +25,8 @@ public class OriGramPreviewBackground {
     private Parcelable state;
     private ValueAnimator fade;
     private OpeningLayout pendingLayout;
+    private androidx.core.view.OneShotPreDrawListener pendingClose;
+    private int closeGeneration;
     private Runnable pendingStart;
     private View pendingStartHost;
     private View openingAnimationHost;
@@ -80,7 +82,7 @@ public class OriGramPreviewBackground {
     }
 
     public boolean isAnimating() {
-        return fade != null || pendingLayout != null;
+        return fade != null || pendingLayout != null || pendingClose != null;
     }
 
     boolean completeOpeningLayout() {
@@ -151,7 +153,38 @@ public class OriGramPreviewBackground {
         openingAnimationAttachment = null;
     }
 
+    /** Wait a bounded number of traversals for the restored destination.
+     * The editor's own background owns this work, not the fragment root. */
+    public void awaitClosingLayout(View host, int maxPasses,
+                                   java.util.function.BooleanSupplier ready, Runnable start) {
+        cancelFade();
+        int generation = closeGeneration;
+        awaitClosingPass(host, Math.max(1, maxPasses), generation, ready, start);
+    }
+
+    private void awaitClosingPass(View host, int remaining, int generation,
+                                  java.util.function.BooleanSupplier ready, Runnable start) {
+        if (!host.isAttachedToWindow()) {
+            start.run();
+            return;
+        }
+        pendingClose = androidx.core.view.OneShotPreDrawListener.add(host, () -> {
+            if (closeGeneration != generation) return;
+            pendingClose = null;
+            boolean destinationReady = ready.getAsBoolean();
+            if (closeGeneration != generation) return;
+            if (destinationReady || remaining <= 1) start.run();
+            else awaitClosingPass(host, remaining - 1, generation, ready, start);
+        });
+        host.postInvalidateOnAnimation();
+    }
+
     public void cancelFade() {
+        closeGeneration++;
+        if (pendingClose != null) {
+            pendingClose.removeListener();
+            pendingClose = null;
+        }
         clearPendingLayout();
         clearPendingStart();
         clearOpeningAttachment();

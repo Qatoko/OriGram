@@ -2590,23 +2590,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return;
         }
         FrameLayout root = (FrameLayout) editor.getParent();
-        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-            int passes;
-            @Override public boolean onPreDraw() {
-                if (chatListEditor == editor && listView.isLayoutRequested() && ++passes < 4) {
-                    root.postInvalidateOnAnimation();
-                    return true;
-                }
-                root.getViewTreeObserver().removeOnPreDrawListener(this);
-                if (chatListEditor != editor) return true;
-                refreshChatListPreview();
-                refreshChatAppearancePreview();
-                if (background != null) editor.animateClose(previewRowY(root, chatListRow), background, finish);
-                else finish.run();
-                return true;
-            }
-        });
-        root.postInvalidateOnAnimation();
+        if (background == null) {
+            finish.run();
+            return;
+        }
+        background.awaitClosingLayout(editor, 4,
+                () -> chatListEditor != editor || !listView.isLayoutRequested(), () -> {
+                    if (chatListEditor != editor) return;
+                    refreshChatListPreview();
+                    refreshChatAppearancePreview();
+                    editor.animateClose(previewRowY(root, chatListRow), background, finish);
+                });
     }
 
     private void openMessageMenuEditor() {
@@ -2694,20 +2688,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (!animated || background == null || !content.isAttachedToWindow()) finish.run();
         else {
             FrameLayout root = (FrameLayout) content.getParent();
-            root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-                int passes;
-                @Override public boolean onPreDraw() {
-                    if (messageMenuEditor == editor && listView.isLayoutRequested() && ++passes < 4) {
-                        root.postInvalidateOnAnimation();
-                        return true;
-                    }
-                    root.getViewTreeObserver().removeOnPreDrawListener(this);
-                    if (messageMenuEditor == editor && content.getParent() == root)
-                        editor.animateSettingsClose(previewRowY(root, messageMenuEditorRow), background, finish);
-                    return true;
-                }
-            });
-            root.postInvalidateOnAnimation();
+            background.awaitClosingLayout(content, 4,
+                    () -> messageMenuEditor != editor || !listView.isLayoutRequested(), () -> {
+                        if (messageMenuEditor == editor && content.getParent() == root)
+                            editor.animateSettingsClose(previewRowY(root, messageMenuEditorRow), background, finish);
+                    });
         }
     }
 
@@ -2801,52 +2786,44 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         // Wait for the restored RecyclerView to settle. On a first attachment,
         // its section decoration / measured row sizes may need another pass.
-        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-            int passes;
+        Runnable startClose = () -> {
+            if (chatAppearanceEditor != editor || editor.getParent() != root) return;
+            int targetY = previewRowY(root, chatAppearancePreviewRow);
+            if (simpleActionBar != null) {
+                simpleActionBar.setTitle(getPersonalizationTitle());
+                if (background != null) background.coverHeader(editor);
+                simpleActionBar.setAlpha(1f);
+                simpleActionBar.setVisibility(View.VISIBLE);
+                if (menuItem != null) menuItem.setVisibility(View.VISIBLE);
+            }
+            if (background != null) {
+                OriGramPreviewTransition.close(editor, editor.panel, editor.previewViewport,
+                        editor.editorBackground, targetY, background, finish);
+            } else finish.run();
+        };
+        if (background == null) startClose.run();
+        else background.awaitClosingLayout(editor, 5, new java.util.function.BooleanSupplier() {
             float lastTarget = Float.NaN;
 
-            @Override
-            public boolean onPreDraw() {
-                if (chatAppearanceEditor != editor || editor.getParent() != root || !root.isAttachedToWindow()) {
-                    if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
-                    return true;
-                }
+            @Override public boolean getAsBoolean() {
+                if (chatAppearanceEditor != editor || editor.getParent() != root) return true;
                 if (listView.getItemAnimator() != null) listView.getItemAnimator().endAnimations();
                 RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(chatAppearancePreviewRow);
-                float target = editor.previewViewport.getTranslationY();
-                boolean ready = holder != null && !listView.isLayoutRequested() && !listView.hasPendingAdapterUpdates();
+                View destinationView = previewContent(holder);
+                boolean ready = destinationView != null && !listView.isLayoutRequested() && !listView.hasPendingAdapterUpdates();
+                float target = Float.NaN;
                 if (ready) {
                     int[] destination = new int[2];
                     int[] source = new int[2];
-                    previewContent(holder).getLocationOnScreen(destination);
+                    destinationView.getLocationOnScreen(destination);
                     editor.previewViewport.getLocationOnScreen(source);
                     target = editor.previewViewport.getTranslationY() + destination[1] - source[1];
                 }
-                passes++;
                 boolean stable = ready && !Float.isNaN(lastTarget) && Math.abs(lastTarget - target) < 1f;
-                lastTarget = ready ? target : Float.NaN;
-                if (!stable && passes < 5) {
-                    root.postInvalidateOnAnimation();
-                    return true;
-                }
-                root.getViewTreeObserver().removeOnPreDrawListener(this);
-                // If the row is no longer visible, fade instead of moving toward a stale coordinate.
-                final int targetY = ready ? previewRowY(root, chatAppearancePreviewRow) : -1;
-                if (simpleActionBar != null) {
-                    simpleActionBar.setTitle(getPersonalizationTitle());
-                    if (background != null) background.coverHeader(editor);
-                    simpleActionBar.setAlpha(1f);
-                    simpleActionBar.setVisibility(View.VISIBLE);
-                    if (menuItem != null) menuItem.setVisibility(View.VISIBLE);
-                }
-                if (background != null) {
-                    OriGramPreviewTransition.close(editor, editor.panel, editor.previewViewport,
-                            editor.editorBackground, targetY, background, finish);
-                } else finish.run();
-                return true;
+                lastTarget = target;
+                return stable;
             }
-        });
-        root.postInvalidateOnAnimation();
+        }, startClose);
     }
 
     @Override
