@@ -83,7 +83,7 @@ public final class OriGramDrawerChats {
     }
 
     /** Read native drafts using the same eligibility rules as the unified inventory. */
-    static ArrayList<Long> drafts(int account) {
+    static ArrayList<Long> drafts(int account, java.util.Collection<Long> localDrafts) {
         ArrayList<Long> ids = new ArrayList<>();
         int max = draftLimit(account);
         if (max == 0) return ids;
@@ -110,6 +110,11 @@ public final class OriGramDrawerChats {
                 dates.put(voice.oriGramDialog, Integer.MIN_VALUE);
                 ids.add(voice.oriGramDialog);
             }
+        }
+        for (long did : localDrafts) {
+            if (pinned.contains(did) || dates.containsKey(did) || chatArguments(account, did) == null) continue;
+            dates.put(did, Integer.MIN_VALUE);
+            ids.add(did);
         }
         ids.sort((a, b) -> {
             int byDate = Integer.compare(dates.get(b), dates.get(a));

@@ -39,6 +39,13 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private Runnable rebuildDestinations;
     private ItemOptions chatOptions;
     private boolean layoutChanged;
+    private boolean watchDrafts, draftReadInFlight, draftReadPending, draftReadQueued;
+    private long draftOwner;
+    private java.util.Set<Long> localDrafts = java.util.Collections.emptySet();
+    private final Runnable readDrafts = () -> {
+        draftReadQueued = false;
+        loadLocalDrafts();
+    };
     private boolean watchChats, observingChats, touching, refreshQueued;
     private static final int[] CHAT_EVENTS = {NotificationCenter.updateInterfaces,
             NotificationCenter.dialogsNeedReload, NotificationCenter.dialogsUnreadCounterChanged,
@@ -52,7 +59,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                 queueChatRefresh();
                 return;
             }
-            OriGramDrawerContent.refreshChats(destinations);
+            OriGramDrawerContent.refreshChats(destinations, localDrafts);
         }
     };
     private float downX, downY, downProgress;
@@ -201,22 +208,21 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     public void setDestinations(int account, boolean dark, int panel,
                                 java.util.Map<OriGramDrawerItems.Item, Runnable> actions,
                                 java.util.function.LongConsumer openChat) {
-        watchChats = false;
+        watchChats = watchDrafts = false;
         for (java.util.ArrayList<String> row : OriGramDrawerLayout.rowsForPanel(account, panel)) {
             for (String key : row) {
                 if (OriGramDrawerLayout.action(key) == null && OriGramDrawerLayout.visible(account, key)) {
                     watchChats = true;
-                    break;
+                    if (OriGramDrawerLayout.DRAFTS.equals(key)) watchDrafts = true;
                 }
             }
-            if (watchChats) break;
         }
         destinations = new LinearLayout(getContext());
         destinations.setOrientation(LinearLayout.VERTICAL);
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
         rebuildDestinations = () -> OriGramDrawerContent.populate(destinations, provider, account, dark, panel,
                 actions::containsKey, item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)),
-                (anchor, did) -> showChatMenu(anchor, did, panel));
+                (anchor, did) -> showChatMenu(anchor, did, panel), localDrafts);
         rebuildDestinations.run();
     }
 
@@ -346,12 +352,47 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             for (int event : CHAT_EVENTS) NotificationCenter.getInstance(account).addObserver(this, event);
             queueChatRefresh();
         }
+        if (watchDrafts) {
+            draftOwner = UserConfig.getInstance(account).getClientUserId();
+            org.telegram.messenger.MediaDataController.getInstance(account).loadDraftsIfNeed();
+            queueLocalDraftRead();
+        }
     }
 
     @Override public void didReceivedNotification(int id, int account, Object... args) {
         if (account != this.account || !observingChats || closing || removed) return;
-        // Coalesce bursts without postponing indefinitely on a busy account.
+        // Native changes use the in-memory projection. Local changes need a new header snapshot.
+        if (watchDrafts && id == NotificationCenter.oriGramDraftInventoryChanged
+                && args.length > 0 && Boolean.TRUE.equals(args[0])) queueLocalDraftRead();
         queueChatRefresh();
+    }
+
+    private void queueLocalDraftRead() {
+        if (!watchDrafts || removed || closing || !isAttachedToWindow()) return;
+        if (draftReadInFlight) {
+            draftReadPending = true;
+            return;
+        }
+        if (draftReadQueued) return;
+        draftReadQueued = true;
+        postDelayed(readDrafts, 150);
+    }
+
+    private void loadLocalDrafts() {
+        if (removed || closing || !isAttachedToWindow() || draftOwner <= 0
+                || UserConfig.getInstance(account).getClientUserId() != draftOwner) return;
+        draftReadInFlight = true;
+        draftReadPending = false;
+        OriGramDraftInventory.loadShortcutDialogs(account, dialogs -> {
+            draftReadInFlight = false;
+            if (removed || closing || !isAttachedToWindow()
+                    || UserConfig.getInstance(account).getClientUserId() != draftOwner) return;
+            if (dialogs != null && !localDrafts.equals(dialogs)) {
+                localDrafts = dialogs;
+                queueChatRefresh();
+            }
+            if (draftReadPending) queueLocalDraftRead();
+        });
     }
 
     private void queueChatRefresh() {
@@ -500,6 +541,9 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         dismissChatMenu();
         stopAnimation();
         removeCallbacks(refreshChats);
+        removeCallbacks(readDrafts);
+        draftReadQueued = draftReadPending = false;
+        localDrafts = java.util.Collections.emptySet();
         refreshQueued = touching = false;
         if (observingChats) {
             observingChats = false;

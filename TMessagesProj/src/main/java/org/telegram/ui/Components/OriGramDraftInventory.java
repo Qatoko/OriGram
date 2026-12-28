@@ -214,6 +214,35 @@ public final class OriGramDraftInventory {
         return previous;
     }
 
+    /** Read local attachment headers, merge live editors and return only ordinary chat IDs. */
+    static void loadShortcutDialogs(int account, Consumer<java.util.Set<Long>> callback) {
+        long user = UserConfig.getInstance(account).getClientUserId();
+        if (user <= 0L) {
+            callback.accept(null);
+            return;
+        }
+        final String prefix = OriGramDraftIdentity.userPrefix(account, user);
+        OriGramDraftDiskQueue.loadShortcutInventory(account, user, disk -> {
+            if (disk == null || UserConfig.getInstance(account).getClientUserId() != user) {
+                callback.accept(null);
+                return;
+            }
+            Snapshot merged = ChatAttachAlert.mergeOriGramLiveInventory(account, user, disk);
+            java.util.Set<Long> dialogs = new java.util.HashSet<>();
+            for (Item item : merged.items) {
+                if (item.isNative() || item.kind == EDIT || !item.chatKey.startsWith(prefix)) continue;
+                String[] parts = item.chatKey.substring(prefix.length()).split(":", -1);
+                // Only the ordinary, non-topic editor is reachable by a drawer chat shortcut.
+                if (parts.length != 3 || !"0".equals(parts[1]) || !"0".equals(parts[2])) continue;
+                try {
+                    long did = Long.parseLong(parts[0]);
+                    if (did != 0L) dialogs.add(did);
+                } catch (NumberFormatException ignored) {}
+            }
+            callback.accept(dialogs);
+        });
+    }
+
     /** Call on UI thread. Null means unavailable, never an empty inventory. */
     public static void load(int account, Consumer<Snapshot> callback) {
         if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {

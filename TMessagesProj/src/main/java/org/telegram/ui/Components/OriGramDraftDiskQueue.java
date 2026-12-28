@@ -132,6 +132,29 @@ final class OriGramDraftDiskQueue {
         });
     }
 
+    /** Lightweight inventory for shortcuts: no asset measurement or payload decoding. */
+    static void loadShortcutInventory(int account, long userId,
+                                      java.util.function.Consumer<OriGramDraftInventory.Snapshot> callback) {
+        queue.execute(() -> {
+            OriGramDraftInventory.Snapshot result = null;
+            try {
+                List<OriGramAttachmentDraftStore.InventoryRow> stored = store().readInventory(account, userId);
+                firstSuccessfulRead();
+                List<OriGramDraftInventory.Item> items = new ArrayList<>();
+                for (OriGramAttachmentDraftStore.InventoryRow row : stored) {
+                    items.add(new OriGramDraftInventory.Item(row.key, row.header.id, row.header.kind,
+                            row.header.count, row.header.codecVersion, row.header.title, row.payloadBytes,
+                            -1L, row.revision));
+                }
+                result = new OriGramDraftInventory.Snapshot(items, -1L, -1L, false, -1L);
+            } catch (RuntimeException error) {
+                FileLog.e(error);
+            }
+            final OriGramDraftInventory.Snapshot snapshot = result;
+            AndroidUtilities.runOnUIThread(() -> callback.accept(snapshot));
+        });
+    }
+
     static void loadInventory(int account, long userId,
                               java.util.function.Consumer<OriGramDraftInventory.Snapshot> callback) {
         queue.execute(() -> {

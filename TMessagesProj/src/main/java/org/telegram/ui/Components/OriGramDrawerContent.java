@@ -27,7 +27,8 @@ public final class OriGramDrawerContent {
                                 Predicate<OriGramDrawerItems.Item> available,
                                 Consumer<OriGramDrawerItems.Item> action,
                                 java.util.function.LongConsumer openChat,
-                                java.util.function.BiPredicate<View, Long> chatMenu) {
+                                java.util.function.BiPredicate<View, Long> chatMenu,
+                                java.util.Collection<Long> localDrafts) {
         host.removeAllViews();
         for (ArrayList<String> group : OriGramDrawerLayout.rowsForPanel(account, panel)) {
             if (group.size() == 1 && OriGramDrawerLayout.isBlock(group.get(0))) {
@@ -71,7 +72,7 @@ public final class OriGramDrawerContent {
             }
             if (row.getChildCount() > 0) host.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
-        refreshChats(host);
+        refreshChats(host, localDrafts);
     }
 
     /** Reconcile dynamic sections by dialog identity rather than recreating every avatar. */
@@ -133,7 +134,7 @@ public final class OriGramDrawerContent {
         }
     }
 
-    static void refreshChats(View view) {
+    static void refreshChats(View view, java.util.Collection<Long> localDrafts) {
         if (!(view instanceof LinearLayout)) return;
         LinearLayout host = (LinearLayout) view;
         ChatSection recent = null, unread = null, drafts = null;
@@ -148,11 +149,11 @@ public final class OriGramDrawerContent {
                 refreshCell(child);
             }
         }
-        // A pending text draft takes priority over unread and recent in this drawer.
+        // A pending draft takes priority over unread and recent in this drawer.
         // Sections on the opposite side remain independent.
         java.util.HashSet<Long> used = new java.util.HashSet<>();
         if (drafts != null) {
-            drafts.refresh(OriGramDrawerChats.drafts(drafts.account));
+            drafts.refresh(OriGramDrawerChats.drafts(drafts.account, localDrafts));
             used.addAll(drafts.cells.keySet());
         }
         if (unread != null) {
