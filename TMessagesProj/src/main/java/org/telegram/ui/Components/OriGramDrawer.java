@@ -35,6 +35,8 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private final Theme.ResourcesProvider provider;
     private final boolean fromRight;
     private final int account;
+    private final long accountOwner;
+    private java.util.function.BiConsumer<Long, Boolean> changeReadState;
     private LinearLayout destinations;
     private Runnable rebuildDestinations;
     private ItemOptions chatOptions;
@@ -87,6 +89,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         this.provider = provider;
         this.fromRight = fromRight;
         this.account = account;
+        this.accountOwner = UserConfig.getInstance(account).getClientUserId();
         this.onClosed = onClosed;
         setClickable(true);
         setFocusable(true);
@@ -250,19 +253,38 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         rebuildDestinations.run();
     }
 
-    /** Shortcut actions are local to OriGram; never pin or unpin the Telegram dialog itself. */
+    public void setReadStateAction(java.util.function.BiConsumer<Long, Boolean> action) {
+        changeReadState = action;
+    }
+
+    private boolean ownerIsCurrent() {
+        return accountOwner != 0 && UserConfig.getInstance(account).getClientUserId() == accountOwner;
+    }
+
+    /** Pinning and history are local; read-state changes explicitly use Telegram's native action. */
     private boolean showChatMenu(View anchor, long did, int side) {
         if (closing || removed || chatOptions != null || animator != null || progress < 1f
-                || !anchor.isAttachedToWindow()) return false;
+                || !anchor.isAttachedToWindow() || !ownerIsCurrent()) return false;
+        TLRPC.Dialog dialog = org.telegram.messenger.MessagesController.getInstance(account).dialogs_dict.get(did);
+        boolean canRead = changeReadState != null && dialog != null
+                && !(dialog instanceof TLRPC.TL_dialogCommunity)
+                && OriGramDrawerChats.chatArguments(account, did) != null;
+        boolean unread = dialog != null && (dialog.unread_count > 0 || dialog.unread_mark);
         boolean pinned = OriGramDrawerChats.pinned(account).contains(did);
         boolean canPin = OriGramDrawerChats.canPin(account, did);
         boolean hasVisit = OriGramDrawerChats.hasRecentVisit(account, did);
-        if (!pinned && !canPin && !hasVisit) return false;
+        if (!pinned && !canPin && !hasVisit && !canRead) return false;
         ItemOptions options = ItemOptions.makeOptions(this, provider, anchor);
         chatOptions = options;
+        options.addIf(canRead, unread ? R.drawable.msg_markread : R.drawable.msg_markunread,
+                LocaleController.getString(unread ? R.string.MarkAsRead : R.string.MarkAsUnread), () -> {
+            if (closing || removed || !ownerIsCurrent()) return;
+            changeReadState.accept(did, unread);
+            queueChatRefresh();
+        });
         options.addIf(pinned || canPin, 0, LocaleController.getString(pinned
                 ? R.string.OriGramDrawerUnpinShortcut : R.string.OriGramDrawerPinShortcut), () -> {
-            if (closing || removed) return;
+            if (closing || removed || !ownerIsCurrent()) return;
             String key = OriGramDrawerLayout.chatKey(did);
             if (pinned) {
                 if (!OriGramDrawerChats.pinned(account).contains(did)) return;
@@ -279,13 +301,13 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             int target = side == OriGramDrawerItems.LEFT ? OriGramDrawerItems.RIGHT : OriGramDrawerItems.LEFT;
             options.add(0, LocaleController.getString(target == OriGramDrawerItems.LEFT
                     ? R.string.OriGramDrawerMoveLeft : R.string.OriGramDrawerMoveRight), () -> {
-                if (closing || removed || !OriGramDrawerChats.pinned(account).contains(did)) return;
+                if (closing || removed || !ownerIsCurrent() || !OriGramDrawerChats.pinned(account).contains(did)) return;
                 if (OriGramDrawerLayout.moveToPanel(account, OriGramDrawerLayout.chatKey(did), target))
                     layoutChanged = true;
             });
         }
         options.addIf(hasVisit, 0, LocaleController.getString(R.string.OriGramDrawerForgetRecent), () -> {
-            if (closing || removed) return;
+            if (closing || removed || !ownerIsCurrent()) return;
             if (OriGramDrawerChats.forgetRecent(account, did)) layoutChanged = true;
         });
         options.setOnDismiss(() -> {

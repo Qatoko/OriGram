@@ -1099,6 +1099,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             chat.setCurrentAccount(currentAccount);
             presentFragment(chat);
         });
+        final int drawerAccount = currentAccount;
+        drawer.setReadStateAction((did, read) -> {
+            if (destroyed || currentAccount != drawerAccount || getCurrentVisibleFragment() != source) return;
+            source.oriGramSetDrawerReadState(did, read);
+        });
         if (showProfile) drawer.setProfileAction(this::openProfileFromSettings);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();

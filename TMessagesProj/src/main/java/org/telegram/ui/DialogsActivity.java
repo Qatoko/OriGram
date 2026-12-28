@@ -10788,6 +10788,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         getMessagesController().markDialogAsUnread(did, null, 0);
     }
 
+    /** Use the same native read action as the dialog menu, including filtered-list updates. */
+    void oriGramSetDrawerReadState(long did, boolean read) {
+        if (org.telegram.ui.Components.OriGramDrawerChats.chatArguments(currentAccount, did) == null) return;
+        TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(did);
+        if (dialog == null || dialog instanceof TLRPC.TL_dialogCommunity) return;
+        boolean unread = dialog.unread_count > 0 || dialog.unread_mark;
+        if (read && unread) markAsRead(did);
+        else if (!read && !unread) markAsUnread(did);
+    }
+
     private void markDialogsAsRead(ArrayList<TLRPC.Dialog> dialogs) {
         debugLastUpdateAction = 2;
         // a list hiding read dialogs empties: the rows go away from the frozen list (no animation), the read state lands later
