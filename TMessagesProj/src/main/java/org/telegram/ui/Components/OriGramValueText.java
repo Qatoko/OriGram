@@ -33,7 +33,8 @@ public final class OriGramValueText extends TextView {
         if (outgoing != null && progress < .5f) previous = outgoing;
         finish();
         if (!animate || !OriGramPressMotion.canAnimate(this)
-                || getWidth() <= 0 || getHeight() <= 0 || TextUtils.isEmpty(previous)) {
+                || getWidth() <= 0 || getHeight() <= 0 || TextUtils.isEmpty(previous)
+                || TextUtils.equals(previous, value)) {
             setText(value);
             return;
         }
@@ -71,6 +72,16 @@ public final class OriGramValueText extends TextView {
         outgoingPaint = null;
         progress = 1f;
         invalidate();
+    }
+
+    @Override protected void onVisibilityChanged(android.view.View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE && animator != null) finish();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE && animator != null) finish();
     }
 
     @Override protected void onDetachedFromWindow() {

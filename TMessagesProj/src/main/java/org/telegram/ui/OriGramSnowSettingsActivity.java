@@ -483,6 +483,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         private ValueAnimator bodyAnimator;
         private OriGramControlMorph.Motion bodyMorph;
         private int bodyGeneration;
+        private androidx.core.view.OneShotPreDrawListener bodyStart, scrollRestore;
+        private Runnable scrollRetry;
+        private int restoreEffect = -1;
+        private int restoreAppliedY;
         private Runnable rainRefresh;
         private boolean listening, disposed;
         private final Runnable floodListener = () -> {
@@ -589,8 +593,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                         switchEffect(kind);
                     } else if (current == kind) {
                         if (resetMode) {
-                            resetSetting(kind, primaryKey(kind));
-                            rebuildCurrent();
+                            rebuildCurrent(() -> resetSetting(kind, primaryKey(kind)));
                         } else {
                             togglePrimary(kind);
                             syncPrimaryButton();
@@ -630,8 +633,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                                 MotionEvent cancel = MotionEvent.obtain(event);
                                 cancel.setAction(MotionEvent.ACTION_CANCEL);
                                 super.onTouchEvent(cancel); cancel.recycle();
-                                resetSetting(current,key);
-                                rebuildCurrent();
+                                int kind = current;
+                                rebuildCurrent(() -> resetSetting(kind, key));
                                 return true;
                             }
                             resetTarget = null;
@@ -742,21 +745,18 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             if (isMenuOpen()) return;
             OriGramPreviewEditor.ResetMenu.showOnOverlay(overlay, resetButton,
                     getResourceProvider(), new String[]{"effects_reset_tab", "effects_reset_all", "effects_reset_one"}, action -> {
-                        if (action == 0) { setResetMode(false); resetTabSettings(current); rebuildCurrent(); }
-                        else if (action == 1) { setResetMode(false); resetAllSettings(); rebuildCurrent(); }
+                        if (action == 0) { setResetMode(false); int kind = current; rebuildCurrent(() -> resetTabSettings(kind)); }
+                        else if (action == 1) { setResetMode(false); rebuildCurrent(() -> resetAllSettings()); }
                         else setResetMode(true);
                     });
         }
 
-        private void rebuildCurrent() {
-            if (disposed || current < 0) return;
-            int kind=current;
+        private void rebuildCurrent(Runnable change) {
+            if (disposed || closing || current < 0) return;
+            int kind = current;
             pendingEffect = -1;
             cancelBodyMorph();
-            OriGramPreviewEditor.resetPage(scroll);
-            effectScrollY[kind]=scroll.getScrollY();
-            current=-1;
-            switchEffect(kind);
+            startBodyMorph(kind, change);
         }
 
         void start() {
@@ -851,7 +851,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         void switchEffect(int kind) {
-            if (disposed || kind < 0 || kind > COMMON) return;
+            if (disposed || closing || kind < 0 || kind > COMMON) return;
             if (bodyMorph != null) {
                 pendingEffect = kind == current ? -1 : kind;
                 updateHeader();
@@ -884,19 +884,31 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
         }
 
         private void startBodyMorph(int kind) {
-            ArrayList<OriGramControlMorph.Tile> from = captureTiles();
+            startBodyMorph(kind, null);
+        }
+
+        private void startBodyMorph(int kind, Runnable change) {
+            boolean animate = isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                    && (android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
+            ArrayList<OriGramControlMorph.Tile> from = animate ? captureTiles() : null;
             int generation = ++bodyGeneration;
             pendingEffect = -1;
             if (from != null && !from.isEmpty()) {
                 bodyMorph = new OriGramControlMorph.Motion(from);
                 bodyMorph.setSequentialLabelChanges(true);
             }
+            if (change != null) change.run();
             replaceEffect(kind);
             if (bodyMorph == null) return;
             OriGramControlMorph.Motion morph = bodyMorph;
             scroll.invalidate();
-            androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (disposed || generation != bodyGeneration || bodyMorph != morph) return;
+            bodyStart = androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
+                if (generation != bodyGeneration || bodyMorph != morph) return;
+                bodyStart = null;
+                if (disposed || closing || !isAttachedToWindow()) {
+                    cancelBodyMorph();
+                    return;
+                }
                 ArrayList<OriGramControlMorph.Tile> to = captureTiles();
                 if (to == null) {
                     finishBodyMorph(morph);
@@ -906,6 +918,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 ValueAnimator animator = OriGramControlMorph.animator();
                 bodyAnimator = animator;
                 animator.addUpdateListener(a -> {
+                    if (bodyAnimator != a || bodyMorph != morph || generation != bodyGeneration) return;
                     morph.setProgress((Float) a.getAnimatedValue());
                     scroll.invalidate();
                 });
@@ -926,7 +939,7 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.invalidate();
             int next = pendingEffect;
             pendingEffect = -1;
-            if (!disposed && next >= 0 && next != current && isAttachedToWindow()) {
+            if (!disposed && !closing && next >= 0 && next != current && isAttachedToWindow()) {
                 startBodyMorph(next);
             } else if (!disposed) {
                 updateHeader();
@@ -936,6 +949,10 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
 
         private void cancelBodyMorph() {
             bodyGeneration++;
+            if (bodyStart != null) {
+                bodyStart.removeListener();
+                bodyStart = null;
+            }
             ValueAnimator previous = bodyAnimator;
             bodyAnimator = null;
             bodyMorph = null;
@@ -943,9 +960,29 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             scroll.invalidate();
         }
 
+        private void rememberEffectScroll() {
+            if (current < 0) return;
+            // Do not save an incoming page's temporary zero before its restore.
+            if (restoreEffect != current || scrollRestore == null && scroll.getScrollY() != restoreAppliedY)
+                effectScrollY[current] = scroll.getScrollY();
+        }
+
+        private void cancelEffectScrollRestore() {
+            if (scrollRestore != null) {
+                scrollRestore.removeListener();
+                scrollRestore = null;
+            }
+            if (scrollRetry != null) {
+                scroll.removeCallbacks(scrollRetry);
+                scrollRetry = null;
+            }
+            restoreEffect = -1;
+        }
+
         private void replaceEffect(int kind) {
             boolean first = current < 0;
-            if (current >= 0) effectScrollY[current] = scroll.getScrollY();
+            rememberEffectScroll();
+            cancelEffectScrollRestore();
             current = kind;
             OriGramSnowEngine.rememberWeatherTab(kind);
             if (kind != COMMON) selectedEffect = kind;
@@ -982,19 +1019,27 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             OriGramPreviewEditor.resetPage(scroll);
             final int savedY = effectScrollY[kind];
             if (savedY > 0) {
-                scroll.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-                    @Override public void onGlobalLayout() {
-                        ViewTreeObserver observer = scroll.getViewTreeObserver();
-                        if (observer.isAlive()) observer.removeOnGlobalLayoutListener(this);
-                        if (disposed || current != kind || scroll.getChildAt(0) != content) return;
-                        scroll.scrollTo(0, savedY);
-                        int appliedY = scroll.getScrollY();
-                        // A shorter tab can still be resizing; restore after its height settles
-                        // only if the user has not scrolled elsewhere in the meantime.
-                        if (appliedY != savedY) scroll.postDelayed(() -> {
-                            if (!disposed && current == kind && scroll.getChildAt(0) == content
-                                    && scroll.getScrollY() == appliedY) scroll.scrollTo(0, savedY);
-                        }, OriGramSheetMotion.HEIGHT_DURATION + 32L);
+                restoreEffect = kind;
+                scrollRestore = androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
+                    scrollRestore = null;
+                    if (disposed || closing || current != kind || scroll.getChildAt(0) != content) {
+                        restoreEffect = -1;
+                        return;
+                    }
+                    scroll.scrollTo(0, savedY);
+                    restoreAppliedY = scroll.getScrollY();
+                    // A shorter tab may still be resizing. Retry only while
+                    // this exact page is present and the user has not scrolled.
+                    if (restoreAppliedY == savedY) {
+                        restoreEffect = -1;
+                    } else {
+                        scrollRetry = () -> {
+                            scrollRetry = null;
+                            restoreEffect = -1;
+                            if (!disposed && !closing && current == kind && scroll.getChildAt(0) == content
+                                    && scroll.getScrollY() == restoreAppliedY) scroll.scrollTo(0, savedY);
+                        };
+                        scroll.postDelayed(scrollRetry, OriGramSheetMotion.HEIGHT_DURATION + 32L);
                     }
                 });
             }
@@ -1045,7 +1090,8 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
             OriGramPreviewEditor.resetPage(scroll);
             titleMotion.cancel(headerTitle);
             if (tabColorAnimator != null) { tabColorAnimator.cancel(); tabColorAnimator = null; }
-            if (current >= 0) effectScrollY[current] = scroll.getScrollY();
+            rememberEffectScroll();
+            cancelEffectScrollRestore();
             if (listening) OriGramFloodEngine.removeStateListener(floodListener);
             listening = false;
             rainRefresh = null;
