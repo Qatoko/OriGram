@@ -4,13 +4,11 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -80,6 +78,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private float progress;
     private boolean closing, removed;
     private Runnable pendingAction;
+    private java.util.function.BooleanSupplier actionGuard;
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
@@ -215,7 +214,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         });
     }
 
-    public void setPanelHeader(Runnable edit) {
+    public void setPanelHeader() {
         profile.setVisibility(GONE);
         TextView heading = new TextView(getContext());
         heading.setText(LocaleController.getString(fromRight
@@ -226,7 +225,6 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         heading.setGravity(Gravity.CENTER);
         heading.setPadding(dp(8), dp(14), dp(8), dp(14));
         body.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        setEditorAction(edit);
     }
 
     /** Keep the editor reachable even if the user hides every navigation shortcut. */
@@ -263,6 +261,15 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                         OriGramDrawerLayout.saveCollapsedSections(account, panel, collapsedSections);
                 });
         rebuildDestinations.run();
+    }
+
+    /** Validate the originating screen again after the closing animation. */
+    public void setActionGuard(java.util.function.BooleanSupplier guard) {
+        actionGuard = guard;
+    }
+
+    private boolean canExecuteAction() {
+        return ownerIsCurrent() && (actionGuard == null || actionGuard.getAsBoolean());
     }
 
     public void setReadStateAction(java.util.function.BiConsumer<Long, Boolean> action) {
@@ -369,31 +376,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     }
 
     private View destinationRow(int icon, CharSequence label, Runnable action) {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(10), dp(14), dp(10));
-        row.setMinimumHeight(dp(50));
-        row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), 0,
-                color(Theme.key_listSelector), 0xFF000000));
-        row.setFocusable(true);
-        row.setOnClickListener(v -> close(action));
-
-        ImageView image = new ImageView(getContext());
-        image.setImageResource(icon);
-        image.setImageTintList(ColorStateList.valueOf(color(Theme.key_windowBackgroundWhiteBlackText)));
-        image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        image.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(image, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView title = new TextView(getContext());
-        title.setText(label);
-        title.setTextSize(16);
-        title.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        textParams.leftMargin = dp(16);
-        row.addView(title, textParams);
-        return row;
+        return OriGramDrawerContent.createCell(getContext(), provider, icon, label, false, () -> close(action));
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -632,7 +615,8 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         pendingAction = null;
         if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
         if (onClosed != null) onClosed.run();
-        if (action != null && ownerIsCurrent()) action.run();
+        if (action != null && canExecuteAction()) action.run();
+        actionGuard = null;
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -653,6 +637,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         pendingAction = null;
         if (!removed) {
             removed = true;
+            actionGuard = null;
             if (onClosed != null) onClosed.run();
         }
         super.onDetachedFromWindow();

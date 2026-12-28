@@ -1026,6 +1026,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 new org.telegram.ui.Components.OriGramDrawer(contentView.getContext(), resourceProvider,
                         currentAccount, fromRight, () -> oriGramDrawer = null);
         oriGramDrawer = drawer;
+        final int drawerAccount = currentAccount;
+        final long drawerOwner = UserConfig.getInstance(drawerAccount).getClientUserId();
+        drawer.setActionGuard(() -> !destroyed && !isPaused() && currentAccount == drawerAccount
+                && drawerOwner != 0 && UserConfig.getInstance(drawerAccount).getClientUserId() == drawerOwner
+                && getCurrentVisibleFragment() == source);
+        Runnable editDrawer = () -> {
+            OriGramDrawerSettingsActivity editor = new OriGramDrawerSettingsActivity();
+            editor.setCurrentAccount(drawerAccount);
+            presentFragment(editor);
+        };
         boolean split = org.telegram.ui.Components.OriGramDrawerItems.side()
                 == org.telegram.ui.Components.OriGramDrawerItems.SPLIT;
         if (split) org.telegram.ui.Components.OriGramDrawerLayout.ensureSplitLayout(currentAccount);
@@ -1034,7 +1044,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 : org.telegram.ui.Components.OriGramDrawerItems.LEFT)
                 == org.telegram.ui.Components.OriGramDrawerItems.profileSide();
         if (!showProfile) {
-            drawer.setPanelHeader(() -> presentFragment(new OriGramDrawerSettingsActivity()));
+            drawer.setPanelHeader();
         } else {
             ArrayList<View> accountRows = new ArrayList<>();
             for (int account : activeAccounts()) {
@@ -1079,7 +1089,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 case PROXY: action = () -> presentFragment(new ProxyListActivity()); break;
                 case DEVICES: action = () -> presentFragment(new SessionsActivity(0)); break;
                 case LANGUAGE: action = () -> presentFragment(new LanguageSelectActivity()); break;
-                case EDIT_DRAWER: action = () -> presentFragment(new OriGramDrawerSettingsActivity()); break;
+                case EDIT_DRAWER: action = editDrawer; break;
                 case DRAFT_INVENTORY: action = () -> {
                     OriGramAttachmentDraftsActivity page = new OriGramAttachmentDraftsActivity();
                     page.setCurrentAccount(currentAccount);
@@ -1092,17 +1102,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         int panel = !split ? org.telegram.ui.Components.OriGramDrawerItems.BOTH
                 : fromRight ? org.telegram.ui.Components.OriGramDrawerItems.RIGHT
                 : org.telegram.ui.Components.OriGramDrawerItems.LEFT;
-        if (showProfile) {
-            boolean hasEditor = false;
+        boolean hasEditor = false;
+        if (actions.containsKey(org.telegram.ui.Components.OriGramDrawerItems.Item.EDIT_DRAWER)) {
             for (ArrayList<String> row : org.telegram.ui.Components.OriGramDrawerLayout.rowsForPanel(currentAccount, panel)) {
-                if (row.contains(org.telegram.ui.Components.OriGramDrawerItems.Item.EDIT_DRAWER.key)
-                        && actions.containsKey(org.telegram.ui.Components.OriGramDrawerItems.Item.EDIT_DRAWER)) {
+                if (row.contains(org.telegram.ui.Components.OriGramDrawerItems.Item.EDIT_DRAWER.key)) {
                     hasEditor = true;
                     break;
                 }
             }
-            if (!hasEditor) drawer.setEditorAction(() -> presentFragment(new OriGramDrawerSettingsActivity()));
         }
+        if (!hasEditor) drawer.setEditorAction(editDrawer);
         drawer.setDestinations(currentAccount, dark, panel, actions, did -> {
             Bundle args = org.telegram.ui.Components.OriGramDrawerChats.chatArguments(currentAccount, did);
             if (args == null || destroyed || !getMessagesController().checkCanOpenChat(args, this)) return;
@@ -1110,7 +1119,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             chat.setCurrentAccount(currentAccount);
             presentFragment(chat);
         });
-        final int drawerAccount = currentAccount;
         drawer.setReadStateAction((did, read) -> {
             if (destroyed || currentAccount != drawerAccount || getCurrentVisibleFragment() != source) return;
             source.oriGramSetDrawerReadState(did, read);
