@@ -37,7 +37,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -85,6 +85,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             for (OriGramDrawerItems.Item item : group) if (OriGramDrawerItems.isVisible(item)) shown.add(item);
             for (OriGramDrawerItems.Item item : shown) entries.add(new Entry(item, ACTIVE, shown.size()));
         }
+        entries.add(new Entry(null, CAPTIONS, 1));
         boolean heading = false;
         for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
             if (OriGramDrawerItems.isVisible(item)) continue;
@@ -299,7 +300,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             content.addView(remove, compact ? new LinearLayout.LayoutParams(-1, dp(28))
                     : new LinearLayout.LayoutParams(dp(36), -1));
             ViewGroup.LayoutParams lp = getLayoutParams();
-            int height = dp(compact ? 82 : 54);
+            int height = dp(OriGramDrawerContent.cellHeightDp(compact) + (compact ? 32 : 4));
             if (lp.height != height) {
                 lp.height = height;
                 setLayoutParams(lp);
@@ -340,9 +341,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             if (type == ACTIVE) view = new ActionRow(context);
             else if (type == HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
                     getString(R.string.OriGramDrawerAddActions));
-            else if (type == HIDDEN) {
-                OriGramToggleButton add = new OriGramToggleButton(context, getResourceProvider(), "");
-                view = add;
+            else if (type == HIDDEN || type == CAPTIONS) {
+                OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(),
+                        type == CAPTIONS ? getString(R.string.OriGramDrawerHorizontalCaptions) : "");
+                view = toggle;
             } else {
                 OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
                         OriGramActionButton.Kind.ACTION, getString(R.string.ThemeResetToDefaults));
@@ -362,7 +364,20 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             Entry e = entries.get(position);
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
-            else if (e.type == HIDDEN) {
+            else if (e.type == CAPTIONS) {
+                OriGramToggleButton captions = (OriGramToggleButton) holder.itemView;
+                captions.setChecked(OriGramDrawerItems.horizontalCaptions());
+                captions.setOnClickListener(v -> {
+                    if (lifted != null || destroyed) return;
+                    boolean enabled = !OriGramDrawerItems.horizontalCaptions();
+                    OriGramDrawerItems.setHorizontalCaptions(enabled);
+                    captions.setChecked(enabled);
+                    for (int i = 0; i < entries.size(); i++) {
+                        Entry item = entries.get(i);
+                        if (item.type == ACTIVE && item.count > 1) notifyItemChanged(i);
+                    }
+                });
+            } else if (e.type == HIDDEN) {
                 OriGramToggleButton add = (OriGramToggleButton) holder.itemView;
                 boolean dark = Theme.isCurrentThemeDark();
                 add.setText(getString(e.item.label(dark)));

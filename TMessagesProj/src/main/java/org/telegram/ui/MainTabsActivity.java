@@ -974,6 +974,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 case CALLS: action = () -> presentFragment(new CallLogActivity()); break;
                 case SETTINGS: action = () -> presentFragment(new SettingsActivity()); break;
                 case THEME: action = source::oriGramToggleDayNight; break;
+                case FOLDERS: action = () -> presentFragment(new FiltersSetupActivity()); break;
+                case APPEARANCE: action = () -> presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)); break;
+                case NOTIFICATIONS: action = () -> presentFragment(new NotificationsSettingsActivity()); break;
+                case PRIVACY: action = () -> presentFragment(new PrivacySettingsActivity()); break;
+                case DATA: action = () -> presentFragment(new DataSettingsActivity()); break;
+                case STORAGE: action = () -> presentFragment(new CacheControlActivity()); break;
+                case PROXY: action = () -> presentFragment(new ProxyListActivity()); break;
+                case DEVICES: action = () -> presentFragment(new SessionsActivity(0)); break;
+                case LANGUAGE: action = () -> presentFragment(new LanguageSelectActivity()); break;
+                case EDIT_DRAWER: action = () -> presentFragment(new OriGramDrawerSettingsActivity()); break;
                 default: continue;
             }
             actions.put(item, action);

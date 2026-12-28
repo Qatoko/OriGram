@@ -48,14 +48,19 @@ public final class OriGramDrawerContent {
         }
     }
 
+    public static int cellHeightDp(boolean compact) {
+        return compact && OriGramDrawerItems.horizontalCaptions() ? 78 : 50;
+    }
+
     public static View createCell(Context context, Theme.ResourcesProvider provider, int icon,
                              CharSequence label, boolean compact, Runnable action) {
         int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider);
         LinearLayout cell = new LinearLayout(context);
-        cell.setOrientation(LinearLayout.HORIZONTAL);
+        boolean captions = compact && OriGramDrawerItems.horizontalCaptions();
+        cell.setOrientation(captions ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         cell.setGravity(compact ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-        cell.setPadding(dp(compact ? 6 : 14), dp(10), dp(compact ? 6 : 14), dp(10));
-        cell.setMinimumHeight(dp(50));
+        cell.setPadding(dp(compact ? 4 : 14), dp(captions ? 6 : 10), dp(compact ? 4 : 14), dp(captions ? 6 : 10));
+        cell.setMinimumHeight(dp(cellHeightDp(compact)));
         cell.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), 0,
                 Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
         ImageView image = new ImageView(context);
@@ -64,14 +69,20 @@ public final class OriGramDrawerContent {
         image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         cell.addView(image, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        if (!compact) {
+        if (!compact || captions) {
             TextView title = new TextView(context);
             title.setText(label);
-            title.setTextSize(16);
+            title.setTextSize(captions ? 11 : 16);
             title.setTextColor(ink);
-            title.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.leftMargin = dp(16);
+            title.setGravity(captions ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams lp = captions
+                    ? new LinearLayout.LayoutParams(-1, -2)
+                    : new LinearLayout.LayoutParams(0, -2, 1f);
+            if (captions) lp.topMargin = dp(4);
+            else lp.leftMargin = dp(16);
+            title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             cell.addView(title, lp);
         }
         cell.setContentDescription(label);

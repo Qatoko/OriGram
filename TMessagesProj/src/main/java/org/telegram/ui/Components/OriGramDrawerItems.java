@@ -12,7 +12,8 @@ import java.util.Set;
 
 /** Stable action identities shared by the real drawer and its local editor. */
 public final class OriGramDrawerItems {
-    private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins";
+    private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
+            SHOWN = "shown_optional", CAPTIONS = "horizontal_captions";
     public static final int MAX_HORIZONTAL = 4;
 
     public enum Item {
@@ -24,14 +25,29 @@ public final class OriGramDrawerItems {
         CONTACTS("contacts", R.drawable.msg_contacts, R.string.Contacts),
         CALLS("calls", R.drawable.msg_calls, R.string.Calls),
         SETTINGS("settings", R.drawable.msg_settings_old, R.string.Settings),
-        THEME("theme", R.drawable.menu_night_mode_24, R.string.SwitchThemeToNight);
+        THEME("theme", R.drawable.menu_night_mode_24, R.string.SwitchThemeToNight),
+        FOLDERS("folders", R.drawable.msg2_folder, R.string.Filters, false),
+        APPEARANCE("appearance", R.drawable.msg2_discussion, R.string.ChatSettings, false),
+        NOTIFICATIONS("notifications", R.drawable.msg2_notifications, R.string.NotificationsAndSounds, false),
+        PRIVACY("privacy", R.drawable.msg2_secret, R.string.PrivacySettings, false),
+        DATA("data", R.drawable.msg2_data, R.string.DataSettings, false),
+        STORAGE("storage", R.drawable.msg2_data, R.string.StorageUsage, false),
+        PROXY("proxy", R.drawable.msg2_data, R.string.ProxySettings, false),
+        DEVICES("devices", R.drawable.msg2_devices, R.string.Devices, false),
+        LANGUAGE("language", R.drawable.msg2_language, R.string.Language, false),
+        EDIT_DRAWER("edit_drawer", R.drawable.msg_settings_old, R.string.OriGramDrawerTitle, false);
 
         public final String key;
         private final int icon, label;
+        private final boolean defaultVisible;
         Item(String key, int icon, int label) {
+            this(key, icon, label, true);
+        }
+        Item(String key, int icon, int label, boolean defaultVisible) {
             this.key = key;
             this.icon = icon;
             this.label = label;
+            this.defaultVisible = defaultVisible;
         }
         public int icon(boolean dark) {
             return this == THEME && dark ? R.drawable.menu_day_mode_24 : icon;
@@ -59,21 +75,29 @@ public final class OriGramDrawerItems {
     }
 
     public static ArrayList<Item> visibleItems() {
-        Set<String> hidden = prefs().getStringSet(HIDDEN, java.util.Collections.emptySet());
         ArrayList<Item> result = order();
-        result.removeIf(item -> hidden.contains(item.key));
+        result.removeIf(item -> !isVisible(item));
         return result;
     }
 
     public static boolean isVisible(Item item) {
-        return !prefs().getStringSet(HIDDEN, java.util.Collections.emptySet()).contains(item.key);
+        SharedPreferences preferences = prefs();
+        if (preferences.getStringSet(HIDDEN, java.util.Collections.emptySet()).contains(item.key)) return false;
+        return item.defaultVisible || preferences.getStringSet(SHOWN, java.util.Collections.emptySet()).contains(item.key);
     }
 
     public static void setVisible(Item item, boolean visible) {
-        Set<String> hidden = new HashSet<>(prefs().getStringSet(HIDDEN, java.util.Collections.emptySet()));
-        if (visible) hidden.remove(item.key);
-        else hidden.add(item.key);
-        prefs().edit().putStringSet(HIDDEN, hidden).apply();
+        SharedPreferences preferences = prefs();
+        Set<String> hidden = new HashSet<>(preferences.getStringSet(HIDDEN, java.util.Collections.emptySet()));
+        Set<String> shown = new HashSet<>(preferences.getStringSet(SHOWN, java.util.Collections.emptySet()));
+        if (visible) {
+            hidden.remove(item.key);
+            if (!item.defaultVisible) shown.add(item.key);
+        } else {
+            if (item.defaultVisible) hidden.add(item.key);
+            shown.remove(item.key);
+        }
+        preferences.edit().putStringSet(HIDDEN, hidden).putStringSet(SHOWN, shown).apply();
     }
 
     public static void setOrder(List<Item> items) {
@@ -193,7 +217,15 @@ public final class OriGramDrawerItems {
         return true;
     }
 
+    public static boolean horizontalCaptions() {
+        return prefs().getBoolean(CAPTIONS, false);
+    }
+
+    public static void setHorizontalCaptions(boolean value) {
+        prefs().edit().putBoolean(CAPTIONS, value).apply();
+    }
+
     public static void reset() {
-        prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).apply();
+        prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS).apply();
     }
 }

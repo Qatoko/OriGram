@@ -3,4 +3,5 @@
     <string name="OriGramDrawerTitle">Боковое меню</string>
     <string name="OriGramDrawerAddActions">Добавить пункты</string>
     <string name="OriGramDrawerHideAction">Убрать из меню</string>
+    <string name="OriGramDrawerHorizontalCaptions">Подписи в горизонтальных рядах</string>
 </resources>
