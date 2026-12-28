@@ -83,40 +83,42 @@ public final class OriGramDrawerChats {
         prefs().edit().putInt(owner + "_draft_limit", n).apply();
     }
 
-    /** Read native drafts using the same eligibility rules as the unified inventory. */
-    static ArrayList<Long> drafts(int account, java.util.Collection<Long> localDrafts) {
-        ArrayList<Long> ids = new ArrayList<>();
-        int max = draftLimit(account);
-        if (max == 0) return ids;
+    /** One ephemeral projection for the block and the indicators on other shortcuts. */
+    static java.util.Map<Long, Integer> draftDates(int account, java.util.Collection<Long> localDrafts) {
         MediaDataController media = MediaDataController.getInstance(account);
         androidx.collection.LongSparseArray<androidx.collection.LongSparseArray<TLRPC.DraftMessage>> drafts = media.getDrafts();
-        java.util.HashSet<Long> pinned = new java.util.HashSet<>(pinned(account));
         java.util.HashMap<Long, Integer> dates = new java.util.HashMap<>();
         for (int i = 0; i < drafts.size(); i++) {
             long did = drafts.keyAt(i);
             TLRPC.DraftMessage draft = media.getDraft(did, 0);
-            if (!OriGramNativeDraftInventory.visibleText(draft) || pinned.contains(did)
+            if (!OriGramNativeDraftInventory.visibleText(draft)
                     || chatArguments(account, did) == null) continue;
             dates.put(did, draft.date);
-            ids.add(did);
         }
         long user = UserConfig.getInstance(account).getClientUserId();
         if (user != 0) {
             for (MediaDataController.DraftVoice voice : media.getOriGramDraftVoices().values()) {
                 if (voice == null || voice.oriGramOwner != user || voice.oriGramTopic != 0
-                        || pinned.contains(voice.oriGramDialog) || dates.containsKey(voice.oriGramDialog)
+                        || dates.containsKey(voice.oriGramDialog)
                         || chatArguments(account, voice.oriGramDialog) == null) continue;
                 // Native voice records have no reliable modification date.
                 // Keep them after dated text drafts; never guess from audio paths or IDs.
                 dates.put(voice.oriGramDialog, Integer.MIN_VALUE);
-                ids.add(voice.oriGramDialog);
             }
         }
         for (long did : localDrafts) {
-            if (pinned.contains(did) || dates.containsKey(did) || chatArguments(account, did) == null) continue;
+            if (dates.containsKey(did) || chatArguments(account, did) == null) continue;
             dates.put(did, Integer.MIN_VALUE);
-            ids.add(did);
         }
+        return dates;
+    }
+
+    static ArrayList<Long> drafts(int account, java.util.Map<Long, Integer> dates) {
+        ArrayList<Long> ids = new ArrayList<>();
+        int max = draftLimit(account);
+        if (max == 0) return ids;
+        java.util.HashSet<Long> pinned = new java.util.HashSet<>(pinned(account));
+        for (long did : dates.keySet()) if (!pinned.contains(did)) ids.add(did);
         ids.sort((a, b) -> {
             int byDate = Integer.compare(dates.get(b), dates.get(a));
             return byDate != 0 ? byDate : Long.compare(a, b);
@@ -318,7 +320,7 @@ public final class OriGramDrawerChats {
         private final boolean compact;
         private FrameLayout avatarGroup;
         private View badge;
-        private ImageView muteIcon;
+        private ImageView muteIcon, draftIcon;
         private String name;
         private int lastCount = -1;
         private TextView title;
@@ -335,6 +337,10 @@ public final class OriGramDrawerChats {
 
         void refreshUnread() {
             refreshState(false);
+        }
+
+        void refreshState(java.util.Set<Long> drafts) {
+            refreshState(drafts.contains(did));
         }
 
         void refreshState(boolean draft) {
@@ -384,7 +390,29 @@ public final class OriGramDrawerChats {
 
         /** A neutral compose glyph indicates pending content without exposing draft text. */
         private void updateDraftStyle(boolean draft) {
-            if (title == null || compact) return;
+            if (compact) {
+                if (!draft) {
+                    if (draftIcon != null) {
+                        avatarGroup.removeView(draftIcon);
+                        draftIcon = null;
+                    }
+                    return;
+                }
+                if (draftIcon == null) {
+                    draftIcon = new ImageView(getContext());
+                    draftIcon.setImageResource(R.drawable.filled_fab_compose_32);
+                    draftIcon.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, provider));
+                    draftIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    draftIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    draftIcon.setBackground(Theme.createRoundRectDrawable(dp(8),
+                            Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+                    draftIcon.setPadding(dp(2), dp(2), dp(2), dp(2));
+                    avatarGroup.addView(draftIcon, new FrameLayout.LayoutParams(
+                            dp(16), dp(16), Gravity.BOTTOM | Gravity.RIGHT));
+                }
+                return;
+            }
+            if (title == null) return;
             android.graphics.drawable.Drawable glyph = null;
             if (draft) {
                 glyph = getContext().getDrawable(R.drawable.filled_fab_compose_32);

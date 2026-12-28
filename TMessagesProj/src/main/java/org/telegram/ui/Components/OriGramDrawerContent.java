@@ -72,7 +72,7 @@ public final class OriGramDrawerContent {
             }
             if (row.getChildCount() > 0) host.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
-        refreshChats(host, localDrafts);
+        refreshChats(host, account, localDrafts);
     }
 
     /** Reconcile dynamic sections by dialog identity rather than recreating every avatar. */
@@ -100,7 +100,7 @@ public final class OriGramDrawerContent {
             setVisibility(GONE);
         }
 
-        void refresh(ArrayList<Long> ids) {
+        void refresh(ArrayList<Long> ids, java.util.Set<Long> draftIds) {
             java.util.HashSet<Long> wanted = new java.util.HashSet<>(ids);
             java.util.Iterator<java.util.Map.Entry<Long, View>> iterator = cells.entrySet().iterator();
             while (iterator.hasNext()) {
@@ -128,7 +128,7 @@ public final class OriGramDrawerContent {
                     }
                 }
                 if (row instanceof OriGramDrawerChats.ChatCell) {
-                    ((OriGramDrawerChats.ChatCell) row).refreshState(OriGramDrawerLayout.DRAFTS.equals(key));
+                    ((OriGramDrawerChats.ChatCell) row).refreshState(draftIds);
                 }
                 position++;
             }
@@ -136,10 +136,19 @@ public final class OriGramDrawerContent {
         }
     }
 
-    static void refreshChats(View view, java.util.Collection<Long> localDrafts) {
+    static void refreshChats(View view, int account, java.util.Collection<Long> localDrafts) {
         if (!(view instanceof LinearLayout)) return;
         LinearLayout host = (LinearLayout) view;
         ChatSection recent = null, unread = null, drafts = null;
+        java.util.Map<Long, Integer> dates = java.util.Collections.emptyMap();
+        // Avoid loading native voice inventory for a navigation-only panel.
+        for (int i = 0; i < host.getChildCount(); i++) {
+            if (hasChatContent(host.getChildAt(i))) {
+                dates = OriGramDrawerChats.draftDates(account, localDrafts);
+                break;
+            }
+        }
+        java.util.Set<Long> draftIds = dates.keySet();
         for (int i = 0; i < host.getChildCount(); i++) {
             View child = host.getChildAt(i);
             if (child instanceof ChatSection) {
@@ -148,29 +157,40 @@ public final class OriGramDrawerContent {
                 else if (OriGramDrawerLayout.UNREAD.equals(section.key)) unread = section;
                 else if (OriGramDrawerLayout.DRAFTS.equals(section.key)) drafts = section;
             } else {
-                refreshCell(child);
+                refreshCell(child, draftIds);
             }
         }
         // A pending draft takes priority over unread and recent in this drawer.
         // Sections on the opposite side remain independent.
         java.util.HashSet<Long> used = new java.util.HashSet<>();
         if (drafts != null) {
-            drafts.refresh(OriGramDrawerChats.drafts(drafts.account, localDrafts));
+            drafts.refresh(OriGramDrawerChats.drafts(drafts.account, dates), draftIds);
             used.addAll(drafts.cells.keySet());
         }
         if (unread != null) {
-            unread.refresh(OriGramDrawerChats.unread(unread.account, used));
+            unread.refresh(OriGramDrawerChats.unread(unread.account, used), draftIds);
             used.addAll(unread.cells.keySet());
         }
-        if (recent != null) recent.refresh(OriGramDrawerChats.recent(recent.account, used));
+        if (recent != null) recent.refresh(OriGramDrawerChats.recent(recent.account, used), draftIds);
     }
 
-    private static void refreshCell(View view) {
+    private static boolean hasChatContent(View view) {
+        if (view instanceof ChatSection || view instanceof OriGramDrawerChats.ChatCell) return true;
+        if (view instanceof LinearLayout) {
+            LinearLayout group = (LinearLayout) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (hasChatContent(group.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static void refreshCell(View view, java.util.Set<Long> draftIds) {
         if (view instanceof OriGramDrawerChats.ChatCell) {
-            ((OriGramDrawerChats.ChatCell) view).refreshUnread();
+            ((OriGramDrawerChats.ChatCell) view).refreshState(draftIds);
         } else if (view instanceof LinearLayout) {
             LinearLayout group = (LinearLayout) view;
-            for (int i = 0; i < group.getChildCount(); i++) refreshCell(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) refreshCell(group.getChildAt(i), draftIds);
         }
     }
 

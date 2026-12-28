@@ -65,7 +65,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                 return;
             }
             refreshPending = false;
-            OriGramDrawerContent.refreshChats(destinations, localDrafts);
+            OriGramDrawerContent.refreshChats(destinations, account, localDrafts);
         }
     };
     private float downX, downY, downProgress;
@@ -240,7 +240,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             for (String key : row) {
                 if (OriGramDrawerLayout.action(key) == null && OriGramDrawerLayout.visible(account, key)) {
                     watchChats = true;
-                    if (OriGramDrawerLayout.DRAFTS.equals(key)) watchDrafts = true;
+                    watchDrafts = true;
                 }
             }
         }
