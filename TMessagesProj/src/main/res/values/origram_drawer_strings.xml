@@ -34,4 +34,8 @@
     <string name="OriGramDrawerProfileCompact">Compact</string>
     <string name="OriGramDrawerMutedStatus">Notifications muted</string>
     <string name="OriGramDrawerHasDraft">Has a draft</string>
+    <string name="OriGramDrawerIndicators">Chat indicators</string>
+    <string name="OriGramDrawerUnreadIndicator">Unread counter</string>
+    <string name="OriGramDrawerMuteIndicator">Muted notifications</string>
+    <string name="OriGramDrawerDraftIndicator">Drafts</string>
 </resources>

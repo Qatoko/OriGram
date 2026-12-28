@@ -144,7 +144,8 @@ public final class OriGramDrawerContent {
         // Avoid loading native voice inventory for a navigation-only panel.
         for (int i = 0; i < host.getChildCount(); i++) {
             if (hasChatContent(host.getChildAt(i))) {
-                dates = OriGramDrawerChats.draftDates(account, localDrafts);
+                if (OriGramDrawerItems.draftIndicator() || OriGramDrawerChats.draftLimit(account) > 0)
+                    dates = OriGramDrawerChats.draftDates(account, localDrafts);
                 break;
             }
         }

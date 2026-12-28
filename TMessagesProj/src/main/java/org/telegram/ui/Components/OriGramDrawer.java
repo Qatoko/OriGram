@@ -240,7 +240,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             for (String key : row) {
                 if (OriGramDrawerLayout.action(key) == null && OriGramDrawerLayout.visible(account, key)) {
                     watchChats = true;
-                    watchDrafts = true;
+                    if (OriGramDrawerItems.draftIndicator() || OriGramDrawerLayout.DRAFTS.equals(key)) watchDrafts = true;
                 }
             }
         }

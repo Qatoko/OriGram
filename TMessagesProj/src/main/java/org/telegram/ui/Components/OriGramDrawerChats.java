@@ -324,7 +324,7 @@ public final class OriGramDrawerChats {
         private String name;
         private int lastCount = -1;
         private TextView title;
-        private boolean lastDraft;
+        private boolean lastDraft, lastShowUnread, lastShowMute;
         private boolean lastMark, lastMuted;
 
         ChatCell(Context context, Theme.ResourcesProvider provider, int account, long did, boolean compact) {
@@ -350,23 +350,31 @@ public final class OriGramDrawerChats {
             boolean marked = dialog != null && dialog.unread_mark;
             boolean muted = dialog != null && did != UserConfig.getInstance(account).getClientUserId()
                     && controller.isDialogMuted(did, 0);
-            if (lastCount == count && lastMark == marked && lastMuted == muted && lastDraft == draft) return;
+            boolean showDraft = draft && OriGramDrawerItems.draftIndicator();
+            boolean showMute = muted && OriGramDrawerItems.muteIndicator();
+            boolean showUnread = OriGramDrawerItems.unreadBadges();
+            // The accessibility description still reflects actual dialog state.
+            draft = showDraft;
+            if (lastCount == count && lastMark == marked && lastMuted == muted && lastDraft == draft
+                    && lastShowUnread == showUnread && lastShowMute == showMute) return;
             if (lastCount < 0 || lastDraft != draft) {
                 lastDraft = draft;
                 updateDraftStyle(draft);
             }
             boolean badgeChanged = lastCount != count || lastMark != marked
-                    || (count > 0 || marked) && lastMuted != muted;
+                    || lastShowUnread != showUnread || (count > 0 || marked) && lastMuted != muted;
+            lastShowUnread = showUnread;
+            lastShowMute = showMute;
             lastCount = count;
             lastMark = marked;
             lastMuted = muted;
-            updateMuteIcon(muted);
+            updateMuteIcon(showMute);
             if (badgeChanged) {
                 if (badge != null) {
                     if (compact) avatarGroup.removeView(badge);
                     else removeView(badge);
                 }
-                badge = unreadBadge(getContext(), provider, controller, did, dialog, compact);
+                badge = showUnread ? unreadBadge(getContext(), provider, controller, did, dialog, compact) : null;
                 if (badge != null) {
                     boolean dot = count == 0;
                     if (compact) {
@@ -380,7 +388,7 @@ public final class OriGramDrawerChats {
                     }
                 }
             }
-            String description = badge == null ? name : name + ", " + (count > 0
+            String description = count == 0 && !marked ? name : name + ", " + (count > 0
                     ? LocaleController.formatPluralString("NewMessages", count)
                     : LocaleController.getString(R.string.OriGramDrawerMarkedUnread));
             if (muted) description += ", " + LocaleController.getString(R.string.OriGramDrawerMutedStatus);

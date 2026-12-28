@@ -44,7 +44,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17, ADD_CHAT_LEFT = 18, ADD_CHAT_RIGHT = 19, PROFILE_STYLE = 20, PROFILE_SAMPLE = 21;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17, ADD_CHAT_LEFT = 18, ADD_CHAT_RIGHT = 19, PROFILE_STYLE = 20, PROFILE_SAMPLE = 21, INDICATORS = 22;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -147,6 +147,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         }
         entries.add(new Entry(null, PROFILE_STYLE, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
+        entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT)
             entries.add(new Entry(null, PROFILE_SIDE, 1));
@@ -659,6 +660,23 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                                 rebuild();
                             });
                         }, false, null);
+            } else if (type == INDICATORS) {
+                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                        getString(R.string.OriGramDrawerIndicators), new String[]{
+                        getString(R.string.OriGramDrawerUnreadIndicator),
+                        getString(R.string.OriGramDrawerMuteIndicator),
+                        getString(R.string.OriGramDrawerDraftIndicator)},
+                        i -> i == 0 ? OriGramDrawerItems.unreadBadges()
+                                : i == 1 ? OriGramDrawerItems.muteIndicator() : OriGramDrawerItems.draftIndicator(),
+                        i -> {
+                            if (lifted != null || destroyed) return;
+                            animateChange(null, () -> {
+                                if (i == 0) OriGramDrawerItems.setUnreadBadges(!OriGramDrawerItems.unreadBadges());
+                                else if (i == 1) OriGramDrawerItems.setMuteIndicator(!OriGramDrawerItems.muteIndicator());
+                                else OriGramDrawerItems.setDraftIndicator(!OriGramDrawerItems.draftIndicator());
+                                rebuild();
+                            });
+                        }, true, null);
             } else if (type == RECENT || type == UNREAD || type == DRAFTS) {
                 final String block = type == RECENT ? OriGramDrawerLayout.RECENT
                         : type == DRAFTS ? OriGramDrawerLayout.DRAFTS : OriGramDrawerLayout.UNREAD;
@@ -743,7 +761,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                         sample.getContext(), getResourceProvider(), currentAccount, OriGramDrawerItems.compactProfile());
                 sample.addView(card, new LinearLayout.LayoutParams(-1, -2));
             }
-            else if (e.type == SIDE || e.type == PROFILE_STYLE || e.type == PROFILE_SIDE || e.type == RECENT || e.type == UNREAD || e.type == DRAFTS) {
+            else if (e.type == SIDE || e.type == PROFILE_STYLE || e.type == PROFILE_SIDE || e.type == INDICATORS || e.type == RECENT || e.type == UNREAD || e.type == DRAFTS) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;

@@ -34,4 +34,8 @@
     <string name="OriGramDrawerProfileCompact">Компактный</string>
     <string name="OriGramDrawerMutedStatus">Уведомления отключены</string>
     <string name="OriGramDrawerHasDraft">Есть черновик</string>
+    <string name="OriGramDrawerIndicators">Индикаторы чатов</string>
+    <string name="OriGramDrawerUnreadIndicator">Счётчик непрочитанных</string>
+    <string name="OriGramDrawerMuteIndicator">Отключённые уведомления</string>
+    <string name="OriGramDrawerDraftIndicator">Черновики</string>
 </resources>
