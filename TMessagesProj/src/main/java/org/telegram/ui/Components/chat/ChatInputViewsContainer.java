@@ -21,7 +21,9 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.OriGramDraftCapsule;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -312,6 +314,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private TextView oriGramDraftReplacementLabel, oriGramDraftReplacementClose;
     private int oriGramDraftReplacementDesiredWidth;
     private final int[] oriGramDraftTouchLocation = new int[2];
+    private boolean oriGramFloatingDrafts = SharedConfig.MessageOption.COMPOSER_FLOATING_DRAFTS.enabled();
+    private final Paint oriGramDraftCapsulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint oriGramDraftContentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint.FontMetrics oriGramDraftContentMetrics = new Paint.FontMetrics();
 
@@ -398,6 +402,12 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             OriGramAttachmentDraftListener listener, Theme.ResourcesProvider resources) {
         oriGramDraftListener = listener;
         oriGramDraftResources = resources;
+        boolean floating = SharedConfig.MessageOption.COMPOSER_FLOATING_DRAFTS.enabled();
+        if (oriGramFloatingDrafts != floating) {
+            final int oldHeight = getOriGramComposerBumpHeight();
+            oriGramFloatingDrafts = floating;
+            notifyOriGramComposerBumpHeight(oldHeight);
+        }
         boolean same = oriGramDrafts.size() == drafts.size();
         if (same) for (int i = 0; i < drafts.size(); i++) {
             if (oriGramDrafts.get(i).id != drafts.get(i).id) { same = false; break; }
@@ -575,38 +585,18 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         private void drawContent(Canvas canvas) {
             final float height = getContourHeight();
             if (height <= .01f) return;
+            final float gap = oriGramFloatingDrafts ? OriGramDraftCapsule.gap(height) : 0f;
+            final float centerY = oriGramDraftAnchor.top - gap - height / 2f;
+            if (oriGramFloatingDrafts) {
+                OriGramDraftCapsule.drawSurface(canvas, oriGramDraftCapsulePaint,
+                        center, centerY, height, oriGramDraftAnchor.width(),
+                        Theme.getColor(Theme.key_chat_messagePanelBackground, oriGramDraftResources), 1f);
+            }
             final Paint paint = oriGramDraftContentPaint;
             paint.set(getPaint());
             paint.setColor(getCurrentTextColor());
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.getFontMetrics(oriGramDraftContentMetrics);
-            final boolean hasLabel = !draftLabel.isEmpty();
-            final float textHeight = hasLabel ? oriGramDraftContentMetrics.descent - oriGramDraftContentMetrics.ascent : 0f;
-            final float iconHeight = draftIcon == null ? 0f : draftIcon.getBounds().height();
-            final float totalHeight = iconHeight + textHeight;
-            if (totalHeight <= 0f) return;
-            final float scale = Math.min(1f, Math.min(height / Math.max(1f, dp(28)), height * .94f / totalHeight));
-            final int alpha = Math.round(255f * Math.min(1f, height / Math.max(1f, dp(4))));
-            final int save = canvas.save();
-            canvas.translate(center, oriGramDraftAnchor.top - height / 2f);
-            canvas.scale(scale, scale);
-            float top = -totalHeight / 2f;
-            if (draftIcon != null) {
-                final Rect bounds = draftIcon.getBounds();
-                final int iconSave = canvas.save();
-                canvas.translate(-bounds.width() / 2f - bounds.left, top - bounds.top);
-                final int oldAlpha = draftIcon.getAlpha();
-                draftIcon.setAlpha(alpha);
-                draftIcon.draw(canvas);
-                draftIcon.setAlpha(oldAlpha);
-                canvas.restoreToCount(iconSave);
-                top += iconHeight;
-            }
-            if (hasLabel) {
-                paint.setAlpha(alpha);
-                canvas.drawText(draftLabel, 0f, top - oriGramDraftContentMetrics.ascent, paint);
-            }
-            canvas.restoreToCount(save);
+            OriGramDraftCapsule.drawContent(canvas, paint, oriGramDraftContentMetrics,
+                    draftIcon, draftLabel, center, centerY, height);
         }
 
         private void stopGestureRestore() {
@@ -1053,7 +1043,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 }
             }
             final float start = left;
-            final int color = Theme.getColor(Theme.key_glass_defaultIcon, oriGramDraftResources);
+            final int color = Theme.getColor(oriGramFloatingDrafts
+                    ? Theme.key_chat_messagePanelText : Theme.key_glass_defaultIcon, oriGramDraftResources);
             startOriGramDraftRowAnimation();
             for (int i = 0; i < count; i++) {
                 final DraftBumpView view = oriGramDraftViews.get(i);
@@ -1098,13 +1089,16 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 if (view.getTranslationX() != tx) view.setTranslationX(tx);
                 // The hit area stays above the input while the foreground
                 // shrinks or stretches. It must not move onto composer controls.
-                final float ty = oriGramDraftAnchor.top - dp(28) - view.getTop();
+                final float ty = oriGramDraftAnchor.top - dp(28)
+                        - (oriGramFloatingDrafts ? OriGramDraftCapsule.gap(dp(28)) : 0f) - view.getTop();
                 if (view.getTranslationY() != ty) view.setTranslationY(ty);
                 if (view.getAlpha() != 1f) view.setAlpha(1f);
                 final boolean visible = view.viewportVisibility > .01f;
                 // The visual and touch widths shrink together at the edge.
                 // Full-size adjacent targets also must not overlap.
-                final float sx = Math.min(1f, spacing / Math.max(1f, dp(48))) * view.viewportVisibility;
+                final float hitWidth = oriGramFloatingDrafts
+                        ? Math.min(spacing, oriGramDraftAnchor.width()) : spacing;
+                final float sx = Math.min(1f, hitWidth / Math.max(1f, dp(48))) * view.viewportVisibility;
                 if (view.getScaleX() != sx) view.setScaleX(sx);
                 // An exiting/recycled contour must not accept a touch for a stale draft.
                 boolean current = id == 0;
@@ -1138,7 +1132,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     oriGramDraftReplacementHint.requestLayout();
                 }
                 final float ty = oriGramDraftAnchor.top
-                        - getOriGramDraftBumpHeight() - dp(38) - oriGramDraftReplacementHint.getTop();
+                        - (oriGramFloatingDrafts ? getOriGramDraftRowReserve() : getOriGramDraftBumpHeight())
+                        - dp(38) - oriGramDraftReplacementHint.getTop();
                 if (oriGramDraftReplacementHint.getTranslationY() != ty) oriGramDraftReplacementHint.setTranslationY(ty);
                 // bringToFront requests layout; do not call it on every rendered frame.
                 if (getChildAt(getChildCount() - 1) != oriGramDraftReplacementHint) oriGramDraftReplacementHint.bringToFront();
@@ -1160,14 +1155,24 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         notifyOriGramComposerBumpHeight(oldHeight);
     }
 
-    public int getOriGramComposerBumpHeight() {
-        if (!drawInputBackground) return 0;
-        int draftHeight = getOriGramDraftBumpHeight();
+    private float oriGramDraftExtent(float height) {
+        return height + (oriGramFloatingDrafts ? OriGramDraftCapsule.gap(height) : 0f);
+    }
+
+    private int getOriGramDraftRowReserve() {
+        int draftHeight = Math.round(oriGramDraftExtent(getOriGramDraftBumpHeight()));
         for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
             if (oriGramDraftViews.get(i).getVisibility() == VISIBLE) {
-                draftHeight = Math.max(draftHeight, Math.round(oriGramDraftViews.get(i).getContourHeight()));
+                draftHeight = Math.max(draftHeight,
+                        Math.round(oriGramDraftExtent(oriGramDraftViews.get(i).getContourHeight())));
             }
         }
+        return draftHeight;
+    }
+
+    public int getOriGramComposerBumpHeight() {
+        if (!drawInputBackground) return 0;
+        int draftHeight = getOriGramDraftRowReserve();
         final int bumps = Math.max(Math.max(getOriGramMediaBumpHeight(), draftHeight),
                 Math.round(dp(BlurredBackgroundDrawable.COMPOSER_BUMP_HEIGHT_DP) * Math.max(oriGramLeftBumpProgress, oriGramRightBumpProgress)));
         return bumps + (oriGramDraftReplacement ? dp(38) : 0);
@@ -1190,7 +1195,14 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
                 final DraftBumpView draft = oriGramDraftViews.get(i);
                 if (draft.getVisibility() == VISIBLE) {
-                    reserve = Math.max(reserve, intersectOriGramAvatarBump(left, right, draft.center, draft.getContourHeight()));
+                    final float draftHeight = draft.getContourHeight();
+                    if (oriGramFloatingDrafts) {
+                        final float half = OriGramDraftCapsule.halfWidth(draftHeight, oriGramAvatarBumpAnchor.width());
+                        if (half > 0f && left < draft.center + half && right > draft.center - half)
+                            reserve = Math.max(reserve, oriGramDraftExtent(draftHeight));
+                    } else {
+                        reserve = Math.max(reserve, intersectOriGramAvatarBump(left, right, draft.center, draftHeight));
+                    }
                 }
             }
         }
@@ -1198,7 +1210,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 && oriGramDraftReplacementHint.getVisibility() == VISIBLE
                 && left < oriGramDraftReplacementHint.getX() + oriGramDraftReplacementHint.getWidth()
                 && right > oriGramDraftReplacementHint.getX()) {
-            reserve = Math.max(reserve, getOriGramDraftBumpHeight() + dp(38));
+            reserve = Math.max(reserve, (oriGramFloatingDrafts
+                    ? getOriGramDraftRowReserve() : getOriGramDraftBumpHeight()) + dp(38));
         }
         return Math.round(reserve);
     }
@@ -1368,7 +1381,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 oriGramComposerBumpJoined[count] = false;
                 oriGramComposerBumpHeights[count++] = getOriGramMediaBumpHeight();
             }
-            for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
+            for (int i = 0; !oriGramFloatingDrafts && i < oriGramVisibleDraftSlots; i++) {
                 final DraftBumpView draft = oriGramDraftViews.get(i);
                 if (draft.getVisibility() != VISIBLE) continue;
                 final float height = draft.getContourHeight();
@@ -1428,7 +1441,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         super.dispatchDraw(canvas);
         if (oriGramVisibleDraftSlots > 0) {
             final int save = canvas.save();
-            canvas.clipPath(blurredBackgroundDrawable.getPath());
+            if (!oriGramFloatingDrafts) canvas.clipPath(blurredBackgroundDrawable.getPath());
             for (int i = 0; i < oriGramVisibleDraftSlots; i++) {
                 if (oriGramDraftViews.get(i).getVisibility() == VISIBLE) oriGramDraftViews.get(i).drawContent(canvas);
             }

@@ -392,7 +392,8 @@ public class SharedConfig {
         POST_REACTION_TOTAL("post_reaction_total"),
         POST_REACTION_MULTIPLE_TYPES("post_reaction_multiple_types"),
         POST_REACTION_PAID("post_reaction_paid"),
-        RELATIVE_SEEN("relative_last_seen");
+        RELATIVE_SEEN("relative_last_seen"),
+        COMPOSER_FLOATING_DRAFTS("composer_floating_drafts");
 
         public final String key;
         private volatile boolean enabled;

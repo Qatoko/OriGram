@@ -3190,7 +3190,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatUiPreviewContent.addView(userHeaderPreview, LayoutHelper.createLinear(-1, 56));
             chatUiPreviewContent.addView(channelHeaderPreview, LayoutHelper.createLinear(-1, 56));
             composerPreview = new org.telegram.ui.Components.OriGramComposerPreview(context, getResourceProvider());
-            chatUiPreviewContent.addView(composerPreview, LayoutHelper.createLinear(-1, 162));
+            chatUiPreviewContent.addView(composerPreview, LayoutHelper.createLinear(-1,
+                    162 + org.telegram.ui.Components.OriGramComposerPreview.DRAFT_PREVIEW_HEIGHT_DP));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                     OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
                     OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
@@ -3593,7 +3594,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramToggleButton calc = chatUiSwitch(context, MessageOption.COMPOSER_CALCULATOR, R.drawable.iv_math);
             OriGramToggleButton edits = chatUiSwitch(context, MessageOption.COMPOSER_EDIT_DRAFTS, R.drawable.msg_edit);
             OriGramToggleButton quick = chatUiSwitch(context, MessageOption.COMPOSER_QUICK_MEDIA, R.drawable.msg_input_attach2);
-            OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, position, undo, calc, edits, quick);
+            OriGramToggleButton floatingDrafts = chatUiSwitch(context, MessageOption.COMPOSER_FLOATING_DRAFTS,
+                    R.drawable.filled_fab_compose_32);
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, position, undo, calc, edits, quick, floatingDrafts);
         }
 
         private ImageView panelIcon(Context context, int icon, CharSequence description) {
