@@ -11,4 +11,7 @@
     <string name="OriGramDrawerEdgeGesture">Свайп от края</string>
     <string name="OriGramDrawerRecentChats">Недавние чаты</string>
     <string name="OriGramDrawerRecentOff">Выключено</string>
+    <string name="OriGramDrawerPinnedChats">Закреплённые чаты</string>
+    <string name="OriGramDrawerAddChat">Добавить чат</string>
+    <string name="OriGramDrawerUnavailableChat">Недоступный чат</string>
 </resources>

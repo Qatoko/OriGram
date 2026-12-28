@@ -52,15 +52,21 @@ public final class OriGramDrawerChats {
         edit.apply();
     }
 
+    public static final int MAX_PINNED = 20;
+
     private static ArrayList<Long> read(String owner) {
+        return readIds(owner, "_history", 10);
+    }
+
+    private static ArrayList<Long> readIds(String owner, String suffix, int max) {
         ArrayList<Long> ids = new ArrayList<>();
         if (owner == null) return ids;
-        for (String token : prefs().getString(owner + "_history", "").split(",")) {
+        for (String token : prefs().getString(owner + suffix, "").split(",")) {
             try {
                 long id = Long.parseLong(token);
                 if (id != 0 && !ids.contains(id)) ids.add(id);
             } catch (NumberFormatException ignored) {}
-            if (ids.size() >= 10) break;
+            if (ids.size() >= max) break;
         }
         return ids;
     }
@@ -72,6 +78,39 @@ public final class OriGramDrawerChats {
             text.append(ids.get(i));
         }
         return text.toString();
+    }
+
+    public static ArrayList<Long> pinned(int account) {
+        return readIds(owner(account), "_pinned", MAX_PINNED);
+    }
+
+    public static boolean canPin(int account, long did) {
+        ArrayList<Long> ids = pinned(account);
+        return owner(account) != null && ids.size() < MAX_PINNED && !ids.contains(did)
+                && chatArguments(account, did) != null;
+    }
+
+    public static boolean pin(int account, long did) {
+        if (!canPin(account, did)) return false;
+        String owner = owner(account);
+        if (owner == null) return false;
+        ArrayList<Long> ids = pinned(account);
+        ids.add(did);
+        prefs().edit().putString(owner + "_pinned", encode(ids, MAX_PINNED)).apply();
+        return true;
+    }
+
+    public static void unpin(int account, long did) {
+        String owner = owner(account);
+        if (owner == null) return;
+        ArrayList<Long> ids = pinned(account);
+        if (ids.remove(Long.valueOf(did)))
+            prefs().edit().putString(owner + "_pinned", encode(ids, MAX_PINNED)).apply();
+    }
+
+    public static void resetPinned(int account) {
+        String owner = owner(account);
+        if (owner != null) prefs().edit().remove(owner + "_pinned").apply();
     }
 
     public static Bundle chatArguments(int account, long did) {
@@ -111,8 +150,9 @@ public final class OriGramDrawerChats {
         ArrayList<Long> ids = new ArrayList<>();
         int max = limit(account);
         if (max == 0) return ids;
+        ArrayList<Long> pinned = pinned(account);
         for (long did : read(owner(account))) {
-            if (chatArguments(account, did) != null) ids.add(did);
+            if (!pinned.contains(did) && chatArguments(account, did) != null) ids.add(did);
             if (ids.size() >= max) break;
         }
         return ids;
@@ -159,8 +199,10 @@ public final class OriGramDrawerChats {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
         lp.leftMargin = dp(12);
         row.addView(title, lp);
-        row.setFocusable(true);
-        row.setOnClickListener(v -> action.run());
+        if (action != null) {
+            row.setFocusable(true);
+            row.setOnClickListener(v -> action.run());
+        }
         return row;
     }
 }

@@ -11,4 +11,7 @@
     <string name="OriGramDrawerEdgeGesture">Swipe from near the edge</string>
     <string name="OriGramDrawerRecentChats">Recent chats</string>
     <string name="OriGramDrawerRecentOff">Off</string>
+    <string name="OriGramDrawerPinnedChats">Pinned chats</string>
+    <string name="OriGramDrawerAddChat">Add chat</string>
+    <string name="OriGramDrawerUnavailableChat">Unavailable chat</string>
 </resources>

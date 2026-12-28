@@ -166,15 +166,24 @@ public final class OriGramDrawer extends FrameLayout {
     }
 
     public void addRecentChats(int account, java.util.function.LongConsumer openChat) {
-        java.util.ArrayList<Long> chats = OriGramDrawerChats.recent(account);
-        if (chats.isEmpty()) return;
-        TextView heading = OriGramSettingsCapsules.heading(getContext(), provider,
-                LocaleController.getString(R.string.OriGramDrawerRecentChats));
-        body.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        addChatSection(account, R.string.OriGramDrawerPinnedChats, OriGramDrawerChats.pinned(account), openChat);
+        addChatSection(account, R.string.OriGramDrawerRecentChats, OriGramDrawerChats.recent(account), openChat);
+    }
+
+    private void addChatSection(int account, int title, java.util.ArrayList<Long> chats,
+                                java.util.function.LongConsumer openChat) {
+        boolean added = false;
         for (long did : chats) {
             View row = OriGramDrawerChats.createRow(getContext(), provider, account, did,
                     () -> close(() -> openChat.accept(did)));
-            if (row != null) body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            if (row == null) continue;
+            if (!added) {
+                TextView heading = OriGramSettingsCapsules.heading(getContext(), provider,
+                        LocaleController.getString(title));
+                body.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+                added = true;
+            }
+            body.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 

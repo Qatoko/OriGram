@@ -699,11 +699,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean allowSwitchAccount;
     private boolean checkCanWrite;
     private boolean oriGramAvatarPeerSelection;
+    private boolean oriGramDrawerPeerSelection;
     private Runnable oriGramAvatarManageAction;
 
     public void setOriGramAvatarManageAction(Runnable action) { oriGramAvatarManageAction = action; }
 
     private boolean canSelectOriGramAvatarPeer(long did) {
+        if (oriGramDrawerPeerSelection)
+            return org.telegram.ui.Components.OriGramDrawerChats.canPin(currentAccount, did);
         if (did == 0 || DialogObject.isEncryptedDialog(did)) return false;
         TLObject peer = did > 0 ? getMessagesController().getUser(did) : getMessagesController().getChat(-did);
         return org.telegram.ui.Components.OriGramAvatarExceptions.peerId(peer) == did
@@ -3054,7 +3057,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (arguments != null) {
             onlySelect = arguments.getBoolean("onlySelect", false);
-            oriGramAvatarPeerSelection = onlySelect && arguments.getBoolean("oriGramAvatarPeerSelection", false);
+            oriGramDrawerPeerSelection = onlySelect && arguments.getBoolean("oriGramDrawerPeerSelection", false);
+            oriGramAvatarPeerSelection = onlySelect && (oriGramDrawerPeerSelection
+                    || arguments.getBoolean("oriGramAvatarPeerSelection", false));
             canSelectTopics = arguments.getBoolean("canSelectTopics", false);
             cantSendToChannels = arguments.getBoolean("cantSendToChannels", false);
             initialDialogsType = arguments.getInt("dialogsType", DIALOGS_TYPE_DEFAULT);

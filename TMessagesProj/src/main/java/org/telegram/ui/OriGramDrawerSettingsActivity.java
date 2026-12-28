@@ -30,6 +30,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDrawerItems;
+import org.telegram.ui.Components.OriGramDrawerChats;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramDrawerContent;
 import org.telegram.ui.Components.OriGramReorderFollow;
@@ -41,14 +42,19 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, PIN_HEADING = 8, PINNED = 9, ADD_CHAT = 10;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
+        final long dialogId;
         Entry(OriGramDrawerItems.Item item, int type, int count) {
+            this(item, type, count, 0);
+        }
+        Entry(OriGramDrawerItems.Item item, int type, int count, long dialogId) {
             this.item = item;
             this.type = type;
             this.count = count;
+            this.dialogId = dialogId;
         }
     }
 
@@ -92,6 +98,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             for (OriGramDrawerItems.Item item : group) if (OriGramDrawerItems.isVisible(item)) shown.add(item);
             for (OriGramDrawerItems.Item item : shown) entries.add(new Entry(item, ACTIVE, shown.size()));
         }
+        entries.add(new Entry(null, PIN_HEADING, 1));
+        ArrayList<Long> pinned = OriGramDrawerChats.pinned(currentAccount);
+        for (long did : pinned) entries.add(new Entry(null, PINNED, 1, did));
+        if (pinned.size() < OriGramDrawerChats.MAX_PINNED) entries.add(new Entry(null, ADD_CHAT, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
@@ -331,6 +341,30 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         host.postInvalidateOnAnimation();
     }
 
+    private void choosePinnedChat() {
+        if (lifted != null || destroyed || OriGramDrawerChats.pinned(currentAccount).size() >= OriGramDrawerChats.MAX_PINNED) return;
+        android.os.Bundle args = new android.os.Bundle();
+        args.putBoolean("onlySelect", true);
+        args.putBoolean("oriGramDrawerPeerSelection", true);
+        args.putBoolean("checkCanWrite", false);
+        args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
+        args.putString("oriGramAvatarSelectionTitle", getString(R.string.OriGramDrawerAddChat));
+        DialogsActivity picker = new DialogsActivity(args);
+        picker.setCurrentAccount(currentAccount);
+        picker.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
+            if (destroyed) return false;
+            boolean changed = false;
+            for (org.telegram.messenger.MessagesStorage.TopicKey key : dids) {
+                if (key.topicId == 0) changed |= OriGramDrawerChats.pin(currentAccount, key.dialogId);
+            }
+            if (!changed) return false;
+            rebuild();
+            fragment.finishFragment();
+            return true;
+        });
+        presentFragment(picker);
+    }
+
     private void setVisible(OriGramDrawerItems.Item item, boolean visible) {
         if (lifted != null || destroyed || OriGramDrawerItems.isVisible(item) == visible) return;
         animateChange(item, () -> {
@@ -432,6 +466,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         @Override public int getItemViewType(int position) { return entries.get(position).type; }
         @Override public long getItemId(int position) {
             Entry e = entries.get(position);
+            if (e.type == PINNED) return Long.MIN_VALUE ^ e.dialogId;
             return e.item != null ? e.item.ordinal() + 1L : -1L - e.type;
         }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
@@ -440,8 +475,20 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             Context context = parent.getContext();
             View view;
             if (type == ACTIVE) view = new ActionRow(context);
-            else if (type == HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
-                    getString(R.string.OriGramDrawerAddActions));
+            else if (type == HEADING || type == PIN_HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                    getString(type == HEADING ? R.string.OriGramDrawerAddActions : R.string.OriGramDrawerPinnedChats));
+            else if (type == PINNED) {
+                LinearLayout row = new LinearLayout(context);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setBackground(Theme.createRoundRectDrawable(dp(16),
+                        OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider())));
+                view = row;
+            } else if (type == ADD_CHAT) {
+                OriGramActionButton add = new OriGramActionButton(context, getResourceProvider(),
+                        OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerAddChat));
+                add.setOnClickListener(v -> choosePinnedChat());
+                view = add;
+            }
             else if (type == SIDE) {
                 view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
                         getString(R.string.OriGramDrawerSide), new String[]{
@@ -472,7 +519,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                     if (lifted != null || destroyed) return;
                     animateChange(null, () -> {
                         OriGramDrawerItems.reset();
-                        org.telegram.ui.Components.OriGramDrawerChats.setLimit(currentAccount, 0);
+                        OriGramDrawerChats.setLimit(currentAccount, 0);
+                        OriGramDrawerChats.resetPinned(currentAccount);
                         rebuild();
                     });
                 });
@@ -486,9 +534,40 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             Entry e = entries.get(position);
-            holder.itemView.setTag(e.item == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.item.key);
+            holder.itemView.setTag(e.type == PINNED ? "morph:drawer:chat:" + e.dialogId
+                    : e.item == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.item.key);
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
-            else if (e.type == SIDE || e.type == RECENT) {
+            else if (e.type == PINNED) {
+                LinearLayout row = (LinearLayout) holder.itemView;
+                row.removeAllViews();
+                View chat = OriGramDrawerChats.createRow(row.getContext(), getResourceProvider(),
+                        currentAccount, e.dialogId, null);
+                if (chat == null) {
+                    android.widget.TextView unavailable = new android.widget.TextView(row.getContext());
+                    unavailable.setText(getString(R.string.OriGramDrawerUnavailableChat));
+                    unavailable.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                    unavailable.setTextSize(15);
+                    unavailable.setGravity(Gravity.CENTER_VERTICAL);
+                    unavailable.setPadding(dp(12), 0, dp(12), 0);
+                    unavailable.setMinimumHeight(dp(50));
+                    chat = unavailable;
+                }
+                row.addView(chat, new LinearLayout.LayoutParams(0, -2, 1f));
+                ImageView remove = new ImageView(row.getContext());
+                remove.setImageResource(R.drawable.origram_menu_close);
+                remove.setColorFilter(Theme.getColor(Theme.key_text_RedRegular, getResourceProvider()));
+                remove.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                remove.setPadding(dp(8), dp(8), dp(8), dp(8));
+                remove.setContentDescription(getString(R.string.OriGramDrawerHideAction));
+                remove.setOnClickListener(v -> {
+                    if (lifted != null || destroyed) return;
+                    animateChange(null, () -> {
+                        OriGramDrawerChats.unpin(currentAccount, e.dialogId);
+                        rebuild();
+                    });
+                });
+                row.addView(remove, new LinearLayout.LayoutParams(dp(44), dp(50)));
+            } else if (e.type == SIDE || e.type == RECENT) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;
