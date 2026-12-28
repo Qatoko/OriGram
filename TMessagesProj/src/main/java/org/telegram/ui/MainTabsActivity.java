@@ -1104,6 +1104,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (destroyed || currentAccount != drawerAccount || getCurrentVisibleFragment() != source) return;
             source.oriGramSetDrawerReadState(did, read);
         });
+        drawer.setMuteStateAction((did, mute) -> {
+            if (destroyed || currentAccount != drawerAccount || getCurrentVisibleFragment() != source) return;
+            source.oriGramSetDrawerMuteState(did, mute);
+        });
         if (showProfile) drawer.setProfileAction(this::openProfileFromSettings);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();

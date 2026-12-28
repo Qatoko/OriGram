@@ -36,7 +36,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private final boolean fromRight;
     private final int account;
     private final long accountOwner;
-    private java.util.function.BiConsumer<Long, Boolean> changeReadState;
+    private java.util.function.BiConsumer<Long, Boolean> changeReadState, changeMuteState;
     private LinearLayout destinations;
     private Runnable rebuildDestinations;
     private ItemOptions chatOptions;
@@ -257,6 +257,10 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         changeReadState = action;
     }
 
+    public void setMuteStateAction(java.util.function.BiConsumer<Long, Boolean> action) {
+        changeMuteState = action;
+    }
+
     private boolean ownerIsCurrent() {
         return accountOwner != 0 && UserConfig.getInstance(account).getClientUserId() == accountOwner;
     }
@@ -270,6 +274,9 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                 && !(dialog instanceof TLRPC.TL_dialogCommunity)
                 && OriGramDrawerChats.chatArguments(account, did) != null;
         boolean unread = dialog != null && (dialog.unread_count > 0 || dialog.unread_mark);
+        boolean canMute = changeMuteState != null && canRead && did != accountOwner
+                && account == UserConfig.selectedAccount;
+        boolean muted = canMute && org.telegram.messenger.MessagesController.getInstance(account).isDialogMuted(did, 0);
         boolean pinned = OriGramDrawerChats.pinned(account).contains(did);
         boolean canPin = OriGramDrawerChats.canPin(account, did);
         boolean hasVisit = OriGramDrawerChats.hasRecentVisit(account, did);
@@ -280,6 +287,12 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                 LocaleController.getString(unread ? R.string.MarkAsRead : R.string.MarkAsUnread), () -> {
             if (closing || removed || !ownerIsCurrent()) return;
             changeReadState.accept(did, unread);
+            queueChatRefresh();
+        });
+        options.addIf(canMute, muted ? R.drawable.msg_unmute : R.drawable.msg_mute,
+                LocaleController.getString(muted ? R.string.Unmute : R.string.Mute), () -> {
+            if (closing || removed || !ownerIsCurrent() || account != UserConfig.selectedAccount) return;
+            changeMuteState.accept(did, !muted);
             queueChatRefresh();
         });
         options.addIf(pinned || canPin, 0, LocaleController.getString(pinned

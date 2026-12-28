@@ -10798,6 +10798,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         else if (!read && !unread) markAsUnread(did);
     }
 
+    /** Keep the drawer open and use the native notification preference/server path. */
+    void oriGramSetDrawerMuteState(long did, boolean mute) {
+        // The native setter also uses selectedAccount internally.
+        if (currentAccount != UserConfig.selectedAccount
+                || did == UserConfig.getInstance(currentAccount).getClientUserId()
+                || org.telegram.ui.Components.OriGramDrawerChats.chatArguments(currentAccount, did) == null) return;
+        TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(did);
+        if (dialog == null || dialog instanceof TLRPC.TL_dialogCommunity
+                || getMessagesController().isDialogMuted(did, 0) == mute) return;
+        getNotificationsController().setDialogNotificationsSettings(did, 0,
+                mute ? NotificationsController.SETTING_MUTE_FOREVER : NotificationsController.SETTING_MUTE_UNMUTE);
+    }
+
     private void markDialogsAsRead(ArrayList<TLRPC.Dialog> dialogs) {
         debugLastUpdateAction = 2;
         // a list hiding read dialogs empties: the rows go away from the frozen list (no animation), the read state lands later
