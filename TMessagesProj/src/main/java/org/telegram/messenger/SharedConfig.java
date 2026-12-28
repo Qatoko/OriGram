@@ -350,7 +350,8 @@ public class SharedConfig {
         MessagesController.getGlobalMainSettings().edit().putInt("oriGramAvatarTapAction", oriGramAvatarTapAction).apply();
     }
     private static volatile int oriGramFolderSelectorStyle;
-    public static final int FOLDER_SELECTOR_FILL = 0, FOLDER_SELECTOR_OUTLINE = 1, FOLDER_SELECTOR_LINE = 2;
+    public static final int FOLDER_SELECTOR_FILL = 0, FOLDER_SELECTOR_OUTLINE = 1, FOLDER_SELECTOR_LINE = 2,
+            FOLDER_SELECTOR_FILL_OUTLINE = 3;
     private static volatile int oriGramFolderNamePosition = OriGramFolderLayout.RIGHT;
     private static volatile int oriGramFolderCounterPosition = OriGramFolderLayout.RIGHT;
     public enum MessageOption {
@@ -1704,7 +1705,7 @@ public class SharedConfig {
     }
 
     private static int normalizeFolderSelectorStyle(int style) {
-        return style >= FOLDER_SELECTOR_FILL && style <= FOLDER_SELECTOR_LINE ? style : FOLDER_SELECTOR_FILL;
+        return style >= FOLDER_SELECTOR_FILL && style <= FOLDER_SELECTOR_FILL_OUTLINE ? style : FOLDER_SELECTOR_FILL;
     }
 
     public static int getOriGramFolderSelectorStyle() { return oriGramFolderSelectorStyle; }

@@ -1876,7 +1876,8 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 OriGramSettingsStrings.ogText("folder_selector_style"),
                 new String[]{OriGramSettingsStrings.ogText("folder_selector_fill"),
                         OriGramSettingsStrings.ogText("folder_selector_outline"),
-                        OriGramSettingsStrings.ogText("folder_selector_line")},
+                        OriGramSettingsStrings.ogText("folder_selector_line"),
+                        OriGramSettingsStrings.ogText("folder_selector_fill_outline")},
                 i -> SharedConfig.getOriGramFolderSelectorStyle() == i, i -> {
                     if (SharedConfig.getOriGramFolderSelectorStyle() != i) beginPreviewChange();
                     SharedConfig.setOriGramFolderSelectorStyle(i);

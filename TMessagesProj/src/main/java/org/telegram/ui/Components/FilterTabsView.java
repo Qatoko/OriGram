@@ -2379,18 +2379,18 @@ public class FilterTabsView extends FrameLayout {
         if (right <= left || bottom <= top) return;
         int style = oriGramFolderPresentationEnabled && !isEditing
                 ? SharedConfig.getOriGramFolderSelectorStyle() : SharedConfig.FOLDER_SELECTOR_FILL;
-        if (style == SharedConfig.FOLDER_SELECTOR_FILL) {
+        if (style == SharedConfig.FOLDER_SELECTOR_FILL || style == SharedConfig.FOLDER_SELECTOR_FILL_OUTLINE) {
             selectorDrawable.setBounds(left, top, right, bottom);
             selectorDrawable.setAlpha(31);
             selectorDrawable.draw(canvas);
-            return;
+            if (style == SharedConfig.FOLDER_SELECTOR_FILL) return;
         }
         int color = Theme.getColor(tabLineColorKey, resourcesProvider);
         if (aTabLineColorKey != -1) {
             color = ColorUtils.blendARGB(color, Theme.getColor(aTabLineColorKey, resourcesProvider), animationValue);
         }
         folderSelectorPaint.setColor(color);
-        if (style == SharedConfig.FOLDER_SELECTOR_OUTLINE) {
+        if (style == SharedConfig.FOLDER_SELECTOR_OUTLINE || style == SharedConfig.FOLDER_SELECTOR_FILL_OUTLINE) {
             float stroke = dpf2(1.5f);
             float inset = stroke / 2f;
             if (right - left <= stroke || bottom - top <= stroke) return;
