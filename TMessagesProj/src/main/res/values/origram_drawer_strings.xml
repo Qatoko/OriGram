@@ -29,4 +29,7 @@
     <string name="OriGramDrawerDraftInventory">All drafts</string>
     <string name="OriGramDrawerMoveLeft">Move to left panel</string>
     <string name="OriGramDrawerMoveRight">Move to right panel</string>
+    <string name="OriGramDrawerProfileStyle">Profile appearance</string>
+    <string name="OriGramDrawerProfileLarge">Large</string>
+    <string name="OriGramDrawerProfileCompact">Compact</string>
 </resources>

@@ -14,7 +14,7 @@ import java.util.Set;
 public final class OriGramDrawerItems {
     private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
             SHOWN = "shown_optional", CAPTIONS = "horizontal_captions",
-            SIDE = "side", EDGE = "edge_gesture", PROFILE_SIDE = "profile_side";
+            SIDE = "side", EDGE = "edge_gesture", PROFILE_SIDE = "profile_side", COMPACT_PROFILE = "compact_profile";
     public static final int LEFT = 0, RIGHT = 1, BOTH = 2, SPLIT = 3;
     public static final int MAX_HORIZONTAL = 4;
 
@@ -248,6 +248,14 @@ public final class OriGramDrawerItems {
         prefs().edit().putInt(PROFILE_SIDE, side == RIGHT ? RIGHT : LEFT).apply();
     }
 
+    public static boolean compactProfile() {
+        return prefs().getBoolean(COMPACT_PROFILE, false);
+    }
+
+    public static void setCompactProfile(boolean compact) {
+        prefs().edit().putBoolean(COMPACT_PROFILE, compact).apply();
+    }
+
     public static boolean edgeGesture() {
         return prefs().getBoolean(EDGE, false);
     }
@@ -258,6 +266,6 @@ public final class OriGramDrawerItems {
 
     public static void reset() {
         prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS)
-                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).apply();
+                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).remove(COMPACT_PROFILE).apply();
     }
 }

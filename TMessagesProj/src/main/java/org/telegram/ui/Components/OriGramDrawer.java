@@ -123,38 +123,50 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         body.setPadding(dp(12), dp(12), dp(12), dp(12));
         panel.addView(body, new ScrollView.LayoutParams(-1, -2));
 
-        profile = new LinearLayout(context);
-        profile.setOrientation(LinearLayout.VERTICAL);
-        profile.setGravity(Gravity.CENTER_HORIZONTAL);
-        profile.setPadding(dp(12), dp(18), dp(12), dp(18));
-        profile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20),
-                Theme.getColor(Theme.key_windowBackgroundGray, provider),
-                color(Theme.key_listSelector), 0xFF000000));
-        TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
-        AvatarDrawable avatarDrawable = new AvatarDrawable();
-        avatarDrawable.setInfo(account, user);
-        BackupImageView avatar = new BackupImageView(context);
-        avatar.setRoundRadius(dp(30));
-        avatar.getImageReceiver().setCurrentAccount(account);
-        if (user != null) avatar.setForUserOrChat(user, avatarDrawable);
-        else avatar.setImageDrawable(avatarDrawable);
-        profile.addView(avatar, new LinearLayout.LayoutParams(dp(60), dp(60)));
-
-        TextView name = new TextView(context);
-        name.setText(user == null ? LocaleController.getString(R.string.MainTabsProfile) : UserObject.getUserName(user));
-        name.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
-        name.setTextSize(17);
-        name.setTypeface(AndroidUtilities.bold());
-        name.setGravity(Gravity.CENTER);
-        name.setMaxLines(2);
-        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2);
-        nameParams.topMargin = dp(8);
-        profile.addView(name, nameParams);
+        profile = createProfileCard(context, provider, account, OriGramDrawerItems.compactProfile());
         LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-1, -2);
         profileParams.bottomMargin = dp(10);
         body.addView(profile, profileParams);
         scrim.setAlpha(0f);
         panel.setTranslationX((fromRight ? 1 : -1) * dp(320));
+    }
+
+    /** Same profile surface in the drawer and its settings preview; no navigation in the preview. */
+    public static LinearLayout createProfileCard(Context context, Theme.ResourcesProvider provider, int account, boolean compact) {
+        LinearLayout profile = new LinearLayout(context);
+        profile.setOrientation(compact ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        profile.setGravity(compact ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+        profile.setPadding(dp(12), dp(compact ? 10 : 18), dp(12), dp(compact ? 10 : 18));
+        profile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20),
+                Theme.getColor(Theme.key_windowBackgroundGray, provider),
+                Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
+        TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        AvatarDrawable avatarDrawable = new AvatarDrawable();
+        avatarDrawable.setInfo(account, user);
+        BackupImageView avatar = new BackupImageView(context);
+        int avatarSize = compact ? 40 : 60;
+        avatar.setRoundRadius(dp(avatarSize / 2f));
+        avatar.getImageReceiver().setCurrentAccount(account);
+        if (user != null) avatar.setForUserOrChat(user, avatarDrawable);
+        else avatar.setImageDrawable(avatarDrawable);
+        avatar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        profile.addView(avatar, new LinearLayout.LayoutParams(dp(avatarSize), dp(avatarSize)));
+
+        TextView name = new TextView(context);
+        name.setText(user == null ? LocaleController.getString(R.string.MainTabsProfile) : UserObject.getUserName(user));
+        name.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
+        name.setTextSize(compact ? 16 : 17);
+        name.setTypeface(AndroidUtilities.bold());
+        name.setGravity(compact ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nameParams = compact
+                ? new LinearLayout.LayoutParams(0, -2, 1f)
+                : new LinearLayout.LayoutParams(-1, -2);
+        if (compact) nameParams.setMarginStart(dp(12));
+        else nameParams.topMargin = dp(8);
+        profile.addView(name, nameParams);
+        return profile;
     }
 
     public void setProfileAction(Runnable action) {

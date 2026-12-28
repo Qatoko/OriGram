@@ -44,7 +44,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17, ADD_CHAT_LEFT = 18, ADD_CHAT_RIGHT = 19;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17, ADD_CHAT_LEFT = 18, ADD_CHAT_RIGHT = 19, PROFILE_STYLE = 20, PROFILE_SAMPLE = 21;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -142,6 +142,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             appendPanel(OriGramDrawerItems.BOTH);
             if (canAddChat) entries.add(new Entry(null, ADD_CHAT, 1));
         }
+        entries.add(new Entry(null, PROFILE_SAMPLE, 1));
+        entries.add(new Entry(null, PROFILE_STYLE, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, SIDE, 1));
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT)
@@ -628,6 +630,22 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                                 rebuild();
                             });
                         }, false, null);
+            } else if (type == PROFILE_SAMPLE) {
+                LinearLayout sample = new LinearLayout(context);
+                sample.setOrientation(LinearLayout.VERTICAL);
+                sample.setGravity(Gravity.CENTER_HORIZONTAL);
+                view = sample;
+            } else if (type == PROFILE_STYLE) {
+                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                        getString(R.string.OriGramDrawerProfileStyle), new String[]{
+                        getString(R.string.OriGramDrawerProfileLarge), getString(R.string.OriGramDrawerProfileCompact)},
+                        i -> OriGramDrawerItems.compactProfile() == (i == 1), i -> {
+                            if (lifted != null || destroyed || OriGramDrawerItems.compactProfile() == (i == 1)) return;
+                            animateChange(null, () -> {
+                                OriGramDrawerItems.setCompactProfile(i == 1);
+                                rebuild();
+                            });
+                        }, false, null);
             } else if (type == PROFILE_SIDE) {
                 view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
                         getString(R.string.OriGramDrawerProfileSide), new String[]{
@@ -716,7 +734,14 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 setHeadingTarget(holder.itemView, candidate != null && candidate.target == null
                         && candidate.panel == side);
             }
-            else if (e.type == SIDE || e.type == PROFILE_SIDE || e.type == RECENT || e.type == UNREAD || e.type == DRAFTS) {
+            else if (e.type == PROFILE_SAMPLE) {
+                LinearLayout sample = (LinearLayout) holder.itemView;
+                sample.removeAllViews();
+                LinearLayout card = org.telegram.ui.Components.OriGramDrawer.createProfileCard(
+                        sample.getContext(), getResourceProvider(), currentAccount, OriGramDrawerItems.compactProfile());
+                sample.addView(card, new LinearLayout.LayoutParams(-1, -2));
+            }
+            else if (e.type == SIDE || e.type == PROFILE_STYLE || e.type == PROFILE_SIDE || e.type == RECENT || e.type == UNREAD || e.type == DRAFTS) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;
