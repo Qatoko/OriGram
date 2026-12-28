@@ -40,4 +40,5 @@
     <string name="OriGramDrawerDraftIndicator">Черновики</string>
     <string name="OriGramDrawerRememberSections">Запоминать свёрнутые блоки</string>
     <string name="OriGramDrawerBlockMaximum">До %1$d</string>
+    <string name="OriGramDrawerAddBlock">Добавить блок чатов</string>
 </resources>

@@ -40,4 +40,5 @@
     <string name="OriGramDrawerDraftIndicator">Drafts</string>
     <string name="OriGramDrawerRememberSections">Remember collapsed sections</string>
     <string name="OriGramDrawerBlockMaximum">Up to %1$d</string>
+    <string name="OriGramDrawerAddBlock">Add chat section</string>
 </resources>

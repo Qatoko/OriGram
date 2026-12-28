@@ -252,26 +252,30 @@ public final class OriGramDrawerLayout {
         return true;
     }
 
-    /** Append a batch in picker order to the requested side, leaving other rows intact. */
-    public static void appendToPanel(int account, ArrayList<String> keys, int panel) {
+    /** Append newly added shortcuts or enabled blocks to the requested layout. */
+    public static void appendToPanel(int account, java.util.List<String> keys, int panel) {
         String owner = owner(account);
-        if (owner == null || OriGramDrawerItems.side() != OriGramDrawerItems.SPLIT
-                || panel != OriGramDrawerItems.LEFT && panel != OriGramDrawerItems.RIGHT) return;
-        ArrayList<ArrayList<String>> rows = splitRows(account);
+        boolean split = OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT;
+        if (owner == null || (split ? panel != OriGramDrawerItems.LEFT && panel != OriGramDrawerItems.RIGHT
+                : panel != OriGramDrawerItems.BOTH)) return;
+        ArrayList<ArrayList<String>> rows = split ? splitRows(account) : rows(account);
         HashSet<String> opposite = new HashSet<>(prefs().getStringSet(owner + "_opposite", java.util.Collections.emptySet()));
         for (String key : keys) {
             ArrayList<String> from = find(rows, key);
-            if (from == null || dialogId(key) == 0) continue;
+            if (from == null || !visible(account, key) || dialogId(key) == 0 && !isBlock(key)) continue;
             from.remove(key);
             if (from.isEmpty()) rows.remove(from);
             ArrayList<String> row = new ArrayList<>();
             row.add(key);
             rows.add(row);
-            if (panel == defaultPanel(key)) opposite.remove(key);
-            else opposite.add(key);
+            if (split) {
+                if (panel == defaultPanel(key)) opposite.remove(key);
+                else opposite.add(key);
+            }
         }
-        prefs().edit().putString(owner + "_split_rows", encodeRows(rows))
+        if (split) prefs().edit().putString(owner + "_split_rows", encodeRows(rows))
                 .putStringSet(owner + "_opposite", opposite).apply();
+        else save(account, rows);
     }
 
     private static void save(int account, ArrayList<ArrayList<String>> rows) {
