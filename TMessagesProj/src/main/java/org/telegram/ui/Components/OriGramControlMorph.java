@@ -26,6 +26,37 @@ public final class OriGramControlMorph {
     private static int dp(float value) { return AndroidUtilities.dp(value); }
     private OriGramControlMorph() {}
 
+    // Limit the complete capture, not just each individual control. Keep
+    // normal snapshots at native resolution; an oversized capture falls back
+    // to the live layout instead of blurring text or risking a large allocation.
+    private static final long CAPTURE_PIXEL_LIMIT = 8_000_000L;
+
+    private static final class CaptureBudget {
+        private long pixels;
+        private final ArrayList<Bitmap> unpublished = new ArrayList<>();
+
+        Bitmap allocate(int width, int height) {
+            long count = (long) width * height;
+            if (width <= 0 || height <= 0 || count > CAPTURE_PIXEL_LIMIT - pixels)
+                throw new IllegalStateException("Morph capture budget exceeded");
+            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            try {
+                unpublished.add(bitmap);
+            } catch (OutOfMemoryError error) {
+                bitmap.recycle();
+                throw error;
+            }
+            pixels += count;
+            return bitmap;
+        }
+
+        // These bitmaps have never been handed to a drawing canvas on screen.
+        void discard() {
+            for (Bitmap bitmap : unpublished) bitmap.recycle();
+            unpublished.clear();
+        }
+    }
+
     public interface Classifier {
         int classify(View view);
     }
@@ -67,10 +98,12 @@ public final class OriGramControlMorph {
                                            int fallback, Classifier classifier) {
         if (viewport.getWidth() <= 0 || viewport.getHeight() <= 0) return null;
         ArrayList<Tile> tiles = new ArrayList<>();
+        CaptureBudget budget = new CaptureBudget();
         try {
-            collect(root, x, y, viewport.getWidth(), viewport.getHeight(), fallback, classifier, tiles);
+            collect(root, x, y, viewport.getWidth(), viewport.getHeight(), fallback, classifier, tiles, budget);
         } catch (OutOfMemoryError | RuntimeException ignored) {
             // Keep the new live controls usable if a snapshot cannot be created.
+            budget.discard();
             return null;
         }
         tiles.sort((a, b) -> {
@@ -81,7 +114,7 @@ public final class OriGramControlMorph {
     }
 
     private static void collect(View view, int x, int y, int width, int height,
-                                int fallback, Classifier classifier, ArrayList<Tile> tiles) {
+                                int fallback, Classifier classifier, ArrayList<Tile> tiles, CaptureBudget budget) {
         int w = view.getWidth(), h = view.getHeight();
         if (view.getVisibility() != View.VISIBLE || w <= 0 || h <= 0
                 || x >= width || x + w <= 0 || y >= height || y + h <= 0) return;
@@ -95,7 +128,8 @@ public final class OriGramControlMorph {
             View first = group.getChildCount() == 0 ? null : group.getChildAt(0);
             String key = first instanceof android.widget.TextView
                     ? "morph:section:" + ((android.widget.TextView) first).getText() : null;
-            Tile section = new Tile(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+            // Analytic rounded surface; no raster artwork is needed.
+            Tile section = new Tile(null,
                     new RectF(x, y, x + w, y + h), false, false,
                     group.morphSurfaceColor(), view.getAlpha(), key);
             section.sectionSurface = true;
@@ -114,13 +148,13 @@ public final class OriGramControlMorph {
             for (int i = 0; i < group.getChildCount(); i++) {
                 View child = group.getChildAt(i);
                 collect(child, x + child.getLeft() - group.getScrollX(),
-                        y + child.getTop() - group.getScrollY(), width, height, fallback, classifier, tiles);
+                        y + child.getTop() - group.getScrollY(), width, height, fallback, classifier, tiles, budget);
             }
             return;
         }
         if ((long) w * h > (kind == NATIVE_VIEWPORT ? 4_000_000L : 2_000_000L))
             throw new IllegalStateException("Morph control too large");
-        Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Bitmap image = budget.allocate(w, h);
         ShapedRow shape = view instanceof ShapedRow ? (ShapedRow) view : null;
         // A plain solid capsule can expose its surface independently of the artwork.
         // Never strip ripples, gradients, or custom-drawn controls.
@@ -164,12 +198,12 @@ public final class OriGramControlMorph {
         // Keep the main action icon as an independent layer. Its horizontal
         // position changes with the centered title's width, not its identity.
         View menuIcon = menuAction ? view.findViewWithTag("morph:menu-icon") : null;
-        Label iconLabel = menuIcon == null ? null : captureMenuIcon(view, menuIcon);
+        Label iconLabel = menuIcon == null ? null : captureMenuIcon(view, menuIcon, budget);
         Label[] labels = textViews == null && !menuAction ? null
                 : new Label[(textViews == null ? 0 : textViews.length) + (menuAction ? 1 : 0)];
         if (menuAction && labels != null) labels[labels.length - 1] = iconLabel;
         if (textViews != null) {
-            for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i], menuAction);
+            for (int i = 0; i < textViews.length; i++) labels[i] = captureLabel(view, textViews[i], menuAction, budget);
         }
         if (shape != null) shape.setMorphArtworkOnly(true);
         if (solid != null) solid.setAlpha(0);
@@ -243,7 +277,7 @@ public final class OriGramControlMorph {
         }
     }
 
-    private static Label captureMenuIcon(View root, View icon) {
+    private static Label captureMenuIcon(View root, View icon, CaptureBudget budget) {
         if (icon.getVisibility() != View.VISIBLE || icon.getWidth() <= 0 || icon.getHeight() <= 0) return null;
         float x = 0, y = 0, alpha = 1f;
         View child = icon;
@@ -256,13 +290,13 @@ public final class OriGramControlMorph {
             alpha *= child.getAlpha();
             child = parent;
         }
-        Bitmap bitmap = Bitmap.createBitmap(icon.getWidth(), icon.getHeight(), Bitmap.Config.ARGB_8888);
+        Bitmap bitmap = budget.allocate(icon.getWidth(), icon.getHeight());
         icon.draw(new Canvas(bitmap));
         return new Label(bitmap, x + icon.getWidth() / 2f - root.getWidth() / 2f,
                 y + icon.getHeight() / 2f - root.getHeight() / 2f, alpha, null);
     }
 
-    private static Label captureLabel(View root, android.widget.TextView text, boolean menuAction) {
+    private static Label captureLabel(View root, android.widget.TextView text, boolean menuAction, CaptureBudget budget) {
         if (text.getVisibility() != View.VISIBLE || text.getWidth() <= 0 || text.getHeight() <= 0
                 || text.getText().length() == 0) return null;
         float x = 0, y = 0, alpha = 1f;
@@ -276,7 +310,7 @@ public final class OriGramControlMorph {
             alpha *= child.getAlpha();
             child = parent;
         }
-        Bitmap bitmap = Bitmap.createBitmap(text.getWidth(), text.getHeight(), Bitmap.Config.ARGB_8888);
+        Bitmap bitmap = budget.allocate(text.getWidth(), text.getHeight());
         Canvas labelCanvas = new Canvas(bitmap);
         // For ordinary one-line labels, capture glyphs directly. A newly laid
         // out TextView can still have stale drawing state on the first pre-draw.
@@ -328,7 +362,7 @@ public final class OriGramControlMorph {
     }
 
     private static final class Label {
-        final Bitmap image;
+        Bitmap image;
         final float x, y, alpha;
         final String menuText;
         Label(Bitmap image, float x, float y, float alpha, String menuText) {
@@ -368,7 +402,7 @@ public final class OriGramControlMorph {
     }
 
     public static final class Tile {
-        final Bitmap image;
+        Bitmap image;
         final RectF bounds;
         final boolean capsule, nativeViewport;
         final int surface;
@@ -510,15 +544,25 @@ public final class OriGramControlMorph {
 
         private void addPair(Tile old, Tile next) {
             if (old != null && next != null && !old.nativeViewport && old.alpha == next.alpha
+                    && old.image != null && next.image != null
                     && old.image.getWidth() == next.image.getWidth()
                     && old.image.getHeight() == next.image.getHeight()
-                    && old.image.sameAs(next.image)) unchangedArtwork.put(old, next);
+                    && (old.image == next.image || old.image.sameAs(next.image))) {
+                unchangedArtwork.put(old, next);
+                // Both snapshots have identical pixels. Share the bitmap rather
+                // than retaining a second copy for the rest of the transition.
+                // Never recycle a published bitmap: it may be in a display list
+                // or an interrupted transition snapshot.
+                next.image = old.image;
+            }
             if (old != null && next != null && old.labels != null && next.labels != null) {
                 for (int i = 0; i < Math.min(old.labels.length, next.labels.length); i++) {
                     Label a = old.labels[i], b = next.labels[i];
                     if (a != null && b != null && a.image.getWidth() == b.image.getWidth()
-                            && a.image.getHeight() == b.image.getHeight() && a.image.sameAs(b.image)) {
+                            && a.image.getHeight() == b.image.getHeight()
+                            && (a.image == b.image || a.image.sameAs(b.image))) {
                         unchangedLabels.put(a, b);
+                        b.image = a.image;
                     }
                 }
             }
@@ -533,7 +577,7 @@ public final class OriGramControlMorph {
         private float mix(float a, float b, float t) { return a + (b - a) * t; }
 
         private void image(Canvas canvas, Tile tile, RectF bounds, float opacity) {
-            if (tile.sectionSurface) return;
+            if (tile.sectionSurface || tile.image == null) return;
             paint.setAlpha(Math.round(255f * tile.alpha * opacity));
             // Keep text/icons at natural size while the capsule changes shape.
             canvas.drawBitmap(tile.image, bounds.centerX() - tile.image.getWidth() / 2f,
@@ -1110,6 +1154,7 @@ public final class OriGramControlMorph {
             if (progress >= 1f) return new ArrayList<>(to);
             float t = ease(progress);
             ArrayList<Tile> result = new ArrayList<>();
+            CaptureBudget budget = new CaptureBudget();
             try {
                 for (MenuSlot slot : menuSlots) {
                     RectF bounds = menuBounds(slot, t);
@@ -1121,8 +1166,9 @@ public final class OriGramControlMorph {
                     if (opacity <= 0f && (!source.shaped || surfaceOpacity <= 0f)) continue;
                     int width = Math.max(1, Math.round(bounds.width()));
                     int height = Math.max(1, Math.round(bounds.height()));
-                    if ((long) width * height > 2_000_000L) return null;
-                    Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                    if ((long) width * height > 2_000_000L)
+                        throw new IllegalStateException("Morph row too large");
+                    Bitmap bitmap = budget.allocate(width, height);
                     Canvas canvas = new Canvas(bitmap);
                     canvas.translate(-bounds.left, -bounds.top);
                     drawMenuArtwork(canvas, slot, bounds, t, opacity);
@@ -1140,6 +1186,7 @@ public final class OriGramControlMorph {
                 });
                 return result;
             } catch (OutOfMemoryError | RuntimeException ignored) {
+                budget.discard();
                 return null;
             }
         }
