@@ -157,16 +157,13 @@ public final class OriGramDrawer extends FrameLayout {
         });
     }
 
-    public void setDestinations(boolean dark, java.util.Map<OriGramDrawerItems.Item, Runnable> actions) {
+    public void setDestinations(int account, boolean dark, java.util.Map<OriGramDrawerItems.Item, Runnable> actions,
+                                java.util.function.LongConsumer openChat) {
         LinearLayout destinations = new LinearLayout(getContext());
         destinations.setOrientation(LinearLayout.VERTICAL);
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
-        OriGramDrawerContent.populate(destinations, provider, dark, actions::containsKey,
-                item -> close(actions.get(item)));
-    }
-
-    public void addRecentChats(int account, java.util.function.LongConsumer openChat) {
-        addChatSection(account, R.string.OriGramDrawerPinnedChats, OriGramDrawerChats.pinned(account), openChat);
+        OriGramDrawerContent.populate(destinations, provider, account, dark, actions::containsKey,
+                item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)));
         addChatSection(account, R.string.OriGramDrawerRecentChats, OriGramDrawerChats.recent(account), openChat);
     }
 

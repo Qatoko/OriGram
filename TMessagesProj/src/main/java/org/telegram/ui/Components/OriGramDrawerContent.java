@@ -22,29 +22,42 @@ public final class OriGramDrawerContent {
     private OriGramDrawerContent() {}
     private static int dp(float v) { return AndroidUtilities.dp(v); }
 
-    public static void populate(LinearLayout host, Theme.ResourcesProvider provider, boolean dark,
+    public static void populate(LinearLayout host, Theme.ResourcesProvider provider, int account, boolean dark,
                                 Predicate<OriGramDrawerItems.Item> available,
-                                Consumer<OriGramDrawerItems.Item> action) {
+                                Consumer<OriGramDrawerItems.Item> action,
+                                java.util.function.LongConsumer openChat) {
         host.removeAllViews();
-        for (ArrayList<OriGramDrawerItems.Item> group : OriGramDrawerItems.rows()) {
-            ArrayList<OriGramDrawerItems.Item> shown = new ArrayList<>();
-            for (OriGramDrawerItems.Item item : group) {
-                if (OriGramDrawerItems.isVisible(item) && available.test(item)) shown.add(item);
+        for (ArrayList<String> group : OriGramDrawerLayout.rows(account)) {
+            ArrayList<String> shown = new ArrayList<>();
+            for (String key : group) {
+                OriGramDrawerItems.Item item = OriGramDrawerLayout.action(key);
+                if (item != null ? OriGramDrawerItems.isVisible(item) && available.test(item)
+                        : OriGramDrawerChats.chatArguments(account, OriGramDrawerLayout.dialogId(key)) != null) {
+                    shown.add(key);
+                }
             }
             if (shown.isEmpty()) continue;
             boolean compact = shown.size() > 1;
             LinearLayout row = new LinearLayout(host.getContext());
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            for (OriGramDrawerItems.Item item : shown) {
-                CharSequence label = LocaleController.getString(item.label(dark));
-                View cell = createCell(host.getContext(), provider, item.icon(dark), label, compact,
-                        action == null ? null : () -> action.accept(item));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            for (String key : shown) {
+                OriGramDrawerItems.Item item = OriGramDrawerLayout.action(key);
+                View cell;
+                if (item != null) {
+                    cell = createCell(host.getContext(), provider, item.icon(dark),
+                            LocaleController.getString(item.label(dark)), compact, () -> action.accept(item));
+                } else {
+                    long did = OriGramDrawerLayout.dialogId(key);
+                    cell = OriGramDrawerChats.createCell(host.getContext(), provider, account, did, compact,
+                            () -> openChat.accept(did));
+                }
+                if (cell == null) continue;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(cellHeightDp(compact)), 1f);
                 if (row.getChildCount() != 0) lp.leftMargin = dp(4);
                 row.addView(cell, lp);
             }
-            host.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            if (row.getChildCount() > 0) host.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 

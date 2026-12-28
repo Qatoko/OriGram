@@ -160,13 +160,19 @@ public final class OriGramDrawerChats {
 
     public static View createRow(Context context, Theme.ResourcesProvider provider, int account,
                                  long did, Runnable action) {
+        return createCell(context, provider, account, did, false, action);
+    }
+
+    public static View createCell(Context context, Theme.ResourcesProvider provider, int account,
+                                 long did, boolean compact, Runnable action) {
         if (chatArguments(account, did) == null) return null;
         MessagesController controller = MessagesController.getInstance(account);
         LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(6), dp(12), dp(6));
-        row.setMinimumHeight(dp(50));
+        boolean captions = compact && OriGramDrawerItems.horizontalCaptions();
+        row.setOrientation(captions ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        row.setGravity(compact ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(compact ? 4 : 12), dp(6), dp(compact ? 4 : 12), dp(6));
+        row.setMinimumHeight(dp(OriGramDrawerContent.cellHeightDp(compact)));
         row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), 0,
                 Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
         BackupImageView avatar = new BackupImageView(context);
@@ -190,16 +196,24 @@ public final class OriGramDrawerChats {
         }
         avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(avatar, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        TextView title = new TextView(context);
-        title.setText(name);
-        title.setTextSize(15);
-        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-        lp.leftMargin = dp(12);
-        row.addView(title, lp);
+        if (!compact || captions) {
+            TextView title = new TextView(context);
+            title.setText(name);
+            title.setTextSize(captions ? 11 : 15);
+            title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
+            title.setGravity(captions ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            title.setMaxLines(captions ? 2 : 1);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams lp = captions ? new LinearLayout.LayoutParams(-1, -2)
+                    : new LinearLayout.LayoutParams(0, -2, 1f);
+            if (captions) lp.topMargin = dp(3);
+            else lp.leftMargin = dp(12);
+            title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(title, lp);
+        }
+        row.setContentDescription(name);
         if (action != null) {
+            if (compact && android.os.Build.VERSION.SDK_INT >= 26) row.setTooltipText(name);
             row.setFocusable(true);
             row.setOnClickListener(v -> action.run());
         }

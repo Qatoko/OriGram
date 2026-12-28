@@ -1066,8 +1066,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
             actions.put(item, action);
         }
-        drawer.setDestinations(dark, actions);
-        drawer.addRecentChats(currentAccount, did -> {
+        drawer.setDestinations(currentAccount, dark, actions, did -> {
             Bundle args = org.telegram.ui.Components.OriGramDrawerChats.chatArguments(currentAccount, did);
             if (args == null || destroyed || !getMessagesController().checkCanOpenChat(args, this)) return;
             ChatActivity chat = new ChatActivity(args);

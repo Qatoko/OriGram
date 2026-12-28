@@ -31,6 +31,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDrawerItems;
 import org.telegram.ui.Components.OriGramDrawerChats;
+import org.telegram.ui.Components.OriGramDrawerLayout;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramDrawerContent;
 import org.telegram.ui.Components.OriGramReorderFollow;
@@ -42,7 +43,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, PIN_HEADING = 8, PINNED = 9, ADD_CHAT = 10;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -56,12 +57,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             this.count = count;
             this.dialogId = dialogId;
         }
+        String key() {
+            return item != null ? item.key : dialogId == 0 ? null : OriGramDrawerLayout.chatKey(dialogId);
+        }
     }
 
     private static final class Drop {
-        final OriGramDrawerItems.Item target;
+        final String target;
         final boolean join, before;
-        Drop(OriGramDrawerItems.Item target, boolean join, boolean before) {
+        Drop(String target, boolean join, boolean before) {
             this.target = target;
             this.join = join;
             this.before = before;
@@ -75,7 +79,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     private Adapter adapter;
     private ItemTouchHelper drag;
     private RecyclerView.ViewHolder lifted;
-    private OriGramDrawerItems.Item source;
+    private String source;
     private Drop candidate, released;
     private float touchX, touchY, startX, startY;
     private boolean cancelled, destroyed;
@@ -93,15 +97,19 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
     private void rebuild() {
         entries.clear();
-        for (ArrayList<OriGramDrawerItems.Item> group : OriGramDrawerItems.rows()) {
-            ArrayList<OriGramDrawerItems.Item> shown = new ArrayList<>();
-            for (OriGramDrawerItems.Item item : group) if (OriGramDrawerItems.isVisible(item)) shown.add(item);
-            for (OriGramDrawerItems.Item item : shown) entries.add(new Entry(item, ACTIVE, shown.size()));
+        for (ArrayList<String> group : OriGramDrawerLayout.rows(currentAccount)) {
+            ArrayList<String> shown = new ArrayList<>();
+            for (String key : group) {
+                OriGramDrawerItems.Item item = OriGramDrawerLayout.action(key);
+                if (item == null || OriGramDrawerItems.isVisible(item)) shown.add(key);
+            }
+            for (String key : shown) {
+                OriGramDrawerItems.Item item = OriGramDrawerLayout.action(key);
+                entries.add(new Entry(item, ACTIVE, shown.size(), OriGramDrawerLayout.dialogId(key)));
+            }
         }
-        entries.add(new Entry(null, PIN_HEADING, 1));
-        ArrayList<Long> pinned = OriGramDrawerChats.pinned(currentAccount);
-        for (long did : pinned) entries.add(new Entry(null, PINNED, 1, did));
-        if (pinned.size() < OriGramDrawerChats.MAX_PINNED) entries.add(new Entry(null, ADD_CHAT, 1));
+        if (OriGramDrawerChats.pinned(currentAccount).size() < OriGramDrawerChats.MAX_PINNED)
+            entries.add(new Entry(null, ADD_CHAT, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
@@ -214,7 +222,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 Entry e = entry(holder.getBindingAdapterPosition());
                 if (e == null || e.type != ACTIVE) return;
                 lifted = holder;
-                source = e.item;
+                source = e.key();
                 startX = touchX;
                 startY = touchY;
                 candidate = released = null;
@@ -233,7 +241,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 super.clearView(recycler, holder);
                 holder.itemView.setAlpha(1f);
                 if (lifted != holder) return;
-                final OriGramDrawerItems.Item moved = source;
+                final String moved = source;
                 final Drop drop = cancelled ? null : released;
                 candidate = released = null;
                 invalidateTargets();
@@ -244,7 +252,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                     source = null;
                     if (drop != null && recycler.isAttachedToWindow()) {
                         animateChange(moved, () -> {
-                            if (OriGramDrawerItems.move(moved, drop.target, drop.join, drop.before)) rebuild();
+                            if (OriGramDrawerLayout.move(currentAccount, moved, drop.target, drop.join, drop.before)) rebuild();
                         });
                     }
                 });
@@ -266,7 +274,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             float y = (touchY - view.getTop()) / view.getHeight();
             boolean join = y >= .25f && y <= .75f;
             boolean before = join ? touchX < (view.getLeft() + view.getRight()) / 2f : y < .5f;
-            if (OriGramDrawerItems.canMove(source, e.item, join)) return new Drop(e.item, join, before);
+            if (OriGramDrawerLayout.canMove(currentAccount, source, e.key(), join)) return new Drop(e.key(), join, before);
             return null;
         }
         return null;
@@ -302,7 +310,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         if (list != null) list.invalidate();
     }
 
-    private void animateChange(OriGramDrawerItems.Item moved, Runnable change) {
+    private void animateChange(String moved, Runnable change) {
         finishMorph();
         final RecyclerListView host = list;
         if (host != null) host.stopScroll();
@@ -312,7 +320,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             return;
         }
         OriGramControlMorph.Motion motion = new OriGramControlMorph.Motion(old);
-        if (moved != null) motion.setFlyingKey("morph:drawer:" + moved.key);
+        if (moved != null) motion.setFlyingKey("morph:drawer:" + moved);
         morph = motion;
         change.run();
         morphStart = OneShotPreDrawListener.add(host, () -> {
@@ -358,6 +366,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 if (key.topicId == 0) changed |= OriGramDrawerChats.pin(currentAccount, key.dialogId);
             }
             if (!changed) return false;
+            OriGramDrawerLayout.persist(currentAccount);
             rebuild();
             fragment.finishFragment();
             return true;
@@ -367,7 +376,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
     private void setVisible(OriGramDrawerItems.Item item, boolean visible) {
         if (lifted != null || destroyed || OriGramDrawerItems.isVisible(item) == visible) return;
-        animateChange(item, () -> {
+        animateChange(item.key, () -> {
             OriGramDrawerItems.setVisible(item, visible);
             rebuild();
         });
@@ -393,7 +402,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     private final class ActionRow extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final LinearLayout content;
-        OriGramDrawerItems.Item item;
+        String key;
 
         ActionRow(Context context) {
             super(context);
@@ -405,15 +414,22 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         }
 
         void bind(Entry e, RecyclerView.ViewHolder holder) {
-            item = e.item;
-            setTag("morph:drawer:" + item.key);
+            key = e.key();
+            setTag("morph:drawer:" + key);
+            OriGramDrawerItems.Item item = e.item;
             boolean compact = e.count > 1;
             boolean dark = Theme.isCurrentThemeDark();
             content.removeAllViews();
             content.setOrientation(compact ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             content.setGravity(Gravity.CENTER);
-            View label = OriGramDrawerContent.createCell(getContext(), getResourceProvider(),
-                    item.icon(dark), getString(item.label(dark)), compact, null);
+            View label = item != null ? OriGramDrawerContent.createCell(getContext(), getResourceProvider(),
+                    item.icon(dark), getString(item.label(dark)), compact, null)
+                    : OriGramDrawerChats.createCell(getContext(), getResourceProvider(), currentAccount,
+                            e.dialogId, compact, null);
+            if (label == null) {
+                label = OriGramDrawerContent.createCell(getContext(), getResourceProvider(), R.drawable.msg_contacts,
+                        getString(R.string.OriGramDrawerUnavailableChat), compact, null);
+            }
             View.OnLongClickListener hold = v -> {
                 if (drag == null || lifted != null || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return false;
                 drag.startDrag(holder);
@@ -429,8 +445,16 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             remove.setColorFilter(Theme.getColor(Theme.key_text_RedRegular, getResourceProvider()));
             remove.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             remove.setPadding(dp(5), dp(5), dp(5), dp(5));
-            remove.setContentDescription(getString(R.string.OriGramDrawerHideAction) + ": " + getString(item.label(dark)));
-            remove.setOnClickListener(v -> setVisible(e.item, false));
+            remove.setContentDescription(getString(R.string.OriGramDrawerHideAction) + ": " + label.getContentDescription());
+            remove.setOnClickListener(v -> {
+                if (lifted != null || destroyed) return;
+                if (e.item != null) setVisible(e.item, false);
+                else animateChange(e.key(), () -> {
+                    OriGramDrawerChats.unpin(currentAccount, e.dialogId);
+                    OriGramDrawerLayout.persist(currentAccount);
+                    rebuild();
+                });
+            });
             remove.setFocusable(true);
             content.addView(remove, compact ? new LinearLayout.LayoutParams(-1, dp(28))
                     : new LinearLayout.LayoutParams(dp(36), -1));
@@ -445,7 +469,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         @Override protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
             Drop drop = candidate;
-            if (drop == null || drop.target != item) return;
+            if (drop == null || !drop.target.equals(key)) return;
             paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()));
             paint.setStrokeWidth(dp(2));
             if (drop.join) {
@@ -466,7 +490,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         @Override public int getItemViewType(int position) { return entries.get(position).type; }
         @Override public long getItemId(int position) {
             Entry e = entries.get(position);
-            if (e.type == PINNED) return Long.MIN_VALUE ^ e.dialogId;
+            if (e.dialogId != 0) return Long.MIN_VALUE ^ e.dialogId;
             return e.item != null ? e.item.ordinal() + 1L : -1L - e.type;
         }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
@@ -475,15 +499,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             Context context = parent.getContext();
             View view;
             if (type == ACTIVE) view = new ActionRow(context);
-            else if (type == HEADING || type == PIN_HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
-                    getString(type == HEADING ? R.string.OriGramDrawerAddActions : R.string.OriGramDrawerPinnedChats));
-            else if (type == PINNED) {
-                LinearLayout row = new LinearLayout(context);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setBackground(Theme.createRoundRectDrawable(dp(16),
-                        OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider())));
-                view = row;
-            } else if (type == ADD_CHAT) {
+            else if (type == HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                    getString(R.string.OriGramDrawerAddActions));
+            else if (type == ADD_CHAT) {
                 OriGramActionButton add = new OriGramActionButton(context, getResourceProvider(),
                         OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerAddChat));
                 add.setOnClickListener(v -> choosePinnedChat());
@@ -521,6 +539,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                         OriGramDrawerItems.reset();
                         OriGramDrawerChats.setLimit(currentAccount, 0);
                         OriGramDrawerChats.resetPinned(currentAccount);
+                        OriGramDrawerLayout.reset(currentAccount);
                         rebuild();
                     });
                 });
@@ -534,40 +553,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             Entry e = entries.get(position);
-            holder.itemView.setTag(e.type == PINNED ? "morph:drawer:chat:" + e.dialogId
-                    : e.item == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.item.key);
+            holder.itemView.setTag(e.key() == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.key());
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
-            else if (e.type == PINNED) {
-                LinearLayout row = (LinearLayout) holder.itemView;
-                row.removeAllViews();
-                View chat = OriGramDrawerChats.createRow(row.getContext(), getResourceProvider(),
-                        currentAccount, e.dialogId, null);
-                if (chat == null) {
-                    android.widget.TextView unavailable = new android.widget.TextView(row.getContext());
-                    unavailable.setText(getString(R.string.OriGramDrawerUnavailableChat));
-                    unavailable.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-                    unavailable.setTextSize(15);
-                    unavailable.setGravity(Gravity.CENTER_VERTICAL);
-                    unavailable.setPadding(dp(12), 0, dp(12), 0);
-                    unavailable.setMinimumHeight(dp(50));
-                    chat = unavailable;
-                }
-                row.addView(chat, new LinearLayout.LayoutParams(0, -2, 1f));
-                ImageView remove = new ImageView(row.getContext());
-                remove.setImageResource(R.drawable.origram_menu_close);
-                remove.setColorFilter(Theme.getColor(Theme.key_text_RedRegular, getResourceProvider()));
-                remove.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                remove.setPadding(dp(8), dp(8), dp(8), dp(8));
-                remove.setContentDescription(getString(R.string.OriGramDrawerHideAction));
-                remove.setOnClickListener(v -> {
-                    if (lifted != null || destroyed) return;
-                    animateChange(null, () -> {
-                        OriGramDrawerChats.unpin(currentAccount, e.dialogId);
-                        rebuild();
-                    });
-                });
-                row.addView(remove, new LinearLayout.LayoutParams(dp(44), dp(50)));
-            } else if (e.type == SIDE || e.type == RECENT) {
+            else if (e.type == SIDE || e.type == RECENT) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;

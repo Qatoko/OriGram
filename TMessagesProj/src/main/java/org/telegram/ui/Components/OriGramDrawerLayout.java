@@ -1,0 +1,145 @@
+package org.telegram.ui.Components;
+
+import android.content.SharedPreferences;
+
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.UserConfig;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+
+/** A single row model for actions and account-owned chat shortcuts. */
+public final class OriGramDrawerLayout {
+    private OriGramDrawerLayout() {}
+
+    private static SharedPreferences prefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("origram_drawer_layout", 0);
+    }
+
+    private static String owner(int account) {
+        long id = UserConfig.getInstance(account).getClientUserId();
+        return id == 0 ? null : "user_" + id;
+    }
+
+    public static String chatKey(long did) { return "chat:" + did; }
+
+    public static long dialogId(String key) {
+        if (key == null || !key.startsWith("chat:")) return 0;
+        try { return Long.parseLong(key.substring(5)); }
+        catch (NumberFormatException ignored) { return 0; }
+    }
+
+    public static OriGramDrawerItems.Item action(String key) {
+        for (OriGramDrawerItems.Item item : OriGramDrawerItems.Item.values())
+            if (item.key.equals(key)) return item;
+        return null;
+    }
+
+    private static ArrayList<ArrayList<String>> defaults(int account) {
+        ArrayList<ArrayList<String>> result = new ArrayList<>();
+        for (ArrayList<OriGramDrawerItems.Item> group : OriGramDrawerItems.rows()) {
+            ArrayList<String> row = new ArrayList<>();
+            for (OriGramDrawerItems.Item item : group) row.add(item.key);
+            result.add(row);
+        }
+        for (long did : OriGramDrawerChats.pinned(account)) {
+            ArrayList<String> row = new ArrayList<>();
+            row.add(chatKey(did));
+            result.add(row);
+        }
+        return result;
+    }
+
+    public static ArrayList<ArrayList<String>> rows(int account) {
+        String owner = owner(account);
+        String saved = owner == null ? null : prefs().getString(owner, null);
+        ArrayList<ArrayList<String>> defaults = defaults(account);
+        if (saved == null) return defaults;
+        LinkedHashSet<String> remaining = new LinkedHashSet<>();
+        for (ArrayList<String> row : defaults) remaining.addAll(row);
+        ArrayList<ArrayList<String>> result = new ArrayList<>();
+        for (String serialized : saved.split(";")) {
+            ArrayList<String> row = new ArrayList<>();
+            for (String key : serialized.split(",")) {
+                if (!remaining.remove(key)) continue;
+                if (row.size() == OriGramDrawerItems.MAX_HORIZONTAL) {
+                    result.add(row);
+                    row = new ArrayList<>();
+                }
+                row.add(key);
+            }
+            if (!row.isEmpty()) result.add(row);
+        }
+        for (String key : remaining) {
+            ArrayList<String> row = new ArrayList<>();
+            row.add(key);
+            result.add(row);
+        }
+        return result;
+    }
+
+    private static ArrayList<String> find(ArrayList<ArrayList<String>> rows, String key) {
+        for (ArrayList<String> row : rows) if (row.contains(key)) return row;
+        return null;
+    }
+
+    private static boolean visible(String key) {
+        OriGramDrawerItems.Item item = action(key);
+        return item == null ? dialogId(key) != 0 : OriGramDrawerItems.isVisible(item);
+    }
+
+    public static boolean canMove(int account, String source, String target, boolean join) {
+        if (source == null || target == null || !visible(source) || !visible(target)) return false;
+        ArrayList<ArrayList<String>> rows = rows(account);
+        ArrayList<String> from = find(rows, source), to = find(rows, target);
+        if (from == null || to == null) return false;
+        if (source.equals(target)) return !join && from.size() > 1;
+        return !join || from == to || to.size() < OriGramDrawerItems.MAX_HORIZONTAL;
+    }
+
+    public static boolean move(int account, String source, String target, boolean join, boolean before) {
+        if (!canMove(account, source, target, join)) return false;
+        ArrayList<ArrayList<String>> rows = rows(account);
+        ArrayList<String> from = find(rows, source), to = find(rows, target);
+        from.remove(source);
+        if (from.isEmpty()) rows.remove(from);
+        if (join) {
+            int index = to.indexOf(target);
+            to.add(before ? index : index + 1, source);
+        } else {
+            ArrayList<String> row = new ArrayList<>();
+            row.add(source);
+            int index = rows.indexOf(to);
+            rows.add(before ? index : index + 1, row);
+        }
+        save(account, rows);
+        return true;
+    }
+
+    private static void save(int account, ArrayList<ArrayList<String>> rows) {
+        String owner = owner(account);
+        if (owner == null) return;
+        StringBuilder text = new StringBuilder();
+        HashSet<String> seen = new HashSet<>();
+        for (ArrayList<String> row : rows) {
+            StringBuilder line = new StringBuilder();
+            for (String key : row) {
+                if (!seen.add(key)) continue;
+                if (line.length() != 0) line.append(',');
+                line.append(key);
+            }
+            if (line.length() == 0) continue;
+            if (text.length() != 0) text.append(';');
+            text.append(line);
+        }
+        prefs().edit().putString(owner, text.toString()).apply();
+    }
+
+    public static void persist(int account) { save(account, rows(account)); }
+
+    public static void reset(int account) {
+        String owner = owner(account);
+        if (owner != null) prefs().edit().remove(owner).apply();
+    }
+}
