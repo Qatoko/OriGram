@@ -375,6 +375,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onPause() {
+        dismissOriGramDrawer();
         super.onPause();
         OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);
@@ -919,9 +920,54 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private DialogsActivity dialogsActivity;
+    private org.telegram.ui.Components.OriGramDrawer oriGramDrawer;
+
+    boolean openOriGramDrawer(DialogsActivity source) {
+        if (destroyed || contentView == null || !contentView.isAttachedToWindow()
+                || getCurrentVisibleFragment() != source || hasShownSheet()) return false;
+        if (oriGramDrawer != null) return true;
+        org.telegram.ui.Components.OriGramDrawer drawer =
+                new org.telegram.ui.Components.OriGramDrawer(contentView.getContext(), resourceProvider,
+                        currentAccount, () -> oriGramDrawer = null);
+        oriGramDrawer = drawer;
+        drawer.addDestination(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> {
+            Bundle args = new Bundle();
+            args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
+            presentFragment(new ChatActivity(args));
+        });
+        drawer.addDestination(R.drawable.outline_groups_24, getString(R.string.NewGroup),
+                () -> presentFragment(new GroupCreateActivity(new Bundle())));
+        drawer.addDestination(R.drawable.msg_contacts, getString(R.string.Contacts),
+                () -> presentFragment(new ContactsActivity(null)));
+        drawer.addDestination(R.drawable.msg_calls, getString(R.string.Calls),
+                () -> presentFragment(new CallLogActivity()));
+        drawer.addDestination(R.drawable.msg_settings_old, getString(R.string.Settings),
+                () -> presentFragment(new SettingsActivity()));
+        drawer.setProfileAction(this::openProfileFromSettings);
+        contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
+        drawer.bringToFront();
+        drawer.open();
+        return true;
+    }
+
+    private void dismissOriGramDrawer() {
+        if (oriGramDrawer != null) oriGramDrawer.dismissImmediately();
+    }
+
+    @Override public org.telegram.ui.Components.OriGramSheetMotion.BackMotion createOriGramBackMotion() {
+        if (oriGramDrawer != null) {
+            org.telegram.ui.Components.OriGramDrawer drawer = oriGramDrawer;
+            return org.telegram.ui.Components.OriGramSheetMotion.BackMotion.consume(drawer, drawer::close);
+        }
+        return super.createOriGramBackMotion();
+    }
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (oriGramDrawer != null) {
+            if (invoked) oriGramDrawer.close();
+            return false;
+        }
         final boolean result = super.onBackPressed(invoked);
         if (result) {
             final int startPosition = getStartPosition();
@@ -1287,6 +1333,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onFragmentDestroy() {
+        dismissOriGramDrawer();
         destroyed = true;
         OriGramSystemIconInstaller.removeUpdateListener(origramBadgeChanged);
         AndroidUtilities.cancelRunOnUIThread(origramBadgePoll);

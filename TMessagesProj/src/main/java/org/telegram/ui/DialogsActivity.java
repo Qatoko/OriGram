@@ -3755,6 +3755,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else {
             if (searchString != null || folderId != 0 || communityId != 0) {
                 actionBar.setBackButtonDrawable(backDrawable = new BackDrawable(false));
+            } else if (hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT) {
+                actionBar.setBackButtonDrawable(new MenuDrawable());
+                actionBar.setBackButtonContentDescription(getString(R.string.AccDescrMoreOptions));
             }
             if (folderId != 0) {
                 actionBar.setTitle(getString(R.string.ArchivedChats));
@@ -4194,6 +4197,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     } else if (onlySelect || folderId != 0 || communityId != 0) {
                         finishFragment();
+                    } else if (hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT && searchString == null
+                            && !searching && getParentActivity() instanceof LaunchActivity) {
+                        BaseFragment top = ((LaunchActivity) getParentActivity()).getActionBarLayout().getLastFragment();
+                        if (top instanceof MainTabsActivity) ((MainTabsActivity) top).openOriGramDrawer(DialogsActivity.this);
                     }
                 } else if (id == 1) {
                     if (getParentActivity() == null) {

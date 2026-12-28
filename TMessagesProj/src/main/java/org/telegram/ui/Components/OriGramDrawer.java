@@ -1,0 +1,251 @@
+package org.telegram.ui.Components;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.Theme;
+
+import java.util.IdentityHashMap;
+
+/** Main-screen navigation drawer. It never replaces the underlying tabs or fragment stack. */
+public final class OriGramDrawer extends FrameLayout {
+    private final Theme.ResourcesProvider provider;
+    private final Runnable onClosed;
+    private final View scrim;
+    private final ScrollView panel;
+    private final LinearLayout body, profile;
+    private final IdentityHashMap<View, Integer> accessibility = new IdentityHashMap<>();
+    private ValueAnimator animator;
+    private float progress;
+    private boolean closing, removed;
+    private Runnable pendingAction;
+
+    private static int dp(float value) { return AndroidUtilities.dp(value); }
+
+    private int color(int key) { return Theme.getColor(key, provider); }
+
+    public OriGramDrawer(Context context, Theme.ResourcesProvider provider, int account, Runnable onClosed) {
+        super(context);
+        this.provider = provider;
+        this.onClosed = onClosed;
+        setClickable(true);
+        setFocusable(true);
+        setClipChildren(true);
+        scrim = new View(context);
+        scrim.setBackgroundColor(0x66000000);
+        scrim.setOnClickListener(v -> close());
+        scrim.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
+        panel = new ScrollView(context);
+        panel.setFillViewport(true);
+        panel.setVerticalScrollBarEnabled(false);
+        panel.setClipToOutline(true);
+        panel.setClickable(true);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(color(Theme.key_windowBackgroundWhite));
+        float r = dp(24);
+        surface.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+        panel.setBackground(surface);
+        addView(panel, new FrameLayout.LayoutParams(dp(320), -1, Gravity.LEFT | Gravity.TOP));
+        body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12), dp(12), dp(12), dp(12));
+        panel.addView(body, new ScrollView.LayoutParams(-1, -2));
+
+        profile = new LinearLayout(context);
+        profile.setOrientation(LinearLayout.VERTICAL);
+        profile.setGravity(Gravity.CENTER_HORIZONTAL);
+        profile.setPadding(dp(12), dp(18), dp(12), dp(18));
+        profile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20),
+                Theme.getColor(Theme.key_windowBackgroundGray, provider),
+                color(Theme.key_listSelector), 0xFF000000));
+        TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        AvatarDrawable avatarDrawable = new AvatarDrawable();
+        avatarDrawable.setInfo(account, user);
+        BackupImageView avatar = new BackupImageView(context);
+        avatar.setRoundRadius(dp(30));
+        avatar.getImageReceiver().setCurrentAccount(account);
+        if (user != null) avatar.setForUserOrChat(user, avatarDrawable);
+        else avatar.setImageDrawable(avatarDrawable);
+        profile.addView(avatar, new LinearLayout.LayoutParams(dp(60), dp(60)));
+
+        TextView name = new TextView(context);
+        name.setText(user == null ? LocaleController.getString(R.string.MainTabsProfile) : UserObject.getUserName(user));
+        name.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+        name.setTextSize(17);
+        name.setTypeface(AndroidUtilities.bold());
+        name.setGravity(Gravity.CENTER);
+        name.setMaxLines(2);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2);
+        nameParams.topMargin = dp(8);
+        profile.addView(name, nameParams);
+        LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-1, -2);
+        profileParams.bottomMargin = dp(10);
+        body.addView(profile, profileParams);
+        scrim.setAlpha(0f);
+        panel.setTranslationX(-dp(320));
+    }
+
+    public void setProfileAction(Runnable action) {
+        profile.setFocusable(true);
+        profile.setOnClickListener(v -> close(action));
+    }
+
+    public void addDestination(int icon, CharSequence label, Runnable action) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setMinimumHeight(dp(50));
+        row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), 0,
+                color(Theme.key_listSelector), 0xFF000000));
+        row.setFocusable(true);
+        row.setOnClickListener(v -> close(action));
+
+        ImageView image = new ImageView(getContext());
+        image.setImageResource(icon);
+        image.setImageTintList(ColorStateList.valueOf(color(Theme.key_windowBackgroundWhiteBlackText)));
+        image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        image.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(image, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView title = new TextView(getContext());
+        title.setText(label);
+        title.setTextSize(16);
+        title.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        textParams.leftMargin = dp(16);
+        row.addView(title, textParams);
+        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int width = MeasureSpec.getSize(widthSpec);
+        panel.getLayoutParams().width = Math.max(0, Math.min(dp(320), width - dp(48)));
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
+        Insets safe = insets == null ? Insets.NONE : insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        int top = dp(12) + safe.top, bottom = dp(12) + safe.bottom, left = dp(12) + safe.left;
+        if (body.getPaddingTop() != top || body.getPaddingBottom() != bottom || body.getPaddingLeft() != left)
+            body.setPadding(left, top, dp(12), bottom);
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        render();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (getParent() instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) getParent();
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child == this) continue;
+                accessibility.put(child, child.getImportantForAccessibility());
+                child.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            }
+        }
+        requestFocus();
+    }
+
+    private void render() {
+        scrim.setAlpha(progress);
+        panel.setTranslationX(-panel.getMeasuredWidth() * (1f - progress));
+    }
+
+    private void stopAnimation() {
+        ValueAnimator old = animator;
+        animator = null;
+        if (old != null) old.cancel();
+    }
+
+    public void open() {
+        if (removed || closing) return;
+        animateTo(1f, null);
+    }
+
+    public void close() { close(null); }
+
+    private void close(Runnable action) {
+        if (closing || removed) return;
+        closing = true;
+        pendingAction = action;
+        animateTo(0f, this::finish);
+    }
+
+    private void animateTo(float target, Runnable end) {
+        stopAnimation();
+        if (!OriGramPressMotion.canAnimate(this) || progress == target) {
+            progress = target;
+            render();
+            if (end != null) end.run();
+            return;
+        }
+        ValueAnimator motion = OriGramPreviewTransition.progressAnimator(progress, target, 300L);
+        motion.setDuration(Math.max(100L, Math.round(300f * Math.abs(target - progress))));
+        animator = motion;
+        motion.addUpdateListener(a -> {
+            if (animator != a) return;
+            progress = (Float) a.getAnimatedValue();
+            render();
+        });
+        motion.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (animator != motion) return;
+                animator = null;
+                if (end != null) end.run();
+            }
+        });
+        motion.start();
+    }
+
+    public void dismissImmediately() {
+        pendingAction = null;
+        finish();
+    }
+
+    private void finish() {
+        if (removed) return;
+        removed = true;
+        stopAnimation();
+        Runnable action = pendingAction;
+        pendingAction = null;
+        if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
+        if (onClosed != null) onClosed.run();
+        if (action != null) action.run();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        stopAnimation();
+        for (java.util.Map.Entry<View, Integer> entry : accessibility.entrySet())
+            entry.getKey().setImportantForAccessibility(entry.getValue());
+        accessibility.clear();
+        pendingAction = null;
+        super.onDetachedFromWindow();
+    }
+}
