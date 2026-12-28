@@ -541,10 +541,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.RectF bitmapRect = new android.graphics.RectF();
         private android.graphics.Bitmap snapshot;
-        private boolean snapshotDirty = true;
-        private boolean personalized;
+        // A raster is needed only while demonstrating a folder-page swipe.
+        private boolean snapshotFailed;
         private PreviewPeer[] previewPeers;
-        private int nativeHeight, palette;
+        private int nativeHeight;
         private int selected = 1;
         private float slide, downX, downY;
         private boolean dragging, vertical;
@@ -607,10 +607,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             resetSwipe();
             actions[0] = SharedConfig.getConfiguredChatSwipeAction(account, false);
             actions[1] = SharedConfig.getConfiguredChatSwipeAction(account, true);
-            // Keep the last complete frame until the replacement has been laid out.
-            snapshotDirty = true;
             ArrayList<Integer> order = buildPreviewOrder(previewPeers);
-            personalized = false;
             for (int i = 0; i < cells.length; i++) {
                 int role=order.get(i);
                 DialogCell.OriGramPreviewSnapshot real=previewDialog(role,previewPeers,account);
@@ -623,7 +620,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     removeViewAt(i);cells[i]=replacement;addView(replacement,i,new LayoutParams(-1,-2));
                     boundRealIds[i]=realId;
                 }
-                personalized |= real!=null;
                 bindPreviewCell(cells[i],role,russian,previewPeers,account);
                 cells[i].refreshOriGramPreviewAvatarRadius();
                 cells[i].requestLayout();
@@ -647,8 +643,6 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         @Override protected void onDetachedFromWindow() {
             passivePreviews.remove(this);
             resetSwipe();
-            snapshot = null;
-            snapshotDirty = true;
             super.onDetachedFromWindow();
         }
         private float stride() { return Math.max(1, getWidth()); }
@@ -656,46 +650,52 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int height = 0;
             for (DialogCell cell : cells) height += cell.getMeasuredHeight();
-            if (nativeHeight != height) snapshotDirty = true;
+            if (nativeHeight != height) {
+                snapshot = null;
+                snapshotFailed = false;
+            }
             nativeHeight = height;
             setMeasuredDimension(getMeasuredWidth(), nativeHeight);
         }
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            snapshotDirty = true;
-        }
-
-        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            super.onLayout(changed, l, t, r, b);
-            if (snapshotDirty) invalidate();
+            snapshot = null;
+            snapshotFailed = false;
         }
 
         private android.graphics.Bitmap getSnapshot() {
-            boolean usable = snapshot != null && snapshot.getWidth() == getWidth()
-                    && snapshot.getHeight() == nativeHeight;
-            if (usable && !snapshotDirty) return snapshot;
-            if (getWidth() <= 0 || nativeHeight <= 0 || isLayoutRequested()) return usable ? snapshot : null;
+            if (snapshot != null) return snapshot;
+            if (snapshotFailed || getWidth() <= 0 || nativeHeight <= 0 || isLayoutRequested()) return null;
             for (DialogCell cell : cells) {
-                if (cell.isLayoutRequested() || cell.getHeight() <= 0) return usable ? snapshot : null;
+                if (cell.isLayoutRequested() || cell.getHeight() <= 0) return null;
             }
-            // The preview now fills the entire capsule. Cache at its actual
-            // pixel size so native dialog text and avatars are never upscaled.
-            android.graphics.Bitmap result = android.graphics.Bitmap.createBitmap(
-                    getWidth(), nativeHeight, android.graphics.Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(result);
-            canvas.drawColor(color(Theme.key_windowBackgroundWhite));
-            int y = 0;
-            for (int i = 0; i < cells.length; i++) {
-                DialogCell cell = cells[i];
-                canvas.save();
-                canvas.translate(0, y);
-                cell.draw(canvas);
-                canvas.restore();
-                y += cell.getHeight();
+            // Capture at native resolution once for this gesture. Never allocate
+            // an oversized snapshot or retry a failed allocation every frame.
+            if ((long) getWidth() * nativeHeight > 4_000_000L) {
+                snapshotFailed = true;
+                return null;
             }
-            snapshot = result;
-            snapshotDirty = false;
-            return result;
+            android.graphics.Bitmap result = null;
+            try {
+                result = android.graphics.Bitmap.createBitmap(
+                        getWidth(), nativeHeight, android.graphics.Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(result);
+                canvas.drawColor(color(Theme.key_windowBackgroundWhite));
+                int y = 0;
+                for (DialogCell cell : cells) {
+                    int save = canvas.save();
+                    canvas.translate(0, y);
+                    cell.draw(canvas);
+                    canvas.restoreToCount(save);
+                    y += cell.getHeight();
+                }
+                snapshot = result;
+                return snapshot;
+            } catch (OutOfMemoryError | RuntimeException ignored) {
+                if (result != null) result.recycle();
+                snapshotFailed = true;
+                return null;
+            }
         }
 
         private void drawSnapshot(Canvas canvas, android.graphics.Bitmap bitmap, float dx) {
@@ -705,54 +705,23 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
 
         @Override protected void dispatchDraw(Canvas canvas) {
-            int currentPalette = java.util.Objects.hash(color(Theme.key_windowBackgroundWhite),
-                    color(Theme.key_windowBackgroundWhiteBlackText), color(Theme.key_windowBackgroundWhiteGrayText),
-                    color(Theme.key_chats_archiveBackground), color(Theme.key_dialogSwipeRemove), Theme.getCurrentTheme());
-            if (palette != currentPalette) {
-                palette = currentPalette;
-                snapshotDirty = true;
-            }
-            // Native child rendering keeps DialogCell's own invalidations,
-            // circular reveal and animated drawable alive while the finger rests.
-            if (activeRow != null && slide != 0f
-                    && activeAction != SharedConfig.CHAT_SWIPE_NONE
-                    && activeAction != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
-                canvas.drawColor(color(Theme.key_windowBackgroundWhite));
-                super.dispatchDraw(canvas);
-                return;
-            }
-            // Let asynchronous real avatar loads and their fades invalidate the live rows.
-            // A bitmap is only needed for a folder-page swipe, not the resting personalized list.
-            boolean animatedAvatars = false;
-            for (DialogCell cell : cells) {
-                OriGramAvatarShape shape = cell.avatarImage.getOriGramAvatarShape();
-                if (shape != null && shape.isAnimated()) {
-                    animatedAvatars = true;
-                    break;
-                }
-            }
-            if ((personalized || animatedAvatars) && activeAction != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
-                snapshotDirty = true;
+            // At rest and during ordinary row gestures, native children own
+            // their invalidations, animated avatars and asynchronous image loads.
+            if (activeAction != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS || slide == 0f) {
                 super.dispatchDraw(canvas);
                 return;
             }
             android.graphics.Bitmap bitmap = getSnapshot();
             if (bitmap == null) {
-                // A reattached settings row can be drawn before its snapshot is ready.
-                // Never expose an empty capsule during the editor's closing animation.
+                // Allocation failed or layout is pending: keep a live visible
+                // preview rather than drawing an empty or partially built page.
                 super.dispatchDraw(canvas);
                 return;
             }
             int save = canvas.save();
             canvas.clipRect(0, 0, getWidth(), getHeight());
-            if (activeAction == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
-                drawSnapshot(canvas, bitmap, slide);
-                if (slide != 0f) {
-                    drawSnapshot(canvas, bitmap, slide + (slide > 0f ? -stride() : stride()));
-                }
-            } else {
-                drawSnapshot(canvas, bitmap, 0f);
-            }
+            drawSnapshot(canvas, bitmap, slide);
+            drawSnapshot(canvas, bitmap, slide + (slide > 0f ? -stride() : stride()));
             canvas.restoreToCount(save);
         }
 
@@ -764,6 +733,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             if (activeRow != null) activeRow.resetOriGramPreviewSwipe();
             activeRow = null;
             activeAction = SharedConfig.CHAT_SWIPE_NONE;
+            // Do not recycle a published bitmap: a hardware display list may
+            // still reference it. Releasing our reference is sufficient.
+            snapshot = null;
+            snapshotFailed = false;
             rawSlide = 0f;
             swipeFollow.snap(0f);
             dragging = vertical = false;
@@ -799,7 +772,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             settle = animation;
             animation.setDuration(folder ? 240 : 200);
             if (folder) animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            animation.addUpdateListener(a -> setSwipeOffset((Float) a.getAnimatedValue()));
+            animation.addUpdateListener(a -> {
+                if (settle == animation) setSwipeOffset((Float) a.getAnimatedValue());
+            });
             animation.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator a) {
                     if (settle == animation) resetSwipe();
