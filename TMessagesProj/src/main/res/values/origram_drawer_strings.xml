@@ -19,5 +19,5 @@
     <string name="OriGramDrawerMarkedUnread">Marked as unread</string>
     <string name="OriGramDrawerLeftPanel">Left panel</string>
     <string name="OriGramDrawerRightPanel">Right panel</string>
-    <string name="OriGramDrawerMoveHint">Tap an item to choose its side</string>
+    <string name="OriGramDrawerMoveHint">Tap to choose a side, or drag to the other panel</string>
 </resources>

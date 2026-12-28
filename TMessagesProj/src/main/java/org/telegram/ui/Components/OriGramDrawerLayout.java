@@ -157,8 +157,7 @@ public final class OriGramDrawerLayout {
     public static boolean canMove(int account, String source, String target, boolean join) {
         if (source == null || target == null || !visible(account, source) || !visible(account, target)
                 || join && (isBlock(source) || isBlock(target))) return false;
-        if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT
-                && panelFor(account, source) != panelFor(account, target)) return false;
+        if (owner(account) == null) return false;
         ArrayList<ArrayList<String>> rows = rows(account);
         ArrayList<String> from = find(rows, source), to = find(rows, target);
         if (from == null || to == null) return false;
@@ -170,6 +169,8 @@ public final class OriGramDrawerLayout {
         if (!canMove(account, source, target, join)) return false;
         ArrayList<ArrayList<String>> rows = rows(account);
         ArrayList<String> from = find(rows, source), to = find(rows, target);
+        int targetPanel = OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT
+                ? panelFor(account, target) : OriGramDrawerItems.BOTH;
         from.remove(source);
         if (from.isEmpty()) rows.remove(from);
         if (join) {
@@ -181,11 +182,44 @@ public final class OriGramDrawerLayout {
             int index = rows.indexOf(to);
             rows.add(before ? index : index + 1, row);
         }
-        save(account, rows);
+        save(account, rows, source, targetPanel);
+        return true;
+    }
+
+    public static boolean canMoveToPanel(int account, String source, int panel) {
+        return owner(account) != null && OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT
+                && (panel == OriGramDrawerItems.LEFT || panel == OriGramDrawerItems.RIGHT)
+                && source != null && visible(account, source) && find(rows(account), source) != null;
+    }
+
+    /** A heading accepts a standalone row, even when its panel contains no items. */
+    public static boolean moveToPanel(int account, String source, int panel) {
+        if (!canMoveToPanel(account, source, panel)) return false;
+        ArrayList<ArrayList<String>> rows = rows(account);
+        ArrayList<String> from = find(rows, source);
+        from.remove(source);
+        if (from.isEmpty()) rows.remove(from);
+        int index = rows.size();
+        outer: for (int i = 0; i < rows.size(); i++) {
+            for (String key : rows.get(i)) {
+                if (visible(account, key) && panelFor(account, key) == panel) {
+                    index = i;
+                    break outer;
+                }
+            }
+        }
+        ArrayList<String> row = new ArrayList<>();
+        row.add(source);
+        rows.add(index, row);
+        save(account, rows, source, panel);
         return true;
     }
 
     private static void save(int account, ArrayList<ArrayList<String>> rows) {
+        save(account, rows, null, OriGramDrawerItems.BOTH);
+    }
+
+    private static void save(int account, ArrayList<ArrayList<String>> rows, String moved, int panel) {
         String owner = owner(account);
         if (owner == null) return;
         StringBuilder text = new StringBuilder();
@@ -201,7 +235,14 @@ public final class OriGramDrawerLayout {
             if (text.length() != 0) text.append(';');
             text.append(line);
         }
-        prefs().edit().putString(owner, text.toString()).apply();
+        SharedPreferences.Editor edit = prefs().edit().putString(owner, text.toString());
+        if (moved != null && (panel == OriGramDrawerItems.LEFT || panel == OriGramDrawerItems.RIGHT)) {
+            HashSet<String> opposite = new HashSet<>(prefs().getStringSet(owner + "_opposite", java.util.Collections.emptySet()));
+            if (panel == defaultPanel(moved)) opposite.remove(moved);
+            else opposite.add(moved);
+            edit.putStringSet(owner + "_opposite", opposite);
+        }
+        edit.apply();
     }
 
     public static void persist(int account) { save(account, rows(account)); }

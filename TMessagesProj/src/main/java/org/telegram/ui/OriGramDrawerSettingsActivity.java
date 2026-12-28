@@ -75,10 +75,18 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     private static final class Drop {
         final String target;
         final boolean join, before;
+        final int panel;
         Drop(String target, boolean join, boolean before) {
             this.target = target;
             this.join = join;
             this.before = before;
+            this.panel = OriGramDrawerItems.BOTH;
+        }
+        Drop(int panel) {
+            this.target = null;
+            this.join = false;
+            this.before = true;
+            this.panel = panel;
         }
     }
 
@@ -275,7 +283,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                     source = null;
                     if (drop != null && recycler.isAttachedToWindow()) {
                         animateChange(moved, () -> {
-                            if (OriGramDrawerLayout.move(currentAccount, moved, drop.target, drop.join, drop.before)) rebuild();
+                            boolean changed = drop.target == null
+                                    ? OriGramDrawerLayout.moveToPanel(currentAccount, moved, drop.panel)
+                                    : OriGramDrawerLayout.move(currentAccount, moved, drop.target, drop.join, drop.before);
+                            if (changed) rebuild();
                         });
                     }
                 });
@@ -290,10 +301,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         for (int i = 0; i < list.getChildCount(); i++) {
             View view = list.getChildAt(i);
             Entry e = entry(list.getChildAdapterPosition(view));
-            if (e == null || e.type != ACTIVE || view.getWidth() == 0 || view.getHeight() == 0) continue;
+            if (e == null || view.getWidth() == 0 || view.getHeight() == 0) continue;
+            if (e.type != ACTIVE && e.type != LEFT_HEADING && e.type != RIGHT_HEADING) continue;
             // Use the laid-out cells, not the floating item's translation.
             if (touchX < view.getLeft() || touchX > view.getRight()
                     || touchY < view.getTop() || touchY > view.getBottom()) continue;
+            if (e.type == LEFT_HEADING || e.type == RIGHT_HEADING) {
+                int side = e.type == LEFT_HEADING ? OriGramDrawerItems.LEFT : OriGramDrawerItems.RIGHT;
+                return OriGramDrawerLayout.canMoveToPanel(currentAccount, source, side) ? new Drop(side) : null;
+            }
             float y = (touchY - view.getTop()) / view.getHeight();
             boolean join = !OriGramDrawerLayout.isBlock(source) && !OriGramDrawerLayout.isBlock(e.key())
                     && y >= .25f && y <= .75f;
@@ -306,7 +322,23 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
     private void invalidateTargets() {
         if (list == null) return;
-        for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).invalidate();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View view = list.getChildAt(i);
+            Entry e = entry(list.getChildAdapterPosition(view));
+            if (e != null && (e.type == LEFT_HEADING || e.type == RIGHT_HEADING)) {
+                boolean targeted = candidate != null && candidate.target == null
+                        && candidate.panel == (e.type == LEFT_HEADING ? OriGramDrawerItems.LEFT : OriGramDrawerItems.RIGHT);
+                setHeadingTarget(view, targeted);
+            }
+            view.invalidate();
+        }
+    }
+
+    private void setHeadingTarget(View view, boolean targeted) {
+        if (view.isSelected() == targeted) return;
+        view.setSelected(targeted);
+        view.setBackground(targeted ? Theme.createRoundRectDrawable(dp(12),
+                Theme.getColor(Theme.key_listSelector, getResourceProvider())) : null);
     }
 
     private ArrayList<OriGramControlMorph.Tile> captureTiles() {
@@ -523,7 +555,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         @Override protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
             Drop drop = candidate;
-            if (drop == null || !drop.target.equals(key)) return;
+            if (drop == null || drop.target == null || !drop.target.equals(key)) return;
             paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()));
             paint.setStrokeWidth(dp(2));
             if (drop.join) {
@@ -614,6 +646,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 view = reset;
             }
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, type == ACTIVE ? dp(54) : -2);
+            if (type == LEFT_HEADING || type == RIGHT_HEADING) {
+                view.setMinimumHeight(dp(44));
+            }
             if (type != ACTIVE) { lp.topMargin = dp(6); lp.bottomMargin = dp(2); }
             view.setLayoutParams(lp);
             return new RecyclerListView.Holder(view);
@@ -623,6 +658,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             Entry e = entries.get(position);
             holder.itemView.setTag(e.key() == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.key());
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
+            else if (e.type == LEFT_HEADING || e.type == RIGHT_HEADING) {
+                setHeadingTarget(holder.itemView, candidate != null && candidate.target == null
+                        && candidate.panel == (e.type == LEFT_HEADING ? OriGramDrawerItems.LEFT : OriGramDrawerItems.RIGHT));
+            }
             else if (e.type == SIDE || e.type == RECENT || e.type == UNREAD) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
