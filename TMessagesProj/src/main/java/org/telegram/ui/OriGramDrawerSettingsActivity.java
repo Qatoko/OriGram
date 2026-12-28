@@ -24,6 +24,9 @@ import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.R;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -43,7 +46,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
-public final class OriGramDrawerSettingsActivity extends BaseFragment {
+public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
     private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17, ADD_CHAT_LEFT = 18, ADD_CHAT_RIGHT = 19, PROFILE_STYLE = 20, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
@@ -101,8 +104,29 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     private Drop candidate, released;
     private float touchX, touchY, startX, startY;
     private boolean cancelled, destroyed;
-    private int previewDraftGeneration;
+    private int previewDraftGeneration, previewObservedAccount = -1;
+    private long previewOwner;
+    private boolean previewDraftLoading, previewDraftPending, previewStatePending, previewUpdateQueued;
     private java.util.Set<Long> previewDraftIds = java.util.Collections.emptySet();
+    private static final int[] PREVIEW_EVENTS = {NotificationCenter.updateInterfaces,
+            NotificationCenter.dialogsNeedReload, NotificationCenter.dialogsUnreadCounterChanged,
+            NotificationCenter.notificationsSettingsUpdated, NotificationCenter.newDraftReceived,
+            NotificationCenter.oriGramDraftInventoryChanged};
+    private final Runnable previewUpdate = () -> {
+        previewUpdateQueued = false;
+        if (!previewOwnerIsCurrent() || list == null || destroyed || lifted != null || morph != null) return;
+        if (previewDraftPending && !previewDraftLoading) {
+            previewDraftPending = false;
+            loadPreviewDrafts();
+        }
+        if (previewStatePending) {
+            previewStatePending = false;
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                if (child instanceof ActionRow) ((ActionRow) child).refreshPreviewDraft();
+            }
+        }
+    };
     private OriGramControlMorph.Motion morph;
     private OneShotPreDrawListener morphStart;
     private ValueAnimator morphAnimator;
@@ -304,6 +328,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                             if (changed) rebuild();
                         });
                     }
+                    schedulePreviewUpdate();
                 });
             }
         });
@@ -379,6 +404,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         if (old != null) old.cancel();
         morph = null;
         if (list != null) list.invalidate();
+        schedulePreviewUpdate();
     }
 
     private void animateChange(String moved, Runnable change) {
@@ -461,40 +487,86 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         });
     }
 
+    private boolean previewOwnerIsCurrent() {
+        return previewObservedAccount == currentAccount && previewOwner != 0
+                && previewOwner == UserConfig.getInstance(currentAccount).getClientUserId();
+    }
+
+    private void schedulePreviewUpdate() {
+        if (destroyed || !previewOwnerIsCurrent() || list == null || lifted != null || morph != null
+                || previewUpdateQueued || !previewStatePending && (!previewDraftPending || previewDraftLoading)) return;
+        previewUpdateQueued = true;
+        AndroidUtilities.runOnUIThread(previewUpdate, 120L);
+    }
+
     private void refreshPreviewDrafts() {
+        previewDraftPending = true;
+        previewStatePending = true;
+        schedulePreviewUpdate();
+    }
+
+    private void loadPreviewDrafts() {
+        if (!OriGramDrawerItems.draftIndicator() || OriGramDrawerChats.pinned(currentAccount).isEmpty()) {
+            previewDraftIds = java.util.Collections.emptySet();
+            return;
+        }
         final int generation = ++previewDraftGeneration;
         final int account = currentAccount;
-        final long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
-        if (destroyed || list == null || !OriGramDrawerItems.draftIndicator()
-                || OriGramDrawerChats.pinned(account).isEmpty()) return;
+        final long owner = previewOwner;
+        previewDraftLoading = true;
         OriGramDrawerChats.loadPreviewDraftDialogs(account, ids -> {
-            if (destroyed || generation != previewDraftGeneration || account != currentAccount
-                    || owner != org.telegram.messenger.UserConfig.getInstance(account).getClientUserId()) return;
-            previewDraftIds = ids;
-            if (list == null) return;
-            // Do not rebind the adapter or change drag identities when a snapshot arrives.
-            for (int i = 0; i < list.getChildCount(); i++) {
-                View child = list.getChildAt(i);
-                if (child instanceof ActionRow) ((ActionRow) child).refreshPreviewDraft();
-            }
+            if (destroyed || generation != previewDraftGeneration || !previewOwnerIsCurrent()
+                    || account != currentAccount || owner != previewOwner) return;
+            previewDraftLoading = false;
+            previewDraftIds = OriGramDrawerItems.draftIndicator() ? ids : java.util.Collections.emptySet();
+            previewStatePending = true;
+            schedulePreviewUpdate();
         });
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (account != previewObservedAccount || !previewOwnerIsCurrent() || destroyed) return;
+        if (id == NotificationCenter.newDraftReceived || id == NotificationCenter.oriGramDraftInventoryChanged) {
+            if (OriGramDrawerItems.draftIndicator()) previewDraftPending = true;
+        }
+        previewStatePending = true;
+        schedulePreviewUpdate();
+    }
+
+    private void stopPreviewUpdates() {
+        previewDraftGeneration++;
+        AndroidUtilities.cancelRunOnUIThread(previewUpdate);
+        previewUpdateQueued = previewDraftLoading = previewDraftPending = previewStatePending = false;
+        if (previewObservedAccount >= 0) {
+            for (int event : PREVIEW_EVENTS)
+                NotificationCenter.getInstance(previewObservedAccount).removeObserver(this, event);
+            previewObservedAccount = -1;
+        }
+        previewOwner = 0;
+        previewDraftIds = java.util.Collections.emptySet();
     }
 
     @Override public void onResume() {
         super.onResume();
+        stopPreviewUpdates();
+        if (destroyed) return;
+        previewOwner = UserConfig.getInstance(currentAccount).getClientUserId();
+        if (previewOwner == 0) return;
+        previewObservedAccount = currentAccount;
+        for (int event : PREVIEW_EVENTS)
+            NotificationCenter.getInstance(currentAccount).addObserver(this, event);
         refreshPreviewDrafts();
     }
 
     @Override public void onPause() {
-        previewDraftGeneration++;
+        stopPreviewUpdates();
         finishMorph();
         super.onPause();
     }
 
     @Override public void onFragmentDestroy() {
         destroyed = true;
-        previewDraftGeneration++;
-        previewDraftIds = java.util.Collections.emptySet();
+        stopPreviewUpdates();
         finishMorph();
         candidate = released = null;
         lifted = null;
