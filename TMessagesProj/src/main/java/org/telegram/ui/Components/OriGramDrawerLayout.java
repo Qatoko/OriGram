@@ -141,9 +141,17 @@ public final class OriGramDrawerLayout {
         prefs().edit().putStringSet(owner + "_opposite", opposite).apply();
     }
 
+    /** Save the initial split arrangement on first use, before shared rows can change. */
+    public static void ensureSplitLayout(int account) {
+        String owner = owner(account);
+        if (owner == null || OriGramDrawerItems.side() != OriGramDrawerItems.SPLIT
+                || prefs().contains(owner + "_split_rows")) return;
+        save(account, splitRows(account), null, OriGramDrawerItems.LEFT);
+    }
+
     /**
-     * Migrate the previous shared arrangement lazily. Split mixed rows into
-     * independent rows, so a group on the other side cannot occupy its slots.
+     * Split mixed rows into independent rows, so a group on the other side
+     * cannot occupy its slots. Retain the shared arrangement as a migration source.
      */
     private static ArrayList<ArrayList<String>> splitRows(int account) {
         String owner = owner(account);

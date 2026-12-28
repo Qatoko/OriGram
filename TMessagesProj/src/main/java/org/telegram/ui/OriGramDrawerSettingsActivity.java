@@ -114,6 +114,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     }
 
     private void appendPanel(int panel) {
+        if (panel == OriGramDrawerItems.BOTH || OriGramDrawerItems.profileSide() == panel)
+            entries.add(new Entry(null, PROFILE_SAMPLE, 1));
         for (ArrayList<String> group : OriGramDrawerLayout.rowsForPanel(currentAccount, panel)) {
             ArrayList<String> shown = new ArrayList<>();
             for (String key : group) {
@@ -131,6 +133,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         entries.clear();
         boolean canAddChat = OriGramDrawerChats.pinned(currentAccount).size() < OriGramDrawerChats.MAX_PINNED;
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
+            OriGramDrawerLayout.ensureSplitLayout(currentAccount);
             entries.add(new Entry(null, SIDE_HINT, 1));
             entries.add(new Entry(null, LEFT_HEADING, 1));
             appendPanel(OriGramDrawerItems.LEFT);
@@ -142,7 +145,6 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             appendPanel(OriGramDrawerItems.BOTH);
             if (canAddChat) entries.add(new Entry(null, ADD_CHAT, 1));
         }
-        entries.add(new Entry(null, PROFILE_SAMPLE, 1));
         entries.add(new Entry(null, PROFILE_STYLE, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, SIDE, 1));

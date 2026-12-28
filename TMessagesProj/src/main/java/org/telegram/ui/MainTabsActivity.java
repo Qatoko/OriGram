@@ -1028,6 +1028,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         oriGramDrawer = drawer;
         boolean split = org.telegram.ui.Components.OriGramDrawerItems.side()
                 == org.telegram.ui.Components.OriGramDrawerItems.SPLIT;
+        if (split) org.telegram.ui.Components.OriGramDrawerLayout.ensureSplitLayout(currentAccount);
         boolean showProfile = !split || (fromRight
                 ? org.telegram.ui.Components.OriGramDrawerItems.RIGHT
                 : org.telegram.ui.Components.OriGramDrawerItems.LEFT)
