@@ -19,6 +19,7 @@ import android.widget.TextView;
 import android.widget.ScrollView;
 import android.graphics.drawable.GradientDrawable;
 
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -201,6 +202,12 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                 cell.setTranslationX(0f);
                 bindPreviewCell(cell,previewOrder.get(position),russian,previewPeers,account);
                 cell.requestLayout();
+            }
+
+            @Override public void onViewAttachedToWindow(RecyclerView.ViewHolder holder) {
+                super.onViewAttachedToWindow(holder);
+                // A cached row can return without a rebind after an avatar edit.
+                ((DialogCell) holder.itemView).refreshOriGramPreviewAvatarRadius();
             }
         };
         preview.setAdapter(adapter);
@@ -485,10 +492,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private void setPreviewFolder(int folder) {
         if (previewFolder == folder) return;
         previewFolder = folder;
-        ArrayList<Integer> nextOrder = folderOrder(folder);
         // All demo folders currently share the same rows. Changing the folder
         // indicator must not disturb their vertical scroll position.
-        if (!nextOrder.equals(previewOrder)) refreshPreview();
+        updatePreviewOrder(false);
         preview.invalidate();
     }
 
@@ -1209,26 +1215,62 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     private void refreshPreview() {
+        updatePreviewOrder(true);
+    }
+
+    private void updatePreviewOrder(boolean rebind) {
+        final ArrayList<Integer> oldOrder = previewOrder;
+        final ArrayList<Integer> nextOrder = folderOrder(previewFolder);
+        final boolean orderChanged = !oldOrder.equals(nextOrder);
+        if (!rebind && !orderChanged) return;
         clearPreviewSwipe();
-        ArrayList<Integer> nextOrder = folderOrder(previewFolder);
         preview.stopScroll();
-        // Keep the first visible example and its pixel offset, not just its
-        // adapter index (unread priority can reorder the examples).
+        // Keep the first visible role, except at the actual top where a newly
+        // inserted archive or newly ordered unread chat must remain visible.
         int first = manager.findFirstVisibleItemPosition();
         View anchor = first == RecyclerView.NO_POSITION ? null : manager.findViewByPosition(first);
-        int role = first >= 0 && first < previewOrder.size() ? previewOrder.get(first) : -1;
+        int role = first >= 0 && first < oldOrder.size() ? oldOrder.get(first) : -1;
         int offset = anchor == null ? 0 : manager.getDecoratedTop(anchor) - preview.getPaddingTop();
+        boolean atTop = first == 0 && offset >= 0;
+        DiffUtil.DiffResult diff = null;
+        if (!rebind) {
+            // Roles and their native/demo peers are immutable for this editor
+            // session. Only their positions changed, not their content.
+            diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+                @Override public int getOldListSize() { return oldOrder.size(); }
+                @Override public int getNewListSize() { return nextOrder.size(); }
+                @Override public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                    return oldOrder.get(oldPosition).equals(nextOrder.get(newPosition));
+                }
+                @Override public boolean areContentsTheSame(int oldPosition, int newPosition) { return true; }
+            }, true);
+        }
         previewOrder = nextOrder;
-        adapter.notifyDataSetChanged();
-        if (anchor != null && role >= 0) {
+        if (diff != null) diff.dispatchUpdatesTo(adapter);
+        else adapter.notifyDataSetChanged();
+        if (atTop) manager.scrollToPositionWithOffset(0, 0);
+        else if (anchor != null && role >= 0) {
             int target = nextOrder.indexOf(role);
             if (target >= 0) manager.scrollToPositionWithOffset(target, offset);
             else manager.scrollToPositionWithOffset(0, 0);
         }
+        // Layout requests from the preview already propagate to its parent.
+        // The panel's settings themselves do not need to be rebuilt.
         preview.requestLayout();
-        controlsScroll.requestLayout();
-        panel.requestLayout();
-        requestLayout();
+        if (rebind) requestLayout();
+    }
+
+    private void refreshPreviewAvatarType(int type) {
+        int wantedRole = type == DialogCell.ORIGRAM_AVATAR_SAVED ? 12
+                : type == DialogCell.ORIGRAM_AVATAR_ARCHIVE ? 13 : previewRole(type);
+        for (int i = 0; i < preview.getChildCount(); i++) {
+            View child = preview.getChildAt(i);
+            int position = preview.getChildAdapterPosition(child);
+            if (child instanceof DialogCell && (type < 0 || position == RecyclerView.NO_POSITION
+                    || position < previewOrder.size() && previewOrder.get(position) == wantedRole)) {
+                ((DialogCell) child).refreshOriGramPreviewAvatarRadius();
+            }
+        }
     }
 
     private void queueRefreshReal() {
@@ -1447,7 +1489,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                             tr("Под закреплёнными", "Below pinned"), tr("Над закреплёнными", "Above pinned")},
                     i -> SharedConfig.getOriGramUnreadPriority() == i, i -> {
                         SharedConfig.setOriGramUnreadPriority(i);
-                        refreshPreview();
+                        updatePreviewOrder(false);
                         queueRefreshReal();
                     }, false, null);
             priorityDropdown.setLabelIcon(R.drawable.msg_markunread);
@@ -1503,7 +1545,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                     +" · "+OriGramAvatarExceptions.count());
             updateExceptions.run();
             exceptions.setOnClickListener(v->OriGramAvatarExceptionsDialog.show(getContext(),account,provider,russian,()->{
-                updateExceptions.run();queueRefreshReal();
+                updateExceptions.run();
+                refreshPreviewAvatarType(-1);
+                queueRefreshReal();
             }));
             addControl(exceptions);
         } else if (selected == 2) {
@@ -1583,7 +1627,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         } else if (selected != 1 || avatarEditType < 0) {
             groupControls(0, controlRows.size());
         }
-        if (!folderOrder(previewFolder).equals(previewOrder)) refreshPreview();
+        updatePreviewOrder(false);
         controlsScroll.scrollTo(0, 0);
         restoreControlPage = builtControlPage;
         scrollRestore = androidx.core.view.OneShotPreDrawListener.add(controlsScroll, this::restoreControlsNow);
@@ -2358,7 +2402,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             editor=OriGramAvatarShapeEditor.inline(getContext(),provider,russian,type,account,previewAvatarPeer(type),(shape,radius)->{
                 DialogCell.setOriGramTypedAvatarRadius(type,radius);
                 OriGramAvatarShape.set(type,shape);
-                for(int i=0;i<preview.getChildCount();i++)((DialogCell)preview.getChildAt(i)).refreshOriGramPreviewAvatarRadius();
+                refreshPreviewAvatarType(type);
                 queueRefreshReal();
             });
             avatarEditors[type]=editor;
