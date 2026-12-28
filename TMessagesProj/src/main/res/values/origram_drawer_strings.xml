@@ -4,4 +4,9 @@
     <string name="OriGramDrawerAddActions">Add actions</string>
     <string name="OriGramDrawerHideAction">Hide action</string>
     <string name="OriGramDrawerHorizontalCaptions">Labels in horizontal rows</string>
+    <string name="OriGramDrawerSide">Opening side</string>
+    <string name="OriGramDrawerLeft">Left</string>
+    <string name="OriGramDrawerRight">Right</string>
+    <string name="OriGramDrawerBoth">Both sides</string>
+    <string name="OriGramDrawerEdgeGesture">Swipe from near the edge</string>
 </resources>

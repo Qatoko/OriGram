@@ -32,6 +32,9 @@ import java.util.IdentityHashMap;
 /** Main-screen navigation drawer. It never replaces the underlying tabs or fragment stack. */
 public final class OriGramDrawer extends FrameLayout {
     private final Theme.ResourcesProvider provider;
+    private final boolean fromRight;
+    private float downX, downY, downProgress;
+    private boolean closeTracking, closeDragging;
     private final Runnable onClosed;
     private final View scrim;
     private final ScrollView panel;
@@ -46,9 +49,10 @@ public final class OriGramDrawer extends FrameLayout {
 
     private int color(int key) { return Theme.getColor(key, provider); }
 
-    public OriGramDrawer(Context context, Theme.ResourcesProvider provider, int account, Runnable onClosed) {
+    public OriGramDrawer(Context context, Theme.ResourcesProvider provider, int account, boolean fromRight, Runnable onClosed) {
         super(context);
         this.provider = provider;
+        this.fromRight = fromRight;
         this.onClosed = onClosed;
         setClickable(true);
         setFocusable(true);
@@ -67,9 +71,11 @@ public final class OriGramDrawer extends FrameLayout {
         GradientDrawable surface = new GradientDrawable();
         surface.setColor(color(Theme.key_windowBackgroundWhite));
         float r = dp(24);
-        surface.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+        surface.setCornerRadii(fromRight ? new float[]{r, r, 0, 0, 0, 0, r, r}
+                : new float[]{0, 0, r, r, r, r, 0, 0});
         panel.setBackground(surface);
-        addView(panel, new FrameLayout.LayoutParams(dp(320), -1, Gravity.LEFT | Gravity.TOP));
+        addView(panel, new FrameLayout.LayoutParams(dp(320), -1,
+                (fromRight ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP));
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -106,7 +112,7 @@ public final class OriGramDrawer extends FrameLayout {
         profileParams.bottomMargin = dp(10);
         body.addView(profile, profileParams);
         scrim.setAlpha(0f);
-        panel.setTranslationX(-dp(320));
+        panel.setTranslationX((fromRight ? 1 : -1) * dp(320));
     }
 
     public void setProfileAction(Runnable action) {
@@ -193,9 +199,11 @@ public final class OriGramDrawer extends FrameLayout {
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
         Insets safe = insets == null ? Insets.NONE : insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-        int top = dp(12) + safe.top, bottom = dp(12) + safe.bottom, left = dp(12) + safe.left;
-        if (body.getPaddingTop() != top || body.getPaddingBottom() != bottom || body.getPaddingLeft() != left)
-            body.setPadding(left, top, dp(12), bottom);
+        int top = dp(12) + safe.top, bottom = dp(12) + safe.bottom;
+        int left = dp(12) + (fromRight ? 0 : safe.left), right = dp(12) + (fromRight ? safe.right : 0);
+        if (body.getPaddingTop() != top || body.getPaddingBottom() != bottom
+                || body.getPaddingLeft() != left || body.getPaddingRight() != right)
+            body.setPadding(left, top, right, bottom);
         super.onMeasure(widthSpec, heightSpec);
     }
 
@@ -220,13 +228,76 @@ public final class OriGramDrawer extends FrameLayout {
 
     private void render() {
         scrim.setAlpha(progress);
-        panel.setTranslationX(-panel.getMeasuredWidth() * (1f - progress));
+        int width = panel.getMeasuredWidth();
+        if (width <= 0) width = Math.min(dp(320), Math.max(0, getWidth() - dp(48)));
+        panel.setTranslationX((fromRight ? 1 : -1) * width * (1f - progress));
     }
 
     private void stopAnimation() {
         ValueAnimator old = animator;
         animator = null;
         if (old != null) old.cancel();
+    }
+
+    private float travelWidth() {
+        int measured = panel.getMeasuredWidth();
+        if (measured > 0) return measured;
+        int hostWidth = getParent() instanceof View ? ((View) getParent()).getWidth() : getWidth();
+        return Math.max(1, Math.min(dp(320), hostWidth - dp(48)));
+    }
+
+    public void followOpening(float inwardDistance) {
+        if (removed || closing) return;
+        stopAnimation();
+        progress = Math.max(0f, Math.min(1f, inwardDistance / travelWidth()));
+        render();
+    }
+
+    public void releaseOpening(boolean cancelled) {
+        if (removed || closing) return;
+        if (cancelled || progress < .28f) close();
+        else open();
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        int action = event.getActionMasked();
+        if (closing || removed) return true;
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            closeDragging = false;
+            downX = event.getX();
+            downY = event.getY();
+            downProgress = progress;
+            closeTracking = animator == null && downX >= panel.getX()
+                    && downX <= panel.getX() + panel.getWidth();
+        } else if (action == android.view.MotionEvent.ACTION_MOVE && closeTracking && !closeDragging) {
+            float outward = (event.getX() - downX) * (fromRight ? 1 : -1);
+            float dy = Math.abs(event.getY() - downY);
+            int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (outward > slop && outward > dy * 1.5f) {
+                android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
+                cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+                closeDragging = true;
+            } else if (dy > slop || outward < -slop) closeTracking = false;
+        }
+        if (closeDragging) {
+            if (action == android.view.MotionEvent.ACTION_MOVE) {
+                float outward = (event.getX() - downX) * (fromRight ? 1 : -1);
+                progress = Math.max(0f, Math.min(1f, downProgress - outward / travelWidth()));
+                render();
+            } else if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL
+                    || action == android.view.MotionEvent.ACTION_POINTER_DOWN) {
+                closeTracking = closeDragging = false;
+                if (action == android.view.MotionEvent.ACTION_UP && progress < .72f) close();
+                else open();
+            }
+            return true;
+        }
+        if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL
+                || action == android.view.MotionEvent.ACTION_POINTER_DOWN) closeTracking = false;
+        return super.dispatchTouchEvent(event);
     }
 
     public void open() {
@@ -239,6 +310,7 @@ public final class OriGramDrawer extends FrameLayout {
     public void close(Runnable action) {
         if (closing || removed) return;
         closing = true;
+        closeTracking = closeDragging = false;
         pendingAction = action;
         animateTo(0f, this::finish);
     }

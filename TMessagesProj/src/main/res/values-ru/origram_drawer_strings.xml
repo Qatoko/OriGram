@@ -4,4 +4,9 @@
     <string name="OriGramDrawerAddActions">Добавить пункты</string>
     <string name="OriGramDrawerHideAction">Убрать из меню</string>
     <string name="OriGramDrawerHorizontalCaptions">Подписи в горизонтальных рядах</string>
+    <string name="OriGramDrawerSide">Сторона открытия</string>
+    <string name="OriGramDrawerLeft">Слева</string>
+    <string name="OriGramDrawerRight">Справа</string>
+    <string name="OriGramDrawerBoth">С обеих сторон</string>
+    <string name="OriGramDrawerEdgeGesture">Свайп от края</string>
 </resources>

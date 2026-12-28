@@ -9916,6 +9916,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    boolean oriGramCanOpenDrawer() {
+        return hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect
+                && folderId == 0 && communityId == 0 && searchString == null && !searching && !searchIsShowed
+                && !isPaused && !origramSwitchingFolders() && actionBar != null && !actionBar.isActionModeShowed()
+                && (filterTabsView == null || !filterTabsView.isEditing())
+                && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment());
+    }
+
     boolean oriGramHasArchive() {
         return getMessagesController().dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null
                 || !getMessagesController().getDialogs(1).isEmpty();

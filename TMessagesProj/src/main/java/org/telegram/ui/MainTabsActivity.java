@@ -256,6 +256,71 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     protected FrameLayout createContentView(Context context) {
         return new FrameLayout(context) {
+            private boolean edgeTracking, edgeCaptured, rightEdge;
+            private float edgeX, edgeY;
+            private org.telegram.ui.Components.OriGramDrawer edgeDrawer;
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    edgeTracking = edgeCaptured = false;
+                    edgeDrawer = null;
+                    if (oriGramDrawer == null && org.telegram.ui.Components.OriGramDrawerItems.edgeGesture()
+                            && canOpenDrawerFromEdge()) {
+                        edgeX = event.getX();
+                        edgeY = event.getY();
+                        // Start just inside the system Back region. Never request
+                        // gesture exclusion or steal Android's actual edge.
+                        WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
+                        androidx.core.graphics.Insets gestures = insets == null ? androidx.core.graphics.Insets.NONE
+                                : insets.getInsets(WindowInsetsCompat.Type.systemGestures());
+                        float left = Math.max(dp(8), gestures.left);
+                        float right = getWidth() - Math.max(dp(8), gestures.right);
+                        int side = org.telegram.ui.Components.OriGramDrawerItems.side();
+                        rightEdge = side != org.telegram.ui.Components.OriGramDrawerItems.LEFT
+                                && edgeX <= right && edgeX >= right - dp(24);
+                        edgeTracking = rightEdge || side != org.telegram.ui.Components.OriGramDrawerItems.RIGHT
+                                && edgeX >= left && edgeX <= left + dp(24);
+                    }
+                }
+                if (edgeCaptured) {
+                    if (edgeDrawer == oriGramDrawer && edgeDrawer != null) {
+                        if (action == MotionEvent.ACTION_MOVE) {
+                            edgeDrawer.followOpening((event.getX() - edgeX) * (rightEdge ? -1 : 1));
+                        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                                || action == MotionEvent.ACTION_POINTER_DOWN) {
+                            edgeDrawer.releaseOpening(action != MotionEvent.ACTION_UP);
+                            edgeDrawer = null;
+                        }
+                    }
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) edgeCaptured = false;
+                    return true;
+                }
+                if (edgeTracking && action == MotionEvent.ACTION_MOVE) {
+                    float dx = (event.getX() - edgeX) * (rightEdge ? -1 : 1);
+                    float dy = Math.abs(event.getY() - edgeY);
+                    int slop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+                    if (dx > slop && dx > dy * 1.5f && canOpenDrawerFromEdge()) {
+                        edgeTracking = false;
+                        BaseFragment visible = getCurrentVisibleFragment();
+                        if (visible instanceof DialogsActivity
+                                && openOriGramDrawer((DialogsActivity) visible, rightEdge, true)) {
+                            MotionEvent cancel = MotionEvent.obtain(event);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
+                            edgeCaptured = true;
+                            edgeDrawer = oriGramDrawer;
+                            if (edgeDrawer != null) edgeDrawer.followOpening(dx);
+                            return true;
+                        }
+                    } else if (dy > slop || dx < -slop) edgeTracking = false;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                        || action == MotionEvent.ACTION_POINTER_DOWN) edgeTracking = false;
+                return super.dispatchTouchEvent(event);
+            }
+
             @Override
             protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
                 super.onLayout(changed, left, top, right, bottom);
@@ -933,13 +998,26 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private DialogsActivity dialogsActivity;
     private org.telegram.ui.Components.OriGramDrawer oriGramDrawer;
 
+    private boolean canOpenDrawerFromEdge() {
+        if (destroyed || isPaused() || hasShownSheet() || getVisibleDialog() != null && getVisibleDialog().isShowing()
+                || !(getParentActivity() instanceof LaunchActivity)
+                || ((LaunchActivity) getParentActivity()).getActionBarLayout().getLastFragment() != this) return false;
+        BaseFragment visible = getCurrentVisibleFragment();
+        return visible instanceof DialogsActivity && ((DialogsActivity) visible).oriGramCanOpenDrawer();
+    }
+
     boolean openOriGramDrawer(DialogsActivity source) {
+        return openOriGramDrawer(source, org.telegram.ui.Components.OriGramDrawerItems.side()
+                == org.telegram.ui.Components.OriGramDrawerItems.RIGHT, false);
+    }
+
+    private boolean openOriGramDrawer(DialogsActivity source, boolean fromRight, boolean gesture) {
         if (destroyed || contentView == null || !contentView.isAttachedToWindow()
-                || getCurrentVisibleFragment() != source || hasShownSheet()) return false;
+                || getCurrentVisibleFragment() != source || hasShownSheet() || !source.oriGramCanOpenDrawer()) return false;
         if (oriGramDrawer != null) return true;
         org.telegram.ui.Components.OriGramDrawer drawer =
                 new org.telegram.ui.Components.OriGramDrawer(contentView.getContext(), resourceProvider,
-                        currentAccount, () -> oriGramDrawer = null);
+                        currentAccount, fromRight, () -> oriGramDrawer = null);
         oriGramDrawer = drawer;
         ArrayList<View> accountRows = new ArrayList<>();
         for (int account : activeAccounts()) {
@@ -992,7 +1070,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         drawer.setProfileAction(this::openProfileFromSettings);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();
-        drawer.open();
+        if (!gesture) drawer.open();
         return true;
     }
 

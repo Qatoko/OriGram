@@ -13,7 +13,9 @@ import java.util.Set;
 /** Stable action identities shared by the real drawer and its local editor. */
 public final class OriGramDrawerItems {
     private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
-            SHOWN = "shown_optional", CAPTIONS = "horizontal_captions";
+            SHOWN = "shown_optional", CAPTIONS = "horizontal_captions",
+            SIDE = "side", EDGE = "edge_gesture";
+    public static final int LEFT = 0, RIGHT = 1, BOTH = 2;
     public static final int MAX_HORIZONTAL = 4;
 
     public enum Item {
@@ -225,7 +227,24 @@ public final class OriGramDrawerItems {
         prefs().edit().putBoolean(CAPTIONS, value).apply();
     }
 
+    public static int side() {
+        return Math.max(LEFT, Math.min(BOTH, prefs().getInt(SIDE, LEFT)));
+    }
+
+    public static void setSide(int side) {
+        prefs().edit().putInt(SIDE, Math.max(LEFT, Math.min(BOTH, side))).apply();
+    }
+
+    public static boolean edgeGesture() {
+        return prefs().getBoolean(EDGE, false);
+    }
+
+    public static void setEdgeGesture(boolean value) {
+        prefs().edit().putBoolean(EDGE, value).apply();
+    }
+
     public static void reset() {
-        prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS).apply();
+        prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS)
+                .remove(SIDE).remove(EDGE).apply();
     }
 }

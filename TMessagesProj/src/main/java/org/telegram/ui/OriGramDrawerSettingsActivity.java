@@ -41,7 +41,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -93,6 +93,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             for (OriGramDrawerItems.Item item : shown) entries.add(new Entry(item, ACTIVE, shown.size()));
         }
         entries.add(new Entry(null, CAPTIONS, 1));
+        entries.add(new Entry(null, SIDE, 1));
+        entries.add(new Entry(null, EDGE, 1));
         boolean heading = false;
         for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
             if (OriGramDrawerItems.isVisible(item)) continue;
@@ -439,9 +441,18 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             if (type == ACTIVE) view = new ActionRow(context);
             else if (type == HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
                     getString(R.string.OriGramDrawerAddActions));
-            else if (type == HIDDEN || type == CAPTIONS) {
+            else if (type == SIDE) {
+                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                        getString(R.string.OriGramDrawerSide), new String[]{
+                        getString(R.string.OriGramDrawerLeft), getString(R.string.OriGramDrawerRight),
+                        getString(R.string.OriGramDrawerBoth)},
+                        i -> OriGramDrawerItems.side() == i, i -> {
+                            if (lifted == null && !destroyed) OriGramDrawerItems.setSide(i);
+                        }, false, null);
+            } else if (type == HIDDEN || type == CAPTIONS || type == EDGE) {
                 OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(),
-                        type == CAPTIONS ? getString(R.string.OriGramDrawerHorizontalCaptions) : "");
+                        type == CAPTIONS ? getString(R.string.OriGramDrawerHorizontalCaptions)
+                                : type == EDGE ? getString(R.string.OriGramDrawerEdgeGesture) : "");
                 view = toggle;
             } else {
                 OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
@@ -465,7 +476,18 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             Entry e = entries.get(position);
             holder.itemView.setTag(e.item == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.item.key);
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
-            else if (e.type == CAPTIONS) {
+            else if (e.type == SIDE) {
+                ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
+            } else if (e.type == EDGE) {
+                OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;
+                toggle.setChecked(OriGramDrawerItems.edgeGesture());
+                toggle.setOnClickListener(v -> {
+                    if (lifted != null || destroyed) return;
+                    boolean enabled = !OriGramDrawerItems.edgeGesture();
+                    OriGramDrawerItems.setEdgeGesture(enabled);
+                    toggle.setChecked(enabled);
+                });
+            } else if (e.type == CAPTIONS) {
                 OriGramToggleButton captions = (OriGramToggleButton) holder.itemView;
                 captions.setChecked(OriGramDrawerItems.horizontalCaptions());
                 captions.setOnClickListener(v -> {
