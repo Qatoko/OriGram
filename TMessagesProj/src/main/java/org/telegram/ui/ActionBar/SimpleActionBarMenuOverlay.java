@@ -873,7 +873,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             saveFaded(canvas, tmpRect.left, tmpRect.top, tmpRect.right, tmpRect.bottom, ia);
             canvas.scale(s * (1f + wobble * 0.5f), s * (1f - wobble), tmpRect.centerX(), tmpRect.centerY());
             canvas.translate(tmpRect.left, tmpRect.top);
-            icon.draw(canvas);
+            if (startFromPill) bar.drawMenuAnchor(canvas, icon);
+            else icon.draw(canvas);
             canvas.restore();
         }
 

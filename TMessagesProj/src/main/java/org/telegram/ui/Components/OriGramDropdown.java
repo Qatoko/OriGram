@@ -479,6 +479,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         }
     }
 
+    private void drawAnchorChild(Canvas canvas, View child) {
+        if (child.getVisibility() != View.VISIBLE || child.getWidth() <= 0 || child.getHeight() <= 0) return;
+        int save = canvas.save();
+        canvas.translate(child.getX(), child.getY());
+        child.draw(canvas);
+        canvas.restoreToCount(save);
+    }
+
     public void open() {
         if (!isEnabled() || !isAttachedToWindow() || getWidth() <= 0) return;
         SimpleActionBarMenuOverlay overlay = sheet == null ? standaloneOverlay : sheet.getSimpleMenuOverlay();
@@ -497,7 +505,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                 @Override public boolean isMenuContentFadeByShape() { return true; }
                 @Override public float getMenuAnchorCornerRadius() { return dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP); }
                 @Override public int getMenuAnchorTint() { return surface(); }
-                @Override public View getMenuView() { return labels; }
+                @Override public View getMenuView() { return OriGramDropdown.this; }
+                @Override public void drawMenuAnchor(Canvas canvas, View anchor) {
+                    // The overlay owns the surface and fade. Include the two side
+                    // indicators in that same transition, not just the labels.
+                    drawAnchorChild(canvas, labels);
+                    drawAnchorChild(canvas, leftArrow);
+                    drawAnchorChild(canvas, arrow);
+                }
                 @Override public boolean hasGlassUnderMenu(org.telegram.ui.ActionBar.ActionBarMenuItem item) { return false; }
                 @Override public boolean getMenuItemGlassRect(org.telegram.ui.ActionBar.ActionBarMenuItem item, RectF out) {
                     out.set(0, 0, OriGramDropdown.this.getWidth(), OriGramDropdown.this.getHeight());

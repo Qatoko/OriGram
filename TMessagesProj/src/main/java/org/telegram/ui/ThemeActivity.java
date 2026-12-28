@@ -1862,9 +1862,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             LinearLayout app = sections[0] = sampleSection(context);
             launcherIcon = new ImageView(context);
             launcherIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            launcherIcon.setPadding(dp(2), dp(2), dp(2), dp(2));
             launcherIcon.setContentDescription(fontText("Иконка приложения", "App icon"));
             app.addView(launcherIcon, new LinearLayout.LayoutParams(dp(46), dp(46)));
-            top.addView(app, new LinearLayout.LayoutParams(dp(62), -1));
+            // A match-parent height follows the typography during measurement
+            // and can be shorter than the icon plus the section's padding.
+            top.addView(app, new LinearLayout.LayoutParams(dp(62), -2));
             LinearLayout typography = sections[1] = sampleSection(context);
             LinearLayout.LayoutParams fontParams = new LinearLayout.LayoutParams(0, -2, 1f);
             fontParams.leftMargin = dp(6);

@@ -1,5 +1,6 @@
 package org.telegram.ui.ActionBar;
 
+import android.graphics.Canvas;
 import android.graphics.RectF;
 import android.view.View;
 
@@ -42,6 +43,11 @@ public interface MenuOverlayHost {
 
     /** The pill with its buttons, drawn by the overlay while a menu grows out of it. */
     View getMenuView();
+
+    /** Draw anchor artwork without duplicating its background. Coordinates are local to getMenuView(). */
+    default void drawMenuAnchor(Canvas canvas, View anchor) {
+        anchor.draw(canvas);
+    }
 
     /** The overlay draws the glass of {@code item} while its menu is shown; null when it has closed. */
     void setMenuOverlay(@Nullable SimpleActionBarMenuOverlay overlay, @Nullable ActionBarMenuItem item);
