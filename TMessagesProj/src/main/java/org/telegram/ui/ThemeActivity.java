@@ -1296,50 +1296,92 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return true;
         }
 
+        private boolean hasTextSpoiler(MessageObject message) {
+            if (message.messageOwner == null || message.messageOwner.entities == null) return false;
+            for (TLRPC.MessageEntity entity : message.messageOwner.entities) {
+                if (entity instanceof TLRPC.TL_messageEntitySpoiler) return true;
+            }
+            return false;
+        }
+
         void refreshAppearance() {
             Theme.ThemeInfo theme = Theme.getCurrentTheme();
             int accent = theme == null ? -1 : theme.currentAccentId;
-            boolean changed = lastStickerSize != SharedConfig.oriGramStickerSize()
-                    || lastStickerRadius != SharedConfig.oriGramStickerRadius()
-                    || lastFontSize != SharedConfig.fontSize
-                    || lastRadius != SharedConfig.bubbleRadius
-                    || posts && lastPostOptions != postCounterOptions()
-                    || lastExactCounts != MessageOption.EXACT_COUNTS.enabled()
-                    || lastTail != MessageOption.NO_TAILS.enabled()
-                    || lastRevealText != MessageOption.REVEAL_TEXT_SPOILERS.enabled()
-                    || lastRevealMedia != MessageOption.REVEAL_MEDIA_SPOILERS.enabled()
-                    || lastForwardDate != MessageOption.FORWARD_DATE.enabled()
-                    || lastSeconds != SharedConfig.oriGramChatSeconds
-                    || lastEditedIcon != MessageOption.EDITED_ICON.enabled()
-                    || lastCompact != SharedConfig.compactMode
-                    || last24Hour != LocaleController.is24HourFormat
-                    || lastTheme != theme || lastAccent != accent;
-            if (changed) {
-                lastStickerSize = SharedConfig.oriGramStickerSize();
-                lastStickerRadius = SharedConfig.oriGramStickerRadius();
-                lastFontSize = SharedConfig.fontSize;
-                lastRadius = SharedConfig.bubbleRadius;
-                lastPostOptions = postCounterOptions();
-                lastExactCounts = MessageOption.EXACT_COUNTS.enabled();
-                lastTail = MessageOption.NO_TAILS.enabled();
-                lastRevealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
-                lastRevealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
-                lastForwardDate = MessageOption.FORWARD_DATE.enabled();
-                lastSeconds = SharedConfig.oriGramChatSeconds;
-                lastEditedIcon = MessageOption.EDITED_ICON.enabled();
-                lastCompact = SharedConfig.compactMode;
-                last24Hour = LocaleController.is24HourFormat;
-                lastTheme = theme;
-                lastAccent = accent;
-                naturalHeight = -1;
+            int stickerSize = SharedConfig.oriGramStickerSize(), stickerRadius = SharedConfig.oriGramStickerRadius();
+            int fontSize = SharedConfig.fontSize, radius = SharedConfig.bubbleRadius;
+            int postOptions = postCounterOptions(), previousPostOptions = lastPostOptions;
+            boolean exactCounts = MessageOption.EXACT_COUNTS.enabled();
+            boolean tail = MessageOption.NO_TAILS.enabled();
+            boolean revealText = MessageOption.REVEAL_TEXT_SPOILERS.enabled();
+            boolean revealMedia = MessageOption.REVEAL_MEDIA_SPOILERS.enabled();
+            boolean forwardDate = MessageOption.FORWARD_DATE.enabled();
+            boolean seconds = SharedConfig.oriGramChatSeconds;
+            boolean editedIcon = MessageOption.EDITED_ICON.enabled();
+            boolean compact = SharedConfig.compactMode;
+            boolean hour24 = LocaleController.is24HourFormat;
+
+            // Global geometry/format changes still use the full native layout.
+            // Local changes only rebind messages which can actually display them.
+            boolean all = lastFontSize != fontSize || lastRadius != radius
+                    || lastExactCounts != exactCounts || lastTail != tail
+                    || lastSeconds != seconds || lastCompact != compact
+                    || last24Hour != hour24 || lastTheme != theme || lastAccent != accent;
+            boolean stickers = lastStickerSize != stickerSize || lastStickerRadius != stickerRadius;
+            boolean textSpoilers = lastRevealText != revealText;
+            boolean mediaSpoilers = lastRevealMedia != revealMedia;
+            boolean forwarded = lastForwardDate != forwardDate;
+            boolean edited = lastEditedIcon != editedIcon;
+            boolean counters = posts && previousPostOptions != postOptions;
+
+            lastStickerSize = stickerSize;
+            lastStickerRadius = stickerRadius;
+            lastFontSize = fontSize;
+            lastRadius = radius;
+            lastPostOptions = postOptions;
+            lastExactCounts = exactCounts;
+            lastTail = tail;
+            lastRevealText = revealText;
+            lastRevealMedia = revealMedia;
+            lastForwardDate = forwardDate;
+            lastSeconds = seconds;
+            lastEditedIcon = editedIcon;
+            lastCompact = compact;
+            last24Hour = hour24;
+            lastTheme = theme;
+            lastAccent = accent;
+
+            if (all || stickers || textSpoilers || mediaSpoilers || forwarded || edited || counters) {
+                boolean layoutChanged = false;
                 for (ChatMessageCell cell : getCells()) {
-                    if (cell != null && cell.getMessageObject() != null) {
-                        cell.getMessageObject().resetLayout();
-                        cell.forceResetMessageObject();
-                        cell.requestLayout();
+                    if (cell == null || cell.getMessageObject() == null) continue;
+                    MessageObject message = cell.getMessageObject();
+                    boolean affected = all || stickers && (message.type == MessageObject.TYPE_STICKER
+                            || message.type == MessageObject.TYPE_ANIMATED_STICKER)
+                            || textSpoilers && hasTextSpoiler(message);
+                    if (!affected && message.messageOwner != null) {
+                        if (mediaSpoilers) {
+                            TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
+                            affected = media != null && media.spoiler;
+                        }
+                        if (!affected) affected = forwarded && message.messageOwner.fwd_from != null
+                                || edited && message.messageOwner.edit_date != 0;
+                        if (!affected && counters && message.messageOwner.post) {
+                            affected = ((previousPostOptions ^ postOptions) & POST_FORWARDS) != 0
+                                    && message.messageOwner.forwards > 0
+                                    || visiblePostReactionTotal(message, previousPostOptions)
+                                    != visiblePostReactionTotal(message, postOptions);
+                        }
                     }
+                    if (!affected) continue;
+                    message.resetLayout();
+                    cell.forceResetMessageObject();
+                    cell.requestLayout();
+                    layoutChanged = true;
                 }
-                requestLayout();
+                if (layoutChanged) {
+                    naturalHeight = -1;
+                    requestLayout();
+                }
             }
             // Wallpaper/emoji changes still redraw the original renderer, without
             // rebuilding both message layouts when the geometry is unchanged.
