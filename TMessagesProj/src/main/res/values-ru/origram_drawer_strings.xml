@@ -27,4 +27,6 @@
     <string name="OriGramDrawerClearHistory">Очистить недавние чаты</string>
     <string name="OriGramDrawerDraftChats">Чаты с черновиками</string>
     <string name="OriGramDrawerDraftInventory">Все черновики</string>
+    <string name="OriGramDrawerMoveLeft">Перенести в левую панель</string>
+    <string name="OriGramDrawerMoveRight">Перенести в правую панель</string>
 </resources>

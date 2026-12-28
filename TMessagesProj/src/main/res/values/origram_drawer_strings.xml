@@ -27,4 +27,6 @@
     <string name="OriGramDrawerClearHistory">Clear recent chats</string>
     <string name="OriGramDrawerDraftChats">Chats with drafts</string>
     <string name="OriGramDrawerDraftInventory">All drafts</string>
+    <string name="OriGramDrawerMoveLeft">Move to left panel</string>
+    <string name="OriGramDrawerMoveRight">Move to right panel</string>
 </resources>

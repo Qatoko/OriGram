@@ -46,7 +46,8 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         draftReadQueued = false;
         loadLocalDrafts();
     };
-    private boolean watchChats, observingChats, touching, refreshQueued;
+    private boolean watchChats, observingChats, touching, refreshQueued, refreshPending;
+    private long lastScrollAt;
     private static final int[] CHAT_EVENTS = {NotificationCenter.updateInterfaces,
             NotificationCenter.dialogsNeedReload, NotificationCenter.dialogsUnreadCounterChanged,
             NotificationCenter.notificationsSettingsUpdated, NotificationCenter.newDraftReceived,
@@ -55,10 +56,13 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         @Override public void run() {
             refreshQueued = false;
             if (removed || closing || !isAttachedToWindow() || destinations == null) return;
-            if (touching || closeDragging || chatOptions != null || animator != null || progress < 1f) {
-                queueChatRefresh();
+            if (refreshBlocked()) return;
+            long remaining = 120L - (android.os.SystemClock.uptimeMillis() - lastScrollAt);
+            if (remaining > 0L) {
+                scheduleChatRefresh(remaining);
                 return;
             }
+            refreshPending = false;
             OriGramDrawerContent.refreshChats(destinations, localDrafts);
         }
     };
@@ -93,7 +97,15 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         scrim.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
-        panel = new ScrollView(context);
+        panel = new ScrollView(context) {
+            @Override protected void onScrollChanged(int x, int y, int oldX, int oldY) {
+                super.onScrollChanged(x, y, oldX, oldY);
+                if (y != oldY) {
+                    lastScrollAt = android.os.SystemClock.uptimeMillis();
+                    resumeChatRefresh();
+                }
+            }
+        };
         panel.setFillViewport(true);
         panel.setVerticalScrollBarEnabled(false);
         panel.setClipToOutline(true);
@@ -251,6 +263,15 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             OriGramDrawerLayout.persist(account);
             layoutChanged = true;
         });
+        if (pinned && side != OriGramDrawerItems.BOTH) {
+            int target = side == OriGramDrawerItems.LEFT ? OriGramDrawerItems.RIGHT : OriGramDrawerItems.LEFT;
+            options.add(0, LocaleController.getString(target == OriGramDrawerItems.LEFT
+                    ? R.string.OriGramDrawerMoveLeft : R.string.OriGramDrawerMoveRight), () -> {
+                if (closing || removed || !OriGramDrawerChats.pinned(account).contains(did)) return;
+                if (OriGramDrawerLayout.moveToPanel(account, OriGramDrawerLayout.chatKey(did), target))
+                    layoutChanged = true;
+            });
+        }
         options.addIf(hasVisit, 0, LocaleController.getString(R.string.OriGramDrawerForgetRecent), () -> {
             if (closing || removed) return;
             if (OriGramDrawerChats.forgetRecent(account, did)) layoutChanged = true;
@@ -395,10 +416,23 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         });
     }
 
+    private boolean refreshBlocked() {
+        return touching || closeDragging || chatOptions != null || animator != null || progress < 1f;
+    }
+
     private void queueChatRefresh() {
-        if (refreshQueued) return;
+        refreshPending = true;
+        resumeChatRefresh();
+    }
+
+    private void resumeChatRefresh() {
+        if (refreshPending && !refreshBlocked()) scheduleChatRefresh(100L);
+    }
+
+    private void scheduleChatRefresh(long delay) {
+        if (refreshQueued || !refreshPending || removed || closing || !isAttachedToWindow()) return;
         refreshQueued = true;
-        postDelayed(refreshChats, 100);
+        postDelayed(refreshChats, delay);
     }
 
     private void render() {
@@ -468,6 +502,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                     || action == android.view.MotionEvent.ACTION_CANCEL
                     || action == android.view.MotionEvent.ACTION_POINTER_DOWN) {
                 closeTracking = closeDragging = false;
+                if (action == android.view.MotionEvent.ACTION_POINTER_DOWN) touching = false;
                 if (action == android.view.MotionEvent.ACTION_UP && progress < .72f) close();
                 else open();
             }
@@ -475,7 +510,9 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         }
         if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL
                 || action == android.view.MotionEvent.ACTION_POINTER_DOWN) closeTracking = false;
-        return super.dispatchTouchEvent(event);
+        boolean handled = super.dispatchTouchEvent(event);
+        if (!touching) resumeChatRefresh();
+        return handled;
     }
 
     public void open() {
@@ -500,6 +537,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             progress = target;
             render();
             if (end != null) end.run();
+            else resumeChatRefresh();
             return;
         }
         ValueAnimator motion = OriGramPreviewTransition.progressAnimator(progress, target, 300L);
@@ -515,6 +553,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                 if (animator != motion) return;
                 animator = null;
                 if (end != null) end.run();
+                else resumeChatRefresh();
             }
         });
         motion.start();
@@ -544,7 +583,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         removeCallbacks(readDrafts);
         draftReadQueued = draftReadPending = false;
         localDrafts = java.util.Collections.emptySet();
-        refreshQueued = touching = false;
+        refreshQueued = refreshPending = touching = false;
         if (observingChats) {
             observingChats = false;
             for (int event : CHAT_EVENTS) NotificationCenter.getInstance(account).removeObserver(this, event);
