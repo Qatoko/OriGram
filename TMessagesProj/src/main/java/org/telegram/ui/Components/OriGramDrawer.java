@@ -151,8 +151,12 @@ public final class OriGramDrawer extends FrameLayout {
         });
     }
 
-    public void addDestination(int icon, CharSequence label, Runnable action) {
-        body.addView(destinationRow(icon, label, action), new LinearLayout.LayoutParams(-1, -2));
+    public void setDestinations(boolean dark, java.util.Map<OriGramDrawerItems.Item, Runnable> actions) {
+        LinearLayout destinations = new LinearLayout(getContext());
+        destinations.setOrientation(LinearLayout.VERTICAL);
+        body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
+        OriGramDrawerContent.populate(destinations, provider, dark, actions::containsKey,
+                item -> close(actions.get(item)));
     }
 
     private View destinationRow(int icon, CharSequence label, Runnable action) {

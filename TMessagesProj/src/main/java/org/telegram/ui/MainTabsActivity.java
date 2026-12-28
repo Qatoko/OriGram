@@ -953,6 +953,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         drawer.setAccountSection(accountRows,
                 UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT ? this::addNextAccount : null);
         boolean dark = source.oriGramIsCurrentThemeDark();
+        java.util.EnumMap<org.telegram.ui.Components.OriGramDrawerItems.Item, Runnable> actions =
+                new java.util.EnumMap<>(org.telegram.ui.Components.OriGramDrawerItems.Item.class);
         for (org.telegram.ui.Components.OriGramDrawerItems.Item item :
                 org.telegram.ui.Components.OriGramDrawerItems.visibleItems()) {
             Runnable action;
@@ -974,8 +976,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 case THEME: action = source::oriGramToggleDayNight; break;
                 default: continue;
             }
-            drawer.addDestination(item.icon(dark), getString(item.label(dark)), action);
+            actions.put(item, action);
         }
+        drawer.setDestinations(dark, actions);
         drawer.setProfileAction(this::openProfileFromSettings);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();

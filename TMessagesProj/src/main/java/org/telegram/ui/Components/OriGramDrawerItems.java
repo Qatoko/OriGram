@@ -12,7 +12,8 @@ import java.util.Set;
 
 /** Stable action identities shared by the real drawer and its local editor. */
 public final class OriGramDrawerItems {
-    private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden";
+    private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins";
+    public static final int MAX_HORIZONTAL = 4;
 
     public enum Item {
         COMPOSE("compose", R.drawable.filled_fab_compose_32, R.string.NewMessageTitle),
@@ -86,7 +87,67 @@ public final class OriGramDrawerItems {
         prefs().edit().putString(ORDER, value.toString()).apply();
     }
 
+    private static String joinKey(Item before, Item after) {
+        return before.key + ":" + after.key;
+    }
+
+    /** Explicit neighbouring pairs; hiding an item does not destroy its group. */
+    public static ArrayList<ArrayList<Item>> rows() {
+        ArrayList<ArrayList<Item>> rows = new ArrayList<>();
+        Set<String> joins = prefs().getStringSet(JOINS, java.util.Collections.emptySet());
+        Item previous = null;
+        ArrayList<Item> row = null;
+        for (Item item : order()) {
+            if (row == null || row.size() >= MAX_HORIZONTAL || !joins.contains(joinKey(previous, item))) {
+                row = new ArrayList<>();
+                rows.add(row);
+            }
+            row.add(item);
+            previous = item;
+        }
+        return rows;
+    }
+
+    public static boolean joinsPrevious(Item item) {
+        for (ArrayList<Item> row : rows()) {
+            int index = row.indexOf(item);
+            if (index >= 0) return index > 0;
+        }
+        return false;
+    }
+
+    public static boolean canJoinPrevious(Item item) {
+        ArrayList<ArrayList<Item>> rows = rows();
+        for (int i = 0; i < rows.size(); i++) {
+            ArrayList<Item> row = rows.get(i);
+            int index = row.indexOf(item);
+            if (index >= 0) return index > 0 || i > 0
+                    && rows.get(i - 1).size() + row.size() <= MAX_HORIZONTAL;
+        }
+        return false;
+    }
+
+    public static void setJoinedPrevious(Item item, boolean joined) {
+        ArrayList<Item> order = order();
+        int index = order.indexOf(item);
+        if (index <= 0 || joined && !canJoinPrevious(item)) return;
+        Set<String> joins = new HashSet<>(prefs().getStringSet(JOINS, java.util.Collections.emptySet()));
+        String key = joinKey(order.get(index - 1), item);
+        if (joined) joins.add(key);
+        else joins.remove(key);
+        prefs().edit().putStringSet(JOINS, joins).apply();
+    }
+
+    /** Keep valid neighbouring groups after a completed reorder. */
+    public static void normalizeGroups() {
+        Set<String> joins = new HashSet<>();
+        for (ArrayList<Item> row : rows()) {
+            for (int i = 1; i < row.size(); i++) joins.add(joinKey(row.get(i - 1), row.get(i)));
+        }
+        prefs().edit().putStringSet(JOINS, joins).apply();
+    }
+
     public static void reset() {
-        prefs().edit().remove(ORDER).remove(HIDDEN).apply();
+        prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).apply();
     }
 }
