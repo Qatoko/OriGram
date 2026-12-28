@@ -451,7 +451,13 @@ public final class OriGramControlMorph {
         private final RectF joinedMenuFrom = new RectF(), joinedMenuTo = new RectF();
         private int joinedMenuFromColor, joinedMenuToColor;
         private final ArrayList<MenuSlot> menuSlots = new ArrayList<>();
-        private boolean reorderedMenuRows;
+        private boolean reorderedMenuRows, singleColumnMenu;
+        // Scratch rectangles are owned by this UI-thread motion, never by a
+        // published snapshot. Keep the union separate from individual cells.
+        private final RectF menuRunBounds = new RectF();
+        private final RectF joinedMenuFrame = new RectF();
+        private final RectF naturalArtworkBounds = new RectF();
+        private final RectF behindBounds = new RectF();
 
         /** Section rows move as indivisible surfaces and artwork. */
         public void setMenuRows(boolean value) { menuRows = value; }
@@ -483,6 +489,7 @@ public final class OriGramControlMorph {
             unchangedLabels.clear();
             menuSlots.clear();
             reorderedMenuRows = false;
+            singleColumnMenu = singleColumn(from) && singleColumn(to);
             if (menuRows && flyingKey == null) {
                 // Keep the ordered insertion/removal slots for moved actions too.
                 // Joining them creates intersecting trajectories: the transparent
@@ -578,10 +585,35 @@ public final class OriGramControlMorph {
 
         private void image(Canvas canvas, Tile tile, RectF bounds, float opacity) {
             if (tile.sectionSurface || tile.image == null) return;
-            paint.setAlpha(Math.round(255f * tile.alpha * opacity));
+            int alpha = Math.round(255f * tile.alpha * opacity);
+            if (alpha <= 0) return;
+            paint.setAlpha(alpha);
             // Keep text/icons at natural size while the capsule changes shape.
             canvas.drawBitmap(tile.image, bounds.centerX() - tile.image.getWidth() / 2f,
                     bounds.centerY() - tile.image.getHeight() / 2f, paint);
+        }
+
+        /** Only a genuine two-image blend needs an isolated additive layer. */
+        private void blendArtwork(Canvas canvas, Tile old, Tile next, RectF bounds, float t) {
+            boolean drawOld = !old.sectionSurface && old.image != null
+                    && Math.round(255f * old.alpha * (1f - t)) > 0;
+            boolean drawNext = !next.sectionSurface && next.image != null
+                    && Math.round(255f * next.alpha * t) > 0;
+            if (!drawOld && !drawNext) return;
+            if (!drawOld || !drawNext) {
+                int save = canvas.save();
+                canvas.clipRect(bounds);
+                if (drawOld) image(canvas, old, bounds, 1f - t);
+                else image(canvas, next, bounds, t);
+                canvas.restoreToCount(save);
+                return;
+            }
+            int layer = canvas.saveLayer(bounds, null);
+            image(canvas, old, bounds, 1f - t);
+            paint.setXfermode(additive);
+            image(canvas, next, bounds, t);
+            paint.setXfermode(null);
+            canvas.restoreToCount(layer);
         }
 
         private Label labelAt(Tile tile, int i) {
@@ -679,6 +711,8 @@ public final class OriGramControlMorph {
             final Tile old, next;
             final RectF start, end;
             final boolean sequential;
+            final RectF frameBounds = new RectF();
+            float frameProgress = Float.NaN;
             MenuSlot(Tile old, Tile next, RectF start, RectF end, boolean sequential) {
                 this.old = old;
                 this.next = next;
@@ -811,7 +845,7 @@ public final class OriGramControlMorph {
         }
 
         private void buildMenuSlots() {
-            if (!singleColumn(from) || !singleColumn(to)) {
+            if (!singleColumnMenu) {
                 buildBandedMenuSlots();
                 return;
             }
@@ -864,11 +898,16 @@ public final class OriGramControlMorph {
             menuSlots.addAll(0, moving);
         }
 
+        /** Read-only for callers: the same cell is visited by contour and artwork passes. */
         private RectF menuBounds(MenuSlot slot, float t) {
-            return new RectF(mix(slot.start.left, slot.end.left, t),
-                    mix(slot.start.top, slot.end.top, t),
-                    mix(slot.start.right, slot.end.right, t),
-                    mix(slot.start.bottom, slot.end.bottom, t));
+            if (slot.frameProgress != t) {
+                slot.frameProgress = t;
+                slot.frameBounds.set(mix(slot.start.left, slot.end.left, t),
+                        mix(slot.start.top, slot.end.top, t),
+                        mix(slot.start.right, slot.end.right, t),
+                        mix(slot.start.bottom, slot.end.bottom, t));
+            }
+            return slot.frameBounds;
         }
 
         private float menuOpacity(MenuSlot slot, float t) {
@@ -924,11 +963,12 @@ public final class OriGramControlMorph {
             canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());
             if (scale < 1f) {
                 clip.rewind();
-                float radius = Math.min(dp(16), Math.min(bounds.width(), bounds.height()) / 2f);
+                float radius = Math.min(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), Math.min(bounds.width(), bounds.height()) / 2f);
                 clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
                 canvas.clipPath(clip);
             }
-            RectF natural = new RectF(bounds.centerX() - tile.bounds.width() / 2f,
+            RectF natural = naturalArtworkBounds;
+            natural.set(bounds.centerX() - tile.bounds.width() / 2f,
                     bounds.centerY() - tile.bounds.height() / 2f,
                     bounds.centerX() + tile.bounds.width() / 2f,
                     bounds.centerY() + tile.bounds.height() / 2f);
@@ -995,12 +1035,7 @@ public final class OriGramControlMorph {
                         if (t < .5f) image(canvas, a, bounds, ease(1f - 2f * t));
                         else image(canvas, b, bounds, ease(2f * t - 1f));
                     } else {
-                        int blend = canvas.saveLayer(bounds, null);
-                        image(canvas, a, bounds, 1f - t);
-                        paint.setXfermode(additive);
-                        image(canvas, b, bounds, t);
-                        paint.setXfermode(null);
-                        canvas.restoreToCount(blend);
+                        blendArtwork(canvas, a, b, bounds, t);
                     }
                     drawMatchedMenuLabels(canvas, a, b, bounds, t);
                     canvas.restoreToCount(layer);
@@ -1044,7 +1079,8 @@ public final class OriGramControlMorph {
         }
 
         private void drawJoinedMenuSlots(Canvas canvas, float t) {
-            RectF bounds = new RectF(mix(joinedMenuFrom.left, joinedMenuTo.left, t),
+            RectF bounds = joinedMenuFrame;
+            bounds.set(mix(joinedMenuFrom.left, joinedMenuTo.left, t),
                     mix(joinedMenuFrom.top, joinedMenuTo.top, t),
                     mix(joinedMenuFrom.right, joinedMenuTo.right, t),
                     mix(joinedMenuFrom.bottom, joinedMenuTo.bottom, t));
@@ -1078,7 +1114,7 @@ public final class OriGramControlMorph {
                 drawJoinedMenuSlots(canvas, t);
                 return;
             }
-            if (reorderedMenuRows || !singleColumn(from) || !singleColumn(to)) {
+            if (reorderedMenuRows || !singleColumnMenu) {
                 for (MenuSlot slot : menuSlots) drawMenuSlot(canvas, slot, t);
                 return;
             }
@@ -1088,7 +1124,8 @@ public final class OriGramControlMorph {
             int i = 0;
             while (i < menuSlots.size()) {
                 MenuSlot first = menuSlots.get(i);
-                RectF bounds = menuBounds(first, t);
+                RectF bounds = menuRunBounds;
+                bounds.set(menuBounds(first, t));
                 if (bounds.isEmpty() || !isContinuousMenuSurface(first, t)) {
                     drawMenuSlot(canvas, first, t);
                     i++;
@@ -1172,7 +1209,9 @@ public final class OriGramControlMorph {
                     Canvas canvas = new Canvas(bitmap);
                     canvas.translate(-bounds.left, -bounds.top);
                     drawMenuArtwork(canvas, slot, bounds, t, opacity);
-                    Tile tile = new Tile(bitmap, bounds, source.capsule, source.nativeViewport,
+                    // An interrupted frame must own its geometry; the slot's
+                    // cached rectangle will be overwritten by the next frame.
+                    Tile tile = new Tile(bitmap, new RectF(bounds), source.capsule, source.nativeViewport,
                             menuSurfaceColor(slot, t), 1f, source.key);
                     tile.shaped = source.shaped;
                     tile.topRadius = menuRadius(slot, t, true);
@@ -1212,7 +1251,8 @@ public final class OriGramControlMorph {
         private void drawBehind(Canvas canvas, Tile old, Tile next, float p) {
             float travel = ease((p - .14f) / .72f);
             float lift = Math.min(ease(p / .18f), ease((1f - p) / .18f));
-            RectF bounds = new RectF(mix(old.bounds.left, next.bounds.left, travel),
+            RectF bounds = behindBounds;
+            bounds.set(mix(old.bounds.left, next.bounds.left, travel),
                     mix(old.bounds.top, next.bounds.top, travel),
                     mix(old.bounds.right, next.bounds.right, travel),
                     mix(old.bounds.bottom, next.bounds.bottom, travel));
@@ -1226,12 +1266,7 @@ public final class OriGramControlMorph {
             if (unchangedArtwork.get(old) == next) {
                 image(canvas, old, bounds, 1f);
             } else {
-                int blend = canvas.saveLayer(bounds, null);
-                image(canvas, old, bounds, 1f - travel);
-                paint.setXfermode(additive);
-                image(canvas, next, bounds, travel);
-                paint.setXfermode(null);
-                canvas.restoreToCount(blend);
+                blendArtwork(canvas, old, next, bounds, travel);
             }
             drawMatchedMenuLabels(canvas, old, next, bounds, travel);
             canvas.restoreToCount(save);
@@ -1276,7 +1311,7 @@ public final class OriGramControlMorph {
             }
             if (flying) {
                 // A temporary floating capsule bridges the two row styles without scaling text.
-                float radius = Math.min(dp(16), rect.height() / 2f);
+                float radius = Math.min(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), rect.height() / 2f);
                 float bridge = Math.min(1f, Math.min(t / .12f, (1f - t) / .12f));
                 paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(old.surface, next.surface, t));
                 paint.setAlpha(Math.round(255f * bridge));
@@ -1319,12 +1354,7 @@ public final class OriGramControlMorph {
                 // Crossfade the artwork over the entire motion, without the near-empty
                 // midpoint of a sequential fade. Add premultiplied samples on an
                 // isolated layer so the incoming opaque capsule cannot erase the old text.
-                int artwork = canvas.saveLayer(rect, null);
-                image(canvas, old, rect, 1f - t);
-                paint.setXfermode(additive);
-                image(canvas, next, rect, t);
-                paint.setXfermode(null);
-                canvas.restoreToCount(artwork);
+                blendArtwork(canvas, old, next, rect, t);
             } else {
                 image(canvas, tile, rect, opacity);
             }
