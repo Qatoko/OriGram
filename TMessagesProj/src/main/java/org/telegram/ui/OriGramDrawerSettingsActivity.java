@@ -3,6 +3,9 @@ package org.telegram.ui;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -15,7 +18,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.DefaultItemAnimator;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
@@ -27,6 +30,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDrawerItems;
+import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramDrawerContent;
 import org.telegram.ui.Components.OriGramReorderFollow;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
@@ -69,6 +73,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
     private Drop candidate, released;
     private float touchX, touchY, startX, startY;
     private boolean cancelled, destroyed;
+    private OriGramControlMorph.Motion morph;
+    private OneShotPreDrawListener morphStart;
+    private ValueAnimator morphAnimator;
 
     @Override protected boolean useSimpleActionBar() { return true; }
     @Override public boolean isSupportEdgeToEdge() { return true; }
@@ -115,7 +122,25 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         fragmentView = root;
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
         list = new RecyclerListView(context) {
+            @Override protected void dispatchDraw(Canvas canvas) {
+                if (morph == null || !canvas.isHardwareAccelerated()) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
+                int save = canvas.save();
+                canvas.clipRect(getPaddingLeft(), getPaddingTop(),
+                        getWidth() - getPaddingRight(), getHeight() - getPaddingBottom());
+                morph.draw(canvas);
+                canvas.restoreToCount(save);
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                finishMorph();
+                super.onDetachedFromWindow();
+            }
+
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (morph != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) finishMorph();
                 touchX = event.getX();
                 touchY = event.getY();
                 int action = event.getActionMasked();
@@ -147,12 +172,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             }
         });
         list.setLayoutManager(grid);
-        DefaultItemAnimator animator = new DefaultItemAnimator();
-        animator.setSupportsChangeAnimations(false);
-        animator.setMoveDuration(240);
-        animator.setAddDuration(180);
-        animator.setRemoveDuration(180);
-        list.setItemAnimator(animator);
+        // A single owner for geometry and artwork: native item animations
+        // must not run underneath the shared snapshot transition.
+        list.setItemAnimator(null);
         adapter = null;
         rebuild();
         adapter = new Adapter();
@@ -207,8 +229,11 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                     if (destroyed || list != recycler || lifted != holder) return;
                     lifted = null;
                     source = null;
-                    if (drop != null && recycler.isAttachedToWindow()
-                            && OriGramDrawerItems.move(moved, drop.target, drop.join, drop.before)) rebuild();
+                    if (drop != null && recycler.isAttachedToWindow()) {
+                        animateChange(moved, () -> {
+                            if (OriGramDrawerItems.move(moved, drop.target, drop.join, drop.before)) rebuild();
+                        });
+                    }
                 });
             }
         });
@@ -239,14 +264,86 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).invalidate();
     }
 
+    private ArrayList<OriGramControlMorph.Tile> captureTiles() {
+        RecyclerListView host = list;
+        if (host == null || !host.isAttachedToWindow() || !host.isShown()
+                || host.getWindowVisibility() != View.VISIBLE || !host.isHardwareAccelerated()
+                || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return null;
+        return OriGramControlMorph.capture(host, host, 0, 0,
+                Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()),
+                view -> view == host ? OriGramControlMorph.GROUP
+                        : view instanceof android.widget.TextView && !(view instanceof OriGramToggleButton)
+                        && !(view instanceof OriGramActionButton) ? OriGramControlMorph.ARTWORK
+                        : OriGramControlMorph.CAPSULE);
+    }
+
+    private void finishMorph() {
+        if (morphStart != null) {
+            morphStart.removeListener();
+            morphStart = null;
+        }
+        ValueAnimator old = morphAnimator;
+        morphAnimator = null;
+        if (old != null) old.cancel();
+        morph = null;
+        if (list != null) list.invalidate();
+    }
+
+    private void animateChange(OriGramDrawerItems.Item moved, Runnable change) {
+        finishMorph();
+        final RecyclerListView host = list;
+        if (host != null) host.stopScroll();
+        ArrayList<OriGramControlMorph.Tile> old = captureTiles();
+        if (old == null || old.isEmpty()) {
+            change.run();
+            return;
+        }
+        OriGramControlMorph.Motion motion = new OriGramControlMorph.Motion(old);
+        if (moved != null) motion.setFlyingKey("morph:drawer:" + moved.key);
+        morph = motion;
+        change.run();
+        morphStart = OneShotPreDrawListener.add(host, () -> {
+            if (morph != motion || list != host) return;
+            morphStart = null;
+            ArrayList<OriGramControlMorph.Tile> next = captureTiles();
+            if (next == null || next.isEmpty() || destroyed) {
+                finishMorph();
+                return;
+            }
+            motion.setTarget(next);
+            ValueAnimator animator = OriGramControlMorph.animator();
+            morphAnimator = animator;
+            animator.addUpdateListener(a -> {
+                if (morphAnimator != a || morph != motion) return;
+                motion.setProgress((Float) a.getAnimatedValue());
+                host.invalidate();
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                    if (morphAnimator == animation) finishMorph();
+                }
+            });
+            animator.start();
+        });
+        host.postInvalidateOnAnimation();
+    }
+
     private void setVisible(OriGramDrawerItems.Item item, boolean visible) {
-        if (lifted != null || destroyed) return;
-        OriGramDrawerItems.setVisible(item, visible);
-        rebuild();
+        if (lifted != null || destroyed || OriGramDrawerItems.isVisible(item) == visible) return;
+        animateChange(item, () -> {
+            OriGramDrawerItems.setVisible(item, visible);
+            rebuild();
+        });
+    }
+
+    @Override public void onPause() {
+        finishMorph();
+        super.onPause();
     }
 
     @Override public void onFragmentDestroy() {
         destroyed = true;
+        finishMorph();
         candidate = released = null;
         lifted = null;
         source = null;
@@ -272,6 +369,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
         void bind(Entry e, RecyclerView.ViewHolder holder) {
             item = e.item;
+            setTag("morph:drawer:" + item.key);
             boolean compact = e.count > 1;
             boolean dark = Theme.isCurrentThemeDark();
             content.removeAllViews();
@@ -350,8 +448,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                         OriGramActionButton.Kind.ACTION, getString(R.string.ThemeResetToDefaults));
                 reset.setOnClickListener(v -> {
                     if (lifted != null || destroyed) return;
-                    OriGramDrawerItems.reset();
-                    rebuild();
+                    animateChange(null, () -> {
+                        OriGramDrawerItems.reset();
+                        rebuild();
+                    });
                 });
                 view = reset;
             }
@@ -363,6 +463,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             Entry e = entries.get(position);
+            holder.itemView.setTag(e.item == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.item.key);
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
             else if (e.type == CAPTIONS) {
                 OriGramToggleButton captions = (OriGramToggleButton) holder.itemView;
@@ -370,12 +471,14 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 captions.setOnClickListener(v -> {
                     if (lifted != null || destroyed) return;
                     boolean enabled = !OriGramDrawerItems.horizontalCaptions();
-                    OriGramDrawerItems.setHorizontalCaptions(enabled);
-                    captions.setChecked(enabled);
-                    for (int i = 0; i < entries.size(); i++) {
-                        Entry item = entries.get(i);
-                        if (item.type == ACTIVE && item.count > 1) notifyItemChanged(i);
-                    }
+                    animateChange(null, () -> {
+                        OriGramDrawerItems.setHorizontalCaptions(enabled);
+                        captions.setChecked(enabled);
+                        for (int i = 0; i < entries.size(); i++) {
+                            Entry item = entries.get(i);
+                            if (item.type == ACTIVE && item.count > 1) notifyItemChanged(i);
+                        }
+                    });
                 });
             } else if (e.type == HIDDEN) {
                 OriGramToggleButton add = (OriGramToggleButton) holder.itemView;
