@@ -16,4 +16,5 @@
     <string name="OriGramDrawerUnavailableChat">Недоступный чат</string>
     <string name="OriGramDrawerUnreadChats">Непрочитанные чаты</string>
     <string name="OriGramDrawerSplit">Слева действия, справа чаты</string>
+    <string name="OriGramDrawerMarkedUnread">Отмечен как непрочитанный</string>
 </resources>

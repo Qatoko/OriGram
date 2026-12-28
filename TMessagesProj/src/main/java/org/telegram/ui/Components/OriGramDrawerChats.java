@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -192,6 +193,33 @@ public final class OriGramDrawerChats {
         return ids;
     }
 
+    private static View unreadBadge(Context context, Theme.ResourcesProvider provider,
+                                    MessagesController controller, long did, TLRPC.Dialog dialog,
+                                    boolean compact) {
+        if (dialog == null || dialog.unread_count <= 0 && !dialog.unread_mark) return null;
+        int color = Theme.getColor(controller.isDialogMuted(did, 0)
+                ? Theme.key_chats_unreadCounterMuted : Theme.key_chats_unreadCounter, provider);
+        if (dialog.unread_count <= 0) {
+            View dot = new View(context);
+            dot.setBackground(Theme.createRoundRectDrawable(dp(5), color));
+            dot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return dot;
+        }
+        TextView badge = new TextView(context);
+        badge.setText(dialog.unread_count > 99 ? "99+" : String.valueOf(dialog.unread_count));
+        badge.setTextColor(Theme.getColor(Theme.key_chats_unreadCounterText, provider));
+        badge.setTypeface(AndroidUtilities.bold());
+        badge.setTextSize(compact ? 10 : 12);
+        badge.setGravity(Gravity.CENTER);
+        badge.setSingleLine(true);
+        badge.setIncludeFontPadding(false);
+        badge.setMinWidth(dp(compact ? 17 : 22));
+        badge.setPadding(dp(4), 0, dp(4), 0);
+        badge.setBackground(Theme.createRoundRectDrawable(dp(11), color));
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return badge;
+    }
+
     public static View createRow(Context context, Theme.ResourcesProvider provider, int account,
                                  long did, Runnable action) {
         return createCell(context, provider, account, did, false, action);
@@ -229,7 +257,20 @@ public final class OriGramDrawerChats {
             name = chat.title;
         }
         avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(avatar, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TLRPC.Dialog dialog = controller.dialogs_dict.get(did);
+        View badge = unreadBadge(context, provider, controller, did, dialog, compact);
+        boolean dot = badge != null && dialog.unread_count <= 0;
+        if (compact && badge != null) {
+            // Reserve a little horizontal space so the counter is not clipped in a four-cell row.
+            FrameLayout avatarGroup = new FrameLayout(context);
+            avatarGroup.addView(avatar, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
+            FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(
+                    dot ? dp(10) : -2, dp(dot ? 10 : 17), Gravity.TOP | Gravity.RIGHT);
+            avatarGroup.addView(badge, badgeParams);
+            row.addView(avatarGroup, new LinearLayout.LayoutParams(dp(48), dp(36)));
+        } else {
+            row.addView(avatar, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        }
         if (!compact || captions) {
             TextView title = new TextView(context);
             title.setText(name);
@@ -245,7 +286,19 @@ public final class OriGramDrawerChats {
             title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.addView(title, lp);
         }
-        row.setContentDescription(name);
+        if (!compact && badge != null) {
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
+                    dot ? dp(10) : -2, dp(dot ? 10 : 22));
+            badgeParams.leftMargin = dp(8);
+            row.addView(badge, badgeParams);
+        }
+        CharSequence description = name;
+        if (badge != null) {
+            description = name + ", " + (dialog.unread_count > 0
+                    ? LocaleController.formatPluralString("NewMessages", dialog.unread_count)
+                    : LocaleController.getString(R.string.OriGramDrawerMarkedUnread));
+        }
+        row.setContentDescription(description);
         if (action != null) {
             if (compact && android.os.Build.VERSION.SDK_INT >= 26) row.setTooltipText(name);
             row.setFocusable(true);
