@@ -23,4 +23,6 @@
     <string name="OriGramDrawerProfileSide">Профиль и аккаунты</string>
     <string name="OriGramDrawerPinShortcut">Закрепить в боковом меню</string>
     <string name="OriGramDrawerUnpinShortcut">Открепить из бокового меню</string>
+    <string name="OriGramDrawerForgetRecent">Убрать из недавних</string>
+    <string name="OriGramDrawerClearHistory">Очистить недавние чаты</string>
 </resources>

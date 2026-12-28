@@ -181,6 +181,28 @@ public final class OriGramDrawerChats {
         prefs().edit().putString(owner + "_history", encode(ids, max)).apply();
     }
 
+    public static boolean hasHistory(int account) {
+        return !read(owner(account)).isEmpty();
+    }
+
+    public static boolean forgetRecent(int account, long did) {
+        String owner = owner(account);
+        if (owner == null) return false;
+        ArrayList<Long> ids = read(owner);
+        if (!ids.remove(Long.valueOf(did))) return false;
+        prefs().edit().putString(owner + "_history", encode(ids, limit(account))).apply();
+        return true;
+    }
+
+    public static void clearHistory(int account) {
+        String owner = owner(account);
+        if (owner != null) prefs().edit().remove(owner + "_history").apply();
+    }
+
+    public static boolean hasRecentVisit(int account, long did) {
+        return read(owner(account)).contains(did);
+    }
+
     public static ArrayList<Long> recent(int account) {
         ArrayList<Long> ids = new ArrayList<>();
         int max = limit(account);

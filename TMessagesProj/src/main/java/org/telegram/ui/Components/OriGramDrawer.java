@@ -224,10 +224,12 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         if (closing || removed || chatOptions != null || animator != null || progress < 1f
                 || !anchor.isAttachedToWindow()) return false;
         boolean pinned = OriGramDrawerChats.pinned(account).contains(did);
-        if (!pinned && !OriGramDrawerChats.canPin(account, did)) return false;
+        boolean canPin = OriGramDrawerChats.canPin(account, did);
+        boolean hasVisit = OriGramDrawerChats.hasRecentVisit(account, did);
+        if (!pinned && !canPin && !hasVisit) return false;
         ItemOptions options = ItemOptions.makeOptions(this, provider, anchor);
         chatOptions = options;
-        options.add(LocaleController.getString(pinned
+        options.addIf(pinned || canPin, 0, LocaleController.getString(pinned
                 ? R.string.OriGramDrawerUnpinShortcut : R.string.OriGramDrawerPinShortcut), () -> {
             if (closing || removed) return;
             String key = OriGramDrawerLayout.chatKey(did);
@@ -242,9 +244,16 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             OriGramDrawerLayout.persist(account);
             layoutChanged = true;
         });
+        options.addIf(hasVisit, 0, LocaleController.getString(R.string.OriGramDrawerForgetRecent), () -> {
+            if (closing || removed) return;
+            if (OriGramDrawerChats.forgetRecent(account, did)) layoutChanged = true;
+        });
         options.setOnDismiss(() -> {
             if (chatOptions != options) return;
             chatOptions = null;
+            // Popup windows may consume the release of the original long press.
+            touching = closeTracking = closeDragging = false;
+            if (watchChats) queueChatRefresh();
             if (layoutChanged) {
                 layoutChanged = false;
                 post(() -> {

@@ -44,7 +44,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -146,6 +146,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             entries.add(new Entry(null, PROFILE_SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
         entries.add(new Entry(null, RECENT, 1));
+        if (OriGramDrawerChats.hasHistory(currentAccount))
+            entries.add(new Entry(null, CLEAR_HISTORY, 1));
         entries.add(new Entry(null, UNREAD, 1));
         boolean heading = false;
         for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
@@ -636,6 +638,21 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                                 });
                             }
                         }, false, null);
+            } else if (type == CLEAR_HISTORY) {
+                OriGramActionButton clear = new OriGramActionButton(context, getResourceProvider(),
+                        OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerClearHistory));
+                clear.setOnClickListener(v -> {
+                    if (lifted != null || destroyed) return;
+                    ItemOptions.makeOptions(OriGramDrawerSettingsActivity.this, v)
+                            .add(0, getString(R.string.OriGramDrawerClearHistory), true, () -> {
+                                if (lifted != null || destroyed) return;
+                                animateChange(null, () -> {
+                                    OriGramDrawerChats.clearHistory(currentAccount);
+                                    rebuild();
+                                });
+                            }).show();
+                });
+                view = clear;
             } else if (type == HIDDEN || type == CAPTIONS || type == EDGE) {
                 OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(),
                         type == CAPTIONS ? getString(R.string.OriGramDrawerHorizontalCaptions)

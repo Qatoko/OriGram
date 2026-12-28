@@ -23,4 +23,6 @@
     <string name="OriGramDrawerProfileSide">Profile and accounts</string>
     <string name="OriGramDrawerPinShortcut">Pin to side menu</string>
     <string name="OriGramDrawerUnpinShortcut">Unpin from side menu</string>
+    <string name="OriGramDrawerForgetRecent">Remove from recent chats</string>
+    <string name="OriGramDrawerClearHistory">Clear recent chats</string>
 </resources>
