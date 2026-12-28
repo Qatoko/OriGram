@@ -28,13 +28,15 @@ public final class OriGramDrawerContent {
                                 Consumer<OriGramDrawerItems.Item> action,
                                 java.util.function.LongConsumer openChat,
                                 java.util.function.BiPredicate<View, Long> chatMenu,
-                                java.util.Collection<Long> localDrafts) {
+                                java.util.Collection<Long> localDrafts,
+                                java.util.Set<String> collapsedSections) {
         host.removeAllViews();
         for (ArrayList<String> group : OriGramDrawerLayout.rowsForPanel(account, panel)) {
             if (group.size() == 1 && OriGramDrawerLayout.isBlock(group.get(0))) {
                 String key = group.get(0);
                 if (OriGramDrawerLayout.blockLimit(account, key) > 0) {
-                    ChatSection section = new ChatSection(host.getContext(), provider, account, key, openChat, chatMenu);
+                    ChatSection section = new ChatSection(host.getContext(), provider, account, key, openChat, chatMenu,
+                            collapsedSections);
                     host.addView(section, new LinearLayout.LayoutParams(-1, -2));
                 }
                 continue;
@@ -83,20 +85,46 @@ public final class OriGramDrawerContent {
         private final java.util.function.LongConsumer openChat;
         private final java.util.function.BiPredicate<View, Long> chatMenu;
         private final java.util.LinkedHashMap<Long, View> cells = new java.util.LinkedHashMap<>();
+        private final OriGramActionButton heading;
+        private final LinearLayout chatRows;
+        private final java.util.Set<String> collapsedSections;
+        private final String label;
+        private int displayedCount = -1;
 
         ChatSection(Context context, Theme.ResourcesProvider provider, int account,
                     String key, java.util.function.LongConsumer openChat,
-                    java.util.function.BiPredicate<View, Long> chatMenu) {
+                    java.util.function.BiPredicate<View, Long> chatMenu,
+                    java.util.Set<String> collapsedSections) {
             super(context);
             this.provider = provider;
             this.account = account;
             this.key = key;
             this.openChat = openChat;
             this.chatMenu = chatMenu;
+            this.collapsedSections = collapsedSections;
             setOrientation(VERTICAL);
-            addView(OriGramSettingsCapsules.heading(context, provider,
-                    LocaleController.getString(OriGramDrawerLayout.blockTitle(key))),
-                    new LinearLayout.LayoutParams(-1, -2));
+            label = LocaleController.getString(OriGramDrawerLayout.blockTitle(key));
+            heading = new OriGramActionButton(context, provider, OriGramActionButton.Kind.EXPAND, label);
+            heading.setExpanded(!collapsedSections.contains(key));
+            addView(heading, new LinearLayout.LayoutParams(-1, -2));
+            chatRows = new LinearLayout(context);
+            chatRows.setOrientation(VERTICAL);
+            chatRows.setVisibility(collapsedSections.contains(key) ? GONE : VISIBLE);
+            addView(chatRows, new LinearLayout.LayoutParams(-1, -2));
+            heading.setOnClickListener(v -> {
+                boolean expand = collapsedSections.remove(key);
+                if (!expand) collapsedSections.add(key);
+                heading.setExpanded(expand);
+                // No layout transition during live reconciliation; use one native
+                // bounds transition only for an explicit expand/collapse.
+                if (OriGramPressMotion.canAnimate(this)) {
+                    android.transition.AutoTransition transition = new android.transition.AutoTransition();
+                    transition.setDuration(180L);
+                    transition.excludeChildren(chatRows, true);
+                    android.transition.TransitionManager.beginDelayedTransition(this, transition);
+                }
+                chatRows.setVisibility(expand ? VISIBLE : GONE);
+            });
             setVisibility(GONE);
         }
 
@@ -106,11 +134,11 @@ public final class OriGramDrawerContent {
             while (iterator.hasNext()) {
                 java.util.Map.Entry<Long, View> entry = iterator.next();
                 if (!wanted.contains(entry.getKey())) {
-                    removeView(entry.getValue());
+                    chatRows.removeView(entry.getValue());
                     iterator.remove();
                 }
             }
-            int position = 1; // The section heading is always the first child.
+            int position = 0;
             for (long did : ids) {
                 View row = cells.get(did);
                 if (row == null) {
@@ -119,18 +147,22 @@ public final class OriGramDrawerContent {
                     if (row == null) continue;
                     if (chatMenu != null) row.setOnLongClickListener(view -> chatMenu.test(view, did));
                     cells.put(did, row);
-                    addView(row, position, new LinearLayout.LayoutParams(-1, -2));
+                    chatRows.addView(row, position, new LinearLayout.LayoutParams(-1, -2));
                 } else {
-                    int oldPosition = indexOfChild(row);
+                    int oldPosition = chatRows.indexOfChild(row);
                     if (oldPosition != position) {
-                        removeView(row);
-                        addView(row, position, new LinearLayout.LayoutParams(-1, -2));
+                        chatRows.removeView(row);
+                        chatRows.addView(row, position, new LinearLayout.LayoutParams(-1, -2));
                     }
                 }
                 if (row instanceof OriGramDrawerChats.ChatCell) {
                     ((OriGramDrawerChats.ChatCell) row).refreshState(draftIds);
                 }
                 position++;
+            }
+            if (displayedCount != cells.size()) {
+                displayedCount = cells.size();
+                heading.setText(label + " · " + displayedCount);
             }
             setVisibility(cells.isEmpty() ? GONE : VISIBLE);
         }

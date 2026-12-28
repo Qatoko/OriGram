@@ -38,6 +38,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private final long accountOwner;
     private java.util.function.BiConsumer<Long, Boolean> changeReadState, changeMuteState;
     private LinearLayout destinations;
+    private final java.util.Set<String> collapsedSections = new java.util.HashSet<>();
     private Runnable rebuildDestinations;
     private ItemOptions chatOptions;
     private boolean layoutChanged;
@@ -249,7 +250,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
         rebuildDestinations = () -> OriGramDrawerContent.populate(destinations, provider, account, dark, panel,
                 actions::containsKey, item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)),
-                (anchor, did) -> showChatMenu(anchor, did, panel), localDrafts);
+                (anchor, did) -> showChatMenu(anchor, did, panel), localDrafts, collapsedSections);
         rebuildDestinations.run();
     }
 
