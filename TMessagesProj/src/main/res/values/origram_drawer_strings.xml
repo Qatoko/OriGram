@@ -21,4 +21,6 @@
     <string name="OriGramDrawerRightPanel">Right panel</string>
     <string name="OriGramDrawerMoveHint">Tap to choose a side, or drag to the other panel</string>
     <string name="OriGramDrawerProfileSide">Profile and accounts</string>
+    <string name="OriGramDrawerPinShortcut">Pin to side menu</string>
+    <string name="OriGramDrawerUnpinShortcut">Unpin from side menu</string>
 </resources>

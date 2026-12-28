@@ -26,13 +26,14 @@ public final class OriGramDrawerContent {
                                 int panel,
                                 Predicate<OriGramDrawerItems.Item> available,
                                 Consumer<OriGramDrawerItems.Item> action,
-                                java.util.function.LongConsumer openChat) {
+                                java.util.function.LongConsumer openChat,
+                                java.util.function.BiPredicate<View, Long> chatMenu) {
         host.removeAllViews();
         for (ArrayList<String> group : OriGramDrawerLayout.rowsForPanel(account, panel)) {
             if (group.size() == 1 && OriGramDrawerLayout.isBlock(group.get(0))) {
                 String key = group.get(0);
                 if (OriGramDrawerLayout.blockLimit(account, key) > 0) {
-                    ChatSection section = new ChatSection(host.getContext(), provider, account, key, openChat);
+                    ChatSection section = new ChatSection(host.getContext(), provider, account, key, openChat, chatMenu);
                     host.addView(section, new LinearLayout.LayoutParams(-1, -2));
                     section.refresh();
                 }
@@ -61,6 +62,8 @@ public final class OriGramDrawerContent {
                     long did = OriGramDrawerLayout.dialogId(key);
                     cell = OriGramDrawerChats.createCell(host.getContext(), provider, account, did, compact,
                             () -> openChat.accept(did));
+                    if (cell != null && chatMenu != null)
+                        cell.setOnLongClickListener(view -> chatMenu.test(view, did));
                 }
                 if (cell == null) continue;
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(cellHeightDp(compact)), 1f);
@@ -77,15 +80,18 @@ public final class OriGramDrawerContent {
         private final int account;
         private final String key;
         private final java.util.function.LongConsumer openChat;
+        private final java.util.function.BiPredicate<View, Long> chatMenu;
         private ArrayList<Long> shown;
 
         ChatSection(Context context, Theme.ResourcesProvider provider, int account,
-                    String key, java.util.function.LongConsumer openChat) {
+                    String key, java.util.function.LongConsumer openChat,
+                    java.util.function.BiPredicate<View, Long> chatMenu) {
             super(context);
             this.provider = provider;
             this.account = account;
             this.key = key;
             this.openChat = openChat;
+            this.chatMenu = chatMenu;
             setOrientation(VERTICAL);
         }
 
@@ -99,6 +105,7 @@ public final class OriGramDrawerContent {
                     View row = OriGramDrawerChats.createRow(getContext(), provider, account, did,
                             () -> openChat.accept(did));
                     if (row == null) continue;
+                    if (chatMenu != null) row.setOnLongClickListener(view -> chatMenu.test(view, did));
                     if (shown.isEmpty()) {
                         addView(OriGramSettingsCapsules.heading(getContext(), provider,
                                 LocaleController.getString(OriGramDrawerLayout.blockTitle(key))),

@@ -36,6 +36,9 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private final boolean fromRight;
     private final int account;
     private LinearLayout destinations;
+    private Runnable rebuildDestinations;
+    private ItemOptions chatOptions;
+    private boolean layoutChanged;
     private boolean watchChats, observingChats, touching, refreshQueued;
     private static final int[] CHAT_EVENTS = {NotificationCenter.updateInterfaces,
             NotificationCenter.dialogsNeedReload, NotificationCenter.dialogsUnreadCounterChanged,
@@ -44,7 +47,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         @Override public void run() {
             refreshQueued = false;
             if (removed || closing || !isAttachedToWindow() || destinations == null) return;
-            if (touching || closeDragging || animator != null || progress < 1f) {
+            if (touching || closeDragging || chatOptions != null || animator != null || progress < 1f) {
                 queueChatRefresh();
                 return;
             }
@@ -210,8 +213,63 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         destinations = new LinearLayout(getContext());
         destinations.setOrientation(LinearLayout.VERTICAL);
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
-        OriGramDrawerContent.populate(destinations, provider, account, dark, panel, actions::containsKey,
-                item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)));
+        rebuildDestinations = () -> OriGramDrawerContent.populate(destinations, provider, account, dark, panel,
+                actions::containsKey, item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)),
+                (anchor, did) -> showChatMenu(anchor, did, panel));
+        rebuildDestinations.run();
+    }
+
+    /** Shortcut actions are local to OriGram; never pin or unpin the Telegram dialog itself. */
+    private boolean showChatMenu(View anchor, long did, int side) {
+        if (closing || removed || chatOptions != null || animator != null || progress < 1f
+                || !anchor.isAttachedToWindow()) return false;
+        boolean pinned = OriGramDrawerChats.pinned(account).contains(did);
+        if (!pinned && !OriGramDrawerChats.canPin(account, did)) return false;
+        ItemOptions options = ItemOptions.makeOptions(this, provider, anchor);
+        chatOptions = options;
+        options.add(LocaleController.getString(pinned
+                ? R.string.OriGramDrawerUnpinShortcut : R.string.OriGramDrawerPinShortcut), () -> {
+            if (closing || removed) return;
+            String key = OriGramDrawerLayout.chatKey(did);
+            if (pinned) {
+                if (!OriGramDrawerChats.pinned(account).contains(did)) return;
+                OriGramDrawerLayout.setPanel(account, key, OriGramDrawerItems.RIGHT);
+                OriGramDrawerChats.unpin(account, did);
+            } else {
+                if (!OriGramDrawerChats.pin(account, did)) return;
+                if (side != OriGramDrawerItems.BOTH) OriGramDrawerLayout.moveToPanel(account, key, side);
+            }
+            OriGramDrawerLayout.persist(account);
+            layoutChanged = true;
+        });
+        options.setOnDismiss(() -> {
+            if (chatOptions != options) return;
+            chatOptions = null;
+            if (layoutChanged) {
+                layoutChanged = false;
+                post(() -> {
+                    if (removed || closing || !isAttachedToWindow() || rebuildDestinations == null) return;
+                    int scrollY = panel.getScrollY();
+                    rebuildDestinations.run();
+                    panel.post(() -> {
+                        if (!removed && !closing) panel.scrollTo(0, scrollY);
+                    });
+                });
+            }
+        });
+        options.show();
+        if (!options.isShown()) {
+            if (chatOptions == options) chatOptions = null;
+            return false;
+        }
+        return true;
+    }
+
+    private void dismissChatMenu() {
+        ItemOptions options = chatOptions;
+        chatOptions = null;
+        layoutChanged = false;
+        if (options != null) options.dismiss();
     }
 
     private View destinationRow(int icon, CharSequence label, Runnable action) {
@@ -379,6 +437,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     public void close(Runnable action) {
         if (closing || removed) return;
         closing = true;
+        dismissChatMenu();
         closeTracking = closeDragging = false;
         pendingAction = action;
         animateTo(0f, this::finish);
@@ -418,6 +477,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private void finish() {
         if (removed) return;
         removed = true;
+        dismissChatMenu();
         stopAnimation();
         Runnable action = pendingAction;
         pendingAction = null;
@@ -427,6 +487,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     }
 
     @Override protected void onDetachedFromWindow() {
+        dismissChatMenu();
         stopAnimation();
         removeCallbacks(refreshChats);
         refreshQueued = touching = false;
