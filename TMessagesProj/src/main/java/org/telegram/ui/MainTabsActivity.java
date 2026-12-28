@@ -451,6 +451,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public View createView(Context context) {
+        dismissOriGramDrawer();
         super.createView(context);
         tabletLayout = false;
 
@@ -1011,6 +1012,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 == org.telegram.ui.Components.OriGramDrawerItems.RIGHT, false);
     }
 
+    boolean openOriGramChatPanel(DialogsActivity source) {
+        return org.telegram.ui.Components.OriGramDrawerItems.side()
+                == org.telegram.ui.Components.OriGramDrawerItems.SPLIT
+                && openOriGramDrawer(source, true, false);
+    }
+
     private boolean openOriGramDrawer(DialogsActivity source, boolean fromRight, boolean gesture) {
         if (destroyed || contentView == null || !contentView.isAttachedToWindow()
                 || getCurrentVisibleFragment() != source || hasShownSheet() || !source.oriGramCanOpenDrawer()) return false;
@@ -1019,17 +1026,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 new org.telegram.ui.Components.OriGramDrawer(contentView.getContext(), resourceProvider,
                         currentAccount, fromRight, () -> oriGramDrawer = null);
         oriGramDrawer = drawer;
-        ArrayList<View> accountRows = new ArrayList<>();
-        for (int account : activeAccounts()) {
-            boolean selected = account == currentAccount;
-            View row = accountView(account, selected);
-            row.setSelected(selected);
-            row.setFocusable(true);
-            row.setOnClickListener(v -> drawer.close(selected ? null : () -> switchExistingAccount(account)));
-            accountRows.add(row);
+        boolean split = org.telegram.ui.Components.OriGramDrawerItems.side()
+                == org.telegram.ui.Components.OriGramDrawerItems.SPLIT;
+        boolean chatPanel = split && fromRight;
+        if (chatPanel) {
+            drawer.setChatPanelHeader(() -> presentFragment(new OriGramDrawerSettingsActivity()));
+        } else {
+            ArrayList<View> accountRows = new ArrayList<>();
+            for (int account : activeAccounts()) {
+                boolean selected = account == currentAccount;
+                View row = accountView(account, selected);
+                row.setSelected(selected);
+                row.setFocusable(true);
+                row.setOnClickListener(v -> drawer.close(selected ? null : () -> switchExistingAccount(account)));
+                accountRows.add(row);
+            }
+            drawer.setAccountSection(accountRows,
+                    UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT ? this::addNextAccount : null);
         }
-        drawer.setAccountSection(accountRows,
-                UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT ? this::addNextAccount : null);
         boolean dark = source.oriGramIsCurrentThemeDark();
         java.util.EnumMap<org.telegram.ui.Components.OriGramDrawerItems.Item, Runnable> actions =
                 new java.util.EnumMap<>(org.telegram.ui.Components.OriGramDrawerItems.Item.class);
@@ -1066,14 +1080,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
             actions.put(item, action);
         }
-        drawer.setDestinations(currentAccount, dark, actions, did -> {
+        drawer.setDestinations(currentAccount, dark, !chatPanel, !split || chatPanel, actions, did -> {
             Bundle args = org.telegram.ui.Components.OriGramDrawerChats.chatArguments(currentAccount, did);
             if (args == null || destroyed || !getMessagesController().checkCanOpenChat(args, this)) return;
             ChatActivity chat = new ChatActivity(args);
             chat.setCurrentAccount(currentAccount);
             presentFragment(chat);
         });
-        drawer.setProfileAction(this::openProfileFromSettings);
+        if (!chatPanel) drawer.setProfileAction(this::openProfileFromSettings);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();
         if (!gesture) drawer.open();

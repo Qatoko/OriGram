@@ -15,4 +15,5 @@
     <string name="OriGramDrawerAddChat">Add chat</string>
     <string name="OriGramDrawerUnavailableChat">Unavailable chat</string>
     <string name="OriGramDrawerUnreadChats">Unread chats</string>
+    <string name="OriGramDrawerSplit">Left actions, right chats</string>
 </resources>

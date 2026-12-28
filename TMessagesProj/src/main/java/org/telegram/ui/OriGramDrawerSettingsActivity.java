@@ -533,9 +533,13 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
                         getString(R.string.OriGramDrawerSide), new String[]{
                         getString(R.string.OriGramDrawerLeft), getString(R.string.OriGramDrawerRight),
-                        getString(R.string.OriGramDrawerBoth)},
+                        getString(R.string.OriGramDrawerBoth), getString(R.string.OriGramDrawerSplit)},
                         i -> OriGramDrawerItems.side() == i, i -> {
-                            if (lifted == null && !destroyed) OriGramDrawerItems.setSide(i);
+                            if (lifted != null || destroyed || OriGramDrawerItems.side() == i) return;
+                            OriGramDrawerItems.setSide(i);
+                            for (int p = 0; p < entries.size(); p++) {
+                                if (entries.get(p).type == EDGE) notifyItemChanged(p);
+                            }
                         }, false, null);
             } else if (type == RECENT || type == UNREAD) {
                 final String block = type == RECENT ? OriGramDrawerLayout.RECENT : OriGramDrawerLayout.UNREAD;

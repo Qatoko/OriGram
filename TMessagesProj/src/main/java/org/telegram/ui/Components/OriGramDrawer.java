@@ -157,12 +157,30 @@ public final class OriGramDrawer extends FrameLayout {
         });
     }
 
-    public void setDestinations(int account, boolean dark, java.util.Map<OriGramDrawerItems.Item, Runnable> actions,
+    public void setChatPanelHeader(Runnable edit) {
+        profile.setVisibility(GONE);
+        TextView heading = new TextView(getContext());
+        heading.setText(LocaleController.getString(R.string.MainTabsChats));
+        heading.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+        heading.setTextSize(20);
+        heading.setTypeface(AndroidUtilities.bold());
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(dp(8), dp(14), dp(8), dp(14));
+        body.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        OriGramActionButton configure = new OriGramActionButton(getContext(), provider,
+                OriGramActionButton.Kind.ACTION, LocaleController.getString(R.string.OriGramDrawerTitle));
+        configure.setOnClickListener(v -> close(edit));
+        // Keep configuration reachable even when every chat block is empty.
+        body.addView(configure, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    public void setDestinations(int account, boolean dark, boolean showActions, boolean showChats,
+                                java.util.Map<OriGramDrawerItems.Item, Runnable> actions,
                                 java.util.function.LongConsumer openChat) {
         LinearLayout destinations = new LinearLayout(getContext());
         destinations.setOrientation(LinearLayout.VERTICAL);
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
-        OriGramDrawerContent.populate(destinations, provider, account, dark, actions::containsKey,
+        OriGramDrawerContent.populate(destinations, provider, account, dark, showActions, showChats, actions::containsKey,
                 item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)));
     }
 
@@ -364,6 +382,10 @@ public final class OriGramDrawer extends FrameLayout {
             entry.getKey().setImportantForAccessibility(entry.getValue());
         accessibility.clear();
         pendingAction = null;
+        if (!removed) {
+            removed = true;
+            if (onClosed != null) onClosed.run();
+        }
         super.onDetachedFromWindow();
     }
 }

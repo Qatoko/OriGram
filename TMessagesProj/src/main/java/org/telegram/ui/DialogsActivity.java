@@ -3763,6 +3763,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else if (hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT) {
                 actionBar.setBackButtonDrawable(new MenuDrawable());
                 actionBar.setBackButtonContentDescription(getString(R.string.AccDescrMoreOptions));
+                if (actionBar.getBackButton() != null) actionBar.getBackButton().setOnLongClickListener(v -> {
+                    if (!oriGramCanOpenDrawer() || !(getParentActivity() instanceof LaunchActivity)) return false;
+                    BaseFragment top = ((LaunchActivity) getParentActivity()).getActionBarLayout().getLastFragment();
+                    return top instanceof MainTabsActivity && ((MainTabsActivity) top).openOriGramChatPanel(this);
+                });
             }
             if (folderId != 0) {
                 actionBar.setTitle(getString(R.string.ArchivedChats));

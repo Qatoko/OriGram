@@ -23,6 +23,7 @@ public final class OriGramDrawerContent {
     private static int dp(float v) { return AndroidUtilities.dp(v); }
 
     public static void populate(LinearLayout host, Theme.ResourcesProvider provider, int account, boolean dark,
+                                boolean showActions, boolean showChats,
                                 Predicate<OriGramDrawerItems.Item> available,
                                 Consumer<OriGramDrawerItems.Item> action,
                                 java.util.function.LongConsumer openChat) {
@@ -30,7 +31,7 @@ public final class OriGramDrawerContent {
         for (ArrayList<String> group : OriGramDrawerLayout.rows(account)) {
             if (group.size() == 1 && OriGramDrawerLayout.isBlock(group.get(0))) {
                 String key = group.get(0);
-                if (OriGramDrawerLayout.blockLimit(account, key) > 0) {
+                if (showChats && OriGramDrawerLayout.blockLimit(account, key) > 0) {
                     ArrayList<Long> ids = OriGramDrawerLayout.RECENT.equals(key)
                             ? OriGramDrawerChats.recent(account) : OriGramDrawerChats.unread(account);
                     addChatSection(host, provider, account, OriGramDrawerLayout.blockTitle(key), ids, openChat);
@@ -40,8 +41,8 @@ public final class OriGramDrawerContent {
             ArrayList<String> shown = new ArrayList<>();
             for (String key : group) {
                 OriGramDrawerItems.Item item = OriGramDrawerLayout.action(key);
-                if (item != null ? OriGramDrawerItems.isVisible(item) && available.test(item)
-                        : OriGramDrawerChats.chatArguments(account, OriGramDrawerLayout.dialogId(key)) != null) {
+                if (item != null ? showActions && OriGramDrawerItems.isVisible(item) && available.test(item)
+                        : showChats && OriGramDrawerChats.chatArguments(account, OriGramDrawerLayout.dialogId(key)) != null) {
                     shown.add(key);
                 }
             }

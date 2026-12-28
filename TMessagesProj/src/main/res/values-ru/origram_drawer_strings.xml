@@ -15,4 +15,5 @@
     <string name="OriGramDrawerAddChat">Добавить чат</string>
     <string name="OriGramDrawerUnavailableChat">Недоступный чат</string>
     <string name="OriGramDrawerUnreadChats">Непрочитанные чаты</string>
+    <string name="OriGramDrawerSplit">Слева действия, справа чаты</string>
 </resources>

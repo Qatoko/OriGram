@@ -15,7 +15,7 @@ public final class OriGramDrawerItems {
     private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
             SHOWN = "shown_optional", CAPTIONS = "horizontal_captions",
             SIDE = "side", EDGE = "edge_gesture";
-    public static final int LEFT = 0, RIGHT = 1, BOTH = 2;
+    public static final int LEFT = 0, RIGHT = 1, BOTH = 2, SPLIT = 3;
     public static final int MAX_HORIZONTAL = 4;
 
     public enum Item {
@@ -228,11 +228,14 @@ public final class OriGramDrawerItems {
     }
 
     public static int side() {
-        return Math.max(LEFT, Math.min(BOTH, prefs().getInt(SIDE, LEFT)));
+        return Math.max(LEFT, Math.min(SPLIT, prefs().getInt(SIDE, LEFT)));
     }
 
     public static void setSide(int side) {
-        prefs().edit().putInt(SIDE, Math.max(LEFT, Math.min(BOTH, side))).apply();
+        int next = Math.max(LEFT, Math.min(SPLIT, side));
+        SharedPreferences.Editor edit = prefs().edit().putInt(SIDE, next);
+        if (next == SPLIT && side() != SPLIT) edit.putBoolean(EDGE, true);
+        edit.apply();
     }
 
     public static boolean edgeGesture() {
