@@ -488,6 +488,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private boolean groupReady, groupReleased;
     private float dragTouchX, dragTouchY, groupStartX, groupStartY;
     private int groupHoverGeneration;
+    private Runnable groupHoverCallback;
     private final Paint groupHintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final LinearLayout root, panel, additions;
     private final ScrollView additionsScroll;
@@ -1344,12 +1345,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 }
                 final boolean insertBefore = before;
                 final int selectedSection = section;
+                final int dragGeneration = modeGeneration;
                 groupingDrag = null;
                 pendingGroup = null;
                 groupReleased = false;
                 clearGroupHint();
                 recycler.post(() -> {
-                    if (section != selectedSection || sectionChanging || modeChanging || groupingDrag != null) return;
+                    if (dragGeneration != modeGeneration || !recycler.isAttachedToWindow()
+                            || section != selectedSection || sectionChanging || modeChanging || groupingDrag != null) return;
                     if (released && canGroup(source, target)) groupActions(source, target, insertBefore);
                     else if (detach) ungroupAction(source, movedAbove);
                     else adapter.notifyDataSetChanged();
@@ -1624,6 +1627,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
             oriGramBackCleanup = null;
         }
         resetMenuOverlay.dispose();
+        // Cancel a pending drag before detaching its helper, so clearView
+        // cannot commit a group operation after this editor is stopped.
+        groupingDrag = null;
+        pendingGroup = null;
+        groupReleased = false;
+        clearGroupHint();
+        drag.attachToRecyclerView(null);
         modeGeneration++;
         modeChanging = false;
         sectionGeneration++;
@@ -1648,6 +1658,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     @Override protected void onStart() {
         super.onStart();
+        if (!testing() && !gestureMode) drag.attachToRecyclerView(preview);
         if (oriGramBackCleanup != null) oriGramBackCleanup.run();
         oriGramBackCleanup = OriGramSheetMotion.registerPredictiveBack(getWindow(), () -> {
             if (closingFromDrag || modeChanging || gestureMode || resetMenuOverlay.isOpen()) return null;
@@ -1824,17 +1835,31 @@ public final class OriGramMessageMenuEditor extends Dialog {
         preview.invalidate();
         previewHost.invalidate();
         for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
-        if (next != null) preview.postDelayed(() -> {
-            if (generation != groupHoverGeneration || groupingDrag != holder
-                    || !next.equals(findGroupCandidate(holder))) return;
-            groupReady = true;
-            holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-            previewHost.invalidate();
-            for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
-        }, 180);
+        cancelGroupHover();
+        if (next != null) {
+            groupHoverCallback = () -> {
+                groupHoverCallback = null;
+                if (generation != groupHoverGeneration || groupingDrag != holder
+                        || !preview.isAttachedToWindow()
+                        || !next.equals(findGroupCandidate(holder))) return;
+                groupReady = true;
+                holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                previewHost.invalidate();
+                for (int i = 0; i < preview.getChildCount(); i++) preview.getChildAt(i).invalidate();
+            };
+            preview.postDelayed(groupHoverCallback, 180);
+        }
+    }
+
+    private void cancelGroupHover() {
+        if (groupHoverCallback != null) {
+            preview.removeCallbacks(groupHoverCallback);
+            groupHoverCallback = null;
+        }
     }
 
     private void clearGroupHint() {
+        cancelGroupHover();
         groupHoverGeneration++;
         groupCandidate = null;
         groupReady = false;

@@ -107,7 +107,9 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private final OriGramAvatarShapeEditor[] avatarEditors=new OriGramAvatarShapeEditor[DialogCell.ORIGRAM_AVATAR_COUNT];
     private int lastChatAvatarType=DialogCell.ORIGRAM_AVATAR_PERSON;
     private int lastSystemAvatarType=DialogCell.ORIGRAM_AVATAR_SAVED;
+    private boolean refreshRealPending;
     private final Runnable refreshReal = () -> {
+        refreshRealPending = false;
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
             if (UserConfig.getInstance(i).isClientActivated()) {
@@ -900,6 +902,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     public void animateClose(int targetY, OriGramPreviewBackground background, Runnable finish) {
+        flushRefreshReal();
         pendingTab = -1;
         cancelBodyMorph();
         resetMenuOverlay.close(false);
@@ -1250,7 +1253,13 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
 
     private void queueRefreshReal() {
         AndroidUtilities.cancelRunOnUIThread(refreshReal);
+        refreshRealPending = true;
         AndroidUtilities.runOnUIThread(refreshReal, 160);
+    }
+
+    private void flushRefreshReal() {
+        AndroidUtilities.cancelRunOnUIThread(refreshReal);
+        if (refreshRealPending) refreshReal.run();
     }
 
     private void select(int tab) {
@@ -2583,6 +2592,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     @Override protected void onDetachedFromWindow() {
+        flushRefreshReal();
         resetMenuOverlay.dispose();
         clearPreviewSwipe();
         if (gestureOverlay != null) {

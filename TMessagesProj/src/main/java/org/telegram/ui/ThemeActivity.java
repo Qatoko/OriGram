@@ -790,12 +790,24 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final int min, max;
         private final boolean font, brightness;
         private final org.telegram.ui.Components.OriGramCapsuleSlider slider;
+        private boolean shouldRefreshAmbient() {
+            return brightness && isAttachedToWindow() && isShown()
+                    && getWindowVisibility() == View.VISIBLE;
+        }
+
         private final Runnable ambientRefresh = new Runnable() {
             @Override public void run() {
+                if (!shouldRefreshAmbient()) return;
                 reload();
                 postDelayed(this, 500);
             }
         };
+
+        private void updateAmbientRefresh() {
+            if (ambientRefresh == null) return;
+            removeCallbacks(ambientRefresh);
+            if (shouldRefreshAmbient()) post(ambientRefresh);
+        }
 
         AppearanceSlider(Context context, boolean font) {
             this(context, font, false);
@@ -851,10 +863,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (brightness) {
-                removeCallbacks(ambientRefresh);
-                post(ambientRefresh);
-            }
+            updateAmbientRefresh();
+        }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            updateAmbientRefresh();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            updateAmbientRefresh();
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -2062,6 +2081,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         AppearanceAssetsEditor editor = appearanceAssetsEditor;
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
+        editor.removeCallbacks(editor.refreshFontVariation);
         if (animated) appearanceApplyAfterExit = true;
         PreviewSettingsBackground background = previewSettingsBackground;
         if (background != null) {
