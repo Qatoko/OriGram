@@ -178,11 +178,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT)
             entries.add(new Entry(null, PROFILE_SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
-        entries.add(new Entry(null, RECENT, 1));
+        // Enabled blocks are configured directly in the editable layout.
+        if (OriGramDrawerLayout.blockLimit(currentAccount, OriGramDrawerLayout.RECENT) == 0)
+            entries.add(new Entry(null, RECENT, 1));
         if (OriGramDrawerChats.hasHistory(currentAccount))
             entries.add(new Entry(null, CLEAR_HISTORY, 1));
-        entries.add(new Entry(null, UNREAD, 1));
-        entries.add(new Entry(null, DRAFTS, 1));
+        if (OriGramDrawerLayout.blockLimit(currentAccount, OriGramDrawerLayout.UNREAD) == 0)
+            entries.add(new Entry(null, UNREAD, 1));
+        if (OriGramDrawerLayout.blockLimit(currentAccount, OriGramDrawerLayout.DRAFTS) == 0)
+            entries.add(new Entry(null, DRAFTS, 1));
         entries.add(new Entry(null, REMEMBER_SECTIONS, 1));
         boolean heading = false;
         for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
@@ -611,7 +615,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                                     : OriGramDrawerLayout.DRAFTS.equals(e.blockKey) ? R.drawable.filled_fab_compose_32
                                     : R.drawable.msg_markread,
                             getString(OriGramDrawerLayout.blockTitle(e.blockKey)) + " · "
-                                    + OriGramDrawerLayout.blockLimit(currentAccount, e.blockKey), false, null)
+                                    + org.telegram.messenger.LocaleController.formatString(
+                                    R.string.OriGramDrawerBlockMaximum, OriGramDrawerLayout.blockLimit(currentAccount, e.blockKey)), false, null)
                     : item != null ? OriGramDrawerContent.createCell(getContext(), getResourceProvider(),
                     item.icon(dark), getString(item.label(dark)), compact, null)
                     : OriGramDrawerChats.createCell(getContext(), getResourceProvider(), currentAccount,
@@ -627,20 +632,38 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 drag.startDrag(holder);
                 return lifted == holder;
             };
-            if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
+            if (e.blockKey != null || OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
                 label.setOnClickListener(v -> {
                     if (lifted != null || destroyed || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
                     ItemOptions options = ItemOptions.makeOptions(OriGramDrawerSettingsActivity.this, v);
-                    int current = OriGramDrawerLayout.panelFor(currentAccount, e.key());
-                    for (int side : new int[]{OriGramDrawerItems.LEFT, OriGramDrawerItems.RIGHT}) {
-                        options.addChecked(current == side,
-                                getString(side == OriGramDrawerItems.LEFT ? R.string.OriGramDrawerLeftPanel : R.string.OriGramDrawerRightPanel),
-                                () -> {
-                                    if (destroyed || lifted != null || side == OriGramDrawerLayout.panelFor(currentAccount, e.key())) return;
-                                    animateChange(e.key(), () -> {
-                                        if (OriGramDrawerLayout.moveToPanel(currentAccount, e.key(), side)) rebuild();
+                    if (e.blockKey != null) {
+                        for (int limit : new int[]{3, 5, 10}) {
+                            options.addChecked(OriGramDrawerLayout.blockLimit(currentAccount, e.blockKey) == limit,
+                                    org.telegram.messenger.LocaleController.formatString(R.string.OriGramDrawerBlockMaximum, limit),
+                                    () -> {
+                                        if (destroyed || lifted != null
+                                                || OriGramDrawerLayout.blockLimit(currentAccount, e.blockKey) == 0
+                                                || OriGramDrawerLayout.blockLimit(currentAccount, e.blockKey) == limit) return;
+                                        animateChange(e.key(), () -> {
+                                            OriGramDrawerLayout.setBlockLimit(currentAccount, e.blockKey, limit);
+                                            rebuild();
+                                        });
                                     });
-                                });
+                        }
+                    }
+                    if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
+                        if (e.blockKey != null) options.addGap();
+                        int current = OriGramDrawerLayout.panelFor(currentAccount, e.key());
+                        for (int side : new int[]{OriGramDrawerItems.LEFT, OriGramDrawerItems.RIGHT}) {
+                            options.addChecked(current == side,
+                                    getString(side == OriGramDrawerItems.LEFT ? R.string.OriGramDrawerLeftPanel : R.string.OriGramDrawerRightPanel),
+                                    () -> {
+                                        if (destroyed || lifted != null || side == OriGramDrawerLayout.panelFor(currentAccount, e.key())) return;
+                                        animateChange(e.key(), () -> {
+                                            if (OriGramDrawerLayout.moveToPanel(currentAccount, e.key(), side)) rebuild();
+                                        });
+                                    });
+                        }
                     }
                     options.show();
                 });

@@ -39,4 +39,5 @@
     <string name="OriGramDrawerMuteIndicator">Muted notifications</string>
     <string name="OriGramDrawerDraftIndicator">Drafts</string>
     <string name="OriGramDrawerRememberSections">Remember collapsed sections</string>
+    <string name="OriGramDrawerBlockMaximum">Up to %1$d</string>
 </resources>
