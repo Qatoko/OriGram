@@ -9916,7 +9916,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    private boolean oriGramHasArchive() {
+    boolean oriGramHasArchive() {
         return getMessagesController().dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null
                 || !getMessagesController().getDialogs(1).isEmpty();
     }
@@ -9924,6 +9924,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void oriGramOpenArchiveFromFolder() {
         if (!SharedConfig.isOriGramArchiveInFolderMenu() || !oriGramCanRememberFolder()
                 || searching || isPaused || getParentActivity() == null
+                || actionBar.isActionModeShowed() || rightSlidingDialogContainer.hasFragment()
+                || !oriGramHasArchive()) return;
+        oriGramOpenArchiveFromDrawer();
+    }
+
+    void oriGramOpenArchiveFromDrawer() {
+        if (searching || isPaused || getParentActivity() == null
                 || actionBar.isActionModeShowed() || rightSlidingDialogContainer.hasFragment()
                 || !oriGramHasArchive()) return;
         // Use the real archive screen; never inject its synthetic folder dialog
@@ -14519,7 +14526,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }, 0);
     }
 
-    private void openWriteContacts() {
+    void openWriteContacts() {
         Bundle args = new Bundle();
         args.putBoolean("destroyAfterSelect", true);
         presentFragment(new ContactsActivity(args));
@@ -14709,47 +14716,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
-        final boolean isCurrentThemeDark;
-        if (resourceProvider != null) {
-            isCurrentThemeDark = resourceProvider.isDark();
-        } else {
-            isCurrentThemeDark = Theme.isCurrentThemeDark();
-        }
+        final boolean isCurrentThemeDark = oriGramIsCurrentThemeDark();
         io.add(isCurrentThemeDark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
-                getString(isCurrentThemeDark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight), () -> {
-            if (switchingTheme) {
-                return;
-            }
-            switchingTheme = true;
-            SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
-            String dayThemeName = preferences.getString("lastDayTheme", "Blue");
-            if (Theme.getTheme(dayThemeName) == null || Theme.getTheme(dayThemeName).isDark()) {
-                dayThemeName = "Blue";
-            }
-            String nightThemeName = preferences.getString("lastDarkTheme", "Dark Blue");
-            if (Theme.getTheme(nightThemeName) == null || !Theme.getTheme(nightThemeName).isDark()) {
-                nightThemeName = "Dark Blue";
-            }
-            Theme.ThemeInfo themeInfo = Theme.getActiveTheme();
-            if (dayThemeName.equals(nightThemeName)) {
-                if (themeInfo.isDark() || dayThemeName.equals("Dark Blue") || dayThemeName.equals("Night")) {
-                    dayThemeName = "Blue";
-                } else {
-                    nightThemeName = "Dark Blue";
-                }
-            }
-
-            boolean toDark;
-            if (toDark = dayThemeName.equals(themeInfo.getKey())) {
-                themeInfo = Theme.getTheme(nightThemeName);
-            } else {
-                themeInfo = Theme.getTheme(dayThemeName);
-            }
-            switchTheme(themeInfo, toDark);
-            Theme.turnOffAutoNight(BulletinFactory.of(this), () -> {
-                presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
-            });
-        });
+                getString(isCurrentThemeDark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight),
+                this::oriGramToggleDayNight);
         io.addGap();
         io.add(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
             presentFragment(new ContactsActivity(null));
@@ -14758,10 +14728,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             presentFragment(new CallLogActivity());
         });
         io.addGap();
-        io.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), () -> {
-            Bundle args = new Bundle();
-            presentFragment(new GroupCreateActivity(args));
-        });
+        io.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), this::oriGramCreateGroup);
         io.add(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> {
             Bundle args = new Bundle();
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
@@ -15279,6 +15246,69 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onParentScrollToTop() {
         scrollToTop(true, true);
+    }
+
+    boolean oriGramIsCurrentThemeDark() {
+        return resourceProvider != null ? resourceProvider.isDark() : Theme.isCurrentThemeDark();
+    }
+
+    void oriGramToggleDayNight() {
+        if (switchingTheme) {
+            return;
+        }
+        switchingTheme = true;
+        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
+        String dayThemeName = preferences.getString("lastDayTheme", "Blue");
+        if (Theme.getTheme(dayThemeName) == null || Theme.getTheme(dayThemeName).isDark()) {
+            dayThemeName = "Blue";
+        }
+        String nightThemeName = preferences.getString("lastDarkTheme", "Dark Blue");
+        if (Theme.getTheme(nightThemeName) == null || !Theme.getTheme(nightThemeName).isDark()) {
+            nightThemeName = "Dark Blue";
+        }
+        Theme.ThemeInfo themeInfo = Theme.getActiveTheme();
+        if (dayThemeName.equals(nightThemeName)) {
+            if (themeInfo.isDark() || dayThemeName.equals("Dark Blue") || dayThemeName.equals("Night")) {
+                dayThemeName = "Blue";
+            } else {
+                nightThemeName = "Dark Blue";
+            }
+        }
+
+        boolean toDark;
+        if (toDark = dayThemeName.equals(themeInfo.getKey())) {
+            themeInfo = Theme.getTheme(nightThemeName);
+        } else {
+            themeInfo = Theme.getTheme(dayThemeName);
+        }
+        switchTheme(themeInfo, toDark);
+        Theme.turnOffAutoNight(BulletinFactory.of(this), () -> {
+            presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
+        });
+    }
+
+    void oriGramCreateGroup() {
+        if (getMessagesController().isFrozen()) {
+            AccountFrozenAlert.show(currentAccount);
+            return;
+        }
+        presentFragment(new GroupCreateActivity(new Bundle()));
+    }
+
+    void oriGramCreateChannel() {
+        if (getMessagesController().isFrozen()) {
+            AccountFrozenAlert.show(currentAccount);
+            return;
+        }
+        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+        if (!BuildVars.DEBUG_VERSION && preferences.getBoolean("channel_intro", false)) {
+            Bundle args = new Bundle();
+            args.putInt("step", 0);
+            presentFragment(new ChannelCreateActivity(args));
+        } else {
+            presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANNEL_CREATE));
+            preferences.edit().putBoolean("channel_intro", true).commit();
+        }
     }
 
     private void switchTheme(Theme.ThemeInfo themeInfo, boolean toDark) {
