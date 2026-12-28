@@ -38,4 +38,5 @@
     <string name="OriGramDrawerUnreadIndicator">Счётчик непрочитанных</string>
     <string name="OriGramDrawerMuteIndicator">Отключённые уведомления</string>
     <string name="OriGramDrawerDraftIndicator">Черновики</string>
+    <string name="OriGramDrawerRememberSections">Запоминать свёрнутые блоки</string>
 </resources>

@@ -320,8 +320,55 @@ public final class OriGramDrawerLayout {
         if (split != null) save(account, split, null, OriGramDrawerItems.LEFT);
     }
 
+    private static String collapsedKey(String owner, int panel) {
+        return owner + "_collapsed_" + panel;
+    }
+
+    public static boolean rememberCollapsedSections(int account) {
+        String owner = owner(account);
+        return owner != null && prefs().getBoolean(owner + "_remember_collapsed", false);
+    }
+
+    public static void setRememberCollapsedSections(int account, boolean remember) {
+        String owner = owner(account);
+        if (owner == null) return;
+        SharedPreferences.Editor edit = prefs().edit().putBoolean(owner + "_remember_collapsed", remember);
+        if (!remember) clearCollapsedSections(edit, owner);
+        edit.apply();
+    }
+
+    private static void clearCollapsedSections(SharedPreferences.Editor edit, String owner) {
+        for (int panel : new int[]{OriGramDrawerItems.LEFT, OriGramDrawerItems.RIGHT, OriGramDrawerItems.BOTH})
+            edit.remove(collapsedKey(owner, panel));
+    }
+
+    public static HashSet<String> collapsedSections(int account, int panel) {
+        String owner = owner(account);
+        HashSet<String> result = new HashSet<>();
+        if (owner == null || !rememberCollapsedSections(account)) return result;
+        for (String key : prefs().getStringSet(collapsedKey(owner, panel), java.util.Collections.emptySet())) {
+            if (isBlock(key)) result.add(key);
+        }
+        return result;
+    }
+
+    public static void saveCollapsedSections(int account, int panel, java.util.Set<String> sections) {
+        String owner = owner(account);
+        if (owner == null || !rememberCollapsedSections(account)) return;
+        HashSet<String> valid = new HashSet<>(sections);
+        valid.removeIf(key -> !isBlock(key));
+        SharedPreferences.Editor edit = prefs().edit();
+        if (valid.isEmpty()) edit.remove(collapsedKey(owner, panel));
+        else edit.putStringSet(collapsedKey(owner, panel), valid);
+        edit.apply();
+    }
+
     public static void reset(int account) {
         String owner = owner(account);
-        if (owner != null) prefs().edit().remove(owner).remove(owner + "_opposite").remove(owner + "_split_rows").apply();
+        if (owner == null) return;
+        SharedPreferences.Editor edit = prefs().edit().remove(owner).remove(owner + "_opposite")
+                .remove(owner + "_split_rows").remove(owner + "_remember_collapsed");
+        clearCollapsedSections(edit, owner);
+        edit.apply();
     }
 }

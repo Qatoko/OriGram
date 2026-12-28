@@ -237,6 +237,9 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
                                 java.util.Map<OriGramDrawerItems.Item, Runnable> actions,
                                 java.util.function.LongConsumer openChat) {
         watchChats = watchDrafts = false;
+        collapsedSections.clear();
+        // Shared layout has one state; split panels each have their own.
+        collapsedSections.addAll(OriGramDrawerLayout.collapsedSections(account, panel));
         for (java.util.ArrayList<String> row : OriGramDrawerLayout.rowsForPanel(account, panel)) {
             for (String key : row) {
                 if (OriGramDrawerLayout.action(key) == null && OriGramDrawerLayout.visible(account, key)) {
@@ -250,7 +253,11 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
         rebuildDestinations = () -> OriGramDrawerContent.populate(destinations, provider, account, dark, panel,
                 actions::containsKey, item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)),
-                (anchor, did) -> showChatMenu(anchor, did, panel), localDrafts, collapsedSections);
+                (anchor, did) -> showChatMenu(anchor, did, panel), localDrafts, collapsedSections,
+                () -> {
+                    if (!closing && !removed && ownerIsCurrent())
+                        OriGramDrawerLayout.saveCollapsedSections(account, panel, collapsedSections);
+                });
         rebuildDestinations.run();
     }
 

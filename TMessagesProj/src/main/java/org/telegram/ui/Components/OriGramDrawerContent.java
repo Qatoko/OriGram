@@ -29,14 +29,14 @@ public final class OriGramDrawerContent {
                                 java.util.function.LongConsumer openChat,
                                 java.util.function.BiPredicate<View, Long> chatMenu,
                                 java.util.Collection<Long> localDrafts,
-                                java.util.Set<String> collapsedSections) {
+                                java.util.Set<String> collapsedSections, Runnable onSectionsChanged) {
         host.removeAllViews();
         for (ArrayList<String> group : OriGramDrawerLayout.rowsForPanel(account, panel)) {
             if (group.size() == 1 && OriGramDrawerLayout.isBlock(group.get(0))) {
                 String key = group.get(0);
                 if (OriGramDrawerLayout.blockLimit(account, key) > 0) {
                     ChatSection section = new ChatSection(host.getContext(), provider, account, key, openChat, chatMenu,
-                            collapsedSections);
+                            collapsedSections, onSectionsChanged);
                     host.addView(section, new LinearLayout.LayoutParams(-1, -2));
                 }
                 continue;
@@ -94,7 +94,7 @@ public final class OriGramDrawerContent {
         ChatSection(Context context, Theme.ResourcesProvider provider, int account,
                     String key, java.util.function.LongConsumer openChat,
                     java.util.function.BiPredicate<View, Long> chatMenu,
-                    java.util.Set<String> collapsedSections) {
+                    java.util.Set<String> collapsedSections, Runnable onSectionsChanged) {
             super(context);
             this.provider = provider;
             this.account = account;
@@ -114,6 +114,7 @@ public final class OriGramDrawerContent {
             heading.setOnClickListener(v -> {
                 boolean expand = collapsedSections.remove(key);
                 if (!expand) collapsedSections.add(key);
+                if (onSectionsChanged != null) onSectionsChanged.run();
                 heading.setExpanded(expand);
                 // No layout transition during live reconciliation; use one native
                 // bounds transition only for an explicit expand/collapse.
