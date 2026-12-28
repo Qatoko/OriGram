@@ -44,7 +44,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, DRAFTS = 17, ADD_CHAT_LEFT = 18, ADD_CHAT_RIGHT = 19;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -129,17 +129,19 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
 
     private void rebuild() {
         entries.clear();
+        boolean canAddChat = OriGramDrawerChats.pinned(currentAccount).size() < OriGramDrawerChats.MAX_PINNED;
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
             entries.add(new Entry(null, SIDE_HINT, 1));
             entries.add(new Entry(null, LEFT_HEADING, 1));
             appendPanel(OriGramDrawerItems.LEFT);
+            if (canAddChat) entries.add(new Entry(null, ADD_CHAT_LEFT, 1));
             entries.add(new Entry(null, RIGHT_HEADING, 1));
             appendPanel(OriGramDrawerItems.RIGHT);
+            if (canAddChat) entries.add(new Entry(null, ADD_CHAT_RIGHT, 1));
         } else {
             appendPanel(OriGramDrawerItems.BOTH);
+            if (canAddChat) entries.add(new Entry(null, ADD_CHAT, 1));
         }
-        if (OriGramDrawerChats.pinned(currentAccount).size() < OriGramDrawerChats.MAX_PINNED)
-            entries.add(new Entry(null, ADD_CHAT, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, SIDE, 1));
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT)
@@ -410,8 +412,11 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         host.postInvalidateOnAnimation();
     }
 
-    private void choosePinnedChat() {
+    private void choosePinnedChat(int panel) {
         if (lifted != null || destroyed || OriGramDrawerChats.pinned(currentAccount).size() >= OriGramDrawerChats.MAX_PINNED) return;
+        final int account = currentAccount;
+        final long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner == 0) return;
         android.os.Bundle args = new android.os.Bundle();
         args.putBoolean("onlySelect", true);
         args.putBoolean("oriGramDrawerPeerSelection", true);
@@ -419,15 +424,20 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
         args.putString("oriGramAvatarSelectionTitle", getString(R.string.OriGramDrawerAddChat));
         DialogsActivity picker = new DialogsActivity(args);
-        picker.setCurrentAccount(currentAccount);
+        picker.setCurrentAccount(account);
         picker.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
-            if (destroyed) return false;
-            boolean changed = false;
+            if (destroyed || currentAccount != account
+                    || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner) return false;
+            ArrayList<String> added = new ArrayList<>();
             for (org.telegram.messenger.MessagesStorage.TopicKey key : dids) {
-                if (key.topicId == 0) changed |= OriGramDrawerChats.pin(currentAccount, key.dialogId);
+                if (key.topicId == 0 && OriGramDrawerChats.pin(account, key.dialogId))
+                    added.add(OriGramDrawerLayout.chatKey(key.dialogId));
             }
-            if (!changed) return false;
-            OriGramDrawerLayout.persist(currentAccount);
+            if (added.isEmpty()) return false;
+            if (panel != OriGramDrawerItems.BOTH && OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
+                OriGramDrawerLayout.appendToPanel(account, added, panel);
+            }
+            OriGramDrawerLayout.persist(account);
             rebuild();
             fragment.finishFragment();
             return true;
@@ -598,10 +608,12 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                         getString(type == LEFT_HEADING ? R.string.OriGramDrawerLeftPanel
                                 : type == RIGHT_HEADING ? R.string.OriGramDrawerRightPanel
                                 : type == SIDE_HINT ? R.string.OriGramDrawerMoveHint : R.string.OriGramDrawerAddActions));
-            else if (type == ADD_CHAT) {
+            else if (type == ADD_CHAT || type == ADD_CHAT_LEFT || type == ADD_CHAT_RIGHT) {
+                int panel = type == ADD_CHAT_LEFT ? OriGramDrawerItems.LEFT
+                        : type == ADD_CHAT_RIGHT ? OriGramDrawerItems.RIGHT : OriGramDrawerItems.BOTH;
                 OriGramActionButton add = new OriGramActionButton(context, getResourceProvider(),
                         OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerAddChat));
-                add.setOnClickListener(v -> choosePinnedChat());
+                add.setOnClickListener(v -> choosePinnedChat(panel));
                 view = add;
             }
             else if (type == SIDE) {

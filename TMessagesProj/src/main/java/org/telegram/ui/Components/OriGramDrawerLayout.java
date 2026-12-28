@@ -244,13 +244,33 @@ public final class OriGramDrawerLayout {
         return true;
     }
 
+    /** Append a batch in picker order to the requested side, leaving other rows intact. */
+    public static void appendToPanel(int account, ArrayList<String> keys, int panel) {
+        String owner = owner(account);
+        if (owner == null || OriGramDrawerItems.side() != OriGramDrawerItems.SPLIT
+                || panel != OriGramDrawerItems.LEFT && panel != OriGramDrawerItems.RIGHT) return;
+        ArrayList<ArrayList<String>> rows = splitRows(account);
+        HashSet<String> opposite = new HashSet<>(prefs().getStringSet(owner + "_opposite", java.util.Collections.emptySet()));
+        for (String key : keys) {
+            ArrayList<String> from = find(rows, key);
+            if (from == null || dialogId(key) == 0) continue;
+            from.remove(key);
+            if (from.isEmpty()) rows.remove(from);
+            ArrayList<String> row = new ArrayList<>();
+            row.add(key);
+            rows.add(row);
+            if (panel == defaultPanel(key)) opposite.remove(key);
+            else opposite.add(key);
+        }
+        prefs().edit().putString(owner + "_split_rows", encodeRows(rows))
+                .putStringSet(owner + "_opposite", opposite).apply();
+    }
+
     private static void save(int account, ArrayList<ArrayList<String>> rows) {
         save(account, rows, null, OriGramDrawerItems.BOTH);
     }
 
-    private static void save(int account, ArrayList<ArrayList<String>> rows, String moved, int panel) {
-        String owner = owner(account);
-        if (owner == null) return;
+    private static String encodeRows(ArrayList<ArrayList<String>> rows) {
         StringBuilder text = new StringBuilder();
         HashSet<String> seen = new HashSet<>();
         for (ArrayList<String> row : rows) {
@@ -264,9 +284,15 @@ public final class OriGramDrawerLayout {
             if (text.length() != 0) text.append(';');
             text.append(line);
         }
+        return text.toString();
+    }
+
+    private static void save(int account, ArrayList<ArrayList<String>> rows, String moved, int panel) {
+        String owner = owner(account);
+        if (owner == null) return;
         // A split edit never overwrites the layout used by the other modes.
         String layoutKey = panel == OriGramDrawerItems.BOTH ? owner : owner + "_split_rows";
-        SharedPreferences.Editor edit = prefs().edit().putString(layoutKey, text.toString());
+        SharedPreferences.Editor edit = prefs().edit().putString(layoutKey, encodeRows(rows));
         if (moved != null && (panel == OriGramDrawerItems.LEFT || panel == OriGramDrawerItems.RIGHT)) {
             HashSet<String> opposite = new HashSet<>(prefs().getStringSet(owner + "_opposite", java.util.Collections.emptySet()));
             if (panel == defaultPanel(moved)) opposite.remove(moved);
