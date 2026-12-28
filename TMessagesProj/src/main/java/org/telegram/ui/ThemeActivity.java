@@ -132,6 +132,7 @@ import org.telegram.ui.Components.OriGramMessageMenuEditor;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.OriGramPreviewTransition;
+import org.telegram.ui.Components.OriGramPreviewSampleSection;
 import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramSliderStyle;
@@ -1847,7 +1848,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         String iconKey, emojiKey, fontKey;
         volatile int iconRevision, emojiRevision, fontRevision;
         int launcherResource = -1;
-        final LinearLayout[] sections = new LinearLayout[4];
+        final OriGramPreviewSampleSection[] sections = new OriGramPreviewSampleSection[4];
 
         AppearanceAssetsPreview(Context context) {
             super(context);
@@ -1919,8 +1920,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             refreshLauncherIcon();
         }
 
-        private LinearLayout sampleSection(Context context) {
-            LinearLayout section = new LinearLayout(context);
+        private OriGramPreviewSampleSection sampleSection(Context context) {
+            OriGramPreviewSampleSection section = new OriGramPreviewSampleSection(context);
             section.setOrientation(VERTICAL);
             section.setGravity(Gravity.CENTER);
             section.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -1948,6 +1949,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             Context app = getContext().getApplicationContext();
             int resource = app.getApplicationInfo().icon;
             if (resource == launcherResource && launcherIcon.getDrawable() != null) return;
+            sections[0].beginContentChange();
             try {
                 launcherIcon.setImageDrawable(app.getPackageManager().getApplicationIcon(app.getApplicationInfo()));
                 launcherResource = resource;
@@ -1975,6 +1977,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void applySampleFonts(android.graphics.Typeface[] faces) {
+            if (sampleText.getTypeface() == faces[0] && sampleTitle.getTypeface() == faces[1]
+                    && sampleBold.getTypeface() == faces[2] && sampleItalic.getTypeface() == faces[3]) return;
+            sections[1].beginContentChange();
             sampleText.setTypeface(faces[0]);
             sampleTitle.setTypeface(faces[1]);
             sampleBold.setTypeface(faces[2]);
@@ -2030,6 +2035,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     AppearanceAssetsPreview view = target.get();
                     if (view == null || revision != view.iconRevision) return;
                     if (result == null) { view.iconKey = null; return; }
+                    view.sections[2].beginContentChange();
                     for (int i = 0; i < view.icons.length; i++) {
                         if (result[i] != null) view.icons[i].setImageBitmap(result[i]);
                         else view.icons[i].setImageResource(org.telegram.messenger.OriGramAppearanceSamples.iconId(i));
@@ -2049,6 +2055,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     AppearanceAssetsPreview view = target.get();
                     if (view == null || revision != view.emojiRevision) return;
                     if (result == null) { view.emojiKey = null; return; }
+                    view.sections[3].beginContentChange();
                     for (int i = 0; i < view.emojis.length; i++) {
                         if (result[i] != null) view.emojis[i].setImageBitmap(result[i]);
                         else view.emojis[i].setImageDrawable(org.telegram.messenger.Emoji.getEmojiDrawable(
