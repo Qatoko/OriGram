@@ -262,7 +262,7 @@ public final class OriGramDrawerLayout {
         HashSet<String> opposite = new HashSet<>(prefs().getStringSet(owner + "_opposite", java.util.Collections.emptySet()));
         for (String key : keys) {
             ArrayList<String> from = find(rows, key);
-            if (from == null || !visible(account, key) || dialogId(key) == 0 && !isBlock(key)) continue;
+            if (from == null || !visible(account, key)) continue;
             from.remove(key);
             if (from.isEmpty()) rows.remove(from);
             ArrayList<String> row = new ArrayList<>();

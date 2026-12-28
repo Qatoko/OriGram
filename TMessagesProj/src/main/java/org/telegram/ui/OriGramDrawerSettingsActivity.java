@@ -47,7 +47,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_CHAT = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, ADD_CHAT_LEFT = 18, ADD_CHAT_RIGHT = 19, PROFILE_STYLE = 20, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, ADD_BLOCK = 24, ADD_BLOCK_LEFT = 25, ADD_BLOCK_RIGHT = 26;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, PROFILE_SIDE = 15, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_STYLE = 20, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -164,25 +164,30 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         return false;
     }
 
+    private boolean canAddItem() {
+        if (hasDisabledBlocks() || OriGramDrawerChats.pinned(currentAccount).size() < OriGramDrawerChats.MAX_PINNED)
+            return true;
+        for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
+            if (!OriGramDrawerItems.isVisible(item)) return true;
+        }
+        return false;
+    }
+
     private void rebuild() {
         entries.clear();
-        boolean canAddBlock = hasDisabledBlocks();
-        boolean canAddChat = OriGramDrawerChats.pinned(currentAccount).size() < OriGramDrawerChats.MAX_PINNED;
+        boolean canAdd = canAddItem();
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
             OriGramDrawerLayout.ensureSplitLayout(currentAccount);
             entries.add(new Entry(null, SIDE_HINT, 1));
             entries.add(new Entry(null, LEFT_HEADING, 1));
             appendPanel(OriGramDrawerItems.LEFT);
-            if (canAddChat) entries.add(new Entry(null, ADD_CHAT_LEFT, 1));
-            if (canAddBlock) entries.add(new Entry(null, ADD_BLOCK_LEFT, 1));
+            if (canAdd) entries.add(new Entry(null, ADD_ITEM_LEFT, 1));
             entries.add(new Entry(null, RIGHT_HEADING, 1));
             appendPanel(OriGramDrawerItems.RIGHT);
-            if (canAddChat) entries.add(new Entry(null, ADD_CHAT_RIGHT, 1));
-            if (canAddBlock) entries.add(new Entry(null, ADD_BLOCK_RIGHT, 1));
+            if (canAdd) entries.add(new Entry(null, ADD_ITEM_RIGHT, 1));
         } else {
             appendPanel(OriGramDrawerItems.BOTH);
-            if (canAddChat) entries.add(new Entry(null, ADD_CHAT, 1));
-            if (canAddBlock) entries.add(new Entry(null, ADD_BLOCK, 1));
+            if (canAdd) entries.add(new Entry(null, ADD_ITEM, 1));
         }
         entries.add(new Entry(null, PROFILE_STYLE, 1));
         entries.add(new Entry(null, CAPTIONS, 1));
@@ -194,15 +199,6 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         if (OriGramDrawerChats.hasHistory(currentAccount))
             entries.add(new Entry(null, CLEAR_HISTORY, 1));
         entries.add(new Entry(null, REMEMBER_SECTIONS, 1));
-        boolean heading = false;
-        for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
-            if (OriGramDrawerItems.isVisible(item)) continue;
-            if (!heading) {
-                entries.add(new Entry(null, HEADING, 1));
-                heading = true;
-            }
-            entries.add(new Entry(item, HIDDEN, 1));
-        }
         entries.add(new Entry(null, RESET, 1));
         if (grid != null) {
             grid.getSpanSizeLookup().invalidateSpanIndexCache();
@@ -456,23 +452,55 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         host.postInvalidateOnAnimation();
     }
 
-    private void chooseBlock(View anchor, int panel) {
-        if (lifted != null || destroyed || !hasDisabledBlocks()) return;
+    private boolean canAddToPanel(int account, long owner, int panel) {
+        return !destroyed && lifted == null && currentAccount == account
+                && UserConfig.getInstance(account).getClientUserId() == owner
+                && (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) == (panel != OriGramDrawerItems.BOTH);
+    }
+
+    private void chooseItem(View anchor, int panel) {
+        if (lifted != null || destroyed || !canAddItem()) return;
         final int account = currentAccount;
         final long owner = UserConfig.getInstance(account).getClientUserId();
         if (owner == 0) return;
-        ItemOptions options = ItemOptions.makeOptions(this, anchor);
-        for (String key : BLOCK_KEYS) {
-            if (OriGramDrawerLayout.blockLimit(account, key) != 0) continue;
-            options.add(0, getString(OriGramDrawerLayout.blockTitle(key)), () -> {
-                if (destroyed || lifted != null || currentAccount != account
-                        || UserConfig.getInstance(account).getClientUserId() != owner
-                        || OriGramDrawerLayout.blockLimit(account, key) != 0) return;
-                boolean split = OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT;
-                if (split != (panel != OriGramDrawerItems.BOTH)) return;
-                animateChange(key, () -> {
-                    OriGramDrawerLayout.setBlockLimit(account, key, 5);
-                    OriGramDrawerLayout.appendToPanel(account, java.util.Collections.singletonList(key), panel);
+        // The native popup has an actual scroll container for long action lists.
+        ItemOptions options = ItemOptions.makeOptions(this, anchor, false, false);
+        boolean hasChat = OriGramDrawerChats.pinned(account).size() < OriGramDrawerChats.MAX_PINNED;
+        boolean hasBlocks = hasDisabledBlocks();
+        boolean hasActions = false;
+        boolean dark = Theme.isCurrentThemeDark();
+        if (hasChat) {
+            options.add(R.drawable.msg_contacts, getString(R.string.OriGramDrawerAddChat), () -> {
+                if (canAddToPanel(account, owner, panel)) choosePinnedChat(panel);
+            });
+        }
+        if (hasBlocks) {
+            if (hasChat) options.addGap();
+            for (String key : BLOCK_KEYS) {
+                if (OriGramDrawerLayout.blockLimit(account, key) != 0) continue;
+                int icon = OriGramDrawerLayout.RECENT.equals(key) ? R.drawable.msg_contacts
+                        : OriGramDrawerLayout.DRAFTS.equals(key) ? R.drawable.filled_fab_compose_32
+                        : R.drawable.msg_markread;
+                options.add(icon, getString(OriGramDrawerLayout.blockTitle(key)), () -> {
+                    if (!canAddToPanel(account, owner, panel)
+                            || OriGramDrawerLayout.blockLimit(account, key) != 0) return;
+                    animateChange(key, () -> {
+                        OriGramDrawerLayout.setBlockLimit(account, key, 5);
+                        OriGramDrawerLayout.appendToPanel(account, java.util.Collections.singletonList(key), panel);
+                        rebuild();
+                    });
+                });
+            }
+        }
+        for (OriGramDrawerItems.Item item : OriGramDrawerItems.order()) {
+            if (OriGramDrawerItems.isVisible(item)) continue;
+            if (!hasActions && (hasChat || hasBlocks)) options.addGap();
+            hasActions = true;
+            options.add(item.icon(dark), getString(item.label(dark)), () -> {
+                if (!canAddToPanel(account, owner, panel) || OriGramDrawerItems.isVisible(item)) return;
+                animateChange(item.key, () -> {
+                    OriGramDrawerItems.setVisible(item, true);
+                    OriGramDrawerLayout.appendToPanel(account, java.util.Collections.singletonList(item.key), panel);
                     rebuild();
                 });
             });
@@ -502,9 +530,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                     added.add(OriGramDrawerLayout.chatKey(key.dialogId));
             }
             if (added.isEmpty()) return false;
-            if (panel != OriGramDrawerItems.BOTH && OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
-                OriGramDrawerLayout.appendToPanel(account, added, panel);
-            }
+            OriGramDrawerLayout.appendToPanel(account, added, panel);
             OriGramDrawerLayout.persist(account);
             rebuild();
             fragment.finishFragment();
@@ -770,25 +796,17 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             Context context = parent.getContext();
             View view;
             if (type == ACTIVE) view = new ActionRow(context);
-            else if (type == HEADING || type == LEFT_HEADING || type == RIGHT_HEADING || type == SIDE_HINT)
+            else if (type == LEFT_HEADING || type == RIGHT_HEADING || type == SIDE_HINT)
                 view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
                         getString(type == LEFT_HEADING ? R.string.OriGramDrawerLeftPanel
                                 : type == RIGHT_HEADING ? R.string.OriGramDrawerRightPanel
-                                : type == SIDE_HINT ? R.string.OriGramDrawerMoveHint : R.string.OriGramDrawerAddActions));
-            else if (type == ADD_CHAT || type == ADD_CHAT_LEFT || type == ADD_CHAT_RIGHT) {
-                int panel = type == ADD_CHAT_LEFT ? OriGramDrawerItems.LEFT
-                        : type == ADD_CHAT_RIGHT ? OriGramDrawerItems.RIGHT : OriGramDrawerItems.BOTH;
+                                : R.string.OriGramDrawerMoveHint));
+            else if (type == ADD_ITEM || type == ADD_ITEM_LEFT || type == ADD_ITEM_RIGHT) {
+                int panel = type == ADD_ITEM_LEFT ? OriGramDrawerItems.LEFT
+                        : type == ADD_ITEM_RIGHT ? OriGramDrawerItems.RIGHT : OriGramDrawerItems.BOTH;
                 OriGramActionButton add = new OriGramActionButton(context, getResourceProvider(),
-                        OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerAddChat));
-                add.setOnClickListener(v -> choosePinnedChat(panel));
-                view = add;
-            }
-            else if (type == ADD_BLOCK || type == ADD_BLOCK_LEFT || type == ADD_BLOCK_RIGHT) {
-                int panel = type == ADD_BLOCK_LEFT ? OriGramDrawerItems.LEFT
-                        : type == ADD_BLOCK_RIGHT ? OriGramDrawerItems.RIGHT : OriGramDrawerItems.BOTH;
-                OriGramActionButton add = new OriGramActionButton(context, getResourceProvider(),
-                        OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerAddBlock));
-                add.setOnClickListener(v -> chooseBlock(v, panel));
+                        OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerAddItem));
+                add.setOnClickListener(v -> chooseItem(v, panel));
                 view = add;
             }
             else if (type == SIDE) {
@@ -863,7 +881,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                             }).show();
                 });
                 view = clear;
-            } else if (type == HIDDEN || type == CAPTIONS || type == EDGE || type == REMEMBER_SECTIONS) {
+            } else if (type == CAPTIONS || type == EDGE || type == REMEMBER_SECTIONS) {
                 OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(),
                         type == CAPTIONS ? getString(R.string.OriGramDrawerHorizontalCaptions)
                                 : type == EDGE ? getString(R.string.OriGramDrawerEdgeGesture)
@@ -952,13 +970,6 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         }
                     });
                 });
-            } else if (e.type == HIDDEN) {
-                OriGramToggleButton add = (OriGramToggleButton) holder.itemView;
-                boolean dark = Theme.isCurrentThemeDark();
-                add.setText(getString(e.item.label(dark)));
-                add.setLabelIcon(e.item.icon(dark));
-                add.setChecked(false);
-                add.setOnClickListener(v -> setVisible(e.item, true));
             }
         }
     }
