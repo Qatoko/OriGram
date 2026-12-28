@@ -35,7 +35,10 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private final String title;
     private String[] choices;
     public void setChoices(String[] values) {
-        if (!java.util.Arrays.equals(choices, values)) choices = values.clone();
+        if (!java.util.Arrays.equals(choices, values)) {
+            choices = values.clone();
+            releaseHost();
+        }
         refresh();
     }
     public void setDisplayedValue(String value) {
@@ -506,6 +509,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         }
         ActionBarPopupWindow.ActionBarPopupWindowLayout popup =
                 new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), provider);
+        final SimpleButtonMenuHost menuHost = host;
         ChoiceRow[] rows = new ChoiceRow[choices.length];
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
@@ -524,16 +528,18 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
                     Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));
             row.setFocusable(true);
             row.setOnClickListener(v -> {
-                if (!isEnabled() || !isAttachedToWindow() || host == null
-                        || hostOverlay != overlay || !overlay.isOpened() || !overlay.isShown(host)) return;
+                if (!isEnabled() || !isAttachedToWindow() || host != menuHost
+                        || hostOverlay != overlay || !overlay.isOpenMenu(menuHost, popup)) return;
                 choose.accept(index);
                 refresh();
+                // The callback may replace the choices, remove this control or reopen a menu.
+                if (host != menuHost || hostOverlay != overlay || !overlay.isOpenMenu(menuHost, popup)) return;
                 updateRows(rows);
-                if (!multiple && host != null && overlay.isShown(host)) overlay.close(true);
+                if (!multiple) overlay.close(true);
             });
             popup.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         updateRows(rows);
-        overlay.open(host, popup);
+        overlay.open(menuHost, popup);
     }
 }

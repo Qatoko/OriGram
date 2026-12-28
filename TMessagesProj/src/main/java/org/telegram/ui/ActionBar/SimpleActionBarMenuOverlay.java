@@ -218,6 +218,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         return bar == host && item == null && (opened || animating);
     }
 
+    /** Exact open popup identity, excluding closing animations and previously reused hosts. */
+    public boolean isOpenMenu(MenuOverlayHost host, ActionBarPopupWindow.ActionBarPopupWindowLayout popup) {
+        return opened && bar == host && item == null && content == popup;
+    }
+
     /** Opens the menu of a host that is a pill of its own, without menu items: the whole pill grows into the menu. */
     public void open(MenuOverlayHost host, ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
         open(host, null, content);

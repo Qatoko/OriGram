@@ -329,7 +329,11 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         }
         @Override public void setPressed(boolean pressed) {
             boolean changed = pressed != isPressed();
-            super.setPressed(pressed);
+            super.setPressed(pressed && isEnabled());
+            if (!isEnabled()) {
+                resetPressAnimation();
+                return;
+            }
             if (!changed) return;
             cancelPressAnimation();
             float target = pressed ? 1f : 0f;
@@ -360,6 +364,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         }
 
         private void resetPressAnimation() {
+            super.setPressed(false);
             cancelPressAnimation();
             pressProgress = 0f;
             invalidate();
