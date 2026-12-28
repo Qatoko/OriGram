@@ -713,7 +713,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int stickersInfoRow;
     private int stickersSectionRow, mediaSoundSectionRow, otherSectionRow;
     private int mediaSoundHeaderRow, otherHeaderRow;
-    private int cameraEditorRow;
+    private int cameraEditorRow, drawerEditorRow;
     @Keep
     private int liteModeRow;
     private int liteModeInfoRow;
@@ -4384,6 +4384,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         stickersSectionRow = -1;
         mediaSoundHeaderRow = -1;
         cameraEditorRow = -1;
+        drawerEditorRow = -1;
         otherHeaderRow = -1;
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
@@ -4494,6 +4495,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // The chat-list editor owns its layout and swipe controls.
             chatListRow = rowCount++;
             chatListInfoRow = rowCount++;
+            drawerEditorRow = rowCount++;
             cameraEditorRow = rowCount++;
 
             hidingRow = rowCount++;
@@ -4997,6 +4999,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 openAppearanceAssets();
             } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
                 openMessageMenuEditor();
+            } else if (position == drawerEditorRow && currentType == THEME_TYPE_BASIC) {
+                presentFragment(new OriGramDrawerSettingsActivity());
             } else if (position == cameraEditorRow && currentType == THEME_TYPE_BASIC) {
                 presentFragment(new OriGramCameraSettingsActivity());
             } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
@@ -7529,7 +7533,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == cameraEditorRow) {
+                    if (position == drawerEditorRow) {
+                        cell.setText(getString(R.string.OriGramDrawerTitle), false);
+                    } else if (position == cameraEditorRow) {
                         cell.setText(getString(R.string.OriGramCameraCamera), false);
                     } else if (position == systemFontRow && currentType == THEME_TYPE_BASIC) {
                         boolean requested = org.telegram.messenger.OriGramSystemFonts.requested(cell.getContext());
@@ -7885,7 +7891,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
                     position == contactsReimportRow || position == contactsSortRow ||
-                    position == bluetoothScoRow || position == searchEngineRow || position == cameraEditorRow) {
+                    position == bluetoothScoRow || position == searchEngineRow || position == cameraEditorRow || position == drawerEditorRow) {
                 return TYPE_TEXT_SETTING;
             } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow) {
                 return TYPE_TEXT_INFO_PRIVACY;

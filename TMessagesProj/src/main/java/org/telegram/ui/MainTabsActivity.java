@@ -952,31 +952,30 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         drawer.setAccountSection(accountRows,
                 UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT ? this::addNextAccount : null);
-        drawer.addDestination(R.drawable.filled_fab_compose_32, getString(R.string.NewMessageTitle),
-                source::openWriteContacts);
-        drawer.addDestination(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> {
-            Bundle args = new Bundle();
-            args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-            presentFragment(new ChatActivity(args));
-        });
-        if (source.oriGramHasArchive()) {
-            drawer.addDestination(R.drawable.msg_archive, getString(R.string.ArchivedChats),
-                    source::oriGramOpenArchiveFromDrawer);
-        }
-        drawer.addDestination(R.drawable.outline_groups_24, getString(R.string.NewGroup),
-                source::oriGramCreateGroup);
-        drawer.addDestination(R.drawable.msg_channel, getString(R.string.NewChannel),
-                source::oriGramCreateChannel);
-        drawer.addDestination(R.drawable.msg_contacts, getString(R.string.Contacts),
-                () -> presentFragment(new ContactsActivity(null)));
-        drawer.addDestination(R.drawable.msg_calls, getString(R.string.Calls),
-                () -> presentFragment(new CallLogActivity()));
-        drawer.addDestination(R.drawable.msg_settings_old, getString(R.string.Settings),
-                () -> presentFragment(new SettingsActivity()));
         boolean dark = source.oriGramIsCurrentThemeDark();
-        drawer.addDestination(dark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
-                getString(dark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight),
-                source::oriGramToggleDayNight);
+        for (org.telegram.ui.Components.OriGramDrawerItems.Item item :
+                org.telegram.ui.Components.OriGramDrawerItems.visibleItems()) {
+            Runnable action;
+            switch (item) {
+                case COMPOSE: action = source::openWriteContacts; break;
+                case SAVED: action = () -> {
+                    Bundle args = new Bundle();
+                    args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
+                    presentFragment(new ChatActivity(args));
+                }; break;
+                case ARCHIVE:
+                    if (!source.oriGramHasArchive()) continue;
+                    action = source::oriGramOpenArchiveFromDrawer; break;
+                case GROUP: action = source::oriGramCreateGroup; break;
+                case CHANNEL: action = source::oriGramCreateChannel; break;
+                case CONTACTS: action = () -> presentFragment(new ContactsActivity(null)); break;
+                case CALLS: action = () -> presentFragment(new CallLogActivity()); break;
+                case SETTINGS: action = () -> presentFragment(new SettingsActivity()); break;
+                case THEME: action = source::oriGramToggleDayNight; break;
+                default: continue;
+            }
+            drawer.addDestination(item.icon(dark), getString(item.label(dark)), action);
+        }
         drawer.setProfileAction(this::openProfileFromSettings);
         contentView.addView(drawer, LayoutHelper.createFrame(-1, -1));
         drawer.bringToFront();
