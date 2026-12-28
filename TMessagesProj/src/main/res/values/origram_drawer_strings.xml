@@ -9,4 +9,6 @@
     <string name="OriGramDrawerRight">Right</string>
     <string name="OriGramDrawerBoth">Both sides</string>
     <string name="OriGramDrawerEdgeGesture">Swipe from near the edge</string>
+    <string name="OriGramDrawerRecentChats">Recent chats</string>
+    <string name="OriGramDrawerRecentOff">Off</string>
 </resources>

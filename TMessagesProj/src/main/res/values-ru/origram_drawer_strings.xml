@@ -9,4 +9,6 @@
     <string name="OriGramDrawerRight">Справа</string>
     <string name="OriGramDrawerBoth">С обеих сторон</string>
     <string name="OriGramDrawerEdgeGesture">Свайп от края</string>
+    <string name="OriGramDrawerRecentChats">Недавние чаты</string>
+    <string name="OriGramDrawerRecentOff">Выключено</string>
 </resources>

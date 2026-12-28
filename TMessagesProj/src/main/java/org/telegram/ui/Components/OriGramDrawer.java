@@ -165,6 +165,19 @@ public final class OriGramDrawer extends FrameLayout {
                 item -> close(actions.get(item)));
     }
 
+    public void addRecentChats(int account, java.util.function.LongConsumer openChat) {
+        java.util.ArrayList<Long> chats = OriGramDrawerChats.recent(account);
+        if (chats.isEmpty()) return;
+        TextView heading = OriGramSettingsCapsules.heading(getContext(), provider,
+                LocaleController.getString(R.string.OriGramDrawerRecentChats));
+        body.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        for (long did : chats) {
+            View row = OriGramDrawerChats.createRow(getContext(), provider, account, did,
+                    () -> close(() -> openChat.accept(did)));
+            if (row != null) body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
     private View destinationRow(int icon, CharSequence label, Runnable action) {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);

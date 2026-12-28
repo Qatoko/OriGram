@@ -30133,6 +30133,10 @@ public class ChatActivity extends BaseFragment implements
     public void onBecomeFullyVisible() {
         isFullyVisible = true;
         super.onBecomeFullyVisible();
+        if (chatMode == MODE_DEFAULT && !isTopic && !isThreadChat() && !isInPreviewMode()
+                && getParentLayout() != null && getParentLayout().getLastFragment() == this) {
+            org.telegram.ui.Components.OriGramDrawerChats.recordVisit(currentAccount, dialog_id);
+        }
         AndroidUtilities.runOnUIThread(this::restoreOriGramChatMediaDraft);
         if (showCloseChatDialogLater) {
             showDialog(closeChatDialog);
