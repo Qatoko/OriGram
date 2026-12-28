@@ -11,7 +11,28 @@ import java.util.LinkedHashSet;
 
 /** A single row model for actions and account-owned chat shortcuts. */
 public final class OriGramDrawerLayout {
+    public static final String RECENT = "block:recent", UNREAD = "block:unread";
+
     private OriGramDrawerLayout() {}
+
+    public static boolean isBlock(String key) {
+        return RECENT.equals(key) || UNREAD.equals(key);
+    }
+
+    public static int blockLimit(int account, String key) {
+        return RECENT.equals(key) ? OriGramDrawerChats.limit(account)
+                : UNREAD.equals(key) ? OriGramDrawerChats.unreadLimit(account) : 0;
+    }
+
+    public static void setBlockLimit(int account, String key, int limit) {
+        if (RECENT.equals(key)) OriGramDrawerChats.setLimit(account, limit);
+        else if (UNREAD.equals(key)) OriGramDrawerChats.setUnreadLimit(account, limit);
+    }
+
+    public static int blockTitle(String key) {
+        return RECENT.equals(key) ? org.telegram.messenger.R.string.OriGramDrawerRecentChats
+                : org.telegram.messenger.R.string.OriGramDrawerUnreadChats;
+    }
 
     private static SharedPreferences prefs() {
         return ApplicationLoader.applicationContext.getSharedPreferences("origram_drawer_layout", 0);
@@ -48,6 +69,11 @@ public final class OriGramDrawerLayout {
             row.add(chatKey(did));
             result.add(row);
         }
+        for (String key : new String[]{RECENT, UNREAD}) {
+            ArrayList<String> row = new ArrayList<>();
+            row.add(key);
+            result.add(row);
+        }
         return result;
     }
 
@@ -63,6 +89,14 @@ public final class OriGramDrawerLayout {
             ArrayList<String> row = new ArrayList<>();
             for (String key : serialized.split(",")) {
                 if (!remaining.remove(key)) continue;
+                if (isBlock(key)) {
+                    if (!row.isEmpty()) result.add(row);
+                    ArrayList<String> block = new ArrayList<>();
+                    block.add(key);
+                    result.add(block);
+                    row = new ArrayList<>();
+                    continue;
+                }
                 if (row.size() == OriGramDrawerItems.MAX_HORIZONTAL) {
                     result.add(row);
                     row = new ArrayList<>();
@@ -84,13 +118,15 @@ public final class OriGramDrawerLayout {
         return null;
     }
 
-    private static boolean visible(String key) {
+    public static boolean visible(int account, String key) {
+        if (isBlock(key)) return blockLimit(account, key) > 0;
         OriGramDrawerItems.Item item = action(key);
         return item == null ? dialogId(key) != 0 : OriGramDrawerItems.isVisible(item);
     }
 
     public static boolean canMove(int account, String source, String target, boolean join) {
-        if (source == null || target == null || !visible(source) || !visible(target)) return false;
+        if (source == null || target == null || !visible(account, source) || !visible(account, target)
+                || join && (isBlock(source) || isBlock(target))) return false;
         ArrayList<ArrayList<String>> rows = rows(account);
         ArrayList<String> from = find(rows, source), to = find(rows, target);
         if (from == null || to == null) return false;

@@ -28,6 +28,15 @@ public final class OriGramDrawerContent {
                                 java.util.function.LongConsumer openChat) {
         host.removeAllViews();
         for (ArrayList<String> group : OriGramDrawerLayout.rows(account)) {
+            if (group.size() == 1 && OriGramDrawerLayout.isBlock(group.get(0))) {
+                String key = group.get(0);
+                if (OriGramDrawerLayout.blockLimit(account, key) > 0) {
+                    ArrayList<Long> ids = OriGramDrawerLayout.RECENT.equals(key)
+                            ? OriGramDrawerChats.recent(account) : OriGramDrawerChats.unread(account);
+                    addChatSection(host, provider, account, OriGramDrawerLayout.blockTitle(key), ids, openChat);
+                }
+                continue;
+            }
             ArrayList<String> shown = new ArrayList<>();
             for (String key : group) {
                 OriGramDrawerItems.Item item = OriGramDrawerLayout.action(key);
@@ -58,6 +67,22 @@ public final class OriGramDrawerContent {
                 row.addView(cell, lp);
             }
             if (row.getChildCount() > 0) host.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
+    private static void addChatSection(LinearLayout host, Theme.ResourcesProvider provider, int account,
+                                       int title, ArrayList<Long> chats, java.util.function.LongConsumer openChat) {
+        boolean added = false;
+        for (long did : chats) {
+            View row = OriGramDrawerChats.createRow(host.getContext(), provider, account, did,
+                    () -> openChat.accept(did));
+            if (row == null) continue;
+            if (!added) {
+                host.addView(OriGramSettingsCapsules.heading(host.getContext(), provider,
+                        LocaleController.getString(title)), new LinearLayout.LayoutParams(-1, -2));
+                added = true;
+            }
+            host.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 

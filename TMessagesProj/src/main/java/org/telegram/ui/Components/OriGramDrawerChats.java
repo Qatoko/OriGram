@@ -52,6 +52,40 @@ public final class OriGramDrawerChats {
         edit.apply();
     }
 
+    public static int unreadLimit(int account) {
+        String owner = owner(account);
+        if (owner == null) return 0;
+        int n = prefs().getInt(owner + "_unread_limit", 0);
+        return n == 3 || n == 5 || n == 10 ? n : 0;
+    }
+
+    public static void setUnreadLimit(int account, int value) {
+        String owner = owner(account);
+        if (owner == null) return;
+        int n = value == 3 || value == 5 || value == 10 ? value : 0;
+        prefs().edit().putInt(owner + "_unread_limit", n).apply();
+    }
+
+    public static ArrayList<Long> unread(int account) {
+        ArrayList<Long> result = new ArrayList<>();
+        int max = unreadLimit(account);
+        if (max == 0) return result;
+        MessagesController controller = MessagesController.getInstance(account);
+        java.util.HashSet<Long> seen = new java.util.HashSet<>(pinned(account));
+        // Keep the native dialog order and avoid repeating pinned shortcuts.
+        for (int folder : new int[]{0, 1}) {
+            ArrayList<TLRPC.Dialog> dialogs = controller.getDialogs(folder);
+            if (dialogs == null) continue;
+            for (TLRPC.Dialog dialog : dialogs) {
+                if (dialog == null || dialog.unread_count <= 0 && !dialog.unread_mark
+                        || !seen.add(dialog.id) || chatArguments(account, dialog.id) == null) continue;
+                result.add(dialog.id);
+                if (result.size() >= max) return result;
+            }
+        }
+        return result;
+    }
+
     public static final int MAX_PINNED = 20;
 
     private static ArrayList<Long> read(String owner) {
