@@ -179,7 +179,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     public void setChatPanelHeader(Runnable edit) {
         profile.setVisibility(GONE);
         TextView heading = new TextView(getContext());
-        heading.setText(LocaleController.getString(R.string.MainTabsChats));
+        heading.setText(LocaleController.getString(R.string.OriGramDrawerRightPanel));
         heading.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
         heading.setTextSize(20);
         heading.setTypeface(AndroidUtilities.bold());
@@ -193,14 +193,23 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         body.addView(configure, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    public void setDestinations(int account, boolean dark, boolean showActions, boolean showChats,
+    public void setDestinations(int account, boolean dark, int panel,
                                 java.util.Map<OriGramDrawerItems.Item, Runnable> actions,
                                 java.util.function.LongConsumer openChat) {
-        watchChats = showChats;
+        watchChats = false;
+        for (java.util.ArrayList<String> row : OriGramDrawerLayout.rowsForPanel(account, panel)) {
+            for (String key : row) {
+                if (OriGramDrawerLayout.action(key) == null && OriGramDrawerLayout.visible(account, key)) {
+                    watchChats = true;
+                    break;
+                }
+            }
+            if (watchChats) break;
+        }
         destinations = new LinearLayout(getContext());
         destinations.setOrientation(LinearLayout.VERTICAL);
         body.addView(destinations, new LinearLayout.LayoutParams(-1, -2));
-        OriGramDrawerContent.populate(destinations, provider, account, dark, showActions, showChats, actions::containsKey,
+        OriGramDrawerContent.populate(destinations, provider, account, dark, panel, actions::containsKey,
                 item -> close(actions.get(item)), did -> close(() -> openChat.accept(did)));
     }
 

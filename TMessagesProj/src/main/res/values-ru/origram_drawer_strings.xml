@@ -15,6 +15,9 @@
     <string name="OriGramDrawerAddChat">Добавить чат</string>
     <string name="OriGramDrawerUnavailableChat">Недоступный чат</string>
     <string name="OriGramDrawerUnreadChats">Непрочитанные чаты</string>
-    <string name="OriGramDrawerSplit">Слева действия, справа чаты</string>
+    <string name="OriGramDrawerSplit">Разные панели</string>
     <string name="OriGramDrawerMarkedUnread">Отмечен как непрочитанный</string>
+    <string name="OriGramDrawerLeftPanel">Левая панель</string>
+    <string name="OriGramDrawerRightPanel">Правая панель</string>
+    <string name="OriGramDrawerMoveHint">Нажмите на пункт, чтобы выбрать сторону</string>
 </resources>

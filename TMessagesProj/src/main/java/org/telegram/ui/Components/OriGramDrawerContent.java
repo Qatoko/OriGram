@@ -23,15 +23,15 @@ public final class OriGramDrawerContent {
     private static int dp(float v) { return AndroidUtilities.dp(v); }
 
     public static void populate(LinearLayout host, Theme.ResourcesProvider provider, int account, boolean dark,
-                                boolean showActions, boolean showChats,
+                                int panel,
                                 Predicate<OriGramDrawerItems.Item> available,
                                 Consumer<OriGramDrawerItems.Item> action,
                                 java.util.function.LongConsumer openChat) {
         host.removeAllViews();
-        for (ArrayList<String> group : OriGramDrawerLayout.rows(account)) {
+        for (ArrayList<String> group : OriGramDrawerLayout.rowsForPanel(account, panel)) {
             if (group.size() == 1 && OriGramDrawerLayout.isBlock(group.get(0))) {
                 String key = group.get(0);
-                if (showChats && OriGramDrawerLayout.blockLimit(account, key) > 0) {
+                if (OriGramDrawerLayout.blockLimit(account, key) > 0) {
                     ChatSection section = new ChatSection(host.getContext(), provider, account, key, openChat);
                     host.addView(section, new LinearLayout.LayoutParams(-1, -2));
                     section.refresh();
@@ -41,8 +41,8 @@ public final class OriGramDrawerContent {
             ArrayList<String> shown = new ArrayList<>();
             for (String key : group) {
                 OriGramDrawerItems.Item item = OriGramDrawerLayout.action(key);
-                if (item != null ? showActions && OriGramDrawerItems.isVisible(item) && available.test(item)
-                        : showChats && OriGramDrawerChats.chatArguments(account, OriGramDrawerLayout.dialogId(key)) != null) {
+                if (item != null ? OriGramDrawerItems.isVisible(item) && available.test(item)
+                        : OriGramDrawerChats.chatArguments(account, OriGramDrawerLayout.dialogId(key)) != null) {
                     shown.add(key);
                 }
             }

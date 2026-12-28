@@ -1080,7 +1080,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
             actions.put(item, action);
         }
-        drawer.setDestinations(currentAccount, dark, !chatPanel, !split || chatPanel, actions, did -> {
+        int panel = !split ? org.telegram.ui.Components.OriGramDrawerItems.BOTH
+                : fromRight ? org.telegram.ui.Components.OriGramDrawerItems.RIGHT
+                : org.telegram.ui.Components.OriGramDrawerItems.LEFT;
+        drawer.setDestinations(currentAccount, dark, panel, actions, did -> {
             Bundle args = org.telegram.ui.Components.OriGramDrawerChats.chatArguments(currentAccount, did);
             if (args == null || destroyed || !getMessagesController().checkCanOpenChat(args, this)) return;
             ChatActivity chat = new ChatActivity(args);

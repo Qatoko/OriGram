@@ -113,6 +113,36 @@ public final class OriGramDrawerLayout {
         return result;
     }
 
+    private static int defaultPanel(String key) {
+        return action(key) != null ? OriGramDrawerItems.LEFT : OriGramDrawerItems.RIGHT;
+    }
+
+    /** Overrides are account-owned and only affect the split mode. */
+    public static int panelFor(int account, String key) {
+        int side = defaultPanel(key);
+        String owner = owner(account);
+        if (owner != null && prefs().getStringSet(owner + "_opposite", java.util.Collections.emptySet()).contains(key))
+            return side == OriGramDrawerItems.LEFT ? OriGramDrawerItems.RIGHT : OriGramDrawerItems.LEFT;
+        return side;
+    }
+
+    public static void setPanel(int account, String key, int side) {
+        String owner = owner(account);
+        if (owner == null || key == null || side != OriGramDrawerItems.LEFT && side != OriGramDrawerItems.RIGHT) return;
+        HashSet<String> opposite = new HashSet<>(prefs().getStringSet(owner + "_opposite", java.util.Collections.emptySet()));
+        if (side == defaultPanel(key)) opposite.remove(key);
+        else opposite.add(key);
+        prefs().edit().putStringSet(owner + "_opposite", opposite).apply();
+    }
+
+    public static ArrayList<ArrayList<String>> rowsForPanel(int account, int panel) {
+        ArrayList<ArrayList<String>> rows = rows(account);
+        if (panel == OriGramDrawerItems.BOTH) return rows;
+        for (ArrayList<String> row : rows) row.removeIf(key -> panelFor(account, key) != panel);
+        rows.removeIf(ArrayList::isEmpty);
+        return rows;
+    }
+
     private static ArrayList<String> find(ArrayList<ArrayList<String>> rows, String key) {
         for (ArrayList<String> row : rows) if (row.contains(key)) return row;
         return null;
@@ -127,6 +157,8 @@ public final class OriGramDrawerLayout {
     public static boolean canMove(int account, String source, String target, boolean join) {
         if (source == null || target == null || !visible(account, source) || !visible(account, target)
                 || join && (isBlock(source) || isBlock(target))) return false;
+        if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT
+                && panelFor(account, source) != panelFor(account, target)) return false;
         ArrayList<ArrayList<String>> rows = rows(account);
         ArrayList<String> from = find(rows, source), to = find(rows, target);
         if (from == null || to == null) return false;
@@ -176,6 +208,6 @@ public final class OriGramDrawerLayout {
 
     public static void reset(int account) {
         String owner = owner(account);
-        if (owner != null) prefs().edit().remove(owner).apply();
+        if (owner != null) prefs().edit().remove(owner).remove(owner + "_opposite").apply();
     }
 }

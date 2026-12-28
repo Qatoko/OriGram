@@ -28,6 +28,7 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDrawerItems;
 import org.telegram.ui.Components.OriGramDrawerChats;
@@ -43,7 +44,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment {
-    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11;
+    private static final int SPANS = 12, ACTIVE = 0, HIDDEN = 1, HEADING = 2, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, RECENT = 7, ADD_CHAT = 10, UNREAD = 11, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -104,9 +105,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
         return position < 0 || position >= entries.size() ? null : entries.get(position);
     }
 
-    private void rebuild() {
-        entries.clear();
-        for (ArrayList<String> group : OriGramDrawerLayout.rows(currentAccount)) {
+    private void appendPanel(int panel) {
+        for (ArrayList<String> group : OriGramDrawerLayout.rowsForPanel(currentAccount, panel)) {
             ArrayList<String> shown = new ArrayList<>();
             for (String key : group) {
                 if (OriGramDrawerLayout.visible(currentAccount, key)) shown.add(key);
@@ -116,6 +116,19 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 entries.add(OriGramDrawerLayout.isBlock(key) ? new Entry(key)
                         : new Entry(item, ACTIVE, shown.size(), OriGramDrawerLayout.dialogId(key)));
             }
+        }
+    }
+
+    private void rebuild() {
+        entries.clear();
+        if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
+            entries.add(new Entry(null, SIDE_HINT, 1));
+            entries.add(new Entry(null, LEFT_HEADING, 1));
+            appendPanel(OriGramDrawerItems.LEFT);
+            entries.add(new Entry(null, RIGHT_HEADING, 1));
+            appendPanel(OriGramDrawerItems.RIGHT);
+        } else {
+            appendPanel(OriGramDrawerItems.BOTH);
         }
         if (OriGramDrawerChats.pinned(currentAccount).size() < OriGramDrawerChats.MAX_PINNED)
             entries.add(new Entry(null, ADD_CHAT, 1));
@@ -451,6 +464,25 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                 drag.startDrag(holder);
                 return lifted == holder;
             };
+            if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
+                label.setOnClickListener(v -> {
+                    if (lifted != null || destroyed || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
+                    ItemOptions options = ItemOptions.makeOptions(OriGramDrawerSettingsActivity.this, v);
+                    int current = OriGramDrawerLayout.panelFor(currentAccount, e.key());
+                    for (int side : new int[]{OriGramDrawerItems.LEFT, OriGramDrawerItems.RIGHT}) {
+                        options.addChecked(current == side,
+                                getString(side == OriGramDrawerItems.LEFT ? R.string.OriGramDrawerLeftPanel : R.string.OriGramDrawerRightPanel),
+                                () -> {
+                                    if (destroyed || lifted != null || side == OriGramDrawerLayout.panelFor(currentAccount, e.key())) return;
+                                    animateChange(e.key(), () -> {
+                                        OriGramDrawerLayout.setPanel(currentAccount, e.key(), side);
+                                        rebuild();
+                                    });
+                                });
+                    }
+                    options.show();
+                });
+            }
             label.setOnLongClickListener(hold);
             label.setFocusable(true);
             setOnLongClickListener(hold);
@@ -471,6 +503,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                     });
                 } else if (e.item != null) setVisible(e.item, false);
                 else animateChange(e.key(), () -> {
+                    OriGramDrawerLayout.setPanel(currentAccount, e.key(), OriGramDrawerItems.RIGHT);
                     OriGramDrawerChats.unpin(currentAccount, e.dialogId);
                     OriGramDrawerLayout.persist(currentAccount);
                     rebuild();
@@ -521,8 +554,11 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
             Context context = parent.getContext();
             View view;
             if (type == ACTIVE) view = new ActionRow(context);
-            else if (type == HEADING) view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
-                    getString(R.string.OriGramDrawerAddActions));
+            else if (type == HEADING || type == LEFT_HEADING || type == RIGHT_HEADING || type == SIDE_HINT)
+                view = OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                        getString(type == LEFT_HEADING ? R.string.OriGramDrawerLeftPanel
+                                : type == RIGHT_HEADING ? R.string.OriGramDrawerRightPanel
+                                : type == SIDE_HINT ? R.string.OriGramDrawerMoveHint : R.string.OriGramDrawerAddActions));
             else if (type == ADD_CHAT) {
                 OriGramActionButton add = new OriGramActionButton(context, getResourceProvider(),
                         OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerAddChat));
@@ -536,10 +572,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                         getString(R.string.OriGramDrawerBoth), getString(R.string.OriGramDrawerSplit)},
                         i -> OriGramDrawerItems.side() == i, i -> {
                             if (lifted != null || destroyed || OriGramDrawerItems.side() == i) return;
-                            OriGramDrawerItems.setSide(i);
-                            for (int p = 0; p < entries.size(); p++) {
-                                if (entries.get(p).type == EDGE) notifyItemChanged(p);
-                            }
+                            animateChange(null, () -> {
+                                OriGramDrawerItems.setSide(i);
+                                rebuild();
+                            });
                         }, false, null);
             } else if (type == RECENT || type == UNREAD) {
                 final String block = type == RECENT ? OriGramDrawerLayout.RECENT : OriGramDrawerLayout.UNREAD;
