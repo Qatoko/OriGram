@@ -29,8 +29,14 @@ public final class OriGramValueText extends TextView {
             return;
         }
         CharSequence previous = getText();
-        // On rapid taps keep the more visible layer, rather than fading from a blank frame.
-        if (outgoing != null && progress < .5f) previous = outgoing;
+        // A -> B -> A reverses the two existing layers at exactly their
+        // current positions and opacity, rather than restarting the fade.
+        boolean reverse = animate && outgoing != null && TextUtils.equals(outgoing, value)
+                && OriGramPressMotion.canAnimate(this) && getWidth() > 0 && getHeight() > 0;
+        float start = reverse ? 1f - progress : 0f;
+        int nextDirection = reverse ? -this.direction : Integer.signum(direction);
+        // For an unrelated third value keep the dominant visible layer.
+        if (!reverse && outgoing != null && progress < .5f) previous = outgoing;
         finish();
         if (!animate || !OriGramPressMotion.canAnimate(this)
                 || getWidth() <= 0 || getHeight() <= 0 || TextUtils.isEmpty(previous)
@@ -39,10 +45,16 @@ public final class OriGramValueText extends TextView {
             return;
         }
         outgoing = TextUtils.stringOrSpannedString(previous);
-        this.direction = Integer.signum(direction);
-        progress = 0f;
+        this.direction = nextDirection;
+        progress = start;
         setText(value);
-        animator = OriGramPreviewTransition.contentAnimator(0f, 1f);
+        if (start >= 1f) {
+            finish();
+            return;
+        }
+        animator = OriGramPreviewTransition.contentAnimator(start, 1f);
+        if (reverse) animator.setDuration(Math.max(60L,
+                Math.round(OriGramPreviewTransition.CONTENT_DURATION * (1f - start))));
         animator.addUpdateListener(a -> {
             if (animator != a) return;
             progress = (Float) a.getAnimatedValue();

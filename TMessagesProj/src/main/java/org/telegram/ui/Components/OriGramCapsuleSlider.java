@@ -150,10 +150,17 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
 
     public void setMarker(float fraction) {
         float next = fraction < 0f ? -1f : Math.min(1f, fraction);
-        if (next == markerTarget) return;
+        if (next == markerTarget) {
+            if (markerAnimator != null && (!isEnabled() || !OriGramPressMotion.canAnimate(this))) {
+                cancelMarkerAnimation();
+                marker = markerTarget;
+                track.invalidate();
+            }
+            return;
+        }
         markerTarget = next;
         cancelMarkerAnimation();
-        if (marker < 0f || next < 0f || !OriGramPressMotion.canAnimate(this)) {
+        if (marker < 0f || next < 0f || !isEnabled() || !OriGramPressMotion.canAnimate(this)) {
             marker = next;
             track.invalidate();
             return;
@@ -191,7 +198,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     @Override public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
         if (track == null) return;
-        if (!enabled) track.cancelGesture();
+        if (!enabled) settleMotion();
         track.setEnabled(enabled);
         previous.setEnabled(enabled);
         next.setEnabled(enabled);
@@ -200,11 +207,11 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
 
     private void render() {
         CharSequence text = formatter.apply(index);
-        value.setValue(text, Integer.compare(index, renderedIndex), !dragging);
+        value.setValue(text, Integer.compare(index, renderedIndex), !dragging && isEnabled());
         renderedIndex = index;
         track.setContentDescription(title + ": " + text);
         float fraction = max == min ? 0f : (index - min) / (float) (max - min);
-        if (Float.isNaN(displayed) || !OriGramPressMotion.canAnimate(this)) {
+        if (Float.isNaN(displayed) || !isEnabled() || !OriGramPressMotion.canAnimate(this)) {
             cancelProgressAnimation();
             progressFollow.stop();
             displayed = target = fraction;
@@ -235,6 +242,25 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         track.invalidate();
     }
 
+    private void settleMotion() {
+        track.cancelGesture();
+        progressFollow.stop();
+        cancelProgressAnimation();
+        cancelMarkerAnimation();
+        displayed = target = max == min ? 0f : (index - min) / (float) (max - min);
+        marker = markerTarget;
+        value.setValue(formatter.apply(index), 0, false);
+        track.invalidate();
+    }
+
+    /** Give the discrete value animation ownership after a drag finishes. */
+    private void finishDragMotion() {
+        dragging = false;
+        progressFollow.stop();
+        target = Float.NaN;
+        render();
+    }
+
     private void preview(int requested) {
         int next = clamp(requested);
         if (index == next) return;
@@ -252,6 +278,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
 
     private void step(int direction) {
         if (!isEnabled()) return;
+        track.cancelGesture();
         preview(index + direction);
         commit();
         track.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
@@ -278,6 +305,16 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         render();
+    }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE && track != null && value != null) settleMotion();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE && track != null && value != null) settleMotion();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -435,12 +472,10 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         }
         private void cancelGesture() {
             if (!tracking) return;
-            tracking = dragging = false;
+            tracking = false;
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-            if (index != committed) {
-                index = committed;
-                render();
-            }
+            index = committed;
+            finishDragMotion();
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (!isEnabled()) return false;
@@ -468,13 +503,15 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
                     tracking = false;
                     boolean apply = dragging || Math.abs(event.getY() - downY) <= slop;
                     if (apply) position(event.getX());
-                    dragging = false;
+                    else index = committed;
+                    if (dragging) finishDragMotion();
+                    else render();
                     getParent().requestDisallowInterceptTouchEvent(false);
                     if (apply) {
                         commit();
                         performClick();
                         sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
-                    } else { index = committed; render(); }
+                    }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_POINTER_DOWN:
@@ -509,6 +546,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId() && args != null) {
                 float progress = args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN);
                 if (!Float.isFinite(progress)) return false;
+                cancelGesture();
                 preview(Math.round(progress));
                 commit();
                 return true;

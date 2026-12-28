@@ -200,7 +200,7 @@ public final class OriGramSettingsCapsules {
 
         public void setExpanded(boolean value, boolean animated) {
             if (expanded == value) {
-                if (motion != null && !OriGramPressMotion.canAnimate(group)) settle();
+                if (motion != null && (!animated || !OriGramPressMotion.canAnimate(group))) settle();
                 return;
             }
             expanded = value;
@@ -245,10 +245,17 @@ public final class OriGramSettingsCapsules {
             animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             animator.addUpdateListener(animation -> {
                 if (motion != animator) return;
+                if (!OriGramPressMotion.canAnimate(group)) {
+                    settle();
+                    return;
+                }
                 float progress = (Float) animation.getAnimatedValue();
-                rows.getLayoutParams().height = Math.round(start + (end - start) * progress);
+                int height = Math.round(start + (end - start) * progress);
+                if (rows.getLayoutParams().height != height) {
+                    rows.getLayoutParams().height = height;
+                    rows.requestLayout();
+                }
                 rows.setAlpha(startAlpha + ((value ? 1f : 0f) - startAlpha) * progress);
-                rows.requestLayout();
             });
             animator.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
