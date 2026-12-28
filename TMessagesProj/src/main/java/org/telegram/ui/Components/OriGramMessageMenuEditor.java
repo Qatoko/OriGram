@@ -524,6 +524,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private boolean sectionChanging, modeChanging;
     private int modeGeneration;
     private int sectionGeneration;
+    private androidx.core.view.OneShotPreDrawListener transitionStart, additionsRestore;
+    private final android.util.SparseIntArray additionsPositions = new android.util.SparseIntArray();
+    private int builtAdditionsPage = -1, restoreAdditionsPage = -1;
     private OriGramPreviewEditor.TabStrip tabSurface;
     private final OriGramPreviewEditor.TitleView heading;
     private final FrameLayout editorHost;
@@ -1631,6 +1634,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (gestureSelectionAnimator != null) gestureSelectionAnimator.cancel();
         titleMotion.cancel(heading);
         clearPreviewTransition();
+        rememberAdditionsPosition();
+        cancelAdditionsRestore();
         OriGramPreviewEditor.resetPage(preview);
         OriGramPreviewEditor.resetPage(additionsScroll);
         updateTabs();
@@ -1896,6 +1901,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         additionsScroll.invalidate();
     }
 
+    private void scheduleTransitionStart(Runnable action) {
+        if (transitionStart != null) transitionStart.removeListener();
+        transitionStart = androidx.core.view.OneShotPreDrawListener.add(root, () -> {
+            transitionStart = null;
+            action.run();
+        });
+    }
+
     private void animateBodyMode(Runnable change) {
         modeChanging = true;
         int generation = ++modeGeneration;
@@ -1903,8 +1916,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         beginBodyMorph();
         suspendPreviewAnimator();
         change.run();
-        androidx.core.view.OneShotPreDrawListener.add(root, () -> {
+        scheduleTransitionStart(() -> {
             if (generation != modeGeneration || !root.isAttachedToWindow()) return;
+            restoreAdditionsNow();
             preparePreviewMorph();
             prepareBodyMorph();
             if (bodyMorph == null && previewMorph == null) {
@@ -1916,6 +1930,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             ValueAnimator motion = OriGramControlMorph.animator();
             previewTransition = motion;
             motion.addUpdateListener(a -> {
+                if (previewTransition != motion || generation != modeGeneration) return;
                 float t = (Float) a.getAnimatedValue();
                 previewFrame(t);
                 bodyFrame(t);
@@ -1933,6 +1948,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private void clearPreviewTransition() {
+        if (transitionStart != null) {
+            transitionStart.removeListener();
+            transitionStart = null;
+        }
         ValueAnimator motion = previewTransition;
         previewTransition = null;
         if (motion != null) motion.cancel();
@@ -2017,6 +2036,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         clearPreviewTransition();
         preview.stopScroll();
         additionsScroll.fling(0);
+        restoreAdditionsNow();
         ArrayList<OriGramControlMorph.Tile> from = captureTransfer(action, !toHidden, transferGlyphFrom);
         if (from == null) {
             change.run();
@@ -2040,8 +2060,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         change.run();
 
         // Reveal an offscreen destination behind the captured frame before the flight.
-        androidx.core.view.OneShotPreDrawListener.add(root, () -> {
+        scheduleTransitionStart(() -> {
             if (generation != modeGeneration || transferMorph == null || !root.isAttachedToWindow()) return;
+            restoreAdditionsNow();
             View target = findTransferRow(action, toHidden);
             if (toHidden && target != null) {
                 RectF row = positionInEditor(target), visible = positionInEditor(additionsScroll);
@@ -2051,8 +2072,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             } else if (!toHidden) {
                 if (target == null) {
                     ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(targetPosition, 0);
-                    androidx.core.view.OneShotPreDrawListener.add(root,
-                            () -> startActionFlight(action, toHidden, generation));
+                    scheduleTransitionStart(() -> startActionFlight(action, toHidden, generation));
                     return;
                 }
                 RectF row = positionInEditor(target), visible = positionInEditor(previewHost);
@@ -2076,6 +2096,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ValueAnimator motion = OriGramControlMorph.animator();
         previewTransition = motion;
         motion.addUpdateListener(a -> {
+            if (previewTransition != motion || generation != modeGeneration) return;
             transferProgress = (Float) a.getAnimatedValue();
             if (transferMorph != null) transferMorph.setProgress(transferProgress);
             editorHost.invalidate();
@@ -2147,6 +2168,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             @Override public boolean onPreDraw() {
                 root.getViewTreeObserver().removeOnPreDrawListener(this);
                 if (generation != sectionGeneration || !root.isAttachedToWindow()) return true;
+                restoreAdditionsNow();
                 preparePreviewMorph();
                 prepareBodyMorph();
                 sectionViewportTo = previewHost.getHeight();
@@ -2181,7 +2203,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     sectionChanging = false;
                     if (!gestureMode) drag.attachToRecyclerView(preview);
                     if (sectionTarget != section && root.isAttachedToWindow()) {
-                        androidx.core.view.OneShotPreDrawListener.add(root, () -> {
+                        scheduleTransitionStart(() -> {
                             if (!sectionChanging && !modeChanging && sectionTarget != section
                                     && root.isAttachedToWindow()) startSectionTransition(sectionTarget);
                         });
@@ -2232,7 +2254,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
         updateHeader(true);
         rebuildAdditions();
-        additionsScroll.scrollTo(0, 0);
         animateSection(generation);
     }
 
@@ -2240,6 +2261,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void switchTestSection(int target) {
         dismissTestPopup();
         if (resetMenuOverlay.isOpen()) resetMenuOverlay.close(false);
+        rememberAdditionsPosition();
+        cancelAdditionsRestore();
+        builtAdditionsPage = -1;
         ++sectionGeneration;
         clearPreviewTransition();
         sectionChanging = false;
@@ -2263,7 +2287,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             adapter.notifyDataSetChanged();
             ((LinearLayoutManager) preview.getLayoutManager()).scrollToPositionWithOffset(0, 0);
             rebuildAdditions();
-            additionsScroll.scrollTo(0, 0);
         }
         updateTabs();
         updateHeader();
@@ -2530,7 +2553,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
             adapter.notifyItemRangeChanged(0, adapter.getItemCount());
             renderedGestureSlot = -1;
             rebuildAdditions();
-            additionsScroll.scrollTo(0, 0);
         });
     }
 
@@ -2762,9 +2784,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 }
                 editor.apply();
                 adapter.notifyItemRangeChanged(0, adapter.getItemCount());
-                int scrollY = additionsScroll.getScrollY();
                 rebuildAdditions();
-                additionsScroll.post(() -> additionsScroll.scrollTo(0, scrollY));
             });
         }
         popup.showAsDropDown(anchor, (anchor.getWidth() - dp(208)) / 2, -dp(4));
@@ -2782,7 +2802,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         if (!GESTURE_NATIVE.equals(key) && !GESTURE_NONE.equals(key) && !GESTURE_REACTION.equals(key) && !canAssignToSelectedSide(currentEntry(key))) return;
         currentPrefs().edit().putString(gesturePreference(selectedGesture), key).apply();
         selectGestureSlot(-1);
-        additionsScroll.smoothScrollTo(0, 0);
     }
 
     private void addGestureAction(String key, String label, int icon, boolean selected, Runnable click) {
@@ -2943,12 +2962,46 @@ public final class OriGramMessageMenuEditor extends Dialog {
         additions.addView(heading, new LinearLayout.LayoutParams(-1, dp(28)));
     }
 
+    private int additionsPage() {
+        // Per section: available actions, gesture overview, six assignment slots.
+        return section * 16 + (gestureMode ? selectedGesture + 2 : 0);
+    }
+
+    private void rememberAdditionsPosition() {
+        if (builtAdditionsPage >= 0 && restoreAdditionsPage != builtAdditionsPage)
+            additionsPositions.put(builtAdditionsPage, additionsScroll.getScrollY());
+    }
+
+    private void cancelAdditionsRestore() {
+        if (additionsRestore != null) {
+            additionsRestore.removeListener();
+            additionsRestore = null;
+        }
+        restoreAdditionsPage = -1;
+    }
+
+    private void restoreAdditionsNow() {
+        int page = restoreAdditionsPage;
+        cancelAdditionsRestore();
+        if (!testing() && page >= 0 && page == builtAdditionsPage && page == additionsPage())
+            additionsScroll.scrollTo(0, additionsPositions.get(page, 0));
+    }
+
+    private void scheduleAdditionsRestore() {
+        restoreAdditionsPage = builtAdditionsPage;
+        additionsRestore = androidx.core.view.OneShotPreDrawListener.add(additionsScroll, this::restoreAdditionsNow);
+    }
+
     private void rebuildAdditions() {
         if (testing()) return;
+        rememberAdditionsPosition();
+        cancelAdditionsRestore();
+        builtAdditionsPage = additionsPage();
         if (gestureSelectionAnimator != null) gestureSelectionAnimator.cancel();
         additions.removeAllViews();
         if (gestureMode) {
             rebuildGestures();
+            scheduleAdditionsRestore();
             root.requestLayout();
             return;
         }
@@ -3011,6 +3064,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             additions.addView(empty, new LinearLayout.LayoutParams(-1, dp(48)));
         }
         groupAvailableActions();
+        scheduleAdditionsRestore();
         root.requestLayout();
     }
 
