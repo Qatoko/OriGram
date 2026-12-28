@@ -1099,8 +1099,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 finishGeometryTransition();
                 return;
             }
-            if (!isAttachedToWindow() || !isShown() || getWindowVisibility() != View.VISIBLE
-                    || getWidth() <= 0 || getHeight() <= 0) return;
+            if (!isAttachedToWindow() || !isShown() || !isHardwareAccelerated()
+                    || getWindowVisibility() != View.VISIBLE || getWidth() <= 0 || getHeight() <= 0) return;
             Rect visible = new Rect();
             if (!getLocalVisibleRect(visible) || visible.isEmpty()) return;
             if (affected != null && !visible.intersect(affected)) return;
@@ -1859,6 +1859,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         String iconKey, emojiKey, fontKey;
         volatile int iconRevision, emojiRevision, fontRevision;
         int launcherResource = -1;
+        private boolean sampleColorsInitialized;
+        private int sampleSurfaceColor, sampleInkColor, sampleTileColor;
         final OriGramPreviewSampleSection[] sections = new OriGramPreviewSampleSection[4];
 
         AppearanceAssetsPreview(Context context) {
@@ -1976,15 +1978,30 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void updateSampleColors() {
-            setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_windowBackgroundWhite)));
+            int surface = getThemedColor(Theme.key_windowBackgroundWhite);
             int text = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-            sampleTitle.setTextColor(text);
-            sampleText.setTextColor(text);
-            sampleBold.setTextColor(text);
-            sampleItalic.setTextColor(text);
-            for (ImageView icon : icons) icon.setColorFilter(text);
-            for (LinearLayout section : sections) section.setBackground(
-                    Theme.createRoundRectDrawable(dp(12), getThemedColor(Theme.key_windowBackgroundGray)));
+            int tile = getThemedColor(Theme.key_windowBackgroundGray);
+            if (sampleColorsInitialized && sampleSurfaceColor == surface
+                    && sampleInkColor == text && sampleTileColor == tile) return;
+            // Do not fade an old theme over the new colors or recreate the
+            // backgrounds on every asynchronous font/icon/emoji refresh.
+            for (OriGramPreviewSampleSection section : sections) section.finishContentChange();
+            if (!sampleColorsInitialized || sampleSurfaceColor != surface)
+                setBackground(Theme.createRoundRectDrawable(dp(16), surface));
+            if (!sampleColorsInitialized || sampleInkColor != text) {
+                sampleTitle.setTextColor(text);
+                sampleText.setTextColor(text);
+                sampleBold.setTextColor(text);
+                sampleItalic.setTextColor(text);
+                for (ImageView icon : icons) icon.setColorFilter(text);
+            }
+            if (!sampleColorsInitialized || sampleTileColor != tile) {
+                for (LinearLayout section : sections) section.setBackground(Theme.createRoundRectDrawable(dp(12), tile));
+            }
+            sampleSurfaceColor = surface;
+            sampleInkColor = text;
+            sampleTileColor = tile;
+            sampleColorsInitialized = true;
         }
 
         private void applySampleFonts(android.graphics.Typeface[] faces) {

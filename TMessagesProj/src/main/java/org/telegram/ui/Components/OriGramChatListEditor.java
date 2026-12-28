@@ -1197,7 +1197,10 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     private void beginPreviewChange() {
         if (previewSwiping || previewSwipeAnimator != null || folderOffset != 0f
                 || preview.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
-                || bodyMorph != null || pendingTab >= 0) return;
+                || bodyMorph != null || pendingTab >= 0) {
+            previewCard.finishContentChange();
+            return;
+        }
         previewCard.beginContentChange();
     }
 
@@ -1551,8 +1554,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             addControl(exceptions);
         } else if (selected == 2) {
             OriGramSecondsControl seconds = new OriGramSecondsControl(getContext(), provider,
-                    SharedConfig.SECONDS_CHAT_LIST, () -> {
-                beginPreviewChange();
+                    SharedConfig.SECONDS_CHAT_LIST, this::beginPreviewChange, () -> {
                 refreshPreview();
                 queueRefreshReal();
             });
