@@ -58,7 +58,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private final Runnable refreshChats = new Runnable() {
         @Override public void run() {
             refreshQueued = false;
-            if (removed || closing || !isAttachedToWindow() || destinations == null) return;
+            if (removed || closing || !isAttachedToWindow() || destinations == null || !ownerIsCurrent()) return;
             if (refreshBlocked()) return;
             long remaining = 120L - (android.os.SystemClock.uptimeMillis() - lastScrollAt);
             if (remaining > 0L) {
@@ -226,10 +226,14 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         heading.setGravity(Gravity.CENTER);
         heading.setPadding(dp(8), dp(14), dp(8), dp(14));
         body.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        setEditorAction(edit);
+    }
+
+    /** Keep the editor reachable even if the user hides every navigation shortcut. */
+    public void setEditorAction(Runnable edit) {
         OriGramActionButton configure = new OriGramActionButton(getContext(), provider,
                 OriGramActionButton.Kind.ACTION, LocaleController.getString(R.string.OriGramDrawerTitle));
         configure.setOnClickListener(v -> close(edit));
-        // Keep configuration reachable even when every chat block is empty.
         body.addView(configure, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -436,7 +440,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     }
 
     @Override public void didReceivedNotification(int id, int account, Object... args) {
-        if (account != this.account || !observingChats || closing || removed) return;
+        if (account != this.account || !observingChats || closing || removed || !ownerIsCurrent()) return;
         // Native changes use the in-memory projection. Local changes need a new header snapshot.
         if (watchDrafts && id == NotificationCenter.oriGramDraftInventoryChanged
                 && args.length > 0 && Boolean.TRUE.equals(args[0])) queueLocalDraftRead();
@@ -628,7 +632,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         pendingAction = null;
         if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
         if (onClosed != null) onClosed.run();
-        if (action != null) action.run();
+        if (action != null && ownerIsCurrent()) action.run();
     }
 
     @Override protected void onDetachedFromWindow() {
