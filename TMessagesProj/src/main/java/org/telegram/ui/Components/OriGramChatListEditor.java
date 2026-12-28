@@ -860,10 +860,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         int height = OriGramPreviewLayout.availableHeight(heightSpec, this);
         int panelChrome = OriGramPreviewLayout.panelChrome(panel.getPaddingBottom());
         if (foldersOnly) panelChrome -= dp(OriGramPreviewEditor.TAB_HEIGHT + OriGramPreviewLayout.TAB_BOTTOM_DP);
-        int previewSize = foldersOnly
-                ? previewHeight()
-                : OriGramPreviewLayout.fitPreview(height, previewHeight(), panelChrome,
-                        controlsScroll.getPaddingBottom() + dp(44));
+        // Use the available space as the stable cap, not the changing
+        // natural height: HeightMotion snaps only on real constraint changes.
+        int cap = OriGramPreviewLayout.fitPreview(height, height, panelChrome,
+                controlsScroll.getPaddingBottom() + dp(44));
+        int previewSize = smoothPreviewHeight(widthSpec, cap, previewHeight());
         int bodySize = OriGramPreviewLayout.bodyHeight(height, previewSize, panelChrome);
         if (controlsScroll.getLayoutParams().height != bodySize) {
             controlsScroll.getLayoutParams().height = bodySize;

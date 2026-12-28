@@ -2217,9 +2217,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
             preview.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            int previewHeight = OriGramPreviewLayout.fitPreview(height, preview.getMeasuredHeight(),
-                    OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP, scroll.getPaddingBottom() + dp(48));
-            previewViewport.getLayoutParams().height = previewHeight;
+            int cap = OriGramPreviewLayout.fitPreview(height, height,
+                    dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP),
+                    scroll.getPaddingBottom() + dp(48));
+            int previewHeight = smoothPreviewHeight(widthSpec, cap, preview.getMeasuredHeight());
+            if (previewViewport.getLayoutParams().height != previewHeight) {
+                previewViewport.getLayoutParams().height = previewHeight;
+                previewViewport.forceLayout();
+                panel.forceLayout();
+            }
             super.onMeasure(widthSpec, heightSpec);
         }
 

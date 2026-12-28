@@ -719,35 +719,56 @@ public final class OriGramSheetMotion {
             boolean sameConstraints = previousWidthSpec == widthSpec && previousHeightSpec == heightSpec;
             previousWidthSpec = widthSpec;
             previousHeightSpec = heightSpec;
-            if (target < 0 || !sameConstraints || !view.isLaidOut() || !view.isShown()
+            if (target < 0 || !sameConstraints || !view.isLaidOut() || !OriGramPressMotion.canAnimate(view)
                     || View.MeasureSpec.getMode(heightSpec) == View.MeasureSpec.EXACTLY) {
                 reset();
                 return target = displayed = natural;
             }
             if (target != natural) {
-                if (animator != null) animator.cancel();
+                cancelAnimator();
                 target = natural;
-                animator = ValueAnimator.ofInt(displayed, target);
-                animator.setDuration(HEIGHT_DURATION);
-                animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                animator.addUpdateListener(animation -> {
-                    int next = (Integer) animation.getAnimatedValue();
-                    if (next != displayed) {
-                        displayed = next;
-                        view.requestLayout();
-                    }
-                });
-                animator.start();
+                if (displayed != target) {
+                    ValueAnimator motion = ValueAnimator.ofInt(displayed, target);
+                    animator = motion;
+                    motion.setDuration(HEIGHT_DURATION);
+                    motion.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                    motion.addUpdateListener(animation -> {
+                        if (animator != motion) return;
+                        int next = (Integer) animation.getAnimatedValue();
+                        if (!OriGramPressMotion.canAnimate(view)) {
+                            next = target;
+                            cancelAnimator();
+                        }
+                        if (next != displayed) {
+                            displayed = next;
+                            view.requestLayout();
+                        }
+                    });
+                    motion.addListener(new android.animation.AnimatorListenerAdapter() {
+                        @Override public void onAnimationEnd(android.animation.Animator animation) {
+                            if (animator != motion) return;
+                            animator = null;
+                            if (displayed != target) {
+                                displayed = target;
+                                view.requestLayout();
+                            }
+                        }
+                    });
+                    motion.start();
+                }
             }
             return View.MeasureSpec.getMode(heightSpec) == View.MeasureSpec.AT_MOST
                     ? Math.min(displayed, View.MeasureSpec.getSize(heightSpec)) : displayed;
         }
 
+        private void cancelAnimator() {
+            ValueAnimator previous = animator;
+            animator = null;
+            if (previous != null) previous.cancel();
+        }
+
         void reset() {
-            if (animator != null) {
-                animator.cancel();
-                animator = null;
-            }
+            cancelAnimator();
             target = displayed = -1;
         }
     }
