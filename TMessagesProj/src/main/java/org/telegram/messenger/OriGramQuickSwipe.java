@@ -1,5 +1,8 @@
 package org.telegram.messenger;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -33,6 +36,65 @@ public final class OriGramQuickSwipe {
     public static boolean shouldCommit(int direction, float dx, float dy, float minimum) {
         return (direction == NEXT && dx <= -minimum || direction == PREVIOUS && dx >= minimum)
                 && Math.abs(dx) >= 1.8f * Math.abs(dy);
+    }
+
+    /** Opt-in, bounded in-memory visit order. No disk history or drawer preference changes. */
+    public static final RecentHistory RECENT = new RecentHistory();
+
+    public static final class RecentHistory {
+        private static final int MAX_VISITS = 30, MAX_SCOPES = 16;
+        private final HashMap<Integer, AccountHistory> accounts = new HashMap<>();
+        private long generation;
+
+        private static final class AccountHistory {
+            final long owner;
+            final LinkedHashMap<Long, ArrayList<Long>> scopes = new LinkedHashMap<>(16, .75f, true);
+            AccountHistory(long owner) { this.owner = owner; }
+        }
+
+        public synchronized void clear() {
+            accounts.clear();
+            generation++;
+        }
+
+        public synchronized long generation() { return generation; }
+
+        private AccountHistory account(int slot, long owner) {
+            AccountHistory history = accounts.get(slot);
+            if (owner == 0) {
+                accounts.remove(slot);
+                return null;
+            }
+            if (history == null || history.owner != owner) {
+                history = new AccountHistory(owner);
+                accounts.put(slot, history);
+            }
+            return history;
+        }
+
+        public synchronized void visit(int slot, long owner, long scope, long id) {
+            if (id == 0) return;
+            AccountHistory history = account(slot, owner);
+            if (history == null) return;
+            ArrayList<Long> ids = history.scopes.get(scope);
+            if (ids == null) {
+                ids = new ArrayList<>();
+                history.scopes.put(scope, ids);
+                while (history.scopes.size() > MAX_SCOPES) {
+                    history.scopes.remove(history.scopes.keySet().iterator().next());
+                }
+            }
+            if (!ids.isEmpty() && ids.get(0) == id) return;
+            ids.remove(Long.valueOf(id));
+            ids.add(0, id);
+            if (ids.size() > MAX_VISITS) ids.remove(ids.size() - 1);
+        }
+
+        public synchronized ArrayList<Long> snapshot(int slot, long owner, long scope) {
+            AccountHistory history = account(slot, owner);
+            ArrayList<Long> ids = history == null ? null : history.scopes.get(scope);
+            return ids == null ? new ArrayList<>() : new ArrayList<>(ids);
+        }
     }
 
     public static <T> T neighbor(List<T> ordered, Predicate<T> current, Predicate<T> eligible, int direction) {

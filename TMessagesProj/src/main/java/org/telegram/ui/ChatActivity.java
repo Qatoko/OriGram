@@ -12903,8 +12903,74 @@ public class ChatActivity extends BaseFragment implements
         return topic != null && topic.id != getTopicId() && !topic.hidden && topic.topicStartMessage != null;
     }
 
+    private ArrayList<Long> oriGramQuickRecentSequence;
+    private long oriGramQuickRecentOwner, oriGramQuickRecentScope, oriGramQuickRecentGeneration = -1;
+
+    private boolean oriGramQuickRecentEnabled() {
+        return SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
+                && SharedConfig.MessageOption.HEADER_SWIPE_RECENT.enabled();
+    }
+
+    private long oriGramQuickRecentScope() { return isTopic ? dialog_id : 0; }
+
+    private void recordOriGramQuickVisit() {
+        if (!oriGramQuickRecentEnabled() || currentAccount != UserConfig.selectedAccount
+                || chatMode != MODE_DEFAULT || dialog_id == 0 || DialogObject.isEncryptedDialog(dialog_id)
+                || getMessagesController().isPromoDialog(dialog_id, false) || getMessagesController().isNewsOnlyDialog(dialog_id)
+                || isInsideContainer || inBubbleMode || isInPreviewMode() || isReport()
+                || currentChat == null && currentUser == null
+                || currentChat != null && (ChatObject.isNotInChat(currentChat) || ChatObject.isMonoForum(currentChat))
+                || !isTopic && isThreadChat()
+                || parentLayout == null || parentLayout.getLastFragment() != this) return;
+        OriGramQuickSwipe.RECENT.visit(currentAccount, getUserConfig().getClientUserId(),
+                oriGramQuickRecentScope(), isTopic ? getTopicId() : dialog_id);
+    }
+
+    /** Freeze the visit order across successive swipes so a visit cannot reverse
+     * the direction of the next gesture. The list still revalidates every target. */
+    private long oriGramQuickRecentNeighbor(int direction) {
+        final long owner = getUserConfig().getClientUserId(), scope = oriGramQuickRecentScope();
+        final long generation = OriGramQuickSwipe.RECENT.generation();
+        final long current = isTopic ? getTopicId() : dialog_id;
+        if (owner == 0) return 0;
+        if (oriGramQuickRecentSequence == null || oriGramQuickRecentOwner != owner
+                || oriGramQuickRecentScope != scope || oriGramQuickRecentGeneration != generation
+                || !oriGramQuickRecentSequence.contains(current)) {
+            recordOriGramQuickVisit();
+            oriGramQuickRecentSequence = OriGramQuickSwipe.RECENT.snapshot(currentAccount, owner, scope);
+            oriGramQuickRecentOwner = owner;
+            oriGramQuickRecentScope = scope;
+            oriGramQuickRecentGeneration = generation;
+        }
+        java.util.HashSet<Long> candidates = new java.util.HashSet<>(oriGramQuickRecentSequence);
+        candidates.remove(current);
+        if (candidates.isEmpty()) return 0;
+        java.util.HashSet<Long> eligible = new java.util.HashSet<>();
+        if (isTopic) {
+            java.util.List<TLRPC.TL_forumTopic> topics = getMessagesController().getTopicsController().getTopics(-dialog_id);
+            if (topics != null) for (TLRPC.TL_forumTopic topic : topics) {
+                if (topic != null && candidates.contains((long) topic.id) && oriGramEligibleQuickTopic(topic)) {
+                    eligible.add((long) topic.id);
+                    if (eligible.size() == candidates.size()) break;
+                }
+            }
+        } else {
+            ArrayList<TLRPC.Dialog> dialogs = oriGramQuickDialogs();
+            if (dialogs != null) for (TLRPC.Dialog dialog : dialogs) {
+                if (dialog != null && candidates.contains(dialog.id) && oriGramEligibleQuickDialog(dialog)) {
+                    eligible.add(dialog.id);
+                    if (eligible.size() == candidates.size()) break;
+                }
+            }
+        }
+        Long target = OriGramQuickSwipe.neighbor(oriGramQuickRecentSequence,
+                id -> id == current, eligible::contains, direction);
+        return target == null ? 0 : target;
+    }
+
     private long oriGramQuickNeighbor(int direction) {
         if (!oriGramQuickSwipeAllowed()) return 0;
+        if (oriGramQuickRecentEnabled()) return oriGramQuickRecentNeighbor(direction);
         if (isTopic) {
             TLRPC.TL_forumTopic next = OriGramQuickSwipe.neighbor(
                     getMessagesController().getTopicsController().getTopics(-dialog_id),
@@ -13008,6 +13074,13 @@ public class ChatActivity extends BaseFragment implements
         // Native replacement preserves the previous list in the navigation stack.
         // Do not set the vertical pull transition or clear the saved scroll position.
         if (next instanceof ChatActivity) {
+            if (!panelSelection && oriGramQuickRecentEnabled() && oriGramQuickRecentSequence != null) {
+                ChatActivity destination = (ChatActivity) next;
+                destination.oriGramQuickRecentSequence = oriGramQuickRecentSequence;
+                destination.oriGramQuickRecentOwner = oriGramQuickRecentOwner;
+                destination.oriGramQuickRecentScope = oriGramQuickRecentScope;
+                destination.oriGramQuickRecentGeneration = oriGramQuickRecentGeneration;
+            }
             int stackIndex = getParentLayout().getFragmentStack().indexOf(this);
             BackButtonMenu.addToPulledDialogs(this, stackIndex, chat, user, topic,
                     isTopic ? dialog_id : target, dialogFolderId, dialogFilterId);
@@ -30138,6 +30211,7 @@ public class ChatActivity extends BaseFragment implements
     public void onBecomeFullyVisible() {
         isFullyVisible = true;
         super.onBecomeFullyVisible();
+        recordOriGramQuickVisit();
         if (chatMode == MODE_DEFAULT && !isTopic && !isThreadChat() && !isInPreviewMode()
                 && getParentLayout() != null && getParentLayout().getLastFragment() == this) {
             org.telegram.ui.Components.OriGramDrawerChats.recordVisit(currentAccount, dialog_id);

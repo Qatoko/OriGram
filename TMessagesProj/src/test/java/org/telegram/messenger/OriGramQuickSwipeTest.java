@@ -30,6 +30,29 @@ public class OriGramQuickSwipeTest {
         assertEquals(OriGramQuickSwipe.WAIT, OriGramQuickSwipe.classifyHeader(3, 5, 12, 50, 500, true, true));
     }
 
+    @Test public void recentHistoryIsBoundedAndIsolated() {
+        OriGramQuickSwipe.RecentHistory history = new OriGramQuickSwipe.RecentHistory();
+        history.visit(0, 100, 0, 10);
+        history.visit(0, 100, 0, 20);
+        history.visit(0, 100, 0, 30);
+        List<Long> order = history.snapshot(0, 100, 0);
+        assertEquals(Arrays.asList(30L, 20L, 10L), order);
+        history.visit(0, 100, 0, 20);
+        assertEquals(Arrays.asList(20L, 30L, 10L), history.snapshot(0, 100, 0));
+        assertEquals(Arrays.asList(30L, 20L, 10L), order);
+        assertEquals(Long.valueOf(30), OriGramQuickSwipe.neighbor(order, i -> i == 20L, i -> true, -1));
+        assertEquals(Long.valueOf(10), OriGramQuickSwipe.neighbor(order, i -> i == 20L, i -> true, 1));
+        assertTrue(history.snapshot(0, 100, -500).isEmpty());
+        assertTrue(history.snapshot(1, 200, 0).isEmpty());
+        assertTrue(history.snapshot(0, 300, 0).isEmpty());
+        for (long i = 1; i <= 40; i++) history.visit(0, 300, 0, i);
+        assertEquals(30, history.snapshot(0, 300, 0).size());
+        long generation = history.generation();
+        history.clear();
+        assertTrue(history.snapshot(0, 300, 0).isEmpty());
+        assertTrue(history.generation() > generation);
+    }
+
     @Test public void keepsOrderSkipsIneligibleAndNeverWraps() {
         List<Integer> order = Arrays.asList(10, 20, 30, 40, 50);
         assertEquals(Integer.valueOf(40), OriGramQuickSwipe.neighbor(order, i -> i == 20, i -> i != 30, 1));

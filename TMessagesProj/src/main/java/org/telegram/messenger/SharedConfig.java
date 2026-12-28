@@ -395,7 +395,8 @@ public class SharedConfig {
         RELATIVE_SEEN("relative_last_seen"),
         COMPOSER_FLOATING_DRAFTS("composer_floating_drafts"),
         HEADER_SWIPE_HORIZONTAL("header_swipe_horizontal"),
-        HEADER_SWIPE_DOWN("header_swipe_down");
+        HEADER_SWIPE_DOWN("header_swipe_down"),
+        HEADER_SWIPE_RECENT("header_swipe_recent");
 
         public final String key;
         private volatile boolean enabled;
@@ -419,6 +420,7 @@ public class SharedConfig {
         public void set(boolean value) {
             if (value == enabled) return;
             enabled = value;
+            if (this == HEADER_SWIPE_RECENT || this == HEADER_SWIPE_HORIZONTAL) OriGramQuickSwipe.RECENT.clear();
             MessagesController.getGlobalMainSettings().edit().putBoolean("oriGram_" + key, value).apply();
             if (this == MANUAL_WIDGET_LAUNCH) org.telegram.utils.twidget.WidgetMedia.onManualLaunchChanged();
         }
