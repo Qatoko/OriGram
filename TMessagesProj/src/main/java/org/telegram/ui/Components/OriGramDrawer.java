@@ -114,7 +114,48 @@ public final class OriGramDrawer extends FrameLayout {
         profile.setOnClickListener(v -> close(action));
     }
 
+    /** Keep account selection in the same scrollable drawer, not a second popup. */
+    public void setAccountSection(java.util.List<View> accounts, Runnable addAccount) {
+        if (accounts.isEmpty() && addAccount == null) return;
+        OriGramActionButton expand = new OriGramActionButton(getContext(), provider,
+                OriGramActionButton.Kind.EXPAND, LocaleController.getString(R.string.SettingsAccounts));
+        body.addView(expand, new LinearLayout.LayoutParams(-1, -2));
+        java.util.ArrayList<View> rows = new java.util.ArrayList<>();
+        for (View row : accounts) {
+            row.setMinimumHeight(dp(48));
+            body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            rows.add(row);
+        }
+        if (addAccount != null) {
+            View add = destinationRow(R.drawable.msg_addbot, LocaleController.getString(R.string.AddAccount), addAccount);
+            body.addView(add, new LinearLayout.LayoutParams(-1, -2));
+            rows.add(add);
+        }
+        java.util.ArrayList<View> section = new java.util.ArrayList<>();
+        section.add(expand);
+        section.addAll(rows);
+        OriGramSettingsCapsules.Group group = OriGramSettingsCapsules.wrap(body, provider, null,
+                section.toArray(new View[0]));
+        OriGramSettingsCapsules.Dependency dependency = OriGramSettingsCapsules.dependentRows(group, expand,
+                rows.toArray(new View[0]));
+        dependency.setExpanded(false, false);
+        expand.setExpanded(false);
+        expand.setOnClickListener(new OnClickListener() {
+            private boolean expanded;
+            @Override public void onClick(View v) {
+                if (closing || removed) return;
+                expanded = !expanded;
+                expand.setExpanded(expanded);
+                dependency.setExpanded(expanded, true);
+            }
+        });
+    }
+
     public void addDestination(int icon, CharSequence label, Runnable action) {
+        body.addView(destinationRow(icon, label, action), new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private View destinationRow(int icon, CharSequence label, Runnable action) {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -139,7 +180,7 @@ public final class OriGramDrawer extends FrameLayout {
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1f);
         textParams.leftMargin = dp(16);
         row.addView(title, textParams);
-        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -191,7 +232,7 @@ public final class OriGramDrawer extends FrameLayout {
 
     public void close() { close(null); }
 
-    private void close(Runnable action) {
+    public void close(Runnable action) {
         if (closing || removed) return;
         closing = true;
         pendingAction = action;

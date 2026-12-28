@@ -699,10 +699,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
-    public boolean openAccountSelector(View button) {
+    private ArrayList<Integer> activeAccounts() {
         final ArrayList<Integer> accountNumbers = new ArrayList<>();
-
-        accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 accountNumbers.add(a);
@@ -719,16 +717,31 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return 0;
         });
 
+        return accountNumbers;
+    }
+
+    private void addNextAccount() {
+        if (destroyed) return;
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.getInstance(a).isClientActivated()) {
+                presentFragment(new LoginActivity(a));
+                return;
+            }
+        }
+    }
+
+    private void switchExistingAccount(int account) {
+        if (!destroyed && account != currentAccount && UserConfig.getInstance(account).isClientActivated()
+                && LaunchActivity.instance != null) {
+            LaunchActivity.instance.switchToAccount(account, true);
+        }
+    }
+
+    public boolean openAccountSelector(View button) {
+        final ArrayList<Integer> accountNumbers = activeAccounts();
         ItemOptions o = ItemOptions.makeOptions(this, button);
         if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
-            o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), () -> {
-                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                    if (!UserConfig.getInstance(a).isClientActivated()) {
-                        presentFragment(new LoginActivity(a));
-                        return;
-                    }
-                }
-            });
+            o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), this::addNextAccount);
         }
 
         if (SharedConfig.isOriGramDeveloperMode()) {
@@ -744,9 +757,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 btn.setOnClickListener(v -> {
                     if (currentAccount == account) return;
                     o.dismiss();
-                    if (LaunchActivity.instance != null) {
-                        LaunchActivity.instance.switchToAccount(account, true);
-                    }
+                    switchExistingAccount(account);
                 });
                 o.addView(btn, LayoutHelper.createLinear(230, 48));
             }
@@ -773,7 +784,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
 
         final AvatarDrawable avatarDrawable = new AvatarDrawable();
-        avatarDrawable.setInfo(user);
+        avatarDrawable.setInfo(account, user);
 
         final FrameLayout avatarContainer = new FrameLayout(getContext()) {
             private final Paint selectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -930,6 +941,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 new org.telegram.ui.Components.OriGramDrawer(contentView.getContext(), resourceProvider,
                         currentAccount, () -> oriGramDrawer = null);
         oriGramDrawer = drawer;
+        ArrayList<View> accountRows = new ArrayList<>();
+        for (int account : activeAccounts()) {
+            boolean selected = account == currentAccount;
+            View row = accountView(account, selected);
+            row.setSelected(selected);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> drawer.close(selected ? null : () -> switchExistingAccount(account)));
+            accountRows.add(row);
+        }
+        drawer.setAccountSection(accountRows,
+                UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT ? this::addNextAccount : null);
         drawer.addDestination(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> {
             Bundle args = new Bundle();
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
