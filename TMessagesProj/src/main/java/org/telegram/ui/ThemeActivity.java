@@ -1099,7 +1099,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 finishGeometryTransition();
                 return;
             }
-            if (!isAttachedToWindow() || !isShown()
+            if (!isAttachedToWindow() || !isShown() || getWindowVisibility() != View.VISIBLE
                     || getWidth() <= 0 || getHeight() <= 0) return;
             Rect visible = new Rect();
             if (!getLocalVisibleRect(visible) || visible.isEmpty()) return;
@@ -1142,7 +1142,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // waiting for measure/layout. Begin at the first drawable frame.
             geometryStart = androidx.core.view.OneShotPreDrawListener.add(this, () -> {
                 geometryStart = null;
-                if (geometryFrame == null || !isShown() || geometryWidth != getWidth()) {
+                if (geometryFrame == null || !isShown() || getWindowVisibility() != View.VISIBLE
+                        || geometryWidth != getWidth()) {
                     finishGeometryTransition();
                     return;
                 }
@@ -1186,13 +1187,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         @Override public void draw(Canvas canvas) {
             if (geometryFrame != null && geometryWidth != getWidth()) finishGeometryTransition();
             super.draw(canvas);
-            if (!capturingGeometryFrame && geometryFrame != null && geometryFrameAlpha > 0f) {
+            if (canvas.isHardwareAccelerated() && !capturingGeometryFrame && geometryFrame != null && geometryFrameAlpha > 0f) {
                 geometryFramePaint.setAlpha(Math.round(255f * geometryFrameAlpha));
                 canvas.drawBitmap(geometryFrame, null, geometryFrameBounds, geometryFramePaint);
             }
         }
 
         @Override protected boolean isPassiveAppearancePreview() { return true; }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != VISIBLE) finishGeometryTransition();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE) finishGeometryTransition();
+        }
 
         @Override protected void onDetachedFromWindow() {
             finishGeometryTransition();
@@ -3025,6 +3036,25 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (stickerNotificationPending) notifyStickerChange.run();
         }
 
+        private void beginStickerSettingTransition(boolean size) {
+            if (closing || selectedTab != 0 || bodyMorph != null) return;
+            org.telegram.ui.Components.OriGramCapsuleSlider slider = size ? stickerSize : stickerRadius;
+            if (slider == null || slider.isDragging()) {
+                preview.finishGeometryTransition();
+                return;
+            }
+            Rect affected = new Rect();
+            for (ChatMessageCell cell : preview.getCells()) {
+                if (cell == null || cell.getMessageObject() == null) continue;
+                int type = cell.getMessageObject().type;
+                if (type == MessageObject.TYPE_STICKER || type == MessageObject.TYPE_ANIMATED_STICKER) {
+                    affected.union(0, cell.getTop(), preview.getWidth(),
+                            size ? preview.getHeight() : cell.getBottom());
+                }
+            }
+            if (!affected.isEmpty()) preview.beginGeometryTransition(affected);
+        }
+
         private void onStickerSettingChanged() {
             preview.refreshAppearance();
             AndroidUtilities.cancelRunOnUIThread(notifyStickerChange);
@@ -3130,7 +3160,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewArea.setOnClickListener(v -> closeChatAppearance(true));
             addView(previewArea, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-            previewViewport = new ScrollView(context);
+            previewViewport = new ScrollView(context) {
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        if (preview != null) preview.finishGeometryTransition();
+                        if (postPreview != null) postPreview.finishGeometryTransition();
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+            };
             previewViewport.setFillViewport(true);
             previewViewport.setVerticalScrollBarEnabled(false);
             previewViewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -3344,12 +3382,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             stickerSize = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), ogText("sticker_size"),
                     value -> value + "%", value -> {
+                if (SharedConfig.oriGramStickerSize() != value) beginStickerSettingTransition(true);
                 SharedConfig.setOriGramStickerSize(value);
                 onStickerSettingChanged();
             }, true, true);
             stickerSize.setLabelIcon(R.drawable.ori_native_resize);
             stickerRadius = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(), ogText("sticker_radius"),
                     value -> Integer.toString(value), value -> {
+                if (SharedConfig.oriGramStickerRadius() != value) beginStickerSettingTransition(false);
                 SharedConfig.setOriGramStickerRadius(value);
                 onStickerSettingChanged();
             }, true, true);
@@ -3678,6 +3718,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 7) MessageOption.REVEAL_TEXT_SPOILERS.set(false);
             if (which == -1 || which == 8) MessageOption.REVEAL_MEDIA_SPOILERS.set(false);
             if (which == -1 || which == 9) MessageOption.SHOW_MEDIA_SIZE.set(false);
+            if ((which == -1 || which == 10) && SharedConfig.oriGramStickerSize() != 100) beginStickerSettingTransition(true);
+            else if ((which == -1 || which == 11) && SharedConfig.oriGramStickerRadius() != 0) beginStickerSettingTransition(false);
             if (which == -1 || which == 10) SharedConfig.setOriGramStickerSize(100);
             if (which == -1 || which == 11) SharedConfig.setOriGramStickerRadius(0);
             if (which == -1 || which == 10 || which == 11) onStickerSettingChanged();

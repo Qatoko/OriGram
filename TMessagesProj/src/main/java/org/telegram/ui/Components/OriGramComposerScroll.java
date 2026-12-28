@@ -426,6 +426,11 @@ final class OriGramComposerScroll implements TextWatcher {
         if (old != 0 && next != 0) return;
         arrow.animate().cancel();
         arrow.setEnabled(next != 0);
+        if (!OriGramPressMotion.canAnimate(host)) {
+            arrow.setAlpha(next != 0 ? .88f : 0f);
+            arrow.setVisibility(next != 0 ? View.VISIBLE : View.INVISIBLE);
+            return;
+        }
         if (next != 0) {
             arrow.setVisibility(View.VISIBLE);
             arrow.animate().alpha(.88f).setDuration(180).withEndAction(null).start();
