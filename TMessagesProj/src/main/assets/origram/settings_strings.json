@@ -2,6 +2,9 @@
   "en": {
     "chat_ui_preview_title": "Header and input",
     "chat_header_title": "Chat header",
+    "chat_header_gestures": "Header gestures",
+    "header_swipe_horizontal": "Swipe left or right to switch chats",
+    "header_swipe_down": "Swipe down to open chat list",
     "composer_settings_title": "Message input",
     "hide_sponsored_messages": "Hide sponsored messages",
     "hide_sponsored_messages_info": "Hides Telegram ads in channels and bots on this device. Does not enable Premium or hide ordinary posts.",
@@ -343,6 +346,9 @@
   "ru": {
     "chat_ui_preview_title": "Шапка и поле ввода",
     "chat_header_title": "Шапка чата",
+    "chat_header_gestures": "Жесты шапки",
+    "header_swipe_horizontal": "Свайп влево и вправо — смена чата",
+    "header_swipe_down": "Свайп вниз — список чатов",
     "composer_settings_title": "Поле ввода",
     "hide_sponsored_messages": "Скрыть рекламу",
     "hide_sponsored_messages_info": "Скрывает спонсируемые сообщения Telegram в каналах и ботах на этом устройстве. Не включает Premium и не скрывает обычные посты.",

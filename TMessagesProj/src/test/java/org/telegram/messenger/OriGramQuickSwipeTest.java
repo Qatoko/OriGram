@@ -19,6 +19,17 @@ public class OriGramQuickSwipeTest {
         assertTrue(OriGramQuickSwipe.shouldCommit(-1, 60, 5, 48));
     }
 
+    @Test public void headerDirectionsCanBeDisabledIndependently() {
+        assertEquals(OriGramQuickSwipe.NEXT, OriGramQuickSwipe.classifyHeader(-24, 2, 12, 50, 500, true, false));
+        assertEquals(OriGramQuickSwipe.REJECT, OriGramQuickSwipe.classifyHeader(-24, 2, 12, 50, 500, false, true));
+        assertEquals(OriGramQuickSwipe.DOWN, OriGramQuickSwipe.classifyHeader(2, 24, 12, 50, 500, false, true));
+        assertEquals(OriGramQuickSwipe.REJECT, OriGramQuickSwipe.classifyHeader(2, 24, 12, 50, 500, true, false));
+        assertEquals(OriGramQuickSwipe.REJECT, OriGramQuickSwipe.classifyHeader(2, 24, 12, 50, 500, false, false));
+        assertEquals(OriGramQuickSwipe.REJECT, OriGramQuickSwipe.classifyHeader(2, 24, 12, 500, 500, true, true));
+        assertEquals(OriGramQuickSwipe.REJECT, OriGramQuickSwipe.classifyHeader(2, -24, 12, 50, 500, true, true));
+        assertEquals(OriGramQuickSwipe.WAIT, OriGramQuickSwipe.classifyHeader(3, 5, 12, 50, 500, true, true));
+    }
+
     @Test public void keepsOrderSkipsIneligibleAndNeverWraps() {
         List<Integer> order = Arrays.asList(10, 20, 30, 40, 50);
         assertEquals(Integer.valueOf(40), OriGramQuickSwipe.neighbor(order, i -> i == 20, i -> i != 30, 1));

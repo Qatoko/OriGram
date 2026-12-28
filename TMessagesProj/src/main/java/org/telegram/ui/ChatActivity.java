@@ -4554,7 +4554,7 @@ public class ChatActivity extends BaseFragment implements
             private float quickX, quickY;
             private long quickTarget;
             private final int quickSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-            private static final int QUICK_DOWN = 3;
+            private static final int QUICK_DOWN = OriGramQuickSwipe.DOWN;
             private float quickPreviewProgress;
             private final OriGramGestureFollow quickFollow = new OriGramGestureFollow(0f, .001f, this::setQuickPreviewProgress);
             private boolean quickThresholdReached, quickCancelled;
@@ -4874,14 +4874,18 @@ public class ChatActivity extends BaseFragment implements
                     quickClaimed = false;
                     quickCancelled = false;
                     quickTarget = 0;
-                    quickCandidate = !ignoreTouches && oriGramQuickHeaderHit(event);
+                    quickCandidate = !ignoreTouches && (SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
+                            || SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()) && oriGramQuickHeaderHit(event);
                     quickX = event.getRawX();
                     quickY = event.getRawY();
                     return super.dispatchTouchEvent(event);
                 }
                 if (!quickCandidate && !quickClaimed) return super.dispatchTouchEvent(event);
                 if (quickCancelled || action == MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 1
-                        || ignoreTouches || !oriGramQuickSwipeAllowed()) {
+                        || ignoreTouches || !oriGramQuickSwipeAllowed()
+                        || quickClaimed && !(quickDirection == QUICK_DOWN
+                                ? SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()
+                                : SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled())) {
                     quickCandidate = false;
                     if (quickClaimed) {
                         if (!quickCancelled) {
@@ -4902,8 +4906,9 @@ public class ChatActivity extends BaseFragment implements
                 if (action == MotionEvent.ACTION_MOVE && quickCandidate && !quickClaimed) {
                     final float slop = Math.max(dp(12), quickSlop);
                     final long elapsed = event.getEventTime() - event.getDownTime();
-                    int direction = elapsed < ViewConfiguration.getLongPressTimeout() && dy >= slop && dy >= 1.8f * Math.abs(dx)
-                            ? QUICK_DOWN : OriGramQuickSwipe.classify(dx, dy, slop, elapsed, ViewConfiguration.getLongPressTimeout());
+                    int direction = OriGramQuickSwipe.classifyHeader(dx, dy, slop, elapsed,
+                            ViewConfiguration.getLongPressTimeout(), SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(),
+                            SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled());
                     if (direction == OriGramQuickSwipe.REJECT) {
                         quickCandidate = false;
                     } else if (direction != OriGramQuickSwipe.WAIT) {
@@ -13062,7 +13067,7 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         int stackIndex = getParentLayout().getFragmentStack().indexOf(this);
-        BackButtonMenu.addToPulledDialogs(this, stackIndex, currentChat, currentUser, null, dialog_id, dialogFilterId, dialogFolderId);
+        BackButtonMenu.addToPulledDialogs(this, stackIndex, currentChat, currentUser, null, dialog_id, dialogFolderId, dialogFilterId);
     }
     private void addToPulledDialogs(TLRPC.Chat chat, TLRPC.TL_forumTopic topic, long dialogId, int folderId, int filterId) {
         if (getParentLayout() == null) {

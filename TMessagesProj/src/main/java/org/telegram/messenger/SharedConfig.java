@@ -393,13 +393,23 @@ public class SharedConfig {
         POST_REACTION_MULTIPLE_TYPES("post_reaction_multiple_types"),
         POST_REACTION_PAID("post_reaction_paid"),
         RELATIVE_SEEN("relative_last_seen"),
-        COMPOSER_FLOATING_DRAFTS("composer_floating_drafts");
+        COMPOSER_FLOATING_DRAFTS("composer_floating_drafts"),
+        HEADER_SWIPE_HORIZONTAL("header_swipe_horizontal"),
+        HEADER_SWIPE_DOWN("header_swipe_down");
 
         public final String key;
         private volatile boolean enabled;
 
         MessageOption(String key) {
             this.key = key;
+        }
+
+        public boolean defaultEnabled() {
+            return this == GOOGLE_FALLBACK || this == COMPOSER_INERTIA || this == COMPOSER_KEEP_CARET
+                    || this == COMPOSER_CURSOR_ARROW || this == COMPOSER_REMEMBER_POSITION
+                    || this == COMPOSER_UNDO || this == COMPOSER_CALCULATOR || this == COMPOSER_EDIT_DRAFTS
+                    || this == COMPOSER_QUICK_MEDIA || this == SELECT_MESSAGE_RANGE
+                    || this == HEADER_SWIPE_HORIZONTAL || this == HEADER_SWIPE_DOWN;
         }
 
         public boolean enabled() {
@@ -875,9 +885,7 @@ public class SharedConfig {
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             videoSeekSeconds = normalizeVideoSeekSeconds(preferences.getInt("oriGramVideoSeekSeconds", 10));
             for (MessageOption option : MessageOption.values()) {
-                option.enabled = preferences.getBoolean("oriGram_" + option.key, option == MessageOption.GOOGLE_FALLBACK
-                        || option == MessageOption.COMPOSER_INERTIA || option == MessageOption.COMPOSER_KEEP_CARET
-                        || option == MessageOption.COMPOSER_CURSOR_ARROW || option == MessageOption.COMPOSER_REMEMBER_POSITION || option == MessageOption.COMPOSER_UNDO || option == MessageOption.COMPOSER_CALCULATOR || option == MessageOption.COMPOSER_EDIT_DRAFTS || option == MessageOption.COMPOSER_QUICK_MEDIA || option == MessageOption.SELECT_MESSAGE_RANGE);
+                option.enabled = preferences.getBoolean("oriGram_" + option.key, option.defaultEnabled());
             }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);

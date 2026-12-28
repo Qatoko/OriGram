@@ -3311,7 +3311,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 int resetTarget = -1;
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
-                    if (!resetMode || selectedTab != 0 && selectedTab != POSTS_TAB) return super.dispatchTouchEvent(event);
+                    if (!resetMode || selectedTab != 0 && selectedTab != POSTS_TAB && selectedTab != CHAT_UI_TAB) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
                             resetX = event.getRawX();
@@ -3584,6 +3584,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramToggleButton relative = chatUiSwitch(context, MessageOption.RELATIVE_SEEN, R.drawable.msg_calendar);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_title")), exact, relative);
+            OriGramToggleButton horizontal = chatUiSwitch(context, MessageOption.HEADER_SWIPE_HORIZONTAL, R.drawable.msg_arrowright);
+            OriGramToggleButton down = chatUiSwitch(context, MessageOption.HEADER_SWIPE_DOWN, R.drawable.msg_go_down);
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_gestures")), horizontal, down);
             OriGramToggleButton inertia = chatUiSwitch(context, MessageOption.COMPOSER_INERTIA, R.drawable.ori_native_resize);
             OriGramToggleButton caret = chatUiSwitch(context, MessageOption.COMPOSER_KEEP_CARET, R.drawable.origram_control_text);
             OriGramToggleButton arrow = chatUiSwitch(context, MessageOption.COMPOSER_CURSOR_ARROW, R.drawable.origram_control_text);
@@ -3623,12 +3627,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int target = pendingTab >= 0 ? pendingTab : selectedTab;
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
                     : tabTitle(target), resetMode ? 15 : 20, target,
-                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0 || target == POSTS_TAB, target == 1});
+                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0 || target == POSTS_TAB || target == CHAT_UI_TAB, target == 1});
             resetButton.setActive(resetMode);
         }
 
         private void setResetMode(boolean value) {
-            resetMode = value && (selectedTab == 0 || selectedTab == POSTS_TAB) && pendingTab < 0;
+            resetMode = value && (selectedTab == 0 || selectedTab == POSTS_TAB || selectedTab == CHAT_UI_TAB) && pendingTab < 0;
             updatePanelTitle();
         }
 
@@ -3641,8 +3645,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int findResetControl(float x, float y) {
-            View[] controls = selectedTab == POSTS_TAB
-                    ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
+            View[] controls = selectedTab == CHAT_UI_TAB ? chatUiControls.values().toArray(new View[0])
+                    : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
                     postFontSize, postBubbleRadius, postSeconds,
                     postAppearanceControls.get(MessageOption.EDITED_ICON),
                     postAppearanceControls.get(MessageOption.NO_TAILS),
@@ -3664,6 +3668,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void resetChatControl(int which) {
+            if (selectedTab == CHAT_UI_TAB) {
+                int index = 0;
+                boolean headerChanged = false;
+                for (java.util.Map.Entry<MessageOption, OriGramToggleButton> entry : chatUiControls.entrySet()) {
+                    MessageOption option = entry.getKey();
+                    if (which == -1 || which == index) {
+                        boolean target = option.defaultEnabled();
+                        if (option.enabled() != target) {
+                            option.set(target);
+                            if (option == MessageOption.EXACT_COUNTS || option == MessageOption.RELATIVE_SEEN) headerChanged = true;
+                        }
+                    }
+                    index++;
+                }
+                updateEditorColors();
+                refreshChatAppearancePreview();
+                if (headerChanged) {
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+                    notifyEditedIconChanged();
+                }
+                return;
+            }
             if (selectedTab == POSTS_TAB) {
                 int mask = which == -1 ? ChatAppearancePreview.POST_FORWARDS | ChatAppearancePreview.POST_TOTAL
                         | ChatAppearancePreview.POST_MULTIPLE | ChatAppearancePreview.POST_PAID
@@ -3746,7 +3772,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void showChatAppearanceReset() {
-            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != POSTS_TAB) return;
+            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != POSTS_TAB && selectedTab != CHAT_UI_TAB) return;
             if (resetMode) {
                 setResetMode(false);
                 return;
