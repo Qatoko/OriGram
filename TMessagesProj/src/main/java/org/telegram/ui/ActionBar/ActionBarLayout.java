@@ -2191,6 +2191,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         boolean needAnimation = preview || !forceWithoutAnimation && MessagesController.getGlobalMainSettings().getBoolean("view_animations", true);
 
         final BaseFragment currentFragment = !fragmentsStack.isEmpty() ? fragmentsStack.get(fragmentsStack.size() - 1) : null;
+        final boolean headerSwipeSlide = needAnimation && removeLast && !preview && !isSheet
+                && currentFragment instanceof ChatActivity && params.oriGramHeaderSwipeDirection != 0
+                && containerView.getWidth() > 0;
+        final int headerSwipeDirection = Integer.compare(params.oriGramHeaderSwipeDirection, 0);
 
         fragment.setParentLayout(this);
         View fragmentView = fragment.fragmentView;
@@ -2384,6 +2388,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     } else {
                         presentFragmentInternalRemoveOld(removeLast, currentFragment);
                         containerView.setTranslationX(0);
+                        if (headerSwipeSlide) containerViewBack.setTranslationX(0);
                     }
                     if (currentFragment != null) {
                         currentFragment.onTransitionAnimationEnd(false, false);
@@ -2392,7 +2397,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     fragment.onBecomeFullyVisible();
                 };
                 boolean noDelay;
-                if (noDelay = !fragment.needDelayOpenAnimation()) {
+                if (noDelay = headerSwipeSlide || !fragment.needDelayOpenAnimation()) {
                     if (currentFragment != null) {
                         currentFragment.onTransitionAnimationStart(false, false);
                     }
@@ -2403,10 +2408,16 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 oldFragment = currentFragment;
                 newFragment = fragment;
                 AnimatorSet animation = null;
-                if (!preview) {
+                if (headerSwipeSlide) {
+                    // The standard replacement already owns both real containers.
+                    // Do not create a bitmap, preload another chat, or change Back.
+                    startOriGramHeaderSwipeSlide(headerSwipeDirection);
+                } else if (!preview) {
                     animation = fragment.onCustomTransitionAnimation(true, () -> onAnimationEndCheck(false));
                 }
-                if (animation == null) {
+                if (headerSwipeSlide) {
+                    // The slide owns currentAnimation and the native open-end callback.
+                } else if (animation == null) {
                     containerView.setAlpha(!preview && (fragment instanceof org.telegram.ui.LanguageSelectActivity || fragment instanceof org.telegram.ui.PrivacyUsersActivity) ? 1f : 0f);
                     if (preview) {
                         containerView.setTranslationX(0.0f);
@@ -2498,6 +2509,40 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             fragment.onBecomeFullyVisible();
         }
         return true;
+    }
+
+    /** Slide the native outgoing and incoming pages as a single strip. */
+    private void startOriGramHeaderSwipeSlide(int direction) {
+        final LayoutContainer incoming = containerView;
+        final LayoutContainer outgoing = containerViewBack;
+        final float distance = direction * (float) Math.max(1, outgoing.getWidth());
+        incoming.setAlpha(1f);
+        outgoing.setAlpha(1f);
+        incoming.setTranslationX(distance);
+        outgoing.setTranslationX(0f);
+        ValueAnimator movement = ValueAnimator.ofFloat(0f, 1f);
+        movement.addUpdateListener(value -> {
+            float progress = (float) value.getAnimatedValue();
+            float nextX = distance * (1f - progress);
+            org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, nextX - incoming.getTranslationX(), 0f);
+            incoming.setTranslationX(nextX);
+            outgoing.setTranslationX(-distance * progress);
+        });
+        AnimatorSet slide = new AnimatorSet();
+        slide.playTogether(movement);
+        slide.setDuration(260);
+        slide.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        slide.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (currentAnimation == slide) onAnimationEndCheck(false);
+            }
+        });
+        currentAnimation = slide;
+        // A newly attached chat must get its initial layout before moving on screen.
+        androidx.core.view.OneShotPreDrawListener.add(incoming, () -> {
+            if (currentAnimation == slide && transitionAnimationInProgress) slide.start();
+        });
+        incoming.invalidate();
     }
 
     private boolean shouldOpenFragmentOverlay(Dialog visibleDialog) {

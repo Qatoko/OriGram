@@ -3590,10 +3590,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_title")), exact, relative);
             OriGramToggleButton horizontal = chatUiSwitch(context, MessageOption.HEADER_SWIPE_HORIZONTAL, R.drawable.msg_arrowright);
             OriGramToggleButton recent = chatUiSwitch(context, MessageOption.HEADER_SWIPE_RECENT, R.drawable.msg_calendar);
+            OriGramToggleButton screen = chatUiSwitch(context, MessageOption.HEADER_SWIPE_SCREEN, R.drawable.ori_native_resize);
             OriGramToggleButton down = chatUiSwitch(context, MessageOption.HEADER_SWIPE_DOWN, R.drawable.msg_go_down);
             OriGramSettingsCapsules.Group gestures = OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_gestures")), horizontal, recent, down);
-            headerRecentDependency = OriGramSettingsCapsules.dependentRows(gestures, horizontal, recent);
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_gestures")), horizontal, recent, screen, down);
+            headerRecentDependency = OriGramSettingsCapsules.dependentRows(gestures, horizontal, recent, screen);
             headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), false);
             OriGramToggleButton inertia = chatUiSwitch(context, MessageOption.COMPOSER_INERTIA, R.drawable.ori_native_resize);
             OriGramToggleButton caret = chatUiSwitch(context, MessageOption.COMPOSER_KEEP_CARET, R.drawable.origram_control_text);

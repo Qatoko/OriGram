@@ -4971,10 +4971,15 @@ public class ChatActivity extends BaseFragment implements
                         quickCandidate = false;
                         quickTarget = 0;
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                        if (commit && oriGramOpenQuickNeighbor(target)) {
-                            // Keep the two-peer preview until the outgoing header detaches,
-                            // rather than flashing the old title during native replacement.
-                            if (isAttachedToWindow()) quickFollow.setTarget(1f);
+                        final boolean slide = commit && oriGramHeaderScreenSlideEnabled();
+                        if (commit && oriGramOpenQuickNeighbor(target, false, quickDirection)) {
+                            if (slide) {
+                                // The whole outgoing chat now moves. Restore its native header.
+                                clearQuickPreview();
+                            } else if (isAttachedToWindow()) {
+                                // Keep the two-peer preview until the outgoing header detaches.
+                                quickFollow.setTarget(1f);
+                            }
                         } else {
                             returnQuickPreview();
                         }
@@ -13025,11 +13030,17 @@ public class ChatActivity extends BaseFragment implements
         return result;
     }
 
-    private boolean oriGramOpenQuickNeighbor(long target) {
-        return oriGramOpenQuickNeighbor(target, false);
+    private boolean oriGramHeaderScreenSlideEnabled() {
+        return SharedConfig.MessageOption.HEADER_SWIPE_SCREEN.enabled()
+                && parentLayout instanceof ActionBarLayout
+                && MessagesController.getGlobalMainSettings().getBoolean("view_animations", true);
     }
 
     private boolean oriGramOpenQuickNeighbor(long target, boolean panelSelection) {
+        return oriGramOpenQuickNeighbor(target, panelSelection, 0);
+    }
+
+    private boolean oriGramOpenQuickNeighbor(long target, boolean panelSelection, int direction) {
         if (!oriGramQuickSwipeAllowed(panelSelection)) return false;
         Bundle args = new Bundle();
         if (!isTopic && DialogObject.isUserDialog(target)) args.putLong("user_id", target);
@@ -13086,7 +13097,12 @@ public class ChatActivity extends BaseFragment implements
                     isTopic ? dialog_id : target, dialogFolderId, dialogFilterId);
         }
         replacingChatActivity = true;
-        if (!presentFragment(next, true)) {
+        INavigationLayout.NavigationParams navigation = new INavigationLayout.NavigationParams(next).setRemoveLast(true);
+        if (!panelSelection && oriGramHeaderScreenSlideEnabled()
+                && (direction == OriGramQuickSwipe.PREVIOUS || direction == OriGramQuickSwipe.NEXT)) {
+            navigation.setOriGramHeaderSwipeDirection(direction);
+        }
+        if (!presentFragment(navigation)) {
             replacingChatActivity = false;
             return false;
         }

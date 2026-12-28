@@ -396,7 +396,8 @@ public class SharedConfig {
         COMPOSER_FLOATING_DRAFTS("composer_floating_drafts"),
         HEADER_SWIPE_HORIZONTAL("header_swipe_horizontal"),
         HEADER_SWIPE_DOWN("header_swipe_down"),
-        HEADER_SWIPE_RECENT("header_swipe_recent");
+        HEADER_SWIPE_RECENT("header_swipe_recent"),
+        HEADER_SWIPE_SCREEN("header_swipe_screen");
 
         public final String key;
         private volatile boolean enabled;

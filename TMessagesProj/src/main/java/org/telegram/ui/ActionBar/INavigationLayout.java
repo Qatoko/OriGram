@@ -343,6 +343,8 @@ public interface INavigationLayout {
         public ActionBarPopupWindow.ActionBarPopupWindowLayout menuView;
         public boolean needDelayWithoutAnimation;
         public boolean forceRightLayout;
+        /** Explicit horizontal replacement, never a system Back transition. */
+        public int oriGramHeaderSwipeDirection;
 
         public boolean isFromDelay;
         public boolean delayDone;
@@ -358,6 +360,11 @@ public interface INavigationLayout {
 
         public NavigationParams setRemoveLast(boolean removeLast) {
             this.removeLast = removeLast;
+            return this;
+        }
+
+        public NavigationParams setOriGramHeaderSwipeDirection(int direction) {
+            oriGramHeaderSwipeDirection = Integer.compare(direction, 0);
             return this;
         }
 
