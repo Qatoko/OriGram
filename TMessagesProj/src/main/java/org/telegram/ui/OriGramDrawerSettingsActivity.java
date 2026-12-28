@@ -507,8 +507,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment {
                                 () -> {
                                     if (destroyed || lifted != null || side == OriGramDrawerLayout.panelFor(currentAccount, e.key())) return;
                                     animateChange(e.key(), () -> {
-                                        OriGramDrawerLayout.setPanel(currentAccount, e.key(), side);
-                                        rebuild();
+                                        if (OriGramDrawerLayout.moveToPanel(currentAccount, e.key(), side)) rebuild();
                                     });
                                 });
                     }
