@@ -24,6 +24,7 @@ public class OriGramPreviewBackground {
     private final ViewGroup.LayoutParams params;
     private Parcelable state;
     private ValueAnimator fade;
+    private OpeningLayout pendingLayout;
     private Runnable pendingStart;
     private View pendingStartHost;
     private boolean detached, backInProgress;
@@ -80,6 +81,46 @@ public class OriGramPreviewBackground {
         return fade != null;
     }
 
+    /** Own the first-layout callback together with the rest of the transition. */
+    void awaitOpeningLayout(View host, Runnable ready) {
+        clearPendingLayout();
+        pendingLayout = new OpeningLayout(host, ready);
+        host.addOnLayoutChangeListener(pendingLayout);
+        host.addOnAttachStateChangeListener(pendingLayout);
+    }
+
+    private final class OpeningLayout implements View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
+        final View host;
+        final Runnable ready;
+
+        OpeningLayout(View host, Runnable ready) {
+            this.host = host;
+            this.ready = ready;
+        }
+
+        @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                                             int oldLeft, int oldTop, int oldRight, int oldBottom) {
+            if (pendingLayout != this || !host.isAttachedToWindow() || host.getHeight() == 0) return;
+            clearPendingLayout();
+            ready.run();
+        }
+
+        @Override public void onViewAttachedToWindow(View view) {}
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (pendingLayout == this) clearPendingLayout();
+        }
+    }
+
+    private void clearPendingLayout() {
+        OpeningLayout old = pendingLayout;
+        pendingLayout = null;
+        if (old != null) {
+            old.host.removeOnLayoutChangeListener(old);
+            old.host.removeOnAttachStateChangeListener(old);
+        }
+    }
+
     private void clearPendingStart() {
         if (pendingStart != null && pendingStartHost != null) {
             pendingStartHost.removeCallbacks(pendingStart);
@@ -89,6 +130,7 @@ public class OriGramPreviewBackground {
     }
 
     public void cancelFade() {
+        clearPendingLayout();
         clearPendingStart();
         if (fade != null) {
             ValueAnimator old = fade;
@@ -98,6 +140,7 @@ public class OriGramPreviewBackground {
     }
 
     public void endFade() {
+        clearPendingLayout();
         clearPendingStart();
         if (fade != null) fade.end();
     }
@@ -121,7 +164,9 @@ public class OriGramPreviewBackground {
         ValueAnimator animator = OriGramPreviewTransition.progressAnimator(0f, 1f, duration);
         animator.setInterpolator(interpolator);
         fade = animator;
-        animator.addUpdateListener(a -> frame.accept((Float) a.getAnimatedValue()));
+        animator.addUpdateListener(a -> {
+            if (fade == a) frame.accept((Float) a.getAnimatedValue());
+        });
         animator.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {
                 if (fade != animator) return;
@@ -134,8 +179,8 @@ public class OriGramPreviewBackground {
         } else {
             pendingStartHost = openingHost;
             pendingStart = () -> {
-                clearPendingStart();
                 if (fade != animator) return;
+                clearPendingStart();
                 if (!openingHost.isAttachedToWindow()) {
                     cancelFade();
                     return;

@@ -58,35 +58,31 @@ public final class OriGramPreviewTransition {
         }
         panel.setAlpha(0f);
         preview.setAlpha(0f);
-        host.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
-                                                 int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                if (host.getHeight() == 0) return;
-                host.removeOnLayoutChangeListener(this);
+        background.awaitOpeningLayout(host, () -> {
+            if (!valid.getAsBoolean()) return;
+            final float panelStart = panel.getHeight();
+            // Enter from the same upper boundary used by close and predictive Back.
+            final float previewStart = previewExitY(host, preview);
+            panel.setTranslationY(panelStart);
+            preview.setTranslationY(previewStart);
+            // Touch cannot compete with the opening animator. System Back
+            // can still take it over via beginBack, even mid-transition.
+            background.animateOpeningProgress(host, OPEN_DURATION, p -> {
                 if (!valid.getAsBoolean()) return;
-                final float panelStart = panel.getHeight();
-                // Enter from the same upper boundary used by close and predictive Back.
-                final float previewStart = previewExitY(host, preview);
-                panel.setTranslationY(panelStart);
-                preview.setTranslationY(previewStart);
-                // Touch cannot compete with the opening animator. System Back
-                // can still take it over via beginBack, even mid-transition.
-                background.animateOpeningProgress(host, OPEN_DURATION, p -> {
-                    if (!valid.getAsBoolean()) return;
-                    panel.setTranslationY(lerp(panelStart, 0f, p));
-                    panel.setAlpha(p);
-                    preview.setTranslationY(lerp(previewStart, 0f, p));
-                    preview.setAlpha(p);
-                    surface.setAlpha(Math.round(255f * p));
-                }, () -> {
-                    if (panel instanceof OriGramPreviewEditor.Panel) {
-                        OriGramPreviewEditor.Panel editorPanel = (OriGramPreviewEditor.Panel) panel;
-                        editorPanel.setOpeningTransition(false);
-                        if (valid.getAsBoolean()) bindPanelMotion(host, editorPanel, preview);
-                    }
-                    if (valid.getAsBoolean()) finish.run();
-                });
-            }
+                panel.setTranslationY(lerp(panelStart, 0f, p));
+                panel.setAlpha(p);
+                preview.setTranslationY(lerp(previewStart, 0f, p));
+                preview.setAlpha(p);
+                surface.setAlpha(Math.round(255f * p));
+            }, () -> {
+                if (!valid.getAsBoolean()) return;
+                if (panel instanceof OriGramPreviewEditor.Panel) {
+                    OriGramPreviewEditor.Panel editorPanel = (OriGramPreviewEditor.Panel) panel;
+                    editorPanel.setOpeningTransition(false);
+                    bindPanelMotion(host, editorPanel, preview);
+                }
+                finish.run();
+            });
         });
     }
 
