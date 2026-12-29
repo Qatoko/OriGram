@@ -1622,6 +1622,49 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
     public final static int OPTION_ORIGRAM_SAVE_LOCAL_GIF = 120;
     public final static int OPTION_ORIGRAM_REMOVE_LOCAL_GIF = 121;
+    public final static int OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION = 122;
+
+    private void showOriGramUploadCaptionEditor(MessageObject object) {
+        final SendMessagesHelper.OriGramUploadCaption snapshot = getSendMessagesHelper().oriGramGetUploadCaption(object);
+        if (snapshot == null || getParentActivity() == null) {
+            return;
+        }
+        final EditText input = new EditText(getParentActivity());
+        input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        input.setTextSize(16);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setMinLines(2);
+        input.setMaxLines(5);
+        input.setText(snapshot.text);
+        input.setSelection(input.length());
+        final FrameLayout field = new FrameLayout(getParentActivity());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(20), dp(4), dp(20), dp(4));
+        field.addView(input, lp);
+        final AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_edit"))
+                .setMessage(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_hint"))
+                .setView(field)
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, which) -> d.dismiss())
+                .setPositiveButton(org.telegram.messenger.OriGramSettingsStrings.ogText("attachment_order_apply"), (d, which) -> {
+                    String caption = input.getText().toString();
+                    if (caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) {
+                        input.setError(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_limit"));
+                    } else if (getSendMessagesHelper().oriGramApplyUploadCaption(snapshot, caption)) {
+                        d.dismiss();
+                    } else {
+                        input.setError(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_expired"));
+                    }
+                }).create();
+        dialog.setDismissDialogByButtons(false);
+        showDialog(dialog);
+        input.requestFocus();
+        input.post(() -> {
+            if (dialog.isShowing()) AndroidUtilities.showKeyboard(input);
+        });
+    }
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -37709,6 +37752,10 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION: {
+                if (selectedObjectGroup == null) showOriGramUploadCaptionEditor(selectedObject);
+                break;
+            }
             case OPTION_CANCEL_SENDING: {
                 if (selectedObject.isEditing() || selectedObject.isSending() && selectedObjectGroup == null) {
                     getSendMessagesHelper().cancelSendingMessage(selectedObject);
@@ -49346,6 +49393,12 @@ public class ChatActivity extends BaseFragment implements
                 items.add(LocaleController.getString(R.string.Copy));
                 options.add(OPTION_COPY);
                 icons.add(R.drawable.msg_copy);
+            }
+            if (chatMode == MODE_DEFAULT && currentEncryptedChat == null && selectedObjectGroup == null
+                    && !isEphemeral && getSendMessagesHelper().oriGramGetUploadCaption(selectedObject) != null) {
+                items.add(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_edit"));
+                options.add(OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION);
+                icons.add(R.drawable.msg_edit);
             }
             items.add(LocaleController.getString(R.string.CancelSending));
             options.add(OPTION_CANCEL_SENDING);
