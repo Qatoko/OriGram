@@ -9252,7 +9252,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         save = true;
                     }
                     if (save) {
-                        getMediaDataController().addRecentGif(sentMedia.document, sentMessage.date, true);
+                        final String localSource = newMsg.params == null ? null : newMsg.params.get("origramGifSourceId");
+                        if (localSource != null) {
+                            // Uploading an archived animation may produce a new server document ID.
+                            // The local send confirmation must not create another archive entry.
+                            try {
+                                long sourceId = Long.parseLong(localSource);
+                                if (sourceId != 0) {
+                                    OriGramLocalGifs.recordCollectionSave(currentAccount, sourceId);
+                                    getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad,
+                                            true, MediaDataController.TYPE_IMAGE);
+                                }
+                            } catch (NumberFormatException ignored) {}
+                        } else {
+                            getMediaDataController().addRecentGifFromSentMessage(sentMedia.document, sentMessage, sentMessage.date);
+                        }
                     }
                 } else if (MessageObject.isStickerDocument(sentMedia.document) || MessageObject.isAnimatedStickerDocument(sentMedia.document, true)) {
                     getMediaDataController().addRecentSticker(MediaDataController.TYPE_IMAGE, sentMessage, sentMedia.document, sentMessage.date, false);

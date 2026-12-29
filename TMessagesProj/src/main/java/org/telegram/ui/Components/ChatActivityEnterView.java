@@ -17818,6 +17818,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                                     params.document = prepared.document;
                                     params.path = prepared.file.getAbsolutePath();
                                     params.params.put("originalPath", params.path);
+                                    params.params.put("origramGifSourceId", Long.toString(local.document.id));
                                     SendMessagesHelper.getInstance(gifAccount).sendMessage(params);
                                     if (delegate != null) delegate.onMessageSend(null, notify, scheduleDate, 0, 0);
                                 });
@@ -17868,8 +17869,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                                     SendMessagesHelper.prepareSendingMedia(AccountInstance.getInstance(currentAccount), photos, dialog_id, replyingMessageObject, getThreadMessage(), null, replyingQuote, false, false, editingMessageObject, notify, scheduleDate, scheduleRepeatPeriod, 0, false, null, parentFragment != null ? parentFragment.getMessageChatSendParams() : null, effectId, invertMedia, stars, getSendMonoForumPeerId(),  getSendMessageSuggestionParams());
                                 } else {
                                     SendMessagesHelper.getInstance(currentAccount).sendSticker(document, query, dialog_id, entry != null ? entry.caption : null, videoEditedInfo, replyingMessageObject, getThreadMessage(), storyItem, replyingQuote, null, notify, scheduleDate, scheduleRepeatPeriod, false, parent, parentFragment != null ? parentFragment.getMessageChatSendParams() : null, stars, getSendMonoForumPeerId(), getSendMessageSuggestionParams(), invertMedia);
-                                    MediaDataController.getInstance(currentAccount).addRecentGif(document, (int) (System.currentTimeMillis() / 1000), true);
-                                    if (DialogObject.isEncryptedDialog(dialog_id)) {
+                                    MediaDataController gifMedia = MediaDataController.getInstance(currentAccount);
+                                    gifMedia.addRecentGifFromPicker(document, parent, (int) (System.currentTimeMillis() / 1000));
+                                    if (DialogObject.isEncryptedDialog(dialog_id) && gifMedia.hasCloudSavedGif(document)) {
                                         accountInstance.getMessagesController().saveGif(parent, document);
                                     }
                                 }
@@ -17877,8 +17879,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 TLRPC.BotInlineResult result = (TLRPC.BotInlineResult) gif;
 
                                 if (result.document != null) {
-                                    MediaDataController.getInstance(currentAccount).addRecentGif(result.document, (int) (System.currentTimeMillis() / 1000), false);
-                                    if (DialogObject.isEncryptedDialog(dialog_id)) {
+                                    MediaDataController gifMedia = MediaDataController.getInstance(currentAccount);
+                                    gifMedia.addRecentGifFromPicker(result.document, parent, (int) (System.currentTimeMillis() / 1000));
+                                    if (DialogObject.isEncryptedDialog(dialog_id) && gifMedia.hasCloudSavedGif(result.document)) {
                                         accountInstance.getMessagesController().saveGif(parent, result.document);
                                     }
                                 }

@@ -1129,8 +1129,43 @@ public class MediaDataController extends BaseController {
         return false;
     }
 
+    /** Automatic saving from the public GIF picker follows the same capacity rule as explicit saving. */
+    public void addRecentGifFromPicker(TLRPC.Document document, Object parent, int date) {
+        if (document == null || document.id == 0) return;
+        if (!hasCloudSavedGif(document) && !OriGramLocalGifs.contains(currentAccount, document)) {
+            if (!isSavedGifListLoaded()) {
+                loadRecents(TYPE_IMAGE, true, true, false);
+                return;
+            }
+            if (isSavedGifLimitReached()) {
+                OriGramLocalGifs.savePickerDocument(currentAccount, document, parent, null);
+                return;
+            }
+        }
+        addRecentGif(document, date, false);
+    }
+
+    /** The acknowledged outgoing message is the context for downloading a newly sent GIF. */
+    public void addRecentGifFromSentMessage(TLRPC.Document document, TLRPC.Message message, int date) {
+        if (document == null || document.id == 0 || message == null) return;
+        if (!hasCloudSavedGif(document) && !OriGramLocalGifs.contains(currentAccount, document)) {
+            if (!isSavedGifListLoaded()) {
+                loadRecents(TYPE_IMAGE, true, true, false);
+                return;
+            }
+            if (isSavedGifLimitReached()) {
+                MessageObject source = new MessageObject(currentAccount, message, false, false);
+                if (OriGramLocalGifs.allowed(currentAccount, source)) {
+                    OriGramLocalGifs.save(currentAccount, source, null);
+                }
+                return;
+            }
+        }
+        addRecentGif(document, date, false);
+    }
+
     public void addRecentGif(TLRPC.Document document, int date, boolean showReplaceBulletin) {
-        if (document == null) {
+        if (document == null || document.id == 0) {
             return;
         }
         // A known local GIF must not consume a cloud slot or evict another GIF.
@@ -1150,22 +1185,10 @@ public class MediaDataController extends BaseController {
             }
         }
         if (!found) {
+            // Do not optimistically displace an existing saved GIF. Callers with a safe
+            // source can route a new item to overflow; other callers leave the list intact.
+            if (isSavedGifLimitReached()) return;
             recentGifs.add(0, document);
-        }
-        if (!found && ((recentGifs.size() > getMessagesController().config.savedGifsLimitDefault.get() && !UserConfig.getInstance(currentAccount).isPremium()) || recentGifs.size() > getMessagesController().config.savedGifsLimitPremium.get())) {
-            TLRPC.Document old = recentGifs.remove(recentGifs.size() - 1);
-            getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                try {
-                    getMessagesStorage().getDatabase().executeFast("DELETE FROM web_recent_v3 WHERE id = '" + old.id + "' AND type = 2").stepThis().dispose();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            });
-            if (showReplaceBulletin) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_STICKER, document, StickerSetBulletinLayout.TYPE_REPLACED_TO_FAVORITES_GIFS);
-                });
-            }
         }
         ArrayList<TLRPC.Document> arrayList = new ArrayList<>();
         arrayList.add(document);
