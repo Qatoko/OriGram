@@ -30,8 +30,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private int overrides;
     private boolean capsuleHidden;
     private OriGramToggleButton capsuleToggle;
-    private FrameLayout previewHost;
-    private View buttonsGroup;
+    private TextView previewHeading;
     private final OriGramToggleButton[] visibilityControls = new OriGramToggleButton[OriGramMainTabOrder.COUNT];
     private int selected = OriGramMainTabOrder.CHATS;
     private boolean news, calls;
@@ -71,7 +70,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         content.addView(capsuleToggle, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, capsuleToggle);
 
-        FrameLayout host = previewHost = new FrameLayout(context);
+        FrameLayout host = new FrameLayout(context);
         host.setPadding(0, dp(8), 0, dp(8));
         preview = new ReorderPreview(context);
         preview.setClipChildren(false);
@@ -111,8 +110,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             refresh(true);
         });
         for (View control : new View[]{left, right, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_choose")), host, left, right, reset);
+        previewHeading = OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_choose"));
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), previewHeading, host, left, right, reset);
 
         // One composition, one preview: hidden buttons and opt-in shortcuts can be added here.
         java.util.ArrayList<View> controls = new java.util.ArrayList<>();
@@ -139,7 +138,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             content.addView(control, new LinearLayout.LayoutParams(-1, -2));
             controls.add(control);
         }
-        buttonsGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_buttons")),
                 controls.toArray(new View[0]));
 
@@ -189,10 +188,12 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         left.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, -1, news, calls, overrides));
         right.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, 1, news, calls, overrides));
         capsuleToggle.setChecked(!capsuleHidden);
-        previewHost.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
-        left.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
-        right.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
-        buttonsGroup.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
+        // Hidden in the actual app is not disabled in this editor. Keep the
+        // same measured preview and editable order without changing visibility preferences.
+        float targetAlpha = capsuleHidden ? .6f : 1f;
+        if (preview.getAlpha() != targetAlpha) preview.setAlpha(targetAlpha);
+        String heading = ogText(capsuleHidden ? "main_tabs_preview_hidden" : "main_tabs_choose");
+        if (!android.text.TextUtils.equals(previewHeading.getText(), heading)) previewHeading.setText(heading);
         reset.setEnabled(capsuleHidden || overrides != 0 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
     }
 
