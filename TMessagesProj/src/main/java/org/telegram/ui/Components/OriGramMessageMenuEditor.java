@@ -70,7 +70,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     public static String gestureAction(boolean posts, boolean own, int gesture) {
         String action = prefs(posts).getString(gesturePreference(gestureSlot(own, gesture)), GESTURE_NATIVE);
         return isGestureSideAllowed(action, own) && (GESTURE_NATIVE.equals(action) || GESTURE_NONE.equals(action)
-                || GESTURE_REACTION.equals(action) || entry(action, posts) != null) ? action : GESTURE_NATIVE;
+                || GESTURE_REACTION.equals(action) || gestureEntry(action, posts) != null) ? action : GESTURE_NATIVE;
     }
 
     private static boolean canAssign(Entry e) {
@@ -82,7 +82,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static boolean isMenuOnlyAction(String key) {
-        return isOptionalAction(key) || "local_gif".equals(key);
+        return isOptionalAction(key) || "local_gif".equals(key)
+                || "add_contact".equals(key) || "copy_phone".equals(key) || "call_contact".equals(key)
+                || "edit_todo".equals(key) || "add_tasks".equals(key);
     }
 
     private static boolean isDangerousAction(String key) {
@@ -110,8 +112,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 || isGestureSideAllowed(e.key, selectedGesture % 2 == 1));
     }
 
+    // Poll actions were previously assignable only in channel-post contexts.
+    // Extending their menu coverage must not activate saved gestures in ordinary chats.
+    private static Entry gestureEntry(String key, boolean posts) {
+        if (!posts && ("poll_stats".equals(key) || "unvote".equals(key) || "stop_poll".equals(key))) return null;
+        return entry(key, posts);
+    }
+
     public static int gestureOption(boolean posts, String action, ArrayList<Integer> available) {
-        Entry e = entry(action, posts);
+        Entry e = gestureEntry(action, posts);
         if (!canAssign(e)) return -1;
         for (int id : available) {
             for (int option : e.options) if (id == option) return id;
@@ -121,7 +130,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     public static int gestureIcon(boolean posts, String action) {
         if (GESTURE_REACTION.equals(action)) return R.drawable.smiles_tab_smiles;
-        Entry e = entry(action, posts);
+        Entry e = gestureEntry(action, posts);
         return canAssign(e) ? e.icon : 0;
     }
 
@@ -154,7 +163,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 ChatActivity.OPTION_ORIGRAM_SAVE_LOCAL_GIF, ChatActivity.OPTION_ORIGRAM_REMOVE_LOCAL_GIF),
         new Entry("stickers", R.string.AddToStickers, R.drawable.msg_sticker, ChatActivity.OPTION_ADD_TO_STICKERS_OR_MASKS),
         new Entry("favorite", R.string.AddToFavorites, R.drawable.msg_fave, ChatActivity.OPTION_ADD_STICKER_TO_FAVORITES, ChatActivity.OPTION_DELETE_STICKER_FROM_FAVORITES),
+        new Entry("add_contact", R.string.AddContactTitle, R.drawable.msg_addcontact, ChatActivity.OPTION_ADD_CONTACT),
+        new Entry("copy_phone", R.string.Copy, R.drawable.msg_copy, ChatActivity.OPTION_COPY_PHONE_NUMBER),
+        new Entry("call_contact", R.string.Call, R.drawable.msg_callback, ChatActivity.OPTION_CALL),
         new Entry("forward", R.string.Forward, R.drawable.msg_forward, ChatActivity.OPTION_FORWARD),
+        new Entry("poll_stats", R.string.PollV2MenuViewStats, R.drawable.msg_stats, ChatActivity.OPTION_VIEW_STATISTICS),
+        new Entry("unvote", R.string.Unvote, R.drawable.msg_unvote, ChatActivity.OPTION_UNVOTE),
+        new Entry("stop_poll", R.string.StopPoll, R.drawable.msg_pollstop, ChatActivity.OPTION_STOP_POLL_OR_QUIZ),
+        new Entry("edit_todo", R.string.EditToDo, R.drawable.msg_edit, ChatActivity.OPTION_EDIT_TODO),
+        new Entry("add_tasks", R.string.AddTasks, R.drawable.msg_addbot, ChatActivity.OPTION_ADD_TO_TODO),
         new Entry("pin", R.string.PinMessage, R.drawable.msg_pin, ChatActivity.OPTION_PIN, ChatActivity.OPTION_UNPIN),
         new Entry("translate", R.string.TranslateMessage, R.drawable.msg_translate, ChatActivity.OPTION_TRANSLATE),
         new Entry("edit", R.string.Edit, R.drawable.msg_edit, ChatActivity.OPTION_EDIT),
@@ -169,11 +186,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
         ArrayList<Entry> entries = new ArrayList<>();
         for (Entry e : ENTRIES) {
             if (!e.key.equals("thread") && !e.key.equals("topic") && !isOptionalAction(e.key)) {
-                if (e.key.equals("pin")) {
-                    entries.add(new Entry("poll_stats", R.string.PollV2MenuViewStats, R.drawable.msg_stats, ChatActivity.OPTION_VIEW_STATISTICS));
-                    entries.add(new Entry("unvote", R.string.Unvote, R.drawable.msg_unvote, ChatActivity.OPTION_UNVOTE));
-                    entries.add(new Entry("stop_poll", R.string.StopPoll, R.drawable.msg_pollstop, ChatActivity.OPTION_STOP_POLL_OR_QUIZ));
-                }
                 if (e.key.equals("report")) {
                     entries.add(new Entry("fact_check", R.string.AddFactCheck, R.drawable.menu_factcheck, ChatActivity.OPTION_FACT_CHECK));
                 }
@@ -354,6 +366,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static CharSequence displayLabel(Entry e, boolean overflow) {
+        if (!overflow && "copy_phone".equals(e.key)) {
+            return "ru".equals(OriGramSettingsStrings.language()) ? "Копировать номер" : "Copy phone number";
+        }
         if (!overflow && "local_gif".equals(e.key)) {
             return "ru".equals(OriGramSettingsStrings.language()) ? "Локальные GIF" : "Local GIFs";
         }
@@ -2423,7 +2438,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
             boolean localGif = "local_gif".equals(entry.key);
             CharSequence label = localGif ? OriGramSettingsStrings.ogText(savedLocalGif ? "local_gif_remove" : "local_gif_save")
-                    : displayLabel(entry, overflow);
+                    : "copy_phone".equals(entry.key) ? LocaleController.getString(entry.label) : displayLabel(entry, overflow);
             item.setTextAndIcon(label, localGif && savedLocalGif ? R.drawable.msg_delete : entry.icon);
             boolean danger = isDangerousAction(entry.key);
             item.setColorKeys(danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem,
@@ -2511,6 +2526,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     "reply", "save_file", "share", "forward", "pin", "block_peer", "delete");
             bubble(tr("GIF · Не сохранён локально", "GIF · Not saved locally"), false, false,
                     "reply", "gif", "local_gif", "forward", "pin", "block_peer", "delete");
+            bubble(tr("Контакт · Алексей", "Contact · Alex"), false, false,
+                    "reply", "add_contact", "copy_phone", "call_contact", "forward", "pin", "block_peer", "delete");
             header(tr("Групповой чат", "Group chat"), OVERFLOW_GROUP,
                     "topics", "mute", "search", "boost", "translate", "report", "wallpaper", "clear", "open_forum", "close_topic", "delete");
             bubble(tr("Миша · Обсуждение проекта", "Misha · Project discussion"), false, false,
@@ -2519,6 +2536,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     "reply", "save_gallery", "save_file", "share", "forward", "pin", "edit", "delete");
             bubble(tr("А здесь обычный текст в группе.", "And here is regular group text."), false, false,
                     "reply", "copy", "forward", "pin", "translate", "report", "delete");
+            bubble(tr("Опрос\nКакой вариант выбрать?\n○ Первый     ○ Второй", "Poll\nWhich option to choose?\n○ First     ○ Second"), true, false,
+                    "reply", "forward", "poll_stats", "unvote", "stop_poll", "pin", "delete");
+            bubble(tr("Список задач\n☑ Проверить меню\n☐ Проверить сборку", "Checklist\n☑ Check menu\n☐ Check build"), true, false,
+                    "reply", "edit_todo", "add_tasks", "forward", "pin", "delete");
             header(tr("Канал", "Channel"), OVERFLOW_CHANNEL,
                     "mute", "direct", "search", "boost", "translate", "report", "wallpaper", "clear", "delete");
             bubble(tr("Новый пост\nСегодня тестируем оформление OriGram.", "New post\nToday we are testing OriGram's appearance."), false, true,
