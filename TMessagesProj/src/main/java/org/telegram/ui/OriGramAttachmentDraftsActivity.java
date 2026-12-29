@@ -43,8 +43,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
     private final ArrayList<Row> rows = new ArrayList<>();
     private RecyclerListView list;
     private Adapter adapter;
-    private int request, previewRequest, workingReportRequest;
-    private boolean inspectingWorkingCopies;
+    private int request, previewRequest;
     private boolean destroyed, loading, deleting, foreground, nativeRefreshPending, localRefreshPending;
     private OriGramDraftInventory.Snapshot lastSnapshot;
     private long snapshotOwner;
@@ -94,10 +93,6 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
 
     static String title() {
         return tr("Черновики", "Drafts");
-    }
-
-    private static String bytes(long value) {
-        return value < 0 ? tr("Недоступно", "Unavailable") : OriGramSettingsStrings.formatFileSize(value);
     }
 
     @Override protected boolean useSimpleActionBar() { return true; }
@@ -186,7 +181,6 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
         request++;
         previewRequest++;
-        workingReportRequest++;
         super.onFragmentDestroy();
     }
 
@@ -208,7 +202,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
             info(tr("Загрузка черновиков…", "Loading drafts…"));
             adapter.notifyDataSetChanged();
         }
-        OriGramDraftInventory.load(currentAccount, snapshot -> {
+        OriGramDraftInventory.loadOverview(currentAccount, snapshot -> {
             if (destroyed || request != token || adapter == null) return;
             loading = false;
             if (owner != getUserConfig().getClientUserId()) {
@@ -285,48 +279,21 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                 appendDraftRows(matches);
             }
         } else {
-            header(tr("Текущий аккаунт", "Current account"));
-            value(tr("Всего черновиков", "Total drafts"), Integer.toString(snapshot.items.size()), null);
-            value(tr("Локальная база OriGram", "OriGram local database"), Integer.toString(snapshot.savedCount), null);
-            int liveCount = 0, nativeCount = 0;
-            for (OriGramDraftInventory.Item item : snapshot.items) {
-                if (item.isNative()) nativeCount++;
-                else if (!item.persisted || item.state != OriGramDraftInventory.State.SAVED) liveCount++;
-            }
-            if (nativeCount > 0) value(tr("Штатные черновики Telegram", "Telegram drafts"), Integer.toString(nativeCount), null);
-            if (liveCount > 0) {
-                value(tr("В памяти или в работе", "In memory or in progress"), Integer.toString(liveCount), null);
-            }
-            value(tr("Данные OriGram", "OriGram data"), bytes(snapshot.payloadBytes), null);
-            value(tr("Копии вложений", "Attachment copies"),
-                    (snapshot.assetBytesComplete ? "" : "≥ ") + bytes(snapshot.assetBytes), null);
-            if (!snapshot.assetBytesComplete) {
-                info(tr("Часть файлов недоступна, размер указан не полностью.",
-                        "Some files are unavailable; the size is incomplete."));
-            }
-            header(tr("На устройстве", "On this device"));
-            value(tr("Рабочие копии всех аккаунтов", "Working copies, all accounts"),
-                    bytes(snapshot.deviceWorkingBytes), null);
-            info(tr("Рабочие файлы могут использоваться отправкой. Это не объём, который можно гарантированно освободить. Оригиналы медиа и служебные расходы SQLite не учитываются.",
-                    "Working files may be used by sends. This is not guaranteed reclaimable space. Original media and SQLite overhead are excluded."));
-            value(tr("Проверить рабочие копии", "Inspect working copies"), "", this::inspectWorkingCopies);
-            value(tr("Обновить список", "Refresh list"), "", this::reload);
             if (snapshot.items.isEmpty()) {
                 info(tr("Нет черновиков.", "No drafts."));
             } else {
+                header(tr("Черновики · ", "Drafts · ") + snapshot.items.size());
+                appendDraftRows(snapshot.items);
                 ArrayList<OriGramDraftInventory.Item> deletable = new ArrayList<>();
                 for (OriGramDraftInventory.Item item : snapshot.items) {
                     if (item.canDelete()) deletable.add(item);
                 }
                 if (!deletable.isEmpty()) {
-                    value(tr("Удалить сохранённые черновики", "Delete saved drafts"),
+                    header(tr("Управление", "Manage"));
+                    value(tr("Удалить сохранённые черновики OriGram", "Delete saved OriGram drafts"),
                             Integer.toString(deletable.size()), () -> confirmDelete(deletable));
                 }
-                header(tr("Черновики", "Drafts"));
-                appendDraftRows(snapshot.items);
             }
-            info(tr("Размеры относятся только к сохранённым данным OriGram. Текст и голосовые черновики Telegram показаны без копирования и управляются в штатном редакторе. Секретные чаты, новые открытые пикеры и кандидаты на замену не включены.",
-                    "Sizes cover only saved OriGram data. Telegram text and voice drafts are shown without copying and managed in the native composer. Secret chats, new open pickers and pending replacements are excluded."));
         }
         adapter.notifyDataSetChanged();
     }
@@ -342,7 +309,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
             if (item.title != null && !item.title.trim().isEmpty()) {
                 name += " · " + oneLine(item.title);
             }
-            String status = item.state == OriGramDraftInventory.State.SAVED ? "" : " · " + stateLabel(item.state);
+            String status = item.state == OriGramDraftInventory.State.SAVED || item.isNative() ? "" : " · " + stateLabel(item.state);
             String count = item.isNative() || item.kind == OriGramDraftInventory.EDIT
                     ? "" : Integer.toString(item.count);
             rows.add(new Row(VALUE, name + status, count,
@@ -351,41 +318,6 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                         else showDetails(item);
                     } }, OriGramDraftPresentation.icon(item.kind)));
         }
-    }
-
-    private void inspectWorkingCopies() {
-        if (destroyed || loading || deleting || inspectingWorkingCopies || getParentActivity() == null) return;
-        inspectingWorkingCopies = true;
-        final int token = ++workingReportRequest;
-        OriGramDraftInventory.inspectWorkingCopies(report -> {
-            if (destroyed || workingReportRequest != token) return;
-            inspectingWorkingCopies = false;
-            if (getParentActivity() == null || loading || deleting) return;
-            String message;
-            if (report == null) {
-                message = tr("Не удалось прочитать рабочий каталог.", "Could not read the working directory.");
-            } else {
-                StringBuilder details = new StringBuilder();
-                if (report.referencesAvailable) {
-                    details.append(tr("Найдены ссылки или сеансовая защита: ", "Referenced or session-protected: "))
-                            .append(report.referencedCount).append(" · ").append(bytes(report.referencedBytes));
-                } else {
-                    details.append(tr("Не удалось проверить ссылки всех аккаунтов.", "Could not check references for all accounts."));
-                }
-                details.append("\n\n").append(tr("Переданные копии без подтверждённых ссылок: ", "Handed-off copies without confirmed references: "))
-                        .append(report.unverifiedCount).append(" · ").append(bytes(report.unverifiedBytes));
-                details.append("\n\n").append(tr("Незавершённые и не переданные: ", "Incomplete and unclaimed: "))
-                        .append(report.unclaimedCount).append(" · ").append(bytes(report.unclaimedBytes));
-                details.append("\n\n").append(tr("Отсутствие найденной ссылки не доказывает, что файл больше не нужен. Эта проверка ничего не удаляет.",
-                        "An absent reference does not prove a file is no longer needed. This check deletes nothing."));
-                message = details.toString();
-            }
-            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-            builder.setTitle(tr("Рабочие копии", "Working copies"));
-            builder.setMessage(message);
-            builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
-            showDialog(builder.create());
-        });
     }
 
     private static String oneLine(String text) {
@@ -442,17 +374,15 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
 
     private void showDetails(OriGramDraftInventory.Item item) {
         if (getParentActivity() == null) return;
-        String message = chatLabel(item.chatKey)
-                + "\n" + tr("Состояние: ", "Status: ") + stateLabel(item.state);
+        String message = chatLabel(item.chatKey);
         if (!item.isNative()) {
-            message += "\n" + tr("Элементов: ", "Items: ") + item.count
-                    + "\n" + tr("Данные: ", "Data: ") + bytes(item.payloadBytes)
-                    + "\n" + tr("Копии файлов: ", "File copies: ") + bytes(item.assetBytes);
+            if (item.state != OriGramDraftInventory.State.SAVED)
+                message += "\n" + stateLabel(item.state);
+            if (item.kind != OriGramDraftInventory.EDIT)
+                message += "\n" + tr("Элементов: ", "Items: ") + item.count;
         } else if (!item.canPreview()) {
-            message += "\n\n" + tr("Старая голосовая запись не содержит идентификатор чата. Откройте её в исходном чате.",
-                    "This older voice record has no chat identifier. Open it in its original chat.");
-        } else {
-            message += "\n\n" + tr("Управляется в штатном редакторе Telegram.", "Managed in Telegram's native composer.");
+            message += "\n\n" + tr("Откройте голосовой черновик в исходном чате.",
+                    "Open the voice draft in its original chat.");
         }
         if (item.title != null && !item.title.trim().isEmpty()) message += "\n\n" + oneLine(item.title);
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
@@ -466,14 +396,23 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         if (item.canDelete()) {
             builder.setNegativeButton(LocaleController.getString(R.string.Delete),
                     (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
-        } else if (item.isNative() && item.canPreview()) {
-            builder.setNegativeButton(tr("Открыть чат", "Open chat"), (dialog, which) -> openNativeChat(item));
+        }
+        if (sourceTarget(item) != null) {
+            builder.setNeutralButton(tr("Открыть чат", "Open chat"), (dialog, which) -> openSourceChat(item));
         }
         showDialog(builder.create());
     }
 
-    private void openNativeChat(OriGramDraftInventory.Item item) {
-        long[] target = OriGramDraftInventory.nativeTarget(currentAccount, item);
+    private long[] sourceTarget(OriGramDraftInventory.Item item) {
+        if (destroyed || loading || deleting || lastSnapshot == null
+                || snapshotOwner != getUserConfig().getClientUserId()
+                || !lastSnapshot.items.contains(item)) return null;
+        return OriGramDraftInventory.sourceTarget(currentAccount, item);
+    }
+
+    private void openSourceChat(OriGramDraftInventory.Item item) {
+        if (getParentActivity() == null) return;
+        long[] target = sourceTarget(item);
         if (target == null) { reload(); return; }
         long did = target[0], thread = target[1];
         Bundle args = new Bundle();
@@ -560,15 +499,15 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         builder.setTitle(kindLabel(item.kind));
         builder.setSubtitle(chatLabel(item.chatKey));
         builder.setView(scroll);
-        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        if (sourceTarget(item) != null) {
+            builder.setPositiveButton(tr("Открыть чат", "Open chat"), (dialog, which) -> openSourceChat(item));
+        } else {
+            builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        }
         if (item.canDelete()) {
             builder.setNegativeButton(LocaleController.getString(R.string.Delete),
                     (dialog, which) -> confirmDelete(java.util.Collections.singletonList(item)));
         }
-        if (item.isNative() && item.canPreview()) {
-            builder.setNegativeButton(tr("Открыть чат", "Open chat"), (dialog, which) -> openNativeChat(item));
-        }
-        builder.setNeutralButton(tr("Сведения", "Details"), (dialog, which) -> showDetails(item));
         showDialog(builder.create());
     }
 

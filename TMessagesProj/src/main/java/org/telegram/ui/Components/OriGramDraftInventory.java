@@ -176,6 +176,30 @@ public final class OriGramDraftInventory {
         return OriGramNativeDraftInventory.target(account, item);
     }
 
+    /** Navigation only: local ordinary attachment keys retain the actual topic and mode.
+     * Edit keys lack the topic; legacy voice and special modes are not guessed. */
+    public static long[] sourceTarget(int account, Item item) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || item == null) return null;
+        if (item.isNative()) return nativeTarget(account, item);
+        if (item.kind == EDIT) return null;
+        long user = UserConfig.getInstance(account).getClientUserId();
+        if (user <= 0 || item.chatKey == null) return null;
+        String prefix = OriGramDraftIdentity.userPrefix(account, user);
+        if (!item.chatKey.startsWith(prefix)) return null;
+        String[] parts = item.chatKey.substring(prefix.length()).split(":", -1);
+        if (parts.length != 3 || !"0".equals(parts[2])) return null;
+        try {
+            long did = Long.parseLong(parts[0]), topic = Long.parseLong(parts[1]);
+            if (did == Long.MIN_VALUE || topic < 0 || topic > Integer.MAX_VALUE
+                    || !(org.telegram.messenger.DialogObject.isUserDialog(did)
+                    || org.telegram.messenger.DialogObject.isChatDialog(did))
+                    || (did > 0 && topic != 0)) return null;
+            return new long[]{did, topic};
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
     /** Only selected committed records belonging to the current authorization. */
     public static void delete(int account, List<Item> items, Consumer<DeletionResult> callback) {
         if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
@@ -240,6 +264,24 @@ public final class OriGramDraftInventory {
                 } catch (NumberFormatException ignored) {}
             }
             callback.accept(dialogs);
+        });
+    }
+
+    /** Ordinary user-facing list needs only headers and revisions, not filesystem totals. */
+    public static void loadOverview(int account, Consumer<Snapshot> callback) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
+            callback.accept(null);
+            return;
+        }
+        long userId = UserConfig.getInstance(account).getClientUserId();
+        if (userId <= 0L) {
+            callback.accept(null);
+            return;
+        }
+        OriGramDraftDiskQueue.loadShortcutInventory(account, userId, snapshot -> {
+            callback.accept(UserConfig.getInstance(account).getClientUserId() == userId && snapshot != null
+                    ? OriGramNativeDraftInventory.merge(account, userId,
+                        ChatAttachAlert.mergeOriGramLiveInventory(account, userId, snapshot)) : null);
         });
     }
 
