@@ -111,15 +111,55 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return callsTabShown ? 3 : 2;
     }
 
-    private static final int INDEX_CHATS = 0;
-    private static final int INDEX_NEWS = 1;
-    private static final int INDEX_CONTACTS = 2;
-    private static final int INDEX_SETTINGS = 3;
-    private static final int INDEX_CALLS = 4;
-    private static final int INDEX_PROFILE = 5;
+    private static final int INDEX_CHATS = org.telegram.messenger.OriGramMainTabOrder.CHATS;
+    private static final int INDEX_NEWS = org.telegram.messenger.OriGramMainTabOrder.NEWS;
+    private static final int INDEX_CONTACTS = org.telegram.messenger.OriGramMainTabOrder.CONTACTS;
+    private static final int INDEX_SETTINGS = org.telegram.messenger.OriGramMainTabOrder.SETTINGS;
+    private static final int INDEX_CALLS = org.telegram.messenger.OriGramMainTabOrder.CALLS;
+    private static final int INDEX_PROFILE = org.telegram.messenger.OriGramMainTabOrder.PROFILE;
+    private static final String ORIGRAM_TAB_ORDER = "origram_main_tab_order";
 
-    /** The tabs left to right: News before Chats, Contacts after it (only one of the two is shown). */
-    private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE};
+    static int[] oriGramTabOrder() {
+        return org.telegram.messenger.OriGramMainTabOrder.parse(
+                MessagesController.getGlobalMainSettings().getString(ORIGRAM_TAB_ORDER, ""));
+    }
+
+    static void saveOriGramTabOrder(int[] order) {
+        MessagesController.getGlobalMainSettings().edit().putString(ORIGRAM_TAB_ORDER,
+                org.telegram.messenger.OriGramMainTabOrder.encode(order)).apply();
+    }
+
+    static void resetOriGramTabOrder() {
+        MessagesController.getGlobalMainSettings().edit().remove(ORIGRAM_TAB_ORDER).apply();
+    }
+
+    static void applyOriGramTabOrder(MainTabsLayout layout, GlassTabView[] tabs, int[] order) {
+        if (layout == null || tabs == null || layout.getChildCount() != order.length) return;
+        boolean changed = false;
+        for (int i = 0; i < order.length; i++) {
+            if (layout.getChildAt(i) != tabs[order[i]]) { changed = true; break; }
+        }
+        if (!changed) return;
+        // Reorder existing children, not their holders, counters or pager fragments.
+        for (int id : order) layout.bringChildToFront(tabs[id]);
+        layout.requestLayout();
+    }
+
+    static GlassTabView createOriGramTab(Context context, Theme.ResourcesProvider provider, int account, int id) {
+        switch (id) {
+            case INDEX_CHATS: return GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
+            case INDEX_NEWS: return GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.NEWS, R.string.NewsTitle);
+            case INDEX_CONTACTS: return GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts);
+            case INDEX_SETTINGS: return GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings);
+            case INDEX_CALLS: return GlassTabView.createMainTab(context, provider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
+            case INDEX_PROFILE: return GlassTabView.createAvatar(context, provider, account, R.string.MainTabsProfile);
+            default: throw new IllegalArgumentException("Unknown main tab " + id);
+        }
+    }
+
+    private void refreshOriGramTabOrder() {
+        applyOriGramTabOrder(tabsView, tabs, oriGramTabOrder());
+    }
 
     private int indexToPosition(int index) {
         switch (index) {
@@ -394,6 +434,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void onResume() {
         super.onResume();
         blur3_updateColors();
+        refreshOriGramTabOrder();
         checkContactsTabBadge();
         checkUnreadCount(true);
         checkOptionalTabs();
@@ -461,12 +502,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
         tabs = new GlassTabView[INDEX_PROFILE + 1];
-        tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
-        tabs[INDEX_NEWS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.NEWS, R.string.NewsTitle);
-        tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts);
-        tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings);
-        tabs[INDEX_CALLS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
-        tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, resourceProvider, currentAccount, R.string.MainTabsProfile);
+        for (int i = 0; i < tabs.length; i++) tabs[i] = createOriGramTab(context, resourceProvider, currentAccount, i);
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
         tabs[INDEX_NEWS].setOnLongClickListener(this::openNewsSettings);
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
@@ -479,7 +515,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
 
-        for (final int index : TABS_ORDER) {
+        for (final int index : oriGramTabOrder()) {
             final GlassTabView view = tabs[index];
 
             tabs[index].setOnClickListener(v -> {
