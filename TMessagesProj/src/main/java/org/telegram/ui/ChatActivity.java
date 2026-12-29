@@ -4643,7 +4643,7 @@ public class ChatActivity extends BaseFragment implements
             avatarContainer.onDestroy();
         }
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
-            private boolean quickCandidate, quickClaimed, quickScreenDrag;
+            private boolean quickCandidate, quickClaimed, quickScreenDrag, quickDownSearch;
             private VelocityTracker quickVelocity;
             private int quickDirection;
             private float quickX, quickY;
@@ -5013,6 +5013,7 @@ public class ChatActivity extends BaseFragment implements
                     quickClaimed = false;
                     quickCancelled = false;
                     quickTarget = 0;
+                    quickDownSearch = false;
                     quickCandidate = !ignoreTouches && (SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
                             || SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()) && oriGramQuickHeaderHit(event);
                     quickX = event.getRawX();
@@ -5030,6 +5031,7 @@ public class ChatActivity extends BaseFragment implements
                         || quickScreenDrag && !oriGramHeaderScreenSlideEnabled()
                         || quickClaimed && !(quickDirection == QUICK_DOWN
                                 ? SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()
+                                    && quickDownSearch == SharedConfig.MessageOption.HEADER_SWIPE_DOWN_SEARCH.enabled()
                                 : SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled())) {
                     quickCandidate = false;
                     if (quickClaimed) {
@@ -5066,8 +5068,11 @@ public class ChatActivity extends BaseFragment implements
                         quickDirection = direction;
                         if (direction == QUICK_DOWN) {
                             recycleQuickVelocity();
-                            prepareQuickPanel();
-                            updateQuickDown(dy, event);
+                            quickDownSearch = SharedConfig.MessageOption.HEADER_SWIPE_DOWN_SEARCH.enabled();
+                            if (!quickDownSearch) {
+                                prepareQuickPanel();
+                                updateQuickDown(dy, event);
+                            }
                         } else {
                             quickScreenDrag = oriGramHeaderScreenSlideEnabled();
                             if (!quickScreenDrag) recycleQuickVelocity();
@@ -5089,7 +5094,12 @@ public class ChatActivity extends BaseFragment implements
                         if (action == MotionEvent.ACTION_MOVE) updateQuickDown(dy, event);
                         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                             final OriGramQuickChatOverlay overlay = oriGramQuickChatOverlay;
+                            final boolean openSearch = quickDownSearch && action == MotionEvent.ACTION_UP
+                                    && OriGramQuickSwipe.shouldCommitDown(dx, dy, Math.max(dp(48), quickSlop))
+                                    && searchItem != null && !UserObject.isReplyUser(currentUser)
+                                    && !actionBar.isSearchFieldVisible();
                             quickClaimed = quickCandidate = false;
+                            quickDownSearch = false;
                             quickTarget = 0;
                             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                             finishQuickPreview();
@@ -5100,6 +5110,9 @@ public class ChatActivity extends BaseFragment implements
                                 } else {
                                     overlay.dismiss(true);
                                 }
+                            } else if (openSearch) {
+                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
+                                openSearchWithText(isSupportedTags() ? "" : null);
                             }
                         }
                         return true;

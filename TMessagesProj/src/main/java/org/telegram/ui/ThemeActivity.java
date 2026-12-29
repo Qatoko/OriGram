@@ -2962,7 +2962,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final org.telegram.ui.Components.ChatAvatarContainer userHeaderPreview, channelHeaderPreview;
         private CharSequence previewUserSubtitle, previewChannelSubtitle;
         final java.util.LinkedHashMap<MessageOption, OriGramToggleButton> chatUiControls = new java.util.LinkedHashMap<>();
-        private OriGramSettingsCapsules.Dependency headerRecentDependency;
+        private OriGramSettingsCapsules.Dependency headerRecentDependency, headerDownDependency;
         final int sampleSeenTime = Math.max(1, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - 7 * 60 - 23);
         final FrameLayout previewArea;
         final ScrollView previewViewport;
@@ -3592,6 +3592,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (option == MessageOption.HEADER_SWIPE_HORIZONTAL && headerRecentDependency != null) {
                     headerRecentDependency.setExpanded(option.enabled(), true);
                 }
+                if (option == MessageOption.HEADER_SWIPE_DOWN && headerDownDependency != null) {
+                    headerDownDependency.setExpanded(option.enabled(), true);
+                }
                 refreshChatAppearancePreview();
                 if (option == MessageOption.EXACT_COUNTS || option == MessageOption.RELATIVE_SEEN) {
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
@@ -3612,10 +3615,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramToggleButton recent = chatUiSwitch(context, MessageOption.HEADER_SWIPE_RECENT, R.drawable.msg_calendar);
             OriGramToggleButton screen = chatUiSwitch(context, MessageOption.HEADER_SWIPE_SCREEN, R.drawable.ori_native_resize);
             OriGramToggleButton down = chatUiSwitch(context, MessageOption.HEADER_SWIPE_DOWN, R.drawable.msg_go_down);
+            OriGramToggleButton downSearch = chatUiSwitch(context, MessageOption.HEADER_SWIPE_DOWN_SEARCH, R.drawable.msg_search);
             OriGramSettingsCapsules.Group gestures = OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_gestures")), horizontal, recent, screen, down);
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_gestures")), horizontal, recent, screen, down, downSearch);
             headerRecentDependency = OriGramSettingsCapsules.dependentRows(gestures, horizontal, recent, screen);
             headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), false);
+            headerDownDependency = OriGramSettingsCapsules.dependentRows(gestures, down, downSearch);
+            headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), false);
             OriGramToggleButton inertia = chatUiSwitch(context, MessageOption.COMPOSER_INERTIA, R.drawable.ori_native_resize);
             OriGramToggleButton caret = chatUiSwitch(context, MessageOption.COMPOSER_KEEP_CARET, R.drawable.origram_control_text);
             OriGramToggleButton arrow = chatUiSwitch(context, MessageOption.COMPOSER_CURSOR_ARROW, R.drawable.origram_control_text);
@@ -3711,6 +3717,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     index++;
                 }
                 if (headerRecentDependency != null) headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), true);
+                if (headerDownDependency != null) headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), true);
                 updateEditorColors();
                 refreshChatAppearancePreview();
                 if (headerChanged) {

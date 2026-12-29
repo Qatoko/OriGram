@@ -38,6 +38,11 @@ public final class OriGramQuickSwipe {
                 && Math.abs(dx) >= 1.8f * Math.abs(dy);
     }
 
+    /** A search gesture commits only on deliberate downward release. */
+    public static boolean shouldCommitDown(float dx, float dy, float minimum) {
+        return dy >= minimum && dy >= 1.8f * Math.abs(dx);
+    }
+
     public static final float SCREEN_DRAG_FRACTION = .65f;
 
     public static float screenCommitDistance(float width, float slop, float minimum) {

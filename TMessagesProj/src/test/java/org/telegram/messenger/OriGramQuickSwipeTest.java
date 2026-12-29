@@ -30,6 +30,14 @@ public class OriGramQuickSwipeTest {
         assertEquals(OriGramQuickSwipe.WAIT, OriGramQuickSwipe.classifyHeader(3, 5, 12, 50, 500, true, true));
     }
 
+    @Test public void searchRequiresDeliberateDownwardRelease() {
+        assertFalse(OriGramQuickSwipe.shouldCommitDown(0, 47, 48));
+        assertFalse(OriGramQuickSwipe.shouldCommitDown(0, -60, 48));
+        assertFalse(OriGramQuickSwipe.shouldCommitDown(40, 60, 48));
+        assertTrue(OriGramQuickSwipe.shouldCommitDown(0, 48, 48));
+        assertTrue(OriGramQuickSwipe.shouldCommitDown(-15, 60, 48));
+    }
+
     @Test public void screenDragFollowsDirectionAndStopsAtBound() {
         assertEquals(0f, OriGramQuickSwipe.screenDragOffset(1, -8, 12, 400, 104), .001f);
         assertEquals(-48f, OriGramQuickSwipe.screenDragOffset(1, -60, 12, 400, 104), .001f);
