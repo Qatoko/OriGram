@@ -48,7 +48,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26, SCRIM_SAMPLE = 27;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -193,6 +193,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, CELL_SURFACES, 1));
         entries.add(new Entry(null, TALL_CELLS, 1));
+        entries.add(new Entry(null, SCRIM_SAMPLE, 1));
         entries.add(new Entry(null, SCRIM, 1));
         entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
@@ -828,6 +829,100 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         }
     }
 
+    /** Schematic, theme-aware sample; never contains actual chat content. */
+    private final class ScrimSample extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private ValueAnimator dimAnimator;
+        private int dimAlpha = -1;
+
+        ScrimSample(Context context) {
+            super(context);
+            setMinimumHeight(dp(132));
+            setClipToOutline(true);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        }
+
+        void bind() {
+            setBackground(Theme.createRoundRectDrawable(dp(18),
+                    Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider())));
+            int mode = OriGramDrawerItems.scrimMode();
+            setContentDescription(ogText("drawer_scrim_preview") + " · " + ogText(
+                    mode == 0 ? "drawer_scrim_none" : mode == 2 ? "drawer_scrim_strong" : "drawer_scrim_default"));
+            int target = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
+            if (dimAnimator != null) {
+                dimAnimator.cancel();
+                dimAnimator = null;
+            }
+            if (dimAlpha < 0 || !isAttachedToWindow()
+                    || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                dimAlpha = target;
+            } else if (dimAlpha != target) {
+                dimAnimator = ValueAnimator.ofInt(dimAlpha, target);
+                dimAnimator.setDuration(180);
+                dimAnimator.addUpdateListener(a -> {
+                    dimAlpha = (Integer) a.getAnimatedValue();
+                    invalidate();
+                });
+                dimAnimator.start();
+            }
+            invalidate();
+        }
+
+        private void rounded(Canvas canvas, float left, float top, float right, float bottom, float radius, int color) {
+            if (right <= left || bottom <= top) return;
+            paint.setColor(color);
+            canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider());
+            int gray = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+            int soft = Theme.multAlpha(ink, .14f);
+            int faint = Theme.multAlpha(ink, .08f);
+            for (int i = 0; i < 4; i++) {
+                float y = dp(12 + i * 30);
+                rounded(canvas, dp(12), y, dp(34), y + dp(22), dp(11), soft);
+                rounded(canvas, dp(42), y + dp(3), w - dp(22), y + dp(8), dp(3), soft);
+                rounded(canvas, dp(42), y + dp(13), w * .74f, y + dp(17), dp(2), faint);
+            }
+            canvas.drawColor((Math.max(0, dimAlpha) << 24));
+            int side = OriGramDrawerItems.side();
+            boolean right = side == OriGramDrawerItems.RIGHT
+                    || side == OriGramDrawerItems.SPLIT && OriGramDrawerItems.profileSide() == OriGramDrawerItems.RIGHT;
+            float panelWidth = w * .65f;
+            float x = right ? w - panelWidth : 0;
+            rounded(canvas, x, 0, x + panelWidth, h, dp(12), surface);
+            // Square the outer edge, just as on the real drawer.
+            paint.setColor(surface);
+            canvas.drawRect(right ? w - dp(12) : 0, 0, right ? w : dp(12), h, paint);
+            float left = x + dp(8), end = x + panelWidth - dp(8);
+            if (OriGramDrawerItems.profileSurface())
+                rounded(canvas, left, dp(8), end, dp(46), dp(9), gray);
+            rounded(canvas, left + dp(6), dp(16), left + dp(28), dp(38), dp(11), soft);
+            rounded(canvas, left + dp(34), dp(22), end - dp(10), dp(28), dp(3), soft);
+            for (int i = 0; i < 3; i++) {
+                float y = dp(51 + i * 24);
+                if (OriGramDrawerItems.cellSurfaces())
+                    rounded(canvas, left, y, end, y + dp(21), dp(7), gray);
+                rounded(canvas, left + dp(7), y + dp(5), left + dp(18), y + dp(16), dp(4), soft);
+                rounded(canvas, left + dp(25), y + dp(8), end - dp(12), y + dp(13), dp(3), soft);
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (dimAnimator != null) {
+                dimAnimator.cancel();
+                dimAnimator = null;
+            }
+            dimAlpha = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
+            super.onDetachedFromWindow();
+        }
+    }
+
     private final class Adapter extends RecyclerListView.SelectionAdapter {
         @Override public int getItemCount() { return entries.size(); }
         @Override public int getItemViewType(int position) { return entries.get(position).type; }
@@ -869,6 +964,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                                 rebuild();
                             });
                         }, false, null);
+            } else if (type == SCRIM_SAMPLE) {
+                view = new ScrimSample(context);
             } else if (type == SCRIM) {
                 view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
                         ogText("drawer_scrim"), new String[]{ogText("drawer_scrim_none"),
@@ -876,6 +973,12 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         i -> OriGramDrawerItems.scrimMode() == i, i -> {
                             if (lifted != null || destroyed || OriGramDrawerItems.scrimMode() == i) return;
                             OriGramDrawerItems.setScrimMode(i);
+                            for (int position = 0; position < entries.size(); position++) {
+                                if (entries.get(position).type == SCRIM_SAMPLE) {
+                                    notifyItemChanged(position);
+                                    break;
+                                }
+                            }
                         }, false, null);
             } else if (type == PROFILE_SAMPLE) {
                 LinearLayout sample = new LinearLayout(context);
@@ -976,7 +1079,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                                 ? R.string.OriGramDrawerProfileCompact : R.string.OriGramDrawerProfileLarge));
                 card.setOnClickListener(v -> chooseProfileAppearance(v));
             }
-            else if (e.type == SIDE || e.type == INDICATORS || e.type == SCRIM) {
+            else if (e.type == SCRIM_SAMPLE) {
+                ((ScrimSample) holder.itemView).bind();
+            } else if (e.type == SIDE || e.type == INDICATORS || e.type == SCRIM) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;

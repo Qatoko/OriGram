@@ -291,7 +291,7 @@ public final class OriGramDrawerItems {
         if (mode >= 0 && mode <= 2) prefs().edit().putInt(SCRIM, mode).apply();
     }
 
-    static int scrimColor() {
+    public static int scrimColor() {
         int mode = scrimMode();
         return mode == 0 ? 0x00000000 : mode == 2 ? 0xA6000000 : 0x66000000;
     }
