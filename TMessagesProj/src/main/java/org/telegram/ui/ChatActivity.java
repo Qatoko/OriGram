@@ -13219,7 +13219,7 @@ public class ChatActivity extends BaseFragment implements
             if (topics != null) for (TLRPC.TL_forumTopic topic : topics) {
                 if (!oriGramEligibleQuickTopic(topic)) continue;
                 result.add(new OriGramQuickChatPanel.Entry(topic.id, currentChat, topic, topic.title,
-                        topic.unread_count, false, ranks.getOrDefault((long) topic.id, -1)));
+                        topic.unread_count, topic.unread_mentions_count, false, ranks.getOrDefault((long) topic.id, -1)));
             }
         } else {
             ArrayList<TLRPC.Dialog> dialogs = oriGramQuickDialogs();
@@ -13232,7 +13232,7 @@ public class ChatActivity extends BaseFragment implements
                     name = LocaleController.getString(R.string.SavedMessages);
                 }
                 result.add(new OriGramQuickChatPanel.Entry(dialog.id, peer, null, name,
-                        dialog.unread_count, dialog.unread_mark, ranks.getOrDefault(dialog.id, -1)));
+                        dialog.unread_count, dialog.unread_mentions_count, dialog.unread_mark, ranks.getOrDefault(dialog.id, -1)));
             }
         }
         return result;

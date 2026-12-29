@@ -25,6 +25,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.messenger.OriGramQuickSwipe;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
@@ -43,19 +44,29 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         final TLObject peer;
         final TLRPC.TL_forumTopic topic;
         final String title, searchTitle;
-        final int unread, recentRank;
+        final int unread, mentions, recentRank;
         final boolean marked;
 
         public Entry(long id, TLObject peer, TLRPC.TL_forumTopic topic, String title,
-                     int unread, boolean marked, int recentRank) {
+                     int unread, int mentions, boolean marked, int recentRank) {
             this.id = id;
             this.peer = peer;
             this.topic = topic;
             this.title = title == null ? "" : title;
             this.searchTitle = this.title.toLowerCase(Locale.ROOT);
             this.unread = unread;
+            this.mentions = mentions;
             this.marked = marked;
             this.recentRank = recentRank;
+        }
+
+        public Entry(long id, TLObject peer, TLRPC.TL_forumTopic topic, String title,
+                     int unread, boolean marked, int recentRank) {
+            this(id, peer, topic, title, unread, 0, marked, recentRank);
+        }
+
+        boolean hasUnread() {
+            return OriGramQuickSwipe.matchesUnread(true, unread, mentions, marked);
         }
     }
 
@@ -222,7 +233,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         visible.clear();
         for (Entry entry : entries) {
-            if (mode == 1 && entry.recentRank < 0 || mode == 2 && entry.unread <= 0 && !entry.marked) continue;
+            if (mode == 1 && entry.recentRank < 0 || mode == 2 && !entry.hasUnread()) continue;
             if (!query.isEmpty() && !entry.searchTitle.contains(query)) continue;
             visible.add(entry);
         }
@@ -236,7 +247,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private final class Row extends LinearLayout {
         final BackupImageView avatar;
         final AvatarDrawable placeholder = new AvatarDrawable();
-        final TextView title, subtitle, counter;
+        final TextView title, subtitle, counter, mentionBadge;
 
         Row(Context context) {
             super(context);
@@ -271,6 +282,16 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             subtitle.setSingleLine(true);
             subtitle.setEllipsize(TextUtils.TruncateAt.END);
             labels.addView(subtitle, new LayoutParams(-1, -2));
+            mentionBadge = new TextView(context);
+            mentionBadge.setText("@");
+            mentionBadge.setTextSize(13);
+            mentionBadge.setTypeface(AndroidUtilities.bold());
+            mentionBadge.setGravity(Gravity.CENTER);
+            mentionBadge.setTextColor(color(Theme.key_chats_unreadCounterText));
+            mentionBadge.setBackground(Theme.createRoundRectDrawable(dp(11), color(Theme.key_chats_unreadCounter)));
+            LayoutParams mentionParams = new LayoutParams(dp(22), dp(22));
+            mentionParams.leftMargin = dp(6);
+            addView(mentionBadge, mentionParams);
             counter = new TextView(context);
             counter.setTextSize(12);
             counter.setGravity(Gravity.CENTER);
@@ -331,8 +352,14 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             }
             subtitle.setText(status);
             subtitle.setVisibility(TextUtils.isEmpty(status) ? GONE : VISIBLE);
+            mentionBadge.setVisibility(entry.mentions > 0 ? VISIBLE : GONE);
+            mentionBadge.setContentDescription(entry.mentions > 0
+                    ? OriGramSettingsStrings.ogText("quick_panel_unread_mentions") + " " + entry.mentions : null);
             counter.setVisibility(entry.unread > 0 || entry.marked ? VISIBLE : GONE);
             counter.setText(entry.unread > 999 ? "999+" : entry.unread > 0 ? String.valueOf(entry.unread) : "•");
+            counter.setContentDescription(entry.unread > 0
+                    ? OriGramSettingsStrings.ogText("header_swipe_sample_unread") + " " + entry.unread
+                    : entry.marked ? OriGramSettingsStrings.ogText("quick_panel_marked_unread") : null);
             setOnClickListener(v -> {
                 hideKeyboard();
                 onSelected.accept(entry.id);
