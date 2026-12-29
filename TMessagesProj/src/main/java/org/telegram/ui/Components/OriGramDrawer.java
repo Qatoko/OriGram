@@ -141,7 +141,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         profile.setGravity(compact ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
         profile.setPadding(dp(12), dp(compact ? 10 : 18), dp(12), dp(compact ? 10 : 18));
         profile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20),
-                Theme.getColor(Theme.key_windowBackgroundGray, provider),
+                OriGramDrawerItems.profileSurface() ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : 0x00000000,
                 Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
         TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
         AvatarDrawable avatarDrawable = new AvatarDrawable();

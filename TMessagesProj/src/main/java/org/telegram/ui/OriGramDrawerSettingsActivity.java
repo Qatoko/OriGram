@@ -2,6 +2,7 @@ package org.telegram.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
+import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -473,6 +474,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         });
                     });
         }
+        options.addGap();
+        options.addChecked(OriGramDrawerItems.profileSurface(), ogText("drawer_profile_surface"), () -> {
+            if (destroyed || lifted != null || currentAccount != account
+                    || UserConfig.getInstance(account).getClientUserId() != owner) return;
+            animateChange(null, () -> {
+                OriGramDrawerItems.setProfileSurface(!OriGramDrawerItems.profileSurface());
+                rebuild();
+            });
+        });
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
             options.addGap();
             for (int side : new int[]{OriGramDrawerItems.LEFT, OriGramDrawerItems.RIGHT}) {
