@@ -790,7 +790,38 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     public ChatAttachAlert.HeaderSpec getHeaderSpec() {
         final ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
         if (usesOriGramDocumentSheet()) spec.halfTitle = spec.title;
+        if (canOriGramReorderFiles()) {
+            spec.title = spec.halfTitle = OriGramAttachmentOrderDialog.headerTitle(selectedFilesOrder.size());
+            spec.titleClick = spec.halfTitleClick = oriGramReorderFiles;
+            spec.halfTitleArrow = org.telegram.ui.ActionBar.SimpleActionBar.TITLE_ARROW_MENU;
+        }
         return spec;
+    }
+
+    private final Runnable oriGramReorderFiles = this::showOriGramFileOrder;
+
+    private boolean canOriGramReorderFiles() {
+        return usesOriGramDocumentSheet() && parentAlert.isOriGramChatAttachment()
+                && !parentAlert.isPollAttach && !canSelectOnlyImageFiles && !sendPressed && !oriGramCheckingDocuments
+                && selectedMessages.isEmpty() && selectedFilesOrder.size() >= 2
+                && selectedFiles.size() == selectedFilesOrder.size();
+    }
+
+    private void showOriGramFileOrder() {
+        if (!canOriGramReorderFiles() || parentAlert.getCurrentAttachLayout() != this
+                || parentAlert.getNextAttachLayout() != null) return;
+        final ArrayList<String> before = new ArrayList<>(selectedFilesOrder);
+        final long epoch = oriGramSendEpoch;
+        OriGramAttachmentOrderDialog.show(getContext(), resourcesProvider, before,
+                path -> new File(path).getName(), after -> {
+            if (!canOriGramReorderFiles() || epoch != oriGramSendEpoch
+                    || !parentAlert.isShowing() || parentAlert.isDismissed()
+                    || parentAlert.getCurrentAttachLayout() != this || parentAlert.getNextAttachLayout() != null
+                    || !before.equals(selectedFilesOrder) || before.equals(after)) return;
+            oriGramSendEpoch++;
+            selectedFilesOrder.clear();
+            selectedFilesOrder.addAll(after);
+        });
     }
 
     // In partial mode the shared header sits 12dp below the sheet edge.

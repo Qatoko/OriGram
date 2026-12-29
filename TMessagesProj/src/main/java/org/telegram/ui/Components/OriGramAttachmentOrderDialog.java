@@ -1,0 +1,155 @@
+package org.telegram.ui.Components;
+
+import android.content.Context;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import static org.telegram.messenger.OriGramSettingsStrings.ogText;
+
+/** Explicit reorder mode, with a working copy committed only by Apply. */
+final class OriGramAttachmentOrderDialog {
+    private OriGramAttachmentOrderDialog() {}
+
+    static CharSequence headerTitle(int count) {
+        return ogText("attachment_order_title") + " · " + count;
+    }
+
+    static <T> void show(Context context, Theme.ResourcesProvider provider, List<T> original,
+                         Function<T, CharSequence> title, Consumer<ArrayList<T>> apply) {
+        final ArrayList<T> working = new ArrayList<>(original);
+        final RecyclerView list = new RecyclerView(context);
+        list.setLayoutManager(new LinearLayoutManager(context));
+        list.setItemAnimator(new androidx.recyclerview.widget.DefaultItemAnimator());
+        list.setNestedScrollingEnabled(false);
+        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        final int textColor = Theme.getColor(Theme.key_dialogTextBlack, provider);
+        final int secondary = Theme.getColor(Theme.key_dialogTextGray2, provider);
+
+        class RowHolder extends RecyclerView.ViewHolder {
+            final TextView label, up, down;
+            final ImageView handle;
+
+            RowHolder() {
+                super(new LinearLayout(context));
+                LinearLayout row = (LinearLayout) itemView;
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(8), 0);
+                row.setLayoutParams(new RecyclerView.LayoutParams(-1, AndroidUtilities.dp(56)));
+                label = new TextView(context);
+                label.setTextColor(textColor);
+                label.setTextSize(15);
+                label.setMaxLines(2);
+                label.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+                up = arrow("↑", ogText("attachment_order_up"));
+                down = arrow("↓", ogText("attachment_order_down"));
+                handle = new ImageView(context);
+                handle.setImageResource(R.drawable.list_reorder);
+                handle.setColorFilter(secondary);
+                handle.setScaleType(ImageView.ScaleType.CENTER);
+                handle.setContentDescription(ogText("attachment_order_drag"));
+                row.addView(handle, new LinearLayout.LayoutParams(AndroidUtilities.dp(48), -1));
+            }
+
+            private TextView arrow(String symbol, String description) {
+                TextView view = new TextView(context);
+                view.setText(symbol);
+                view.setTextSize(20);
+                view.setTextColor(secondary);
+                view.setGravity(Gravity.CENTER);
+                view.setContentDescription(description);
+                view.setFocusable(true);
+                view.setBackground(Theme.createSelectorDrawable(0x16000000));
+                ((LinearLayout) itemView).addView(view, new LinearLayout.LayoutParams(AndroidUtilities.dp(48), -1));
+                return view;
+            }
+        }
+
+        final ItemTouchHelper[] touch = new ItemTouchHelper[1];
+        RecyclerView.Adapter<RowHolder> adapter = new RecyclerView.Adapter<RowHolder>() {
+            @NonNull @Override
+            public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+                RowHolder holder = new RowHolder();
+                holder.handle.setOnTouchListener((v, event) -> {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN && holder.getAdapterPosition() != RecyclerView.NO_POSITION) {
+                        list.getParent().requestDisallowInterceptTouchEvent(true);
+                        touch[0].startDrag(holder);
+                        return true;
+                    }
+                    return false;
+                });
+                holder.up.setOnClickListener(v -> move(holder, -1));
+                holder.down.setOnClickListener(v -> move(holder, 1));
+                return holder;
+            }
+
+            private void move(RowHolder holder, int delta) {
+                int from = holder.getAdapterPosition();
+                if (OriGramAttachmentOrder.move(working, from, from + delta)) {
+                    notifyItemMoved(from, from + delta);
+                    notifyItemRangeChanged(Math.min(from, from + delta), 2);
+                }
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull RowHolder holder, int position) {
+                holder.label.setText(title.apply(working.get(position)));
+                holder.up.setEnabled(position > 0);
+                holder.up.setAlpha(position > 0 ? 1f : .3f);
+                holder.down.setEnabled(position + 1 < working.size());
+                holder.down.setAlpha(position + 1 < working.size() ? 1f : .3f);
+            }
+
+            @Override public int getItemCount() { return working.size(); }
+        };
+        touch[0] = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+            @Override public boolean isLongPressDragEnabled() { return false; }
+            @Override public boolean isItemViewSwipeEnabled() { return false; }
+            @Override public boolean onMove(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder from,
+                                            @NonNull RecyclerView.ViewHolder to) {
+                int a = from.getAdapterPosition(), b = to.getAdapterPosition();
+                if (!OriGramAttachmentOrder.move(working, a, b)) return false;
+                adapter.notifyItemMoved(a, b);
+                return true;
+            }
+            @Override public void onSwiped(@NonNull RecyclerView.ViewHolder holder, int direction) {}
+            @Override public void clearView(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder holder) {
+                super.clearView(recycler, holder);
+                if (recycler.getParent() != null) recycler.getParent().requestDisallowInterceptTouchEvent(false);
+                recycler.post(() -> adapter.notifyItemRangeChanged(0, working.size()));
+            }
+        });
+        list.setAdapter(adapter);
+        touch[0].attachToRecyclerView(list);
+        new AlertDialog.Builder(context, provider)
+                .setTitle(ogText("attachment_order_title"))
+                .setView(list, Math.min(336, working.size() * 56))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .setPositiveButton(ogText("attachment_order_apply"), (dialog, which) -> {
+                    if (OriGramAttachmentOrder.isPermutation(original, working)) apply.accept(new ArrayList<>(working));
+                }).show();
+    }
+}

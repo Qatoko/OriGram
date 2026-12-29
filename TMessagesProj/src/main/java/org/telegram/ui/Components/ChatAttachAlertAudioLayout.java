@@ -796,7 +796,41 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     public ChatAttachAlert.HeaderSpec getHeaderSpec() {
         ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
         if (sharedSheet) spec.title = spec.halfTitle = getString(R.string.AttachMusic);
+        if (canOriGramReorderMusic()) {
+            spec.title = spec.halfTitle = OriGramAttachmentOrderDialog.headerTitle(selectedAudios.size());
+            spec.titleClick = spec.halfTitleClick = oriGramReorderMusic;
+            spec.halfTitleArrow = org.telegram.ui.ActionBar.SimpleActionBar.TITLE_ARROW_MENU;
+        }
         return spec;
+    }
+
+    private final Runnable oriGramReorderMusic = this::showOriGramMusicOrder;
+
+    private boolean canOriGramReorderMusic() {
+        return sharedSheet && parentAlert.isOriGramChatAttachment() && !parentAlert.isPollAttach
+                && !parentAlert.isStoryAudioPicker && !sendPressed && !oriGramCheckingAudio
+                && selectedAudios.size() >= 2;
+    }
+
+    private void showOriGramMusicOrder() {
+        if (!canOriGramReorderMusic() || parentAlert.getCurrentAttachLayout() != this
+                || parentAlert.getNextAttachLayout() != null) return;
+        final ArrayList<MediaController.AudioEntry> before = new ArrayList<>(selectedAudios);
+        final long epoch = oriGramSendEpoch;
+        OriGramAttachmentOrderDialog.show(getContext(), resourcesProvider, before, entry -> {
+            String title = !TextUtils.isEmpty(entry.title) ? entry.title
+                    : !TextUtils.isEmpty(entry.path) ? new File(entry.path).getName() : getString(R.string.AttachMusic);
+            return TextUtils.isEmpty(entry.author) ? title : entry.author + " — " + title;
+        }, after -> {
+            if (!canOriGramReorderMusic() || epoch != oriGramSendEpoch
+                    || !parentAlert.isShowing() || parentAlert.isDismissed()
+                    || parentAlert.getCurrentAttachLayout() != this || parentAlert.getNextAttachLayout() != null
+                    || !before.equals(new ArrayList<>(selectedAudios)) || before.equals(after)) return;
+            oriGramSendEpoch++;
+            selectedAudios.clear();
+            selectedAudios.addAll(after);
+            if (oriGramRestoredAudio) updateWithSavingScroll();
+        });
     }
 
     @Override
