@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -46,10 +47,13 @@ final class OriGramAttachmentOrderDialog {
     static <T> void show(Context context, Theme.ResourcesProvider provider, List<T> original,
                          Function<T, CharSequence> title, ToIntFunction<T> group,
                          CharSequence explanation, Consumer<ArrayList<T>> apply) {
-        final ArrayList<T> working = new ArrayList<>(original);
+        final ArrayList<T> initial = new ArrayList<>(original);
+        final ArrayList<T> working = new ArrayList<>(initial);
         final RecyclerView list = new RecyclerView(context);
         list.setLayoutManager(new LinearLayoutManager(context));
-        list.setItemAnimator(new androidx.recyclerview.widget.DefaultItemAnimator());
+        androidx.recyclerview.widget.DefaultItemAnimator animator = new androidx.recyclerview.widget.DefaultItemAnimator();
+        animator.setSupportsChangeAnimations(false);
+        list.setItemAnimator(animator);
         list.setNestedScrollingEnabled(false);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         final int textColor = Theme.getColor(Theme.key_dialogTextBlack, provider);
@@ -97,14 +101,19 @@ final class OriGramAttachmentOrderDialog {
         }
 
         final ItemTouchHelper[] touch = new ItemTouchHelper[1];
-        final View[] reverseButton = new View[1];
+        final View[] reverseButton = new View[1], applyButton = new View[1];
         final boolean[] dragging = new boolean[1];
+        final boolean canReverse = OriGramAttachmentOrder.canReverseWithinGroups(initial, group);
+        final Runnable refreshButtons = () -> {
+            if (reverseButton[0] != null) reverseButton[0].setEnabled(!dragging[0] && canReverse);
+            if (applyButton[0] != null) applyButton[0].setEnabled(!dragging[0] && !initial.equals(working));
+        };
         RecyclerView.Adapter<RowHolder> adapter = new RecyclerView.Adapter<RowHolder>() {
             @NonNull @Override
             public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
                 RowHolder holder = new RowHolder();
                 holder.handle.setOnTouchListener((v, event) -> {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN && holder.handle.isEnabled()
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN && !dragging[0] && holder.handle.isEnabled()
                             && holder.getAdapterPosition() != RecyclerView.NO_POSITION) {
                         list.getParent().requestDisallowInterceptTouchEvent(true);
                         touch[0].startDrag(holder);
@@ -118,17 +127,30 @@ final class OriGramAttachmentOrderDialog {
             }
 
             private void move(RowHolder holder, int delta) {
+                if (dragging[0]) return;
                 int from = holder.getAdapterPosition();
                 if (OriGramAttachmentOrder.canMoveWithinGroup(working, from, from + delta, group)
                         && OriGramAttachmentOrder.move(working, from, from + delta)) {
                     notifyItemMoved(from, from + delta);
-                    notifyItemRangeChanged(Math.min(from, from + delta), 2);
+                    notifyItemRangeChanged(Math.min(from, from + delta), 2, Boolean.TRUE);
+                    refreshButtons.run();
                 }
             }
 
             @Override
             public void onBindViewHolder(@NonNull RowHolder holder, int position) {
-                holder.label.setText(title.apply(working.get(position)));
+                bindOrder(holder, position);
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull RowHolder holder, int position, @NonNull List<Object> payloads) {
+                if (payloads.isEmpty()) onBindViewHolder(holder, position);
+                else bindOrder(holder, position);
+            }
+
+            private void bindOrder(RowHolder holder, int position) {
+                holder.label.setText(new android.text.SpannableStringBuilder()
+                        .append(String.valueOf(position + 1)).append(". ").append(title.apply(working.get(position))));
                 boolean canUp = OriGramAttachmentOrder.canMoveWithinGroup(working, position, position - 1, group);
                 boolean canDown = OriGramAttachmentOrder.canMoveWithinGroup(working, position, position + 1, group);
                 holder.up.setEnabled(canUp);
@@ -145,8 +167,7 @@ final class OriGramAttachmentOrderDialog {
             @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int actionState) {
                 super.onSelectedChanged(holder, actionState);
                 dragging[0] = actionState == ItemTouchHelper.ACTION_STATE_DRAG;
-                if (reverseButton[0] != null) reverseButton[0].setEnabled(!dragging[0]
-                        && OriGramAttachmentOrder.canReverseWithinGroups(working, group));
+                refreshButtons.run();
             }
             @Override public boolean isLongPressDragEnabled() { return false; }
             @Override public boolean isItemViewSwipeEnabled() { return false; }
@@ -160,13 +181,19 @@ final class OriGramAttachmentOrderDialog {
                 if (!OriGramAttachmentOrder.canMoveWithinGroup(working, a, b, group)
                         || !OriGramAttachmentOrder.move(working, a, b)) return false;
                 adapter.notifyItemMoved(a, b);
+                adapter.notifyItemRangeChanged(Math.min(a, b), Math.abs(a - b) + 1, Boolean.TRUE);
                 return true;
             }
             @Override public void onSwiped(@NonNull RecyclerView.ViewHolder holder, int direction) {}
             @Override public void clearView(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder holder) {
                 super.clearView(recycler, holder);
                 if (recycler.getParent() != null) recycler.getParent().requestDisallowInterceptTouchEvent(false);
-                recycler.post(() -> adapter.notifyItemRangeChanged(0, working.size()));
+                recycler.post(() -> {
+                    if (recycler.isAttachedToWindow() && recycler.getAdapter() == adapter) {
+                        adapter.notifyItemRangeChanged(0, working.size(), Boolean.TRUE);
+                        refreshButtons.run();
+                    }
+                });
             }
         });
         list.setAdapter(adapter);
@@ -178,17 +205,40 @@ final class OriGramAttachmentOrderDialog {
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .setNeutralButton(ogText("attachment_order_reverse"), null)
                 .setPositiveButton(ogText("attachment_order_apply"), (dialog, which) -> {
-                    if (OriGramAttachmentOrder.isGroupedPermutation(original, working, group)) apply.accept(new ArrayList<>(working));
+                    if (!dragging[0] && !initial.equals(working) && initial.equals(original)
+                            && OriGramAttachmentOrder.isGroupedPermutation(initial, working, group)) {
+                        apply.accept(new ArrayList<>(working));
+                    }
                 }).show();
         // This is an editor action, not a dialog result. Keep the working copy open.
         View reverse = shown.getButton(DialogInterface.BUTTON_NEUTRAL);
         reverseButton[0] = reverse;
+        applyButton[0] = shown.getButton(DialogInterface.BUTTON_POSITIVE);
         if (reverse != null) {
-            reverse.setEnabled(OriGramAttachmentOrder.canReverseWithinGroups(working, group));
             reverse.setOnClickListener(v -> {
-                if (dragging[0] || !OriGramAttachmentOrder.reverseWithinGroups(working, group)) return;
-                adapter.notifyDataSetChanged();
+                if (dragging[0] || !canReverse) return;
+                final ArrayList<T> before = new ArrayList<>(working);
+                if (!OriGramAttachmentOrder.reverseWithinGroups(working, group)) return;
+                if (OriGramAttachmentOrder.isPermutation(before, working)) {
+                    DiffUtil.calculateDiff(new DiffUtil.Callback() {
+                        @Override public int getOldListSize() { return before.size(); }
+                        @Override public int getNewListSize() { return working.size(); }
+                        @Override public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                            return java.util.Objects.equals(before.get(oldPosition), working.get(newPosition));
+                        }
+                        @Override public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                            return oldPosition == newPosition;
+                        }
+                        @Override public Object getChangePayload(int oldPosition, int newPosition) {
+                            return Boolean.TRUE;
+                        }
+                    }, true).dispatchUpdatesTo(adapter);
+                } else {
+                    adapter.notifyDataSetChanged();
+                }
+                refreshButtons.run();
             });
         }
+        refreshButtons.run();
     }
 }
