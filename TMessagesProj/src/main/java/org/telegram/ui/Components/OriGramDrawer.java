@@ -82,6 +82,10 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
+    public static int resolvePanelWidthPx(int hostWidth) {
+        return Math.max(0, Math.min(dp(OriGramDrawerItems.preferredWidthDp()), hostWidth - dp(48)));
+    }
+
     private int color(int key) { return Theme.getColor(key, provider); }
 
     public OriGramDrawer(Context context, Theme.ResourcesProvider provider, int account, boolean fromRight, Runnable onClosed) {
@@ -119,7 +123,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         surface.setCornerRadii(fromRight ? new float[]{r, r, 0, 0, 0, 0, r, r}
                 : new float[]{0, 0, r, r, r, r, 0, 0});
         panel.setBackground(surface);
-        addView(panel, new FrameLayout.LayoutParams(dp(320), -1,
+        addView(panel, new FrameLayout.LayoutParams(dp(OriGramDrawerItems.preferredWidthDp()), -1,
                 (fromRight ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP));
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -131,7 +135,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         profileParams.bottomMargin = dp(10);
         body.addView(profile, profileParams);
         scrim.setAlpha(0f);
-        panel.setTranslationX((fromRight ? 1 : -1) * dp(320));
+        panel.setTranslationX((fromRight ? 1 : -1) * dp(OriGramDrawerItems.preferredWidthDp()));
     }
 
     /** Same profile surface in the drawer and its settings preview; no navigation in the preview. */
@@ -381,7 +385,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
-        panel.getLayoutParams().width = Math.max(0, Math.min(dp(320), width - dp(48)));
+        panel.getLayoutParams().width = resolvePanelWidthPx(width);
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
         Insets safe = insets == null ? Insets.NONE : insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -480,7 +484,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private void render() {
         scrim.setAlpha(progress);
         int width = panel.getMeasuredWidth();
-        if (width <= 0) width = Math.min(dp(320), Math.max(0, getWidth() - dp(48)));
+        if (width <= 0) width = resolvePanelWidthPx(getWidth());
         panel.setTranslationX((fromRight ? 1 : -1) * width * (1f - progress));
     }
 
@@ -494,7 +498,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         int measured = panel.getMeasuredWidth();
         if (measured > 0) return measured;
         int hostWidth = getParent() instanceof View ? ((View) getParent()).getWidth() : getWidth();
-        return Math.max(1, Math.min(dp(320), hostWidth - dp(48)));
+        return Math.max(1, resolvePanelWidthPx(hostWidth));
     }
 
     public void followOpening(float inwardDistance) {

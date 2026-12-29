@@ -48,7 +48,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26, SCRIM_SAMPLE = 27;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26, SCRIM_SAMPLE = 27, WIDTH = 28;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -195,6 +195,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         entries.add(new Entry(null, TALL_CELLS, 1));
         entries.add(new Entry(null, SCRIM_SAMPLE, 1));
         entries.add(new Entry(null, SCRIM, 1));
+        entries.add(new Entry(null, WIDTH, 1));
         entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
@@ -847,7 +848,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                     Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider())));
             int mode = OriGramDrawerItems.scrimMode();
             setContentDescription(ogText("drawer_scrim_preview") + " · " + ogText(
-                    mode == 0 ? "drawer_scrim_none" : mode == 2 ? "drawer_scrim_strong" : "drawer_scrim_default"));
+                    mode == 0 ? "drawer_scrim_none" : mode == 2 ? "drawer_scrim_strong" : "drawer_scrim_default")
+                    + " · " + ogText("drawer_width") + " " + OriGramDrawerItems.preferredWidthDp() + " dp");
             int target = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
             if (dimAnimator != null) {
                 dimAnimator.cancel();
@@ -893,7 +895,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             int side = OriGramDrawerItems.side();
             boolean right = side == OriGramDrawerItems.RIGHT
                     || side == OriGramDrawerItems.SPLIT && OriGramDrawerItems.profileSide() == OriGramDrawerItems.RIGHT;
-            float panelWidth = w * .65f;
+            int hostWidth = fragmentView == null ? 0 : fragmentView.getWidth();
+            if (hostWidth <= 0) hostWidth = dp(400);
+            float panelWidth = w * org.telegram.ui.Components.OriGramDrawer.resolvePanelWidthPx(hostWidth) / hostWidth;
+            if (panelWidth <= 0) return;
             float x = right ? w - panelWidth : 0;
             rounded(canvas, x, 0, x + panelWidth, h, dp(12), surface);
             // Square the outer edge, just as on the real drawer.
@@ -935,6 +940,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         }
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
 
+        private void notifyScrimSampleChanged() {
+            for (int position = 0; position < entries.size(); position++) {
+                if (entries.get(position).type == SCRIM_SAMPLE) {
+                    notifyItemChanged(position);
+                    break;
+                }
+            }
+        }
+
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             Context context = parent.getContext();
             View view;
@@ -973,12 +987,16 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         i -> OriGramDrawerItems.scrimMode() == i, i -> {
                             if (lifted != null || destroyed || OriGramDrawerItems.scrimMode() == i) return;
                             OriGramDrawerItems.setScrimMode(i);
-                            for (int position = 0; position < entries.size(); position++) {
-                                if (entries.get(position).type == SCRIM_SAMPLE) {
-                                    notifyItemChanged(position);
-                                    break;
-                                }
-                            }
+                            notifyScrimSampleChanged();
+                        }, false, null);
+            } else if (type == WIDTH) {
+                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                        ogText("drawer_width"), new String[]{ogText("drawer_width_narrow"),
+                        ogText("drawer_width_default"), ogText("drawer_width_wide")},
+                        i -> OriGramDrawerItems.widthMode() == i, i -> {
+                            if (lifted != null || destroyed || OriGramDrawerItems.widthMode() == i) return;
+                            OriGramDrawerItems.setWidthMode(i);
+                            notifyScrimSampleChanged();
                         }, false, null);
             } else if (type == PROFILE_SAMPLE) {
                 LinearLayout sample = new LinearLayout(context);
@@ -1081,7 +1099,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             }
             else if (e.type == SCRIM_SAMPLE) {
                 ((ScrimSample) holder.itemView).bind();
-            } else if (e.type == SIDE || e.type == INDICATORS || e.type == SCRIM) {
+            } else if (e.type == SIDE || e.type == INDICATORS || e.type == SCRIM || e.type == WIDTH) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;
