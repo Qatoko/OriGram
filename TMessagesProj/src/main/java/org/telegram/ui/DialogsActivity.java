@@ -14839,6 +14839,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (oriGramStoryPostInMenu()) {
             io.add(R.drawable.msg_stories_add, getString(R.string.AddStory), this::openStoriesRecorder);
         }
+        if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.archiveInMenu() && oriGramHasArchive()) {
+            io.add(R.drawable.msg_archive, getString(R.string.ArchivedChats), this::oriGramOpenArchiveFromDrawer);
+        }
         final boolean isCurrentThemeDark = oriGramIsCurrentThemeDark();
         io.add(isCurrentThemeDark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
                 getString(isCurrentThemeDark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight),
@@ -14890,7 +14893,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (getMessagesController().callsTabShown()) {
+        if (getMessagesController().callsTabShown()
+                || oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.settingsInMenu()) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
             });

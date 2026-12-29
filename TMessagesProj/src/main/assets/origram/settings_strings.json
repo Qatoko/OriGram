@@ -1,5 +1,7 @@
 {
   "en": {
+    "list_header_archive_menu": "Archive in the more menu",
+    "list_header_settings_menu": "Always show Settings in the more menu",
     "list_header_story_post_menu": "Move story creation into the more menu",
     "list_header_menu_sample": "Additional menu items",
     "list_header_stories_right": "Stories on the right",
@@ -17,7 +19,7 @@
     "list_header_folder": "Use active folder as title",
     "list_header_sample_folder": "Personal",
     "list_header_reset": "Reset header",
-    "list_header_info": "Tap a sample folder to preview the title or a right-hand button to move it. Switch the story sample off to arrange all three buttons; the story sample simulates the idle header.",
+    "list_header_info": "Tap a sample folder to preview the title or a right-hand button to move it. The more button opens a demonstration menu. Switch the story sample off to arrange all three buttons. Archive is simulated; account-specific items are omitted.",
     "chat_ui_preview_title": "Header and input",
     "chat_header_title": "Chat header",
     "chat_header_gestures": "Header gestures",
@@ -376,6 +378,8 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "list_header_archive_menu": "Архив в меню троеточия",
+    "list_header_settings_menu": "Всегда показывать настройки в меню троеточия",
     "list_header_story_post_menu": "Создание истории в меню вместо плавающей кнопки",
     "list_header_menu_sample": "Дополнительные пункты меню",
     "list_header_stories_right": "Истории справа",
@@ -393,7 +397,7 @@
     "list_header_folder": "Название активной папки",
     "list_header_sample_folder": "Личное",
     "list_header_reset": "Сбросить шапку",
-    "list_header_info": "Нажмите на папку для смены заголовка или на кнопку справа для её перестановки. Выключите образец историй для перестановки всех трёх кнопок; с историями показана шапка в обычном состоянии без активных загрузок и замка.",
+    "list_header_info": "Нажмите на папку для смены заголовка или на кнопку справа для её перестановки. Троеточие открывает образец меню. Выключите образец историй для перестановки всех трёх кнопок. Архив условный, пункты конкретного аккаунта не показаны.",
     "chat_ui_preview_title": "Шапка и поле ввода",
     "chat_header_title": "Шапка чата",
     "chat_header_gestures": "Жесты шапки",

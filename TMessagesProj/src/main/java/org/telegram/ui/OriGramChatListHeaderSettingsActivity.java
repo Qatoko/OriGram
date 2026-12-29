@@ -27,6 +27,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.MenuDrawable;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramToggleButton;
@@ -43,15 +44,18 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private static final String COMPACT_STORIES = "origram_list_header_compact_stories";
     private static final String STORIES_RIGHT = "origram_list_header_stories_right";
     private static final String STORY_POST_MENU = "origram_list_header_story_post_menu";
+    private static final String ARCHIVE_MENU = "origram_list_header_archive_menu";
+    private static final String SETTINGS_MENU = "origram_list_header_settings_menu";
 
     private ActionBar preview;
     private OriGramToggleButton center, folder, downloads, downloadsMenu, storyCount, storiesMenu, compactStories, storiesRight, storyPostMenu;
+    private OriGramToggleButton archiveMenu, settingsMenu;
     private StoryHeaderSample storyHeaderSample;
     private OriGramActionButton reset, left, right;
     private final ActionBarMenuItem[] sampleButtons = new ActionBarMenuItem[3];
     private int selected = OriGramListHeaderOrder.DOWNLOADS;
-    private TextView allSample, personalSample, storiesSample, menuSample;
-    private boolean personalSelected = true, previewStories, previewMenuOpen;
+    private TextView allSample, personalSample, storiesSample;
+    private boolean personalSelected = true, previewStories;
 
     private static SharedPreferences prefs() {
         return MessagesController.getGlobalMainSettings();
@@ -91,6 +95,14 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
 
     static boolean storyPostInMenu() {
         return prefs().getBoolean(STORY_POST_MENU, false);
+    }
+
+    static boolean archiveInMenu() {
+        return prefs().getBoolean(ARCHIVE_MENU, false);
+    }
+
+    static boolean settingsInMenu() {
+        return prefs().getBoolean(SETTINGS_MENU, false);
     }
 
     private static int[] order() {
@@ -162,8 +174,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             sampleButtons[i].setContentDescription(descriptions[i]);
             sampleButtons[i].setOnClickListener(v -> {
                 selected = id;
-                if (id == OriGramListHeaderOrder.OPTIONS) previewMenuOpen = !previewMenuOpen;
                 refresh();
+                if (id == OriGramListHeaderOrder.OPTIONS) showMenuSample();
             });
         }
         preview.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
@@ -185,14 +197,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             refresh();
         });
         sample.addView(storiesSample, new LinearLayout.LayoutParams(-1, dp(36)));
-
-        menuSample = new TextView(context);
-        menuSample.setTextSize(13);
-        menuSample.setGravity(Gravity.CENTER);
-        menuSample.setPadding(dp(12), dp(8), dp(12), dp(8));
-        menuSample.setTextColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
-        menuSample.setVisibility(View.GONE);
-        sample.addView(menuSample, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout tabs = new LinearLayout(context);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
@@ -224,7 +228,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         downloadsMenu = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_downloads_menu"));
         downloadsMenu.setOnClickListener(v -> {
             prefs().edit().putBoolean(DOWNLOADS_MENU, !downloadsInMenu()).apply();
-            previewMenuOpen = true;
             refresh();
         });
         storyCount = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_story_count"));
@@ -236,7 +239,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storiesMenu = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_stories_menu"));
         storiesMenu.setOnClickListener(v -> {
             prefs().edit().putBoolean(STORIES_MENU, !storiesInMenu()).apply();
-            previewMenuOpen = true;
             previewStories = true;
             refresh();
         });
@@ -255,7 +257,16 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storyPostMenu = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_story_post_menu"));
         storyPostMenu.setOnClickListener(v -> {
             prefs().edit().putBoolean(STORY_POST_MENU, !storyPostInMenu()).apply();
-            previewMenuOpen = true;
+            refresh();
+        });
+        archiveMenu = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_archive_menu"));
+        archiveMenu.setOnClickListener(v -> {
+            prefs().edit().putBoolean(ARCHIVE_MENU, !archiveInMenu()).apply();
+            refresh();
+        });
+        settingsMenu = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_settings_menu"));
+        settingsMenu.setOnClickListener(v -> {
+            prefs().edit().putBoolean(SETTINGS_MENU, !settingsInMenu()).apply();
             refresh();
         });
         left = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_left"));
@@ -265,16 +276,19 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
         reset.setOnClickListener(v -> {
             prefs().edit().remove(CENTER).remove(FOLDER).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU)
-                    .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).remove(STORIES_RIGHT).remove(STORY_POST_MENU).apply();
+                    .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).remove(STORIES_RIGHT).remove(STORY_POST_MENU)
+                    .remove(ARCHIVE_MENU).remove(SETTINGS_MENU).apply();
             refresh();
         });
-        for (View control : new View[]{center, folder, left, right, downloads, downloadsMenu, storyCount, compactStories, storiesRight, storiesMenu, storyPostMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        for (View control : new View[]{center, folder, left, right, downloads, downloadsMenu, storyCount, compactStories, storiesRight, storiesMenu, storyPostMenu, archiveMenu, settingsMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_buttons")), left, right);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, downloads, downloadsMenu);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_open_stories")), storyCount, compactStories, storiesRight, storiesMenu, storyPostMenu);
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.AccDescrMoreOptions)), archiveMenu, settingsMenu);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, reset);
 
         TextView info = new TextView(context);
@@ -344,18 +358,38 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storiesRight.setChecked(storiesOnRight());
         storiesMenu.setChecked(storiesInMenu());
         storyPostMenu.setChecked(storyPostInMenu());
-        refreshMenuSample();
-        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories() || storiesOnRight() || storyPostInMenu()
+        archiveMenu.setChecked(archiveInMenu());
+        settingsMenu.setChecked(settingsInMenu());
+        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories() || storiesOnRight() || storyPostInMenu() || archiveInMenu() || settingsInMenu()
                 || !java.util.Arrays.equals(order, OriGramListHeaderOrder.parse("")));
     }
 
-    private void refreshMenuSample() {
-        StringBuilder entries = new StringBuilder();
-        if (downloadsInMenu()) entries.append('\n').append(getString(R.string.DownloadsTabs));
-        if (storiesInMenu() && previewStories) entries.append('\n').append(ogText("list_header_open_stories"));
-        if (storyPostInMenu()) entries.append('\n').append(getString(R.string.AddStory));
-        menuSample.setVisibility(previewMenuOpen && entries.length() > 0 ? View.VISIBLE : View.GONE);
-        menuSample.setText(ogText("list_header_menu_sample") + entries.toString());
+    /** Use the real popup renderer, but never execute account or navigation actions. */
+    private void showMenuSample() {
+        if (getParentLayout() == null || fragmentView == null) return;
+        View anchor = sampleButtons[OriGramListHeaderOrder.OPTIONS];
+        ItemOptions menu = ItemOptions.makeOptions(this, anchor, false, false);
+        menu.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
+        menu.setDimAlpha(0x08);
+        Runnable sampleOnly = () -> {};
+        if (downloadsInMenu()) menu.add(R.drawable.msg_download, getString(R.string.DownloadsTabs), sampleOnly);
+        if (storiesInMenu() && previewStories) menu.add(R.drawable.msg_stories_add, ogText("list_header_open_stories"), sampleOnly);
+        if (storyPostInMenu()) menu.add(R.drawable.msg_stories_add, getString(R.string.AddStory), sampleOnly);
+        // Model a non-empty archive without accessing any personal chats.
+        if (archiveInMenu()) menu.add(R.drawable.msg_archive, getString(R.string.ArchivedChats), sampleOnly);
+        boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
+        menu.add(dark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
+                getString(dark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight), sampleOnly);
+        menu.addGap();
+        menu.add(R.drawable.msg_contacts, getString(R.string.Contacts), sampleOnly);
+        menu.add(R.drawable.msg_calls, getString(R.string.Calls), sampleOnly);
+        menu.addGap();
+        menu.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), sampleOnly);
+        menu.add(R.drawable.outline_saved_24, getString(R.string.SavedMessages), sampleOnly);
+        if (settingsInMenu() || getMessagesController().callsTabShown()) {
+            menu.add(R.drawable.msg_settings_old, getString(R.string.Settings), sampleOnly);
+        }
+        menu.show();
     }
 
     /** Draw only demonstration initials, without loading accounts or opening stories. */
