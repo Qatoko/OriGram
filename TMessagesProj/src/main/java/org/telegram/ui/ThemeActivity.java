@@ -3559,9 +3559,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             private final org.telegram.ui.Components.ChatAvatarContainer header;
             private final String baseTitle;
             private final int baseAvatar;
-            private int sampleIndex = 1, renderedSampleIndex = 1;
+            private final FrameLayout movingContent;
+            private final TextView unreadBadge;
+            private final java.util.List<Integer> sampleOrder = java.util.Arrays.asList(0, 1, 2, 3, 4);
+            private final int[] sampleUnread = {4, 0, 0, 0, 7};
+            private int sampleIndex = 2, renderedSampleIndex = 2;
             private float downX, downY;
-            private boolean tracking, claimed, reversed;
+            private boolean tracking, claimed, reversed, unreadOnly;
             private ValueAnimator settle;
             private final int slop;
 
@@ -3573,24 +3577,44 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 this.baseAvatar = baseAvatar;
                 slop = Math.max(dp(12), ViewConfiguration.get(context).getScaledTouchSlop());
                 setClipChildren(true);
-                addView(header, LayoutHelper.createFrame(-1, -1));
+                movingContent = new FrameLayout(context);
+                addView(movingContent, LayoutHelper.createFrame(-1, -1));
+                movingContent.addView(header, LayoutHelper.createFrame(-1, -1, Gravity.TOP | Gravity.LEFT, 0, 0, 36, 0));
+                unreadBadge = new TextView(context);
+                unreadBadge.setTextSize(12);
+                unreadBadge.setTypeface(AndroidUtilities.bold());
+                unreadBadge.setGravity(Gravity.CENTER);
+                unreadBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                movingContent.addView(unreadBadge, LayoutHelper.createFrame(24, 22, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+                updateUnreadBadge();
                 setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                 refreshDescription();
             }
 
             private String sampleTitle() {
-                return sampleIndex == 1 ? baseTitle : baseTitle + " " + (sampleIndex + 1);
+                return sampleIndex == 2 ? baseTitle : baseTitle + " " + (sampleIndex + 1);
             }
 
             private void refreshDescription() {
-                setContentDescription(sampleTitle() + (MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
+                setContentDescription(sampleTitle() + ". " + ogText("header_swipe_sample_unread") + " "
+                        + sampleUnread[sampleIndex] + (MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
                         ? ". " + ogText("header_swipe_sample_hint") : ""));
+            }
+
+            private void updateUnreadBadge() {
+                final int count = sampleUnread[renderedSampleIndex];
+                unreadBadge.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
+                unreadBadge.setText(String.valueOf(count));
             }
 
             void refreshThemeAndOptions() {
                 setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                movingContent.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                unreadBadge.setTextColor(getThemedColor(Theme.key_chats_unreadCounterText));
+                unreadBadge.setBackground(Theme.createRoundRectDrawable(dp(11), getThemedColor(Theme.key_chats_unreadCounter)));
                 if (tracking && (!MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
-                        || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled())) {
+                        || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled()
+                        || unreadOnly != MessageOption.HEADER_SWIPE_UNREAD.enabled())) {
                     releaseParent();
                     resetMotion();
                 }
@@ -3602,7 +3626,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 renderedSampleIndex = sampleIndex;
                 header.setTitle(sampleTitle());
                 header.getAvatarImageView().setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(
-                        getContext(), org.telegram.ui.Components.OriGramPreviewAvatars.forSample(baseAvatar + sampleIndex - 1)));
+                        getContext(), org.telegram.ui.Components.OriGramPreviewAvatars.forSample(baseAvatar + sampleIndex - 2)));
+                updateUnreadBadge();
                 refreshDescription();
             }
 
@@ -3618,12 +3643,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     old.cancel();
                     applySample();
                 }
-                header.setTranslationX(0f);
-                header.setAlpha(1f);
+                movingContent.setTranslationX(0f);
+                movingContent.setAlpha(1f);
             }
 
             private void finishSwipe(int target, int physicalDirection) {
-                final float offset = header.getTranslationX();
+                final float offset = movingContent.getTranslationX();
                 final boolean changed = target != sampleIndex;
                 sampleIndex = target;
                 if (!changed && offset == 0f) return;
@@ -3643,18 +3668,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     @Override public void onAnimationUpdate(ValueAnimator a) {
                         float t = (float) a.getAnimatedValue();
                         if (!changed) {
-                            header.setTranslationX(offset * (1f - t));
+                            movingContent.setTranslationX(offset * (1f - t));
                         } else if (t < .5f) {
-                            header.setTranslationX(offset + (edge - offset) * t * 2f);
-                            header.setAlpha(1f - t * 2f);
+                            movingContent.setTranslationX(offset + (edge - offset) * t * 2f);
+                            movingContent.setAlpha(1f - t * 2f);
                         } else {
                             if (!swapped) {
                                 swapped = true;
                                 applySample();
                             }
                             float fraction = (t - .5f) * 2f;
-                            header.setTranslationX(-edge * (1f - fraction));
-                            header.setAlpha(fraction);
+                            movingContent.setTranslationX(-edge * (1f - fraction));
+                            movingContent.setAlpha(fraction);
                         }
                     }
                 });
@@ -3663,8 +3688,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         if (settle != animation) return;
                         settle = null;
                         applySample();
-                        header.setTranslationX(0f);
-                        header.setAlpha(1f);
+                        movingContent.setTranslationX(0f);
+                        movingContent.setAlpha(1f);
                     }
                 });
                 animation.start();
@@ -3680,6 +3705,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     downY = event.getY();
                     if (downX < dp(48) || downX > getWidth() - dp(16)) return false;
                     reversed = MessageOption.HEADER_SWIPE_REVERSE.enabled();
+                    unreadOnly = MessageOption.HEADER_SWIPE_UNREAD.enabled();
                     tracking = true;
                     claimed = false;
                     return true;
@@ -3687,7 +3713,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (!tracking) return false;
                 if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1
                         || !MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
-                        || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled()) {
+                        || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled()
+                        || unreadOnly != MessageOption.HEADER_SWIPE_UNREAD.enabled()) {
                     releaseParent();
                     resetMotion();
                     return true;
@@ -3705,14 +3732,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         claimed = true;
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     }
-                    header.setTranslationX(Math.max(-dp(32), Math.min(dp(32), dx * .35f)));
+                    movingContent.setTranslationX(Math.max(-dp(32), Math.min(dp(32), dx * .35f)));
                 } else if (action == MotionEvent.ACTION_UP) {
                     int physical = dx < 0 ? org.telegram.messenger.OriGramQuickSwipe.NEXT
                             : org.telegram.messenger.OriGramQuickSwipe.PREVIOUS;
                     int target = sampleIndex;
                     if (claimed && org.telegram.messenger.OriGramQuickSwipe.shouldCommit(physical, dx, dy, Math.max(dp(48), slop))) {
-                        target = Math.max(0, Math.min(2, sampleIndex
-                                + org.telegram.messenger.OriGramQuickSwipe.neighborDirection(physical, reversed)));
+                        Integer next = org.telegram.messenger.OriGramQuickSwipe.neighbor(sampleOrder,
+                                index -> index == sampleIndex,
+                                index -> org.telegram.messenger.OriGramQuickSwipe.matchesUnread(unreadOnly, sampleUnread[index], 0, false),
+                                org.telegram.messenger.OriGramQuickSwipe.neighborDirection(physical, reversed));
+                        if (next != null) target = next;
                     }
                     releaseParent();
                     finishSwipe(target, physical);
