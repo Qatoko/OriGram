@@ -8058,6 +8058,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         oriGramRefreshListHeader();
         oriGramApplyHeaderButtonOrder();
+        updateFloatingButtonVisibility(false);
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -8383,7 +8384,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 showArchiveHelp();
             }
         }
-        if (canShowStoryHint && !storyHintShown && storyHint != null && storiesEnabled) {
+        if (canShowStoryHint && !storyHintShown && storyHint != null && storiesEnabled && !oriGramStoryPostInMenu()) {
             storyHintShown = true;
             canShowStoryHint = false;
             storyHint.show();
@@ -9925,6 +9926,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return false;
     }
 
+    /** Move the posting shortcut only if this screen has the alternate menu entry. */
+    private boolean oriGramStoryPostInMenu() {
+        return optionsItem != null && oriGramCanRememberFolder()
+                && OriGramChatListHeaderSettingsActivity.storyPostInMenu();
+    }
+
     private void updateFloatingButtonVisibility(boolean animated) {
         final boolean isVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
 
@@ -9932,7 +9939,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             floatingButton3.setButtonVisible(isVisible, animated);
         }
         if (floatingButtonStories != null) {
-            floatingButtonStories.setButtonVisible(isVisible, animated);
+            boolean moved = oriGramStoryPostInMenu();
+            floatingButtonStories.setButtonVisible(isVisible && !moved, animated);
+            if (moved && storyHint != null && storyHint.shown()) {
+                storyHint.hide();
+            }
         }
     }
 
@@ -9957,7 +9968,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final boolean storiesEnabled = getMessagesController().storiesEnabled();
         if (this.storiesEnabled != storiesEnabled) {
             updateFloatingButtonOffset();
-            if (!this.storiesEnabled && storiesEnabled && storyHint != null) {
+            if (!this.storiesEnabled && storiesEnabled && storyHint != null && !oriGramStoryPostInMenu()) {
                 storyHint.show();
             }
             this.storiesEnabled = storiesEnabled;
@@ -14625,6 +14636,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void openStoriesRecorder() {
         if (!storiesEnabled) {
+            // The native premium hint points at the floating shortcut. When it
+            // has been moved, use the same premium destination without that hint.
+            if (oriGramStoryPostInMenu()) {
+                presentFragment(new PremiumPreviewFragment("stories"));
+                return;
+            }
             if (storyPremiumHint != null) {
                 if (storyPremiumHint.shown()) {
                     return;
@@ -14818,6 +14835,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             io.add(R.drawable.msg_stories_add, org.telegram.messenger.OriGramSettingsStrings.ogText("list_header_open_stories"), () -> {
                 if (dialogStoriesCell != null && (hasStories || hasOnlySlefStories)) dialogStoriesCell.onMiniListClicked();
             });
+        }
+        if (oriGramStoryPostInMenu()) {
+            io.add(R.drawable.msg_stories_add, getString(R.string.AddStory), this::openStoriesRecorder);
         }
         final boolean isCurrentThemeDark = oriGramIsCurrentThemeDark();
         io.add(isCurrentThemeDark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
