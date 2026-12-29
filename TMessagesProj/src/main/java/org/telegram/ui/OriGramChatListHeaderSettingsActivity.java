@@ -19,6 +19,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.OriGramListHeaderOrder;
+import org.telegram.messenger.OriGramStoryHeaderLayout;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -40,9 +41,10 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private static final String STORY_COUNT = "origram_list_header_story_count";
     private static final String STORIES_MENU = "origram_list_header_stories_menu";
     private static final String COMPACT_STORIES = "origram_list_header_compact_stories";
+    private static final String STORIES_RIGHT = "origram_list_header_stories_right";
 
     private ActionBar preview;
-    private OriGramToggleButton center, folder, downloads, downloadsMenu, storyCount, storiesMenu, compactStories;
+    private OriGramToggleButton center, folder, downloads, downloadsMenu, storyCount, storiesMenu, compactStories, storiesRight;
     private StoryHeaderSample storyHeaderSample;
     private OriGramActionButton reset, left, right;
     private final ActionBarMenuItem[] sampleButtons = new ActionBarMenuItem[3];
@@ -80,6 +82,10 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
 
     static boolean compactStories() {
         return prefs().getBoolean(COMPACT_STORIES, false);
+    }
+
+    static boolean storiesOnRight() {
+        return prefs().getBoolean(STORIES_RIGHT, false);
     }
 
     private static int[] order() {
@@ -223,6 +229,12 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             previewStories = true;
             refresh();
         });
+        storiesRight = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_stories_right"));
+        storiesRight.setOnClickListener(v -> {
+            prefs().edit().putBoolean(STORIES_RIGHT, !storiesOnRight()).apply();
+            previewStories = true;
+            refresh();
+        });
         left = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_left"));
         right = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_right"));
         left.setOnClickListener(v -> move(-1));
@@ -230,16 +242,16 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
         reset.setOnClickListener(v -> {
             prefs().edit().remove(CENTER).remove(FOLDER).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU)
-                    .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).apply();
+                    .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).remove(STORIES_RIGHT).apply();
             refresh();
         });
-        for (View control : new View[]{center, folder, left, right, downloads, downloadsMenu, storyCount, compactStories, storiesMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        for (View control : new View[]{center, folder, left, right, downloads, downloadsMenu, storyCount, compactStories, storiesRight, storiesMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_buttons")), left, right);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, downloads, downloadsMenu);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_open_stories")), storyCount, compactStories, storiesMenu);
+                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_open_stories")), storyCount, compactStories, storiesRight, storiesMenu);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, reset);
 
         TextView info = new TextView(context);
@@ -275,7 +287,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         preview.setTitle(previewStories ? null : sampleTitle);
         storyHeaderSample.title = showStoryCount() ? org.telegram.messenger.LocaleController.formatPluralString("Stories", 3) : sampleTitle;
         storyHeaderSample.count = compactStories() ? 1 : 3;
-        storyHeaderSample.centered = centered;
+        storyHeaderSample.centered = centered && !showStoryCount();
+        storyHeaderSample.trailing = storiesOnRight();
         storyHeaderSample.setVisibility(previewStories ? View.VISIBLE : View.GONE);
         storyHeaderSample.setContentDescription(storyHeaderSample.title);
         storyHeaderSample.invalidate();
@@ -305,8 +318,9 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         downloadsMenu.setChecked(downloadsInMenu());
         storyCount.setChecked(showStoryCount());
         compactStories.setChecked(compactStories());
+        storiesRight.setChecked(storiesOnRight());
         storiesMenu.setChecked(storiesInMenu());
-        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories()
+        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories() || storiesOnRight()
                 || !java.util.Arrays.equals(order, OriGramListHeaderOrder.parse("")));
     }
 
@@ -317,7 +331,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         private final String[] initials = {"A", "B", "C"};
         private String title = "";
         private int count = 3;
-        private boolean centered;
+        private boolean centered, trailing;
+        private final android.text.TextPaint textPaint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
 
         StoryHeaderSample(Context context) {
             super(context);
@@ -333,13 +348,17 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             float right = preview.menu.getLeft() - dp(8);
             float cy = getHeight() / 2f;
             float radius = dp(13), step = dp(16);
+            float stackWidth = radius * 2 + step * (count - 1) + dp(6);
+            float trailingStart = trailing ? OriGramStoryHeaderLayout.rightStart(getWidth(), preview.menu.getMeasuredWidth(),
+                    stackWidth, Math.max(left, dp(72)), dp(100), dp(22)) : -1;
+            float avatarsLeft = trailingStart >= 0 ? trailingStart : left;
             int save = canvas.save();
             canvas.clipRect(left, 0, Math.max(left, right), getHeight());
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setTextSize(dp(11));
             paint.setTextAlign(Paint.Align.CENTER);
             for (int i = count - 1; i >= 0; i--) {
-                float x = left + radius + dp(2) + step * i;
+                float x = avatarsLeft + radius + dp(2) + step * i;
                 paint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                 canvas.drawCircle(x, cy, radius + dp(3), paint);
                 paint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueText));
@@ -351,14 +370,15 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 paint.setColor(getThemedColor(Theme.key_avatar_text));
                 canvas.drawText(initials[i], x, cy - (paint.ascent() + paint.descent()) / 2f, paint);
             }
-            float textLeft = left + radius * 2 + step * (count - 1) + dp(10);
+            float textLeft = trailingStart >= 0 ? Math.max(left, dp(72)) : left + radius * 2 + step * (count - 1) + dp(10);
+            float textRight = trailingStart >= 0 ? trailingStart - dp(8) : right;
             paint.setTextSize(dp(18));
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setColor(getThemedColor(Theme.key_actionBarDefaultTitle));
-            android.text.TextPaint textPaint = new android.text.TextPaint(paint);
-            CharSequence fitted = TextUtils.ellipsize(title, textPaint, Math.max(0, right - textLeft), TextUtils.TruncateAt.END);
+            textPaint.set(paint);
+            CharSequence fitted = TextUtils.ellipsize(title, textPaint, Math.max(0, textRight - textLeft), TextUtils.TruncateAt.END);
             float width = paint.measureText(fitted.toString());
-            float x = centered ? Math.max(textLeft, Math.min((getWidth() - width) / 2f, right - width)) : textLeft;
+            float x = centered ? OriGramStoryHeaderLayout.centeredTitle(getWidth(), width, textLeft, textRight) : textLeft;
             canvas.drawText(fitted.toString(), x, cy - (paint.ascent() + paint.descent()) / 2f, paint);
             canvas.restoreToCount(save);
         }

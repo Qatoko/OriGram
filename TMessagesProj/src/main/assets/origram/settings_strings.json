@@ -1,5 +1,6 @@
 {
   "en": {
+    "list_header_stories_right": "Stories on the right",
     "list_header_compact_stories": "One avatar in the collapsed header",
     "list_header_open_stories": "Stories",
     "list_header_story_count": "Show story count in the header",
@@ -373,6 +374,7 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "list_header_stories_right": "Истории справа",
     "list_header_compact_stories": "Одна аватарка в свёрнутых историях",
     "list_header_open_stories": "Истории",
     "list_header_story_count": "Количество историй в шапке",

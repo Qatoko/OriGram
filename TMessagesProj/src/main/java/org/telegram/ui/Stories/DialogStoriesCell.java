@@ -60,6 +60,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.OriGramStoryHeaderLayout;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
@@ -184,6 +185,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     private boolean oriGramCenteredTitle, oriGramShowStoryCount;
     private boolean oriGramCustomTitle;
     private int oriGramMiniAvatarLimit = 3;
+    private boolean oriGramStoriesOnRight;
+    private float oriGramStoryTitleRight = -1;
 
     public DialogStoriesCell(@NonNull Context context, BaseFragment fragment, int currentAccount, int type) {
         super(context);
@@ -463,10 +466,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     }
 
     /** Keep the collapsed stories header consistent with the normal chat-list header. */
-    public void setOriGramHeaderPresentation(CharSequence title, boolean centered, boolean showCount, boolean compactStories) {
+    public void setOriGramHeaderPresentation(CharSequence title, boolean centered, boolean showCount, boolean compactStories, boolean storiesOnRight) {
         if (type != TYPE_DIALOGS) return;
         CharSequence base = TextUtils.isEmpty(title) ? getString(R.string.AppName) : title;
-        boolean changed = oriGramCenteredTitle != centered || !TextUtils.equals(oriGramLogoView.getText(), base);
+        boolean changed = oriGramCenteredTitle != centered || oriGramStoriesOnRight != storiesOnRight
+                || !TextUtils.equals(oriGramLogoView.getText(), base);
+        oriGramStoriesOnRight = storiesOnRight;
         oriGramCenteredTitle = centered;
         oriGramCustomTitle = !TextUtils.equals(base, getString(R.string.AppName));
         if (!TextUtils.equals(oriGramLogoView.getText(), base)) {
@@ -707,6 +712,31 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         return storiesController.hasUnreadStories(dialogId) || (storiesController.hasSelfStories() && storiesController.getDialogListStories().size() <= 3);
     }
 
+    private float oriGramTitleLeft() {
+        View back = actionBar == null ? null : actionBar.getBackButton();
+        return back != null && back.getVisibility() != GONE ? dp(72) : dp(18);
+    }
+
+    private float oriGramRightStoryStart(int width, int menuWidth) {
+        if (!oriGramStoriesOnRight || miniItems.isEmpty()) return -1;
+        float stackWidth = dp(COLLAPSED_SIZE + COLLAPSED_DIS * (miniItems.size() - 1) + 6);
+        return OriGramStoryHeaderLayout.rightStart(width, menuWidth, stackWidth,
+                oriGramTitleLeft(), dp(100), dp(22));
+    }
+
+    // The title, status and connection subtitle must not paint over the trailing stack.
+    @Override protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (oriGramStoryTitleRight >= 0 && (child == titleView || child == oriGramLogoView
+                || child == emojiStatusView || child == subtitleOverlayContainer)) {
+            int save = canvas.save();
+            canvas.clipRect(0, 0, oriGramStoryTitleRight, getHeight());
+            boolean result = super.drawChild(canvas, child, drawingTime);
+            canvas.restoreToCount(save);
+            return result;
+        }
+        return super.drawChild(canvas, child, drawingTime);
+    }
+
     Comparator<StoryCell> comparator = (o1, o2) -> o2.position - o1.position;
 
     @Override
@@ -719,7 +749,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         float bottomY = AndroidUtilities.lerp(0, maxY, collapsedProgress1);
         recyclerListView.setTranslationY(bottomY);
         listViewMini.setTranslationY(bottomY);
-        listViewMini.setTranslationX(menuItemsOffset);
+        int menuWidth = actionBar == null || actionBar.menu == null ? 0 : actionBar.menu.getVisibleItemsMeasuredWidth();
+        float rightStart = oriGramRightStoryStart(getWidth(), menuWidth);
+        final boolean trailingStories = rightStart >= 0;
+        final float miniOffset = trailingStories ? rightStart : menuItemsOffset;
+        oriGramStoryTitleRight = trailingStories ? rightStart - dp(8) : -1;
+        listViewMini.setTranslationX(miniOffset);
 
         for (int i = 0; i < viewsDrawInParent.size(); i++) {
             viewsDrawInParent.get(i).drawInParent = false;
@@ -849,7 +884,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 } else {
                     toX = dp(COLLAPSED_DIS) + dp(COLLAPSED_DIS) * cellCollapsedProgress - AndroidUtilities.dpf2(0.5f) + AndroidUtilities.lerp(dp(COLLAPSED_DIS + COLLAPSED_DIS), 0f, collapsedProgress);
                 }
-                toX += menuItemsOffset;
+                toX += miniOffset;
                 if (!collapsed) {
                     float dstCellX = 0;
                     if (overscrollProgress > 0) {
@@ -945,6 +980,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             if (recyclerListView.getChildCount() > 0) {
                 x += recyclerListView.getChildAt(0).getLeft();
             }
+            if (trailingStories) x += (miniOffset - menuItemsOffset) / AndroidUtilities.density * MathUtils.clamp(collapsedProgress, 0f, 1f);
             premiumHint.setJoint(0, x);
         }
 
@@ -971,15 +1007,18 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setTranslationY(bottomY - barOffset + dp(14) - offset + dp(FAKE_TOP_PADDING) - dp(6) * subtitleOverlayContainer.getTotalVisibility());
             int cellWidth = dp(72);
             lastViewRight += -cellWidth + getAvatarRight(cellWidth, collapsedProgress) + dp(12);
+            if (trailingStories) lastViewRight = oriGramTitleLeft();
             titleView.setTranslationX(lastViewRight);
-            titleView.getDrawable().setRightPadding(lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress);
+            titleView.getDrawable().setRightPadding(trailingStories
+                    ? Math.max(0, getWidth() - oriGramStoryTitleRight + lastViewRight)
+                    : lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress);
 
             float logoX = titleView.getTranslationX() + dp(1);
             if (oriGramCenteredTitle) {
                 // Stories and menu buttons retain their own space. Center only when it fits.
                 final float width = oriGramLogoView.getMeasuredWidth();
-                final float rightLimit = getWidth() - Math.max(0, clipRightPadding) - dp(36);
-                logoX = Math.max(logoX, Math.min((getWidth() - width) / 2f, rightLimit - width));
+                final float rightLimit = (trailingStories ? oriGramStoryTitleRight : getWidth() - Math.max(0, clipRightPadding)) - dp(36);
+                logoX = OriGramStoryHeaderLayout.centeredTitle(getWidth(), width, logoX, rightLimit);
             }
             oriGramLogoView.setTranslationX(logoX);
             oriGramLogoView.setTranslationY(bottomY - barOffset + dp(14 + FAKE_TOP_PADDING + 4.333f) + translationOffset /*titleView.getTranslationY() + dpf2(37.33f)*/);
@@ -1053,10 +1092,13 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         final int titleSize = !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20;
         titleView.setTextSize(dp(titleSize));
         oriGramLogoView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, titleSize);
-        if (oriGramCustomTitle) {
+        if (oriGramCustomTitle || oriGramStoriesOnRight) {
             int menuWidth = actionBar != null && actionBar.menu != null ? actionBar.menu.getVisibleItemsMeasuredWidth() : 0;
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            float rightStart = oriGramRightStoryStart(width, menuWidth);
             int storyWidth = (int) menuItemsOffset + dp(COLLAPSED_SIZE + 12 + COLLAPSED_DIS * Math.max(0, miniItems.size() - 1));
-            int maxWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - menuWidth - storyWidth - dp(40));
+            int maxWidth = Math.max(0, rightStart >= 0 ? (int) (rightStart - oriGramTitleLeft() - dp(48))
+                    : width - menuWidth - storyWidth - dp(40));
             if (oriGramLogoView.getMaxWidth() != maxWidth) oriGramLogoView.setMaxWidth(maxWidth);
         } else if (oriGramLogoView.getMaxWidth() != Integer.MAX_VALUE) {
             oriGramLogoView.setMaxWidth(Integer.MAX_VALUE);
