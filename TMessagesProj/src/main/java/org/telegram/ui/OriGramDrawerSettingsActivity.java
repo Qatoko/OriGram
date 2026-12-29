@@ -48,7 +48,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26, SCRIM_SAMPLE = 27, WIDTH = 28, CORNERS = 29;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26, SCRIM_SAMPLE = 27, WIDTH = 28, CORNERS = 29, APPEARANCE_GROUP = 30;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -105,6 +105,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     private Drop candidate, released;
     private float touchX, touchY, startX, startY;
     private boolean cancelled, destroyed;
+    private boolean appearanceExpanded;
     private int previewDraftGeneration, previewObservedAccount = -1;
     private long previewOwner;
     private boolean previewDraftLoading, previewDraftPending, previewStatePending, previewUpdateQueued;
@@ -190,13 +191,16 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             appendPanel(OriGramDrawerItems.BOTH);
             if (canAdd) entries.add(new Entry(null, ADD_ITEM, 1));
         }
-        entries.add(new Entry(null, CAPTIONS, 1));
-        entries.add(new Entry(null, CELL_SURFACES, 1));
-        entries.add(new Entry(null, TALL_CELLS, 1));
-        entries.add(new Entry(null, SCRIM_SAMPLE, 1));
-        entries.add(new Entry(null, SCRIM, 1));
-        entries.add(new Entry(null, WIDTH, 1));
-        entries.add(new Entry(null, CORNERS, 1));
+        entries.add(new Entry(null, APPEARANCE_GROUP, 1));
+        if (appearanceExpanded) {
+            entries.add(new Entry(null, SCRIM_SAMPLE, 1));
+            entries.add(new Entry(null, CAPTIONS, 1));
+            entries.add(new Entry(null, CELL_SURFACES, 1));
+            entries.add(new Entry(null, TALL_CELLS, 1));
+            entries.add(new Entry(null, SCRIM, 1));
+            entries.add(new Entry(null, WIDTH, 1));
+            entries.add(new Entry(null, CORNERS, 1));
+        }
         entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
@@ -1033,6 +1037,17 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                                 rebuild();
                             });
                         }, false, null);
+            } else if (type == APPEARANCE_GROUP) {
+                OriGramActionButton group = new OriGramActionButton(context, getResourceProvider(),
+                        OriGramActionButton.Kind.EXPAND, ogText("drawer_appearance_group"));
+                group.setOnClickListener(v -> {
+                    if (lifted != null || destroyed) return;
+                    animateChange(null, () -> {
+                        appearanceExpanded = !appearanceExpanded;
+                        rebuild();
+                    });
+                });
+                view = group;
             } else if (type == SCRIM_SAMPLE) {
                 view = new ScrimSample(context);
             } else if (type == SCRIM) {
@@ -1160,6 +1175,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         + getString(OriGramDrawerItems.compactProfile()
                                 ? R.string.OriGramDrawerProfileCompact : R.string.OriGramDrawerProfileLarge));
                 card.setOnClickListener(v -> chooseProfileAppearance(v));
+            }
+            else if (e.type == APPEARANCE_GROUP) {
+                OriGramActionButton group = (OriGramActionButton) holder.itemView;
+                group.setExpanded(appearanceExpanded);
             }
             else if (e.type == SCRIM_SAMPLE) {
                 ((ScrimSample) holder.itemView).bind();
