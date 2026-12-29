@@ -5,9 +5,10 @@ import java.util.ArrayList;
 /** Stable button IDs, independent of pager positions and app-config availability. */
 public final class OriGramMainTabOrder {
     private OriGramMainTabOrder() {}
-    public static final int CHATS = 0, NEWS = 1, CONTACTS = 2, SETTINGS = 3, CALLS = 4, PROFILE = 5;
-    private static final String[] KEYS = {"chats", "news", "contacts", "settings", "calls", "profile"};
-    private static final int[] DEFAULT = {NEWS, CHATS, CONTACTS, SETTINGS, CALLS, PROFILE};
+    public static final int CHATS = 0, NEWS = 1, CONTACTS = 2, SETTINGS = 3, CALLS = 4, PROFILE = 5, SAVED = 6;
+    public static final int COUNT = 7;
+    private static final String[] KEYS = {"chats", "news", "contacts", "settings", "calls", "profile", "saved"};
+    private static final int[] DEFAULT = {NEWS, CHATS, CONTACTS, SETTINGS, CALLS, PROFILE, SAVED};
 
     public static int[] parse(String stored) {
         ArrayList<Integer> ids = new ArrayList<>();
@@ -31,25 +32,41 @@ public final class OriGramMainTabOrder {
     }
 
     public static boolean available(int id, boolean news, boolean calls) {
-        return id == CHATS || id == PROFILE || id == NEWS && news
+        return id == CHATS || id == PROFILE || isAction(id) || id == NEWS && news
                 || id == CONTACTS && !news || id == CALLS && calls;
     }
 
-    // Chats and Profile remain recovery anchors. Settings is not a native pager destination.
-    public static boolean canHide(int id) { return id == NEWS || id == CONTACTS || id == CALLS; }
+    /** Shortcuts open a normal fragment; they do not have a pager position. */
+    public static boolean isAction(int id) { return id == SETTINGS || id == SAVED; }
+
+    // Chats and Profile remain recovery anchors.
+    public static boolean canHide(int id) { return id == NEWS || id == CONTACTS || id == CALLS || isAction(id); }
 
     public static int normalizeHidden(int mask) {
         return mask & ((1 << NEWS) | (1 << CONTACTS) | (1 << CALLS));
     }
 
-    public static boolean visible(int id, boolean news, boolean calls, int hidden) {
-        return available(id, news, calls) && (!canHide(id) || (hidden & (1 << id)) == 0);
+    public static int normalizeActions(int mask) {
+        return mask & ((1 << SETTINGS) | (1 << SAVED));
     }
 
-    public static int setVisible(int hidden, int id, boolean visible) {
-        hidden = normalizeHidden(hidden);
-        if (!canHide(id)) return hidden;
-        return visible ? hidden & ~(1 << id) : hidden | (1 << id);
+    /** Overrides hide stock optional pages, but enable opt-in action buttons.
+     * Each subset is persisted separately, preserving all legacy hidden preferences. */
+    public static int normalizeOverrides(int mask) {
+        return normalizeHidden(mask) | normalizeActions(mask);
+    }
+
+    public static boolean visible(int id, boolean news, boolean calls, int overrides) {
+        if (!available(id, news, calls)) return false;
+        if (isAction(id)) return (overrides & (1 << id)) != 0;
+        return !canHide(id) || (overrides & (1 << id)) == 0;
+    }
+
+    public static int setVisible(int overrides, int id, boolean visible) {
+        overrides = normalizeOverrides(overrides);
+        if (!canHide(id)) return overrides;
+        boolean setBit = isAction(id) ? visible : !visible;
+        return setBit ? overrides | (1 << id) : overrides & ~(1 << id);
     }
 
     /** Insert at the target's visible slot, shifting intervening visible buttons only. */
@@ -57,9 +74,9 @@ public final class OriGramMainTabOrder {
         return moveTo(order, selected, target, news, calls, 0);
     }
 
-    public static boolean moveTo(int[] order, int selected, int target, boolean news, boolean calls, int hidden) {
-        if (order == null || selected == target || !visible(selected, news, calls, hidden)
-                || !visible(target, news, calls, hidden)) return false;
+    public static boolean moveTo(int[] order, int selected, int target, boolean news, boolean calls, int overrides) {
+        if (order == null || selected == target || !visible(selected, news, calls, overrides)
+                || !visible(target, news, calls, overrides)) return false;
         int from = -1, to = -1;
         for (int i = 0; i < order.length; i++) {
             if (order[i] == selected) from = i;
@@ -69,7 +86,7 @@ public final class OriGramMainTabOrder {
         final int direction = from < to ? 1 : -1;
         int slot = from;
         for (int i = from + direction; direction > 0 ? i <= to : i >= to; i += direction) {
-            if (!visible(order[i], news, calls, hidden)) continue;
+            if (!visible(order[i], news, calls, overrides)) continue;
             order[slot] = order[i];
             slot = i;
         }
@@ -82,12 +99,12 @@ public final class OriGramMainTabOrder {
         return move(order, selected, direction, news, calls, 0);
     }
 
-    public static boolean move(int[] order, int selected, int direction, boolean news, boolean calls, int hidden) {
-        if (order == null || !visible(selected, news, calls, hidden) || direction != -1 && direction != 1) return false;
+    public static boolean move(int[] order, int selected, int direction, boolean news, boolean calls, int overrides) {
+        if (order == null || !visible(selected, news, calls, overrides) || direction != -1 && direction != 1) return false;
         for (int i = 0; i < order.length; i++) {
             if (order[i] != selected) continue;
             for (int j = i + direction; j >= 0 && j < order.length; j += direction) {
-                if (!visible(order[j], news, calls, hidden)) continue;
+                if (!visible(order[j], news, calls, overrides)) continue;
                 order[i] = order[j];
                 order[j] = selected;
                 return true;

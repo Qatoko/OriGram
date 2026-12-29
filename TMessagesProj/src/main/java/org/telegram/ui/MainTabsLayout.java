@@ -280,7 +280,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private View findSelectedTab() {
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
-            if (!isInteractiveTab(this, child)) {
+            if (!isPagerTab(this, child)) {
                 continue;
             }
 
@@ -470,6 +470,18 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
     }
 
+    private final Set<View> oriGramActionTabs = new HashSet<>();
+
+    public void addOriGramActionTab(View view) {
+        oriGramActionTabs.add(view);
+        addTabToIgnoreClick(view);
+    }
+
+    private static boolean isPagerTab(ViewGroup parent, View child) {
+        return isInteractiveTab(parent, child)
+                && (!(parent instanceof MainTabsLayout) || !((MainTabsLayout) parent).oriGramActionTabs.contains(child));
+    }
+
     private final Set<View> tabsWithIgnoreClick = new HashSet<>();
     public void addTabToIgnoreClick(View v) {
         tabsWithIgnoreClick.add(v);
@@ -494,7 +506,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         @Override
         public boolean needLongPress(float x, float y) {
-            return true;
+            return !oriGramActionTabs.contains(findChildUnder(MainTabsLayout.this, x, y));
         }
 
         @Override
@@ -505,6 +517,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         @Override
         public boolean onLongPressRequestedAt(View view, float x, float y) {
+            if (oriGramActionTabs.contains(findChildUnder(MainTabsLayout.this, x, y))) return false;
             checkPivot(view, x, y);
             isInLongPress = true;
             AndroidUtilities.cancelRunOnUIThread(restoreDrawSelector);
@@ -663,7 +676,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         for (int i = 0; i < parent.getChildCount(); i++) {
             View view = parent.getChildAt(i);
-            if (!isInteractiveTab(parent, view)) {
+            if (!isPagerTab(parent, view)) {
                 continue;
             }
 
@@ -695,7 +708,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         for (int i = 0; i < parent.getChildCount(); i++) {
             View view = parent.getChildAt(i);
-            if (!isInteractiveTab(parent, view)) {
+            if (!isPagerTab(parent, view)) {
                 continue;
             }
 
@@ -721,7 +734,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         for (int i = 0; i < parent.getChildCount(); i++) {
             View view = parent.getChildAt(i);
-            if (!isInteractiveTab(parent, view)) {
+            if (!isPagerTab(parent, view)) {
                 continue;
             }
 
