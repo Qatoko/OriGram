@@ -44,6 +44,19 @@ public class OriGramQuickSwipeTest {
         assertTrue(OriGramQuickSwipe.shouldCommit(OriGramQuickSwipe.NEXT, -60, 0, 48));
     }
 
+    @Test public void unreadFilterKeepsReadAnchorAndSkipsReadCandidates() {
+        assertTrue(OriGramQuickSwipe.matchesUnread(false, 0, 0, false));
+        assertFalse(OriGramQuickSwipe.matchesUnread(true, 0, 0, false));
+        assertTrue(OriGramQuickSwipe.matchesUnread(true, 1, 0, false));
+        assertTrue(OriGramQuickSwipe.matchesUnread(true, 0, 1, false));
+        assertTrue(OriGramQuickSwipe.matchesUnread(true, 0, 0, true));
+        List<Integer> order = Arrays.asList(10, 20, 30, 40, 50);
+        assertEquals(Integer.valueOf(40), OriGramQuickSwipe.neighbor(order, i -> i == 20,
+                i -> OriGramQuickSwipe.matchesUnread(true, i == 40 ? 1 : 0, 0, false), OriGramQuickSwipe.NEXT));
+        assertNull(OriGramQuickSwipe.neighbor(order, i -> i == 20,
+                i -> OriGramQuickSwipe.matchesUnread(true, i == 40 ? 1 : 0, 0, false), OriGramQuickSwipe.PREVIOUS));
+    }
+
     @Test public void searchRequiresDeliberateDownwardRelease() {
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, 47, 48));
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, -60, 48));

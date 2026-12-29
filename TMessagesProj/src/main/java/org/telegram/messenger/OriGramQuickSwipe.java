@@ -44,6 +44,11 @@ public final class OriGramQuickSwipe {
                 && Math.abs(dx) >= 1.8f * Math.abs(dy);
     }
 
+    /** A read current item can remain the anchor; this predicate applies only to candidates. */
+    public static boolean matchesUnread(boolean unreadOnly, int unread, int mentions, boolean marked) {
+        return !unreadOnly || unread > 0 || mentions > 0 || marked;
+    }
+
     /** A search gesture commits only on deliberate downward release. */
     public static boolean shouldCommitDown(float dx, float dy, float minimum) {
         return dy >= minimum && dy >= 1.8f * Math.abs(dx);

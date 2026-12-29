@@ -4643,7 +4643,7 @@ public class ChatActivity extends BaseFragment implements
             avatarContainer.onDestroy();
         }
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
-            private boolean quickCandidate, quickClaimed, quickScreenDrag, quickDownSearch, quickReverseOrder;
+            private boolean quickCandidate, quickClaimed, quickScreenDrag, quickDownSearch, quickReverseOrder, quickUnreadOnly;
             private VelocityTracker quickVelocity;
             private int quickDirection;
             private float quickX, quickY;
@@ -5015,6 +5015,7 @@ public class ChatActivity extends BaseFragment implements
                     quickTarget = 0;
                     quickDownSearch = false;
                     quickReverseOrder = false;
+                    quickUnreadOnly = false;
                     quickCandidate = !ignoreTouches && (SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
                             || SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()) && oriGramQuickHeaderHit(event);
                     quickX = event.getRawX();
@@ -5034,7 +5035,8 @@ public class ChatActivity extends BaseFragment implements
                                 ? SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()
                                     && quickDownSearch == SharedConfig.MessageOption.HEADER_SWIPE_DOWN_SEARCH.enabled()
                                 : SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
-                                    && quickReverseOrder == SharedConfig.MessageOption.HEADER_SWIPE_REVERSE.enabled())) {
+                                    && quickReverseOrder == SharedConfig.MessageOption.HEADER_SWIPE_REVERSE.enabled()
+                                    && quickUnreadOnly == SharedConfig.MessageOption.HEADER_SWIPE_UNREAD.enabled())) {
                     quickCandidate = false;
                     if (quickClaimed) {
                         if (!quickCancelled) {
@@ -5065,6 +5067,7 @@ public class ChatActivity extends BaseFragment implements
                     } else if (direction != OriGramQuickSwipe.WAIT) {
                         quickCandidate = false;
                         quickReverseOrder = SharedConfig.MessageOption.HEADER_SWIPE_REVERSE.enabled();
+                        quickUnreadOnly = SharedConfig.MessageOption.HEADER_SWIPE_UNREAD.enabled();
                         quickTarget = direction == QUICK_DOWN ? 0 : oriGramQuickNeighbor(
                                 OriGramQuickSwipe.neighborDirection(direction, quickReverseOrder));
                         // Even at the end of the list a recognized swipe is not a title tap.
@@ -13101,6 +13104,18 @@ public class ChatActivity extends BaseFragment implements
         return topic != null && topic.id != getTopicId() && !topic.hidden && topic.topicStartMessage != null;
     }
 
+    private boolean oriGramQuickSwipeDialog(TLRPC.Dialog dialog) {
+        return oriGramEligibleQuickDialog(dialog) && OriGramQuickSwipe.matchesUnread(
+                SharedConfig.MessageOption.HEADER_SWIPE_UNREAD.enabled(), dialog.unread_count,
+                dialog.unread_mentions_count, dialog.unread_mark);
+    }
+
+    private boolean oriGramQuickSwipeTopic(TLRPC.TL_forumTopic topic) {
+        return oriGramEligibleQuickTopic(topic) && OriGramQuickSwipe.matchesUnread(
+                SharedConfig.MessageOption.HEADER_SWIPE_UNREAD.enabled(), topic.unread_count,
+                topic.unread_mentions_count, false);
+    }
+
     private ArrayList<Long> oriGramQuickRecentSequence;
     private long oriGramQuickRecentOwner, oriGramQuickRecentScope, oriGramQuickRecentGeneration = -1;
 
@@ -13147,7 +13162,7 @@ public class ChatActivity extends BaseFragment implements
         if (isTopic) {
             java.util.List<TLRPC.TL_forumTopic> topics = getMessagesController().getTopicsController().getTopics(-dialog_id);
             if (topics != null) for (TLRPC.TL_forumTopic topic : topics) {
-                if (topic != null && candidates.contains((long) topic.id) && oriGramEligibleQuickTopic(topic)) {
+                if (topic != null && candidates.contains((long) topic.id) && oriGramQuickSwipeTopic(topic)) {
                     eligible.add((long) topic.id);
                     if (eligible.size() == candidates.size()) break;
                 }
@@ -13155,7 +13170,7 @@ public class ChatActivity extends BaseFragment implements
         } else {
             ArrayList<TLRPC.Dialog> dialogs = oriGramQuickDialogs();
             if (dialogs != null) for (TLRPC.Dialog dialog : dialogs) {
-                if (dialog != null && candidates.contains(dialog.id) && oriGramEligibleQuickDialog(dialog)) {
+                if (dialog != null && candidates.contains(dialog.id) && oriGramQuickSwipeDialog(dialog)) {
                     eligible.add(dialog.id);
                     if (eligible.size() == candidates.size()) break;
                 }
@@ -13172,11 +13187,11 @@ public class ChatActivity extends BaseFragment implements
         if (isTopic) {
             TLRPC.TL_forumTopic next = OriGramQuickSwipe.neighbor(
                     getMessagesController().getTopicsController().getTopics(-dialog_id),
-                    topic -> topic != null && topic.id == getTopicId(), this::oriGramEligibleQuickTopic, direction);
+                    topic -> topic != null && topic.id == getTopicId(), this::oriGramQuickSwipeTopic, direction);
             return next == null ? 0 : next.id;
         }
         TLRPC.Dialog next = OriGramQuickSwipe.neighbor(oriGramQuickDialogs(),
-                dialog -> dialog != null && dialog.id == dialog_id, this::oriGramEligibleQuickDialog, direction);
+                dialog -> dialog != null && dialog.id == dialog_id, this::oriGramQuickSwipeDialog, direction);
         return next == null ? 0 : next.id;
     }
 
@@ -13292,7 +13307,8 @@ public class ChatActivity extends BaseFragment implements
         TLRPC.User user = null;
         if (isTopic) {
             topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
-            if (!oriGramEligibleQuickTopic(topic) || !getMessagesController().checkCanOpenChat(args, this)) return false;
+            if (!(panelSelection ? oriGramEligibleQuickTopic(topic) : oriGramQuickSwipeTopic(topic))
+                    || !getMessagesController().checkCanOpenChat(args, this)) return false;
             chat = currentChat;
             next = ForumUtilities.getChatActivityForTopic(this, -dialog_id, topic, 0, args);
             if (next == null) return false;
@@ -13304,7 +13320,8 @@ public class ChatActivity extends BaseFragment implements
             for (TLRPC.Dialog candidate : dialogs) {
                 if (candidate.id == target) { dialog = candidate; break; }
             }
-            if (!oriGramEligibleQuickDialog(dialog) || !getMessagesController().checkCanOpenChat(args, this)) return false;
+            if (!(panelSelection ? oriGramEligibleQuickDialog(dialog) : oriGramQuickSwipeDialog(dialog))
+                    || !getMessagesController().checkCanOpenChat(args, this)) return false;
             boolean userDialog = DialogObject.isUserDialog(target);
             chat = userDialog ? null : getMessagesController().getChat(-target);
             user = userDialog ? getMessagesController().getUser(target) : null;

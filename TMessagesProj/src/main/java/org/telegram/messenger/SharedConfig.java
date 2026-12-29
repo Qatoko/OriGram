@@ -400,6 +400,7 @@ public class SharedConfig {
         HEADER_SWIPE_DOWN_SEARCH("header_swipe_down_search"),
         HEADER_SWIPE_RECENT("header_swipe_recent"),
         HEADER_SWIPE_REVERSE("header_swipe_reverse"),
+        HEADER_SWIPE_UNREAD("header_swipe_unread"),
         HEADER_SWIPE_SCREEN("header_swipe_screen");
 
         public final String key;
