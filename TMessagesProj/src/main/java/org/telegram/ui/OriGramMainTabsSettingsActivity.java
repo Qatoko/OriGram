@@ -180,7 +180,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
         labelsToggle.setChecked(labels);
         for (int id : order) {
-            tabs[id].setOriGramMainTabLabelsVisible(labels);
+            tabs[id].setOriGramMainTabLabelsVisible(labels, animated);
             boolean shown = isShown(id);
             preview.setViewVisible(tabs[id], shown, animated);
             tabs[id].setEnabled(shown);
@@ -201,7 +201,15 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         // Hidden in the actual app is not disabled in this editor. Keep the
         // same measured preview and editable order without changing visibility preferences.
         float targetAlpha = capsuleHidden ? .6f : 1f;
-        if (preview.getAlpha() != targetAlpha) preview.setAlpha(targetAlpha);
+        preview.animate().cancel();
+        if (animated && preview.isShown() && preview.isLaidOut()
+                && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())) {
+            if (preview.getAlpha() != targetAlpha) preview.animate().alpha(targetAlpha)
+                    .setDuration(org.telegram.ui.Components.OriGramPreviewTransition.CONTENT_DURATION)
+                    .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        } else {
+            preview.setAlpha(targetAlpha);
+        }
         String heading = ogText(capsuleHidden ? "main_tabs_preview_hidden" : "main_tabs_choose");
         if (!android.text.TextUtils.equals(previewHeading.getText(), heading)) previewHeading.setText(heading);
         reset.setEnabled(capsuleHidden || !labels || overrides != 0 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));

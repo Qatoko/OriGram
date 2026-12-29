@@ -4,6 +4,9 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,6 +15,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -42,6 +46,7 @@ import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.OriGramPreviewTransition;
 import org.telegram.ui.Components.Premium.PremiumGradient;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
@@ -78,23 +83,80 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private final TextPaint defaultTextPaint;
     private boolean oriGramMainTabLabelsVisible = true;
     private String oriGramMainTabCounterText;
+    private float oriGramMainTabLabelProgress = 1f;
+    private ValueAnimator oriGramMainTabLabelAnimator;
 
     /** Called only by the main navigation and its editor, not attachment tabs. */
     public void setOriGramMainTabLabelsVisible(boolean visible) {
-        if (oriGramMainTabLabelsVisible == visible) return;
-        oriGramMainTabLabelsVisible = visible;
-        textView.setVisibility(visible ? VISIBLE : INVISIBLE);
-        imageView.setLayoutParams(LayoutHelper.createFrame(24, 24,
-                Gravity.CENTER_HORIZONTAL | (visible ? Gravity.TOP : Gravity.CENTER_VERTICAL),
-                0, visible ? 4 : 0, 0, 0));
-        if (backupImageView != null) {
-            backupImageView.setLayoutParams(LayoutHelper.createFrame(30, 30,
-                    Gravity.CENTER_HORIZONTAL | (visible ? Gravity.TOP : Gravity.CENTER_VERTICAL),
-                    0, visible ? 1 : 0, 0, 0));
+        setOriGramMainTabLabelsVisible(visible, false);
+    }
+
+    public void setOriGramMainTabLabelsVisible(boolean visible, boolean animated) {
+        if (oriGramMainTabLabelsVisible == visible) {
+            if (!animated && oriGramMainTabLabelAnimator != null) finishOriGramMainTabLabels();
+            return;
         }
+        oriGramMainTabLabelsVisible = visible;
+        cancelOriGramMainTabLabelAnimation();
         updateOriGramMainTabDescription();
+        textView.setImportantForAccessibility(visible ? IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                : IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Keep the factory's top-anchored icon/avatar geometry. Move only the
+        // drawing position; the counter uses the same offset and progress.
         requestLayout();
+        if (!animated || !isAttachedToWindow() || !isShown()
+                || getWindowVisibility() != VISIBLE || !isLaidOut()
+                || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+            finishOriGramMainTabLabels();
+            return;
+        }
+        textView.setVisibility(VISIBLE);
+        ValueAnimator animator = OriGramPreviewTransition.contentAnimator(
+                oriGramMainTabLabelProgress, visible ? 1f : 0f);
+        oriGramMainTabLabelAnimator = animator;
+        animator.addUpdateListener(a -> {
+            if (oriGramMainTabLabelAnimator != a) return;
+            oriGramMainTabLabelProgress = (Float) a.getAnimatedValue();
+            applyOriGramMainTabLabelFrame();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (oriGramMainTabLabelAnimator != animation) return;
+                oriGramMainTabLabelAnimator = null;
+                finishOriGramMainTabLabels();
+            }
+        });
+        animator.start();
+    }
+
+    private float oriGramMainTabIconOffset() {
+        return (getHeight() / 2f - dpf2(16)) * (1f - oriGramMainTabLabelProgress);
+    }
+
+    private void applyOriGramMainTabLabelFrame() {
+        float offset = oriGramMainTabIconOffset();
+        imageView.setTranslationY(offset);
+        if (backupImageView != null) backupImageView.setTranslationY(offset);
+        textView.setAlpha(oriGramMainTabLabelProgress);
         invalidate();
+    }
+
+    private void cancelOriGramMainTabLabelAnimation() {
+        ValueAnimator old = oriGramMainTabLabelAnimator;
+        oriGramMainTabLabelAnimator = null;
+        if (old != null) old.cancel();
+    }
+
+    private void finishOriGramMainTabLabels() {
+        cancelOriGramMainTabLabelAnimation();
+        oriGramMainTabLabelProgress = oriGramMainTabLabelsVisible ? 1f : 0f;
+        textView.setVisibility(oriGramMainTabLabelsVisible ? VISIBLE : INVISIBLE);
+        applyOriGramMainTabLabelFrame();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (oriGramMainTabLabelAnimator != null) finishOriGramMainTabLabels();
+        super.onDetachedFromWindow();
     }
 
     private void updateOriGramMainTabDescription() {
@@ -145,6 +207,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         checkVisualWidth();
+        if (oriGramMainTabLabelProgress != 1f) applyOriGramMainTabLabelFrame();
     }
 
     private void checkVisualWidth() {
@@ -204,7 +267,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
             final float gap = dpf2(1.33f);
             final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = dpf2(10) + (oriGramMainTabLabelsVisible ? 0f : getHeight() / 2f - dpf2(16));
+            final float cy = dpf2(10) + oriGramMainTabIconOffset();
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
