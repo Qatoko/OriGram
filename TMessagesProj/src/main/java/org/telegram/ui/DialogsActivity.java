@@ -7509,6 +7509,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             View anchor = page.layoutManager.findViewByPosition(page.origramRestoreTarget);
             boolean valid = anchor instanceof DialogCell
                     && ((DialogCell) anchor).getDialogId() == page.origramRestoreTargetId;
+            if (!valid && page.origramRestoreTargetId == 0 && page.origramAnchorAtTop
+                    && isOriGramReverseDialogOrder(page.dialogsType)) {
+                valid = anchor instanceof FlickerLoadingView
+                        && page.dialogsAdapter.isOriGramLoadingRow(page.origramRestoreTarget);
+            }
             page.origramRestoreLayoutPending = false;
             page.origramRestoreTarget = RecyclerView.NO_POSITION;
             if (!valid && !page.origramHasUserScroll && page.origramRestoreRetries++ < 6) {
@@ -7556,7 +7561,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             position = origramFolderFirstRow(page);
             Object firstItem = page.dialogsAdapter.getItem(position);
-            if (!(firstItem instanceof TLRPC.Dialog)) {
+            boolean loadingBoundary = isOriGramReverseDialogOrder(page.dialogsType)
+                    && page.dialogsAdapter.isOriGramLoadingRow(position);
+            if (!(firstItem instanceof TLRPC.Dialog) && !loadingBoundary) {
                 if (android.os.SystemClock.uptimeMillis() >= page.origramRestoreDeadline) {
                     origramCancelScrollRestore(page);
                 }
@@ -7597,7 +7604,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             page.origramRestoreLayoutPending = true;
             page.origramRestoreTarget = position;
             Object targetItem = page.dialogsAdapter.getItem(position);
-            page.origramRestoreTargetId = targetItem instanceof TLRPC.Dialog ? ((TLRPC.Dialog) targetItem).id : page.origramAnchorId;
+            page.origramRestoreTargetId = targetItem instanceof TLRPC.Dialog ? ((TLRPC.Dialog) targetItem).id
+                    : page.dialogsAdapter.isOriGramLoadingRow(position) ? 0 : page.origramAnchorId;
             int offset = page.origramAnchorOffset;
             if (page.origramAnchorAtTop || page.origramAnchorNewest) {
                 offset = (int) scrollYOffset;
@@ -7623,12 +7631,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         int firstPosition = origramFolderFirstRow(page);
         View first = page.layoutManager.findViewByPosition(firstPosition);
         Object firstItem = page.dialogsAdapter.getItem(firstPosition);
-        boolean atTop = first instanceof DialogCell && firstItem instanceof TLRPC.Dialog
-                && ((DialogCell) first).getDialogId() == ((TLRPC.Dialog) firstItem).id
+        boolean matchingFirst = first instanceof DialogCell && firstItem instanceof TLRPC.Dialog
+                && ((DialogCell) first).getDialogId() == ((TLRPC.Dialog) firstItem).id;
+        boolean loadingFirst = isOriGramReverseDialogOrder(page.dialogsType)
+                && first instanceof FlickerLoadingView && page.dialogsAdapter.isOriGramLoadingRow(firstPosition);
+        boolean atTop = (matchingFirst || loadingFirst)
                 && first.getTop() >= viewportTop - dp(2)
                 && first.getTop() < page.listView.getHeight()
                 && first.getBottom() > viewportTop;
-        boolean archiveShown = atTop && firstPosition == 0 && page.dialogsType == DIALOGS_TYPE_DEFAULT
+        boolean archiveShown = atTop && first instanceof DialogCell && firstPosition == 0 && page.dialogsType == DIALOGS_TYPE_DEFAULT
                 && page.archivePullViewState == ARCHIVE_ITEM_STATE_SHOWED
                 && ((DialogCell) first).isFolderCell();
         View anchor = null;
@@ -8901,6 +8912,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     break;
                 }
             }
+            // The skeleton can fill the viewport before any ordinary row is visible.
+            for (int i = Math.max(0, firstVisible); i <= lastVisible && i < page.dialogsAdapter.getItemCount(); i++) {
+                if (page.dialogsAdapter.isOriGramLoadingRow(i)) return true;
+            }
             return !hasRealDialog || page.dialogsAdapter.isOriGramNearOldest(source, firstVisible, lastVisible);
         }
         // Keep the native trigger for normal lists. For an existing presentation reorder,
@@ -8914,7 +8929,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (tabsAnimationInProgress || startedTracking || filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.isAnimatingIndicator()) {
             return;
         }
-        int visibleItemCount = isOriGramReverseDialogOrder(viewPage.dialogsType)
+        boolean reverseOrder = isOriGramReverseDialogOrder(viewPage.dialogsType);
+        if (reverseOrder && dialogsListFrozen) return;
+        int visibleItemCount = reverseOrder
                 && (firstVisibleItem < 0 || lastVisibleItem < firstVisibleItem)
                 ? 0 : Math.abs(lastVisibleItem - firstVisibleItem) + 1;
         if (lastVisibleItem != RecyclerView.NO_POSITION) {
@@ -8934,8 +8951,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (viewPage.selectedType >= 0 && viewPage.selectedType < dialogFilters.size()) {
                 MessagesController.DialogFilter filter = dialogFilters.get(viewPage.selectedType);
                 if ((filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0) {
-                    if (visibleItemCount > 0 && oriGramNearDialogLoadBoundary(viewPage, 1, firstVisibleItem, lastVisibleItem) ||
-                            visibleItemCount == 0 && !getMessagesController().isDialogsEndReached(1)) {
+                    if ((visibleItemCount > 0 || reverseOrder) && oriGramNearDialogLoadBoundary(viewPage, 1, firstVisibleItem, lastVisibleItem) ||
+                            !reverseOrder && visibleItemCount == 0 && !getMessagesController().isDialogsEndReached(1)) {
                         loadArchivedFromCache = !getMessagesController().isDialogsEndReached(1);
                         if (loadArchivedFromCache || !getMessagesController().isServerDialogsEndReached(1)) {
                             loadArchived = true;
@@ -8944,8 +8961,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (visibleItemCount > 0 && oriGramNearDialogLoadBoundary(viewPage, folderId, firstVisibleItem, lastVisibleItem) ||
-                visibleItemCount == 0 && (viewPage.dialogsType == 7 || viewPage.dialogsType == 8 || isPageUnreadOnly(viewPage)) && !getMessagesController().isDialogsEndReached(folderId)) {
+        if ((visibleItemCount > 0 || reverseOrder) && oriGramNearDialogLoadBoundary(viewPage, folderId, firstVisibleItem, lastVisibleItem) ||
+                !reverseOrder && visibleItemCount == 0 && (viewPage.dialogsType == 7 || viewPage.dialogsType == 8 || isPageUnreadOnly(viewPage)) && !getMessagesController().isDialogsEndReached(folderId)) {
             loadFromCache = !getMessagesController().isDialogsEndReached(folderId);
             if (loadFromCache || !getMessagesController().isServerDialogsEndReached(folderId)) {
                 load = true;

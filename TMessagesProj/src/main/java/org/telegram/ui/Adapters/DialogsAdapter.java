@@ -320,7 +320,13 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         });
     }
 
-    /** Semantic destination for the future reverse-order mode, excluding service rows. */
+    /** A real loading placeholder, not a contact suggestion or an empty-state row. */
+    public boolean isOriGramLoadingRow(int position) {
+        return position >= 0 && position < itemInternals.size()
+                && itemInternals.get(position).viewType == VIEW_TYPE_FLICKER;
+    }
+
+    /** Semantic destination for the reverse-order mode, excluding service rows. */
     public int findOriGramNewestPosition(ArrayList<TLRPC.Dialog> nativeOrder) {
         return OriGramReverseDialogOrder.newestPosition(nativeOrder, this::oriGramFixedDialog,
                 dialog -> findDialogPosition(dialog.id));
@@ -1961,6 +1967,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
 
         if (!stopUpdate) {
+            final int dialogsStart = itemInternals.size();
+            final boolean reverseOrder = parentFragment.isOriGramReverseDialogOrder(dialogsType);
             for (int k = 0; k < array.size(); k++) {
                 if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO && array.get(k) instanceof DialogsActivity.DialogsHeader) {
                     itemInternals.add(new ItemInternal(VIEW_TYPE_HEADER_2, array.get(k)));
@@ -1969,9 +1977,19 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 }
             }
 
-            if (communityId == 0 && !forceShowEmptyCell && dialogsType != 7 && dialogsType != 8 && !MessagesController.getInstance(currentAccount).isDialogsEndReached(folderId)) {
+            if (communityId == 0 && !forceShowEmptyCell && dialogsType != 7 && dialogsType != 8
+                    && (!messagesController.isDialogsEndReached(folderId)
+                    || reverseOrder && !messagesController.isServerDialogsEndReached(folderId))) {
                 if (dialogsCount != 0) {
-                    itemInternals.add(new ItemInternal(VIEW_TYPE_FLICKER));
+                    if (reverseOrder) {
+                        // Keep the archive and any other leading special rows in place.
+                        // Insert before the oldest ordinary dialog, not after the newest pin.
+                        int position = 0;
+                        while (position < array.size() && oriGramFixedDialog(array.get(position))) position++;
+                        itemInternals.add(dialogsStart + position, new ItemInternal(VIEW_TYPE_FLICKER));
+                    } else {
+                        itemInternals.add(new ItemInternal(VIEW_TYPE_FLICKER));
+                    }
                 }
                 itemInternals.add(new ItemInternal(VIEW_TYPE_LAST_EMPTY));
             } else if (dialogsCount == 0 || unreadOnlyEmpty) {
