@@ -181,6 +181,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     private ActionBar actionBar;
     private StoriesUtilities.EnsureStoryFileLoadedObject globalCancelable;
     private float menuItemsOffset;
+    private boolean oriGramCenteredTitle, oriGramShowStoryCount;
+    private boolean oriGramCustomTitle;
 
     public DialogStoriesCell(@NonNull Context context, BaseFragment fragment, int currentAccount, int type) {
         super(context);
@@ -459,6 +461,27 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         this.menuItemsOffset = menuItemsOffset;
     }
 
+    /** Keep the collapsed stories header consistent with the normal chat-list header. */
+    public void setOriGramHeaderPresentation(CharSequence title, boolean centered, boolean showCount) {
+        if (type != TYPE_DIALOGS) return;
+        CharSequence base = TextUtils.isEmpty(title) ? getString(R.string.AppName) : title;
+        boolean changed = oriGramCenteredTitle != centered || !TextUtils.equals(oriGramLogoView.getText(), base);
+        oriGramCenteredTitle = centered;
+        oriGramCustomTitle = !TextUtils.equals(base, getString(R.string.AppName));
+        if (!TextUtils.equals(oriGramLogoView.getText(), base)) {
+            oriGramLogoView.setText(base);
+            oriGramLogoView.setEllipsize(oriGramCustomTitle ? TextUtils.TruncateAt.END : null);
+        }
+        if (oriGramShowStoryCount != showCount) {
+            oriGramShowStoryCount = showCount;
+            updateItems(false, false);
+        }
+        if (changed) {
+            requestLayout();
+            invalidate();
+        }
+    }
+
     public void openStoryForCell(StoryCell cell) {
         openStoryForCell(cell, false);
     }
@@ -630,11 +653,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                     currentTitle = str;
                 }
             } else {
-                currentTitle = menuItemsOffset < dp(50) ? null :
+                currentTitle = menuItemsOffset < dp(50) && !oriGramShowStoryCount ? null :
                     LocaleController.getString(R.string.MyStory);
             }
         } else {
-            currentTitle = menuItemsOffset < dp(50) ? null :
+            currentTitle = menuItemsOffset < dp(50) && !oriGramShowStoryCount ? null :
                 LocaleController.formatPluralString("Stories", totalCount);
         }
 
@@ -946,10 +969,17 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setTranslationX(lastViewRight);
             titleView.getDrawable().setRightPadding(lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress);
 
-            oriGramLogoView.setTranslationX(titleView.getTranslationX() + dp(1));
+            float logoX = titleView.getTranslationX() + dp(1);
+            if (oriGramCenteredTitle) {
+                // Stories and menu buttons retain their own space. Center only when it fits.
+                final float width = oriGramLogoView.getMeasuredWidth();
+                final float rightLimit = getWidth() - Math.max(0, clipRightPadding) - dp(36);
+                logoX = Math.max(logoX, Math.min((getWidth() - width) / 2f, rightLimit - width));
+            }
+            oriGramLogoView.setTranslationX(logoX);
             oriGramLogoView.setTranslationY(bottomY - barOffset + dp(14 + FAKE_TOP_PADDING + 4.333f) + translationOffset /*titleView.getTranslationY() + dpf2(37.33f)*/);
 
-            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + oriGramLogoView.getMeasuredWidth());
+            emojiStatusView.setTranslationX(oriGramLogoView.getTranslationX() - dp(1) - dpf2(3.33f) + oriGramLogoView.getMeasuredWidth());
             emojiStatusView.setTranslationY(bottomY - barOffset + dp(14 - 11 + FAKE_TOP_PADDING + 4.333f) + translationOffset);
 
             subtitleOverlayContainer.setTranslationX(titleView.getTranslationX());
@@ -1018,6 +1048,14 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         final int titleSize = !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20;
         titleView.setTextSize(dp(titleSize));
         oriGramLogoView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, titleSize);
+        if (oriGramCustomTitle) {
+            int menuWidth = actionBar != null && actionBar.menu != null ? actionBar.menu.getVisibleItemsMeasuredWidth() : 0;
+            int storyWidth = (int) menuItemsOffset + dp(COLLAPSED_SIZE + 12 + COLLAPSED_DIS * Math.max(0, miniItems.size() - 1));
+            int maxWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - menuWidth - storyWidth - dp(40));
+            if (oriGramLogoView.getMaxWidth() != maxWidth) oriGramLogoView.setMaxWidth(maxWidth);
+        } else if (oriGramLogoView.getMaxWidth() != Integer.MAX_VALUE) {
+            oriGramLogoView.setMaxWidth(Integer.MAX_VALUE);
+        }
         currentCellWidth = dp(ITEM_WIDTH);
         AndroidUtilities.rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(85 + FAKE_TOP_PADDING), MeasureSpec.EXACTLY));
@@ -1323,7 +1361,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setText(currentTitle, !LocaleController.isRTL);
         }
 
-        animatorHasTitleText.setValue(hasOverlayText, true);
+        animatorHasTitleText.setValue(hasOverlayText || !TextUtils.isEmpty(currentTitle), true);
         if (hasEllipsizedText) {
             ellipsizeSpanAnimator.addView(titleView);
         } else {

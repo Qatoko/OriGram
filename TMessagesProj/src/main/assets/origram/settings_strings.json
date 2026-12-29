@@ -1,5 +1,10 @@
 {
   "en": {
+    "list_header_open_stories": "Stories",
+    "list_header_story_count": "Show story count in the header",
+    "list_header_stories_menu": "Stories in the more menu",
+    "list_header_sample_stories_on": "Story header sample · on",
+    "list_header_sample_stories_off": "Story header sample · off",
     "list_header_buttons": "Button order",
     "list_header_downloads_always": "Always show Downloads",
     "list_header_downloads_menu": "Downloads in the more menu",
@@ -367,6 +372,11 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "list_header_open_stories": "Истории",
+    "list_header_story_count": "Количество историй в шапке",
+    "list_header_stories_menu": "Истории в меню троеточия",
+    "list_header_sample_stories_on": "Образец шапки с историями · вкл.",
+    "list_header_sample_stories_off": "Образец шапки с историями · выкл.",
     "list_header_buttons": "Порядок кнопок",
     "list_header_downloads_always": "Всегда показывать загрузки",
     "list_header_downloads_menu": "Загрузки в меню троеточия",

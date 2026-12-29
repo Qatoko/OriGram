@@ -5727,6 +5727,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         dialogStoriesCell.setActionBar(actionBar);
         dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));
         dialogStoriesCell.allowGlobalUpdates = false;
+        oriGramRefreshListHeader();
         dialogStoriesCell.setVisibility(View.GONE);
         animateToHasStories = false;
         hasOnlySlefStories = false;
@@ -7274,6 +7275,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         actionBar.setOriGramBaseTitle(title);
+        if (dialogStoriesCell != null) {
+            dialogStoriesCell.setOriGramHeaderPresentation(title, OriGramChatListHeaderSettingsActivity.isCentered(),
+                    OriGramChatListHeaderSettingsActivity.showStoryCount());
+        }
     }
 
     private void oriGramSaveSelectedFolder() {
@@ -14805,6 +14810,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             io.add(R.drawable.msg_download, getString(R.string.DownloadsTabs), () -> {
                 showSearch(true, true, true);
                 fragmentSearchFieldWatcher.toggleSearch(true);
+            });
+        }
+        if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.storiesInMenu()
+                && dialogStoriesCell != null && (hasStories || hasOnlySlefStories)) {
+            io.add(R.drawable.msg_stories_add, org.telegram.messenger.OriGramSettingsStrings.ogText("list_header_open_stories"), () -> {
+                if (dialogStoriesCell != null && (hasStories || hasOnlySlefStories)) dialogStoriesCell.onMiniListClicked();
             });
         }
         final boolean isCurrentThemeDark = oriGramIsCurrentThemeDark();
