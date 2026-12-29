@@ -3907,7 +3907,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
-        cancelOriGramAttachmentDraftContinuation();
+        cancelOriGramInventoryRestoreOnInput();
         ++oriGramDraftInteraction;
         resetOriGramMessageSwipe();
         closeOriGramQuickChatOverlay(false);
@@ -5089,6 +5089,7 @@ public class ChatActivity extends BaseFragment implements
             public boolean dispatchTouchEvent(MotionEvent event) {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
+                    cancelOriGramInventoryRestoreOnInput();
                     clearQuickPreview();
                     quickClaimed = false;
                     quickCancelled = false;
@@ -15968,7 +15969,7 @@ public class ChatActivity extends BaseFragment implements
 
     /** A forum tab changes this same fragment's identity; never carry its old picker into the next topic. */
     private boolean prepareOriGramDraftScopeChange() {
-        cancelOriGramAttachmentDraftContinuation();
+        cancelOriGramInventoryRestoreOnInput();
         if (chatActivityEnterView != null && (chatActivityEnterView.isEditingMessage()
                 || chatActivityEnterView.isRecordingAudioVideo() || chatActivityEnterView.hasAudioToSend())) return false;
         final String oldKey = oriGramChatMediaDraftKey();
@@ -16035,6 +16036,8 @@ public class ChatActivity extends BaseFragment implements
     private String oriGramContinuationKey;
     private long oriGramContinuationId, oriGramContinuationDeadline;
     private int oriGramContinuationKind;
+    private boolean oriGramInventoryRestoreInProgress;
+    private final Runnable oriGramContinuationTimeout = this::cancelOriGramAttachmentDraftContinuation;
 
     /** Navigation request from the inventory. No restoration before the new chat is visible. */
     public void requestOriGramAttachmentDraftContinuation(String key, long id, int kind) {
@@ -16043,12 +16046,22 @@ public class ChatActivity extends BaseFragment implements
         oriGramContinuationId = id;
         oriGramContinuationKind = kind;
         oriGramContinuationDeadline = SystemClock.elapsedRealtime() + 8000L;
+        AndroidUtilities.cancelRunOnUIThread(oriGramContinuationTimeout);
+        AndroidUtilities.runOnUIThread(oriGramContinuationTimeout, 8000L);
     }
 
     private void cancelOriGramAttachmentDraftContinuation() {
+        AndroidUtilities.cancelRunOnUIThread(oriGramContinuationTimeout);
         oriGramContinuationKey = null;
         oriGramContinuationId = 0;
         oriGramContinuationDeadline = 0;
+    }
+
+    private void cancelOriGramInventoryRestoreOnInput() {
+        if (oriGramContinuationKey == null && !oriGramInventoryRestoreInProgress) return;
+        cancelOriGramAttachmentDraftContinuation();
+        oriGramInventoryRestoreInProgress = false;
+        ++oriGramDraftInteraction;
     }
 
     private void maybeContinueOriGramAttachmentDraft(String key) {
@@ -16075,6 +16088,7 @@ public class ChatActivity extends BaseFragment implements
             BulletinFactory.of(this).createErrorBulletin(getString(R.string.AccessError)).show();
             return;
         }
+        oriGramInventoryRestoreInProgress = true;
         onOriGramAttachmentDraftBump(id, false, false);
     }
 
@@ -16134,9 +16148,16 @@ public class ChatActivity extends BaseFragment implements
             final java.lang.ref.WeakReference<ChatActivity> host = new java.lang.ref.WeakReference<>(this);
             java.util.function.BooleanSupplier wanted = () -> {
                 ChatActivity target = host.get();
-                return target != null && target.isFullyVisible && target.getParentActivity() != null
+                return target != null && target.isFullyVisible && !target.isPaused && !target.isFinished
+                        && target.getParentActivity() != null && target.getParentLayout() != null
+                        && target.getParentLayout().getLastFragment() == target
                         && target.oriGramDraftInteraction == interaction
                         && key.equals(target.oriGramChatMediaDraftKey())
+                        && target.chatActivityEnterView != null
+                        && !target.chatActivityEnterView.isRecordingAudioVideo()
+                        && !target.chatActivityEnterView.hasAudioToSend()
+                        && target.editingMessageObject == null
+                        && !(target.visibleDialog != null && target.visibleDialog.isShowing())
                         && !ChatAttachAlert.hasOriGramPendingDraftReplacement(key);
             };
             if (ChatAttachAlert.prepareOriGramDraftForEditing(key, id, wanted, () -> {
@@ -16174,7 +16195,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void openAttachMenuForDraft(long draftId, boolean recentPhoto) {
-        cancelOriGramAttachmentDraftContinuation();
+        cancelOriGramInventoryRestoreOnInput();
+        ++oriGramDraftInteraction;
         // Opening a fresh picker does not cancel the pending replacement.
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
@@ -30843,7 +30865,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onBecomeFullyHidden() {
-        cancelOriGramAttachmentDraftContinuation();
+        cancelOriGramInventoryRestoreOnInput();
         ++oriGramDraftInteraction;
         if (!saveOriGramChatMediaDraft() && chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
                 && chatAttachAlert.wasLastOriGramGestureOnBackground()) {
@@ -33818,7 +33840,8 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
-        cancelOriGramAttachmentDraftContinuation();
+        cancelOriGramInventoryRestoreOnInput();
+        ++oriGramDraftInteraction;
         resetOriGramMessageSwipe();
         closeOriGramQuickChatOverlay(false);
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
