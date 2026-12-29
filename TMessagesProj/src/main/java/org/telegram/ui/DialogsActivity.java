@@ -1653,6 +1653,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 actionBar.setEnabled(true);
                                 filterTabsView.setEnabled(true);
                                 checkListLoad(viewPages[0]);
+                                oriGramRefreshListHeader();
                                 oriGramSaveSelectedFolder();
                             }
                         });
@@ -3783,6 +3784,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
                 actionBar.setTitle("OriGram", statusDrawable);
+                oriGramRefreshListHeader();
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
             if (folderId == 0) {
@@ -3945,6 +3947,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         updateUnreadOnlyBanner(true);
                         filterTabsView.stopAnimatingIndicator();
                         checkListLoad(viewPages[0]);
+                        oriGramRefreshListHeader();
                         oriGramSaveSelectedFolder();
                         viewPages[0].dialogsAdapter.resume();
                         viewPages[1].dialogsAdapter.pause();
@@ -7244,6 +7247,27 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return "user:" + getUserConfig().getClientUserId();
     }
 
+    /** Only the main chat list; selection, archive and topic screens retain native titles. */
+    private void oriGramRefreshListHeader() {
+        if (!oriGramCanRememberFolder() || actionBar == null || statusDrawable == null) return;
+        actionBar.setCenterTitleAndGlass(OriGramChatListHeaderSettingsActivity.isCentered());
+        CharSequence title = "OriGram";
+        if (OriGramChatListHeaderSettingsActivity.usesFolderTitle()) {
+            title = getString(R.string.FilterAllChats);
+            ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
+            if (filterTabsView != null && viewPages != null && viewPages.length > 0 && viewPages[0] != null) {
+                int index = viewPages[0].selectedType;
+                if (index >= 0 && index < filters.size() && filterTabsView.hasTab(index)) {
+                    MessagesController.DialogFilter filter = filters.get(index);
+                    if (!filter.isDefault() && !filter.locked && !TextUtils.isEmpty(filter.name)) {
+                        title = filter.name;
+                    }
+                }
+            }
+        }
+        actionBar.setOriGramBaseTitle(title);
+    }
+
     private void oriGramSaveSelectedFolder() {
         if (!isOriGramLastFolderEnabled() || !oriGramCanRememberFolder()
                 || !oriGramInitialFolderResolved || viewPages == null || viewPages.length == 0
@@ -7817,6 +7841,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         // a recreated list (account switch) gets no filters update: the tabs are built here
         updateUnreadOnlyBanner(filterTabsView.getVisibility() == View.VISIBLE);
+        oriGramRefreshListHeader();
     }
 
     @Override
@@ -8017,6 +8042,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 updateFilterTabs(true, false);
             }
         }
+        oriGramRefreshListHeader();
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();

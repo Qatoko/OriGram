@@ -1,5 +1,11 @@
 {
   "en": {
+    "list_header_editor": "Chat list header",
+    "list_header_center": "Center title",
+    "list_header_folder": "Use active folder as title",
+    "list_header_sample_folder": "Personal",
+    "list_header_reset": "Reset header",
+    "list_header_info": "Tap the sample folders to preview the title. Connection status and the expanded stories header retain their native behavior.",
     "chat_ui_preview_title": "Header and input",
     "chat_header_title": "Chat header",
     "chat_header_gestures": "Header gestures",
@@ -358,6 +364,12 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "list_header_editor": "Шапка списка чатов",
+    "list_header_center": "Заголовок по центру",
+    "list_header_folder": "Название активной папки",
+    "list_header_sample_folder": "Личное",
+    "list_header_reset": "Сбросить шапку",
+    "list_header_info": "Нажимайте на папки в предпросмотре, чтобы менять заголовок. Статус подключения и раскрытая шапка историй сохраняют штатное поведение.",
     "chat_ui_preview_title": "Шапка и поле ввода",
     "chat_header_title": "Шапка чата",
     "chat_header_gestures": "Жесты шапки",

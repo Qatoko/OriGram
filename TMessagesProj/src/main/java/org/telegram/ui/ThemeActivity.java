@@ -713,7 +713,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int stickersInfoRow;
     private int stickersSectionRow, mediaSoundSectionRow, otherSectionRow;
     private int mediaSoundHeaderRow, otherHeaderRow;
-    private int cameraEditorRow, drawerEditorRow, mainTabsEditorRow;
+    private int cameraEditorRow, drawerEditorRow, mainTabsEditorRow, chatListHeaderEditorRow;
     @Keep
     private int liteModeRow;
     private int liteModeInfoRow;
@@ -4430,6 +4430,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         cameraEditorRow = -1;
         drawerEditorRow = -1;
         mainTabsEditorRow = -1;
+        chatListHeaderEditorRow = -1;
         otherHeaderRow = -1;
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
@@ -4540,6 +4541,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             // The chat-list editor owns its layout and swipe controls.
             chatListRow = rowCount++;
             chatListInfoRow = rowCount++;
+            chatListHeaderEditorRow = rowCount++;
             mainTabsEditorRow = rowCount++;
             drawerEditorRow = rowCount++;
             cameraEditorRow = rowCount++;
@@ -5045,6 +5047,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 openAppearanceAssets();
             } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
                 openMessageMenuEditor();
+            } else if (position == chatListHeaderEditorRow && currentType == THEME_TYPE_BASIC) {
+                presentFragment(new OriGramChatListHeaderSettingsActivity());
             } else if (position == mainTabsEditorRow && currentType == THEME_TYPE_BASIC) {
                 presentFragment(new OriGramMainTabsSettingsActivity());
             } else if (position == drawerEditorRow && currentType == THEME_TYPE_BASIC) {
@@ -7581,7 +7585,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 case TYPE_TEXT_SETTING: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == mainTabsEditorRow) {
+                    if (position == chatListHeaderEditorRow) {
+                        cell.setText(ogText("list_header_editor"), false);
+                    } else if (position == mainTabsEditorRow) {
                         cell.setText(ogText("main_tabs_editor"), false);
                     } else if (position == drawerEditorRow) {
                         cell.setText(getString(R.string.OriGramDrawerTitle), false);
@@ -7941,7 +7947,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (position == scheduleFromRow || position == distanceRow ||
                     position == scheduleToRow || position == scheduleUpdateLocationRow ||
                     position == contactsReimportRow || position == contactsSortRow ||
-                    position == bluetoothScoRow || position == searchEngineRow || position == cameraEditorRow || position == drawerEditorRow || position == mainTabsEditorRow) {
+                    position == bluetoothScoRow || position == searchEngineRow || position == cameraEditorRow || position == drawerEditorRow || position == mainTabsEditorRow || position == chatListHeaderEditorRow) {
                 return TYPE_TEXT_SETTING;
             } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow) {
                 return TYPE_TEXT_INFO_PRIVACY;

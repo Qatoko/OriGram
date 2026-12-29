@@ -739,6 +739,17 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         fromBottom = false;
     }
 
+    /** Update the normal title without replacing the connection overlay or its action. */
+    public void setOriGramBaseTitle(CharSequence value) {
+        if (TextUtils.equals(lastTitle, value)) return;
+        lastTitle = value;
+        if (!titleOverlayShown && titleTextView[0] != null) {
+            titleTextView[0].setText(value);
+            requestLayout();
+            invalidate();
+        }
+    }
+
     public void setRightDrawableOnClick(OnClickListener onClickListener) {
         rightDrawableOnClickListener = onClickListener;
         if (titleTextView[0] != null) {
