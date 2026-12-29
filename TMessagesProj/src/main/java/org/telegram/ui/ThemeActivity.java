@@ -1225,6 +1225,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int lastStickerSize = SharedConfig.oriGramStickerSize();
         private int lastStickerRadius = SharedConfig.oriGramStickerRadius();
         private boolean lastForwardDate = MessageOption.FORWARD_DATE.enabled();
+        private boolean lastReverseHistory;
         private boolean lastCompact = SharedConfig.compactMode;
         private boolean last24Hour = LocaleController.is24HourFormat;
         private Theme.ThemeInfo lastTheme = Theme.getCurrentTheme();
@@ -1285,6 +1286,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         ChatAppearancePreview(Context context, boolean posts) {
             super(context, posts ? ThemePreviewMessagesCell.TYPE_ORIGRAM_POSTS : 0, null, true);
             this.posts = posts;
+            updateHistoryPreviewOrder();
+        }
+
+        private void updateHistoryPreviewOrder() {
+            boolean reverse = !posts && MessageOption.REVERSE_MESSAGE_HISTORY.enabled();
+            if (reverse == lastReverseHistory) return;
+            lastReverseHistory = reverse;
+            // Keep each native message cell and its state, only rearrange the views.
+            ChatMessageCell[] cells = getCells();
+            for (int i = 0; i < cells.length; i++) {
+                ChatMessageCell cell = cells[reverse ? cells.length - 1 - i : i];
+                if (cell != null && cell.getParent() == this) bringChildToFront(cell);
+            }
+            naturalHeight = -1;
+            requestLayout();
+            invalidate();
         }
 
         private static final int POST_FORWARDS = 1, POST_TOTAL = 2, POST_PAID = 4, POST_MULTIPLE = 8;
@@ -1336,6 +1353,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         void refreshAppearance() {
+            updateHistoryPreviewOrder();
             Theme.ThemeInfo theme = Theme.getCurrentTheme();
             int accent = theme == null ? -1 : theme.currentAccentId;
             int stickerSize = SharedConfig.oriGramStickerSize(), stickerRadius = SharedConfig.oriGramStickerRadius();
@@ -3068,7 +3086,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
-        final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers, showMediaSize;
+        final org.telegram.ui.Components.OriGramToggleButton tails, forwardDate, largeReactionEffects, revealTextSpoilers, revealMediaSpoilers, showMediaSize, reverseHistory;
         private org.telegram.ui.Components.OriGramToggleButton appearanceSwitch(Context context, MessageOption option, int icon) {
             org.telegram.ui.Components.OriGramToggleButton button = new org.telegram.ui.Components.OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
             button.setLabelIcon(icon);
@@ -3077,7 +3095,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (option == MessageOption.NO_TAILS || option == MessageOption.FORWARD_DATE
                         || option == MessageOption.REVEAL_TEXT_SPOILERS || option == MessageOption.EDITED_ICON) {
                     beginMessageMetadataTransition(option);
-                } else if (option == MessageOption.EXACT_COUNTS) {
+                } else if (option == MessageOption.EXACT_COUNTS || option == MessageOption.REVERSE_MESSAGE_HISTORY) {
                     beginMessageMetadataTransition(null);
                 } else if (option == MessageOption.REVEAL_MEDIA_SPOILERS) {
                     beginMediaSpoilerTransition();
@@ -3434,6 +3452,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             content.addView(revealMediaSpoilers, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             showMediaSize = appearanceSwitch(context, MessageOption.SHOW_MEDIA_SIZE, R.drawable.msg_message);
             content.addView(showMediaSize, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            reverseHistory = appearanceSwitch(context, MessageOption.REVERSE_MESSAGE_HISTORY, R.drawable.origram_control_list);
+            content.addView(reverseHistory, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             quickReactionEditor = new ReactionsDoubleTapManageActivity();
             quickReactionEditor.setCurrentAccount(currentAccount);
             quickReactionEditor.setParentLayout(parentLayout);
@@ -3449,7 +3469,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.MessagesSettings)),
-                    fontSize, bubbleRadius, tails);
+                    fontSize, bubbleRadius, tails, reverseHistory);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), getString(R.string.OriGramChatTabAppearance)),
                     seconds, editedIcon, forwardDate, largeReactionEffects);
@@ -3663,7 +3683,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     postAppearanceControls.get(MessageOption.REVEAL_MEDIA_SPOILERS),
                     postAppearanceControls.get(MessageOption.SHOW_MEDIA_SIZE),
                     postAppearanceControls.get(MessageOption.LARGE_REACTION_EFFECTS)}
-                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius};
+                    : new View[]{fontSize, bubbleRadius, seconds, tails, forwardDate, largeReactionEffects, editedIcon, revealTextSpoilers, revealMediaSpoilers, showMediaSize, stickerSize, stickerRadius, reverseHistory};
             int[] xy = new int[2];
             for (int i = 0; i < controls.length; i++) {
                 View control = controls[i];
@@ -3756,6 +3776,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (which == -1 || which == 7) MessageOption.REVEAL_TEXT_SPOILERS.set(false);
             if (which == -1 || which == 8) MessageOption.REVEAL_MEDIA_SPOILERS.set(false);
             if (which == -1 || which == 9) MessageOption.SHOW_MEDIA_SIZE.set(false);
+            if (which == -1 || which == 12) MessageOption.REVERSE_MESSAGE_HISTORY.set(false);
             if ((which == -1 || which == 10) && SharedConfig.oriGramStickerSize() != 100) beginStickerSettingTransition(true);
             else if ((which == -1 || which == 11) && SharedConfig.oriGramStickerRadius() != 0) beginStickerSettingTransition(false);
             if (which == -1 || which == 10) SharedConfig.setOriGramStickerSize(100);
@@ -4148,6 +4169,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             revealTextSpoilers.setChecked(MessageOption.REVEAL_TEXT_SPOILERS.enabled());
             revealMediaSpoilers.setChecked(MessageOption.REVEAL_MEDIA_SPOILERS.enabled());
             showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());
+            reverseHistory.setChecked(MessageOption.REVERSE_MESSAGE_HISTORY.enabled());
+            if (colors) reverseHistory.updateColors();
             for (java.util.Map.Entry<MessageOption, OriGramToggleButton> entry : postAppearanceControls.entrySet()) {
                 entry.getValue().setChecked(entry.getKey().enabled());
                 if (colors) entry.getValue().updateColors();
@@ -4189,6 +4212,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             revealMediaSpoilers.updateColors();
             showMediaSize.setChecked(MessageOption.SHOW_MEDIA_SIZE.enabled());
             showMediaSize.updateColors();
+            reverseHistory.setChecked(MessageOption.REVERSE_MESSAGE_HISTORY.enabled());
+            reverseHistory.updateColors();
             refreshMediaPreview();
             stickerSize.setState(50, 100, SharedConfig.oriGramStickerSize());
             stickerSize.updateColors();

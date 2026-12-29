@@ -369,6 +369,7 @@ public class SharedConfig {
         MANUAL_WIDGET_LAUNCH("manual_widget_launch"),
         HIDE_SPONSORED_MESSAGES("hide_sponsored_messages"),
         KEEP_POSITION("keep_chat_position"),
+        REVERSE_MESSAGE_HISTORY("reverse_message_history"),
         SELECT_MESSAGE_RANGE("select_message_range"),
         NO_PREVIEWS("no_link_previews"),
         DISMISS_KEYBOARD("keyboard_on_scroll"),

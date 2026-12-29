@@ -3280,6 +3280,18 @@ public class ChatActivity extends BaseFragment implements
             return false;
         }
 
+        // First opt-in rollout is limited to regular one-to-one conversations.
+        // Set the orientation before loading history or restoring its saved anchor.
+        if (SharedConfig.MessageOption.REVERSE_MESSAGE_HISTORY.enabled()
+                && chatMode == MODE_DEFAULT && currentUser != null && currentChat == null
+                && currentEncryptedChat == null && !currentUser.bot && !UserObject.isUserSelf(currentUser)
+                && !UserObject.isReplyUser(currentUser) && !MessagesController.isSupportUser(currentUser)
+                && !isTopic && !isThreadChat() && threadMessageId == 0 && !isReport()
+                && !isInsideContainer && !isInPreviewMode() && !inBubbleMode
+                && !arguments.getBoolean("from_news", false)) {
+            reversed = true;
+        }
+
         dialog_id_Long = dialog_id;
 
         transitionAnimationGlobalIndex = NotificationCenter.getGlobalInstance().setAnimationInProgress(transitionAnimationGlobalIndex, new int[0]);
@@ -24289,7 +24301,7 @@ public class ChatActivity extends BaseFragment implements
                 continue;
             }
 
-            final boolean canAnimateMessage = needAnimateToMessage != null && needAnimateToMessage.getId() == messageId && messageId < 0 && chatMode != MODE_SCHEDULED
+            final boolean canAnimateMessage = !reversed && needAnimateToMessage != null && needAnimateToMessage.getId() == messageId && messageId < 0 && chatMode != MODE_SCHEDULED
                 && (chatMode != MODE_QUICK_REPLIES || messages.size() + 1 < getMessagesController().config.quickReplyMessagesLimit.get())
                 && (chatMode != MODE_WELCOME_MESSAGES || messages.size() + 1 < getMessagesController().config.ephemeralWelcomeMessagesMax.get());
 
@@ -29076,7 +29088,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 addToPolls(obj, null);
 
-                final boolean canAnimateMessage = !keepReading && a == 0 && obj.shouldAnimateSending() && chatMode != MODE_SCHEDULED
+                final boolean canAnimateMessage = !reversed && !keepReading && a == 0 && obj.shouldAnimateSending() && chatMode != MODE_SCHEDULED
                     && (chatMode != MODE_QUICK_REPLIES || messages.size() + 1 < getMessagesController().config.quickReplyMessagesLimit.get())
                     && (chatMode != MODE_WELCOME_MESSAGES || messages.size() + 1 < getMessagesController().config.ephemeralWelcomeMessagesMax.get());
                 if (canAnimateMessage) {
