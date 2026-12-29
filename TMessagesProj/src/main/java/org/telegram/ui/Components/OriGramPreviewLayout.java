@@ -1,6 +1,13 @@
 package org.telegram.ui.Components;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
+import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityManager;
+import android.view.animation.LinearInterpolator;
+import android.widget.ScrollView;
 import android.graphics.Canvas;
 import android.graphics.Path;
 import android.widget.FrameLayout;
@@ -61,6 +68,163 @@ public final class OriGramPreviewLayout {
 
         @Override protected void onDetachedFromWindow() {
             motion.reset();
+            super.onDetachedFromWindow();
+        }
+    }
+
+    /** Scroll only overflowing live samples. Never take touch ownership away
+     * from the native ScrollView or keep an off-screen animation running. */
+    public static class AutoPreviewScrollView extends ScrollView {
+        private static final long EDGE_PAUSE_MS = 1400L, TOUCH_PAUSE_MS = 2600L;
+        private final Runnable resume = this::startAutoScroll;
+        private final AccessibilityManager accessibility;
+        private ValueAnimator autoScroll;
+        private boolean touching, scheduled, towardBottom = true;
+        private int lastRange = -1;
+        private View lastContent;
+
+        public AutoPreviewScrollView(Context context) {
+            super(context);
+            accessibility = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        }
+
+        private int scrollRange() {
+            if (getChildCount() == 0) return 0;
+            View child = getChildAt(0);
+            int margins = 0;
+            if (child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+                margins = lp.topMargin + lp.bottomMargin;
+            }
+            return Math.max(0, child.getHeight() + margins
+                    - Math.max(0, getHeight() - getPaddingTop() - getPaddingBottom()));
+        }
+
+        private boolean eligible() {
+            return !touching && getHeight() > 0 && hasWindowFocus()
+                    && OriGramPressMotion.canAnimate(this) && scrollRange() > 0
+                    && (accessibility == null || !accessibility.isTouchExplorationEnabled());
+        }
+
+        private void stopAutoScroll() {
+            if (resume != null) removeCallbacks(resume);
+            scheduled = false;
+            ValueAnimator previous = autoScroll;
+            autoScroll = null;
+            if (previous != null) previous.cancel();
+        }
+
+        private void schedule(long delay) {
+            if (resume == null || !eligible()) return;
+            removeCallbacks(resume);
+            scheduled = true;
+            postDelayed(resume, delay);
+        }
+
+        public void pauseAutoScroll() {
+            stopAutoScroll();
+            schedule(TOUCH_PAUSE_MS);
+        }
+
+        private void startAutoScroll() {
+            scheduled = false;
+            if (!eligible() || autoScroll != null) return;
+            int range = scrollRange();
+            int start = Math.max(0, Math.min(range, getScrollY()));
+            if (start == 0) towardBottom = true;
+            else if (start == range) towardBottom = false;
+            int end = towardBottom ? range : 0;
+            if (start == end) return;
+            ValueAnimator animator = ValueAnimator.ofInt(start, end);
+            autoScroll = animator;
+            animator.setDuration(Math.max(320L, Math.round(1000f * Math.abs(end - start)
+                    / Math.max(1, dp(28)))));
+            animator.setInterpolator(new LinearInterpolator());
+            animator.addUpdateListener(a -> {
+                if (autoScroll != a) return;
+                if (!eligible()) {
+                    stopAutoScroll();
+                    return;
+                }
+                scrollTo(0, Math.min(scrollRange(), (Integer) a.getAnimatedValue()));
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                    if (autoScroll != animation) return;
+                    autoScroll = null;
+                    towardBottom = !towardBottom;
+                    schedule(EDGE_PAUSE_MS);
+                }
+            });
+            animator.start();
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                touching = true;
+                stopAutoScroll();
+            }
+            boolean handled = super.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_DOWN && !handled) {
+                touching = false;
+                pauseAutoScroll();
+            }
+            return handled;
+        }
+
+        @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+            super.onScrollChanged(l, t, oldl, oldt);
+            // Includes manual flings, accessibility and restoring a tab's offset.
+            if (t != oldt && autoScroll == null && !touching) schedule(TOUCH_PAUSE_MS);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            int range = scrollRange();
+            View content = getChildCount() == 0 ? null : getChildAt(0);
+            if (range != lastRange || content != lastContent) {
+                boolean newContent = content != lastContent;
+                lastRange = range;
+                lastContent = content;
+                if (newContent) towardBottom = true;
+                pauseAutoScroll();
+            } else if (autoScroll == null && !scheduled) {
+                schedule(TOUCH_PAUSE_MS);
+            }
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            schedule(TOUCH_PAUSE_MS);
+        }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != VISIBLE) stopAutoScroll();
+            else schedule(TOUCH_PAUSE_MS);
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != VISIBLE) stopAutoScroll();
+            else schedule(TOUCH_PAUSE_MS);
+        }
+
+        @Override public void onWindowFocusChanged(boolean focused) {
+            super.onWindowFocusChanged(focused);
+            if (!focused) {
+                touching = false;
+                stopAutoScroll();
+            } else schedule(TOUCH_PAUSE_MS);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            touching = false;
+            stopAutoScroll();
+            lastRange = -1;
+            lastContent = null;
             super.onDetachedFromWindow();
         }
     }

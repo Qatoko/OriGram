@@ -2162,7 +2162,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private final class AppearanceAssetsEditor extends OriGramPreviewLayout.Host {
         final AppearanceAssetsPreview preview;
-        final ScrollView previewViewport;
+        final OriGramPreviewLayout.AutoPreviewScrollView previewViewport;
         final OriGramPreviewEditor.Panel panel;
         final OriGramSheetMotion.AnimatedScrollView scroll;
         final LinearLayout controls;
@@ -2180,7 +2180,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             setBackground(cover);
             setClickable(true);
             preview = new AppearanceAssetsPreview(context);
-            previewViewport = new ScrollView(context);
+            previewViewport = new OriGramPreviewLayout.AutoPreviewScrollView(context);
             previewViewport.setVerticalScrollBarEnabled(false);
             previewViewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
             previewViewport.setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_windowBackgroundWhite)));
@@ -2235,7 +2235,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
             preview.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            int cap = OriGramPreviewLayout.fitPreview(height, height,
+            int cap = OriGramPreviewLayout.splitPreviewHeight(height,
                     dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP),
                     scroll.getPaddingBottom() + dp(48));
             int previewHeight = smoothPreviewHeight(widthSpec, cap, preview.getMeasuredHeight());
@@ -2967,7 +2967,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private OriGramSettingsCapsules.Dependency headerRecentDependency, headerDownDependency;
         final int sampleSeenTime = Math.max(1, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - 7 * 60 - 23);
         final FrameLayout previewArea;
-        final ScrollView previewViewport;
+        final OriGramPreviewLayout.AutoPreviewScrollView previewViewport;
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final OriGramPreviewEditor.TabStrip tabs;
@@ -3181,7 +3181,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             previewArea.setOnClickListener(v -> closeChatAppearance(true));
             addView(previewArea, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-            previewViewport = new ScrollView(context) {
+            previewViewport = new OriGramPreviewLayout.AutoPreviewScrollView(context) {
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                         if (preview != null) preview.finishGeometryTransition();
@@ -4242,6 +4242,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void replaceEditorTab(int index, boolean animate) {
+            previewViewport.pauseAutoScroll();
             int previous = selectedTab;
             if (usesSettingsScroll(previous) && settingsRestoreTab != previous)
                 savedScrollY[previous] = settingsScroll.getScrollY();
@@ -4526,10 +4527,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             updatePanelNavigationInset();
             int height = OriGramPreviewLayout.availableHeight(heightMeasureSpec, this);
             minimumPanelHeight = Math.min(height, OriGramPreviewLayout.panelChrome(panel.getPaddingBottom()));
-            // Tab selection, message wrapping and toggles must not move the panel.
-            int previewHeight = OriGramPreviewLayout.splitPreviewHeight(height,
+            // Short sections use their natural height; long ones share the same
+            // stable screen-relative cap and keep controls reachable.
+            int cap = OriGramPreviewLayout.splitPreviewHeight(height,
                     minimumPanelHeight, settingsScroll.getPaddingBottom() + dp(44));
-            previewViewport.getLayoutParams().height = previewHeight;
+            int width = Math.max(1, MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft()
+                    - getPaddingRight() - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
+            View content = previewViewport.getChildAt(0);
+            int natural = 0;
+            if (content != null) {
+                content.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                natural = content.getMeasuredHeight();
+            }
+            int previewHeight = smoothPreviewHeight(widthMeasureSpec, cap, natural);
+            if (previewViewport.getLayoutParams().height != previewHeight) {
+                previewViewport.getLayoutParams().height = previewHeight;
+                previewViewport.forceLayout();
+                previewArea.forceLayout();
+                panel.forceLayout();
+            }
             availablePanelHeight = OriGramPreviewLayout.panelHeight(height, previewHeight);
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) panel.getLayoutParams();
             params.height = availablePanelHeight;
