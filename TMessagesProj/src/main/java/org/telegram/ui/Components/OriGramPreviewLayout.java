@@ -80,7 +80,7 @@ public final class OriGramPreviewLayout {
     /** Passive overview only: the external settings list owns vertical gestures,
      * while the original sample keeps its taps and horizontal gestures. */
     public static class OverviewViewport extends ScrollView {
-        private static final long EDGE_PAUSE_MS = 1400L, TOUCH_PAUSE_MS = 2600L;
+        private static final long EDGE_PAUSE_MS = OVERVIEW_EDGE_PAUSE_MS, TOUCH_PAUSE_MS = OVERVIEW_TOUCH_PAUSE_MS;
         private final Runnable resume = this::startAutoScroll;
         private final AccessibilityManager accessibility;
         private ValueAnimator autoScroll;
@@ -144,11 +144,8 @@ public final class OriGramPreviewLayout {
         }
 
         private boolean eligible() {
-            return resume != null && !touching && getHeight() > 0 && hasWindowFocus()
-                    && (active == null || active.getAsBoolean())
-                    && getLocalVisibleRect(visibleRect) && !visibleRect.isEmpty()
-                    && OriGramPressMotion.canAnimate(this) && scrollRange() > 0
-                    && (accessibility == null || !accessibility.isTouchExplorationEnabled());
+            return resume != null && !touching && scrollRange() > 0
+                    && overviewMotionAllowed(this, active, accessibility, visibleRect);
         }
 
         private void stopAutoScroll() {
@@ -315,6 +312,16 @@ public final class OriGramPreviewLayout {
     }
 
     public static final int OVERVIEW_MAX_DP = 252;
+    public static final long OVERVIEW_EDGE_PAUSE_MS = 1400L, OVERVIEW_TOUCH_PAUSE_MS = 2600L;
+
+    /** Shared lifecycle and accessibility gate, also used by the drawn menu carousel. */
+    public static boolean overviewMotionAllowed(View view, BooleanSupplier active,
+                                                AccessibilityManager accessibility, Rect visible) {
+        return view.getHeight() > 0 && view.hasWindowFocus() && OriGramPressMotion.canAnimate(view)
+                && (active == null || active.getAsBoolean())
+                && view.getLocalVisibleRect(visible) && !visible.isEmpty()
+                && (accessibility == null || !accessibility.isTouchExplorationEnabled());
+    }
 
     /** Match the existing menu card's body cap, adapting to shorter windows. */
     public static int overviewHeightLimit(View view) {

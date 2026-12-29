@@ -7600,6 +7600,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_ORIGRAM_MENU_PREVIEW: {
                     org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview preview =
                             new org.telegram.ui.Components.OriGramMessageMenuEditor.PassivePreview(mContext, getResourceProvider(), section -> openMessageMenuEditor(section));
+                    preview.setOverviewActive(() -> previewSettingsBackground == null);
                     preview.setSectionChangedListener(ThemeActivity.this::setMessageMenuPreviewSection);
                     view = new PersonalizationPreviewCell(mContext, org.telegram.ui.Components.OriGramMessageMenuEditor.title(),
                             preview, () -> preview.performClick());

@@ -625,13 +625,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
     /** Bitmap-backed, non-actionable carousel for the personalization screen. */
     public static final class PassivePreview extends View {
-        private static final int VIEWPORT_HEIGHT_DP = 252;
+        private static final int CARD_LOGICAL_WIDTH = 220, ROW_HEIGHT = 37, REACTION_HEIGHT = 38;
+        private int viewportHeightPx;
         private static final int DOT_SPACING_DP = 24;
         private static final int DOT_CENTER_OFFSET_DP = 33;
         private final Theme.ResourcesProvider provider;
         private final android.graphics.Bitmap[] cards = new android.graphics.Bitmap[PASSIVE_SECTION_COUNT];
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.Rect visibleRect = new android.graphics.Rect();
+        private final android.view.accessibility.AccessibilityManager accessibility;
+        private java.util.function.BooleanSupplier overviewActive;
+        private final android.view.ViewTreeObserver.OnGlobalLayoutListener layoutListener = this::invalidate;
         private final RectF rect = new RectF();
         private final GradientDrawable topFade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, 0});
         private final GradientDrawable bottomFade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0, 0});
@@ -662,6 +666,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             super(context);
             this.provider = provider;
             this.open = open;
+            accessibility = (android.view.accessibility.AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
             slop = ViewConfiguration.get(context).getScaledTouchSlop();
             setClickable(true);
             setFocusable(true);
@@ -681,6 +686,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     : (ru ? "Сообщения" : "Messages");
         }
         private void updateDescription() { setContentDescription(title() + " · " + name(selected)); }
+
+        public void setOverviewActive(java.util.function.BooleanSupplier active) {
+            overviewActive = active;
+            lastFrame = 0;
+            invalidate();
+        }
 
         public void setSectionChangedListener(java.util.function.IntConsumer listener) {
             sectionChanged = listener;
@@ -707,6 +718,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             lastFrame = 0;
             scrollVelocity = 0f;
             updateDescription();
+            requestLayout();
             invalidate();
         }
 
@@ -714,11 +726,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
             super.onAttachedToWindow();
             observer = getViewTreeObserver();
             observer.addOnScrollChangedListener(scrollListener);
+            observer.addOnGlobalLayoutListener(layoutListener);
             refresh();
         }
         @Override protected void onDetachedFromWindow() {
             carouselFollow.stop();
-            if (observer != null && observer.isAlive()) observer.removeOnScrollChangedListener(scrollListener);
+            if (observer != null && observer.isAlive()) {
+                observer.removeOnScrollChangedListener(scrollListener);
+                observer.removeOnGlobalLayoutListener(layoutListener);
+            }
             observer = null;
             if (settle != null) settle.cancel();
             settle = null;
@@ -740,7 +756,26 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (visibility == VISIBLE) invalidate();
         }
         @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), dp(VIEWPORT_HEIGHT_DP + 42));
+            int width = MeasureSpec.getSize(w);
+            float cardWidth = Math.min(dp(236), width * .70f);
+            int cap = OriGramPreviewLayout.overviewHeightLimit(this);
+            if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED)
+                cap = Math.min(cap, Math.max(0, MeasureSpec.getSize(h) - dp(42)));
+            // A stable common height avoids moving settings underneath a carousel swipe.
+            int natural = 0;
+            for (int section = 0; section < PASSIVE_SECTION_COUNT; section++) {
+                boolean overflow = section == OVERFLOW_SECTION;
+                int logicalHeight = menuBands(section).size() * ROW_HEIGHT
+                        + (!overflow && reactionsVisible(false) ? REACTION_HEIGHT + 6 : 0);
+                natural = Math.max(natural, (int) Math.ceil(logicalHeight * cardWidth / CARD_LOGICAL_WIDTH));
+            }
+            int nextHeight = Math.min(cap, natural);
+            if (viewportHeightPx != nextHeight) {
+                viewportHeightPx = nextHeight;
+                lastFrame = 0;
+                scrollVelocity = 0f;
+            }
+            setMeasuredDimension(width, viewportHeightPx + dp(42));
         }
 
         private void icon(Canvas canvas, int resource, int tint, float x, float y, int size) {
@@ -767,10 +802,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
             }
         }
 
-        private android.graphics.Bitmap card(int section) {
-            if (cards[section] != null) return cards[section];
+        private ArrayList<ArrayList<Entry>> menuBands(int section) {
             final boolean overflow = section == OVERFLOW_SECTION;
-            final boolean post = false;
             SharedPreferences p = overflow ? chatPrefs(OVERFLOW_PRIVATE) : prefs(false);
             Entry[] entries = overflow ? CHAT_ENTRIES : ALL_MESSAGE_ENTRIES;
             ArrayList<Entry> rows = visible(p, entries);
@@ -785,9 +818,17 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 bands.add(new ArrayList<>(rows.subList(i, end)));
                 i = end;
             }
+            return bands;
+        }
+
+        private android.graphics.Bitmap card(int section) {
+            if (cards[section] != null) return cards[section];
+            final boolean overflow = section == OVERFLOW_SECTION;
+            final boolean post = false;
+            ArrayList<ArrayList<Entry>> bands = menuBands(section);
             boolean reaction = !overflow && reactionsVisible(post);
             boolean below = reaction && reactionsBelow(post);
-            final int width = 220, rowHeight = 37, reactionHeight = 38;
+            final int width = CARD_LOGICAL_WIDTH, rowHeight = ROW_HEIGHT, reactionHeight = REACTION_HEIGHT;
             final int body = bands.size() * rowHeight;
             final int height = body + (reaction ? reactionHeight + 6 : 0);
             // Preserve the logical geometry, but rasterize text and drawables
@@ -843,7 +884,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
 
         private float cardWidth() { return Math.min(dp(236), getWidth() * .70f); }
         private float stride() { return cardWidth() + dp(9); }
-        private float viewportHeight() { return dp(VIEWPORT_HEIGHT_DP); }
+        private float viewportHeight() { return viewportHeightPx; }
 
         private void drawCard(Canvas canvas, int section, float center, float emphasis) {
             android.graphics.Bitmap bitmap = card(section);
@@ -901,11 +942,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (!dragging && settle == null) trimCardCache();
             float center = getWidth() / 2f;
             long now = android.os.SystemClock.uptimeMillis();
-            boolean running = isAttachedToWindow() && isShown() && hasWindowFocus() && getLocalVisibleRect(visibleRect) && !visibleRect.isEmpty();
+            boolean running = OriGramPreviewLayout.overviewMotionAllowed(this, overviewActive, accessibility, visibleRect);
             float max = Math.max(0, card(selected).getHeight() * cardWidth() / card(selected).getWidth() - viewportHeight());
-            if (running && !touching && !dragging && settle == null && max > 0) {
-                if (pauseUntil[selected] == 0) pauseUntil[selected] = now + 1400;
-                offsets[selected] = Math.max(0f, Math.min(max, offsets[selected]));
+            offsets[selected] = Math.max(0f, Math.min(max, offsets[selected]));
+            if (running && !touching && !dragging && settle == null && max > 0 && viewportHeightPx > 0) {
+                if (pauseUntil[selected] == 0) pauseUntil[selected] = now + OriGramPreviewLayout.OVERVIEW_EDGE_PAUSE_MS;
                 if (now >= pauseUntil[selected] && lastFrame != 0) {
                     // Accelerate gently from rest, cruise, then brake according
                     // to the remaining distance. Short lists naturally use a
@@ -922,7 +963,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         offsets[selected] = directions[selected] > 0 ? max : 0f;
                         directions[selected] = -directions[selected];
                         scrollVelocity = 0f;
-                        pauseUntil[selected] = now + 1400;
+                        pauseUntil[selected] = now + OriGramPreviewLayout.OVERVIEW_EDGE_PAUSE_MS;
                     } else {
                         offsets[selected] += directions[selected] * step;
                     }
@@ -930,7 +971,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     scrollVelocity = 0f;
                 }
                 if (now < pauseUntil[selected]) {
-                    postInvalidateDelayed(Math.min(1400, pauseUntil[selected] - now));
+                    postInvalidateDelayed(Math.min(OriGramPreviewLayout.OVERVIEW_EDGE_PAUSE_MS, pauseUntil[selected] - now));
                 } else {
                     postInvalidateOnAnimation();
                 }
@@ -957,11 +998,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             float travel = dp(24);
             paint.setColor(ColorUtils.setAlphaComponent(captionColor,
                     Math.round(Color.alpha(captionColor) * (1f - progress))));
-            canvas.drawText(name(selected), center + direction * travel * progress, dp(VIEWPORT_HEIGHT_DP + 20), paint);
+            canvas.drawText(name(selected), center + direction * travel * progress, (viewportHeightPx + dp(20)), paint);
             if (progress > 0f) {
                 paint.setColor(ColorUtils.setAlphaComponent(captionColor,
                         Math.round(Color.alpha(captionColor) * progress)));
-                canvas.drawText(name(next), center - direction * travel * (1f - progress), dp(VIEWPORT_HEIGHT_DP + 20), paint);
+                canvas.drawText(name(next), center - direction * travel * (1f - progress), (viewportHeightPx + dp(20)), paint);
             }
             // Interpolate the active dot from the same slide progress as the cards.
             // Cyclic transitions (last <-> first) crossfade between the endpoints.
@@ -971,14 +1012,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 float x = center + (i - (PASSIVE_SECTION_COUNT - 1) / 2f) * dp(DOT_SPACING_DP);
                 float weight = i == selected ? 1f - progress : i == next ? progress : 0f;
                 paint.setColor(ColorUtils.blendARGB(inactive, active, weight));
-                canvas.drawCircle(x, dp(VIEWPORT_HEIGHT_DP + DOT_CENTER_OFFSET_DP), dp(2) + (dp(3) - dp(2)) * weight, paint);
+                canvas.drawCircle(x, (viewportHeightPx + dp(DOT_CENTER_OFFSET_DP)), dp(2) + (dp(3) - dp(2)) * weight, paint);
             }
             paint.setAlpha(255);
             paint.setTextAlign(Paint.Align.LEFT);
         }
 
         private int dotAt(float x, float y) {
-            if (y < dp(VIEWPORT_HEIGHT_DP + 25) || y >= getHeight()) return -1;
+            if (y < (viewportHeightPx + dp(25)) || y >= getHeight()) return -1;
             float position = (x - getWidth() / 2f) / dp(DOT_SPACING_DP) + (PASSIVE_SECTION_COUNT - 1) / 2f;
             int dot = Math.round(position);
             return dot >= 0 && dot < PASSIVE_SECTION_COUNT ? dot : -1;
@@ -1012,7 +1053,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                         selected = index(selected + delta);
                         slide = 0;
                         if (sectionChanged != null) sectionChanged.accept(selected);
-                        pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + 1400;
+                        pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + OriGramPreviewLayout.OVERVIEW_EDGE_PAUSE_MS;
                         lastFrame = 0;
                         scrollVelocity = 0f;
                         updateDescription();
@@ -1072,12 +1113,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     } else if (interruptedSettle) {
                         settleTo(0);
                     } else if (!vertical) {
-                        if (event.getY() < dp(VIEWPORT_HEIGHT_DP + 9) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
+                        if (event.getY() < (viewportHeightPx + dp(9)) && Math.abs(event.getX() - getWidth() / 2f) > cardWidth() / 2f) {
                             int target = index(selected + (event.getX() > getWidth() / 2f ? 1 : -1));
                             if (target != selected) settleToSection(target);
                         } else performClick();
                     }
                     dragging = vertical = touching = false;
+                    pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + OriGramPreviewLayout.OVERVIEW_TOUCH_PAUSE_MS;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     invalidate();
                     return true;
@@ -1085,6 +1127,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 case MotionEvent.ACTION_POINTER_DOWN:
                     if (dragging || interruptedSettle) settleTo(0);
                     dragging = vertical = touching = false;
+                    pauseUntil[selected] = android.os.SystemClock.uptimeMillis() + OriGramPreviewLayout.OVERVIEW_TOUCH_PAUSE_MS;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     invalidate();
                     return true;
