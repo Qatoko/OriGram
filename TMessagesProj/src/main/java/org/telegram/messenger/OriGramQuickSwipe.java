@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Predicate;
 
 /** Header-only gesture recognition and ordered neighbor selection. */
@@ -47,6 +48,19 @@ public final class OriGramQuickSwipe {
     /** A read current item can remain the anchor; this predicate applies only to candidates. */
     public static boolean matchesUnread(boolean unreadOnly, int unread, int mentions, boolean marked) {
         return !unreadOnly || unread > 0 || mentions > 0 || marked;
+    }
+
+    /** Local switcher search; an explicit @ always means a public username prefix. */
+    public static boolean matchesPanelQuery(String query, String normalizedTitle, List<String> normalizedUsernames) {
+        String value = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) return true;
+        boolean explicitUsername = value.startsWith("@");
+        if (explicitUsername) value = value.substring(1);
+        if (!explicitUsername && normalizedTitle != null && normalizedTitle.contains(value)) return true;
+        if (normalizedUsernames != null) for (String username : normalizedUsernames) {
+            if (username != null && !username.isEmpty() && username.startsWith(value)) return true;
+        }
+        return false;
     }
 
     /** A search gesture commits only on deliberate downward release. */

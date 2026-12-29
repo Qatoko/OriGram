@@ -44,6 +44,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         final TLObject peer;
         final TLRPC.TL_forumTopic topic;
         final String title, searchTitle;
+        final ArrayList<String> searchUsernames = new ArrayList<>();
         final int unread, mentions, recentRank;
         final boolean marked;
 
@@ -54,6 +55,18 @@ public final class OriGramQuickChatPanel extends LinearLayout {
             this.topic = topic;
             this.title = title == null ? "" : title;
             this.searchTitle = this.title.toLowerCase(Locale.ROOT);
+            // A topic has its own title, not the public address of the parent forum.
+            if (topic == null) {
+                if (peer instanceof TLRPC.User) {
+                    TLRPC.User user = (TLRPC.User) peer;
+                    addUsername(user.username);
+                    addActiveUsernames(user.usernames);
+                } else if (peer instanceof TLRPC.Chat) {
+                    TLRPC.Chat chat = (TLRPC.Chat) peer;
+                    addUsername(chat.username);
+                    addActiveUsernames(chat.usernames);
+                }
+            }
             this.unread = unread;
             this.mentions = mentions;
             this.marked = marked;
@@ -63,6 +76,18 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         public Entry(long id, TLObject peer, TLRPC.TL_forumTopic topic, String title,
                      int unread, boolean marked, int recentRank) {
             this(id, peer, topic, title, unread, 0, marked, recentRank);
+        }
+
+        private void addUsername(String username) {
+            if (TextUtils.isEmpty(username)) return;
+            String normalized = username.toLowerCase(Locale.ROOT);
+            if (!searchUsernames.contains(normalized)) searchUsernames.add(normalized);
+        }
+
+        private void addActiveUsernames(java.util.List<TLRPC.TL_username> usernames) {
+            if (usernames != null) for (TLRPC.TL_username username : usernames) {
+                if (username != null && username.active) addUsername(username.username);
+            }
         }
 
         boolean hasUnread() {
@@ -126,7 +151,8 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         search = new EditText(context);
         search.setTextSize(15);
         search.setSingleLine(true);
-        search.setHint(tr("Поиск по названию", "Search by name"));
+        search.setHint(topics ? tr("Поиск по названию", "Search by name")
+                : OriGramSettingsStrings.ogText("quick_panel_search_username"));
         search.setTextColor(color(Theme.key_dialogTextBlack));
         search.setHintTextColor(color(Theme.key_dialogTextGray2));
         search.setBackground(Theme.createRoundRectDrawable(dp(16), color(Theme.key_windowBackgroundWhite)));
@@ -234,7 +260,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         visible.clear();
         for (Entry entry : entries) {
             if (mode == 1 && entry.recentRank < 0 || mode == 2 && !entry.hasUnread()) continue;
-            if (!query.isEmpty() && !entry.searchTitle.contains(query)) continue;
+            if (!OriGramQuickSwipe.matchesPanelQuery(query, entry.searchTitle, entry.searchUsernames)) continue;
             visible.add(entry);
         }
         if (mode == 1) visible.sort((a, b) -> Integer.compare(a.recentRank, b.recentRank));
