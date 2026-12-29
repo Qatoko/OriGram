@@ -661,6 +661,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
         private float scrollVelocity;
         private ValueAnimator settle;
         private android.view.ViewTreeObserver observer;
+        private final OriGramPreviewLayout.OverviewListMotion listMotion =
+                new OriGramPreviewLayout.OverviewListMotion(this::pauseForListMotion);
+
+        private void pauseForListMotion() {
+            lastFrame = 0;
+            scrollVelocity = 0f;
+            pauseUntil[selected] = Math.max(pauseUntil[selected],
+                    android.os.SystemClock.uptimeMillis() + OriGramPreviewLayout.OVERVIEW_TOUCH_PAUSE_MS);
+            invalidate();
+        }
 
         public PassivePreview(Context context, Theme.ResourcesProvider provider, java.util.function.IntConsumer open) {
             super(context);
@@ -727,6 +737,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             observer = getViewTreeObserver();
             observer.addOnScrollChangedListener(scrollListener);
             observer.addOnGlobalLayoutListener(layoutListener);
+            listMotion.attach(this);
             refresh();
         }
         @Override protected void onDetachedFromWindow() {
@@ -736,6 +747,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 observer.removeOnGlobalLayoutListener(layoutListener);
             }
             observer = null;
+            listMotion.detach();
             if (settle != null) settle.cancel();
             settle = null;
             slide = 0f;

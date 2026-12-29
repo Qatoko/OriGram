@@ -19,6 +19,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import org.telegram.messenger.AndroidUtilities;
@@ -92,6 +94,7 @@ public final class OriGramPreviewLayout {
         private ViewTreeObserver observer;
         private final ViewTreeObserver.OnScrollChangedListener scrollObserver = this::refreshVisibility;
         private final ViewTreeObserver.OnGlobalLayoutListener layoutObserver = this::refreshVisibility;
+        private final OverviewListMotion listMotion = new OverviewListMotion(this::pauseAutoScroll);
 
         public OverviewViewport(Context context, BooleanSupplier active) {
             super(context);
@@ -242,6 +245,7 @@ public final class OriGramPreviewLayout {
             observer = getViewTreeObserver();
             observer.addOnScrollChangedListener(scrollObserver);
             observer.addOnGlobalLayoutListener(layoutObserver);
+            listMotion.attach(this);
             refreshVisibility();
         }
 
@@ -271,6 +275,7 @@ public final class OriGramPreviewLayout {
                 observer.removeOnGlobalLayoutListener(layoutObserver);
             }
             observer = null;
+            listMotion.detach();
             touching = false;
             stopAutoScroll();
             lastRange = -1;
@@ -314,10 +319,46 @@ public final class OriGramPreviewLayout {
     public static final int OVERVIEW_MAX_DP = 252;
     public static final long OVERVIEW_EDGE_PAUSE_MS = 1400L, OVERVIEW_TOUCH_PAUSE_MS = 2600L;
 
+    private static RecyclerView overviewList(View view) {
+        for (ViewParent parent = view.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent instanceof RecyclerView) return (RecyclerView) parent;
+        }
+        return null;
+    }
+
+    /** Watch the existing outer list; never install a second gesture listener.
+     * Each attached overview receives state changes even when another row was touched. */
+    public static final class OverviewListMotion {
+        private RecyclerView list;
+        private final Runnable changed;
+        private final RecyclerView.OnScrollListener listener = new RecyclerView.OnScrollListener() {
+            @Override public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                if (list == recyclerView) changed.run();
+            }
+        };
+
+        public OverviewListMotion(Runnable changed) {
+            this.changed = changed;
+        }
+
+        public void attach(View view) {
+            detach();
+            list = overviewList(view);
+            if (list != null) list.addOnScrollListener(listener);
+        }
+
+        public void detach() {
+            if (list != null) list.removeOnScrollListener(listener);
+            list = null;
+        }
+    }
+
     /** Shared lifecycle and accessibility gate, also used by the drawn menu carousel. */
     public static boolean overviewMotionAllowed(View view, BooleanSupplier active,
                                                 AccessibilityManager accessibility, Rect visible) {
+        RecyclerView list = overviewList(view);
         return view.getHeight() > 0 && view.hasWindowFocus() && OriGramPressMotion.canAnimate(view)
+                && (list == null || list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)
                 && (active == null || active.getAsBoolean())
                 && view.getLocalVisibleRect(visible) && !visible.isEmpty()
                 && (accessibility == null || !accessibility.isTouchExplorationEnabled());
