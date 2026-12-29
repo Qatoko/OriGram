@@ -217,8 +217,8 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         getContactsController().checkInviteText();
         getContactsController().reloadContactsStatusesMaybe(false);
 
-        additionNavigationBarHeight = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = dp(MainTabsActivity.oriGramCapsuleSpaceDp(hasMainTabs));
+        additionFloatingButtonOffset = dp(MainTabsActivity.oriGramCapsuleFloatingOffsetDp(hasMainTabs));
 
         return true;
     }
@@ -1067,6 +1067,16 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     @Override
     public void onResume() {
         super.onResume();
+        final int capsuleSpace = dp(MainTabsActivity.oriGramCapsuleSpaceDp(hasMainTabs));
+        if (additionNavigationBarHeight != capsuleSpace) {
+            additionNavigationBarHeight = capsuleSpace;
+            additionFloatingButtonOffset = dp(MainTabsActivity.oriGramCapsuleFloatingOffsetDp(hasMainTabs));
+            additionalFloatingTranslation = 0;
+            if (listView != null) checkUi_listViewPadding();
+            checkUi_floatingButtonPosition();
+            checkUi_emptyView();
+            if (fragmentView != null) androidx.core.view.ViewCompat.requestApplyInsets(fragmentView);
+        }
         if (listViewAdapter != null) {
             listViewAdapter.notifyDataSetChanged();
         }

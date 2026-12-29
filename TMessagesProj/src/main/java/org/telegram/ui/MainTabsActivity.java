@@ -121,6 +121,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final String ORIGRAM_TAB_ORDER = "origram_main_tab_order";
     private static final String ORIGRAM_TAB_HIDDEN = "origram_main_tab_hidden";
     private static final String ORIGRAM_TAB_ACTIONS = "origram_main_tab_actions";
+    private static final String ORIGRAM_CAPSULE_HIDDEN = "origram_main_capsule_hidden";
+    private boolean oriGramCapsuleHidden = isOriGramCapsuleHidden();
+
+    static boolean isOriGramCapsuleHidden() {
+        return MessagesController.getGlobalMainSettings().getBoolean(ORIGRAM_CAPSULE_HIDDEN, false);
+    }
+
+    static void setOriGramCapsuleHidden(boolean hidden) {
+        MessagesController.getGlobalMainSettings().edit().putBoolean(ORIGRAM_CAPSULE_HIDDEN, hidden).apply();
+    }
+
+    static int oriGramCapsuleSpaceDp(boolean hasMainTabs) {
+        return hasMainTabs && !isOriGramCapsuleHidden() ? DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS : 0;
+    }
+
+    static int oriGramCapsuleFloatingOffsetDp(boolean hasMainTabs) {
+        return hasMainTabs && !isOriGramCapsuleHidden() ? DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN : 0;
+    }
 
     static int oriGramTabVisibilityOverrides() {
         return org.telegram.messenger.OriGramMainTabOrder.normalizeHidden(
@@ -147,7 +165,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     static void resetOriGramTabOrder() {
         MessagesController.getGlobalMainSettings().edit().remove(ORIGRAM_TAB_ORDER).remove(ORIGRAM_TAB_HIDDEN)
-                .remove(ORIGRAM_TAB_ACTIONS).apply();
+                .remove(ORIGRAM_TAB_ACTIONS).remove(ORIGRAM_CAPSULE_HIDDEN).apply();
     }
 
     static void applyOriGramTabOrder(MainTabsLayout layout, GlassTabView[] tabs, int[] order) {
@@ -232,7 +250,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN);
+                return navigationBarHeight + (oriGramCapsuleHidden ? 0 : dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN));
             }
         };
 
@@ -450,7 +468,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onResume() {
+        oriGramCapsuleHidden = isOriGramCapsuleHidden();
         super.onResume();
+        checkUi_tabsPosition();
+        checkUi_fadeView();
+        if (contentView != null) androidx.core.view.ViewCompat.requestApplyInsets(contentView);
         blur3_updateColors();
         refreshOriGramTabOrder();
         checkContactsTabBadge();
@@ -511,6 +533,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public View createView(Context context) {
+        oriGramCapsuleHidden = isOriGramCapsuleHidden();
         dismissOriGramDrawer();
         super.createView(context);
         tabletLayout = false;
@@ -613,13 +636,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         updateLayout();
+        checkUi_tabsPosition();
+        checkUi_fadeView();
         checkUnreadCount(false);
         return contentView;
     }
 
     private void openOriGramTabAction(int id, View anchor) {
-        if (destroyed || isPaused() || hasShownSheet() || tabsView == null || viewPager == null
-                || !tabsView.isViewVisible(anchor) || viewPager.isTouch() || viewPager.isManualScrolling()
+        if (destroyed || isPaused() || hasShownSheet() || viewPager == null
+                || anchor != null && (oriGramCapsuleHidden || tabsView == null || !tabsView.isViewVisible(anchor))
+                || viewPager.isTouch() || viewPager.isManualScrolling()
                 || getParentLayout() == null || getParentLayout().isTransitionAnimationInProgress()) return;
         BaseFragment destination;
         if (id == INDEX_SETTINGS) {
@@ -1114,6 +1140,37 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return visible instanceof DialogsActivity && ((DialogsActivity) visible).oriGramCanOpenDrawer();
     }
 
+    /** A guaranteed navigation route, independent of the user's custom drawer composition. */
+    boolean openOriGramHeaderNavigation(DialogsActivity source, View anchor) {
+        if (!oriGramCapsuleHidden) return openOriGramDrawer(source);
+        if (destroyed || isPaused() || anchor == null || getParentActivity() == null
+                || source != getCurrentVisibleFragment() || !source.oriGramCanOpenDrawer()
+                || hasShownSheet() || oriGramDrawer != null) return false;
+        ItemOptions menu = ItemOptions.makeOptions(this, anchor);
+        for (final int id : oriGramTabOrder()) {
+            if (id == INDEX_CHATS || org.telegram.messenger.OriGramMainTabOrder.isAction(id)
+                    || !org.telegram.messenger.OriGramMainTabOrder.available(id, newsTabShown, callsTabShown)) continue;
+            int title = id == INDEX_PROFILE ? R.string.MainTabsProfile
+                    : id == INDEX_NEWS ? R.string.NewsTitle
+                    : id == INDEX_CONTACTS ? R.string.MainTabsContacts : R.string.MainTabsCalls;
+            menu.add(getString(title), () -> {
+                if (destroyed || isPaused() || viewPager == null || viewPager.isTouch() || viewPager.isManualScrolling()
+                        || !org.telegram.messenger.OriGramMainTabOrder.available(id, newsTabShown, callsTabShown)) return;
+                int position = indexToPosition(id);
+                selectTab(position, true);
+                viewPager.scrollToPosition(position);
+            });
+        }
+        menu.addGap();
+        menu.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> openOriGramTabAction(INDEX_SETTINGS, null));
+        menu.add(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> openOriGramTabAction(INDEX_SAVED, null));
+        menu.addGap();
+        menu.add(org.telegram.messenger.OriGramSettingsStrings.ogText("main_tabs_open_drawer"), () -> openOriGramDrawer(source));
+        menu.setGravity(Gravity.LEFT);
+        menu.show();
+        return true;
+    }
+
     boolean openOriGramDrawer(DialogsActivity source) {
         return openOriGramDrawer(source, org.telegram.ui.Components.OriGramDrawerItems.side()
                 == org.telegram.ui.Components.OriGramDrawerItems.RIGHT, false);
@@ -1427,7 +1484,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         ViewGroup.MarginLayoutParams lp;
         {
-            final int height = navigationBarHeight + updateLayoutHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            final int height = navigationBarHeight + updateLayoutHeight + (oriGramCapsuleHidden ? 0 : dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
             lp = (ViewGroup.MarginLayoutParams) fadeView.getLayoutParams();
             if (lp.height != height) {
                 lp.height = height;
@@ -1436,7 +1493,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         {
             int bottomMargin = isUpdateLayoutVisible ? (navigationBarHeight + updateLayoutHeight) : 0;
-            if (tabletLayout) {
+            if (tabletLayout && !oriGramCapsuleHidden) {
                 bottomMargin = Math.max(bottomMargin, navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
             }
             lp = (ViewGroup.MarginLayoutParams) viewPager.getLayoutParams();
@@ -1664,7 +1721,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final float isProfile = 1f - MathUtils.clamp(Math.abs(positionProfile() - animatedPosition), 0, 1);
         final float hide = 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(0, 1f, navigationBarHeight);
         float alpha = (1f - isProfile * hide) * animatorTabsVisible.getFloatValue();
-        if (tabletLayout) {
+        if (tabletLayout || oriGramCapsuleHidden) {
             alpha = 0.0f;
         }
 
@@ -1674,12 +1731,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUi_tabsPosition() {
+        if (tabsViewWrapper == null || tabsView == null || updateLayoutWrapper == null) return;
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
         final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
         final int normalY = -(updateLayoutHeight);
         final int hiddenY = normalY + dp(40);
 
-        final float factor = animatorTabsVisible.getFloatValue();
+        final float factor = oriGramCapsuleHidden ? 0f : animatorTabsVisible.getFloatValue();
         final float scale = lerp(0.85f, 1f, factor);
 
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
@@ -1687,6 +1745,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setEnabled(factor > 1);
         tabsView.setAlpha(factor);
         tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+        tabsViewWrapper.setVisibility(oriGramCapsuleHidden ? View.GONE : View.VISIBLE);
+        tabsViewWrapper.setImportantForAccessibility(oriGramCapsuleHidden
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     @Override
@@ -1752,11 +1813,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean accountSwitchHintShown;
 
     private void showAccountChangeHint() {
-        if (accountSwitchHintShown) return;
+        if (accountSwitchHintShown || oriGramCapsuleHidden) return;
 
         if (accountSwitchHint == null && HintsController.Hint.AccountSwitchHint.show()) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (getContext() == null || tabs == null) return;
+                if (getContext() == null || tabs == null || oriGramCapsuleHidden || isPaused()) return;
 
                 final View v = tabs[INDEX_PROFILE];
                 final float translate = (contentView.getWidth() - ((tabsView.getX() + v.getX()) + v.getWidth()) + v.getWidth() / 2f) / AndroidUtilities.density;
@@ -1790,6 +1851,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     /** The one the tabs draw now; null with the blur off, they are on the color then. */
     @Nullable
     private GlassSourceRenderNode getActiveTabSource() {
+        if (oriGramCapsuleHidden) return null;
         final GlassSettings settings = GlassEngine.getCurrentGlassSettings();
         if (!settings.isBlurEnabled) {
             return null;
@@ -1825,7 +1887,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (view == null || view.getWidth() <= 0 || !(fragment instanceof TabFragmentDelegate)) {
                 continue;
             }
-            if (top >= view.getHeight()) {
+            if (oriGramCapsuleHidden || top >= view.getHeight()) {
                 fragment.setParentGlass(null, null);
             } else {
                 tabsCapturePosition.set(0, top - dp(1), view.getWidth(), bottom + dp(1));

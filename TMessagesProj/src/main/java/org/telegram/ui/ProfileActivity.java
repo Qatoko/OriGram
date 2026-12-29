@@ -3281,8 +3281,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         setActionsMode();
 
-        additionNavigationBarHeight = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = dp(MainTabsActivity.oriGramCapsuleSpaceDp(hasMainTabs));
+        additionFloatingButtonOffset = dp(MainTabsActivity.oriGramCapsuleFloatingOffsetDp(hasMainTabs));
 
         return true;
     }
@@ -11076,6 +11076,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         OriGramSystemIconInstaller.addUpdateListener(origramProfileBadge);
         origramProfileBadge.run();
         super.onResume();
+        final int capsuleSpace = dp(MainTabsActivity.oriGramCapsuleSpaceDp(hasMainTabs));
+        if (additionNavigationBarHeight != capsuleSpace) {
+            additionNavigationBarHeight = capsuleSpace;
+            additionFloatingButtonOffset = dp(MainTabsActivity.oriGramCapsuleFloatingOffsetDp(hasMainTabs));
+            if (sharedMediaLayout != null) {
+                applyPagesInsets();
+                sharedMediaLayout.setGiftsButtonOffset(navigationBarHeight + additionFloatingButtonOffset);
+            }
+            if (fragmentView != null) androidx.core.view.ViewCompat.requestApplyInsets(fragmentView);
+        }
         // User rows and profile data are refreshed below; replay extra chat work once.
         final int pendingMask = pendingInterfaceUpdateMask;
         pendingInterfaceUpdateMask = 0;

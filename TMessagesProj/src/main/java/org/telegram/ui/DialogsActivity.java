@@ -3206,8 +3206,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         BirthdayController.getInstance(currentAccount).check();
-        additionNavigationBarHeight = hasMainTabs ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = dp(MainTabsActivity.oriGramCapsuleSpaceDp(hasMainTabs));
+        additionFloatingButtonOffset = dp(MainTabsActivity.oriGramCapsuleFloatingOffsetDp(hasMainTabs));
 
         return true;
     }
@@ -4210,7 +4210,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     } else if (hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT && searchString == null
                             && !searching && getParentActivity() instanceof LaunchActivity) {
                         BaseFragment top = ((LaunchActivity) getParentActivity()).getActionBarLayout().getLastFragment();
-                        if (top instanceof MainTabsActivity) ((MainTabsActivity) top).openOriGramDrawer(DialogsActivity.this);
+                        if (top instanceof MainTabsActivity) ((MainTabsActivity) top).openOriGramHeaderNavigation(DialogsActivity.this, actionBar.getBackButton());
                     }
                 } else if (id == 1) {
                     if (getParentActivity() == null) {
@@ -8002,6 +8002,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        final int capsuleSpace = dp(MainTabsActivity.oriGramCapsuleSpaceDp(hasMainTabs));
+        if (additionNavigationBarHeight != capsuleSpace) {
+            additionNavigationBarHeight = capsuleSpace;
+            additionFloatingButtonOffset = dp(MainTabsActivity.oriGramCapsuleFloatingOffsetDp(hasMainTabs));
+            additionalFloatingTranslation = 0;
+            updateFloatingButtonOffset();
+            checkUi_chatListViewPaddingsBottom();
+            if (fragmentView != null) androidx.core.view.ViewCompat.requestApplyInsets(fragmentView);
+        }
         if (filterTabsView != null) {
             filterTabsView.refreshOriGramFolderPresentation();
             if (oriGramAllChatsHidden != oriGramShouldHideAllChats(getMessagesController().getDialogFilters())) {
@@ -15244,7 +15253,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), lerp(actionBarHeight, actionBarHeightSearch, animatorSearchVisible.getFloatValue()) + additionalList );
 
             boolean hasBottomBlur = false;
-            if (hasMainTabs) {
+            if (hasMainTabs && additionNavigationBarHeight > 0) {
                 iBlur3PositionMainTabs.set(0, mainTabTop, fragmentView.getMeasuredWidth(), mainTabBottom);
                 iBlur3PositionMainTabs.inset(0, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0 : -dp(48));
 

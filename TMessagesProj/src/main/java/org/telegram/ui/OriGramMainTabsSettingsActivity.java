@@ -28,6 +28,10 @@ import org.telegram.ui.Components.glass.GlassTabView;
 public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private int[] order;
     private int overrides;
+    private boolean capsuleHidden;
+    private OriGramToggleButton capsuleToggle;
+    private FrameLayout previewHost;
+    private View buttonsGroup;
     private final OriGramToggleButton[] visibilityControls = new OriGramToggleButton[OriGramMainTabOrder.COUNT];
     private int selected = OriGramMainTabOrder.CHATS;
     private boolean news, calls;
@@ -44,6 +48,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         });
         order = MainTabsActivity.oriGramTabOrder();
         overrides = MainTabsActivity.oriGramTabVisibilityOverrides();
+        capsuleHidden = MainTabsActivity.isOriGramCapsuleHidden();
         news = getMessagesController().newsFeedAllowed();
         calls = getMessagesController().callsTabShown();
 
@@ -56,7 +61,17 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         content.setPadding(dp(12), dp(12), dp(12), dp(16));
         root.addView(content, new ScrollView.LayoutParams(-1, -2));
 
-        FrameLayout host = new FrameLayout(context);
+        capsuleToggle = new OriGramToggleButton(context, getResourceProvider(), ogText("main_tabs_show_capsule"));
+        capsuleToggle.setOnClickListener(v -> {
+            cancelPreviewDrag();
+            capsuleHidden = !capsuleHidden;
+            MainTabsActivity.setOriGramCapsuleHidden(capsuleHidden);
+            refresh(true);
+        });
+        content.addView(capsuleToggle, new LinearLayout.LayoutParams(-1, -2));
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, capsuleToggle);
+
+        FrameLayout host = previewHost = new FrameLayout(context);
         host.setPadding(0, dp(8), 0, dp(8));
         preview = new ReorderPreview(context);
         preview.setClipChildren(false);
@@ -92,6 +107,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             MainTabsActivity.resetOriGramTabOrder();
             order = MainTabsActivity.oriGramTabOrder();
             overrides = MainTabsActivity.oriGramTabVisibilityOverrides();
+            capsuleHidden = MainTabsActivity.isOriGramCapsuleHidden();
             refresh(true);
         });
         for (View control : new View[]{left, right, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
@@ -123,12 +139,12 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             content.addView(control, new LinearLayout.LayoutParams(-1, -2));
             controls.add(control);
         }
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+        buttonsGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_buttons")),
                 controls.toArray(new View[0]));
 
         TextView info = new TextView(context);
-        info.setText(ogText("main_tabs_order_info"));
+        info.setText(ogText("main_tabs_order_info") + "\n\n" + ogText("main_tabs_hide_info"));
         info.setTextSize(13);
         info.setGravity(Gravity.CENTER);
         info.setTextColor(OriGramSettingsCapsules.secondaryTextColor(getResourceProvider()));
@@ -172,7 +188,12 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         preview.setTabSelected(tabs[selected], animated);
         left.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, -1, news, calls, overrides));
         right.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, 1, news, calls, overrides));
-        reset.setEnabled(overrides != 0 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
+        capsuleToggle.setChecked(!capsuleHidden);
+        previewHost.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
+        left.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
+        right.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
+        buttonsGroup.setVisibility(capsuleHidden ? View.GONE : View.VISIBLE);
+        reset.setEnabled(capsuleHidden || overrides != 0 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
     }
 
     private void cancelPreviewDrag() {
@@ -309,6 +330,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         calls = getMessagesController().callsTabShown();
         order = MainTabsActivity.oriGramTabOrder();
         overrides = MainTabsActivity.oriGramTabVisibilityOverrides();
+        capsuleHidden = MainTabsActivity.isOriGramCapsuleHidden();
         refresh(false);
     }
 }
