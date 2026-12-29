@@ -3612,24 +3612,26 @@ public class MessagesStorage extends BaseController {
             }
             cursor.dispose();
 */
-            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i FROM dialogs WHERE unread_count > 0 OR flags > 0 UNION ALL " +
-                    "SELECT did, folder_id, unread_count, unread_count_i FROM dialogs WHERE unread_count_i > 0");
+            // One row per dialog; unrelated flags (e.g. forum view mode) are not unread marks.
+            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count > 0 OR flags > 0 OR unread_count_i > 0");
             while (cursor.next()) {
                 int folderId = cursor.intValue(1);
                 long did = cursor.longValue(0);
                 int unread;
                 int mentions = 0;
+                int flags = cursor.intValue(4);
                 if (isForum(did, FORUM_TYPE_CHAT | FORUM_TYPE_BOT | FORUM_TYPE_DIRECT)) {
                     unread = forumUnreadCount.get(did, 0);
-                    if (unread == 0) {
-                        continue;
-                    }
                 } else {
                     unread = cursor.intValue(2);
                     mentions = cursor.intValue(3);
                 }
-                if (unread > 0) {
-                    dialogsWithUnread.put(did, unread);
+                if (!OriGramFolderUnreadTransition.isUnread(unread, mentions, flags)) {
+                    continue;
+                }
+                if (unread > 0 || (flags & 1) != 0) {
+                    // Preserve presence for manual unread marks even without new messages.
+                    dialogsWithUnread.put(did, Math.max(1, unread));
                 }
                 if (mentions > 0) {
                     dialogsWithMentions.put(did, mentions);
@@ -7033,7 +7035,6 @@ public class MessagesStorage extends BaseController {
     private boolean oriGramNeedsUnreadReconciliation(LongSparseIntArray unread, LongSparseIntArray mentions, boolean read) {
         if (mentions != null) {
             for (int i = 0; i < mentions.size(); i++) {
-                long did = mentions.keyAt(i);
                 boolean zero = mentions.valueAt(i) == 0;
                 if (read == zero) return true;
             }
@@ -7073,6 +7074,27 @@ public class MessagesStorage extends BaseController {
             calcUnreadCounters(false);
             oriGramPublishFolderCountersOnUi();
             return;
+        }
+        if (!read && dialogsToUpdate != null) {
+            // New forum topics and duplicate message updates can refer to an already
+            // unread dialog. Do not feed them into category or explicit-peer deltas.
+            // Keep the caller's array intact; it may be used for other UI updates.
+            LongSparseIntArray newlyUnread = new LongSparseIntArray(dialogsToUpdate.size());
+            for (int i = 0; i < dialogsToUpdate.size(); i++) {
+                long did = dialogsToUpdate.keyAt(i);
+                int count = dialogsToUpdate.valueAt(i);
+                if (OriGramFolderUnreadTransition.isNewUnreadDialog(count,
+                        dialogsWithUnread.indexOfKey(did) >= 0, dialogsWithMentions.indexOfKey(did) >= 0)) {
+                    newlyUnread.put(did, count);
+                } else if (count > 0) {
+                    dialogsWithUnread.put(did, count);
+                }
+            }
+            dialogsToUpdate = newlyUnread;
+            if (newlyUnread.size() == 0) {
+                // All positive mention transitions were handled by reconciliation above.
+                return;
+            }
         }
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
