@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Header-only gesture recognition and ordered neighbor selection. */
 public final class OriGramQuickSwipe {
@@ -53,16 +55,23 @@ public final class OriGramQuickSwipe {
     /** Parse once per refresh; all terms must match the same chat or topic.
      * Each explicit @ term is restricted to public username prefixes. */
     public static final class PanelQuery {
+        private static final Pattern PUBLIC_LINK = Pattern.compile(
+                "[\\s\\p{Z}]*(?:https?://)?(?:t\\.me|telegram\\.me)/([a-z0-9_]{1,32})/?[\\s\\p{Z}]*");
         private final String[] terms;
+        private final String exactUsername;
 
         public PanelQuery(String query) {
             String value = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+            Matcher link = PUBLIC_LINK.matcher(value);
+            exactUsername = link.matches() ? link.group(1) : null;
             terms = value.isEmpty() ? new String[0] : value.split("[\\s\\p{Z}]+");
         }
 
         public boolean isEmpty() { return terms.length == 0; }
 
         public boolean matches(String normalizedTitle, List<String> normalizedUsernames) {
+            // A pasted public address identifies one exact username, not a prefix.
+            if (exactUsername != null) return findExactUsername(normalizedUsernames) != null;
             for (String term : terms) {
                 if (term.isEmpty()) continue;
                 boolean explicitUsername = term.charAt(0) == '@';
@@ -75,6 +84,7 @@ public final class OriGramQuickSwipe {
         /** Explain username matches without replacing status for title-only searches.
          * Prefer explicit @ terms, even when they follow an ordinary search term. */
         public String matchingUsername(String normalizedTitle, List<String> normalizedUsernames) {
+            if (exactUsername != null) return findExactUsername(normalizedUsernames);
             for (String term : terms) {
                 if (!term.isEmpty() && term.charAt(0) == '@') {
                     String username = findUsername(term, normalizedUsernames);
@@ -86,6 +96,13 @@ public final class OriGramQuickSwipe {
                         || normalizedTitle != null && normalizedTitle.contains(term)) continue;
                 String username = findUsername(term, normalizedUsernames);
                 if (username != null) return username;
+            }
+            return null;
+        }
+
+        private String findExactUsername(List<String> normalizedUsernames) {
+            if (normalizedUsernames != null) for (String username : normalizedUsernames) {
+                if (exactUsername.equals(username)) return username;
             }
             return null;
         }

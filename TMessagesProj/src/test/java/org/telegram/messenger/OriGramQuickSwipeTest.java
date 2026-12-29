@@ -102,6 +102,29 @@ public class OriGramQuickSwipeTest {
         assertNull(new OriGramQuickSwipe.PanelQuery("тема").matchingUsername("тема", null));
     }
 
+    @Test public void panelSearchAcceptsOnlySimplePublicLinksAsExactUsernames() {
+        List<String> usernames = Arrays.asList("origram_news", "news_alias");
+        String title = "новости origram";
+        for (String link : Arrays.asList("t.me/origram_news", "https://t.me/ORIGRAM_NEWS/",
+                "http://telegram.me/origram_news", "\u00a0https://t.me/origram_news\u2003")) {
+            OriGramQuickSwipe.PanelQuery query = new OriGramQuickSwipe.PanelQuery(link);
+            assertTrue(query.matches(title, usernames));
+            assertEquals("origram_news", query.matchingUsername(title, usernames));
+            assertFalse(query.matches(title, Arrays.asList("origram_news_extra")));
+            assertFalse(query.matches(link, null));
+        }
+        assertTrue(new OriGramQuickSwipe.PanelQuery("https://t.me/news_alias").matches(title, usernames));
+        assertFalse(new OriGramQuickSwipe.PanelQuery("t.me/ori").matches(title, usernames));
+        for (String link : Arrays.asList("https://t.me/+origram_news", "https://t.me/joinchat/origram_news",
+                "https://t.me/origram_news/42", "https://t.me/origram_news?start=1",
+                "https://t.me.evil.org/origram_news", "https://evil.org/t.me/origram_news",
+                "https://t.me@evil.org/origram_news", "https://t.me/%6frigram_news")) {
+            OriGramQuickSwipe.PanelQuery query = new OriGramQuickSwipe.PanelQuery(link);
+            assertFalse(query.matches(title, usernames));
+            assertNull(query.matchingUsername(title, usernames));
+        }
+    }
+
     @Test public void searchRequiresDeliberateDownwardRelease() {
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, 47, 48));
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, -60, 48));
