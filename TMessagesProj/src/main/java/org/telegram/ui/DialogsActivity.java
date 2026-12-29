@@ -3125,6 +3125,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 observersGroup.addGlobal(NotificationCenter.proxySettingsChanged);
                 observersGroup.add(NotificationCenter.filterSettingsUpdated);
                 observersGroup.add(NotificationCenter.dialogsUnreadCounterChanged);
+                observersGroup.add(NotificationCenter.oriGramFolderCountersChanged);
             }
             observersGroup
                 .add(NotificationCenter.dialogsNeedReload)
@@ -8055,6 +8056,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (oriGramAllChatsHidden != oriGramShouldHideAllChats(getMessagesController().getDialogFilters())) {
                 updateFilterTabs(true, false);
             }
+            filterTabsView.checkTabsCounter();
         }
         oriGramRefreshListHeader();
         oriGramApplyHeaderButtonOrder();
@@ -11874,7 +11876,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         } else if (id == NotificationCenter.dialogsUnreadCounterChanged) {
             if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE) {
-                filterTabsView.notifyTabCounterChanged(filterTabsView.getDefaultTabId());
+                filterTabsView.checkTabsCounter();
+            }
+        } else if (id == NotificationCenter.oriGramFolderCountersChanged) {
+            if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE) {
+                filterTabsView.checkTabsCounter();
             }
         } else if (id == NotificationCenter.dialogsUnreadPollVotesCounterChanged) {
             updateVisibleRows(0);

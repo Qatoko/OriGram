@@ -7024,8 +7024,54 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    /**
+     * The delta path assumes a read event removes a previously counted dialog.
+     * A duplicate zero or a mention-only transition can violate that assumption,
+     * particularly for explicitly included muted chats. Reconcile from storage
+     * only in these ambiguous cases; keep ordinary updates incremental.
+     */
+    private boolean oriGramNeedsUnreadReconciliation(LongSparseIntArray unread, LongSparseIntArray mentions, boolean read) {
+        if (mentions != null) {
+            for (int i = 0; i < mentions.size(); i++) {
+                long did = mentions.keyAt(i);
+                boolean zero = mentions.valueAt(i) == 0;
+                if (read == zero) return true;
+            }
+        }
+        if (read && unread != null) {
+            for (int i = 0; i < unread.size(); i++) {
+                long did = unread.keyAt(i);
+                if (unread.valueAt(i) == 0 &&
+                        (dialogsWithUnread.indexOfKey(did) < 0 || dialogsWithMentions.indexOfKey(did) >= 0)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void oriGramPublishFolderCountersOnUi() {
+        AndroidUtilities.runOnUIThread(() -> {
+            ArrayList<MessagesController.DialogFilter> filters = getMessagesController().dialogFilters;
+            for (int a = 0, N = filters.size(); a < N; a++) {
+                filters.get(a).unreadCount = filters.get(a).pendingUnreadCount;
+            }
+            mainUnreadCount = pendingMainUnreadCount;
+            archiveUnreadCount = pendingArchiveUnreadCount;
+            getNotificationCenter().postNotificationName(NotificationCenter.oriGramFolderCountersChanged);
+        });
+    }
+
     private void updateFiltersReadCounter(LongSparseIntArray dialogsToUpdate, LongSparseIntArray dialogsToUpdateMentions, boolean read) throws Exception {
         if ((dialogsToUpdate == null || dialogsToUpdate.size() == 0) && (dialogsToUpdateMentions == null || dialogsToUpdateMentions.size() == 0)) {
+            return;
+        }
+        if (oriGramNeedsUnreadReconciliation(dialogsToUpdate, dialogsToUpdateMentions, read)) {
+            for (MessagesController.DialogFilter filter : dialogFilters) {
+                filter.pendingUnreadCount = -1;
+            }
+            calcUnreadCounters(false);
+            oriGramPublishFolderCountersOnUi();
             return;
         }
         for (int a = 0; a < 2; a++) {
@@ -7684,14 +7730,7 @@ public class MessagesStorage extends BaseController {
             }
         }
         publishOriGramUnmutedFolderCounts();
-        AndroidUtilities.runOnUIThread(() -> {
-            ArrayList<MessagesController.DialogFilter> filters = getMessagesController().dialogFilters;
-            for (int a = 0, N = filters.size(); a < N; a++) {
-                filters.get(a).unreadCount = filters.get(a).pendingUnreadCount;
-            }
-            mainUnreadCount = pendingMainUnreadCount;
-            archiveUnreadCount = pendingArchiveUnreadCount;
-        });
+        oriGramPublishFolderCountersOnUi();
     }
 
     private boolean isUserCollapsedInCommunity(LongSparseArray<TLRPC.Chat> chatsDict, TLRPC.User user) {
