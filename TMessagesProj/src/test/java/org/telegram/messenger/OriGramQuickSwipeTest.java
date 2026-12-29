@@ -70,6 +70,24 @@ public class OriGramQuickSwipeTest {
         assertTrue(OriGramQuickSwipe.matchesPanelQuery("", "тема", java.util.Collections.emptyList()));
     }
 
+    @Test public void panelSearchMatchesAllTermsRegardlessOfOrder() {
+        List<String> usernames = Arrays.asList("origram_news", "news_alias");
+        String title = "новости проекта origram";
+        assertTrue(new OriGramQuickSwipe.PanelQuery("ORIGRAM новости").matches(title, usernames));
+        assertTrue(new OriGramQuickSwipe.PanelQuery("проекта @ori").matches(title, usernames));
+        assertTrue(new OriGramQuickSwipe.PanelQuery("@news_a новости").matches(title, usernames));
+        assertTrue(new OriGramQuickSwipe.PanelQuery("новости   проекта").matches(title, usernames));
+        assertTrue(new OriGramQuickSwipe.PanelQuery("\u00a0новости\u2003origram\u00a0").matches(title, usernames));
+        assertFalse(new OriGramQuickSwipe.PanelQuery("новости нет").matches(title, usernames));
+        assertFalse(new OriGramQuickSwipe.PanelQuery("@новости проекта").matches(title, usernames));
+        assertFalse(new OriGramQuickSwipe.PanelQuery("@gram").matches(title, usernames));
+        assertFalse(new OriGramQuickSwipe.PanelQuery("@news_a нет").matches(title, usernames));
+        assertTrue(new OriGramQuickSwipe.PanelQuery("тема").matches("тема", null));
+        assertFalse(new OriGramQuickSwipe.PanelQuery("@").matches("тема", null));
+        assertTrue(new OriGramQuickSwipe.PanelQuery("\u00a0\u2003").isEmpty());
+        assertTrue(new OriGramQuickSwipe.PanelQuery(null).isEmpty());
+    }
+
     @Test public void searchRequiresDeliberateDownwardRelease() {
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, 47, 48));
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, -60, 48));

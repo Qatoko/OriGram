@@ -281,11 +281,11 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     }
 
     private void refresh() {
-        String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        OriGramQuickSwipe.PanelQuery query = new OriGramQuickSwipe.PanelQuery(search.getText().toString());
         visible.clear();
         for (Entry entry : entries) {
             if (mode == 1 && entry.recentRank < 0 || mode == 2 && !entry.hasUnread()) continue;
-            if (!OriGramQuickSwipe.matchesPanelQuery(query, entry.searchTitle, entry.searchUsernames)) continue;
+            if (!query.matches(entry.searchTitle, entry.searchUsernames)) continue;
             visible.add(entry);
         }
         if (mode == 1) visible.sort((a, b) -> Integer.compare(a.recentRank, b.recentRank));

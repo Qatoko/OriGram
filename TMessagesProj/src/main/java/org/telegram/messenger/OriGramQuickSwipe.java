@@ -50,17 +50,40 @@ public final class OriGramQuickSwipe {
         return !unreadOnly || unread > 0 || mentions > 0 || marked;
     }
 
-    /** Local switcher search; an explicit @ always means a public username prefix. */
-    public static boolean matchesPanelQuery(String query, String normalizedTitle, List<String> normalizedUsernames) {
-        String value = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (value.isEmpty()) return true;
-        boolean explicitUsername = value.startsWith("@");
-        if (explicitUsername) value = value.substring(1);
-        if (!explicitUsername && normalizedTitle != null && normalizedTitle.contains(value)) return true;
-        if (normalizedUsernames != null) for (String username : normalizedUsernames) {
-            if (username != null && !username.isEmpty() && username.startsWith(value)) return true;
+    /** Parse once per refresh; all terms must match the same chat or topic.
+     * Each explicit @ term is restricted to public username prefixes. */
+    public static final class PanelQuery {
+        private final String[] terms;
+
+        public PanelQuery(String query) {
+            String value = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+            terms = value.isEmpty() ? new String[0] : value.split("[\\s\\p{Z}]+");
         }
-        return false;
+
+        public boolean isEmpty() { return terms.length == 0; }
+
+        public boolean matches(String normalizedTitle, List<String> normalizedUsernames) {
+            for (String term : terms) {
+                if (term.isEmpty()) continue;
+                boolean explicitUsername = term.charAt(0) == '@';
+                if (!explicitUsername && normalizedTitle != null && normalizedTitle.contains(term)) continue;
+                int offset = explicitUsername ? 1 : 0;
+                boolean matched = false;
+                if (normalizedUsernames != null) for (String username : normalizedUsernames) {
+                    if (username != null && !username.isEmpty()
+                            && username.regionMatches(0, term, offset, term.length() - offset)) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) return false;
+            }
+            return true;
+        }
+    }
+
+    public static boolean matchesPanelQuery(String query, String normalizedTitle, List<String> normalizedUsernames) {
+        return new PanelQuery(query).matches(normalizedTitle, normalizedUsernames);
     }
 
     /** A search gesture commits only on deliberate downward release. */
