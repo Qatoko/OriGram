@@ -345,6 +345,7 @@ public interface INavigationLayout {
         public boolean forceRightLayout;
         /** Explicit horizontal replacement, never a system Back transition. */
         public int oriGramHeaderSwipeDirection;
+        public float oriGramHeaderSwipeVelocity;
 
         public boolean isFromDelay;
         public boolean delayDone;

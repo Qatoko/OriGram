@@ -39,6 +39,21 @@ public class OriGramQuickSwipeTest {
         assertEquals(0f, OriGramQuickSwipe.screenDragOffset(1, 60, 12, 400, 104), .001f);
     }
 
+    @Test public void fullScreenReleaseUsesDistanceVelocityAndReversal() {
+        assertEquals(132f, OriGramQuickSwipe.screenCommitDistance(400, 12, 48), .001f);
+        assertFalse(OriGramQuickSwipe.shouldCommitScreen(1, -60, 0, 0, 0, 400, 12, 48, 900));
+        assertTrue(OriGramQuickSwipe.shouldCommitScreen(1, -140, 0, 0, 0, 400, 12, 48, 900));
+        assertTrue(OriGramQuickSwipe.shouldCommitScreen(1, -60, 4, -1200, 100, 400, 12, 48, 900));
+        assertTrue(OriGramQuickSwipe.shouldCommitScreen(-1, 60, 4, 1200, 100, 400, 12, 48, 900));
+        assertFalse(OriGramQuickSwipe.shouldCommitScreen(1, -140, 0, 1200, 0, 400, 12, 48, 900));
+        assertFalse(OriGramQuickSwipe.shouldCommitScreen(1, -60, 40, -1200, 0, 400, 12, 48, 900));
+        assertFalse(OriGramQuickSwipe.shouldCommitScreen(1, -60, 0, -1200, 1000, 400, 12, 48, 900));
+        assertFalse(OriGramQuickSwipe.shouldCommitScreen(1, -20, 0, -4000, 0, 400, 12, 48, 900));
+        assertEquals(260L, OriGramQuickSwipe.screenSettleDuration(400, 0, 0));
+        assertEquals(195L, OriGramQuickSwipe.screenSettleDuration(400, 260, 0));
+        assertEquals(140L, OriGramQuickSwipe.screenSettleDuration(400, 260, 3000));
+    }
+
     @Test public void recentHistoryIsBoundedAndIsolated() {
         OriGramQuickSwipe.RecentHistory history = new OriGramQuickSwipe.RecentHistory();
         history.visit(0, 100, 0, 10);

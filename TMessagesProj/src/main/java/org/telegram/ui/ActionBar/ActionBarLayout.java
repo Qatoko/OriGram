@@ -1238,6 +1238,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 && containerView.getWidth() > 0;
     }
 
+    public int getOriGramHeaderDragWidth() { return containerView.getWidth(); }
+
     public void updateOriGramHeaderDrag(BaseFragment source, int direction, float dx, float slop,
             org.telegram.ui.Components.OriGramHeaderSwipePreview preview, int headerHeight) {
         if (!canOriGramHeaderDrag(source)) {
@@ -2510,7 +2512,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 if (headerSwipeSlide) {
                     // The standard replacement already owns both real containers.
                     // Do not create a bitmap, preload another chat, or change Back.
-                    startOriGramHeaderSwipeSlide(headerSwipeDirection, headerSwipeOffset, headerSwipePreview, headerSwipePreviewHeight);
+                    startOriGramHeaderSwipeSlide(headerSwipeDirection, headerSwipeOffset, headerSwipePreview, headerSwipePreviewHeight,
+                            params.oriGramHeaderSwipeVelocity);
                 } else if (!preview) {
                     animation = fragment.onCustomTransitionAnimation(true, () -> onAnimationEndCheck(false));
                 }
@@ -2612,7 +2615,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     /** Slide the native outgoing and incoming pages as a single strip. */
     private void startOriGramHeaderSwipeSlide(int direction, float offset,
-            org.telegram.ui.Components.OriGramHeaderSwipePreview preview, int previewHeight) {
+            org.telegram.ui.Components.OriGramHeaderSwipePreview preview, int previewHeight, float forwardVelocity) {
         final LayoutContainer incoming = containerView;
         final LayoutContainer outgoing = containerViewBack;
         final float distance = direction * (float) Math.max(1, outgoing.getWidth());
@@ -2639,7 +2642,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         });
         AnimatorSet slide = new AnimatorSet();
         slide.playTogether(movement);
-        slide.setDuration(260);
+        slide.setDuration(org.telegram.messenger.OriGramQuickSwipe.screenSettleDuration(Math.abs(distance), start, forwardVelocity));
         slide.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         slide.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {

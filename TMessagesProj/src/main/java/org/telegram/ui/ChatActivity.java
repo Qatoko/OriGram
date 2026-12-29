@@ -4550,6 +4550,7 @@ public class ChatActivity extends BaseFragment implements
         }
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
             private boolean quickCandidate, quickClaimed, quickScreenDrag;
+            private VelocityTracker quickVelocity;
             private int quickDirection;
             private float quickX, quickY;
             private long quickTarget;
@@ -4598,7 +4599,19 @@ public class ChatActivity extends BaseFragment implements
                 releaseQuickPreviewAvatar();
             }
 
+            private void recycleQuickVelocity() {
+                if (quickVelocity != null) {
+                    quickVelocity.recycle();
+                    quickVelocity = null;
+                }
+            }
+
+            private float quickScreenWidth() {
+                return parentLayout instanceof ActionBarLayout ? ((ActionBarLayout) parentLayout).getOriGramHeaderDragWidth() : 0f;
+            }
+
             private void clearQuickPreview() {
+                recycleQuickVelocity();
                 if (parentLayout instanceof ActionBarLayout) {
                     ((ActionBarLayout) parentLayout).endOriGramHeaderDrag(ChatActivity.this, false);
                 }
@@ -4679,8 +4692,10 @@ public class ChatActivity extends BaseFragment implements
                             quickTarget == 0 ? 0f : dx, start, quickScreenPage, actionBar.getHeight());
                 }
                 quickFollow.setTarget(quickScreenPage != null ? 0f : Math.max(0f, Math.min(1f, (distance - start) / (end - start))));
+                final float minimum = quickScreenDrag
+                        ? OriGramQuickSwipe.screenCommitDistance(quickScreenWidth(), start, dp(48)) : dp(48);
                 final boolean reached = quickTarget != 0
-                        && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
+                        && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, minimum);
                 if (reached && !quickThresholdReached) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
                 }
@@ -4711,6 +4726,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void returnQuickPreview() {
+                recycleQuickVelocity();
                 if (parentLayout instanceof ActionBarLayout) {
                     ((ActionBarLayout) parentLayout).endOriGramHeaderDrag(ChatActivity.this, true);
                 }
@@ -4907,9 +4923,14 @@ public class ChatActivity extends BaseFragment implements
                             || SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()) && oriGramQuickHeaderHit(event);
                     quickX = event.getRawX();
                     quickY = event.getRawY();
+                    if (quickCandidate && oriGramHeaderScreenSlideEnabled()) {
+                        quickVelocity = VelocityTracker.obtain();
+                        quickVelocity.addMovement(event);
+                    }
                     return super.dispatchTouchEvent(event);
                 }
                 if (!quickCandidate && !quickClaimed) return super.dispatchTouchEvent(event);
+                if (quickVelocity != null && event.getPointerCount() == 1) quickVelocity.addMovement(event);
                 if (quickCancelled || action == MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 1
                         || ignoreTouches || !oriGramQuickSwipeAllowed()
                         || quickScreenDrag && !oriGramHeaderScreenSlideEnabled()
@@ -4930,6 +4951,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                         return true;
                     }
+                    recycleQuickVelocity();
                     return super.dispatchTouchEvent(event);
                 }
                 float dx = event.getRawX() - quickX, dy = event.getRawY() - quickY;
@@ -4941,6 +4963,7 @@ public class ChatActivity extends BaseFragment implements
                             SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled());
                     if (direction == OriGramQuickSwipe.REJECT) {
                         quickCandidate = false;
+                        recycleQuickVelocity();
                     } else if (direction != OriGramQuickSwipe.WAIT) {
                         quickCandidate = false;
                         quickTarget = direction == QUICK_DOWN ? 0 : oriGramQuickNeighbor(direction);
@@ -4948,10 +4971,12 @@ public class ChatActivity extends BaseFragment implements
                         quickClaimed = true;
                         quickDirection = direction;
                         if (direction == QUICK_DOWN) {
+                            recycleQuickVelocity();
                             prepareQuickPanel();
                             updateQuickDown(dy, event);
                         } else {
                             quickScreenDrag = oriGramHeaderScreenSlideEnabled();
+                            if (!quickScreenDrag) recycleQuickVelocity();
                             quickPreviewDirection = direction;
                             prepareQuickPreview(quickTarget);
                             prepareQuickScreenPage();
@@ -4997,16 +5022,31 @@ public class ChatActivity extends BaseFragment implements
                         updateQuickPreview(dx, dy);
                     }
                     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        float vx = 0f, vy = 0f;
+                        if (quickVelocity != null && action == MotionEvent.ACTION_UP) {
+                            quickVelocity.computeCurrentVelocity(1000, ViewConfiguration.get(getContext()).getScaledMaximumFlingVelocity());
+                            vx = quickVelocity.getXVelocity();
+                            vy = quickVelocity.getYVelocity();
+                        }
+                        recycleQuickVelocity();
+                        final float slop = Math.max(dp(12), quickSlop);
                         boolean commit = action == MotionEvent.ACTION_UP && quickTarget != 0
-                                && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
+                                && (quickScreenDrag
+                                ? OriGramQuickSwipe.shouldCommitScreen(quickDirection, dx, dy, vx, vy,
+                                        quickScreenWidth(), slop, dp(48), dp(900))
+                                : OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48)));
                         long target = quickTarget;
                         final boolean slide = commit && quickScreenDrag;
-                        if (slide) updateQuickPreview(dx, dy);
+                        if (slide) {
+                            updateQuickPreview(dx, dy);
+                            if (!quickThresholdReached) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
+                        }
                         quickClaimed = false;
                         quickCandidate = false;
                         quickTarget = 0;
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                        if (commit && oriGramOpenQuickNeighbor(target, false, slide ? quickDirection : 0)) {
+                        if (commit && oriGramOpenQuickNeighbor(target, false, slide ? quickDirection : 0,
+                                slide ? Math.max(0f, -quickDirection * vx) : 0f)) {
                             if (slide) {
                                 // The whole outgoing chat now moves. Restore its native header.
                                 clearQuickPreview();
@@ -5020,7 +5060,10 @@ public class ChatActivity extends BaseFragment implements
                     }
                     return true;
                 }
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) quickCandidate = false;
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    quickCandidate = false;
+                    recycleQuickVelocity();
+                }
                 return super.dispatchTouchEvent(event);
             }
 
@@ -13117,10 +13160,10 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean oriGramOpenQuickNeighbor(long target, boolean panelSelection) {
-        return oriGramOpenQuickNeighbor(target, panelSelection, 0);
+        return oriGramOpenQuickNeighbor(target, panelSelection, 0, 0f);
     }
 
-    private boolean oriGramOpenQuickNeighbor(long target, boolean panelSelection, int direction) {
+    private boolean oriGramOpenQuickNeighbor(long target, boolean panelSelection, int direction, float forwardVelocity) {
         if (!oriGramQuickSwipeAllowed(panelSelection)) return false;
         Bundle args = new Bundle();
         if (!isTopic && DialogObject.isUserDialog(target)) args.putLong("user_id", target);
@@ -13181,6 +13224,7 @@ public class ChatActivity extends BaseFragment implements
         if (!panelSelection && oriGramHeaderScreenSlideEnabled()
                 && (direction == OriGramQuickSwipe.PREVIOUS || direction == OriGramQuickSwipe.NEXT)) {
             navigation.setOriGramHeaderSwipeDirection(direction);
+            navigation.oriGramHeaderSwipeVelocity = forwardVelocity;
         }
         if (!presentFragment(navigation)) {
             replacingChatActivity = false;

@@ -40,6 +40,33 @@ public final class OriGramQuickSwipe {
 
     public static final float SCREEN_DRAG_FRACTION = .65f;
 
+    public static float screenCommitDistance(float width, float slop, float minimum) {
+        return Math.max(minimum, Math.max(0f, slop) + Math.max(0f, width) * .30f);
+    }
+
+    /** A slow drag must travel far enough; a deliberate flick can be shorter.
+     * A fast reversal cancels even after the distance threshold was crossed. */
+    public static boolean shouldCommitScreen(int direction, float dx, float dy, float vx, float vy,
+            float width, float slop, float minimum, float flingSpeed) {
+        if (!shouldCommit(direction, dx, dy, minimum)) return false;
+        final float forwardVelocity = -direction * vx;
+        final boolean horizontalVelocity = Math.abs(vx) >= 1.5f * Math.abs(vy);
+        if (horizontalVelocity && forwardVelocity <= -flingSpeed) return false;
+        return Math.abs(dx) >= screenCommitDistance(width, slop, minimum)
+                || horizontalVelocity && forwardVelocity >= flingSpeed;
+    }
+
+    /** Shorter remaining distance settles sooner; speed only accelerates a committed slide. */
+    public static long screenSettleDuration(float width, float offset, float forwardVelocity) {
+        float remaining = Math.max(0f, width - Math.abs(offset));
+        float fraction = width > 0f ? Math.min(1f, remaining / width) : 1f;
+        float duration = 160f + 100f * fraction;
+        if (forwardVelocity > 0f && remaining > 0f) {
+            duration = Math.min(duration, 1000f * remaining / forwardVelocity);
+        }
+        return Math.round(Math.max(140f, Math.min(260f, duration)));
+    }
+
     /** Follow the finger after recognition, bounded until a real destination is attached. */
     public static float screenDragOffset(int direction, float dx, float slop, float width, float maxDistance) {
         if (direction != NEXT && direction != PREVIOUS) return 0f;
