@@ -29,7 +29,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private int[] order;
     private int overrides;
     private boolean capsuleHidden;
-    private OriGramToggleButton capsuleToggle;
+    private OriGramToggleButton capsuleToggle, labelsToggle;
     private TextView previewHeading;
     private final OriGramToggleButton[] visibilityControls = new OriGramToggleButton[OriGramMainTabOrder.COUNT];
     private int selected = OriGramMainTabOrder.CHATS;
@@ -68,7 +68,14 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             refresh(true);
         });
         content.addView(capsuleToggle, new LinearLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, capsuleToggle);
+        labelsToggle = new OriGramToggleButton(context, getResourceProvider(), ogText("main_tabs_labels"));
+        labelsToggle.setOnClickListener(v -> {
+            cancelPreviewDrag();
+            MainTabsActivity.setOriGramTabLabelsVisible(!MainTabsActivity.oriGramTabLabelsVisible());
+            refresh(true);
+        });
+        content.addView(labelsToggle, new LinearLayout.LayoutParams(-1, -2));
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, capsuleToggle, labelsToggle);
 
         FrameLayout host = new FrameLayout(context);
         host.setPadding(0, dp(8), 0, dp(8));
@@ -170,7 +177,10 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         if (preview == null) return;
         MainTabsActivity.applyOriGramTabOrder(preview, tabs, order);
         if (!isShown(selected)) selected = OriGramMainTabOrder.CHATS;
+        boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
+        labelsToggle.setChecked(labels);
         for (int id : order) {
+            tabs[id].setOriGramMainTabLabelsVisible(labels);
             boolean shown = isShown(id);
             preview.setViewVisible(tabs[id], shown, animated);
             tabs[id].setEnabled(shown);
@@ -194,7 +204,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         if (preview.getAlpha() != targetAlpha) preview.setAlpha(targetAlpha);
         String heading = ogText(capsuleHidden ? "main_tabs_preview_hidden" : "main_tabs_choose");
         if (!android.text.TextUtils.equals(previewHeading.getText(), heading)) previewHeading.setText(heading);
-        reset.setEnabled(capsuleHidden || overrides != 0 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
+        reset.setEnabled(capsuleHidden || !labels || overrides != 0 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
     }
 
     private void cancelPreviewDrag() {

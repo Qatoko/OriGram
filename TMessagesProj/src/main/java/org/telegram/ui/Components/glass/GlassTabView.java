@@ -76,6 +76,33 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private TLRPC.TL_attachMenuBot tabAnimationBot;
 
     private final TextPaint defaultTextPaint;
+    private boolean oriGramMainTabLabelsVisible = true;
+    private String oriGramMainTabCounterText;
+
+    /** Called only by the main navigation and its editor, not attachment tabs. */
+    public void setOriGramMainTabLabelsVisible(boolean visible) {
+        if (oriGramMainTabLabelsVisible == visible) return;
+        oriGramMainTabLabelsVisible = visible;
+        textView.setVisibility(visible ? VISIBLE : INVISIBLE);
+        imageView.setLayoutParams(LayoutHelper.createFrame(24, 24,
+                Gravity.CENTER_HORIZONTAL | (visible ? Gravity.TOP : Gravity.CENTER_VERTICAL),
+                0, visible ? 4 : 0, 0, 0));
+        if (backupImageView != null) {
+            backupImageView.setLayoutParams(LayoutHelper.createFrame(30, 30,
+                    Gravity.CENTER_HORIZONTAL | (visible ? Gravity.TOP : Gravity.CENTER_VERTICAL),
+                    0, visible ? 1 : 0, 0, 0));
+        }
+        updateOriGramMainTabDescription();
+        requestLayout();
+        invalidate();
+    }
+
+    private void updateOriGramMainTabDescription() {
+        CharSequence description = oriGramMainTabLabelsVisible ? null
+                : TextUtils.isEmpty(oriGramMainTabCounterText) ? textView.getText()
+                : textView.getText() + ", " + oriGramMainTabCounterText;
+        if (!TextUtils.equals(getContentDescription(), description)) setContentDescription(description);
+    }
 
     public GlassTabView(@NonNull Context context) {
         super(context);
@@ -177,7 +204,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
             final float gap = dpf2(1.33f);
             final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = dpf2(10);
+            final float cy = dpf2(10) + (oriGramMainTabLabelsVisible ? 0f : getHeight() / 2f - dpf2(16));
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
@@ -222,6 +249,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public void setCounter(String text, boolean isError, boolean animated) {
         counter.setText(text, animated);
+        oriGramMainTabCounterText = text;
+        if (!oriGramMainTabLabelsVisible) updateOriGramMainTabDescription();
         isHasCounterAnimator.setValue(!TextUtils.isEmpty(text), animated);
         isHasCounterErrorAnimator.setValue(isError, animated);
     }
@@ -588,6 +617,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth() {
+        if (!oriGramMainTabLabelsVisible) return dp(24);
         return defaultTextPaint.measureText(textView.getText().toString());
     }
 
@@ -595,6 +625,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth(float textSizeDp) {
+        if (!oriGramMainTabLabelsVisible) return dp(24);
         if (scaledTextPaint == null) {
             scaledTextPaint = new TextPaint(defaultTextPaint);
         }
@@ -703,6 +734,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public void setText(CharSequence text) {
         textView.setText(text);
+        if (!oriGramMainTabLabelsVisible) updateOriGramMainTabDescription();
     }
 
 

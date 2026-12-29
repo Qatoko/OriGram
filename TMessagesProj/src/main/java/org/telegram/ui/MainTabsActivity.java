@@ -122,6 +122,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final String ORIGRAM_TAB_HIDDEN = "origram_main_tab_hidden";
     private static final String ORIGRAM_TAB_ACTIONS = "origram_main_tab_actions";
     private static final String ORIGRAM_CAPSULE_HIDDEN = "origram_main_capsule_hidden";
+    private static final String ORIGRAM_TAB_LABELS = "origram_main_tab_labels";
     private boolean oriGramCapsuleHidden = isOriGramCapsuleHidden();
 
     static boolean isOriGramCapsuleHidden() {
@@ -130,6 +131,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     static void setOriGramCapsuleHidden(boolean hidden) {
         MessagesController.getGlobalMainSettings().edit().putBoolean(ORIGRAM_CAPSULE_HIDDEN, hidden).apply();
+    }
+
+    static boolean oriGramTabLabelsVisible() {
+        return MessagesController.getGlobalMainSettings().getBoolean(ORIGRAM_TAB_LABELS, true);
+    }
+
+    static void setOriGramTabLabelsVisible(boolean visible) {
+        MessagesController.getGlobalMainSettings().edit().putBoolean(ORIGRAM_TAB_LABELS, visible).apply();
     }
 
     static int oriGramCapsuleSpaceDp(boolean hasMainTabs) {
@@ -165,7 +174,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     static void resetOriGramTabOrder() {
         MessagesController.getGlobalMainSettings().edit().remove(ORIGRAM_TAB_ORDER).remove(ORIGRAM_TAB_HIDDEN)
-                .remove(ORIGRAM_TAB_ACTIONS).remove(ORIGRAM_CAPSULE_HIDDEN).apply();
+                .remove(ORIGRAM_TAB_ACTIONS).remove(ORIGRAM_CAPSULE_HIDDEN).remove(ORIGRAM_TAB_LABELS).apply();
     }
 
     static void applyOriGramTabOrder(MainTabsLayout layout, GlassTabView[] tabs, int[] order) {
@@ -195,6 +204,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void refreshOriGramTabOrder() {
         applyOriGramTabOrder(tabsView, tabs, oriGramTabOrder());
+        if (tabs != null) {
+            boolean labels = oriGramTabLabelsVisible();
+            for (GlassTabView tab : tabs) if (tab != null) tab.setOriGramMainTabLabelsVisible(labels);
+        }
     }
 
     private int indexToPosition(int index) {
@@ -544,7 +557,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
         tabs = new GlassTabView[org.telegram.messenger.OriGramMainTabOrder.COUNT];
-        for (int i = 0; i < tabs.length; i++) tabs[i] = createOriGramTab(context, resourceProvider, currentAccount, i);
+        boolean labels = oriGramTabLabelsVisible();
+        for (int i = 0; i < tabs.length; i++) {
+            tabs[i] = createOriGramTab(context, resourceProvider, currentAccount, i);
+            tabs[i].setOriGramMainTabLabelsVisible(labels);
+        }
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
         tabs[INDEX_NEWS].setOnLongClickListener(this::openNewsSettings);
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
