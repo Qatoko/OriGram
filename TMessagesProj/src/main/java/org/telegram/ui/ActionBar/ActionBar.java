@@ -102,6 +102,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private BackupImageView avatarSearchImageView;
     private Drawable backButtonDrawable;
     private final SimpleTextView[] titleTextView = new SimpleTextView[2];
+    private boolean oriGramRegularTitle;
     private SimpleTextView subtitleTextView;
     private SimpleTextView additionalSubtitleTextView;
     private View actionModeTop;
@@ -667,7 +668,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             ThemeBind.textColor(titleTextView[i], Theme.key_actionBarDefaultTitle, resourcesProvider);
         }
         titleTextView[i].setEmojiColor(titleTextView[i].getTextColor());
-        titleTextView[i].setTypeface(AndroidUtilities.bold());
+        titleTextView[i].setTypeface(oriGramTitleTypeface());
         titleTextView[i].setDrawablePadding(dp(4));
         titleTextView[i].setPadding(0, dp(8), 0, dp(8));
         titleTextView[i].setRightDrawableTopPadding(-dp(1));
@@ -737,6 +738,25 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             titleTextView[0].setRightDrawableOnClick(rightDrawableOnClickListener);
         }
         fromBottom = false;
+    }
+
+    private android.graphics.Typeface oriGramTitleTypeface() {
+        return oriGramRegularTitle ? android.graphics.Typeface.DEFAULT : AndroidUtilities.bold();
+    }
+
+    /** Opt-in by the main list header only; other ActionBars keep the native weight. */
+    public void setOriGramRegularTitle(boolean regular) {
+        if (oriGramRegularTitle == regular) return;
+        oriGramRegularTitle = regular;
+        for (SimpleTextView view : titleTextView) {
+            if (view == null) continue;
+            view.setTypeface(oriGramTitleTypeface());
+            view.setText(view.getText(), true);
+            view.requestLayout();
+            view.invalidate();
+        }
+        requestLayout();
+        invalidate();
     }
 
     /** Update the normal title without replacing the connection overlay or its action. */

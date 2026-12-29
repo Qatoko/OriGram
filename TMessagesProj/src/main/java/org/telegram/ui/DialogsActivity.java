@@ -7315,6 +7315,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void oriGramRefreshListHeader() {
         if (!oriGramCanRememberFolder() || actionBar == null || statusDrawable == null) return;
         actionBar.setCenterTitleAndGlass(OriGramChatListHeaderSettingsActivity.isCentered());
+        actionBar.setOriGramRegularTitle(OriGramChatListHeaderSettingsActivity.regularTitle());
         CharSequence title = "OriGram";
         if (OriGramChatListHeaderSettingsActivity.usesFolderTitle()) {
             title = getString(R.string.FilterAllChats);
@@ -7334,6 +7335,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             dialogStoriesCell.setOriGramHeaderPresentation(title, OriGramChatListHeaderSettingsActivity.isCentered(),
                     OriGramChatListHeaderSettingsActivity.showStoryCount(), OriGramChatListHeaderSettingsActivity.compactStories(),
                     OriGramChatListHeaderSettingsActivity.storiesOnRight());
+            dialogStoriesCell.setOriGramRegularTitle(OriGramChatListHeaderSettingsActivity.regularTitle());
         }
     }
 

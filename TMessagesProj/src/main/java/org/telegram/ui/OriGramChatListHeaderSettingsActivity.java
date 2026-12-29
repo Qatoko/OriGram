@@ -35,6 +35,7 @@ import org.telegram.ui.Components.OriGramToggleButton;
 /** Local header presentation, independent of the bottom navigation and folder settings. */
 public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private static final String CENTER = "origram_list_header_center";
+    private static final String REGULAR_TITLE = "origram_list_header_regular_title";
     private static final String FOLDER = "origram_list_header_folder_title";
     private static final String ORDER = "origram_list_header_button_order";
     private static final String DOWNLOADS = "origram_list_header_downloads_always";
@@ -50,7 +51,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private static final String APPEARANCE_MENU = "origram_list_header_appearance_menu";
 
     private ActionBar preview;
-    private OriGramToggleButton center, folder, downloads, downloadsMenu, storyCount, storiesMenu, compactStories, storiesRight, storyPostMenu;
+    private OriGramToggleButton center, folder, regularTitle, downloads, downloadsMenu, storyCount, storiesMenu, compactStories, storiesRight, storyPostMenu;
     private OriGramToggleButton archiveMenu, settingsMenu, draftsMenu, appearanceMenu;
     private StoryHeaderSample storyHeaderSample;
     private OriGramActionButton reset, left, right;
@@ -65,6 +66,10 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
 
     static boolean isCentered() {
         return prefs().getBoolean(CENTER, false);
+    }
+
+    static boolean regularTitle() {
+        return prefs().getBoolean(REGULAR_TITLE, false);
     }
 
     static boolean usesFolderTitle() {
@@ -230,6 +235,11 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             prefs().edit().putBoolean(FOLDER, !usesFolderTitle()).apply();
             refresh();
         });
+        regularTitle = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_regular_title"));
+        regularTitle.setOnClickListener(v -> {
+            prefs().edit().putBoolean(REGULAR_TITLE, !regularTitle()).apply();
+            refresh();
+        });
         downloads = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_downloads_always"));
         downloads.setOnClickListener(v -> {
             prefs().edit().putBoolean(DOWNLOADS, !alwaysShowDownloads()).apply();
@@ -295,13 +305,13 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         right.setOnClickListener(v -> move(1));
         reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
         reset.setOnClickListener(v -> {
-            prefs().edit().remove(CENTER).remove(FOLDER).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU)
+            prefs().edit().remove(CENTER).remove(FOLDER).remove(REGULAR_TITLE).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU)
                     .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).remove(STORIES_RIGHT).remove(STORY_POST_MENU)
                     .remove(ARCHIVE_MENU).remove(SETTINGS_MENU).remove(DRAFTS_MENU).remove(APPEARANCE_MENU).apply();
             refresh();
         });
-        for (View control : new View[]{center, folder, left, right, downloads, downloadsMenu, storyCount, compactStories, storiesRight, storiesMenu, storyPostMenu, archiveMenu, settingsMenu, draftsMenu, appearanceMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder);
+        for (View control : new View[]{center, folder, regularTitle, left, right, downloads, downloadsMenu, storyCount, compactStories, storiesRight, storiesMenu, storyPostMenu, archiveMenu, settingsMenu, draftsMenu, appearanceMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder, regularTitle);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_buttons")), left, right);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, downloads, downloadsMenu);
@@ -340,6 +350,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private void refresh() {
         boolean centered = isCentered(), folderTitle = usesFolderTitle();
         preview.setCenterTitleAndGlass(centered);
+        preview.setOriGramRegularTitle(regularTitle());
         String sampleTitle = folderTitle ? (personalSelected ? ogText("list_header_sample_folder") : getString(R.string.FilterAllChats)) : "OriGram";
         preview.setTitle(previewStories ? null : sampleTitle);
         storyHeaderSample.title = showStoryCount() ? org.telegram.messenger.LocaleController.formatPluralString("Stories", 3) : sampleTitle;
@@ -363,6 +374,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         personalSample.setTextColor(personalSelected ? accent : normal);
         center.setChecked(centered);
         folder.setChecked(folderTitle);
+        regularTitle.setChecked(regularTitle());
         applyButtonOrder(preview.menu, sampleButtons[0], sampleButtons[1], sampleButtons[2]);
         for (int i = 0; i < sampleButtons.length; i++) {
             sampleButtons[i].setSelected(i == selected);
@@ -382,7 +394,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         settingsMenu.setChecked(settingsInMenu());
         draftsMenu.setChecked(draftsInMenu());
         appearanceMenu.setChecked(appearanceInMenu());
-        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories() || storiesOnRight() || storyPostInMenu() || archiveInMenu() || settingsInMenu() || draftsInMenu() || appearanceInMenu()
+        reset.setEnabled(centered || folderTitle || regularTitle() || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories() || storiesOnRight() || storyPostInMenu() || archiveInMenu() || settingsInMenu() || draftsInMenu() || appearanceInMenu()
                 || !java.util.Arrays.equals(order, OriGramListHeaderOrder.parse("")));
     }
 
@@ -464,6 +476,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             }
             float textLeft = trailingStart >= 0 ? Math.max(left, dp(72)) : left + radius * 2 + step * (count - 1) + dp(10);
             float textRight = trailingStart >= 0 ? trailingStart - dp(8) : right;
+            paint.setTypeface(regularTitle() ? Typeface.DEFAULT : org.telegram.messenger.AndroidUtilities.bold());
             paint.setTextSize(dp(18));
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setColor(getThemedColor(Theme.key_actionBarDefaultTitle));

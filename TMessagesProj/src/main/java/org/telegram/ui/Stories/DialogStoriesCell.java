@@ -184,6 +184,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     private float menuItemsOffset;
     private boolean oriGramCenteredTitle, oriGramShowStoryCount;
     private boolean oriGramCustomTitle;
+    private boolean oriGramRegularTitle;
     private int oriGramMiniAvatarLimit = 3;
     private boolean oriGramStoriesOnRight;
     private float oriGramStoryTitleRight = -1;
@@ -463,6 +464,19 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     public void setMenuItemsOffset(float menuItemsOffset) {
         this.menuItemsOffset = menuItemsOffset;
+    }
+
+    public void setOriGramRegularTitle(boolean regular) {
+        if (type != TYPE_DIALOGS || oriGramRegularTitle == regular) return;
+        oriGramRegularTitle = regular;
+        android.graphics.Typeface face = regular ? android.graphics.Typeface.DEFAULT : AndroidUtilities.bold();
+        oriGramLogoView.setTypeface(face);
+        titleView.setTypeface(face);
+        titleView.setText(titleView.getText(), false);
+        titleView.requestLayout();
+        titleView.invalidate();
+        requestLayout();
+        invalidate();
     }
 
     /** Keep the collapsed stories header consistent with the normal chat-list header. */
