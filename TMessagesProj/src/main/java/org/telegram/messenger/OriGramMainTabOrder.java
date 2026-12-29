@@ -35,6 +35,27 @@ public final class OriGramMainTabOrder {
                 || id == CONTACTS && !news || id == CALLS && calls;
     }
 
+    /** Insert at the target's visible slot, shifting intervening visible buttons only. */
+    public static boolean moveTo(int[] order, int selected, int target, boolean news, boolean calls) {
+        if (order == null || selected == target || !available(selected, news, calls)
+                || !available(target, news, calls)) return false;
+        int from = -1, to = -1;
+        for (int i = 0; i < order.length; i++) {
+            if (order[i] == selected) from = i;
+            if (order[i] == target) to = i;
+        }
+        if (from < 0 || to < 0) return false;
+        final int direction = from < to ? 1 : -1;
+        int slot = from;
+        for (int i = from + direction; direction > 0 ? i <= to : i >= to; i += direction) {
+            if (!available(order[i], news, calls)) continue;
+            order[slot] = order[i];
+            slot = i;
+        }
+        order[to] = selected;
+        return true;
+    }
+
     /** Move relative to a visible neighbor, leaving unavailable slots in place. */
     public static boolean move(int[] order, int selected, int direction, boolean news, boolean calls) {
         if (order == null || !available(selected, news, calls) || direction != -1 && direction != 1) return false;

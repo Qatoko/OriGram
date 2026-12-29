@@ -5,6 +5,9 @@ import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 
 import android.content.Context;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -51,7 +54,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
 
         FrameLayout host = new FrameLayout(context);
         host.setPadding(0, dp(8), 0, dp(8));
-        preview = new MainTabsLayout(context, getResourceProvider());
+        preview = new ReorderPreview(context);
         preview.setClipChildren(false);
         int pad = dp(DialogsActivity.MAIN_TABS_MARGIN + 4);
         preview.setPadding(pad, pad, pad, pad);
@@ -81,6 +84,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         left.setOnClickListener(v -> move(-1));
         right.setOnClickListener(v -> move(1));
         reset.setOnClickListener(v -> {
+            cancelPreviewDrag();
             MainTabsActivity.resetOriGramTabOrder();
             order = MainTabsActivity.oriGramTabOrder();
             refresh(true);
@@ -103,6 +107,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     }
 
     private void move(int direction) {
+        cancelPreviewDrag();
         if (!OriGramMainTabOrder.move(order, selected, direction, news, calls)) return;
         MainTabsActivity.saveOriGramTabOrder(order);
         refresh(true);
@@ -115,6 +120,133 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         left.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, -1, news, calls));
         right.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, 1, news, calls));
         reset.setEnabled(!java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
+    }
+
+    private void cancelPreviewDrag() {
+        if (preview instanceof ReorderPreview) ((ReorderPreview) preview).finish(false);
+    }
+
+    @Override public void onPause() {
+        cancelPreviewDrag();
+        super.onPause();
+    }
+
+    /** Editor-only recognizer: native capsule long-press navigation is never dispatched here.
+     * Slots are captured once, so animation of the surrounding buttons cannot move the drop threshold. */
+    private final class ReorderPreview extends MainTabsLayout {
+        private final int slop;
+        private int source = -1, destination = -1;
+        private int[] initialOrder;
+        private final float[] centers = new float[OriGramMainTabOrder.PROFILE + 1];
+        private float startRawX, startRawY;
+        private boolean dragging;
+
+        ReorderPreview(Context context) {
+            super(context, OriGramMainTabsSettingsActivity.this.getResourceProvider());
+            slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        private int hit(float x, float y) {
+            for (int i = getChildCount() - 1; i >= 0; i--) {
+                View child = getChildAt(i);
+                if (!isViewVisible(child) || child.getVisibility() != View.VISIBLE || child.getAlpha() < .5f) continue;
+                if (x < child.getX() || x > child.getX() + child.getWidth()
+                        || y < child.getY() || y > child.getY() + child.getHeight()) continue;
+                for (int id : order) if (tabs[id] == child) return id;
+            }
+            return -1;
+        }
+
+        private void track(float rawX) {
+            float x = centers[source] + rawX - startRawX;
+            int nearest = source;
+            float best = Math.abs(x - centers[source]);
+            for (int id : initialOrder) {
+                if (!OriGramMainTabOrder.available(id, news, calls)) continue;
+                float distance = Math.abs(x - centers[id]);
+                if (distance < best) {
+                    nearest = id;
+                    best = distance;
+                }
+            }
+            if (nearest == destination) return;
+            destination = nearest;
+            order = initialOrder.clone();
+            OriGramMainTabOrder.moveTo(order, source, destination, news, calls);
+            refresh(true);
+        }
+
+        void finish(boolean commit) {
+            if (source < 0) return;
+            boolean changed = dragging && !java.util.Arrays.equals(order, initialOrder);
+            int[] before = initialOrder;
+            source = destination = -1;
+            initialOrder = null;
+            boolean wasDragging = dragging;
+            dragging = false;
+            if (wasDragging && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            if (!changed) return;
+            if (commit) {
+                MainTabsActivity.saveOriGramTabOrder(order);
+            } else {
+                order = before;
+                refresh(true);
+            }
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                finish(false);
+                source = hit(event.getX(), event.getY());
+                if (source < 0) return false;
+                destination = source;
+                initialOrder = order.clone();
+                startRawX = event.getRawX();
+                startRawY = event.getRawY();
+                // Use the real laid-out slots, not the animated position of a moving child.
+                for (int id : initialOrder) centers[id] = tabs[id].getLeft() + tabs[id].getWidth() / 2f;
+                return true;
+            }
+            if (source < 0) return true;
+            if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1
+                    || action == MotionEvent.ACTION_POINTER_DOWN) {
+                finish(false);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = event.getRawX() - startRawX, dy = event.getRawY() - startRawY;
+                if (!dragging && Math.abs(dx) >= slop && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    dragging = true;
+                    selected = source;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS);
+                    refresh(true);
+                } else if (!dragging && Math.abs(dy) >= slop && Math.abs(dy) > Math.abs(dx)) {
+                    finish(false);
+                    return true;
+                }
+                if (dragging) track(event.getRawX());
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                final int tapped = source;
+                final boolean wasDragging = dragging;
+                if (wasDragging) track(event.getRawX());
+                boolean tap = !wasDragging && Math.abs(event.getRawX() - startRawX) < slop
+                        && Math.abs(event.getRawY() - startRawY) < slop
+                        && hit(event.getX(), event.getY()) == tapped;
+                finish(wasDragging);
+                if (tap) tabs[tapped].performClick();
+                return true;
+            }
+            return true;
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            finish(false);
+            super.onDetachedFromWindow();
+        }
     }
 
     @Override public void onResume() {

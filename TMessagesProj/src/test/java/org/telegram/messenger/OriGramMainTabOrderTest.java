@@ -12,6 +12,16 @@ public class OriGramMainTabOrderTest {
         assertArrayEquals(order, parse(encode(order)));
     }
 
+    @Test public void dragInsertsAcrossVisibleSlotsAndPreservesHiddenSlots() {
+        int[] order = parse("");
+        assertTrue(moveTo(order, CHATS, PROFILE, false, true));
+        assertArrayEquals(new int[]{NEWS, CONTACTS, CALLS, SETTINGS, PROFILE, CHATS}, order);
+        assertTrue(moveTo(order, CHATS, CONTACTS, false, true));
+        assertArrayEquals(parse(""), order);
+        assertFalse(moveTo(order, CHATS, NEWS, false, true));
+        assertFalse(moveTo(order, CHATS, CHATS, false, true));
+    }
+
     @Test public void moveSkipsUnavailableWithoutDroppingThem() {
         int[] order = parse("");
         assertFalse(move(order, CHATS, -1, false, false));
