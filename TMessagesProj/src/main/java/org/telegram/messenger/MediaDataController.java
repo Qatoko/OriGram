@@ -1080,10 +1080,13 @@ public class MediaDataController extends BaseController {
     }
 
     public void removeRecentGif(TLRPC.Document document) {
+        if (document == null) return;
         boolean cloud = hasCloudSavedGif(document);
         if (OriGramLocalGifs.contains(currentAccount, document)) {
             OriGramLocalGifs.remove(currentAccount, document, null);
             if (!cloud) return;
+        } else {
+            OriGramLocalGifs.forgetCollectionOrder(currentAccount, document.id);
         }
         for (int i = 0, N = recentGifs.size(); i < N; i++) {
             if (recentGifs.get(i).id == document.id) {
@@ -1130,6 +1133,12 @@ public class MediaDataController extends BaseController {
         if (document == null) {
             return;
         }
+        // A known local GIF must not consume a cloud slot or evict another GIF.
+        if (!hasCloudSavedGif(document) && OriGramLocalGifs.contains(currentAccount, document)) {
+            OriGramLocalGifs.recordCollectionSave(currentAccount, document.id);
+            getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, true, TYPE_IMAGE);
+            return;
+        }
         boolean found = false;
         for (int a = 0; a < recentGifs.size(); a++) {
             TLRPC.Document image = recentGifs.get(a);
@@ -1143,7 +1152,7 @@ public class MediaDataController extends BaseController {
         if (!found) {
             recentGifs.add(0, document);
         }
-        if ((recentGifs.size() > getMessagesController().config.savedGifsLimitDefault.get() && !UserConfig.getInstance(currentAccount).isPremium()) || recentGifs.size() > getMessagesController().config.savedGifsLimitPremium.get()) {
+        if (!found && ((recentGifs.size() > getMessagesController().config.savedGifsLimitDefault.get() && !UserConfig.getInstance(currentAccount).isPremium()) || recentGifs.size() > getMessagesController().config.savedGifsLimitPremium.get())) {
             TLRPC.Document old = recentGifs.remove(recentGifs.size() - 1);
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 try {
@@ -1161,6 +1170,7 @@ public class MediaDataController extends BaseController {
         ArrayList<TLRPC.Document> arrayList = new ArrayList<>();
         arrayList.add(document);
         processLoadedRecentDocuments(0, arrayList, true, date, false);
+        OriGramLocalGifs.recordCollectionSave(currentAccount, document.id);
     }
 
     public boolean isLoadingStickers(int type) {

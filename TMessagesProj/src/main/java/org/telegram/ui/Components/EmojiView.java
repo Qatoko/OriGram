@@ -753,14 +753,14 @@ public class EmojiView extends FrameLayout implements
             if (delegate == null || !delegate.supportsLocalGifs()) return false;
             MediaDataController media = MediaDataController.getInstance(currentAccount);
             if (media.hasCloudSavedGif(document)) return false;
-            if (OriGramLocalGifs.contains(currentAccount, document)) return true;
-            if (!media.isSavedGifListLoaded()) {
+            boolean alreadySaved = OriGramLocalGifs.contains(currentAccount, document);
+            if (!alreadySaved && !media.isSavedGifListLoaded()) {
                 media.loadRecents(MediaDataController.TYPE_IMAGE, true, true, true);
                 android.widget.Toast.makeText(getContext(), org.telegram.messenger.OriGramSettingsStrings.ogText(
                         "gif_collection_loading"), android.widget.Toast.LENGTH_SHORT).show();
                 return true;
             }
-            if (!media.isSavedGifLimitReached()) return false;
+            if (!alreadySaved && !media.isSavedGifLimitReached()) return false;
             final int account = currentAccount;
             OriGramLocalGifs.savePickerDocument(account, document, key -> {
                 if (account != currentAccount || !isAttachedToWindow()) return;
@@ -6524,7 +6524,8 @@ public class EmojiView extends FrameLayout implements
             }
         }
         merged.addAll(cloud);
-        recentGifs = merged;
+        recentGifs = delegate != null && delegate.supportsLocalGifs()
+                ? OriGramLocalGifs.orderCollection(currentAccount, merged) : merged;
         long newHash = MediaDataController.calcDocumentsHash(recentGifs, Integer.MAX_VALUE);
         if (gifTabs != null && prevSize == 0 && !recentGifs.isEmpty() || prevSize != 0 && recentGifs.isEmpty()) {
             updateGifTabs();

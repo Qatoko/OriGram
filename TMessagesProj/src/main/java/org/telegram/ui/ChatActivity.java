@@ -37848,15 +37848,15 @@ public class ChatActivity extends BaseFragment implements
                 TLRPC.Document document = selectedObject.getDocument();
                 if (document == null) break;
                 MediaDataController media = MediaDataController.getInstance(currentAccount);
-                if (org.telegram.messenger.OriGramLocalGifs.contains(currentAccount, document)) break;
                 if (!media.hasCloudSavedGif(document)) {
-                    if (!media.isSavedGifListLoaded()) {
+                    boolean alreadySaved = org.telegram.messenger.OriGramLocalGifs.contains(currentAccount, document);
+                    if (!alreadySaved && !media.isSavedGifListLoaded()) {
                         media.loadRecents(MediaDataController.TYPE_IMAGE, true, true, true);
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
                                 org.telegram.messenger.OriGramSettingsStrings.ogText("gif_collection_loading")).show();
                         break;
                     }
-                    if (media.isSavedGifLimitReached()) {
+                    if (alreadySaved || media.isSavedGifLimitReached()) {
                         if (isPeerNoForwards() || !org.telegram.messenger.OriGramLocalGifs.allowed(currentAccount, selectedObject)) break;
                         org.telegram.messenger.OriGramLocalGifs.save(currentAccount, selectedObject, key -> {
                             if (getParentActivity() == null || fragmentView == null || isFinished) return;

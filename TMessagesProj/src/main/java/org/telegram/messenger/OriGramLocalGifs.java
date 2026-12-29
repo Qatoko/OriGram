@@ -149,6 +149,8 @@ public final class OriGramLocalGifs {
                 File directory = accountDirectory(account, owner);
                 File destination = entryDirectory(account, owner, document);
                 if (contains(account, document)) {
+                    // Re-saving a complete entry changes only its position, never copies the MP4.
+                    destination.setLastModified(System.currentTimeMillis());
                     result = "local_gif_saved";
                     return;
                 }
@@ -201,7 +203,7 @@ public final class OriGramLocalGifs {
                 FileLog.e(e);
             } finally {
                 if (stage != null && stage.exists()) deleteEntry(stage);
-                finishMutation(account, owner, callback, result, "local_gif_saved".equals(result));
+                finishMutation(account, owner, document.id, callback, result, "local_gif_saved".equals(result));
             }
         });
     }
@@ -215,7 +217,7 @@ public final class OriGramLocalGifs {
         Worker.queue.postRunnable(() -> {
             if (!sameUser(account, owner)) return;
             boolean removed = removeOnWorker(account, owner, document);
-            finishMutation(account, owner, callback, removed ? "local_gif_removed" : "local_gif_remove_failed", removed);
+            finishMutation(account, owner, document.id, callback, removed ? "local_gif_removed" : "local_gif_remove_failed", removed);
         });
     }
 
@@ -386,6 +388,8 @@ public final class OriGramLocalGifs {
     /** A different account must never inherit these local files. Logout removes this account's archive. */
     public static void clearAccount(int account, long owner) {
         if (owner == 0) return;
+        AndroidUtilities.runOnUIThread(() -> MessagesController.getEmojiSettings(account)
+                .edit().remove(orderKey(owner)).apply());
         File directory = accountDirectory(account, owner);
         Worker.queue.postRunnable(() -> {
             File[] files = directory.listFiles();
@@ -407,13 +411,49 @@ public final class OriGramLocalGifs {
         entry.delete();
     }
 
-    private static void finishMutation(int account, long owner, Result callback, String key, boolean changed) {
+    private static void finishMutation(int account, long owner, long documentId, Result callback, String key, boolean changed) {
         AndroidUtilities.runOnUIThread(() -> {
             if (!sameUser(account, owner)) return;
-            if (changed) NotificationCenter.getInstance(account).postNotificationName(
-                    NotificationCenter.recentDocumentsDidLoad, true, MediaDataController.TYPE_IMAGE);
+            if (changed) {
+                if ("local_gif_saved".equals(key)) recordCollectionSave(account, documentId);
+                else if ("local_gif_removed".equals(key)) forgetCollectionOrder(account, documentId);
+                NotificationCenter.getInstance(account).postNotificationName(
+                        NotificationCenter.recentDocumentsDidLoad, true, MediaDataController.TYPE_IMAGE);
+            }
             if (callback != null) callback.done(key);
         });
+    }
+
+    private static String orderKey(long owner) {
+        return "origram_gif_collection_order_" + owner;
+    }
+
+    /** The order is presentation-only and never becomes part of Telegram's saved-GIF RPC/hash. */
+    public static void recordCollectionSave(int account, long documentId) {
+        long owner = userId(account);
+        if (owner == 0 || documentId == 0) return;
+        android.content.SharedPreferences prefs = MessagesController.getEmojiSettings(account);
+        String key = orderKey(owner);
+        String previous = prefs.getString(key, "");
+        String next = OriGramGifOrder.touch(previous, documentId);
+        if (!next.equals(previous)) prefs.edit().putString(key, next).apply();
+    }
+
+    public static void forgetCollectionOrder(int account, long documentId) {
+        long owner = userId(account);
+        if (owner == 0) return;
+        android.content.SharedPreferences prefs = MessagesController.getEmojiSettings(account);
+        String key = orderKey(owner);
+        String previous = prefs.getString(key, "");
+        String next = OriGramGifOrder.remove(previous, documentId);
+        if (!next.equals(previous)) prefs.edit().putString(key, next).apply();
+    }
+
+    public static ArrayList<TLRPC.Document> orderCollection(int account, ArrayList<TLRPC.Document> documents) {
+        long owner = userId(account);
+        if (owner == 0) return documents;
+        return OriGramGifOrder.prioritize(documents, document -> document.id,
+                MessagesController.getEmojiSettings(account).getString(orderKey(owner), ""));
     }
 
     /** Same feedback regardless of storage location. */
