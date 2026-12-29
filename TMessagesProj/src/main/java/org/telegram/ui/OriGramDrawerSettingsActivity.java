@@ -833,8 +833,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     /** Schematic, theme-aware sample; never contains actual chat content. */
     private final class ScrimSample extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private ValueAnimator dimAnimator;
+        private ValueAnimator appearanceAnimator;
         private int dimAlpha = -1;
+        private float widthDp = -1f;
 
         ScrimSample(Context context) {
             super(context);
@@ -850,24 +851,34 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             setContentDescription(ogText("drawer_scrim_preview") + " · " + ogText(
                     mode == 0 ? "drawer_scrim_none" : mode == 2 ? "drawer_scrim_strong" : "drawer_scrim_default")
                     + " · " + ogText("drawer_width") + " " + OriGramDrawerItems.preferredWidthDp() + " dp");
-            int target = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
-            if (dimAnimator != null) {
-                dimAnimator.cancel();
-                dimAnimator = null;
-            }
-            if (dimAlpha < 0 || !isAttachedToWindow()
+            final int targetAlpha = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
+            final float targetWidth = OriGramDrawerItems.preferredWidthDp();
+            cancelAppearanceAnimation();
+            if (dimAlpha < 0 || widthDp < 0 || !isAttachedToWindow()
                     || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
-                dimAlpha = target;
-            } else if (dimAlpha != target) {
-                dimAnimator = ValueAnimator.ofInt(dimAlpha, target);
-                dimAnimator.setDuration(180);
-                dimAnimator.addUpdateListener(a -> {
-                    dimAlpha = (Integer) a.getAnimatedValue();
+                dimAlpha = targetAlpha;
+                widthDp = targetWidth;
+            } else if (dimAlpha != targetAlpha || widthDp != targetWidth) {
+                final int startAlpha = dimAlpha;
+                final float startWidth = widthDp;
+                appearanceAnimator = ValueAnimator.ofFloat(0f, 1f);
+                appearanceAnimator.setDuration(180);
+                appearanceAnimator.addUpdateListener(a -> {
+                    float progress = (Float) a.getAnimatedValue();
+                    dimAlpha = Math.round(startAlpha + (targetAlpha - startAlpha) * progress);
+                    widthDp = startWidth + (targetWidth - startWidth) * progress;
                     invalidate();
                 });
-                dimAnimator.start();
+                appearanceAnimator.start();
             }
             invalidate();
+        }
+
+        private void cancelAppearanceAnimation() {
+            if (appearanceAnimator != null) {
+                appearanceAnimator.cancel();
+                appearanceAnimator = null;
+            }
         }
 
         private void rounded(Canvas canvas, float left, float top, float right, float bottom, float radius, int color) {
@@ -897,9 +908,12 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                     || side == OriGramDrawerItems.SPLIT && OriGramDrawerItems.profileSide() == OriGramDrawerItems.RIGHT;
             int hostWidth = fragmentView == null ? 0 : fragmentView.getWidth();
             if (hostWidth <= 0) hostWidth = dp(400);
-            float panelWidth = w * org.telegram.ui.Components.OriGramDrawer.resolvePanelWidthPx(hostWidth) / hostWidth;
+            float shownWidth = widthDp >= 0 ? widthDp : OriGramDrawerItems.preferredWidthDp();
+            float panelWidth = w * org.telegram.ui.Components.OriGramDrawer.resolvePanelWidthPx(hostWidth, shownWidth) / hostWidth;
             if (panelWidth <= 0) return;
             float x = right ? w - panelWidth : 0;
+            int panelSave = canvas.save();
+            canvas.clipRect(x, 0, x + panelWidth, h);
             rounded(canvas, x, 0, x + panelWidth, h, dp(12), surface);
             // Square the outer edge, just as on the real drawer.
             paint.setColor(surface);
@@ -916,14 +930,13 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                 rounded(canvas, left + dp(7), y + dp(5), left + dp(18), y + dp(16), dp(4), soft);
                 rounded(canvas, left + dp(25), y + dp(8), end - dp(12), y + dp(13), dp(3), soft);
             }
+            canvas.restoreToCount(panelSave);
         }
 
         @Override protected void onDetachedFromWindow() {
-            if (dimAnimator != null) {
-                dimAnimator.cancel();
-                dimAnimator = null;
-            }
+            cancelAppearanceAnimation();
             dimAlpha = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
+            widthDp = OriGramDrawerItems.preferredWidthDp();
             super.onDetachedFromWindow();
         }
     }

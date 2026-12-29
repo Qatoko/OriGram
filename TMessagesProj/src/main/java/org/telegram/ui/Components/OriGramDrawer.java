@@ -83,7 +83,11 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private static int dp(float value) { return AndroidUtilities.dp(value); }
 
     public static int resolvePanelWidthPx(int hostWidth) {
-        return Math.max(0, Math.min(dp(OriGramDrawerItems.preferredWidthDp()), hostWidth - dp(48)));
+        return resolvePanelWidthPx(hostWidth, OriGramDrawerItems.preferredWidthDp());
+    }
+
+    public static int resolvePanelWidthPx(int hostWidth, float preferredWidthDp) {
+        return Math.max(0, Math.min(dp(preferredWidthDp), hostWidth - dp(48)));
     }
 
     private int color(int key) { return Theme.getColor(key, provider); }
