@@ -5423,6 +5423,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 && !oriGramManagementDeleting.containsKey(key);
     }
 
+    public static boolean isOriGramAttachmentDraftListReady(String key) {
+        return oriGramDraftSlotsReady(key);
+    }
+
+    /** Only the exact detached committed record may enter the existing restore path. */
+    public static boolean canContinueOriGramSavedAttachment(String key, long id, int kind) {
+        if (!oriGramDraftSlotsReady(key) || id == 0) return false;
+        OriGramAttachmentDraft draft = findOriGramDraft(key, id);
+        return draft != null && draft.diskCommitted && !draft.savingAssets
+                && draft.info.kind == kind && !oriGramOpenedDraftIds(key).contains(id);
+    }
+
     // Reserve room across every attachment window for the same chat/topic.
     private boolean reserveOriGramDraftSlot(AttachAlertLayout layout) {
         final AttachAlertLayout owner = oriGramDraftOwner(layout);

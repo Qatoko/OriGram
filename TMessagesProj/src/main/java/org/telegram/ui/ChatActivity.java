@@ -3907,6 +3907,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        cancelOriGramAttachmentDraftContinuation();
         ++oriGramDraftInteraction;
         resetOriGramMessageSwipe();
         closeOriGramQuickChatOverlay(false);
@@ -15967,6 +15968,7 @@ public class ChatActivity extends BaseFragment implements
 
     /** A forum tab changes this same fragment's identity; never carry its old picker into the next topic. */
     private boolean prepareOriGramDraftScopeChange() {
+        cancelOriGramAttachmentDraftContinuation();
         if (chatActivityEnterView != null && (chatActivityEnterView.isEditingMessage()
                 || chatActivityEnterView.isRecordingAudioVideo() || chatActivityEnterView.hasAudioToSend())) return false;
         final String oldKey = oriGramChatMediaDraftKey();
@@ -16007,6 +16009,7 @@ public class ChatActivity extends BaseFragment implements
                 infos, this::onOriGramAttachmentDraftBump, themeDelegate);
         chatInputViewsContainer.setOriGramDraftReplacement(
                 ChatAttachAlert.hasOriGramPendingDraftReplacement(oriGramChatMediaDraftKey()));
+        maybeContinueOriGramAttachmentDraft(key);
     }
 
     /** Header only: settings must not retain the restored editor or its media. */
@@ -16029,8 +16032,54 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private long oriGramDraftInteraction;
+    private String oriGramContinuationKey;
+    private long oriGramContinuationId, oriGramContinuationDeadline;
+    private int oriGramContinuationKind;
+
+    /** Navigation request from the inventory. No restoration before the new chat is visible. */
+    public void requestOriGramAttachmentDraftContinuation(String key, long id, int kind) {
+        if (key == null || id == 0) return;
+        oriGramContinuationKey = key;
+        oriGramContinuationId = id;
+        oriGramContinuationKind = kind;
+        oriGramContinuationDeadline = SystemClock.elapsedRealtime() + 8000L;
+    }
+
+    private void cancelOriGramAttachmentDraftContinuation() {
+        oriGramContinuationKey = null;
+        oriGramContinuationId = 0;
+        oriGramContinuationDeadline = 0;
+    }
+
+    private void maybeContinueOriGramAttachmentDraft(String key) {
+        if (oriGramContinuationKey == null || !isFullyVisible) return;
+        if (SystemClock.elapsedRealtime() > oriGramContinuationDeadline
+                || !oriGramContinuationKey.equals(key) || isPaused || isFinished
+                || getParentActivity() == null || getParentLayout() == null
+                || getParentLayout().getLastFragment() != this || chatMode != MODE_DEFAULT
+                || currentEncryptedChat != null || editingMessageObject != null
+                || chatActivityEnterView == null || chatActivityEnterView.isEphemeralMessageVisible()
+                || chatActivityEnterView.isRecordingAudioVideo() || chatActivityEnterView.hasAudioToSend()
+                || chatActivityEnterView.isKeyboardVisible() || chatActivityEnterView.isPopupShowing()
+                || visibleDialog != null && visibleDialog.isShowing()
+                || chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
+                || ChatAttachAlert.hasOriGramPendingDraftReplacement(key)) {
+            cancelOriGramAttachmentDraftContinuation();
+            return;
+        }
+        if (!ChatAttachAlert.isOriGramAttachmentDraftListReady(key)) return;
+        long id = oriGramContinuationId;
+        int kind = oriGramContinuationKind;
+        cancelOriGramAttachmentDraftContinuation();
+        if (!ChatAttachAlert.canContinueOriGramSavedAttachment(key, id, kind)) {
+            BulletinFactory.of(this).createErrorBulletin(getString(R.string.AccessError)).show();
+            return;
+        }
+        onOriGramAttachmentDraftBump(id, false, false);
+    }
 
     private void onOriGramAttachmentDraftBump(long id, boolean discard, boolean preview) {
+        cancelOriGramAttachmentDraftContinuation();
         if (getParentActivity() == null || !isFullyVisible || editingMessageObject != null
                 || chatActivityEnterView == null || chatActivityEnterView.isEphemeralMessageVisible()
                 || chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()) return;
@@ -16125,6 +16174,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void openAttachMenuForDraft(long draftId, boolean recentPhoto) {
+        cancelOriGramAttachmentDraftContinuation();
         // Opening a fresh picker does not cancel the pending replacement.
         if (getParentActivity() == null || chatActivityEnterView != null && !TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
             return;
@@ -30793,6 +30843,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onBecomeFullyHidden() {
+        cancelOriGramAttachmentDraftContinuation();
         ++oriGramDraftInteraction;
         if (!saveOriGramChatMediaDraft() && chatAttachAlert != null && chatAttachAlert.isShowing() && !chatAttachAlert.isDismissed()
                 && chatAttachAlert.wasLastOriGramGestureOnBackground()) {
@@ -33767,6 +33818,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        cancelOriGramAttachmentDraftContinuation();
         resetOriGramMessageSwipe();
         closeOriGramQuickChatOverlay(false);
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();

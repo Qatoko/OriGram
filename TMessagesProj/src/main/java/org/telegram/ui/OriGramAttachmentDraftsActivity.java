@@ -458,7 +458,16 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                 && getMessagesController().getTopicsController().findTopic(-did, (int) thread) != null;
     }
 
+    private boolean canContinueAttachment(OriGramDraftInventory.Item item) {
+        return !item.isNative() && item.kind != OriGramDraftInventory.EDIT
+                && item.canDelete() && canNavigateToSource(sourceTarget(item));
+    }
+
     private void openSourceChat(OriGramDraftInventory.Item item) {
+        openSourceChat(item, false);
+    }
+
+    private void openSourceChat(OriGramDraftInventory.Item item, boolean continueAttachment) {
         if (getParentActivity() == null) return;
         long[] target = sourceTarget(item);
         if (target == null) { reload(); return; }
@@ -484,6 +493,9 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
             return;
         }
         chat.setCurrentAccount(currentAccount);
+        if (continueAttachment && canContinueAttachment(item)) {
+            chat.requestOriGramAttachmentDraftContinuation(item.chatKey, item.id, item.kind);
+        }
         previewRequest++;
         if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
                 && simpleActionBar.getSearchField() != null) {
@@ -552,7 +564,9 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         builder.setTitle(kindLabel(item.kind));
         builder.setSubtitle(chatLabel(item.chatKey));
         builder.setView(scroll);
-        if (sourceTarget(item) != null) {
+        if (canContinueAttachment(item)) {
+            builder.setPositiveButton(tr("Продолжить", "Continue"), (dialog, which) -> openSourceChat(item, true));
+        } else if (sourceTarget(item) != null) {
             builder.setPositiveButton(tr("Открыть чат", "Open chat"), (dialog, which) -> openSourceChat(item));
         } else {
             builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
