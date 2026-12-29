@@ -30,6 +30,20 @@ public class OriGramQuickSwipeTest {
         assertEquals(OriGramQuickSwipe.WAIT, OriGramQuickSwipe.classifyHeader(3, 5, 12, 50, 500, true, true));
     }
 
+    @Test public void reversingNavigationChangesOnlyTheNeighborDirection() {
+        assertEquals(OriGramQuickSwipe.NEXT, OriGramQuickSwipe.neighborDirection(OriGramQuickSwipe.NEXT, false));
+        assertEquals(OriGramQuickSwipe.PREVIOUS, OriGramQuickSwipe.neighborDirection(OriGramQuickSwipe.NEXT, true));
+        assertEquals(OriGramQuickSwipe.NEXT, OriGramQuickSwipe.neighborDirection(OriGramQuickSwipe.PREVIOUS, true));
+        assertEquals(OriGramQuickSwipe.PREVIOUS, OriGramQuickSwipe.neighborDirection(OriGramQuickSwipe.PREVIOUS, false));
+        assertEquals(OriGramQuickSwipe.DOWN, OriGramQuickSwipe.neighborDirection(OriGramQuickSwipe.DOWN, true));
+        List<Integer> order = Arrays.asList(10, 20, 30);
+        assertEquals(Integer.valueOf(10), OriGramQuickSwipe.neighbor(order, i -> i == 20, i -> true,
+                OriGramQuickSwipe.neighborDirection(OriGramQuickSwipe.NEXT, true)));
+        assertNull(OriGramQuickSwipe.neighbor(order, i -> i == 10, i -> true,
+                OriGramQuickSwipe.neighborDirection(OriGramQuickSwipe.NEXT, true)));
+        assertTrue(OriGramQuickSwipe.shouldCommit(OriGramQuickSwipe.NEXT, -60, 0, 48));
+    }
+
     @Test public void searchRequiresDeliberateDownwardRelease() {
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, 47, 48));
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, -60, 48));

@@ -4643,7 +4643,7 @@ public class ChatActivity extends BaseFragment implements
             avatarContainer.onDestroy();
         }
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
-            private boolean quickCandidate, quickClaimed, quickScreenDrag, quickDownSearch;
+            private boolean quickCandidate, quickClaimed, quickScreenDrag, quickDownSearch, quickReverseOrder;
             private VelocityTracker quickVelocity;
             private int quickDirection;
             private float quickX, quickY;
@@ -5014,6 +5014,7 @@ public class ChatActivity extends BaseFragment implements
                     quickCancelled = false;
                     quickTarget = 0;
                     quickDownSearch = false;
+                    quickReverseOrder = false;
                     quickCandidate = !ignoreTouches && (SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
                             || SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()) && oriGramQuickHeaderHit(event);
                     quickX = event.getRawX();
@@ -5032,7 +5033,8 @@ public class ChatActivity extends BaseFragment implements
                         || quickClaimed && !(quickDirection == QUICK_DOWN
                                 ? SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()
                                     && quickDownSearch == SharedConfig.MessageOption.HEADER_SWIPE_DOWN_SEARCH.enabled()
-                                : SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled())) {
+                                : SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
+                                    && quickReverseOrder == SharedConfig.MessageOption.HEADER_SWIPE_REVERSE.enabled())) {
                     quickCandidate = false;
                     if (quickClaimed) {
                         if (!quickCancelled) {
@@ -5062,7 +5064,9 @@ public class ChatActivity extends BaseFragment implements
                         recycleQuickVelocity();
                     } else if (direction != OriGramQuickSwipe.WAIT) {
                         quickCandidate = false;
-                        quickTarget = direction == QUICK_DOWN ? 0 : oriGramQuickNeighbor(direction);
+                        quickReverseOrder = SharedConfig.MessageOption.HEADER_SWIPE_REVERSE.enabled();
+                        quickTarget = direction == QUICK_DOWN ? 0 : oriGramQuickNeighbor(
+                                OriGramQuickSwipe.neighborDirection(direction, quickReverseOrder));
                         // Even at the end of the list a recognized swipe is not a title tap.
                         quickClaimed = true;
                         quickDirection = direction;
@@ -5122,7 +5126,8 @@ public class ChatActivity extends BaseFragment implements
                             finishQuickPreview();
                             quickDirection = -quickDirection;
                             quickPreviewDirection = quickDirection;
-                            quickTarget = oriGramQuickNeighbor(quickDirection);
+                            quickTarget = oriGramQuickNeighbor(
+                                    OriGramQuickSwipe.neighborDirection(quickDirection, quickReverseOrder));
                             prepareQuickPreview(quickTarget);
                             prepareQuickScreenPage();
                         }

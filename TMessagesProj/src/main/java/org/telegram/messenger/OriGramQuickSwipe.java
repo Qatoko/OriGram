@@ -33,6 +33,12 @@ public final class OriGramQuickSwipe {
         return direction;
     }
 
+    /** Remap the neighbor lookup only; motion and animation keep their physical direction. */
+    public static int neighborDirection(int physicalDirection, boolean reverse) {
+        return reverse && (physicalDirection == PREVIOUS || physicalDirection == NEXT)
+                ? -physicalDirection : physicalDirection;
+    }
+
     public static boolean shouldCommit(int direction, float dx, float dy, float minimum) {
         return (direction == NEXT && dx <= -minimum || direction == PREVIOUS && dx >= minimum)
                 && Math.abs(dx) >= 1.8f * Math.abs(dy);

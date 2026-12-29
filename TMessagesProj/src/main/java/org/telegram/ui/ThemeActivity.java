@@ -3614,11 +3614,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramToggleButton horizontal = chatUiSwitch(context, MessageOption.HEADER_SWIPE_HORIZONTAL, R.drawable.msg_arrowright);
             OriGramToggleButton recent = chatUiSwitch(context, MessageOption.HEADER_SWIPE_RECENT, R.drawable.msg_calendar);
             OriGramToggleButton screen = chatUiSwitch(context, MessageOption.HEADER_SWIPE_SCREEN, R.drawable.ori_native_resize);
+            OriGramToggleButton reverseSwipe = chatUiSwitch(context, MessageOption.HEADER_SWIPE_REVERSE, R.drawable.msg_arrow_back);
             OriGramToggleButton down = chatUiSwitch(context, MessageOption.HEADER_SWIPE_DOWN, R.drawable.msg_go_down);
             OriGramToggleButton downSearch = chatUiSwitch(context, MessageOption.HEADER_SWIPE_DOWN_SEARCH, R.drawable.msg_search);
             OriGramSettingsCapsules.Group gestures = OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_gestures")), horizontal, recent, screen, down, downSearch);
-            headerRecentDependency = OriGramSettingsCapsules.dependentRows(gestures, horizontal, recent, screen);
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_gestures")), horizontal, recent, screen, reverseSwipe, down, downSearch);
+            headerRecentDependency = OriGramSettingsCapsules.dependentRows(gestures, horizontal, recent, screen, reverseSwipe);
             headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), false);
             headerDownDependency = OriGramSettingsCapsules.dependentRows(gestures, down, downSearch);
             headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), false);
