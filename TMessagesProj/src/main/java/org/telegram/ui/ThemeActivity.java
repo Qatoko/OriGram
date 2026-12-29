@@ -2960,6 +2960,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout messagePreviewContent, chatUiPreviewContent;
         final org.telegram.ui.Components.OriGramComposerPreview composerPreview;
         final org.telegram.ui.Components.ChatAvatarContainer userHeaderPreview, channelHeaderPreview;
+        final HeaderGestureSample userHeaderGesture, channelHeaderGesture;
         private CharSequence previewUserSubtitle, previewChannelSubtitle;
         final java.util.LinkedHashMap<MessageOption, OriGramToggleButton> chatUiControls = new java.util.LinkedHashMap<>();
         private OriGramSettingsCapsules.Dependency headerRecentDependency, headerDownDependency;
@@ -3206,8 +3207,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatUiPreviewContent.setOrientation(VERTICAL);
             userHeaderPreview = previewHeader(context, "OriGram", 0);
             channelHeaderPreview = previewHeader(context, "OriGram News", 1);
-            chatUiPreviewContent.addView(userHeaderPreview, LayoutHelper.createLinear(-1, 56));
-            chatUiPreviewContent.addView(channelHeaderPreview, LayoutHelper.createLinear(-1, 56));
+            userHeaderGesture = new HeaderGestureSample(context, userHeaderPreview, "OriGram", 0);
+            channelHeaderGesture = new HeaderGestureSample(context, channelHeaderPreview, "OriGram News", 1);
+            chatUiPreviewContent.addView(userHeaderGesture, LayoutHelper.createLinear(-1, 56));
+            chatUiPreviewContent.addView(channelHeaderGesture, LayoutHelper.createLinear(-1, 56));
             composerPreview = new org.telegram.ui.Components.OriGramComposerPreview(context, getResourceProvider());
             chatUiPreviewContent.addView(composerPreview, LayoutHelper.createLinear(-1,
                     162 + org.telegram.ui.Components.OriGramComposerPreview.DRAFT_PREVIEW_HEIGHT_DP));
@@ -3551,11 +3554,186 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             return header;
         }
 
+        /** Gesture surface around the existing native header; no real chat is opened. */
+        private class HeaderGestureSample extends FrameLayout {
+            private final org.telegram.ui.Components.ChatAvatarContainer header;
+            private final String baseTitle;
+            private final int baseAvatar;
+            private int sampleIndex = 1, renderedSampleIndex = 1;
+            private float downX, downY;
+            private boolean tracking, claimed, reversed;
+            private ValueAnimator settle;
+            private final int slop;
+
+            HeaderGestureSample(Context context, org.telegram.ui.Components.ChatAvatarContainer header,
+                    String baseTitle, int baseAvatar) {
+                super(context);
+                this.header = header;
+                this.baseTitle = baseTitle;
+                this.baseAvatar = baseAvatar;
+                slop = Math.max(dp(12), ViewConfiguration.get(context).getScaledTouchSlop());
+                setClipChildren(true);
+                addView(header, LayoutHelper.createFrame(-1, -1));
+                setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                refreshDescription();
+            }
+
+            private String sampleTitle() {
+                return sampleIndex == 1 ? baseTitle : baseTitle + " " + (sampleIndex + 1);
+            }
+
+            private void refreshDescription() {
+                setContentDescription(sampleTitle() + (MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
+                        ? ". " + ogText("header_swipe_sample_hint") : ""));
+            }
+
+            void refreshThemeAndOptions() {
+                setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                if (tracking && (!MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
+                        || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled())) {
+                    releaseParent();
+                    resetMotion();
+                }
+                refreshDescription();
+            }
+
+            private void applySample() {
+                if (renderedSampleIndex == sampleIndex) return;
+                renderedSampleIndex = sampleIndex;
+                header.setTitle(sampleTitle());
+                header.getAvatarImageView().setImageBitmap(org.telegram.ui.Components.OriGramPreviewAvatars.bitmap(
+                        getContext(), org.telegram.ui.Components.OriGramPreviewAvatars.forSample(baseAvatar + sampleIndex - 1)));
+                refreshDescription();
+            }
+
+            private void releaseParent() {
+                if (claimed && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                tracking = claimed = false;
+            }
+
+            private void resetMotion() {
+                if (settle != null) {
+                    ValueAnimator old = settle;
+                    settle = null;
+                    old.cancel();
+                    applySample();
+                }
+                header.setTranslationX(0f);
+                header.setAlpha(1f);
+            }
+
+            private void finishSwipe(int target, int physicalDirection) {
+                final float offset = header.getTranslationX();
+                final boolean changed = target != sampleIndex;
+                sampleIndex = target;
+                if (!changed && offset == 0f) return;
+                if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()
+                        || !MessagesController.getGlobalMainSettings().getBoolean("view_animations", true)) {
+                    applySample();
+                    resetMotion();
+                    return;
+                }
+                final float edge = -physicalDirection * dp(36);
+                ValueAnimator animation = ValueAnimator.ofFloat(0f, 1f);
+                settle = animation;
+                animation.setDuration(changed ? 220 : 160);
+                animation.setInterpolator(new android.view.animation.LinearInterpolator());
+                animation.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    private boolean swapped;
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        float t = (float) a.getAnimatedValue();
+                        if (!changed) {
+                            header.setTranslationX(offset * (1f - t));
+                        } else if (t < .5f) {
+                            header.setTranslationX(offset + (edge - offset) * t * 2f);
+                            header.setAlpha(1f - t * 2f);
+                        } else {
+                            if (!swapped) {
+                                swapped = true;
+                                applySample();
+                            }
+                            float fraction = (t - .5f) * 2f;
+                            header.setTranslationX(-edge * (1f - fraction));
+                            header.setAlpha(fraction);
+                        }
+                    }
+                });
+                animation.addListener(new AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator animator) {
+                        if (settle != animation) return;
+                        settle = null;
+                        applySample();
+                        header.setTranslationX(0f);
+                        header.setAlpha(1f);
+                    }
+                });
+                animation.start();
+            }
+
+            @Override public boolean onTouchEvent(MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    releaseParent();
+                    resetMotion();
+                    if (!MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()) return false;
+                    downX = event.getX();
+                    downY = event.getY();
+                    if (downX < dp(48) || downX > getWidth() - dp(16)) return false;
+                    reversed = MessageOption.HEADER_SWIPE_REVERSE.enabled();
+                    tracking = true;
+                    claimed = false;
+                    return true;
+                }
+                if (!tracking) return false;
+                if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1
+                        || !MessageOption.HEADER_SWIPE_HORIZONTAL.enabled()
+                        || reversed != MessageOption.HEADER_SWIPE_REVERSE.enabled()) {
+                    releaseParent();
+                    resetMotion();
+                    return true;
+                }
+                float dx = event.getX() - downX, dy = event.getY() - downY;
+                if (action == MotionEvent.ACTION_MOVE) {
+                    if (!claimed) {
+                        int direction = org.telegram.messenger.OriGramQuickSwipe.classify(dx, dy, slop,
+                                event.getEventTime() - event.getDownTime(), ViewConfiguration.getLongPressTimeout());
+                        if (direction == org.telegram.messenger.OriGramQuickSwipe.REJECT) {
+                            releaseParent();
+                            return true;
+                        }
+                        if (direction == org.telegram.messenger.OriGramQuickSwipe.WAIT) return true;
+                        claimed = true;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    header.setTranslationX(Math.max(-dp(32), Math.min(dp(32), dx * .35f)));
+                } else if (action == MotionEvent.ACTION_UP) {
+                    int physical = dx < 0 ? org.telegram.messenger.OriGramQuickSwipe.NEXT
+                            : org.telegram.messenger.OriGramQuickSwipe.PREVIOUS;
+                    int target = sampleIndex;
+                    if (claimed && org.telegram.messenger.OriGramQuickSwipe.shouldCommit(physical, dx, dy, Math.max(dp(48), slop))) {
+                        target = Math.max(0, Math.min(2, sampleIndex
+                                + org.telegram.messenger.OriGramQuickSwipe.neighborDirection(physical, reversed)));
+                    }
+                    releaseParent();
+                    finishSwipe(target, physical);
+                }
+                return true;
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                releaseParent();
+                resetMotion();
+                super.onDetachedFromWindow();
+            }
+        }
+
         private void refreshChatUiPreview() {
             if (composerPreview == null) return;
             composerPreview.refreshOptions();
             userHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
             channelHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+            userHeaderGesture.refreshThemeAndOptions();
+            channelHeaderGesture.refreshThemeAndOptions();
             long age = Math.max(0, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - (long) sampleSeenTime);
             CharSequence userSubtitle = MessageOption.RELATIVE_SEEN.enabled() && age < 86400
                     ? LocaleController.formatString(R.string.LastSeenFormatted, LocaleController.formatRelativeDate(age))
