@@ -73,12 +73,18 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         final String text, value;
         final Runnable action;
         final int icon;
+        final OriGramDraftInventory.Item draft;
 
         Row(int type, String text, String value, Runnable action) {
             this(type, text, value, action, 0);
         }
 
         Row(int type, String text, String value, Runnable action, int icon) {
+            this(type, text, value, action, icon, null);
+        }
+
+        Row(int type, String text, String value, Runnable action, int icon, OriGramDraftInventory.Item draft) {
+            this.draft = draft;
             this.icon = icon;
             this.type = type;
             this.text = text;
@@ -157,6 +163,13 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                 if (action != null) action.run();
             }
         });
+        list.setOnItemLongClickListener((v, position) -> {
+            if (position < 0 || position >= rows.size()) return false;
+            OriGramDraftInventory.Item item = rows.get(position).draft;
+            if (!currentItem(item)) return false;
+            showDraftPreviewOrDetails(item);
+            return true;
+        });
         root.addView(list, LayoutHelper.createFrame(-1, -1));
         reload();
         return root;
@@ -170,6 +183,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
 
     @Override public void onPause() {
         foreground = false;
+        previewRequest++;
         AndroidUtilities.cancelRunOnUIThread(nativeRefresh);
         super.onPause();
     }
@@ -313,10 +327,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
             String count = item.isNative() || item.kind == OriGramDraftInventory.EDIT
                     ? "" : Integer.toString(item.count);
             rows.add(new Row(VALUE, name + status, count,
-                    () -> { if (!loading && !deleting) {
-                        if (item.canPreview()) openPreview(item);
-                        else showDetails(item);
-                    } }, OriGramDraftPresentation.icon(item.kind)));
+                    () -> openDraftRow(item), OriGramDraftPresentation.icon(item.kind), item));
         }
     }
 
@@ -402,11 +413,49 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         showDialog(builder.create());
     }
 
+    private boolean currentItem(OriGramDraftInventory.Item item) {
+        return item != null && !destroyed && !loading && !deleting && lastSnapshot != null
+                && snapshotOwner > 0 && snapshotOwner == getUserConfig().getClientUserId()
+                && lastSnapshot.items.contains(item);
+    }
+
     private long[] sourceTarget(OriGramDraftInventory.Item item) {
-        if (destroyed || loading || deleting || lastSnapshot == null
-                || snapshotOwner != getUserConfig().getClientUserId()
-                || !lastSnapshot.items.contains(item)) return null;
-        return OriGramDraftInventory.sourceTarget(currentAccount, item);
+        return currentItem(item) ? OriGramDraftInventory.sourceTarget(currentAccount, item) : null;
+    }
+
+    private void showDraftPreviewOrDetails(OriGramDraftInventory.Item item) {
+        if (!currentItem(item)) return;
+        if (item.canPreview()) openPreview(item);
+        else showDetails(item);
+    }
+
+    private void openDraftRow(OriGramDraftInventory.Item item) {
+        if (!currentItem(item)) return;
+        if (item.isNative() && item.canPreview()) {
+            long[] target = sourceTarget(item);
+            if (target == null) {
+                // A native draft can have changed since the last projection.
+                reload();
+                return;
+            }
+            if (canNavigateToSource(target)) {
+                openSourceChat(item);
+                return;
+            }
+        }
+        showDraftPreviewOrDetails(item);
+    }
+
+    private boolean canNavigateToSource(long[] target) {
+        if (target == null) return false;
+        long did = target[0], thread = target[1];
+        if (DialogObject.isUserDialog(did)) return thread == 0;
+        if (!DialogObject.isChatDialog(did) || did == Long.MIN_VALUE) return false;
+        TLRPC.Chat group = getMessagesController().getChat(-did);
+        if (group == null || ChatObject.isMonoForum(group)) return false;
+        if (thread == 0) return !ChatObject.isForum(group);
+        return thread > 0 && thread <= Integer.MAX_VALUE && ChatObject.isForum(group)
+                && getMessagesController().getTopicsController().findTopic(-did, (int) thread) != null;
     }
 
     private void openSourceChat(OriGramDraftInventory.Item item) {
@@ -435,14 +484,19 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
             return;
         }
         chat.setCurrentAccount(currentAccount);
+        previewRequest++;
+        if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
+                && simpleActionBar.getSearchField() != null) {
+            AndroidUtilities.hideKeyboard(simpleActionBar.getSearchField());
+        }
         presentFragment(chat);
     }
 
     private void openPreview(OriGramDraftInventory.Item item) {
-        if (destroyed || loading || deleting || getParentActivity() == null) return;
+        if (!currentItem(item) || !foreground || getParentActivity() == null) return;
         final int token = ++previewRequest;
         OriGramDraftInventory.loadPreview(currentAccount, item, preview -> {
-            if (destroyed || token != previewRequest || loading || deleting || getParentActivity() == null) return;
+            if (!currentItem(item) || !foreground || token != previewRequest || getParentActivity() == null) return;
             if (preview == null) {
                 AlertDialog.Builder failure = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
                 failure.setTitle(tr("Предпросмотр недоступен", "Preview unavailable"));
