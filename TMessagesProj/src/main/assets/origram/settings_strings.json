@@ -1,5 +1,7 @@
 {
   "en": {
+    "upload_album_caption_edit": "Edit album caption",
+    "upload_album_caption_hint": "The album keeps uploading. Its shared caption can be changed until the final send starts.",
     "upload_caption_edit": "Edit upload caption",
     "upload_caption_hint": "The file keeps uploading. Changes are possible only until its send request starts.",
     "upload_caption_limit": "Caption is too long",
@@ -390,6 +392,8 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "upload_album_caption_edit": "Изменить подпись альбома",
+    "upload_album_caption_hint": "Альбом продолжит загружаться. Общую подпись можно изменить до начала окончательной отправки.",
     "upload_caption_edit": "Изменить подпись при загрузке",
     "upload_caption_hint": "Файл продолжит загружаться. Подпись можно изменить только до начала отправки запроса.",
     "upload_caption_limit": "Подпись слишком длинная",

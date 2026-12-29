@@ -818,6 +818,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         public boolean forceReupload;
 
         private boolean retriedToSend;
+        private volatile boolean oriGramFinalGroupRequestStarted;
         public boolean[] retriedToSendArray;
 
         public boolean getRetriedToSend(int index) {
@@ -7733,12 +7734,28 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public static final class OriGramUploadCaption {
         public final String text;
         private final MessageObject object;
-        private final TLRPC.TL_messages_sendMedia request;
+        private final TLObject request;
+        private final TLRPC.TL_inputSingleMedia albumItem;
+        private final ArrayList<Long> albumMembers;
+        public final boolean album;
 
         private OriGramUploadCaption(MessageObject object, TLRPC.TL_messages_sendMedia request) {
             this.object = object;
             this.request = request;
+            albumItem = null;
+            albumMembers = null;
+            album = false;
             this.text = request.message == null ? "" : request.message;
+        }
+
+        private OriGramUploadCaption(MessageObject object, TLRPC.TL_messages_sendMultiMedia request,
+                                    TLRPC.TL_inputSingleMedia item, ArrayList<Long> members) {
+            this.object = object;
+            this.request = request;
+            albumItem = item;
+            albumMembers = members;
+            album = true;
+            this.text = item.message == null ? "" : item.message;
         }
     }
 
@@ -7750,11 +7767,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 || selected.getId() >= 0 || !selected.isSending() || !selected.isOutOwner()
                 || selected.scheduled || selected.isEphemeral() || selected.isSecretMedia()
                 || DialogObject.isEncryptedDialog(selected.getDialogId())
-                || selected.messageOwner.grouped_id != 0 || selected.messageOwner.fwd_from != null
+                || selected.messageOwner.fwd_from != null
                 || selected.messageOwner.reqId != 0 || selected.messageOwner.random_id == 0
-                || isSendingMessage(selected.getId())
                 || (selected.type != MessageObject.TYPE_PHOTO && selected.type != MessageObject.TYPE_VIDEO
                     && selected.type != MessageObject.TYPE_FILE && selected.type != MessageObject.TYPE_MUSIC)) return null;
+        if (selected.messageOwner.grouped_id != 0) return oriGramGetAlbumUploadCaption(selected);
+        if (isSendingMessage(selected.getId())) return null;
         final TLRPC.Message uploading = uploadMessages.get(selected.getId());
         if (uploading == null || uploading.reqId != 0 || uploading.random_id != selected.messageOwner.random_id
                 || MessageObject.getDialogId(uploading) != selected.getDialogId()
@@ -7780,16 +7798,81 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return null;
     }
 
+    /**
+     * Only complete, ordinary albums with one shared plain caption (or none).
+     * A sibling must still be uploading its main file. The final dispatch
+     * boundary is also checked independently of individual uploadMedia calls.
+     */
+    private OriGramUploadCaption oriGramGetAlbumUploadCaption(MessageObject selected) {
+        final long groupId = selected.messageOwner.grouped_id;
+        for (ArrayList<DelayedMessage> pending : delayedMessages.values()) {
+            for (DelayedMessage delayed : pending) {
+                if (delayed.type != 4 || delayed.groupId != groupId || delayed.peer != selected.getDialogId()
+                        || delayed.scheduled || delayed.paidMedia || delayed.pollMedia || delayed.sendEncryptedRequest != null
+                        || delayed.oriGramFinalGroupRequestStarted
+                        || !(delayed.sendRequest instanceof TLRPC.TL_messages_sendMultiMedia)
+                        || delayed.messageObjects == null || delayed.messages == null) continue;
+                final TLRPC.TL_messages_sendMultiMedia request = (TLRPC.TL_messages_sendMultiMedia) delayed.sendRequest;
+                final int size = delayed.messageObjects.size();
+                if (size < 2 || delayed.messages.size() != size || request.multi_media.size() != size
+                        || delayed.finalGroupMessage != delayed.messageObjects.get(size - 1).getId()
+                        || request.allow_paid_stars != 0 || (request.flags & (1024 | 131072)) != 0) continue;
+                boolean valid = true, found = false, uploading = false;
+                int captionIndex = -1;
+                final ArrayList<Long> members = new ArrayList<>(size);
+                for (int i = 0; i < size; i++) {
+                    final MessageObject object = delayed.messageObjects.get(i);
+                    final TLRPC.Message message = delayed.messages.get(i);
+                    final TLRPC.TL_inputSingleMedia item = request.multi_media.get(i);
+                    if (object == null || message == null || item == null || object.messageOwner != message
+                            || object.getId() >= 0 || !object.isSending() || !object.isOutOwner()
+                            || object.isEphemeral() || object.isSecretMedia() || object.scheduled
+                            || object.getDialogId() != selected.getDialogId() || message.grouped_id != groupId
+                            || message.reqId != 0 || message.random_id == 0 || message.random_id != item.random_id
+                            || message.fwd_from != null || delayed.getRetriedToSend(i)
+                            || (object.type != MessageObject.TYPE_PHOTO && object.type != MessageObject.TYPE_VIDEO
+                                && object.type != MessageObject.TYPE_FILE && object.type != MessageObject.TYPE_MUSIC)
+                            || (message.entities != null && !message.entities.isEmpty())
+                            || (item.entities != null && !item.entities.isEmpty())
+                            || !TextUtils.equals(message.message, item.message)) {
+                        valid = false;
+                        break;
+                    }
+                    members.add(message.random_id);
+                    if (object.getId() == selected.getId() && message.random_id == selected.messageOwner.random_id) found = true;
+                    if ((item.media instanceof TLRPC.TL_inputMediaUploadedPhoto || item.media instanceof TLRPC.TL_inputMediaUploadedDocument)
+                            && item.media.file == null && uploadMessages.get(message.id) == message
+                            && !isSendingMessage(message.id)) uploading = true;
+                    if (!TextUtils.isEmpty(item.message)) {
+                        if (captionIndex != -1) {
+                            valid = false;
+                            break;
+                        }
+                        captionIndex = i;
+                    }
+                }
+                if (!valid || !found || !uploading) continue;
+                if (captionIndex == -1) captionIndex = 0;
+                return new OriGramUploadCaption(delayed.messageObjects.get(captionIndex), request,
+                        request.multi_media.get(captionIndex), members);
+            }
+        }
+        return null;
+    }
+
     public boolean oriGramApplyUploadCaption(OriGramUploadCaption snapshot, String caption) {
         if (snapshot == null || caption == null
                 || caption.codePointCount(0, caption.length()) > getMessagesController().getCaptionMaxLengthLimit()) return false;
         final OriGramUploadCaption live = oriGramGetUploadCaption(snapshot.object);
-        if (live == null || live.request != snapshot.request || !live.text.equals(snapshot.text)) return false;
+        if (live == null || live.request != snapshot.request || live.albumItem != snapshot.albumItem
+                || !java.util.Objects.equals(live.albumMembers, snapshot.albumMembers)
+                || !live.text.equals(snapshot.text)) return false;
         if (live.text.equals(caption)) return true;
 
         // Preserve the local message ID, random_id, media, upload and all
         // routing fields. Only the plain caption changes.
-        live.request.message = caption;
+        if (live.album) live.albumItem.message = caption;
+        else ((TLRPC.TL_messages_sendMedia) live.request).message = caption;
         final MessageObject object = live.object;
         object.messageOwner.message = caption;
         object.caption = null;
@@ -7837,6 +7920,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     protected void performSendMessageRequestMulti(final TLObject request, final ArrayList<MessageObject> msgObjs, final ArrayList<String> originalPaths, final ArrayList<Object> parentObjects, DelayedMessage delayedMessage, boolean scheduled) {
+        if (delayedMessage != null) delayedMessage.oriGramFinalGroupRequestStarted = true;
         for (int a = 0, size = msgObjs.size(); a < size; a++) {
             putToSendingMessages(msgObjs.get(a).messageOwner, scheduled);
         }

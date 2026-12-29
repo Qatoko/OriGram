@@ -1644,8 +1644,8 @@ public class ChatActivity extends BaseFragment implements
         lp.setMargins(dp(20), dp(4), dp(20), dp(4));
         field.addView(input, lp);
         final AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                .setTitle(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_edit"))
-                .setMessage(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_hint"))
+                .setTitle(org.telegram.messenger.OriGramSettingsStrings.ogText(snapshot.album ? "upload_album_caption_edit" : "upload_caption_edit"))
+                .setMessage(org.telegram.messenger.OriGramSettingsStrings.ogText(snapshot.album ? "upload_album_caption_hint" : "upload_caption_hint"))
                 .setView(field)
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, which) -> d.dismiss())
                 .setPositiveButton(org.telegram.messenger.OriGramSettingsStrings.ogText("attachment_order_apply"), (d, which) -> {
@@ -37753,7 +37753,7 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION: {
-                if (selectedObjectGroup == null) showOriGramUploadCaptionEditor(selectedObject);
+                showOriGramUploadCaptionEditor(selectedObject);
                 break;
             }
             case OPTION_CANCEL_SENDING: {
@@ -49394,9 +49394,11 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_COPY);
                 icons.add(R.drawable.msg_copy);
             }
-            if (chatMode == MODE_DEFAULT && currentEncryptedChat == null && selectedObjectGroup == null
-                    && !isEphemeral && getSendMessagesHelper().oriGramGetUploadCaption(selectedObject) != null) {
-                items.add(org.telegram.messenger.OriGramSettingsStrings.ogText("upload_caption_edit"));
+            final SendMessagesHelper.OriGramUploadCaption uploadCaption =
+                    chatMode == MODE_DEFAULT && currentEncryptedChat == null && !isEphemeral
+                            ? getSendMessagesHelper().oriGramGetUploadCaption(selectedObject) : null;
+            if (uploadCaption != null) {
+                items.add(org.telegram.messenger.OriGramSettingsStrings.ogText(uploadCaption.album ? "upload_album_caption_edit" : "upload_caption_edit"));
                 options.add(OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION);
                 icons.add(R.drawable.msg_edit);
             }
