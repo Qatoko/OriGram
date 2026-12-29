@@ -15,7 +15,7 @@ public final class OriGramDrawerItems {
     private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
             SHOWN = "shown_optional", CAPTIONS = "horizontal_captions",
             SIDE = "side", EDGE = "edge_gesture", PROFILE_SIDE = "profile_side", COMPACT_PROFILE = "compact_profile",
-            PROFILE_SURFACE = "profile_surface",
+            PROFILE_SURFACE = "profile_surface", CELL_SURFACES = "cell_surfaces",
             UNREAD_BADGES = "unread_badges", MUTE_INDICATOR = "mute_indicator", DRAFT_INDICATOR = "draft_indicator";
     public static final int LEFT = 0, RIGHT = 1, BOTH = 2, SPLIT = 3;
     public static final int MAX_HORIZONTAL = 4;
@@ -266,6 +266,14 @@ public final class OriGramDrawerItems {
         prefs().edit().putBoolean(PROFILE_SURFACE, visible).apply();
     }
 
+    public static boolean cellSurfaces() {
+        return prefs().getBoolean(CELL_SURFACES, false);
+    }
+
+    public static void setCellSurfaces(boolean visible) {
+        prefs().edit().putBoolean(CELL_SURFACES, visible).apply();
+    }
+
     public static boolean unreadBadges() { return prefs().getBoolean(UNREAD_BADGES, true); }
     public static void setUnreadBadges(boolean value) { prefs().edit().putBoolean(UNREAD_BADGES, value).apply(); }
     public static boolean muteIndicator() { return prefs().getBoolean(MUTE_INDICATOR, true); }
@@ -283,7 +291,7 @@ public final class OriGramDrawerItems {
 
     public static void reset() {
         prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS)
-                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).remove(COMPACT_PROFILE).remove(PROFILE_SURFACE)
+                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).remove(COMPACT_PROFILE).remove(PROFILE_SURFACE).remove(CELL_SURFACES)
                 .remove(UNREAD_BADGES).remove(MUTE_INDICATOR).remove(DRAFT_INDICATOR).apply();
     }
 }

@@ -72,9 +72,15 @@ public final class OriGramDrawerContent {
                 if (row.getChildCount() != 0) lp.leftMargin = dp(4);
                 row.addView(cell, lp);
             }
-            if (row.getChildCount() > 0) host.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            if (row.getChildCount() > 0) host.addView(row, cellRowParams());
         }
         refreshChats(host, account, localDrafts);
+    }
+
+    private static LinearLayout.LayoutParams cellRowParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        if (OriGramDrawerItems.cellSurfaces()) lp.bottomMargin = dp(4);
+        return lp;
     }
 
     /** Reconcile dynamic sections by dialog identity rather than recreating every avatar. */
@@ -142,13 +148,13 @@ public final class OriGramDrawerContent {
                     if (row == null) continue;
                     if (chatMenu != null) row.setOnLongClickListener(view -> chatMenu.test(view, did));
                     cells.put(did, row);
-                    chatRows.addView(row, position, new LinearLayout.LayoutParams(-1, -2));
+                    chatRows.addView(row, position, cellRowParams());
                 } else {
                     int oldPosition = chatRows.indexOfChild(row);
                     if (oldPosition != position) {
                         expansion.contentWillChange();
                         chatRows.removeView(row);
-                        chatRows.addView(row, position, new LinearLayout.LayoutParams(-1, -2));
+                        chatRows.addView(row, position, cellRowParams());
                     }
                 }
                 if (row instanceof OriGramDrawerChats.ChatCell) {
@@ -229,6 +235,12 @@ public final class OriGramDrawerContent {
         }
     }
 
+    static android.graphics.drawable.Drawable cellBackground(Theme.ResourcesProvider provider) {
+        return Theme.createSimpleSelectorRoundRectDrawable(dp(18),
+                OriGramDrawerItems.cellSurfaces() ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : 0,
+                Theme.getColor(Theme.key_listSelector, provider), 0xFF000000);
+    }
+
     public static int cellHeightDp(boolean compact) {
         return compact && OriGramDrawerItems.horizontalCaptions() ? 78 : 50;
     }
@@ -242,8 +254,7 @@ public final class OriGramDrawerContent {
         cell.setGravity(compact ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         cell.setPadding(dp(compact ? 4 : 14), dp(captions ? 6 : 10), dp(compact ? 4 : 14), dp(captions ? 6 : 10));
         cell.setMinimumHeight(dp(cellHeightDp(compact)));
-        cell.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), 0,
-                Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
+        cell.setBackground(cellBackground(provider));
         ImageView image = new ImageView(context);
         image.setImageResource(icon);
         image.setImageTintList(ColorStateList.valueOf(ink));

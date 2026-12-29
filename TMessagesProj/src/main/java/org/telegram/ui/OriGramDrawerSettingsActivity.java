@@ -48,7 +48,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -191,6 +191,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             if (canAdd) entries.add(new Entry(null, ADD_ITEM, 1));
         }
         entries.add(new Entry(null, CAPTIONS, 1));
+        entries.add(new Entry(null, CELL_SURFACES, 1));
         entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
@@ -904,11 +905,12 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                             }).show();
                 });
                 view = clear;
-            } else if (type == CAPTIONS || type == EDGE || type == REMEMBER_SECTIONS) {
+            } else if (type == CAPTIONS || type == EDGE || type == REMEMBER_SECTIONS || type == CELL_SURFACES) {
                 OriGramToggleButton toggle = new OriGramToggleButton(context, getResourceProvider(),
                         type == CAPTIONS ? getString(R.string.OriGramDrawerHorizontalCaptions)
                                 : type == EDGE ? getString(R.string.OriGramDrawerEdgeGesture)
-                                : type == REMEMBER_SECTIONS ? getString(R.string.OriGramDrawerRememberSections) : "");
+                                : type == REMEMBER_SECTIONS ? getString(R.string.OriGramDrawerRememberSections)
+                                : ogText("drawer_cell_surfaces"));
                 view = toggle;
             } else {
                 OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
@@ -982,6 +984,16 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                     boolean enabled = !OriGramDrawerLayout.rememberCollapsedSections(currentAccount);
                     OriGramDrawerLayout.setRememberCollapsedSections(currentAccount, enabled);
                     toggle.setChecked(enabled);
+                });
+            } else if (e.type == CELL_SURFACES) {
+                OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;
+                toggle.setChecked(OriGramDrawerItems.cellSurfaces());
+                toggle.setOnClickListener(v -> {
+                    if (lifted != null || destroyed) return;
+                    animateChange(null, () -> {
+                        OriGramDrawerItems.setCellSurfaces(!OriGramDrawerItems.cellSurfaces());
+                        rebuild();
+                    });
                 });
             } else if (e.type == CAPTIONS) {
                 OriGramToggleButton captions = (OriGramToggleButton) holder.itemView;

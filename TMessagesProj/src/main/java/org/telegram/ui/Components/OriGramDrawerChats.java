@@ -501,8 +501,7 @@ public final class OriGramDrawerChats {
         row.setGravity(compact ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         row.setPadding(dp(compact ? 4 : 12), dp(6), dp(compact ? 4 : 12), dp(6));
         row.setMinimumHeight(dp(OriGramDrawerContent.cellHeightDp(compact)));
-        row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), 0,
-                Theme.getColor(Theme.key_listSelector, provider), 0xFF000000));
+        row.setBackground(OriGramDrawerContent.cellBackground(provider));
         BackupImageView avatar = new BackupImageView(context);
         avatar.setRoundRadius(dp(18));
         avatar.getImageReceiver().setCurrentAccount(account);
