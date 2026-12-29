@@ -15,7 +15,7 @@ public final class OriGramDrawerItems {
     private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
             SHOWN = "shown_optional", CAPTIONS = "horizontal_captions",
             SIDE = "side", EDGE = "edge_gesture", PROFILE_SIDE = "profile_side", COMPACT_PROFILE = "compact_profile",
-            PROFILE_SURFACE = "profile_surface", CELL_SURFACES = "cell_surfaces", TALL_CELLS = "tall_cells", SCRIM = "scrim", WIDTH = "width_mode",
+            PROFILE_SURFACE = "profile_surface", CELL_SURFACES = "cell_surfaces", TALL_CELLS = "tall_cells", SCRIM = "scrim", WIDTH = "width_mode", CORNERS = "corners_mode",
             UNREAD_BADGES = "unread_badges", MUTE_INDICATOR = "mute_indicator", DRAFT_INDICATOR = "draft_indicator";
     public static final int LEFT = 0, RIGHT = 1, BOTH = 2, SPLIT = 3;
     public static final int MAX_HORIZONTAL = 4;
@@ -310,6 +310,20 @@ public final class OriGramDrawerItems {
         return mode == 0 ? 280 : mode == 2 ? 380 : 320;
     }
 
+    public static int cornersMode() {
+        int mode = prefs().getInt(CORNERS, 1);
+        return mode >= 0 && mode <= 2 ? mode : 1;
+    }
+
+    public static void setCornersMode(int mode) {
+        if (mode >= 0 && mode <= 2) prefs().edit().putInt(CORNERS, mode).apply();
+    }
+
+    public static int cornerRadiusDp() {
+        int mode = cornersMode();
+        return mode == 0 ? 0 : mode == 2 ? 36 : 24;
+    }
+
     public static boolean unreadBadges() { return prefs().getBoolean(UNREAD_BADGES, true); }
     public static void setUnreadBadges(boolean value) { prefs().edit().putBoolean(UNREAD_BADGES, value).apply(); }
     public static boolean muteIndicator() { return prefs().getBoolean(MUTE_INDICATOR, true); }
@@ -327,7 +341,7 @@ public final class OriGramDrawerItems {
 
     public static void reset() {
         prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS)
-                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).remove(COMPACT_PROFILE).remove(PROFILE_SURFACE).remove(CELL_SURFACES).remove(TALL_CELLS).remove(SCRIM).remove(WIDTH)
+                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).remove(COMPACT_PROFILE).remove(PROFILE_SURFACE).remove(CELL_SURFACES).remove(TALL_CELLS).remove(SCRIM).remove(WIDTH).remove(CORNERS)
                 .remove(UNREAD_BADGES).remove(MUTE_INDICATOR).remove(DRAFT_INDICATOR).apply();
     }
 }

@@ -48,7 +48,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26, SCRIM_SAMPLE = 27, WIDTH = 28;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26, SCRIM_SAMPLE = 27, WIDTH = 28, CORNERS = 29;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -196,6 +196,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         entries.add(new Entry(null, SCRIM_SAMPLE, 1));
         entries.add(new Entry(null, SCRIM, 1));
         entries.add(new Entry(null, WIDTH, 1));
+        entries.add(new Entry(null, CORNERS, 1));
         entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
@@ -835,7 +836,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private ValueAnimator appearanceAnimator;
         private int dimAlpha = -1;
-        private float widthDp = -1f;
+        private float widthDp = -1f, radiusDp = -1f;
 
         ScrimSample(Context context) {
             super(context);
@@ -850,23 +851,28 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             int mode = OriGramDrawerItems.scrimMode();
             setContentDescription(ogText("drawer_scrim_preview") + " · " + ogText(
                     mode == 0 ? "drawer_scrim_none" : mode == 2 ? "drawer_scrim_strong" : "drawer_scrim_default")
-                    + " · " + ogText("drawer_width") + " " + OriGramDrawerItems.preferredWidthDp() + " dp");
+                    + " · " + ogText("drawer_width") + " " + OriGramDrawerItems.preferredWidthDp() + " dp"
+                    + " · " + ogText("drawer_corners") + " " + OriGramDrawerItems.cornerRadiusDp() + " dp");
             final int targetAlpha = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
             final float targetWidth = OriGramDrawerItems.preferredWidthDp();
+            final float targetRadius = OriGramDrawerItems.cornerRadiusDp();
             cancelAppearanceAnimation();
-            if (dimAlpha < 0 || widthDp < 0 || !isAttachedToWindow()
+            if (dimAlpha < 0 || widthDp < 0 || radiusDp < 0 || !isAttachedToWindow()
                     || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
                 dimAlpha = targetAlpha;
                 widthDp = targetWidth;
-            } else if (dimAlpha != targetAlpha || widthDp != targetWidth) {
+                radiusDp = targetRadius;
+            } else if (dimAlpha != targetAlpha || widthDp != targetWidth || radiusDp != targetRadius) {
                 final int startAlpha = dimAlpha;
                 final float startWidth = widthDp;
+                final float startRadius = radiusDp;
                 appearanceAnimator = ValueAnimator.ofFloat(0f, 1f);
                 appearanceAnimator.setDuration(180);
                 appearanceAnimator.addUpdateListener(a -> {
                     float progress = (Float) a.getAnimatedValue();
                     dimAlpha = Math.round(startAlpha + (targetAlpha - startAlpha) * progress);
                     widthDp = startWidth + (targetWidth - startWidth) * progress;
+                    radiusDp = startRadius + (targetRadius - startRadius) * progress;
                     invalidate();
                 });
                 appearanceAnimator.start();
@@ -914,10 +920,12 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             float x = right ? w - panelWidth : 0;
             int panelSave = canvas.save();
             canvas.clipRect(x, 0, x + panelWidth, h);
-            rounded(canvas, x, 0, x + panelWidth, h, dp(12), surface);
-            // Square the outer edge, just as on the real drawer.
+            float shownRadius = radiusDp >= 0 ? radiusDp : OriGramDrawerItems.cornerRadiusDp();
+            float radius = Math.min(Math.min(panelWidth, h) / 2f, dp(shownRadius / 2f));
+            rounded(canvas, x, 0, x + panelWidth, h, radius, surface);
+            // Square only the edge attached to the screen.
             paint.setColor(surface);
-            canvas.drawRect(right ? w - dp(12) : 0, 0, right ? w : dp(12), h, paint);
+            if (radius > 0) canvas.drawRect(right ? w - radius : 0, 0, right ? w : radius, h, paint);
             float left = x + dp(8), end = x + panelWidth - dp(8);
             if (OriGramDrawerItems.profileSurface())
                 rounded(canvas, left, dp(8), end, dp(46), dp(9), gray);
@@ -937,6 +945,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             cancelAppearanceAnimation();
             dimAlpha = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
             widthDp = OriGramDrawerItems.preferredWidthDp();
+            radiusDp = OriGramDrawerItems.cornerRadiusDp();
             super.onDetachedFromWindow();
         }
     }
@@ -1009,6 +1018,15 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         i -> OriGramDrawerItems.widthMode() == i, i -> {
                             if (lifted != null || destroyed || OriGramDrawerItems.widthMode() == i) return;
                             OriGramDrawerItems.setWidthMode(i);
+                            notifyScrimSampleChanged();
+                        }, false, null);
+            } else if (type == CORNERS) {
+                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                        ogText("drawer_corners"), new String[]{ogText("drawer_corners_square"),
+                        ogText("drawer_corners_default"), ogText("drawer_corners_round")},
+                        i -> OriGramDrawerItems.cornersMode() == i, i -> {
+                            if (lifted != null || destroyed || OriGramDrawerItems.cornersMode() == i) return;
+                            OriGramDrawerItems.setCornersMode(i);
                             notifyScrimSampleChanged();
                         }, false, null);
             } else if (type == PROFILE_SAMPLE) {
@@ -1112,7 +1130,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             }
             else if (e.type == SCRIM_SAMPLE) {
                 ((ScrimSample) holder.itemView).bind();
-            } else if (e.type == SIDE || e.type == INDICATORS || e.type == SCRIM || e.type == WIDTH) {
+            } else if (e.type == SIDE || e.type == INDICATORS || e.type == SCRIM || e.type == WIDTH || e.type == CORNERS) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;

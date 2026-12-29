@@ -123,7 +123,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         panel.setClickable(true);
         GradientDrawable surface = new GradientDrawable();
         surface.setColor(color(Theme.key_windowBackgroundWhite));
-        float r = dp(24);
+        float r = dp(OriGramDrawerItems.cornerRadiusDp());
         surface.setCornerRadii(fromRight ? new float[]{r, r, 0, 0, 0, 0, r, r}
                 : new float[]{0, 0, r, r, r, r, 0, 0});
         panel.setBackground(surface);
