@@ -1,6 +1,7 @@
 package org.telegram.ui.Components;
 
 import android.content.Context;
+import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -96,6 +97,8 @@ final class OriGramAttachmentOrderDialog {
         }
 
         final ItemTouchHelper[] touch = new ItemTouchHelper[1];
+        final View[] reverseButton = new View[1];
+        final boolean[] dragging = new boolean[1];
         RecyclerView.Adapter<RowHolder> adapter = new RecyclerView.Adapter<RowHolder>() {
             @NonNull @Override
             public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
@@ -139,6 +142,12 @@ final class OriGramAttachmentOrderDialog {
             @Override public int getItemCount() { return working.size(); }
         };
         touch[0] = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
+            @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int actionState) {
+                super.onSelectedChanged(holder, actionState);
+                dragging[0] = actionState == ItemTouchHelper.ACTION_STATE_DRAG;
+                if (reverseButton[0] != null) reverseButton[0].setEnabled(!dragging[0]
+                        && OriGramAttachmentOrder.canReverseWithinGroups(working, group));
+            }
             @Override public boolean isLongPressDragEnabled() { return false; }
             @Override public boolean isItemViewSwipeEnabled() { return false; }
             @Override public boolean canDropOver(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder from,
@@ -165,10 +174,21 @@ final class OriGramAttachmentOrderDialog {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, provider)
                 .setTitle(ogText("attachment_order_title"));
         if (!TextUtils.isEmpty(explanation)) builder.setMessage(explanation);
-        builder.setView(list, Math.min(336, working.size() * 56))
+        AlertDialog shown = builder.setView(list, Math.min(336, working.size() * 56))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .setNeutralButton(ogText("attachment_order_reverse"), null)
                 .setPositiveButton(ogText("attachment_order_apply"), (dialog, which) -> {
                     if (OriGramAttachmentOrder.isGroupedPermutation(original, working, group)) apply.accept(new ArrayList<>(working));
                 }).show();
+        // This is an editor action, not a dialog result. Keep the working copy open.
+        View reverse = shown.getButton(DialogInterface.BUTTON_NEUTRAL);
+        reverseButton[0] = reverse;
+        if (reverse != null) {
+            reverse.setEnabled(OriGramAttachmentOrder.canReverseWithinGroups(working, group));
+            reverse.setOnClickListener(v -> {
+                if (dragging[0] || !OriGramAttachmentOrder.reverseWithinGroups(working, group)) return;
+                adapter.notifyDataSetChanged();
+            });
+        }
     }
 }

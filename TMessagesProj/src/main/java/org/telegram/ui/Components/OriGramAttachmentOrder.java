@@ -24,6 +24,30 @@ final class OriGramAttachmentOrder {
         return true;
     }
 
+    static <T> boolean canReverseWithinGroups(List<T> items, ToIntFunction<T> group) {
+        for (int i = 1; i < items.size(); i++) {
+            if (group.applyAsInt(items.get(i - 1)) == group.applyAsInt(items.get(i))) return true;
+        }
+        return false;
+    }
+
+    /** Reverse each contiguous send group independently, preserving its original slots. */
+    static <T> boolean reverseWithinGroups(ArrayList<T> items, ToIntFunction<T> group) {
+        boolean changed = false;
+        int start = 0;
+        while (start < items.size()) {
+            int type = group.applyAsInt(items.get(start));
+            int end = start + 1;
+            while (end < items.size() && group.applyAsInt(items.get(end)) == type) end++;
+            if (end - start > 1) {
+                java.util.Collections.reverse(items.subList(start, end));
+                changed = true;
+            }
+            start = end;
+        }
+        return changed;
+    }
+
     static <T> boolean isGroupedPermutation(List<T> before, List<T> after, ToIntFunction<T> group) {
         if (!isPermutation(before, after)) return false;
         for (int i = 0; i < before.size(); i++) {

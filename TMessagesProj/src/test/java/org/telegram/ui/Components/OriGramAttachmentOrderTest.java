@@ -19,6 +19,28 @@ public class OriGramAttachmentOrderTest {
         assertFalse(OriGramAttachmentOrder.isGroupedPermutation(original, Arrays.asList("r1", "r1", "l2", "l1"), group));
     }
 
+    @Test public void reversesContiguousGroupsWithoutCrossingSendBoundaries() {
+        java.util.function.ToIntFunction<String> group = key -> key.startsWith("l") ? 1 : 0;
+        ArrayList<String> original = new ArrayList<>(Arrays.asList("r1", "r2", "r3", "l1", "l2"));
+        ArrayList<String> items = new ArrayList<>(original);
+        assertTrue(OriGramAttachmentOrder.canReverseWithinGroups(items, group));
+        assertTrue(OriGramAttachmentOrder.reverseWithinGroups(items, group));
+        assertEquals(Arrays.asList("r3", "r2", "r1", "l2", "l1"), items);
+        assertTrue(OriGramAttachmentOrder.isGroupedPermutation(original, items, group));
+        assertTrue(OriGramAttachmentOrder.reverseWithinGroups(items, group));
+        assertEquals(original, items);
+        assertEquals(Arrays.asList("r1", "r2", "r3", "l1", "l2"), original);
+        items = new ArrayList<>(Arrays.asList("r1", "l1", "r2", "r3"));
+        assertTrue(OriGramAttachmentOrder.reverseWithinGroups(items, group));
+        assertEquals(Arrays.asList("r1", "l1", "r3", "r2"), items);
+        items = new ArrayList<>(Arrays.asList("r1", "l1", "r2"));
+        assertFalse(OriGramAttachmentOrder.canReverseWithinGroups(items, group));
+        assertFalse(OriGramAttachmentOrder.reverseWithinGroups(items, group));
+        assertEquals(Arrays.asList("r1", "l1", "r2"), items);
+        items.clear();
+        assertFalse(OriGramAttachmentOrder.reverseWithinGroups(items, group));
+    }
+
     @Test public void stableMoveAndMembership() {
         ArrayList<String> original = new ArrayList<>(Arrays.asList("a", "b", "c", "d"));
         ArrayList<String> items = new ArrayList<>(original);
