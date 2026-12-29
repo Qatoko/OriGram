@@ -318,6 +318,8 @@ public class MediaDataController extends BaseController {
     private ArrayList<TLRPC.Document> recentGifs = new ArrayList<>();
     private boolean loadingRecentGifs;
     private boolean recentGifsLoaded;
+    private final ArrayList<CollectionGifSave> collectionGifSaves = new ArrayList<>();
+    private boolean refreshGifListAfterLoad;
 
     private boolean loadingPremiumGiftStickers;
     private boolean loadingPremiumTonStickers;
@@ -377,6 +379,9 @@ public class MediaDataController extends BaseController {
         unreadStickerSets[0].clear();
         unreadStickerSets[1].clear();
         recentGifs.clear();
+        for (CollectionGifSave save : new ArrayList<>(collectionGifSaves)) save.cancel();
+        collectionGifSaves.clear();
+        refreshGifListAfterLoad = false;
         stickerSetsById.clear();
         installedStickerSetsById.clear();
         stickerSetsByName.clear();
@@ -1068,11 +1073,184 @@ public class MediaDataController extends BaseController {
         return false;
     }
 
-    public boolean isSavedGifLimitReached() {
-        int limit = UserConfig.getInstance(currentAccount).isPremium()
+    private int savedGifLimit() {
+        return UserConfig.getInstance(currentAccount).isPremium()
                 ? getMessagesController().config.savedGifsLimitPremium.get()
                 : getMessagesController().config.savedGifsLimitDefault.get();
+    }
+
+    public boolean isSavedGifLimitReached() {
+        int limit = savedGifLimit();
         return limit > 0 && recentGifs.size() >= limit;
+    }
+
+    /** Serialize explicit saves and check the real server list before using a new cloud slot.
+     * This is a capacity check, not an atomic reservation against another Telegram device. */
+    public void saveGifToCollection(TLRPC.Document document, Object parent, MessageObject message,
+                                    OriGramLocalGifs.Result callback) {
+        final long owner = UserConfig.getInstance(currentAccount).getClientUserId();
+        if (owner == 0 || document == null || document.id == 0 || !MessageObject.isGifDocument(document)
+                || document.key != null || message != null && !OriGramLocalGifs.allowed(currentAccount, message)) {
+            if (callback != null) callback.done("local_gif_save_failed");
+            return;
+        }
+        for (CollectionGifSave save : collectionGifSaves) {
+            if (save.owner == owner && save.document.id == document.id) {
+                if (callback != null) save.callback = callback;
+                return;
+            }
+        }
+        CollectionGifSave save = new CollectionGifSave(owner, document, parent, message, callback);
+        collectionGifSaves.add(save);
+        if (collectionGifSaves.size() == 1) save.start();
+    }
+
+    private final class CollectionGifSave {
+        final long owner;
+        final TLRPC.Document document;
+        final Object parent;
+        final MessageObject message;
+        OriGramLocalGifs.Result callback;
+        int requestId;
+        boolean referenceRetried;
+        byte[] refreshedReference;
+        final Runnable timeout = () -> {
+            if (active()) finish("local_gif_save_failed");
+        };
+
+        CollectionGifSave(long owner, TLRPC.Document document, Object parent, MessageObject message,
+                          OriGramLocalGifs.Result callback) {
+            this.owner = owner;
+            this.document = document;
+            this.parent = parent == null ? "gif" : parent;
+            this.message = message;
+            this.callback = callback;
+        }
+
+        boolean active() {
+            return owner == UserConfig.getInstance(currentAccount).getClientUserId()
+                    && !collectionGifSaves.isEmpty() && collectionGifSaves.get(0) == this;
+        }
+
+        void start() {
+            if (!active()) {
+                finish(null);
+                return;
+            }
+            if (message != null && !OriGramLocalGifs.allowed(currentAccount, message)) {
+                finish("local_gif_save_failed");
+                return;
+            }
+            // An existing archive entry never needs another slot or a network capacity check.
+            if (OriGramLocalGifs.contains(currentAccount, document)) {
+                routeToArchive();
+                return;
+            }
+            AndroidUtilities.runOnUIThread(timeout, 60_000);
+            checkCapacity();
+        }
+
+        void checkCapacity() {
+            if (!active()) return;
+            TLRPC.TL_messages_getSavedGifs req = new TLRPC.TL_messages_getSavedGifs();
+            req.hash = 0;
+            requestId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (!active()) return;
+                requestId = 0;
+                if (error != null || !(response instanceof TLRPC.TL_messages_savedGifs)) {
+                    finish("local_gif_save_failed");
+                    return;
+                }
+                ArrayList<TLRPC.Document> server = ((TLRPC.TL_messages_savedGifs) response).gifs;
+                TLRPC.Document existing = null;
+                HashSet<Long> ids = new HashSet<>();
+                for (TLRPC.Document item : server) {
+                    ids.add(item.id);
+                    if (item.id == document.id) existing = item;
+                }
+                if (message != null && !OriGramLocalGifs.allowed(currentAccount, message)) {
+                    finish("local_gif_save_failed");
+                    return;
+                }
+                int limit = savedGifLimit();
+                if (existing == null && limit <= 0) {
+                    finish("local_gif_save_failed");
+                } else if (existing == null && ids.size() >= limit) {
+                    routeToArchive();
+                } else {
+                    saveCloud(existing == null ? document : existing);
+                }
+            }));
+        }
+
+        void saveCloud(TLRPC.Document source) {
+            TLRPC.TL_messages_saveGif req = new TLRPC.TL_messages_saveGif();
+            req.id = new TLRPC.TL_inputDocument();
+            req.id.id = source.id;
+            req.id.access_hash = source.access_hash;
+            req.id.file_reference = refreshedReference != null ? refreshedReference
+                    : source.file_reference == null ? new byte[0] : source.file_reference;
+            req.unsave = false;
+            requestId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (!active()) return;
+                requestId = 0;
+                if (error == null && response instanceof TLRPC.TL_boolTrue) {
+                    OriGramLocalGifs.recordCollectionSave(currentAccount, document.id);
+                    // The native refresh is authoritative; don't optimistically evict a row.
+                    loadRecents(TYPE_IMAGE, true, false, true);
+                    getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, true, TYPE_IMAGE);
+                    finish("local_gif_saved");
+                } else if (!referenceRetried && error != null && FileRefController.isFileRefError(error.text)) {
+                    referenceRetried = true;
+                    // Refresh only the reference, then recheck capacity before retrying the write.
+                    getFileRefController().requestReference(parent, req, (Utilities.Callback<Boolean>) refreshed -> {
+                        if (!active()) return;
+                        if (!refreshed) {
+                            finish("local_gif_save_failed");
+                            return;
+                        }
+                        refreshedReference = req.id.file_reference;
+                        checkCapacity();
+                    });
+                } else {
+                    finish("local_gif_save_failed");
+                }
+            }));
+        }
+
+        void routeToArchive() {
+            if (!active()) return;
+            if (message != null && !OriGramLocalGifs.allowed(currentAccount, message)) {
+                finish("local_gif_save_failed");
+                return;
+            }
+            OriGramLocalGifs.Result result = callback;
+            callback = null;
+            // Release the cloud-slot queue: the independent archive coalesces its own downloads.
+            if (message != null) OriGramLocalGifs.save(currentAccount, message, result);
+            else OriGramLocalGifs.savePickerDocument(currentAccount, document, parent, result);
+            finish(null);
+        }
+
+        void cancel() {
+            AndroidUtilities.cancelRunOnUIThread(timeout);
+            if (requestId != 0) {
+                getConnectionsManager().cancelRequest(requestId, true);
+                requestId = 0;
+            }
+            callback = null;
+        }
+
+        void finish(String key) {
+            boolean first = !collectionGifSaves.isEmpty() && collectionGifSaves.get(0) == this;
+            if (!collectionGifSaves.remove(this)) return;
+            OriGramLocalGifs.Result listener = callback;
+            cancel();
+            if (first && !collectionGifSaves.isEmpty()) collectionGifSaves.get(0).start();
+            if (key != null && listener != null && owner == UserConfig.getInstance(currentAccount).getClientUserId()) {
+                listener.done(key);
+            }
+        }
     }
 
     public boolean isSavedGifListLoaded() {
@@ -1974,6 +2152,7 @@ public class MediaDataController extends BaseController {
     public void loadRecents(int type, boolean gif, boolean cache, boolean force) {
         if (gif) {
             if (loadingRecentGifs) {
+                if (force) refreshGifListAfterLoad = true;
                 return;
             }
             loadingRecentGifs = true;
@@ -2037,7 +2216,9 @@ public class MediaDataController extends BaseController {
                             preloadNextGreetingsSticker();
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, gif, type);
-                        loadRecents(type, gif, false, false);
+                        boolean refresh = gif && refreshGifListAfterLoad;
+                        if (refresh) refreshGifListAfterLoad = false;
+                        loadRecents(type, gif, false, refresh);
                     });
                 } catch (Throwable e) {
                     getMessagesStorage().checkSQLException(e);
@@ -2252,8 +2433,10 @@ public class MediaDataController extends BaseController {
                         preloadNextGreetingsSticker();
                     }
                     getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, gif, type);
-                } else {
-
+                }
+                if (gif && refreshGifListAfterLoad) {
+                    refreshGifListAfterLoad = false;
+                    loadRecents(TYPE_IMAGE, true, false, true);
                 }
             });
         }

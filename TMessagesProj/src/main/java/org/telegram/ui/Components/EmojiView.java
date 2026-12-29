@@ -751,18 +751,8 @@ public class EmojiView extends FrameLayout implements
         @Override
         public boolean saveGifToCollection(TLRPC.Document document, Object parent) {
             if (delegate == null || !delegate.supportsLocalGifs()) return false;
-            MediaDataController media = MediaDataController.getInstance(currentAccount);
-            if (media.hasCloudSavedGif(document)) return false;
-            boolean alreadySaved = OriGramLocalGifs.contains(currentAccount, document);
-            if (!alreadySaved && !media.isSavedGifListLoaded()) {
-                media.loadRecents(MediaDataController.TYPE_IMAGE, true, true, true);
-                android.widget.Toast.makeText(getContext(), org.telegram.messenger.OriGramSettingsStrings.ogText(
-                        "gif_collection_loading"), android.widget.Toast.LENGTH_SHORT).show();
-                return true;
-            }
-            if (!alreadySaved && !media.isSavedGifLimitReached()) return false;
             final int account = currentAccount;
-            OriGramLocalGifs.savePickerDocument(account, document, parent, key -> {
+            MediaDataController.getInstance(account).saveGifToCollection(document, parent, null, key -> {
                 if (account != currentAccount || !isAttachedToWindow()) return;
                 android.widget.Toast.makeText(getContext(), org.telegram.messenger.OriGramSettingsStrings.ogText(
                         OriGramLocalGifs.collectionFeedback(key)), android.widget.Toast.LENGTH_SHORT).show();

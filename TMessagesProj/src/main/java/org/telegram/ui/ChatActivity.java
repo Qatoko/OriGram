@@ -37845,34 +37845,17 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_ADD_TO_GIFS: {
-                TLRPC.Document document = selectedObject.getDocument();
-                if (document == null) break;
-                MediaDataController media = MediaDataController.getInstance(currentAccount);
-                if (!media.hasCloudSavedGif(document)) {
-                    boolean alreadySaved = org.telegram.messenger.OriGramLocalGifs.contains(currentAccount, document);
-                    if (!alreadySaved && !media.isSavedGifListLoaded()) {
-                        media.loadRecents(MediaDataController.TYPE_IMAGE, true, true, true);
-                        BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                                org.telegram.messenger.OriGramSettingsStrings.ogText("gif_collection_loading")).show();
-                        break;
-                    }
-                    if (alreadySaved || media.isSavedGifLimitReached()) {
-                        if (isPeerNoForwards() || !org.telegram.messenger.OriGramLocalGifs.allowed(currentAccount, selectedObject)) break;
-                        org.telegram.messenger.OriGramLocalGifs.save(currentAccount, selectedObject, key -> {
-                            if (getParentActivity() == null || fragmentView == null || isFinished) return;
-                            BulletinFactory.of(this).createSimpleBulletin(
-                                    "local_gif_saved".equals(key) ? R.raw.contact_check : R.raw.error,
-                                    org.telegram.messenger.OriGramSettingsStrings.ogText(
-                                            org.telegram.messenger.OriGramLocalGifs.collectionFeedback(key))).show();
-                        });
-                        break;
-                    }
-                }
-                getMessagesController().saveGif(selectedObject, document);
-                if (!showGifHint() && getParentActivity() != null) {
-                    BulletinFactory.of(this).createDownloadBulletin(BulletinFactory.FileType.GIF, themeDelegate).show();
-                }
-                chatActivityEnterView.addRecentGif(document);
+                MessageObject gif = selectedObject;
+                if (gif == null || isPeerNoForwards()
+                        || !org.telegram.messenger.OriGramLocalGifs.allowed(currentAccount, gif)) break;
+                final int account = currentAccount;
+                MediaDataController.getInstance(account).saveGifToCollection(gif.getDocument(), gif, gif, key -> {
+                    if (account != currentAccount || getParentActivity() == null || fragmentView == null || isFinished) return;
+                    BulletinFactory.of(this).createSimpleBulletin(
+                            "local_gif_saved".equals(key) ? R.raw.contact_check : R.raw.error,
+                            org.telegram.messenger.OriGramSettingsStrings.ogText(
+                                    org.telegram.messenger.OriGramLocalGifs.collectionFeedback(key))).show();
+                });
                 break;
             }
             case OPTION_SUGGESTION_EDIT_MESSAGE:

@@ -951,9 +951,12 @@ public class FileRefController extends BaseController {
                 return false;
             }
             req.id.file_reference = file_reference;
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-
-            });
+            if (requester.args.length > 1 && requester.args[1] instanceof Utilities.Callback) {
+                Utilities.Callback<Boolean> callback = (Utilities.Callback<Boolean>) requester.args[1];
+                AndroidUtilities.runOnUIThread(() -> callback.run(true));
+            } else {
+                getConnectionsManager().sendRequest(req, (response, error) -> {});
+            }
         } else if (requester.args[0] instanceof TLRPC.TL_messages_saveRecentSticker) {
             TLRPC.TL_messages_saveRecentSticker req = (TLRPC.TL_messages_saveRecentSticker) requester.args[0];
             if (fromCache && isSameReference(req.id.file_reference, file_reference)) {
@@ -1061,8 +1064,10 @@ public class FileRefController extends BaseController {
         } else if (args[0] instanceof TL_ephemeral.TL_sendMessage && !(((TL_ephemeral.TL_sendMessage) args[0]).media instanceof TLRPC.TL_inputMediaPaidMedia) && !(((TL_ephemeral.TL_sendMessage) args[0]).media instanceof TLRPC.TL_inputMediaPoll) || args[0] instanceof TLRPC.TL_messages_editMessage || args[0] instanceof TLRPC.TL_messages_addPollAnswer) {
             AndroidUtilities.runOnUIThread(() -> getSendMessagesHelper().performSendMessageRequest((TLObject) args[0], (MessageObject) args[1], (String) args[2], (SendMessagesHelper.DelayedMessage) args[3], (Boolean) args[4], (SendMessagesHelper.DelayedMessage) args[5], null, null, (Boolean) args[6]));
         } else if (args[0] instanceof TLRPC.TL_messages_saveGif) {
-            TLRPC.TL_messages_saveGif req = (TLRPC.TL_messages_saveGif) args[0];
-            //do nothing
+            if (args.length > 1 && args[1] instanceof Utilities.Callback) {
+                Utilities.Callback<Boolean> callback = (Utilities.Callback<Boolean>) args[1];
+                AndroidUtilities.runOnUIThread(() -> callback.run(false));
+            }
         } else if (args[0] instanceof TLRPC.TL_messages_saveRecentSticker) {
             TLRPC.TL_messages_saveRecentSticker req = (TLRPC.TL_messages_saveRecentSticker) args[0];
             //do nothing
