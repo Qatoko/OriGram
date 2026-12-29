@@ -3592,28 +3592,7 @@ public class MessagesStorage extends BaseController {
             ArrayList<Integer> encryptedToLoad = new ArrayList<>();
             LongSparseIntArray dialogsByFolders = new LongSparseIntArray();
 
-            LongSparseIntArray forumUnreadCount = new LongSparseIntArray();
-            cursor = database.queryFinalized("SELECT DISTINCT did FROM topics WHERE unread_count > 0 OR unread_mentions > 0");
-            while (cursor.next()) {
-                long dialogId = cursor.longValue(0);
-                if (isForum(dialogId, FORUM_TYPE_CHAT | FORUM_TYPE_BOT | FORUM_TYPE_DIRECT)) {
-                    forumUnreadCount.put(dialogId, 1);
-                }
-            }
-            cursor.dispose();
-/*
-            LongSparseIntArray monoForumUnreadCount = new LongSparseIntArray();
-            cursor = database.queryFinalized("SELECT DISTINCT forumChatId FROM saved_dialogs WHERE unread_count > 0");
-            while (cursor.next()) {
-                long dialogId = cursor.longValue(0);
-                if (isMonoForum(dialogId)) {
-                    monoForumUnreadCount.put(dialogId, 1);
-                }
-            }
-            cursor.dispose();
-*/
-            // One row per dialog; unrelated flags (e.g. forum view mode) are not unread marks.
-            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count > 0 OR flags > 0 OR unread_count_i > 0");
+            cursor = database.queryFinalized(OriGramFolderUnreadTransition.UNREAD_DIALOGS);
             while (cursor.next()) {
                 int folderId = cursor.intValue(1);
                 long did = cursor.longValue(0);
@@ -3621,7 +3600,8 @@ public class MessagesStorage extends BaseController {
                 int mentions = 0;
                 int flags = cursor.intValue(4);
                 if (isForum(did, FORUM_TYPE_CHAT | FORUM_TYPE_BOT | FORUM_TYPE_DIRECT)) {
-                    unread = forumUnreadCount.get(did, 0);
+                    unread = cursor.intValue(5);
+                    mentions = cursor.intValue(6);
                 } else {
                     unread = cursor.intValue(2);
                     mentions = cursor.intValue(3);
@@ -12806,21 +12786,28 @@ public class MessagesStorage extends BaseController {
     private void resetForumBadgeIfNeed(long dialogId) {
         SQLiteCursor cursor = null;
         try {
-            cursor = database.queryFinalized(String.format(Locale.ENGLISH, "SELECT topic_id FROM topics WHERE did = %d AND unread_count > 0", dialogId));
-
-            LongSparseIntArray dialogsToUpdate = null;
-            if (!cursor.next()) {
-                dialogsToUpdate = new LongSparseIntArray();
-                dialogsToUpdate.put(dialogId, 0);
+            cursor = database.queryFinalized("SELECT " + OriGramFolderUnreadTransition.TOPIC_STATE
+                    + " FROM topics WHERE did = " + dialogId + " AND (unread_count > 0 OR unread_mentions > 0) GROUP BY did");
+            boolean hasUnread = false, hasMentions = false;
+            if (cursor.next()) {
+                hasUnread = cursor.intValue(0) != 0;
+                hasMentions = cursor.intValue(1) != 0;
             }
             cursor.dispose();
             cursor = null;
 
-            if (dialogsToUpdate != null) {
+            if (!hasUnread && !hasMentions) {
                 database.executeFast(String.format(Locale.ENGLISH, "UPDATE dialogs SET unread_count = 0, unread_count_i = 0 WHERE did = %d", dialogId)).stepThis().dispose();
+                LongSparseIntArray cleared = new LongSparseIntArray(1);
+                cleared.put(dialogId, 0);
+                updateFiltersReadCounter(cleared, cleared, true);
+                getMessagesController().processDialogsUpdateRead(cleared, cleared);
+            } else if (hasUnread != (dialogsWithUnread.indexOfKey(dialogId) >= 0)
+                    || hasMentions != (dialogsWithMentions.indexOfKey(dialogId) >= 0)) {
+                // A remaining topic keeps the badge. A last mention being read
+                // can also change the eligibility of muted forums in a filter.
+                resetAllUnreadCounters(false);
             }
-            updateFiltersReadCounter(dialogsToUpdate, null, true);
-            getMessagesController().processDialogsUpdateRead(dialogsToUpdate, null);
         } catch (Throwable e) {
             checkSQLException(e);
         } finally {
