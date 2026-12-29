@@ -33445,6 +33445,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (avatarContainer != null) avatarContainer.refreshOriGramTitleAppearance();
         refreshSponsoredPreference();
         refreshMessageSummaryPreference();
         if (greetingsViewContainer != null) {

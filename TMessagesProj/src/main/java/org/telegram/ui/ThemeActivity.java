@@ -3542,6 +3542,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             org.telegram.ui.Components.ChatAvatarContainer header =
                     new org.telegram.ui.Components.ChatAvatarContainer(context, ThemeActivity.this, false, getResourceProvider()) {
                         @Override protected boolean useAnimatedSubtitle() { return true; }
+                        @Override protected boolean usesOriGramTitleAppearance() { return true; }
                         @Override public boolean dispatchTouchEvent(MotionEvent event) { return false; }
                     };
             header.setTitle(title);
@@ -3765,6 +3766,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private void refreshChatUiPreview() {
             if (composerPreview == null) return;
             composerPreview.refreshOptions();
+            userHeaderPreview.refreshOriGramTitleAppearance();
+            channelHeaderPreview.refreshOriGramTitleAppearance();
             userHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
             channelHeaderPreview.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
             userHeaderGesture.refreshThemeAndOptions();
@@ -3836,10 +3839,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         private void buildChatUiControls(Context context) {
             LinearLayout content = pages[HEADER_TAB];
+            OriGramToggleButton regularTitle = chatUiSwitch(context, MessageOption.HEADER_REGULAR_TITLE, R.drawable.origram_control_text);
             OriGramToggleButton exact = chatUiSwitch(context, MessageOption.EXACT_COUNTS, R.drawable.msg_channel);
             OriGramToggleButton relative = chatUiSwitch(context, MessageOption.RELATIVE_SEEN, R.drawable.msg_calendar);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
-                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_title")), exact, relative);
+                    OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("chat_header_title")), regularTitle, exact, relative);
             OriGramToggleButton horizontal = chatUiSwitch(context, MessageOption.HEADER_SWIPE_HORIZONTAL, R.drawable.msg_arrowright);
             OriGramToggleButton recent = chatUiSwitch(context, MessageOption.HEADER_SWIPE_RECENT, R.drawable.msg_calendar);
             OriGramToggleButton screen = chatUiSwitch(context, MessageOption.HEADER_SWIPE_SCREEN, R.drawable.ori_native_resize);

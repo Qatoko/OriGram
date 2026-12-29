@@ -394,6 +394,7 @@ public class SharedConfig {
         POST_REACTION_MULTIPLE_TYPES("post_reaction_multiple_types"),
         POST_REACTION_PAID("post_reaction_paid"),
         RELATIVE_SEEN("relative_last_seen"),
+        HEADER_REGULAR_TITLE("header_regular_title"),
         COMPOSER_FLOATING_DRAFTS("composer_floating_drafts"),
         HEADER_SWIPE_HORIZONTAL("header_swipe_horizontal"),
         HEADER_SWIPE_DOWN("header_swipe_down"),

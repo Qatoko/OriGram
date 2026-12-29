@@ -21,6 +21,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -49,6 +50,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
@@ -84,6 +86,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     public BackupImageView avatarImageView;
     private boolean avatarImageIsHidden;
     private SimpleTextView titleTextView;
+    private boolean oriGramRegularTitle;
     private AtomicReference<SimpleTextView> titleTextLargerCopyView = new AtomicReference<>();
     private SimpleTextView subtitleTextView;
     private AnimatedTextView animatedSubtitleTextView;
@@ -129,6 +132,33 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     protected boolean useAnimatedSubtitle() {
         return false;
+    }
+
+    /** Only normal chat headers and the explicitly opted-in local sample. */
+    protected boolean usesOriGramTitleAppearance() {
+        return parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_DEFAULT;
+    }
+
+    private Typeface oriGramTitleTypeface() {
+        return oriGramRegularTitle ? Typeface.DEFAULT : AndroidUtilities.bold();
+    }
+
+    public void refreshOriGramTitleAppearance() {
+        boolean regular = usesOriGramTitleAppearance() && SharedConfig.MessageOption.HEADER_REGULAR_TITLE.enabled();
+        if (titleTextView == null || oriGramRegularTitle == regular) return;
+        oriGramRegularTitle = regular;
+        titleTextView.setTypeface(oriGramTitleTypeface());
+        titleTextView.setText(titleTextView.getText(), true);
+        titleTextView.requestLayout();
+        titleTextView.invalidate();
+        SimpleTextView copy = titleTextLargerCopyView.get();
+        if (copy != null) {
+            copy.setTypeface(oriGramTitleTypeface());
+            copy.setText(copy.getText(), true);
+            copy.requestLayout();
+            copy.invalidate();
+        }
+        requestLayout();
     }
 
     public void hideSubtitle() {
@@ -283,7 +313,8 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         ThemeBind.textColor(titleTextView, Theme.key_actionBarDefaultTitle, resourcesProvider);
         titleTextView.setTextSize(18);
         titleTextView.setGravity(Gravity.LEFT);
-        titleTextView.setTypeface(AndroidUtilities.bold());
+        oriGramRegularTitle = usesOriGramTitleAppearance() && SharedConfig.MessageOption.HEADER_REGULAR_TITLE.enabled();
+        titleTextView.setTypeface(oriGramTitleTypeface());
         titleTextView.setLeftDrawableTopPadding(-dp(1.3f));
         titleTextView.setCanHideRightDrawable(false);
         titleTextView.setRightDrawableOutside(true);
@@ -745,7 +776,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         ThemeBind.textColor(titleTextLargerCopyView, Theme.key_actionBarDefaultTitle, resourcesProvider);
         titleTextLargerCopyView.setTextSizePx(dp(glassMode ? 17.5f : 18));
         titleTextLargerCopyView.setGravity(Gravity.LEFT);
-        titleTextLargerCopyView.setTypeface(AndroidUtilities.bold());
+        titleTextLargerCopyView.setTypeface(oriGramTitleTypeface());
         titleTextLargerCopyView.setLeftDrawableTopPadding(-dp(1.3f));
         titleTextLargerCopyView.setRightDrawable(titleTextView.getRightDrawable());
         titleTextLargerCopyView.setRightDrawable2(titleTextView.getRightDrawable2());
@@ -1593,6 +1624,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        refreshOriGramTitleAppearance();
         if (parentFragment != null) {
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
             NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
