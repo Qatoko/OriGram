@@ -14986,6 +14986,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.archiveInMenu() && oriGramHasArchive()) {
             io.add(R.drawable.msg_archive, getString(R.string.ArchivedChats), this::oriGramOpenArchiveFromDrawer);
         }
+        if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.draftsInMenu()) {
+            io.add(R.drawable.filled_fab_compose_32, OriGramAttachmentDraftsActivity.title(), () -> {
+                if (!oriGramCanRememberFolder() || currentAccount != UserConfig.selectedAccount) return;
+                OriGramAttachmentDraftsActivity drafts = new OriGramAttachmentDraftsActivity();
+                drafts.setCurrentAccount(currentAccount);
+                presentFragment(drafts);
+            });
+        }
         final boolean isCurrentThemeDark = oriGramIsCurrentThemeDark();
         io.add(isCurrentThemeDark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
                 getString(isCurrentThemeDark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight),
