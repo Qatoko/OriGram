@@ -48,7 +48,7 @@ import java.util.ArrayList;
 
 /** Edit the action grid directly. The preview never invokes real destinations. */
 public final class OriGramDrawerSettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25;
+    private static final int SPANS = 12, ACTIVE = 0, RESET = 3, CAPTIONS = 4, SIDE = 5, EDGE = 6, ADD_ITEM = 10, LEFT_HEADING = 12, RIGHT_HEADING = 13, SIDE_HINT = 14, CLEAR_HISTORY = 16, ADD_ITEM_LEFT = 18, ADD_ITEM_RIGHT = 19, PROFILE_SAMPLE = 21, INDICATORS = 22, REMEMBER_SECTIONS = 23, CELL_SURFACES = 24, TALL_CELLS = 25, SCRIM = 26;
     private static final class Entry {
         final OriGramDrawerItems.Item item;
         final int type, count;
@@ -193,6 +193,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         entries.add(new Entry(null, CAPTIONS, 1));
         entries.add(new Entry(null, CELL_SURFACES, 1));
         entries.add(new Entry(null, TALL_CELLS, 1));
+        entries.add(new Entry(null, SCRIM, 1));
         entries.add(new Entry(null, INDICATORS, 1));
         entries.add(new Entry(null, SIDE, 1));
         entries.add(new Entry(null, EDGE, 1));
@@ -868,6 +869,14 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                                 rebuild();
                             });
                         }, false, null);
+            } else if (type == SCRIM) {
+                view = new org.telegram.ui.Components.OriGramDropdown(context, getResourceProvider(),
+                        ogText("drawer_scrim"), new String[]{ogText("drawer_scrim_none"),
+                        ogText("drawer_scrim_default"), ogText("drawer_scrim_strong")},
+                        i -> OriGramDrawerItems.scrimMode() == i, i -> {
+                            if (lifted != null || destroyed || OriGramDrawerItems.scrimMode() == i) return;
+                            OriGramDrawerItems.setScrimMode(i);
+                        }, false, null);
             } else if (type == PROFILE_SAMPLE) {
                 LinearLayout sample = new LinearLayout(context);
                 sample.setOrientation(LinearLayout.VERTICAL);
@@ -967,7 +976,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                                 ? R.string.OriGramDrawerProfileCompact : R.string.OriGramDrawerProfileLarge));
                 card.setOnClickListener(v -> chooseProfileAppearance(v));
             }
-            else if (e.type == SIDE || e.type == INDICATORS) {
+            else if (e.type == SIDE || e.type == INDICATORS || e.type == SCRIM) {
                 ((org.telegram.ui.Components.OriGramDropdown) holder.itemView).refresh();
             } else if (e.type == EDGE) {
                 OriGramToggleButton toggle = (OriGramToggleButton) holder.itemView;

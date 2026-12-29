@@ -95,7 +95,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         setFocusable(true);
         setClipChildren(true);
         scrim = new View(context);
-        scrim.setBackgroundColor(0x66000000);
+        scrim.setBackgroundColor(OriGramDrawerItems.scrimColor());
         scrim.setOnClickListener(v -> close());
         scrim.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(scrim, new FrameLayout.LayoutParams(-1, -1));

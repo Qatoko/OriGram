@@ -15,7 +15,7 @@ public final class OriGramDrawerItems {
     private static final String PREFS = "origram_drawer", ORDER = "order", HIDDEN = "hidden", JOINS = "joins",
             SHOWN = "shown_optional", CAPTIONS = "horizontal_captions",
             SIDE = "side", EDGE = "edge_gesture", PROFILE_SIDE = "profile_side", COMPACT_PROFILE = "compact_profile",
-            PROFILE_SURFACE = "profile_surface", CELL_SURFACES = "cell_surfaces", TALL_CELLS = "tall_cells",
+            PROFILE_SURFACE = "profile_surface", CELL_SURFACES = "cell_surfaces", TALL_CELLS = "tall_cells", SCRIM = "scrim",
             UNREAD_BADGES = "unread_badges", MUTE_INDICATOR = "mute_indicator", DRAFT_INDICATOR = "draft_indicator";
     public static final int LEFT = 0, RIGHT = 1, BOTH = 2, SPLIT = 3;
     public static final int MAX_HORIZONTAL = 4;
@@ -282,6 +282,20 @@ public final class OriGramDrawerItems {
         prefs().edit().putBoolean(TALL_CELLS, enabled).apply();
     }
 
+    public static int scrimMode() {
+        int mode = prefs().getInt(SCRIM, 1);
+        return mode >= 0 && mode <= 2 ? mode : 1;
+    }
+
+    public static void setScrimMode(int mode) {
+        if (mode >= 0 && mode <= 2) prefs().edit().putInt(SCRIM, mode).apply();
+    }
+
+    static int scrimColor() {
+        int mode = scrimMode();
+        return mode == 0 ? 0x00000000 : mode == 2 ? 0xA6000000 : 0x66000000;
+    }
+
     public static boolean unreadBadges() { return prefs().getBoolean(UNREAD_BADGES, true); }
     public static void setUnreadBadges(boolean value) { prefs().edit().putBoolean(UNREAD_BADGES, value).apply(); }
     public static boolean muteIndicator() { return prefs().getBoolean(MUTE_INDICATOR, true); }
@@ -299,7 +313,7 @@ public final class OriGramDrawerItems {
 
     public static void reset() {
         prefs().edit().remove(ORDER).remove(HIDDEN).remove(JOINS).remove(SHOWN).remove(CAPTIONS)
-                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).remove(COMPACT_PROFILE).remove(PROFILE_SURFACE).remove(CELL_SURFACES).remove(TALL_CELLS)
+                .remove(SIDE).remove(EDGE).remove(PROFILE_SIDE).remove(COMPACT_PROFILE).remove(PROFILE_SURFACE).remove(CELL_SURFACES).remove(TALL_CELLS).remove(SCRIM)
                 .remove(UNREAD_BADGES).remove(MUTE_INDICATOR).remove(DRAFT_INDICATOR).apply();
     }
 }
