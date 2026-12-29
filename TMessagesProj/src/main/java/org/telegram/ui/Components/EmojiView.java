@@ -109,7 +109,6 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OriGramLocalGifs;
-import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
@@ -242,7 +241,6 @@ public class EmojiView extends FrameLayout implements
 
     private FrameLayout gifContainer;
     private RecyclerListView gifGridView;
-    private OriGramLocalGifSheet localGifSheet;
     private GifLayoutManager gifLayoutManager;
     private GifAdapter gifSearchAdapter;
     private GifSearchPreloader gifSearchPreloader = new GifSearchPreloader();
@@ -354,6 +352,9 @@ public class EmojiView extends FrameLayout implements
     private TLRPC.TL_messages_stickerSet groupStickerSet;
 
     private ArrayList<TLRPC.Document> recentGifs = new ArrayList<>();
+    private final HashMap<Long, OriGramLocalGifs.Entry> overflowGifs = new HashMap<>();
+    private ArrayList<OriGramLocalGifs.Entry> overflowSnapshot = new ArrayList<>();
+    private int overflowLoadGeneration;
     private ArrayList<TLRPC.Document> recentStickers = new ArrayList<>();
     private ArrayList<TLRPC.Document> favouriteStickers = new ArrayList<>();
     private ArrayList<TLRPC.Document> premiumStickers = new ArrayList<>();
@@ -714,6 +715,13 @@ public class EmojiView extends FrameLayout implements
 
         @Override
         public void sendGif(Object gif, Object parent, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
+            if (parent instanceof OriGramLocalGifs.Entry) {
+                OriGramLocalGifs.Entry overflow = (OriGramLocalGifs.Entry) parent;
+                if (delegate != null && delegate.supportsLocalGifs() && overflow.belongsTo(currentAccount)) {
+                    delegate.onGifSelected(null, overflow, null, parent, notify, scheduleDate, scheduleRepeatPeriod);
+                }
+                return;
+            }
             if (gifGridView.getAdapter() == gifAdapter) {
                 delegate.onGifSelected(null, gif, null, parent, notify, scheduleDate, scheduleRepeatPeriod);
             } else if (gifGridView.getAdapter() == gifSearchAdapter) {
@@ -729,8 +737,38 @@ public class EmojiView extends FrameLayout implements
         @Override
         public void addCaptionToGif(Object gif, Object parent, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
             if (gifGridView.getAdapter() == gifAdapter || gifGridView.getAdapter() == gifSearchAdapter) {
-                delegate.onGifSelectedForAddCaption(null, gif, null, parent, notify, scheduleDate, scheduleRepeatPeriod);
+                if (parent instanceof OriGramLocalGifs.Entry) {
+                    OriGramLocalGifs.Entry overflow = (OriGramLocalGifs.Entry) parent;
+                    if (delegate != null && delegate.supportsLocalGifs() && overflow.belongsTo(currentAccount)) {
+                        delegate.onGifSelectedForAddCaption(null, overflow, null, parent, notify, scheduleDate, scheduleRepeatPeriod);
+                    }
+                } else {
+                    delegate.onGifSelectedForAddCaption(null, gif, null, parent, notify, scheduleDate, scheduleRepeatPeriod);
+                }
             }
+        }
+
+        @Override
+        public boolean saveGifToCollection(TLRPC.Document document) {
+            if (delegate == null || !delegate.supportsLocalGifs()) return false;
+            MediaDataController media = MediaDataController.getInstance(currentAccount);
+            if (media.hasCloudSavedGif(document)) return false;
+            if (OriGramLocalGifs.contains(currentAccount, document)) return true;
+            if (!media.isSavedGifListLoaded()) {
+                media.loadRecents(MediaDataController.TYPE_IMAGE, true, true, true);
+                android.widget.Toast.makeText(getContext(), org.telegram.messenger.OriGramSettingsStrings.ogText(
+                        "gif_collection_loading"), android.widget.Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            if (!media.isSavedGifLimitReached()) return false;
+            final int account = currentAccount;
+            OriGramLocalGifs.savePickerDocument(account, document, key -> {
+                if (account != currentAccount || !isAttachedToWindow()) return;
+                android.widget.Toast.makeText(getContext(), org.telegram.messenger.OriGramSettingsStrings.ogText(
+                        OriGramLocalGifs.collectionFeedback(key)), android.widget.Toast.LENGTH_SHORT).show();
+                updateRecentGifs();
+            });
+            return true;
         }
 
         @Override
@@ -791,7 +829,6 @@ public class EmojiView extends FrameLayout implements
         private View backgroundView;
         private ImageView clear;
         private FrameLayout box;
-        private ImageView localGifButton;
         private StickerCategoriesListView categoriesListView;
         private FrameLayout inputBox;
         private View inputBoxGradient;
@@ -1038,33 +1075,6 @@ public class EmojiView extends FrameLayout implements
                 });
                 box.addView(categoriesListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP, 36, 0, 0, 0));
             }
-        }
-
-        void setLocalGifAccess(boolean enabled) {
-            if (type != 2) return;
-            if (enabled && localGifButton == null) {
-                localGifButton = new ImageView(getContext());
-                localGifButton.setScaleType(ImageView.ScaleType.CENTER);
-                localGifButton.setImageResource(R.drawable.msg_download);
-                localGifButton.setContentDescription(OriGramSettingsStrings.ogText("local_gif_collection"));
-                localGifButton.setFocusable(true);
-                localGifButton.setOnClickListener(v -> openLocalGifCollection());
-                addView(localGifButton, LayoutHelper.createFrame(36, 36, Gravity.RIGHT | Gravity.TOP, 0, 8, 10, 0));
-            }
-            if (localGifButton != null) localGifButton.setVisibility(enabled ? VISIBLE : GONE);
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) box.getLayoutParams();
-            int right = dp(enabled ? 54 : 10);
-            if (lp.rightMargin != right) {
-                lp.rightMargin = right;
-                box.setLayoutParams(lp);
-            }
-            updateLocalGifColors();
-        }
-
-        void updateLocalGifColors() {
-            if (localGifButton == null) return;
-            localGifButton.setColorFilter(glassDesign ? getGlassIconColor(0.6f) : getThemedColor(Theme.key_chat_emojiSearchIcon), PorterDuff.Mode.SRC_IN);
-            localGifButton.setBackground(Theme.createRoundRectDrawable(dp(18), glassDesign ? getGlassIconColor(0.06f) : getThemedColor(Theme.key_chat_emojiSearchBackground)));
         }
 
         public boolean isCategorySelected() {
@@ -2126,7 +2136,13 @@ public class EmojiView extends FrameLayout implements
                             return;
                         }
                         if (position < gifAdapter.recentItemsCount) {
-                            delegate.onGifSelected(view, recentGifs.get(position), null, "gif", true, 0, 0);
+                            TLRPC.Document document = recentGifs.get(position);
+                            OriGramLocalGifs.Entry overflow = overflowGifs.get(document.id);
+                            if (overflow != null && overflow.belongsTo(currentAccount)) {
+                                delegate.onGifSelected(view, overflow, null, overflow, true, 0, 0);
+                            } else if (overflow == null) {
+                                delegate.onGifSelected(view, document, null, "gif", true, 0, 0);
+                            }
                         } else {
                             int resultPos = position;
                             if (gifAdapter.recentItemsCount > 0) {
@@ -6031,7 +6047,6 @@ public class EmojiView extends FrameLayout implements
             searchField.searchStateDrawable.setColor(glassDesign ? getGlassIconColor(0.4f) : getThemedColor(Theme.key_chat_emojiSearchIcon));
             Theme.setDrawableColor(searchField.box.getBackground(), glassDesign ? getGlassIconColor(0.06f) : getThemedColor(Theme.key_chat_emojiSearchBackground));
             searchField.box.invalidate();
-            searchField.updateLocalGifColors();
             searchField.searchEditText.setHintTextColor(glassDesign ? getGlassIconColor(0.45f) : getThemedColor(Theme.key_chat_emojiSearchIcon));
             searchField.searchEditText.setTextColor(glassDesign ? getGlassIconColor(0.8f) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         }
@@ -6209,24 +6224,7 @@ public class EmojiView extends FrameLayout implements
 
     public void setDelegate(EmojiViewDelegate emojiViewDelegate) {
         delegate = emojiViewDelegate;
-        if (gifSearchField != null) gifSearchField.setLocalGifAccess(delegate != null && delegate.supportsLocalGifs());
-    }
-
-    private void openLocalGifCollection() {
-        if (delegate == null || !delegate.supportsLocalGifs() || !isAttachedToWindow() || localGifSheet != null) return;
-        final EmojiViewDelegate owner = delegate;
-        final int account = currentAccount;
-        gifSearchField.hideKeyboard();
-        localGifSheet = new OriGramLocalGifSheet(getContext(), account, resourcesProvider, (view, entry) -> {
-            if (delegate == owner && currentAccount == account && entry.belongsTo(account) && isAttachedToWindow()) {
-                owner.onLocalGifSelected(view, entry);
-            }
-        });
-        final OriGramLocalGifSheet sheet = localGifSheet;
-        sheet.setOnDismissListener(dialog -> {
-            if (localGifSheet == sheet) localGifSheet = null;
-        });
-        sheet.show();
+        updateRecentGifs();
     }
 
     public void setDragListener(DragListener listener) {
@@ -6354,6 +6352,7 @@ public class EmojiView extends FrameLayout implements
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        updateRecentGifs();
 
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -6441,10 +6440,9 @@ public class EmojiView extends FrameLayout implements
             colorPickerView.dismiss();
         }
         ContentPreviewViewer.getInstance().clearDelegate(contentPreviewViewerDelegate);
-        if (localGifSheet != null) {
-            localGifSheet.dismiss();
-            localGifSheet = null;
-        }
+        overflowLoadGeneration++;
+        overflowSnapshot.clear();
+        // Keep the map until the next merge so a stale row cannot be sent as a cloud GIF.
     }
 
     private void checkDocuments(boolean isGif) {
@@ -6495,14 +6493,43 @@ public class EmojiView extends FrameLayout implements
     }
 
     private void updateRecentGifs() {
+        if (gifAdapter == null) return;
+        final boolean supportsOverflow = delegate != null && delegate.supportsLocalGifs();
+        if (!supportsOverflow) overflowSnapshot.clear();
+        mergeRecentGifs();
+        final int generation = ++overflowLoadGeneration;
+        if (!supportsOverflow) return;
+        final int account = currentAccount;
+        OriGramLocalGifs.load(account, result -> {
+            if (generation != overflowLoadGeneration || account != currentAccount
+                    || delegate == null || !delegate.supportsLocalGifs()) return;
+            overflowSnapshot = result;
+            mergeRecentGifs();
+        });
+    }
+
+    private void mergeRecentGifs() {
         final int prevSize = recentGifs.size();
         long prevHash = MediaDataController.calcDocumentsHash(recentGifs, Integer.MAX_VALUE);
-        recentGifs = MediaDataController.getInstance(currentAccount).getRecentGifs();
+        HashSet<Long> previousOverflow = new HashSet<>(overflowGifs.keySet());
+        ArrayList<TLRPC.Document> cloud = MediaDataController.getInstance(currentAccount).getRecentGifs();
+        HashSet<Long> seen = new HashSet<>();
+        for (TLRPC.Document document : cloud) seen.add(document.id);
+        ArrayList<TLRPC.Document> merged = new ArrayList<>();
+        overflowGifs.clear();
+        for (OriGramLocalGifs.Entry entry : overflowSnapshot) {
+            if (entry.belongsTo(currentAccount) && seen.add(entry.document.id)) {
+                overflowGifs.put(entry.document.id, entry);
+                merged.add(entry.document);
+            }
+        }
+        merged.addAll(cloud);
+        recentGifs = merged;
         long newHash = MediaDataController.calcDocumentsHash(recentGifs, Integer.MAX_VALUE);
         if (gifTabs != null && prevSize == 0 && !recentGifs.isEmpty() || prevSize != 0 && recentGifs.isEmpty()) {
             updateGifTabs();
         }
-        if ((prevSize != recentGifs.size() || prevHash != newHash) && gifAdapter != null) {
+        if ((prevSize != recentGifs.size() || prevHash != newHash || !previousOverflow.equals(overflowGifs.keySet())) && gifAdapter != null) {
             gifAdapter.notifyDataSetChanged();
         }
     }
@@ -8954,7 +8981,10 @@ public class EmojiView extends FrameLayout implements
                     if (firstResultItem >= 0 && position >= firstResultItem) {
                         cell.setLink(results.get(position - firstResultItem), bot, true, false, false, true);
                     } else {
-                        cell.setGif(recentGifs.get(position - (addSearch ? 1 : 0)), false);
+                        TLRPC.Document document = recentGifs.get(position - (addSearch ? 1 : 0));
+                        OriGramLocalGifs.Entry overflow = overflowGifs.get(document.id);
+                        if (overflow != null) cell.setGif(document, overflow, 0, false);
+                        else cell.setGif(document, false);
                     }
                     break;
                 }

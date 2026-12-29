@@ -206,6 +206,8 @@ public class ContentPreviewViewer {
 
         }
 
+        default boolean saveGifToCollection(TLRPC.Document document) { return false; }
+
         default boolean canAddCaption(TLRPC.Document document) {
             return false;
         }
@@ -1052,7 +1054,9 @@ public class ContentPreviewViewer {
 
                 boolean canDelete;
                 if (currentDocument != null) {
-                    if (canDelete = MediaDataController.getInstance(currentAccount).hasRecentGif(currentDocument)) {
+                    if (canDelete = parentObject instanceof org.telegram.messenger.OriGramLocalGifs.Entry
+                            || org.telegram.messenger.OriGramLocalGifs.contains(currentAccount, currentDocument)
+                            || MediaDataController.getInstance(currentAccount).hasRecentGif(currentDocument)) {
                         items.add(LocaleController.formatString("Delete", R.string.Delete));
                         icons.add(R.drawable.msg_delete);
                         actions.add(1);
@@ -1088,9 +1092,11 @@ public class ContentPreviewViewer {
                         MediaDataController.getInstance(currentAccount).removeRecentGif(currentDocument);
                         delegate.gifAddedOrDeleted();
                     } else if (actions.get(which) == 2) {
-                        MediaDataController.getInstance(currentAccount).addRecentGif(currentDocument, (int) (System.currentTimeMillis() / 1000), true);
-                        MessagesController.getInstance(currentAccount).saveGif("gif", currentDocument);
-                        delegate.gifAddedOrDeleted();
+                        if (!delegate.saveGifToCollection(currentDocument)) {
+                            MediaDataController.getInstance(currentAccount).addRecentGif(currentDocument, (int) (System.currentTimeMillis() / 1000), true);
+                            MessagesController.getInstance(currentAccount).saveGif("gif", currentDocument);
+                            delegate.gifAddedOrDeleted();
+                        }
                     } else if (actions.get(which) == 3) {
                         TLRPC.Document document = currentDocument;
                         TLRPC.BotInlineResult result = inlineResult;
@@ -1878,7 +1884,13 @@ public class ContentPreviewViewer {
                 }
             }
         } else {
-            if (document != null) {
+            if (parent instanceof org.telegram.messenger.OriGramLocalGifs.Entry) {
+                org.telegram.messenger.OriGramLocalGifs.Entry overflow = (org.telegram.messenger.OriGramLocalGifs.Entry) parent;
+                if (!overflow.belongsTo(currentAccount)) return;
+                ImageLocation location = ImageLocation.getForPath(overflow.file.getAbsolutePath());
+                location.imageType = FileLoader.IMAGE_TYPE_ANIMATION;
+                centerImage.setImage(location, null, null, null, overflow.document.size, null, parent, 0);
+            } else if (document != null) {
                 TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 90);
                 TLRPC.VideoSize videoSize = MessageObject.getDocumentVideoThumb(document);
                 ImageLocation location = ImageLocation.getForDocument(document);

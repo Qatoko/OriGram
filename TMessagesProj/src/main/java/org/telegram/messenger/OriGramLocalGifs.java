@@ -122,14 +122,25 @@ public final class OriGramLocalGifs {
             finish(callback, "local_gif_save_failed");
             return;
         }
+        saveDocument(account, message.getDocument(), message.messageOwner, callback);
+    }
+
+    /** Called only by the native public GIF picker, not by arbitrary message sources. */
+    public static void savePickerDocument(int account, TLRPC.Document document, Result callback) {
+        if (document == null || document.id == 0 || document.size <= 0 || !MessageObject.isNewGifDocument(document)) {
+            finish(callback, "local_gif_save_failed");
+            return;
+        }
+        saveDocument(account, document, null, callback);
+    }
+
+    private static void saveDocument(int account, TLRPC.Document document, TLRPC.Message original, Result callback) {
         long owner = userId(account);
         if (owner == 0) {
             finish(callback, "local_gif_save_failed");
             return;
         }
-        TLRPC.Document document = message.getDocument();
-        TLRPC.Message original = message.messageOwner;
-        String attachPath = original.attachPath;
+        String attachPath = original == null ? null : original.attachPath;
         Worker.queue.postRunnable(() -> {
             String result = "local_gif_save_failed";
             File stage = null;
@@ -142,8 +153,9 @@ public final class OriGramLocalGifs {
                     return;
                 }
                 File source = attachPath == null || attachPath.isEmpty() ? null : new File(attachPath);
-                if (!complete(source, document)) source = FileLoader.getInstance(account).getPathToMessage(original);
+                if (!complete(source, document) && original != null) source = FileLoader.getInstance(account).getPathToMessage(original);
                 if (!complete(source, document)) source = FileLoader.getInstance(account).getPathToAttach(document, true);
+                if (!complete(source, document)) source = FileLoader.getInstance(account).getPathToAttach(document);
                 if (!complete(source, document)) {
                     result = "local_gif_download_first";
                     return;
@@ -189,7 +201,7 @@ public final class OriGramLocalGifs {
                 FileLog.e(e);
             } finally {
                 if (stage != null && stage.exists()) deleteEntry(stage);
-                if (sameUser(account, owner)) finish(callback, result);
+                finishMutation(account, owner, callback, result, "local_gif_saved".equals(result));
             }
         });
     }
@@ -203,7 +215,7 @@ public final class OriGramLocalGifs {
         Worker.queue.postRunnable(() -> {
             if (!sameUser(account, owner)) return;
             boolean removed = removeOnWorker(account, owner, document);
-            if (sameUser(account, owner)) finish(callback, removed ? "local_gif_removed" : "local_gif_remove_failed");
+            finishMutation(account, owner, callback, removed ? "local_gif_removed" : "local_gif_remove_failed", removed);
         });
     }
 
@@ -393,6 +405,27 @@ public final class OriGramLocalGifs {
             new File(entry, DOCUMENT).delete();
         }
         entry.delete();
+    }
+
+    private static void finishMutation(int account, long owner, Result callback, String key, boolean changed) {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!sameUser(account, owner)) return;
+            if (changed) NotificationCenter.getInstance(account).postNotificationName(
+                    NotificationCenter.recentDocumentsDidLoad, true, MediaDataController.TYPE_IMAGE);
+            if (callback != null) callback.done(key);
+        });
+    }
+
+    /** Same feedback regardless of storage location. */
+    public static String collectionFeedback(String key) {
+        switch (key) {
+            case "local_gif_saved": return "gif_collection_saved";
+            case "local_gif_removed": return "gif_collection_removed";
+            case "local_gif_download_first": return key;
+            case "local_gif_no_space": return key;
+            case "local_gif_remove_failed": return "gif_collection_remove_failed";
+            default: return "gif_collection_save_failed";
+        }
     }
 
     private static void finish(Result callback, String key) {

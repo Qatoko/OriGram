@@ -365,7 +365,16 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
             }
 
             if (documentAttachType == DOCUMENT_ATTACH_TYPE_GIF) {
-                if (documentAttach != null) {
+                if (parentObject instanceof org.telegram.messenger.OriGramLocalGifs.Entry) {
+                    org.telegram.messenger.OriGramLocalGifs.Entry overflow = (org.telegram.messenger.OriGramLocalGifs.Entry) parentObject;
+                    if (overflow.belongsTo(currentAccount)) {
+                        ImageLocation location = ImageLocation.getForPath(overflow.file.getAbsolutePath());
+                        location.imageType = FileLoader.IMAGE_TYPE_ANIMATION;
+                        linkImageView.setImage(location, "100_100", null, null, overflow.document.size, null, parentObject, 0);
+                    } else {
+                        linkImageView.clearImage();
+                    }
+                } else if (documentAttach != null) {
                     TLRPC.VideoSize thumb = MessageObject.getDocumentVideoThumb(documentAttach);
                     if (thumb != null) {
                         linkImageView.setImage(ImageLocation.getForDocument(thumb, documentAttach), "100_100" + (!SharedConfig.isAutoplayGifs() && !isKeyboard ? "_firstframe" : ""), ImageLocation.getForDocument(currentPhotoObject, documentAttach), currentPhotoFilter, strippedLocation, currentPhotoFilterThumb, null, -1, ext, parentObject, 1);
@@ -905,6 +914,12 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
     private static int resolveFileIdPointer;
 
     public void updateButtonState(boolean ifSame, boolean animated) {
+        if (parentObject instanceof org.telegram.messenger.OriGramLocalGifs.Entry) {
+            DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
+            buttonState = -1;
+            radialProgress.setIcon(MediaActionDrawable.ICON_NONE, ifSame, false);
+            return;
+        }
         if (fileName == null && !resolvingFileName) {
             resolvingFileName = true;
             int localId = resolveFileNameId = resolveFileNameId++;

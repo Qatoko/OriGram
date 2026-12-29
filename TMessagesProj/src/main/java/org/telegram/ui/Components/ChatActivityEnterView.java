@@ -17509,7 +17509,12 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                 PhotoViewer.getInstance().setParentActivity(parentFragment, parentFragment.themeDelegate);
                 File file = null;
-                if (gif instanceof TLRPC.Document) {
+                if (gif instanceof org.telegram.messenger.OriGramLocalGifs.Entry) {
+                    org.telegram.messenger.OriGramLocalGifs.Entry overflow = (org.telegram.messenger.OriGramLocalGifs.Entry) gif;
+                    if (!overflow.belongsTo(currentAccount)) return;
+                    file = overflow.file;
+                    if (!file.isFile()) return;
+                } else if (gif instanceof TLRPC.Document) {
                     file = FileLoader.getInstance(currentAccount).getPathToAttach((TLRPC.Document) gif);
                 }
                 if (file == null) {
@@ -17786,7 +17791,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 if (!local.belongsTo(gifAccount)) return;
                                 final SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(
                                         (TLRPC.TL_document) null, null, null, gifPeer, replyingMessageObject, getThreadMessage(),
-                                        "", null, null, new HashMap<>(), notify, scheduleDate, scheduleRepeatPeriod, 0, null, null, false);
+                                        entry != null && entry.caption != null ? entry.caption.toString() : "",
+                                        entry == null ? null : entry.entities, null, new HashMap<>(), notify, scheduleDate, scheduleRepeatPeriod, 0, null, null, false);
+                                params.invert_media = invertMedia;
                                 params.replyToStoryItem = storyItem;
                                 params.replyQuote = replyingQuote;
                                 params.sendMessageChatArguments = parentFragment.getMessageChatSendParams();

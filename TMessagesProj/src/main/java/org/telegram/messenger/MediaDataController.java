@@ -1061,7 +1061,30 @@ public class MediaDataController extends BaseController {
         return new ArrayList<>(recentGifs);
     }
 
+    public boolean hasCloudSavedGif(TLRPC.Document document) {
+        if (document != null) for (TLRPC.Document saved : recentGifs) {
+            if (saved.id == document.id) return true;
+        }
+        return false;
+    }
+
+    public boolean isSavedGifLimitReached() {
+        int limit = UserConfig.getInstance(currentAccount).isPremium()
+                ? getMessagesController().config.savedGifsLimitPremium.get()
+                : getMessagesController().config.savedGifsLimitDefault.get();
+        return limit > 0 && recentGifs.size() >= limit;
+    }
+
+    public boolean isSavedGifListLoaded() {
+        return recentGifsLoaded;
+    }
+
     public void removeRecentGif(TLRPC.Document document) {
+        boolean cloud = hasCloudSavedGif(document);
+        if (OriGramLocalGifs.contains(currentAccount, document)) {
+            OriGramLocalGifs.remove(currentAccount, document, null);
+            if (!cloud) return;
+        }
         for (int i = 0, N = recentGifs.size(); i < N; i++) {
             if (recentGifs.get(i).id == document.id) {
                 recentGifs.remove(i);
