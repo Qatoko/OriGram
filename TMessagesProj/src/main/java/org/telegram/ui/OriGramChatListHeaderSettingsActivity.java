@@ -65,6 +65,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private int selected = OriGramListHeaderOrder.DOWNLOADS;
     private TextView allSample, personalSample, storiesSample;
     private boolean personalSelected = true, previewStories;
+    private int headerMotionGeneration;
+    private androidx.core.view.OneShotPreDrawListener headerPreDraw;
 
     private static SharedPreferences prefs() {
         return MessagesController.getGlobalMainSettings();
@@ -152,6 +154,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     private void move(int direction) {
+        settleHeaderButtons();
         int[] order = order();
         if (OriGramListHeaderOrder.move(order, selected, direction)) {
             prefs().edit().putString(ORDER, OriGramListHeaderOrder.encode(order)).apply();
@@ -163,28 +166,100 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         return android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled();
     }
 
+    private void cancelHeaderTransition() {
+        headerMotionGeneration++;
+        if (headerPreDraw != null) {
+            headerPreDraw.removeListener();
+            headerPreDraw = null;
+        }
+    }
+
     private void settleHeaderButtons() {
+        cancelHeaderTransition();
         for (ActionBarMenuItem button : sampleButtons) {
+            if (button == null) continue;
             button.animate().cancel();
             button.setTranslationX(0f);
+            button.setTranslationZ(0f);
+        }
+    }
+
+    private void returnHeaderButtons() {
+        cancelHeaderTransition();
+        for (ActionBarMenuItem button : sampleButtons) {
+            if (button == null) continue;
+            button.animate().cancel();
+            button.setTranslationZ(0f);
+            if (headerAnimationsEnabled()) {
+                button.animate().translationX(0f).setDuration(160).start();
+            } else {
+                button.setTranslationX(0f);
+            }
         }
     }
 
     private final class HeaderReorderTouch implements View.OnTouchListener {
         private final int id;
         private float downX, downY;
-        private boolean tracking, dragging, moved;
+        private boolean tracking, dragging, moved, vertical;
+        private int[] initialOrder;
+        private int from, target;
 
         HeaderReorderTouch(int id) {
             this.id = id;
         }
 
+        private void updateDrag(View view, float dx) {
+            float min = Float.POSITIVE_INFINITY, max = Float.NEGATIVE_INFINITY;
+            for (ActionBarMenuItem button : sampleButtons) {
+                min = Math.min(min, button.getLeft());
+                max = Math.max(max, button.getRight());
+            }
+            float translation = Math.max(min - view.getLeft(), Math.min(max - view.getRight(), dx));
+            view.setTranslationX(translation);
+            float center = view.getLeft() + view.getWidth() / 2f + translation;
+            int next = from;
+            float nearest = Float.MAX_VALUE;
+            for (int i = 0; i < initialOrder.length; i++) {
+                ActionBarMenuItem button = sampleButtons[initialOrder[i]];
+                float distance = Math.abs(center - (button.getLeft() + button.getWidth() / 2f));
+                if (distance < nearest) {
+                    nearest = distance;
+                    next = i;
+                }
+            }
+            if (next == target) return;
+            target = next;
+            for (int i = 0; i < initialOrder.length; i++) {
+                if (i == from) continue;
+                int slot = i;
+                if (from < target && i > from && i <= target) slot = i - 1;
+                if (from > target && i < from && i >= target) slot = i + 1;
+                ActionBarMenuItem button = sampleButtons[initialOrder[i]];
+                ActionBarMenuItem destination = sampleButtons[initialOrder[slot]];
+                float offset = destination.getLeft() - button.getLeft()
+                        + (destination.getWidth() - button.getWidth()) / 2f;
+                button.animate().cancel();
+                if (headerAnimationsEnabled()) {
+                    button.animate().translationX(offset).setDuration(140).start();
+                } else {
+                    button.setTranslationX(offset);
+                }
+            }
+        }
+
         @Override public boolean onTouch(View view, MotionEvent event) {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 tracking = !previewStories;
-                dragging = moved = false;
+                dragging = moved = vertical = false;
                 if (!tracking) return false;
                 settleHeaderButtons();
+                initialOrder = order();
+                from = 0;
+                for (int i = 0; i < initialOrder.length; i++) {
+                    if (initialOrder[i] == id) from = i;
+                }
+                target = from;
                 downX = event.getRawX();
                 downY = event.getRawY();
                 view.setPressed(true);
@@ -197,15 +272,15 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_MOVE:
                     if (Math.abs(dx) > slop || Math.abs(dy) > slop) moved = true;
-                    if (!dragging && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    if (!dragging && Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) vertical = true;
+                    if (!dragging && !vertical && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                         dragging = true;
                         view.setPressed(false);
+                        view.setTranslationZ(dp(2));
                         if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     if (dragging) {
-                        float min = -view.getLeft();
-                        float max = preview.menu.getWidth() - view.getRight();
-                        view.setTranslationX(Math.max(min, Math.min(max, dx)));
+                        updateDrag(view, dx);
                     } else if (moved) {
                         view.setPressed(false);
                     }
@@ -215,7 +290,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                     view.setPressed(false);
                     if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
                     if (dragging) {
-                        finishHeaderDrag(id);
+                        updateDrag(view, dx);
+                        finishHeaderDrag(id, initialOrder, from, target);
                     } else if (!moved && Math.abs(dx) <= slop && Math.abs(dy) <= slop) {
                         view.performClick();
                     }
@@ -223,10 +299,10 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 case MotionEvent.ACTION_POINTER_DOWN:
                 case MotionEvent.ACTION_CANCEL:
                     tracking = false;
-                    dragging = false;
                     view.setPressed(false);
                     if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
-                    settleHeaderButtons();
+                    if (dragging) returnHeaderButtons();
+                    dragging = false;
                     return true;
                 default:
                     return true;
@@ -234,33 +310,23 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         }
     }
 
-    private void finishHeaderDrag(int id) {
+    private void finishHeaderDrag(int id, int[] initialOrder, int from, int to) {
         final ActionBarMenu menu = preview.menu;
-        int[] next = order();
-        float[] oldX = new float[sampleButtons.length];
-        int from = -1, to = -1;
-        float center = sampleButtons[id].getX() + sampleButtons[id].getWidth() / 2f;
-        float nearest = Float.MAX_VALUE;
-        for (int i = 0; i < next.length; i++) {
-            ActionBarMenuItem button = sampleButtons[next[i]];
-            oldX[next[i]] = button.getX();
-            if (next[i] == id) from = i;
-            float distance = Math.abs(center - (button.getLeft() + button.getWidth() / 2f));
-            if (distance < nearest) {
-                nearest = distance;
-                to = i;
-            }
-        }
         selected = id;
-        if (from >= 0 && to >= 0 && from != to) {
+        if (from != to && java.util.Arrays.equals(initialOrder, order())) {
+            int[] next = initialOrder.clone();
+            float[] oldX = new float[sampleButtons.length];
+            for (int i = 0; i < sampleButtons.length; i++) oldX[i] = sampleButtons[i].getX();
             int direction = to > from ? 1 : -1;
             for (int i = from; i != to; i += direction) OriGramListHeaderOrder.move(next, id, direction);
             prefs().edit().putString(ORDER, OriGramListHeaderOrder.encode(next)).apply();
             settleHeaderButtons();
             refresh();
             if (headerAnimationsEnabled()) {
-                androidx.core.view.OneShotPreDrawListener.add(menu, () -> {
-                    if (preview == null || preview.menu != menu || previewStories) return;
+                final int generation = headerMotionGeneration;
+                headerPreDraw = androidx.core.view.OneShotPreDrawListener.add(menu, () -> {
+                    headerPreDraw = null;
+                    if (generation != headerMotionGeneration || preview == null || preview.menu != menu || previewStories) return;
                     for (int i = 0; i < sampleButtons.length; i++) {
                         ActionBarMenuItem button = sampleButtons[i];
                         if (button.getParent() != menu) continue;
@@ -271,15 +337,12 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             }
         } else {
             refresh();
-            if (headerAnimationsEnabled()) {
-                sampleButtons[id].animate().translationX(0f).setDuration(160).start();
-            } else {
-                settleHeaderButtons();
-            }
+            returnHeaderButtons();
         }
     }
 
     @Override public View createView(Context context) {
+        settleHeaderButtons();
         setHasOwnBackground(true);
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitle(ogText("list_header_editor"));
@@ -329,12 +392,20 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storyHeaderSample.setVisibility(View.GONE);
         headerSample.addView(storyHeaderSample, new FrameLayout.LayoutParams(-1, -1));
         sample.addView(headerSample, new LinearLayout.LayoutParams(-1, -2));
+        headerSample.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) {
+                if (preview == null || preview.menu != previewMenu) return;
+                settleHeaderButtons();
+            }
+        });
 
         storiesSample = new TextView(context);
         storiesSample.setTextSize(13);
         storiesSample.setGravity(Gravity.CENTER);
         storiesSample.setPadding(dp(8), dp(6), dp(8), dp(6));
         storiesSample.setOnClickListener(v -> {
+            settleHeaderButtons();
             previewStories = !previewStories;
             refresh();
         });
@@ -409,6 +480,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         right.setOnClickListener(v -> move(1));
         reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
         reset.setOnClickListener(v -> {
+            settleHeaderButtons();
             prefs().edit().remove(CENTER).remove(FOLDER).remove(REGULAR_TITLE).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU)
                     .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).remove(STORIES_RIGHT).remove(STORY_POST_MENU)
                     .remove(ARCHIVE_MENU).remove(SETTINGS_MENU).remove(DRAFTS_MENU).remove(APPEARANCE_MENU).apply();
@@ -451,6 +523,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     private void refresh() {
+        if (previewStories) settleHeaderButtons();
         boolean centered = isCentered(), folderTitle = usesFolderTitle();
         preview.setCenterTitleAndGlass(centered);
         preview.setOriGramRegularTitle(regularTitle());
