@@ -134,6 +134,21 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     private boolean dialogsListFrozen;
     private boolean isReordering;
     private boolean oriGramTouchHeld, oriGramUpdateDeferred, oriGramFullRefreshDeferred;
+    private boolean oriGramAppliedReverseOrder, oriGramIdentityAnchor;
+
+    public boolean isOriGramIdentityAnchor() {
+        return oriGramIdentityAnchor;
+    }
+
+    private void runOriGramIdentityAnchor(Runnable callback) {
+        if (callback == null) return;
+        oriGramIdentityAnchor = true;
+        try {
+            callback.run();
+        } finally {
+            oriGramIdentityAnchor = false;
+        }
+    }
     private Runnable oriGramDeferredScroll;
     private final Runnable oriGramReleaseTouch = () -> {
         oriGramTouchHeld = false;
@@ -151,8 +166,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     }
 
     public void setOriGramTouchActive(boolean active) {
-        if (!oriGramTouchHeld && (SharedConfig.getOriGramUnreadPriority() == 0
-                || parentFragment == null || !parentFragment.isOriGramUnreadPriorityAvailable(dialogsType))) return;
+        if (!oriGramTouchHeld && (parentFragment == null || !parentFragment.isOriGramDialogOrderCustomized(dialogsType))) return;
         AndroidUtilities.cancelRunOnUIThread(oriGramReleaseTouch);
         if (active) {
             oriGramTouchHeld = true;
@@ -291,7 +305,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
     private boolean oriGramFixedDialog(TLRPC.Dialog dialog) {
         return dialog instanceof TLRPC.TL_dialogFolder || dialog instanceof DialogsActivity.DialogsHeader
-                || MessagesController.getInstance(currentAccount).isPromoDialog(dialog.id, false);
+                || dialog instanceof TLRPC.TL_dialogCommunity || MessagesController.getInstance(currentAccount).isPromoDialog(dialog.id, false);
     }
 
     public boolean isOriGramNearOldest(ArrayList<TLRPC.Dialog> nativeOrder, int firstVisible, int lastVisible) {
@@ -634,6 +648,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         isCalculatingDiff = true;
         updateListPending = false;
         final int generation = ++diffGeneration;
+        final boolean reverseOrder = parentFragment != null && parentFragment.isOriGramReverseDialogOrder(dialogsType);
+        final boolean identityAnchor = reverseOrder || oriGramAppliedReverseOrder;
         final ArrayList<ItemInternal> oldItems = itemInternals;
         itemInternals = new ArrayList<>();
         updateItemList();
@@ -664,11 +680,11 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         if (explicitMove || itemInternals.size() < 50 || !ALLOW_UPDATE_IN_BACKGROUND) {
             DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
             isCalculatingDiff = false;
-            if (saveScrollPosition != null) {
-                saveScrollPosition.run();
-            }
+            if (saveScrollPosition != null && !identityAnchor) saveScrollPosition.run();
             itemInternals = newItems;
+            oriGramAppliedReverseOrder = reverseOrder;
             result.dispatchUpdatesTo(this);
+            if (identityAnchor) runOriGramIdentityAnchor(saveScrollPosition);
         } else {
             Utilities.searchQueue.postRunnable(() -> {
                 DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
@@ -683,11 +699,15 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                         updateListPending = false;
                         return;
                     }
-                    if (saveScrollPosition != null) {
-                        saveScrollPosition.run();
+                    if (parentFragment != null && reverseOrder != parentFragment.isOriGramReverseDialogOrder(dialogsType)) {
+                        updateList(saveScrollPosition);
+                        return;
                     }
+                    if (saveScrollPosition != null && !identityAnchor) saveScrollPosition.run();
                     itemInternals = newItems;
+                    oriGramAppliedReverseOrder = reverseOrder;
                     result.dispatchUpdatesTo(this);
+                    if (identityAnchor) runOriGramIdentityAnchor(saveScrollPosition);
                     if (updateListPending) {
                         updateListPending = false;
                         updateList(saveScrollPosition);
@@ -709,6 +729,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         updateListPending = false;
         itemInternals = new ArrayList<>();
         updateItemList();
+        oriGramAppliedReverseOrder = parentFragment != null && parentFragment.isOriGramReverseDialogOrder(dialogsType);
         super.notifyDataSetChanged();
     }
 

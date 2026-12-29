@@ -5,12 +5,12 @@ import java.util.function.ToIntFunction;
 
 /** Stable presentation-only partition. Does not mutate controller lists. */
 public final class OriGramUnreadOrder {
-    public static final int STANDARD = 0, BELOW_PINNED = 1, ABOVE_PINNED = 2;
+    public static final int STANDARD = 0, BELOW_PINNED = 1, ABOVE_PINNED = 2, REVERSED = 3;
 
     private OriGramUnreadOrder() {}
 
     public static int normalize(int mode) {
-        return mode == BELOW_PINNED || mode == ABOVE_PINNED ? mode : STANDARD;
+        return mode == BELOW_PINNED || mode == ABOVE_PINNED || mode == REVERSED ? mode : STANDARD;
     }
 
     public static int rank(int mode, boolean special, boolean pinned, boolean unread) {
@@ -21,7 +21,7 @@ public final class OriGramUnreadOrder {
     }
 
     public static <T> ArrayList<T> partition(ArrayList<T> source, int mode, ToIntFunction<T> rank) {
-        if (normalize(mode) == STANDARD || source.size() < 2) return source;
+        if (mode != BELOW_PINNED && mode != ABOVE_PINNED || source.size() < 2) return source;
         int n = source.size();
         byte[] ranks = new byte[n];
         int[] counts = new int[4];

@@ -488,7 +488,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         }
         ArrayList<Integer> order = buildPreviewOrder(previewPeers);
         if (!foldersOnly && selected == 0) order.add(0, 13);
-        order.add(4);
+        if (!order.contains(4)) order.add(4);
         return order;
     }
 
@@ -1183,6 +1183,20 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         ArrayList<Integer> indices = new ArrayList<>(SAMPLE_COUNT);
         for (int i = 0; i < SAMPLE_COUNT; i++) indices.add(i);
         int mode = SharedConfig.getOriGramUnreadPriority();
+        if (mode == OriGramUnreadOrder.REVERSED) {
+            // Include the fifth example before reversal so it cannot remain below pins.
+            indices.add(4);
+            indices.sort((left, right) -> {
+                PreviewPeer a = peers[left], b = peers[right];
+                boolean ap = a.real == null ? a.demo.pinned : a.real.dialog.pinned;
+                boolean bp = b.real == null ? b.demo.pinned : b.real.dialog.pinned;
+                if (ap != bp) return ap ? -1 : 1;
+                int ad = a.real == null ? a.demo.date : a.real.dialog.last_message_date;
+                int bd = b.real == null ? b.demo.date : b.real.dialog.last_message_date;
+                return Integer.compare(bd, ad);
+            });
+            return org.telegram.messenger.OriGramReverseDialogOrder.reverse(indices, i -> false);
+        }
         return OriGramUnreadOrder.partition(indices, mode, i -> {
             PreviewPeer peer = peers[i];
             DialogCell.OriGramPreviewSnapshot real = peer.real;
@@ -1483,9 +1497,11 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             addControl(expanded);
             ensureGestureOverlay();
             priorityDropdown = new OriGramDropdown(getContext(), provider,
-                    tr("Приоритет непрочитанных", "Unread priority"),
+                    tr("Порядок чатов", "Chat order"),
                     new String[]{tr("Стандартный порядок", "Standard order"),
-                            tr("Под закреплёнными", "Below pinned"), tr("Над закреплёнными", "Above pinned")},
+                            tr("Непрочитанные под закреплёнными", "Unread below pinned"),
+                            tr("Непрочитанные над закреплёнными", "Unread above pinned"),
+                            tr("Обратный (эксперимент)", "Reverse (experimental)")},
                     i -> SharedConfig.getOriGramUnreadPriority() == i, i -> {
                         if (SharedConfig.getOriGramUnreadPriority() != i) beginPreviewChange();
                         SharedConfig.setOriGramUnreadPriority(i);
@@ -1493,7 +1509,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
                         queueRefreshReal();
                     }, false, null);
             priorityDropdown.setLabelIcon(R.drawable.msg_markunread);
-            priorityDropdown.setChoiceIcons(R.drawable.origram_control_list, R.drawable.msg_pin, R.drawable.msg_pinnedlist);
+            priorityDropdown.setChoiceIcons(R.drawable.origram_control_list, R.drawable.msg_pin, R.drawable.msg_pinnedlist, R.drawable.origram_control_list);
             priorityDropdown.setStandaloneOverlay(gestureOverlay);
             addControl(priorityDropdown);
             OriGramToggleButton archiveMenu = new OriGramToggleButton(getContext(), provider,

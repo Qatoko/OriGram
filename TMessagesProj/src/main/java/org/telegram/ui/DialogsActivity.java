@@ -386,6 +386,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private String origramScrollKey;
         private long origramAnchorId;
         private boolean origramAnchorAtTop;
+        private boolean origramAnchorNewest;
         private boolean origramAnchorArchiveShown;
         private int origramAnchorPosition;
         private int origramAnchorOffset;
@@ -427,6 +428,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 boolean hasHiddenArchive = dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN;
                 float tabsTranslation = scrollYOffset;
                 LinearLayoutManager layoutManager = ((LinearLayoutManager) listView.getLayoutManager());
+                if (dialogsAdapter.isOriGramIdentityAnchor()) {
+                    View anchor = null;
+                    int target = -1;
+                    int viewportTop = listView.getPaddingTop() + (int) scrollYOffset;
+                    for (int i = 0; i < listView.getChildCount(); i++) {
+                        View child = listView.getChildAt(i);
+                        if (!(child instanceof DialogCell) || child.getBottom() <= viewportTop
+                                || child.getTop() >= listView.getHeight()
+                                || anchor != null && child.getTop() >= anchor.getTop()) continue;
+                        long id = ((DialogCell) child).getDialogId();
+                        if (id == 0 || hasHiddenArchive && DialogObject.isFolderDialogId(id)) continue;
+                        int index = dialogsAdapter.findDialogPosition(id);
+                        if (index >= 0) {
+                            anchor = child;
+                            target = index;
+                        }
+                    }
+                    if (anchor != null) {
+                        layoutManager.scrollToPositionWithOffset(target, anchor.getTop() - listView.getPaddingTop());
+                    }
+                    return;
+                }
                 View view = null;
                 int position = -1;
                 int top = Integer.MAX_VALUE;
@@ -2829,6 +2852,36 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
 
+                if (isOriGramReverseDialogOrder(parentPage.dialogsType)
+                        && !getMessagesController().isPromoDialog(dialogId, false)) {
+                    // The native animated archive path relies on controller index 0/1.
+                    // In reversed lists use the same controller operation and an ID-based rebuild.
+                    int pinnedNum = dialog.pinnedNum;
+                    dialogCell.setTranslationX(0);
+                    if (viewHolder.getAdapterPosition() != RecyclerView.NO_POSITION) {
+                        parentPage.dialogsAdapter.notifyItemChanged(viewHolder.getAdapterPosition());
+                    }
+                    if (dialog.folder_id != 0) {
+                        parentPage.updateList(false);
+                        return;
+                    }
+                    int added = getMessagesController().addDialogToFolder(dialog.id, 1, -1, 0);
+                    if (added == 2 && SharedConfig.archiveHidden) SharedConfig.toggleArchiveHidden();
+                    parentPage.updateList(false);
+                    if (added == 0) return;
+                    SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+                    boolean hintShowed = preferences.getBoolean("archivehint_l", false) || SharedConfig.archiveHidden;
+                    if (!hintShowed) preferences.edit().putBoolean("archivehint_l", true).apply();
+                    final UndoView undoView = getUndoView();
+                    if (undoView != null) {
+                        undoView.showWithAction(dialog.id, hintShowed ? UndoView.ACTION_ARCHIVE : UndoView.ACTION_ARCHIVE_HINT,
+                                null, () -> {
+                                    getMessagesController().addDialogToFolder(dialog.id, 0, pinnedNum, 0);
+                                    parentPage.updateList(false);
+                                });
+                    }
+                    return;
+                }
                 slidingView = dialogCell;
                 int position = viewHolder.getAdapterPosition();
                 int count = parentPage.dialogsAdapter.getItemCount();
@@ -7202,8 +7255,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (userId == 0) {
             return null;
         }
+        String orderSuffix = isOriGramReverseDialogOrder(page.dialogsType) ? ":reverse" : "";
         if (page.dialogsType == DIALOGS_TYPE_DEFAULT) {
-            return userId + ":folder:" + folderId;
+            return userId + ":folder:" + folderId + orderSuffix;
         }
         // selectedType identifies the real tab. The controller's two filter
         // slots can be reassigned while the old page is still being laid out.
@@ -7211,11 +7265,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (page.selectedType >= 0 && page.selectedType < filters.size()) {
             MessagesController.DialogFilter filter = filters.get(page.selectedType);
             if (filter != null && !filter.isDefault()) {
-                return userId + ":filter:" + filter.id;
+                return userId + ":filter:" + filter.id + orderSuffix;
             }
         }
         MessagesController.DialogFilter filter = getPageFilter(page);
-        return filter == null ? null : userId + ":filter:" + filter.id;
+        return filter == null ? null : userId + ":filter:" + filter.id + orderSuffix;
     }
 
     public static boolean isOriFolderScrollEnabled() {
@@ -7320,6 +7374,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         page.origramLastScrollSave = 0;
         page.origramRestoreRetries = 0;
         page.origramRestoreTarget = RecyclerView.NO_POSITION;
+        page.origramAnchorNewest = false;
         if (key == null) {
             return;
         }
@@ -7330,7 +7385,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         long anchorId = prefs.getLong(key + ":id", 0);
         page.origramAnchorAtTop = prefs.getBoolean(key + ":atTop", false);
         page.origramAnchorArchiveShown = prefs.getBoolean(key + ":archiveShown", false);
-        if (anchorId == 0 && !page.origramAnchorAtTop) {
+        page.origramAnchorNewest = anchorId == 0 && !page.origramAnchorAtTop
+                && isOriGramReverseDialogOrder(page.dialogsType);
+        if (anchorId == 0 && !page.origramAnchorAtTop && !page.origramAnchorNewest) {
             return;
         }
         page.origramAnchorId = anchorId;
@@ -7368,7 +7425,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void origramRequestAnchorLoad(ViewPage page) {
-        if (!page.origramRestorePending || page.origramAnchorAtTop || page.origramRestoreLoadPosted
+        if (!page.origramRestorePending || page.origramAnchorAtTop || page.origramAnchorNewest || page.origramRestoreLoadPosted
                 || page.origramRestoreLoadAttempts >= 16
                 || page.dialogsAdapter == null
                 || page.dialogsAdapter.findDialogPosition(page.origramAnchorId) >= 0) {
@@ -7477,7 +7534,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         int position;
-        if (page.origramAnchorAtTop) {
+        if (page.origramAnchorNewest) {
+            position = page.dialogsAdapter.findOriGramNewestPosition(
+                    getDialogsArray(currentAccount, page.dialogsType, folderId, false));
+            if (position < 0) {
+                if (android.os.SystemClock.uptimeMillis() >= page.origramRestoreDeadline) origramCancelScrollRestore(page);
+                return;
+            }
+        } else if (page.origramAnchorAtTop) {
             // A top-of-folder position is a boundary, not the identity of
             // whichever chat happened to be first when the folder was left.
             if (page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive()) {
@@ -7535,7 +7599,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             Object targetItem = page.dialogsAdapter.getItem(position);
             page.origramRestoreTargetId = targetItem instanceof TLRPC.Dialog ? ((TLRPC.Dialog) targetItem).id : page.origramAnchorId;
             int offset = page.origramAnchorOffset;
-            if (page.origramAnchorAtTop) {
+            if (page.origramAnchorAtTop || page.origramAnchorNewest) {
                 offset = (int) scrollYOffset;
             } else if (origramIndependentHeader()) {
                 // Stored offset is relative to the header at save time. Rebase it
@@ -8829,11 +8893,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private boolean oriGramNearDialogLoadBoundary(ViewPage page, int sourceFolder, int firstVisible, int lastVisible) {
         ArrayList<TLRPC.Dialog> source = getDialogsArray(currentAccount, page.dialogsType, sourceFolder, dialogsListFrozen);
+        if (isOriGramReverseDialogOrder(page.dialogsType) && !dialogsListFrozen) {
+            boolean hasRealDialog = false;
+            for (TLRPC.Dialog dialog : source) {
+                if (!oriGramFixedDialog(getMessagesController(), dialog)) {
+                    hasRealDialog = true;
+                    break;
+                }
+            }
+            return !hasRealDialog || page.dialogsAdapter.isOriGramNearOldest(source, firstVisible, lastVisible);
+        }
         // Keep the native trigger for normal lists. For an existing presentation reorder,
         // also detect the old end by dialog identity; its visual position can be elsewhere.
         if (lastVisible >= source.size() - 10) return true;
-        return !dialogsListFrozen && SharedConfig.getOriGramUnreadPriority() != 0
-                && isOriGramUnreadPriorityAvailable(page.dialogsType)
+        return !dialogsListFrozen && isOriGramDialogOrderCustomized(page.dialogsType)
                 && page.dialogsAdapter.isOriGramNearOldest(source, firstVisible, lastVisible);
     }
 
@@ -8841,7 +8914,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (tabsAnimationInProgress || startedTracking || filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.isAnimatingIndicator()) {
             return;
         }
-        int visibleItemCount = Math.abs(lastVisibleItem - firstVisibleItem) + 1;
+        int visibleItemCount = isOriGramReverseDialogOrder(viewPage.dialogsType)
+                && (firstVisibleItem < 0 || lastVisibleItem < firstVisibleItem)
+                ? 0 : Math.abs(lastVisibleItem - firstVisibleItem) + 1;
         if (lastVisibleItem != RecyclerView.NO_POSITION) {
             RecyclerView.ViewHolder holder = viewPage.listView.findViewHolderForAdapterPosition(lastVisibleItem);
             if (floatingForceVisible = holder != null && holder.getItemViewType() == 11) {
@@ -8949,7 +9024,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 filterId = dialogFilter == null ? 0 : dialogFilter.id;
             }
             Object object = dialogsAdapter.getItem(position);
-            if (SharedConfig.getOriGramUnreadPriority() != 0 && isOriGramUnreadPriorityAvailable(dialogsType)
+            if (isOriGramDialogOrderCustomized(dialogsType)
                     && view instanceof DialogCell && (!(object instanceof TLRPC.Dialog)
                     || ((DialogCell) view).getDialogId() != ((TLRPC.Dialog) object).id)) {
                 return;
@@ -10960,8 +11035,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         debugLastUpdateAction = pin ? 4 : 5;
+        boolean reverseOrder = isOriGramReverseDialogOrder(viewPages[0].dialogsType);
         boolean needScroll = false;
-        if (currentPosition > scrollToPosition || !animated) {
+        if (reverseOrder || currentPosition > scrollToPosition || !animated) {
             needScroll = true;
         } else {
             setDialogsListFrozen(true);
@@ -10994,7 +11070,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
 
         if (updated) {
-            if (needScroll) {
+            if (reverseOrder) {
+                // The native pin update owns ordering; preserve the viewport rather than jumping to the old top.
+                viewPages[0].updateList(false);
+            } else if (needScroll) {
                 if (initialDialogsType != 10) {
                     hideFloatingButton(false);
                 }
@@ -11042,6 +11121,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         viewPages[0].origramScrollDirty = true;
         viewPages[0].origramHasUserScroll = true;
         int position = viewPages[0].dialogsType == 0 && hasHiddenArchive() && viewPages[0].archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0;
+        // A request to reveal stories remains a physical-top action.
+        if (!expandStories && isOriGramReverseDialogOrder(viewPages[0].dialogsType)) {
+            int newest = viewPages[0].dialogsAdapter.findOriGramNewestPosition(
+                    getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, false));
+            if (newest >= 0) position = newest;
+        }
         int offset = 0;
         if (hasStories && !expandStories && !dialogStoriesCell.isExpanded()) {
             offset = -dp(DialogStoriesCell.HEIGHT_IN_DP);
@@ -11050,7 +11135,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             setScrollY(offset);
         }
         if (animated) {
-            viewPages[0].scrollHelper.setScrollDirection(RecyclerAnimationScrollHelper.SCROLL_DIRECTION_UP);
+            int direction = isOriGramReverseDialogOrder(viewPages[0].dialogsType)
+                    && position > viewPages[0].layoutManager.findFirstVisibleItemPosition()
+                    ? RecyclerAnimationScrollHelper.SCROLL_DIRECTION_DOWN : RecyclerAnimationScrollHelper.SCROLL_DIRECTION_UP;
+            viewPages[0].scrollHelper.setScrollDirection(direction);
             viewPages[0].scrollHelper.scrollToPosition(position, offset, false, true);
             resetScroll();
         } else {
@@ -11809,14 +11897,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 viewPage.updateList(true);
             } else {
                 viewPage.updateList(false);
-                if (newItemCount > oldItemCount && initialDialogsType != 11 && initialDialogsType != 12 && initialDialogsType != 13) {
+                if (!isOriGramReverseDialogOrder(viewPage.dialogsType) && newItemCount > oldItemCount && initialDialogsType != 11 && initialDialogsType != 12 && initialDialogsType != 13) {
                     viewPage.recyclerItemsEnterAnimator.showItemsAnimated(oldItemCount);
                 }
             }
         } else {
             updateVisibleRows(MessagesController.UPDATE_MASK_NEW_MESSAGE);
             int newItemCount = viewPage.dialogsAdapter.getItemCount();
-            if (newItemCount > oldItemCount && initialDialogsType != 11 && initialDialogsType != 12 && initialDialogsType != 13) {
+            if (!isOriGramReverseDialogOrder(viewPage.dialogsType) && newItemCount > oldItemCount && initialDialogsType != 11 && initialDialogsType != 12 && initialDialogsType != 13) {
                 viewPage.recyclerItemsEnterAnimator.showItemsAnimated(oldItemCount);
             }
         }
@@ -11924,7 +12012,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (filterTabsView != null) filterTabsView.refreshOriGramFolderPresentation();
             updateVisibleRows(mask);
             if ((mask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0
-                    && SharedConfig.getOriGramUnreadPriority() != 0 && !dialogsListFrozen && !isPaused && viewPages != null) {
+                    && SharedConfig.getOriGramUnreadPriority() != 0
+                    && SharedConfig.getOriGramUnreadPriority() != org.telegram.messenger.OriGramUnreadOrder.REVERSED
+                    && !dialogsListFrozen && !isPaused && viewPages != null) {
                 for (ViewPage page : viewPages) {
                     if (page.getVisibility() == View.VISIBLE && isOriGramUnreadPriorityAvailable(page.dialogsType)) {
                         page.updateList(false);
@@ -12350,6 +12440,22 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && (type == DIALOGS_TYPE_DEFAULT || type == DIALOGS_TYPE_FOLDER1 || type == DIALOGS_TYPE_FOLDER2);
     }
 
+    public boolean isOriGramReverseDialogOrder(int type) {
+        return folderId == 0 && isOriGramUnreadPriorityAvailable(type)
+                && SharedConfig.getOriGramUnreadPriority() == org.telegram.messenger.OriGramUnreadOrder.REVERSED;
+    }
+
+    public boolean isOriGramDialogOrderCustomized(int type) {
+        int mode = SharedConfig.getOriGramUnreadPriority();
+        return mode != 0 && isOriGramUnreadPriorityAvailable(type)
+                && (mode != org.telegram.messenger.OriGramUnreadOrder.REVERSED || isOriGramReverseDialogOrder(type));
+    }
+
+    private boolean oriGramFixedDialog(MessagesController controller, TLRPC.Dialog dialog) {
+        return dialog instanceof TLRPC.TL_dialogFolder || dialog instanceof DialogsHeader
+                || dialog instanceof TLRPC.TL_dialogCommunity || controller.isPromoDialog(dialog.id, false);
+    }
+
     /** Local presentation order. The controller's date/pin order is not modified. */
     public ArrayList<TLRPC.Dialog> getDisplayDialogsArray(int account, int type, int folder, boolean frozen) {
         ArrayList<TLRPC.Dialog> source = getDialogsArray(account, type, folder, frozen);
@@ -12358,6 +12464,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return source;
         }
         MessagesController controller = AccountInstance.getInstance(account).getMessagesController();
+        if (mode == org.telegram.messenger.OriGramUnreadOrder.REVERSED) {
+            return isOriGramReverseDialogOrder(type)
+                    ? org.telegram.messenger.OriGramReverseDialogOrder.reverse(source, dialog -> oriGramFixedDialog(controller, dialog))
+                    : source;
+        }
         MessagesController.DialogFilter filter = type == DIALOGS_TYPE_FOLDER1 || type == DIALOGS_TYPE_FOLDER2
                 ? controller.selectedDialogFilter[type - DIALOGS_TYPE_FOLDER1] : null;
         final boolean unmutedOnly = SharedConfig.isOriGramUnreadUnmutedOnly();
