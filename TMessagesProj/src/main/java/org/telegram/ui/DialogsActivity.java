@@ -3762,10 +3762,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 showItemOptions();
             });
             optionsItem.setOnLongClickListener(v -> {
+                if (oriGramCanRememberFolder()) {
+                    if (isPaused || searching || searchIsShowed || origramSwitchingFolders()
+                            || actionBar == null || actionBar.isActionModeShowed()
+                            || getParentLayout() == null || getParentLayout().isTransitionAnimationInProgress()) return true;
+                    OriGramChatListHeaderSettingsActivity editor = new OriGramChatListHeaderSettingsActivity();
+                    editor.setCurrentAccount(currentAccount);
+                    presentFragment(editor);
+                    return true;
+                }
                 getContactsController().loadGlobalPrivacySetting();
                 showItemOptions();
                 return true;
             });
+            if (oriGramCanRememberFolder()) {
+                androidx.core.view.ViewCompat.replaceAccessibilityAction(optionsItem,
+                        androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+                        org.telegram.messenger.OriGramSettingsStrings.ogText("list_header_edit_action"),
+                        (view, arguments) -> view.performLongClick());
+            }
         }
 
         oriGramApplyHeaderButtonOrder();
