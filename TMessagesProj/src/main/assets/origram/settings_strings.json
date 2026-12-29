@@ -1,5 +1,8 @@
 {
   "en": {
+    "attachment_order_local": "Local file",
+    "attachment_order_forwarded": "Forwarded file",
+    "attachment_order_group_hint": "Forwarded files are sent before local uploads. You can change the order within each group.",
     "attachment_order_title": "Attachment order",
     "attachment_order_up": "Move up",
     "attachment_order_down": "Move down",
@@ -383,6 +386,9 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "attachment_order_local": "Локальный файл",
+    "attachment_order_forwarded": "Пересылаемый файл",
+    "attachment_order_group_hint": "Пересылаемые файлы отправляются перед локальными. Порядок можно изменить внутри каждой группы.",
     "attachment_order_title": "Порядок вложений",
     "attachment_order_up": "Переместить выше",
     "attachment_order_down": "Переместить ниже",

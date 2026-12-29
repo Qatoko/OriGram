@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 import static org.telegram.messenger.OriGramSettingsStrings.ogText;
 
@@ -38,6 +39,12 @@ final class OriGramAttachmentOrderDialog {
 
     static <T> void show(Context context, Theme.ResourcesProvider provider, List<T> original,
                          Function<T, CharSequence> title, Consumer<ArrayList<T>> apply) {
+        show(context, provider, original, title, item -> 0, null, apply);
+    }
+
+    static <T> void show(Context context, Theme.ResourcesProvider provider, List<T> original,
+                         Function<T, CharSequence> title, ToIntFunction<T> group,
+                         CharSequence explanation, Consumer<ArrayList<T>> apply) {
         final ArrayList<T> working = new ArrayList<>(original);
         final RecyclerView list = new RecyclerView(context);
         list.setLayoutManager(new LinearLayoutManager(context));
@@ -94,7 +101,8 @@ final class OriGramAttachmentOrderDialog {
             public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
                 RowHolder holder = new RowHolder();
                 holder.handle.setOnTouchListener((v, event) -> {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN && holder.getAdapterPosition() != RecyclerView.NO_POSITION) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN && holder.handle.isEnabled()
+                            && holder.getAdapterPosition() != RecyclerView.NO_POSITION) {
                         list.getParent().requestDisallowInterceptTouchEvent(true);
                         touch[0].startDrag(holder);
                         return true;
@@ -108,7 +116,8 @@ final class OriGramAttachmentOrderDialog {
 
             private void move(RowHolder holder, int delta) {
                 int from = holder.getAdapterPosition();
-                if (OriGramAttachmentOrder.move(working, from, from + delta)) {
+                if (OriGramAttachmentOrder.canMoveWithinGroup(working, from, from + delta, group)
+                        && OriGramAttachmentOrder.move(working, from, from + delta)) {
                     notifyItemMoved(from, from + delta);
                     notifyItemRangeChanged(Math.min(from, from + delta), 2);
                 }
@@ -117,10 +126,14 @@ final class OriGramAttachmentOrderDialog {
             @Override
             public void onBindViewHolder(@NonNull RowHolder holder, int position) {
                 holder.label.setText(title.apply(working.get(position)));
-                holder.up.setEnabled(position > 0);
-                holder.up.setAlpha(position > 0 ? 1f : .3f);
-                holder.down.setEnabled(position + 1 < working.size());
-                holder.down.setAlpha(position + 1 < working.size() ? 1f : .3f);
+                boolean canUp = OriGramAttachmentOrder.canMoveWithinGroup(working, position, position - 1, group);
+                boolean canDown = OriGramAttachmentOrder.canMoveWithinGroup(working, position, position + 1, group);
+                holder.up.setEnabled(canUp);
+                holder.up.setAlpha(canUp ? 1f : .3f);
+                holder.down.setEnabled(canDown);
+                holder.down.setAlpha(canDown ? 1f : .3f);
+                holder.handle.setAlpha(canUp || canDown ? 1f : .3f);
+                holder.handle.setEnabled(canUp || canDown);
             }
 
             @Override public int getItemCount() { return working.size(); }
@@ -128,10 +141,15 @@ final class OriGramAttachmentOrderDialog {
         touch[0] = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
             @Override public boolean isLongPressDragEnabled() { return false; }
             @Override public boolean isItemViewSwipeEnabled() { return false; }
+            @Override public boolean canDropOver(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder from,
+                                                @NonNull RecyclerView.ViewHolder to) {
+                return OriGramAttachmentOrder.canMoveWithinGroup(working, from.getAdapterPosition(), to.getAdapterPosition(), group);
+            }
             @Override public boolean onMove(@NonNull RecyclerView recycler, @NonNull RecyclerView.ViewHolder from,
                                             @NonNull RecyclerView.ViewHolder to) {
                 int a = from.getAdapterPosition(), b = to.getAdapterPosition();
-                if (!OriGramAttachmentOrder.move(working, a, b)) return false;
+                if (!OriGramAttachmentOrder.canMoveWithinGroup(working, a, b, group)
+                        || !OriGramAttachmentOrder.move(working, a, b)) return false;
                 adapter.notifyItemMoved(a, b);
                 return true;
             }
@@ -144,12 +162,13 @@ final class OriGramAttachmentOrderDialog {
         });
         list.setAdapter(adapter);
         touch[0].attachToRecyclerView(list);
-        new AlertDialog.Builder(context, provider)
-                .setTitle(ogText("attachment_order_title"))
-                .setView(list, Math.min(336, working.size() * 56))
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, provider)
+                .setTitle(ogText("attachment_order_title"));
+        if (!TextUtils.isEmpty(explanation)) builder.setMessage(explanation);
+        builder.setView(list, Math.min(336, working.size() * 56))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .setPositiveButton(ogText("attachment_order_apply"), (dialog, which) -> {
-                    if (OriGramAttachmentOrder.isPermutation(original, working)) apply.accept(new ArrayList<>(working));
+                    if (OriGramAttachmentOrder.isGroupedPermutation(original, working, group)) apply.accept(new ArrayList<>(working));
                 }).show();
     }
 }

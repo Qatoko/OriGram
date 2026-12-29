@@ -6,6 +6,19 @@ import java.util.Arrays;
 import static org.junit.Assert.*;
 
 public class OriGramAttachmentOrderTest {
+    @Test public void mixedGroupsStaySeparate() {
+        ArrayList<String> original = new ArrayList<>(Arrays.asList("r1", "r2", "l1", "l2"));
+        java.util.function.ToIntFunction<String> group = key -> key.startsWith("l") ? 1 : 0;
+        assertTrue(OriGramAttachmentOrder.canMoveWithinGroup(original, 0, 1, group));
+        assertTrue(OriGramAttachmentOrder.canMoveWithinGroup(original, 3, 2, group));
+        assertFalse(OriGramAttachmentOrder.canMoveWithinGroup(original, 1, 2, group));
+        assertFalse(OriGramAttachmentOrder.canMoveWithinGroup(original, 2, 0, group));
+        assertFalse(OriGramAttachmentOrder.canMoveWithinGroup(original, 0, -1, group));
+        assertTrue(OriGramAttachmentOrder.isGroupedPermutation(original, Arrays.asList("r2", "r1", "l2", "l1"), group));
+        assertFalse(OriGramAttachmentOrder.isGroupedPermutation(original, Arrays.asList("r1", "l1", "r2", "l2"), group));
+        assertFalse(OriGramAttachmentOrder.isGroupedPermutation(original, Arrays.asList("r1", "r1", "l2", "l1"), group));
+    }
+
     @Test public void stableMoveAndMembership() {
         ArrayList<String> original = new ArrayList<>(Arrays.asList("a", "b", "c", "d"));
         ArrayList<String> items = new ArrayList<>(original);

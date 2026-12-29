@@ -791,7 +791,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         final ChatAttachAlert.HeaderSpec spec = super.getHeaderSpec();
         if (usesOriGramDocumentSheet()) spec.halfTitle = spec.title;
         if (canOriGramReorderFiles()) {
-            spec.title = spec.halfTitle = OriGramAttachmentOrderDialog.headerTitle(selectedFilesOrder.size());
+            spec.title = spec.halfTitle = OriGramAttachmentOrderDialog.headerTitle(getSelectedItemsCount());
             spec.titleClick = spec.halfTitleClick = oriGramReorderFiles;
             spec.halfTitleArrow = org.telegram.ui.ActionBar.SimpleActionBar.TITLE_ARROW_MENU;
         }
@@ -803,24 +803,58 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     private boolean canOriGramReorderFiles() {
         return usesOriGramDocumentSheet() && parentAlert.isOriGramChatAttachment()
                 && !parentAlert.isPollAttach && !canSelectOnlyImageFiles && !sendPressed && !oriGramCheckingDocuments
-                && selectedMessages.isEmpty() && selectedFilesOrder.size() >= 2
+                && (selectedMessages.size() >= 2 || selectedFilesOrder.size() >= 2)
                 && selectedFiles.size() == selectedFilesOrder.size();
     }
 
     private void showOriGramFileOrder() {
         if (!canOriGramReorderFiles() || parentAlert.getCurrentAttachLayout() != this
                 || parentAlert.getNextAttachLayout() != null) return;
-        final ArrayList<String> before = new ArrayList<>(selectedFilesOrder);
+        // The native chat delegate forwards existing messages first, then
+        // prepares local documents. Do not promise arbitrary interleaving.
+        final ArrayList<String> filesBefore = new ArrayList<>(selectedFilesOrder);
+        final ArrayList<FilteredSearchView.MessageHashId> messagesBefore = new ArrayList<>(selectedMessages.keySet());
+        final ArrayList<Object> before = new ArrayList<>();
+        before.addAll(messagesBefore);
+        before.addAll(filesBefore);
+        final boolean mixed = !messagesBefore.isEmpty() && !filesBefore.isEmpty();
         final long epoch = oriGramSendEpoch;
-        OriGramAttachmentOrderDialog.show(getContext(), resourcesProvider, before,
-                path -> new File(path).getName(), after -> {
+        OriGramAttachmentOrderDialog.show(getContext(), resourcesProvider, before, key -> {
+            if (key instanceof String) {
+                String name = new File((String) key).getName();
+                return mixed ? org.telegram.messenger.OriGramSettingsStrings.ogText("attachment_order_local") + ": " + name : name;
+            }
+            MessageObject message = selectedMessages.get(key);
+            String name = message == null ? "" : message.getDocumentName();
+            if (TextUtils.isEmpty(name) && message != null) name = message.getFileName();
+            if (TextUtils.isEmpty(name)) name = org.telegram.messenger.OriGramSettingsStrings.ogText("attachment_order_forwarded");
+            return mixed ? org.telegram.messenger.OriGramSettingsStrings.ogText("attachment_order_forwarded") + ": " + name : name;
+        }, key -> key instanceof String ? 1 : 0,
+                mixed ? org.telegram.messenger.OriGramSettingsStrings.ogText("attachment_order_group_hint") : null, after -> {
             if (!canOriGramReorderFiles() || epoch != oriGramSendEpoch
                     || !parentAlert.isShowing() || parentAlert.isDismissed()
                     || parentAlert.getCurrentAttachLayout() != this || parentAlert.getNextAttachLayout() != null
-                    || !before.equals(selectedFilesOrder) || before.equals(after)) return;
+                    || !filesBefore.equals(selectedFilesOrder)
+                    || !messagesBefore.equals(new ArrayList<>(selectedMessages.keySet()))
+                    || before.equals(after)) return;
+            final ArrayList<String> filesAfter = new ArrayList<>();
+            final java.util.LinkedHashMap<FilteredSearchView.MessageHashId, MessageObject> messagesAfter = new java.util.LinkedHashMap<>();
+            for (Object key : after) {
+                if (key instanceof String) {
+                    if (!selectedFiles.containsKey(key)) return;
+                    filesAfter.add((String) key);
+                } else if (key instanceof FilteredSearchView.MessageHashId) {
+                    MessageObject message = selectedMessages.get(key);
+                    if (message == null) return;
+                    messagesAfter.put((FilteredSearchView.MessageHashId) key, message);
+                } else return;
+            }
+            if (filesAfter.size() != filesBefore.size() || messagesAfter.size() != messagesBefore.size()) return;
             oriGramSendEpoch++;
             selectedFilesOrder.clear();
-            selectedFilesOrder.addAll(after);
+            selectedFilesOrder.addAll(filesAfter);
+            selectedMessages.clear();
+            selectedMessages.putAll(messagesAfter);
         });
     }
 
