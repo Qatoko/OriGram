@@ -523,6 +523,23 @@ public class SharedConfig {
     public static int bubbleRadius = 17;
     private static volatile int oriGramStickerSize = 100;
     private static volatile int oriGramStickerRadius;
+    public static final int ORIGRAM_COMPOSER_TEXT_DEFAULT = 18;
+    public static final int ORIGRAM_COMPOSER_TEXT_MIN = 14;
+    public static final int ORIGRAM_COMPOSER_TEXT_MAX = 22;
+    private static volatile int oriGramComposerTextSize = ORIGRAM_COMPOSER_TEXT_DEFAULT;
+
+    public static int oriGramComposerTextSize() { return oriGramComposerTextSize; }
+
+    private static int clampOriGramComposerTextSize(int value) {
+        return Math.max(ORIGRAM_COMPOSER_TEXT_MIN, Math.min(ORIGRAM_COMPOSER_TEXT_MAX, value));
+    }
+
+    public static void setOriGramComposerTextSize(int value) {
+        value = clampOriGramComposerTextSize(value);
+        if (oriGramComposerTextSize == value) return;
+        oriGramComposerTextSize = value;
+        MessagesController.getGlobalMainSettings().edit().putInt("oriGramComposerTextSize", value).apply();
+    }
 
     public static int oriGramStickerSize() { return oriGramStickerSize; }
     public static int oriGramStickerRadius() { return oriGramStickerRadius; }
@@ -837,6 +854,7 @@ public class SharedConfig {
             bubbleRadius = preferences.getInt("bubbleRadius", 17);
             oriGramStickerSize = Math.max(50, Math.min(100, preferences.getInt("oriGramStickerSize", 100)));
             oriGramStickerRadius = Math.max(0, Math.min(32, preferences.getInt("oriGramStickerRadius", 0)));
+            oriGramComposerTextSize = clampOriGramComposerTextSize(preferences.getInt("oriGramComposerTextSize", ORIGRAM_COMPOSER_TEXT_DEFAULT));
             ivFontSize = preferences.getInt("iv_font_size", fontSize);
             allowBigEmoji = preferences.getBoolean("allowBigEmoji", true);
             useSystemEmoji = preferences.getBoolean("useSystemEmoji", false);

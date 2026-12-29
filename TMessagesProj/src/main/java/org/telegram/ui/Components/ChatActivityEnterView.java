@@ -8895,7 +8895,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         updateFieldHint(false);
         messageEditText.setSingleLine(false);
         messageEditText.setMaxLines(6);
-        messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        updateOriGramComposerTextSize();
         messageEditText.setGravity(Gravity.BOTTOM);
         messageEditText.setPadding(0, dp(9), 0, dp(10));
         messageEditText.setBackgroundDrawable(null);
@@ -11552,8 +11552,19 @@ public class ChatActivityEnterView extends FrameLayout implements
         }, 500);
     }
 
+    private void updateOriGramComposerTextSize() {
+        if (messageEditText == null) return;
+        int size = isChat && parentFragment != null ? SharedConfig.oriGramComposerTextSize()
+                : SharedConfig.ORIGRAM_COMPOSER_TEXT_DEFAULT;
+        float px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, size, getResources().getDisplayMetrics());
+        if (Math.abs(messageEditText.getTextSize() - px) > .01f) {
+            messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+        }
+    }
+
     public void onResume() {
         isPaused = false;
+        updateOriGramComposerTextSize();
         if (messageEditText instanceof ChatActivityEditTextCaption) {
             ((ChatActivityEditTextCaption) messageEditText).composerHistory.boundary();
         }

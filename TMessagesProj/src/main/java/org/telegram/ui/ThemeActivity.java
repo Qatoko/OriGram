@@ -2963,6 +2963,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final HeaderGestureSample userHeaderGesture, channelHeaderGesture;
         private CharSequence previewUserSubtitle, previewChannelSubtitle;
         final java.util.LinkedHashMap<MessageOption, OriGramToggleButton> chatUiControls = new java.util.LinkedHashMap<>();
+        private org.telegram.ui.Components.OriGramCapsuleSlider composerTextSize;
         private OriGramSettingsCapsules.Dependency headerRecentDependency, headerDownDependency;
         final int sampleSeenTime = Math.max(1, org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime() - 7 * 60 - 23);
         final FrameLayout previewArea;
@@ -3853,6 +3854,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             headerDownDependency = OriGramSettingsCapsules.dependentRows(gestures, down, downSearch);
             headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), false);
             content = pages[COMPOSER_TAB];
+            composerTextSize = new org.telegram.ui.Components.OriGramCapsuleSlider(context, getResourceProvider(),
+                    ogText("composer_text_size"), value -> Integer.toString(value), value -> {
+                SharedConfig.setOriGramComposerTextSize(value);
+                composerPreview.refreshOptions();
+            }, true, true);
+            composerTextSize.setLabelIcon(R.drawable.origram_control_text);
+            composerTextSize.setState(SharedConfig.ORIGRAM_COMPOSER_TEXT_MIN, SharedConfig.ORIGRAM_COMPOSER_TEXT_MAX,
+                    SharedConfig.oriGramComposerTextSize());
+            content.addView(composerTextSize, LayoutHelper.createLinear(-1, -2));
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, composerTextSize);
             OriGramToggleButton inertia = chatUiSwitch(context, MessageOption.COMPOSER_INERTIA, R.drawable.ori_native_resize);
             OriGramToggleButton caret = chatUiSwitch(context, MessageOption.COMPOSER_KEEP_CARET, R.drawable.origram_control_text);
             OriGramToggleButton arrow = chatUiSwitch(context, MessageOption.COMPOSER_CURSOR_ARROW, R.drawable.origram_control_text);
@@ -3909,8 +3920,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
+        private View[] chatUiResetControls(int tab) {
+            java.util.ArrayList<View> controls = new java.util.ArrayList<>(chatUiControlsForTab(tab).values());
+            if (tab == COMPOSER_TAB) controls.add(composerTextSize);
+            return controls.toArray(new View[0]);
+        }
+
         private int findResetControl(float x, float y) {
-            View[] controls = isChatUiTab(selectedTab) ? chatUiControlsForTab(selectedTab).values().toArray(new View[0])
+            View[] controls = isChatUiTab(selectedTab) ? chatUiResetControls(selectedTab)
                     : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
                     postFontSize, postBubbleRadius, postSeconds,
                     postAppearanceControls.get(MessageOption.EDITED_ICON),
@@ -3946,6 +3963,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     }
                     index++;
+                }
+                if (selectedTab == COMPOSER_TAB && (which == -1 || which == index)) {
+                    SharedConfig.setOriGramComposerTextSize(SharedConfig.ORIGRAM_COMPOSER_TEXT_DEFAULT);
                 }
                 if (headerRecentDependency != null) headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), true);
                 if (headerDownDependency != null) headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), true);
@@ -4472,6 +4492,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 entry.getValue().setChecked(entry.getKey().enabled());
                 entry.getValue().updateColors();
             }
+            composerTextSize.setState(SharedConfig.ORIGRAM_COMPOSER_TEXT_MIN, SharedConfig.ORIGRAM_COMPOSER_TEXT_MAX,
+                    SharedConfig.oriGramComposerTextSize());
+            composerTextSize.updateColors();
             refreshChatUiPreview();
             refreshSharedAppearanceControls(true);
             updateSecondsButton();

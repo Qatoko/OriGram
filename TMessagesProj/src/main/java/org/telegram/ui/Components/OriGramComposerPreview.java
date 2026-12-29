@@ -17,6 +17,7 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.OriGramSettingsStrings;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SharedConfig.MessageOption;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.messenger.R;
@@ -30,6 +31,7 @@ public final class OriGramComposerPreview extends FrameLayout {
     private final View reset;
     private final OriGramComposerScroll scroll;
     private int scrollOptions = -1;
+    private int composerTextSize = -1;
     private boolean colorsInitialized;
     private int backgroundColor, textColor, cursorColor;
     public static final int DRAFT_PREVIEW_HEIGHT_DP = OriGramDraftCapsule.HEIGHT_DP + OriGramDraftCapsule.GAP_DP;
@@ -66,7 +68,7 @@ public final class OriGramComposerPreview extends FrameLayout {
         field.setSingleLine(false);
         field.setHorizontallyScrolling(false);
         field.setGravity(Gravity.TOP | Gravity.START);
-        field.setTextSize(15);
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, SharedConfig.oriGramComposerTextSize());
         field.setBackground(null);
         field.setPadding(dp(13), dp(10), dp(10), dp(10));
         field.setShowSoftInputOnFocus(false);
@@ -116,6 +118,12 @@ public final class OriGramComposerPreview extends FrameLayout {
     }
 
     public void refreshOptions() {
+        int size = SharedConfig.oriGramComposerTextSize();
+        if (composerTextSize != size) {
+            composerTextSize = size;
+            scroll.cancel();
+            field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size);
+        }
         int background = Theme.getColor(Theme.key_chat_messagePanelBackground, provider);
         int text = Theme.getColor(Theme.key_chat_messagePanelText, provider);
         int cursor = Theme.getColor(Theme.key_chat_messagePanelCursor, provider);
