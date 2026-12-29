@@ -1625,6 +1625,44 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION = 122;
     public final static int OPTION_ORIGRAM_BLOCK_PEER = 123;
     public final static int OPTION_ORIGRAM_SENDER_PROFILE = 124;
+    public final static int OPTION_ORIGRAM_SAVE_TO_SAVED = 125;
+
+    private boolean oriGramCanSaveToSaved(MessageObject message) {
+        long self = getUserConfig().getClientUserId();
+        if (self == 0 || getMessagesController().getUser(self) == null || dialog_id == self
+                || chatMode != MODE_DEFAULT || currentEncryptedChat != null || ChatObject.isMonoForum(currentChat)
+                || dialog_id == UserObject.VERIFY || isPeerNoForwards()
+                || message == null || message.messageOwner == null || message.getDialogId() != dialog_id
+                || message.getId() <= 0 || !message.isSent() || message.isEditing()
+                || message.getGroupId() != 0 || selectedObjectGroup != null
+                || message.isEphemeral() || message.isSponsored() || message.isSecretMedia() || message.isPaid()
+                || message.messageOwner.ttl_period != 0
+                || message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                || !message.canForwardMessage()
+                || !OriGramMessageMenuEditor.isSaveToSavedEnabled(ChatObject.isChannelAndNotMegaGroup(currentChat))) return false;
+        int type = message.type;
+        return type == MessageObject.TYPE_TEXT || type == MessageObject.TYPE_PHOTO
+                || type == MessageObject.TYPE_VIDEO || type == MessageObject.TYPE_FILE || type == MessageObject.TYPE_MUSIC;
+    }
+
+    private void oriGramSaveToSaved(MessageObject message) {
+        if (isFinished || getParentActivity() == null || !oriGramCanSaveToSaved(message)) return;
+        if (getMessagesController().isFrozen()) {
+            AccountFrozenAlert.show(currentAccount);
+            return;
+        }
+        long self = getUserConfig().getClientUserId();
+        ArrayList<MessageObject> messages = new ArrayList<>();
+        messages.add(message);
+        int result = getSendMessagesHelper().sendMessage(messages, self, false, false, true, 0, 0L);
+        if (result != 0) {
+            AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
+            return;
+        }
+        BulletinFactory.createForwardedBulletin(getContext(), this, null, 1, self, 1,
+                getThemedColor(Theme.key_undo_background), getThemedColor(Theme.key_undo_infoColor),
+                Bulletin.DURATION_PROLONG, null, null).allowBlur().show();
+    }
 
     private long oriGramSenderProfileId(MessageObject message) {
         if (chatMode != MODE_DEFAULT || currentEncryptedChat != null || currentChat == null
@@ -37980,6 +38018,10 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_ORIGRAM_SAVE_TO_SAVED: {
+                oriGramSaveToSaved(selectedObject);
+                break;
+            }
             case OPTION_ORIGRAM_SENDER_PROFILE: {
                 long userId = oriGramSenderProfileId(selectedObject);
                 if (userId != 0 && !isFinished) openUserProfile(userId);
@@ -50156,6 +50198,13 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
             }
+        }
+
+        int nativeForward = options.indexOf(OPTION_FORWARD);
+        if (nativeForward >= 0 && oriGramCanSaveToSaved(selectedObject)) {
+            options.add(nativeForward + 1, OPTION_ORIGRAM_SAVE_TO_SAVED);
+            items.add(nativeForward + 1, org.telegram.messenger.OriGramSettingsStrings.ogText("message_save_to_saved"));
+            icons.add(nativeForward + 1, R.drawable.outline_saved_24);
         }
 
         if (oriGramCanBlockPrivatePeer(selectedObject)) {

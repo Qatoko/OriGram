@@ -78,7 +78,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static boolean isOptionalAction(String key) {
-        return "block_peer".equals(key) || "sender_profile".equals(key);
+        return "block_peer".equals(key) || "sender_profile".equals(key) || "save_to_saved".equals(key);
     }
 
     private static boolean isMenuOnlyAction(String key) {
@@ -99,6 +99,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (key.equals(saved)) return true;
         }
         return false;
+    }
+
+    public static boolean isSaveToSavedEnabled(boolean posts) {
+        return explicitlyEnabled(prefs(posts), "save_to_saved");
     }
 
     public static boolean isSenderProfileEnabled() {
@@ -177,6 +181,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("rate_call", R.string.CallMessageReportProblem, R.drawable.msg_fave, ChatActivity.OPTION_RATE_CALL),
         new Entry("stop_location", R.string.StopLiveLocation, R.drawable.msg_cancel, ChatActivity.OPTION_STOP_LIVE_LOCATION),
         new Entry("forward", R.string.Forward, R.drawable.msg_forward, ChatActivity.OPTION_FORWARD),
+        new Entry("save_to_saved", R.string.SavedMessages, R.drawable.outline_saved_24, ChatActivity.OPTION_ORIGRAM_SAVE_TO_SAVED),
         new Entry("poll_stats", R.string.PollV2MenuViewStats, R.drawable.msg_stats, ChatActivity.OPTION_VIEW_STATISTICS),
         new Entry("unvote", R.string.Unvote, R.drawable.msg_unvote, ChatActivity.OPTION_UNVOTE),
         new Entry("stop_poll", R.string.StopPoll, R.drawable.msg_pollstop, ChatActivity.OPTION_STOP_POLL_OR_QUIZ),
@@ -196,7 +201,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static Entry[] createPostEntries() {
         ArrayList<Entry> entries = new ArrayList<>();
         for (Entry e : ENTRIES) {
-            if (!e.key.equals("thread") && !e.key.equals("topic") && !isOptionalAction(e.key)
+            if (!e.key.equals("thread") && !e.key.equals("topic") && (!isOptionalAction(e.key) || "save_to_saved".equals(e.key))
                     && !e.key.equals("call_again") && !e.key.equals("rate_call")) {
                 if (e.key.equals("report")) {
                     entries.add(new Entry("fact_check", R.string.AddFactCheck, R.drawable.menu_factcheck, ChatActivity.OPTION_FACT_CHECK));
@@ -378,6 +383,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static CharSequence displayLabel(Entry e, boolean overflow) {
+        if (!overflow && "save_to_saved".equals(e.key)) return OriGramSettingsStrings.ogText("message_save_to_saved");
         if (!overflow && "apply_file".equals(e.key)) {
             return "ru".equals(OriGramSettingsStrings.language()) ? "Применить тему / язык" : "Apply theme / language";
         }
@@ -2550,11 +2556,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             header(tr("Личная переписка", "Private chat"), OVERFLOW_PRIVATE,
                     "mute", "call", "video_call", "search", "translate", "contact", "timer", "wallpaper", "shortcut", "clear", "delete");
             bubble(tr("Привет! Проверим новое меню?", "Hi! Shall we test the new menu?"), false, false,
-                    "reply", "copy", "forward", "pin", "translate", "block_peer", "delete");
+                    "reply", "copy", "forward", "save_to_saved", "pin", "translate", "block_peer", "delete");
             bubble(tr("Да! Попробуй нажать на сообщение.", "Yes! Try tapping a message."), true, false,
-                    "reply", "copy", "forward", "pin", "translate", "edit", "delete");
+                    "reply", "copy", "forward", "save_to_saved", "pin", "translate", "edit", "delete");
             bubble(tr("📎  Пример файла.pdf", "📎  Sample file.pdf"), false, false,
-                    "reply", "save_file", "share", "forward", "pin", "block_peer", "delete");
+                    "reply", "save_file", "share", "forward", "save_to_saved", "pin", "block_peer", "delete");
             bubble(tr("GIF · Не сохранён локально", "GIF · Not saved locally"), false, false,
                     "reply", "gif", "local_gif", "forward", "pin", "block_peer", "delete");
             bubble(tr("Контакт · Алексей", "Contact · Alex"), false, false,
@@ -2568,11 +2574,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             header(tr("Групповой чат", "Group chat"), OVERFLOW_GROUP,
                     "topics", "mute", "search", "boost", "translate", "report", "wallpaper", "clear", "open_forum", "close_topic", "delete");
             bubble(tr("Миша · Обсуждение проекта", "Misha · Project discussion"), false, false,
-                    "reply", "copy", "thread", "topic", "forward", "pin", "translate", "report", "delete");
+                    "reply", "copy", "thread", "topic", "forward", "save_to_saved", "sender_profile", "pin", "translate", "report", "delete");
             bubble(tr("📷  Пример фотографии", "📷  Sample photo"), true, false,
-                    "reply", "save_gallery", "save_file", "share", "forward", "pin", "edit", "delete");
+                    "reply", "save_gallery", "save_file", "share", "forward", "save_to_saved", "pin", "edit", "delete");
             bubble(tr("А здесь обычный текст в группе.", "And here is regular group text."), false, false,
-                    "reply", "copy", "forward", "pin", "translate", "report", "delete");
+                    "reply", "copy", "forward", "save_to_saved", "sender_profile", "pin", "translate", "report", "delete");
             bubble(tr("Опрос\nКакой вариант выбрать?\n○ Первый     ○ Второй", "Poll\nWhich option to choose?\n○ First     ○ Second"), true, false,
                     "reply", "forward", "poll_stats", "unvote", "stop_poll", "pin", "delete");
             bubble(tr("Список задач\n☑ Проверить меню\n☐ Проверить сборку", "Checklist\n☑ Check menu\n☐ Check build"), true, false,
@@ -2580,11 +2586,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
             header(tr("Канал", "Channel"), OVERFLOW_CHANNEL,
                     "mute", "direct", "search", "boost", "translate", "report", "wallpaper", "clear", "delete");
             bubble(tr("Новый пост\nСегодня тестируем оформление OriGram.", "New post\nToday we are testing OriGram's appearance."), false, true,
-                    "copy", "copy_link", "forward", "pin", "translate", "report", "fact_check", "delete");
+                    "copy", "copy_link", "forward", "save_to_saved", "pin", "translate", "report", "fact_check", "delete");
             bubble(tr("Опрос\nКакой вариант вам нравится?\n○ Первый     ○ Второй", "Poll\nWhich option do you like?\n○ First     ○ Second"), false, true,
                     "copy_link", "forward", "poll_stats", "unvote", "report", "delete");
             bubble(tr("📷  Пост с фотографией", "📷  Photo post"), false, true,
-                    "copy_link", "save_gallery", "save_file", "share", "forward", "report", "delete");
+                    "copy_link", "save_gallery", "save_file", "share", "forward", "save_to_saved", "report", "delete");
             bubble(tr("GIF · Сохранён локально", "GIF · Saved locally"), false, true,
                     "copy_link", "gif", "sample_saved_local_gif", "forward", "report", "delete");
             bubble(tr("Тема · example.attheme", "Theme · example.attheme"), false, true,
@@ -2592,7 +2598,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             bubble(tr("Язык · example.xml", "Language · example.xml"), false, true,
                     "copy_link", "sample_language_file", "save_file", "share", "forward", "report", "delete");
             bubble(tr("Собственный пост", "Your own post"), true, true,
-                    "copy", "copy_link", "forward", "pin", "translate", "edit", "delete");
+                    "copy", "copy_link", "forward", "save_to_saved", "pin", "translate", "edit", "delete");
         }
 
         private void header(CharSequence title, int type, String... keys) {
