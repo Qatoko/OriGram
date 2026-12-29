@@ -111,6 +111,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private final TextView empty;
     private static final String MODE_PREF = "oriGramQuickChatMode";
     private int mode;
+    private OriGramQuickSwipe.PanelQuery query = new OriGramQuickSwipe.PanelQuery("");
 
     public OriGramQuickChatPanel(Context context, Theme.ResourcesProvider provider, int account,
                                 ArrayList<Entry> entries, boolean topics, int listHeight,
@@ -281,7 +282,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     }
 
     private void refresh() {
-        OriGramQuickSwipe.PanelQuery query = new OriGramQuickSwipe.PanelQuery(search.getText().toString());
+        query = new OriGramQuickSwipe.PanelQuery(search.getText().toString());
         visible.clear();
         for (Entry entry : entries) {
             if (mode == 1 && entry.recentRank < 0 || mode == 2 && !entry.hasUnread()) continue;
@@ -401,6 +402,10 @@ public final class OriGramQuickChatPanel extends LinearLayout {
                     status = ChatAvatarContainer.getChatSubtitle(chat, full, 0);
                 }
             }
+            // A result found through an alias should show that exact public username.
+            // Ordinary title searches and forum topics retain their normal subtitle.
+            String matchedUsername = query.matchingUsername(entry.searchTitle, entry.searchUsernames);
+            if (matchedUsername != null) status = "@" + matchedUsername;
             subtitle.setText(status);
             subtitle.setVisibility(TextUtils.isEmpty(status) ? GONE : VISIBLE);
             mentionBadge.setVisibility(entry.mentions > 0 ? VISIBLE : GONE);

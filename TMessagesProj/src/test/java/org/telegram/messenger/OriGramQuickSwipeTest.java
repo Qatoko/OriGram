@@ -88,6 +88,20 @@ public class OriGramQuickSwipeTest {
         assertTrue(new OriGramQuickSwipe.PanelQuery(null).isEmpty());
     }
 
+    @Test public void panelSearchExplainsPublicUsernameMatches() {
+        List<String> usernames = Arrays.asList("origram_news", "news_alias");
+        String title = "новости origram";
+        assertNull(new OriGramQuickSwipe.PanelQuery("").matchingUsername(title, usernames));
+        assertNull(new OriGramQuickSwipe.PanelQuery("origram").matchingUsername(title, usernames));
+        assertNull(new OriGramQuickSwipe.PanelQuery("новости origram").matchingUsername(title, usernames));
+        assertEquals("origram_news", new OriGramQuickSwipe.PanelQuery("@ori").matchingUsername(title, usernames));
+        assertEquals("news_alias", new OriGramQuickSwipe.PanelQuery("новости @news").matchingUsername(title, usernames));
+        assertEquals("news_alias", new OriGramQuickSwipe.PanelQuery("news").matchingUsername(title, usernames));
+        assertEquals("origram_news", new OriGramQuickSwipe.PanelQuery("news @ori").matchingUsername(title, usernames));
+        assertEquals("origram_news", new OriGramQuickSwipe.PanelQuery("@").matchingUsername(title, usernames));
+        assertNull(new OriGramQuickSwipe.PanelQuery("тема").matchingUsername("тема", null));
+    }
+
     @Test public void searchRequiresDeliberateDownwardRelease() {
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, 47, 48));
         assertFalse(OriGramQuickSwipe.shouldCommitDown(0, -60, 48));

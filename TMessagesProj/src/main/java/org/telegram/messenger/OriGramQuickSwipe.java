@@ -67,18 +67,36 @@ public final class OriGramQuickSwipe {
                 if (term.isEmpty()) continue;
                 boolean explicitUsername = term.charAt(0) == '@';
                 if (!explicitUsername && normalizedTitle != null && normalizedTitle.contains(term)) continue;
-                int offset = explicitUsername ? 1 : 0;
-                boolean matched = false;
-                if (normalizedUsernames != null) for (String username : normalizedUsernames) {
-                    if (username != null && !username.isEmpty()
-                            && username.regionMatches(0, term, offset, term.length() - offset)) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) return false;
+                if (findUsername(term, normalizedUsernames) == null) return false;
             }
             return true;
+        }
+
+        /** Explain username matches without replacing status for title-only searches.
+         * Prefer explicit @ terms, even when they follow an ordinary search term. */
+        public String matchingUsername(String normalizedTitle, List<String> normalizedUsernames) {
+            for (String term : terms) {
+                if (!term.isEmpty() && term.charAt(0) == '@') {
+                    String username = findUsername(term, normalizedUsernames);
+                    if (username != null) return username;
+                }
+            }
+            for (String term : terms) {
+                if (term.isEmpty() || term.charAt(0) == '@'
+                        || normalizedTitle != null && normalizedTitle.contains(term)) continue;
+                String username = findUsername(term, normalizedUsernames);
+                if (username != null) return username;
+            }
+            return null;
+        }
+
+        private static String findUsername(String term, List<String> normalizedUsernames) {
+            int offset = term.charAt(0) == '@' ? 1 : 0;
+            if (normalizedUsernames != null) for (String username : normalizedUsernames) {
+                if (username != null && !username.isEmpty()
+                        && username.regionMatches(0, term, offset, term.length() - offset)) return username;
+            }
+            return null;
         }
     }
 
