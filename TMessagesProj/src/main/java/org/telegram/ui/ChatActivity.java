@@ -1627,39 +1627,65 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_SENDER_PROFILE = 124;
     public final static int OPTION_ORIGRAM_SAVE_TO_SAVED = 125;
 
-    private boolean oriGramCanSaveToSaved(MessageObject message) {
-        long self = getUserConfig().getClientUserId();
-        if (self == 0 || getMessagesController().getUser(self) == null || dialog_id == self
-                || chatMode != MODE_DEFAULT || currentEncryptedChat != null || ChatObject.isMonoForum(currentChat)
-                || dialog_id == UserObject.VERIFY || isPeerNoForwards()
-                || message == null || message.messageOwner == null || message.getDialogId() != dialog_id
+    private boolean oriGramCanSaveItem(MessageObject message) {
+        if (message == null || message.messageOwner == null || message.getDialogId() != dialog_id
                 || message.getId() <= 0 || !message.isSent() || message.isEditing()
-                || message.getGroupId() != 0 || selectedObjectGroup != null
                 || message.isEphemeral() || message.isSponsored() || message.isSecretMedia() || message.isPaid()
                 || message.messageOwner.ttl_period != 0
+                || message.isHiddenSensitive() && !message.isMediaSpoilersRevealed
                 || message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
-                || !message.canForwardMessage()
-                || !OriGramMessageMenuEditor.isSaveToSavedEnabled(ChatObject.isChannelAndNotMegaGroup(currentChat))) return false;
+                || !message.canForwardMessage()) return false;
         int type = message.type;
         return type == MessageObject.TYPE_TEXT || type == MessageObject.TYPE_PHOTO
                 || type == MessageObject.TYPE_VIDEO || type == MessageObject.TYPE_FILE || type == MessageObject.TYPE_MUSIC;
     }
 
+    /** Use the same album membership and ordering as the native Forward action. */
+    private ArrayList<MessageObject> oriGramSavedSelection(MessageObject message) {
+        long self = getUserConfig().getClientUserId();
+        if (self == 0 || getMessagesController().getUser(self) == null || dialog_id == self
+                || chatMode != MODE_DEFAULT || currentEncryptedChat != null || ChatObject.isMonoForum(currentChat)
+                || dialog_id == UserObject.VERIFY || isPeerNoForwards()
+                || !OriGramMessageMenuEditor.isSaveToSavedEnabled(ChatObject.isChannelAndNotMegaGroup(currentChat))
+                || !oriGramCanSaveItem(message)) return null;
+        ArrayList<MessageObject> result = new ArrayList<>();
+        if (message.getGroupId() == 0) {
+            if (selectedObjectGroup != null || message.messageOwner.grouped_id != 0) return null;
+            result.add(message);
+            return result;
+        }
+        MessageObject.GroupedMessages group = getValidGroupedMessage(message);
+        long serverGroupId = message.messageOwner.grouped_id;
+        if (group == null || group != selectedObjectGroup || serverGroupId == 0) return null;
+        java.util.HashSet<Integer> ids = new java.util.HashSet<>();
+        for (MessageObject item : group.messages) {
+            if (!oriGramCanSaveItem(item) || item.messageOwner.grouped_id != serverGroupId
+                    || item.getGroupId() != message.getGroupId() || !ids.add(item.getId())
+                    || item.type == MessageObject.TYPE_TEXT) return null;
+            result.add(item);
+        }
+        return result.size() > 1 && ids.contains(message.getId()) ? result : null;
+    }
+
+    private boolean oriGramCanSaveToSaved(MessageObject message) {
+        return oriGramSavedSelection(message) != null;
+    }
+
     private void oriGramSaveToSaved(MessageObject message) {
-        if (isFinished || getParentActivity() == null || !oriGramCanSaveToSaved(message)) return;
+        if (isFinished || getParentActivity() == null) return;
+        ArrayList<MessageObject> messages = oriGramSavedSelection(message);
+        if (messages == null) return;
         if (getMessagesController().isFrozen()) {
             AccountFrozenAlert.show(currentAccount);
             return;
         }
         long self = getUserConfig().getClientUserId();
-        ArrayList<MessageObject> messages = new ArrayList<>();
-        messages.add(message);
         int result = getSendMessagesHelper().sendMessage(messages, self, false, false, true, 0, 0L);
         if (result != 0) {
             AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
             return;
         }
-        BulletinFactory.createForwardedBulletin(getContext(), this, null, 1, self, 1,
+        BulletinFactory.createForwardedBulletin(getContext(), this, null, 1, self, messages.size(),
                 getThemedColor(Theme.key_undo_background), getThemedColor(Theme.key_undo_infoColor),
                 Bulletin.DURATION_PROLONG, null, null).allowBlur().show();
     }
@@ -34873,6 +34899,7 @@ public class ChatActivity extends BaseFragment implements
                         case OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC:
                         case OPTION_SHARE:
                         case OPTION_FORWARD:
+                        case OPTION_ORIGRAM_SAVE_TO_SAVED:
                         case OPTION_REPLY:
                             options.remove(i);
                             items.remove(i);
