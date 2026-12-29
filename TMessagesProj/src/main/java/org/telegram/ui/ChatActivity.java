@@ -4549,7 +4549,7 @@ public class ChatActivity extends BaseFragment implements
             avatarContainer.onDestroy();
         }
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
-            private boolean quickCandidate, quickClaimed;
+            private boolean quickCandidate, quickClaimed, quickScreenDrag;
             private int quickDirection;
             private float quickX, quickY;
             private long quickTarget;
@@ -4597,6 +4597,10 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void clearQuickPreview() {
+                if (parentLayout instanceof ActionBarLayout) {
+                    ((ActionBarLayout) parentLayout).endOriGramHeaderDrag(ChatActivity.this, false);
+                }
+                quickScreenDrag = false;
                 ValueAnimator animation = quickPreviewAnimator;
                 quickPreviewAnimator = null;
                 if (animation != null) animation.cancel();
@@ -4653,6 +4657,10 @@ public class ChatActivity extends BaseFragment implements
                 final float distance = -quickDirection * dx;
                 final float start = Math.max(dp(12), quickSlop);
                 final float end = Math.max(start + dp(1), dp(48));
+                if (quickScreenDrag && parentLayout instanceof ActionBarLayout) {
+                    ((ActionBarLayout) parentLayout).updateOriGramHeaderDrag(ChatActivity.this, quickDirection,
+                            quickTarget == 0 ? 0f : dx, start);
+                }
                 quickFollow.setTarget(Math.max(0f, Math.min(1f, (distance - start) / (end - start))));
                 final boolean reached = quickTarget != 0
                         && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
@@ -4686,6 +4694,10 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void returnQuickPreview() {
+                if (parentLayout instanceof ActionBarLayout) {
+                    ((ActionBarLayout) parentLayout).endOriGramHeaderDrag(ChatActivity.this, true);
+                }
+                quickScreenDrag = false;
                 quickFollow.stop();
                 ValueAnimator previous = quickPreviewAnimator;
                 quickPreviewAnimator = null;
@@ -4883,6 +4895,7 @@ public class ChatActivity extends BaseFragment implements
                 if (!quickCandidate && !quickClaimed) return super.dispatchTouchEvent(event);
                 if (quickCancelled || action == MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 1
                         || ignoreTouches || !oriGramQuickSwipeAllowed()
+                        || quickScreenDrag && !oriGramHeaderScreenSlideEnabled()
                         || quickClaimed && !(quickDirection == QUICK_DOWN
                                 ? SharedConfig.MessageOption.HEADER_SWIPE_DOWN.enabled()
                                 : SharedConfig.MessageOption.HEADER_SWIPE_HORIZONTAL.enabled())) {
@@ -4921,6 +4934,7 @@ public class ChatActivity extends BaseFragment implements
                             prepareQuickPanel();
                             updateQuickDown(dy, event);
                         } else {
+                            quickScreenDrag = oriGramHeaderScreenSlideEnabled();
                             quickPreviewDirection = direction;
                             prepareQuickPreview(quickTarget);
                             updateQuickPreview(dx, dy);
@@ -4967,12 +4981,13 @@ public class ChatActivity extends BaseFragment implements
                         boolean commit = action == MotionEvent.ACTION_UP && quickTarget != 0
                                 && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
                         long target = quickTarget;
+                        final boolean slide = commit && quickScreenDrag;
+                        if (slide) updateQuickPreview(dx, dy);
                         quickClaimed = false;
                         quickCandidate = false;
                         quickTarget = 0;
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                        final boolean slide = commit && oriGramHeaderScreenSlideEnabled();
-                        if (commit && oriGramOpenQuickNeighbor(target, false, quickDirection)) {
+                        if (commit && oriGramOpenQuickNeighbor(target, false, slide ? quickDirection : 0)) {
                             if (slide) {
                                 // The whole outgoing chat now moves. Restore its native header.
                                 clearQuickPreview();
@@ -13033,6 +13048,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean oriGramHeaderScreenSlideEnabled() {
         return SharedConfig.MessageOption.HEADER_SWIPE_SCREEN.enabled()
                 && parentLayout instanceof ActionBarLayout
+                && ((ActionBarLayout) parentLayout).canOriGramHeaderDrag(this)
                 && MessagesController.getGlobalMainSettings().getBoolean("view_animations", true);
     }
 

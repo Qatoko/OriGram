@@ -30,6 +30,14 @@ public class OriGramQuickSwipeTest {
         assertEquals(OriGramQuickSwipe.WAIT, OriGramQuickSwipe.classifyHeader(3, 5, 12, 50, 500, true, true));
     }
 
+    @Test public void screenDragFollowsDirectionAndStopsAtBound() {
+        assertEquals(0f, OriGramQuickSwipe.screenDragOffset(1, -8, 12, 400, 104), .001f);
+        assertEquals(-48f, OriGramQuickSwipe.screenDragOffset(1, -60, 12, 400, 104), .001f);
+        assertEquals(48f, OriGramQuickSwipe.screenDragOffset(-1, 60, 12, 400, 104), .001f);
+        assertEquals(-52f, OriGramQuickSwipe.screenDragOffset(1, -500, 12, 200, 104), .001f);
+        assertEquals(0f, OriGramQuickSwipe.screenDragOffset(1, 60, 12, 400, 104), .001f);
+    }
+
     @Test public void recentHistoryIsBoundedAndIsolated() {
         OriGramQuickSwipe.RecentHistory history = new OriGramQuickSwipe.RecentHistory();
         history.visit(0, 100, 0, 10);

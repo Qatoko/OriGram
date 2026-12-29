@@ -38,6 +38,13 @@ public final class OriGramQuickSwipe {
                 && Math.abs(dx) >= 1.8f * Math.abs(dy);
     }
 
+    /** Follow the finger after recognition, bounded until a real destination is attached. */
+    public static float screenDragOffset(int direction, float dx, float slop, float width, float maxDistance) {
+        if (direction != NEXT && direction != PREVIOUS) return 0f;
+        float cap = Math.max(0f, Math.min(width * .26f, maxDistance));
+        return -direction * Math.min(cap, Math.max(0f, -direction * dx - Math.max(0f, slop)));
+    }
+
     /** Opt-in, bounded in-memory visit order. No disk history or drawer preference changes. */
     public static final RecentHistory RECENT = new RecentHistory();
 
