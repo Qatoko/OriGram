@@ -12,6 +12,8 @@ import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.widget.FrameLayout;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -157,6 +159,126 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         }
     }
 
+    private boolean headerAnimationsEnabled() {
+        return android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled();
+    }
+
+    private void settleHeaderButtons() {
+        for (ActionBarMenuItem button : sampleButtons) {
+            button.animate().cancel();
+            button.setTranslationX(0f);
+        }
+    }
+
+    private final class HeaderReorderTouch implements View.OnTouchListener {
+        private final int id;
+        private float downX, downY;
+        private boolean tracking, dragging, moved;
+
+        HeaderReorderTouch(int id) {
+            this.id = id;
+        }
+
+        @Override public boolean onTouch(View view, MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                tracking = !previewStories;
+                dragging = moved = false;
+                if (!tracking) return false;
+                settleHeaderButtons();
+                downX = event.getRawX();
+                downY = event.getRawY();
+                view.setPressed(true);
+                return true;
+            }
+            if (!tracking) return false;
+            float dx = event.getRawX() - downX;
+            float dy = event.getRawY() - downY;
+            int slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_MOVE:
+                    if (Math.abs(dx) > slop || Math.abs(dy) > slop) moved = true;
+                    if (!dragging && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                        dragging = true;
+                        view.setPressed(false);
+                        if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (dragging) {
+                        float min = -view.getLeft();
+                        float max = preview.menu.getWidth() - view.getRight();
+                        view.setTranslationX(Math.max(min, Math.min(max, dx)));
+                    } else if (moved) {
+                        view.setPressed(false);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    tracking = false;
+                    view.setPressed(false);
+                    if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
+                    if (dragging) {
+                        finishHeaderDrag(id);
+                    } else if (!moved && Math.abs(dx) <= slop && Math.abs(dy) <= slop) {
+                        view.performClick();
+                    }
+                    return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_CANCEL:
+                    tracking = false;
+                    dragging = false;
+                    view.setPressed(false);
+                    if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
+                    settleHeaderButtons();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
+
+    private void finishHeaderDrag(int id) {
+        final ActionBarMenu menu = preview.menu;
+        int[] next = order();
+        float[] oldX = new float[sampleButtons.length];
+        int from = -1, to = -1;
+        float center = sampleButtons[id].getX() + sampleButtons[id].getWidth() / 2f;
+        float nearest = Float.MAX_VALUE;
+        for (int i = 0; i < next.length; i++) {
+            ActionBarMenuItem button = sampleButtons[next[i]];
+            oldX[next[i]] = button.getX();
+            if (next[i] == id) from = i;
+            float distance = Math.abs(center - (button.getLeft() + button.getWidth() / 2f));
+            if (distance < nearest) {
+                nearest = distance;
+                to = i;
+            }
+        }
+        selected = id;
+        if (from >= 0 && to >= 0 && from != to) {
+            int direction = to > from ? 1 : -1;
+            for (int i = from; i != to; i += direction) OriGramListHeaderOrder.move(next, id, direction);
+            prefs().edit().putString(ORDER, OriGramListHeaderOrder.encode(next)).apply();
+            settleHeaderButtons();
+            refresh();
+            if (headerAnimationsEnabled()) {
+                androidx.core.view.OneShotPreDrawListener.add(menu, () -> {
+                    if (preview == null || preview.menu != menu || previewStories) return;
+                    for (int i = 0; i < sampleButtons.length; i++) {
+                        ActionBarMenuItem button = sampleButtons[i];
+                        if (button.getParent() != menu) continue;
+                        button.setTranslationX(oldX[i] - button.getLeft());
+                        button.animate().translationX(0f).setDuration(160).start();
+                    }
+                });
+            }
+        } else {
+            refresh();
+            if (headerAnimationsEnabled()) {
+                sampleButtons[id].animate().translationX(0f).setDuration(160).start();
+            } else {
+                settleHeaderButtons();
+            }
+        }
+    }
+
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
@@ -191,6 +313,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         for (int i = 0; i < sampleButtons.length; i++) {
             final int id = i;
             sampleButtons[i].setContentDescription(descriptions[i]);
+            sampleButtons[i].setOnTouchListener(new HeaderReorderTouch(id));
             sampleButtons[i].setOnClickListener(v -> {
                 selected = id;
                 refresh();
