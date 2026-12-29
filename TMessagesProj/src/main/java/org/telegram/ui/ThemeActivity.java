@@ -3817,9 +3817,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             button.setChecked(option.enabled());
             button.setOnClickListener(v -> {
                 option.set(!option.enabled());
-                if (option == MessageOption.COMPOSER_EDIT_DRAFTS && !option.enabled()) {
-                    org.telegram.ui.Components.OriGramEditDrafts.clear();
-                }
                 button.setChecked(option.enabled());
                 if (option == MessageOption.HEADER_SWIPE_HORIZONTAL && headerRecentDependency != null) {
                     headerRecentDependency.setExpanded(option.enabled(), true);
@@ -3873,14 +3870,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             OriGramToggleButton arrow = chatUiSwitch(context, MessageOption.COMPOSER_CURSOR_ARROW, R.drawable.origram_control_text);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                     OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("composer_settings_title")), inertia, caret, arrow);
-            OriGramToggleButton position = chatUiSwitch(context, MessageOption.COMPOSER_REMEMBER_POSITION, R.drawable.origram_control_text);
             OriGramToggleButton undo = chatUiSwitch(context, MessageOption.COMPOSER_UNDO, R.drawable.origram_control_text);
             OriGramToggleButton calc = chatUiSwitch(context, MessageOption.COMPOSER_CALCULATOR, R.drawable.iv_math);
-            OriGramToggleButton edits = chatUiSwitch(context, MessageOption.COMPOSER_EDIT_DRAFTS, R.drawable.msg_edit);
             OriGramToggleButton quick = chatUiSwitch(context, MessageOption.COMPOSER_QUICK_MEDIA, R.drawable.msg_input_attach2);
             OriGramToggleButton floatingDrafts = chatUiSwitch(context, MessageOption.COMPOSER_FLOATING_DRAFTS,
                     R.drawable.filled_fab_compose_32);
-            OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, position, undo, calc, edits, quick, floatingDrafts);
+            OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, undo, calc, quick, floatingDrafts);
         }
 
         private ImageView panelIcon(Context context, int icon, CharSequence description) {

@@ -419,12 +419,17 @@ public class SharedConfig {
                     || this == HEADER_SWIPE_HORIZONTAL || this == HEADER_SWIPE_DOWN;
         }
 
+        // Draft continuity is an automatic composer behavior, not an appearance setting.
+        private boolean automaticDraftBehavior() {
+            return this == COMPOSER_REMEMBER_POSITION || this == COMPOSER_EDIT_DRAFTS;
+        }
+
         public boolean enabled() {
-            return enabled;
+            return automaticDraftBehavior() || enabled;
         }
 
         public void set(boolean value) {
-            if (value == enabled) return;
+            if (automaticDraftBehavior() || value == enabled) return;
             enabled = value;
             if (this == HEADER_SWIPE_RECENT || this == HEADER_SWIPE_HORIZONTAL) OriGramQuickSwipe.RECENT.clear();
             MessagesController.getGlobalMainSettings().edit().putBoolean("oriGram_" + key, value).apply();
@@ -911,7 +916,8 @@ public class SharedConfig {
             translationPosition = Math.max(0, Math.min(2, preferences.getInt("oriGramTranslationPosition", 0)));
             videoSeekSeconds = normalizeVideoSeekSeconds(preferences.getInt("oriGramVideoSeekSeconds", 10));
             for (MessageOption option : MessageOption.values()) {
-                option.enabled = preferences.getBoolean("oriGram_" + option.key, option.defaultEnabled());
+                option.enabled = option.automaticDraftBehavior()
+                        || preferences.getBoolean("oriGram_" + option.key, option.defaultEnabled());
             }
             commentAfterForward = preferences.getBoolean("oriGramCommentAfterForward", false);
             oriGramQuickChannelSwipe = preferences.getBoolean("oriGramQuickChannelSwipe", false);
