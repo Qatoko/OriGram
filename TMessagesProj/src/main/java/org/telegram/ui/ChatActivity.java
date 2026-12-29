@@ -1623,6 +1623,45 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_SAVE_LOCAL_GIF = 120;
     public final static int OPTION_ORIGRAM_REMOVE_LOCAL_GIF = 121;
     public final static int OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION = 122;
+    public final static int OPTION_ORIGRAM_BLOCK_PEER = 123;
+
+    private boolean oriGramCanBlockPrivatePeer(MessageObject message) {
+        return chatMode == MODE_DEFAULT && currentEncryptedChat == null && currentChat == null
+                && currentUser != null && dialog_id == currentUser.id && currentUser.id != getUserConfig().getClientUserId()
+                && !UserObject.isUserSelf(currentUser) && !UserObject.isDeleted(currentUser)
+                && !UserObject.isReplyUser(currentUser) && !UserObject.isAnonymous(currentUser)
+                && !UserObject.isService(currentUser.id) && !currentUser.bot
+                && !MessagesController.isSupportUser(currentUser)
+                && getMessagesController().blockePeers.indexOfKey(currentUser.id) < 0
+                && message != null && message.getId() > 0 && message.getDialogId() == dialog_id
+                && !message.isOutOwner() && !message.isSponsored() && !message.isEphemeral()
+                && !message.isSending() && !message.isSendError()
+                && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                && OriGramMessageMenuEditor.isBlockPeerEnabled();
+    }
+
+    private void oriGramConfirmBlockPrivatePeer(MessageObject message) {
+        if (!oriGramCanBlockPrivatePeer(message) || getParentActivity() == null) return;
+        final long peer = currentUser.id;
+        // Match the native ProfileActivity confirmation, without report/delete side effects.
+        AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(LocaleController.getString(R.string.BlockUser))
+                .setMessage(AndroidUtilities.replaceTags(LocaleController.formatString("AreYouSureBlockContact2",
+                        R.string.AreYouSureBlockContact2, ContactsController.formatName(currentUser.first_name, currentUser.last_name))))
+                .setPositiveButton(LocaleController.getString(R.string.BlockContact), (d, which) -> {
+                    if (isFinished || currentUser == null || currentUser.id != peer
+                            || !oriGramCanBlockPrivatePeer(message)) return;
+                    getMessagesController().blockPeer(peer);
+                    if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
+                        BulletinFactory.createBanBulletin(ChatActivity.this, true).show();
+                    }
+                })
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .create();
+        showDialog(dialog);
+        View button = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        if (button instanceof TextView) ThemeBind.textColor((TextView) button, Theme.key_text_RedBold, getResourceProvider());
+    }
 
     private void showOriGramUploadCaptionEditor(MessageObject object) {
         final SendMessagesHelper.OriGramUploadCaption snapshot = getSendMessagesHelper().oriGramGetUploadCaption(object);
@@ -35504,6 +35543,10 @@ public class ChatActivity extends BaseFragment implements
                         cell.setSelectorColorKey(Theme.key_text_RedRegular, .12f);
                     }
 
+                    if (option == OPTION_ORIGRAM_BLOCK_PEER) {
+                        cell.setColorKeys(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
+                        cell.setSelectorColorKey(Theme.key_text_RedRegular, .12f);
+                    }
                     if (option == OPTION_DELETE && selectedObject != null) {
                         if (selectedObject.messageOwner.ttl_period != 0) {
                             menuDeleteItem = cell;
@@ -37750,6 +37793,10 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     ReportBottomSheet.openMessage(ChatActivity.this, selectedObject);
                 }
+                break;
+            }
+            case OPTION_ORIGRAM_BLOCK_PEER: {
+                oriGramConfirmBlockPrivatePeer(selectedObject);
                 break;
             }
             case OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION: {
@@ -49936,6 +49983,14 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
             }
+        }
+
+        if (oriGramCanBlockPrivatePeer(selectedObject)) {
+            int insert = options.indexOf(OPTION_DELETE);
+            if (insert < 0) insert = options.size();
+            options.add(insert, OPTION_ORIGRAM_BLOCK_PEER);
+            items.add(insert, LocaleController.getString(R.string.BlockContact));
+            icons.add(insert, R.drawable.msg_block);
         }
 
         int nativeGifIndex = options.indexOf(OPTION_ADD_TO_GIFS);

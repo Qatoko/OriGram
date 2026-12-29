@@ -74,11 +74,31 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static boolean canAssign(Entry e) {
-        return e != null;
+        return e != null && !isOptionalAction(e.key);
+    }
+
+    private static boolean isOptionalAction(String key) {
+        return "block_peer".equals(key);
+    }
+
+    private static boolean isDangerousAction(String key) {
+        return "delete".equals(key) || "report".equals(key) || "block_peer".equals(key);
+    }
+
+    private static boolean explicitlyEnabled(SharedPreferences preferences, String key) {
+        if (preferences.getStringSet(HIDDEN, Collections.emptySet()).contains(key)) return false;
+        for (String saved : preferences.getString(ORDER, "").split(",")) {
+            if (key.equals(saved)) return true;
+        }
+        return false;
+    }
+
+    public static boolean isBlockPeerEnabled() {
+        return explicitlyEnabled(prefs(false), "block_peer");
     }
 
     private static boolean isGestureSideAllowed(String action, boolean own) {
-        return (!"edit".equals(action) || own) && (!"report".equals(action) || !own);
+        return !isOptionalAction(action) && (!"edit".equals(action) || own) && (!"report".equals(action) || !own);
     }
 
     private boolean canAssignToSelectedSide(Entry e) {
@@ -133,6 +153,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("translate", R.string.TranslateMessage, R.drawable.msg_translate, ChatActivity.OPTION_TRANSLATE),
         new Entry("edit", R.string.Edit, R.drawable.msg_edit, ChatActivity.OPTION_EDIT),
         new Entry("report", R.string.ReportChat, R.drawable.msg_report, ChatActivity.OPTION_REPORT_CHAT),
+        new Entry("block_peer", R.string.BlockContact, R.drawable.msg_block, ChatActivity.OPTION_ORIGRAM_BLOCK_PEER),
         new Entry("delete", R.string.Delete, R.drawable.msg_delete, ChatActivity.OPTION_DELETE)
     };
 
@@ -141,7 +162,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private static Entry[] createPostEntries() {
         ArrayList<Entry> entries = new ArrayList<>();
         for (Entry e : ENTRIES) {
-            if (!e.key.equals("thread") && !e.key.equals("topic")) {
+            if (!e.key.equals("thread") && !e.key.equals("topic") && !isOptionalAction(e.key)) {
                 if (e.key.equals("pin")) {
                     entries.add(new Entry("poll_stats", R.string.PollV2MenuViewStats, R.drawable.msg_stats, ChatActivity.OPTION_VIEW_STATISTICS));
                     entries.add(new Entry("unvote", R.string.Unvote, R.drawable.msg_unvote, ChatActivity.OPTION_UNVOTE));
@@ -280,11 +301,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 if (containsKey(all, key) && containsKey(represented[i], key) && !order.contains(key)) order.add(key);
             }
             for (Entry e : represented[i]) {
-                if (containsKey(all, e.key) && !order.contains(e.key)) order.add(e.key);
+                if (!isOptionalAction(e.key) && containsKey(all, e.key) && !order.contains(e.key)) order.add(e.key);
             }
         }
         for (Entry e : all) {
-            if (!order.contains(e.key)) order.add(e.key);
+            if (!isOptionalAction(e.key) && !order.contains(e.key)) order.add(e.key);
             for (int i = 0; i < sources.length; i++) {
                 SharedPreferences source = sources[i];
                 if (!hasMenuConfig(source) || !containsKey(represented[i], e.key)) continue;
@@ -411,8 +432,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
         for (String key : preferences.getString(ORDER, "").split(",")) {
             for (Entry e : entries) if (e.key.equals(key) && !hidden.contains(e.key) && added.add(e.key)) result.add(e);
         }
-        // Unknown/new actions remain available after an update.
-        for (Entry e : entries) if (!hidden.contains(e.key) && added.add(e.key)) result.add(e);
+        // New ordinary actions remain available; destructive optional additions
+        // must be explicitly placed in the active order by the user.
+        for (Entry e : entries) if (!isOptionalAction(e.key) && !hidden.contains(e.key) && added.add(e.key)) result.add(e);
         return result;
     }
 
@@ -707,7 +729,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             SharedPreferences p = overflow ? chatPrefs(OVERFLOW_PRIVATE) : prefs(false);
             Entry[] entries = overflow ? CHAT_ENTRIES : ALL_MESSAGE_ENTRIES;
             ArrayList<Entry> rows = visible(p, entries);
-            if (rows.isEmpty()) Collections.addAll(rows, entries);
+            if (rows.isEmpty()) for (Entry entry : entries) if (!isOptionalAction(entry.key)) rows.add(entry);
             java.util.HashMap<String, String> groups = readHorizontal(p);
             ArrayList<ArrayList<Entry>> bands = new ArrayList<>();
             for (int i = 0; i < rows.size();) {
@@ -743,7 +765,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
                 float cell = width / (float) band.size();
                 for (int j = 0; j < band.size(); j++) {
                     Entry e = band.get(j);
-                    boolean danger = e.key.equals("delete") || e.key.equals("report");
+                    boolean danger = isDangerousAction(e.key);
                     int tint = danger ? color(Theme.key_text_RedRegular) : iconColor;
                     float left = j * cell;
                     if (band.size() > 1) {
@@ -1718,7 +1740,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void loadActive() {
         active.clear();
         active.addAll(visible(currentPrefs(), currentEntries()));
-        if (active.isEmpty()) Collections.addAll(active, currentEntries());
+        if (active.isEmpty()) for (Entry entry : currentEntries()) if (!isOptionalAction(entry.key)) active.add(entry);
         horizontal.clear();
         horizontal.putAll(readHorizontal(currentPrefs()));
         normalizeHorizontal();
@@ -2383,7 +2405,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
                     new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
             item.setTextAndIcon(LocaleController.getString(entry.label), entry.icon);
-            boolean danger = "delete".equals(entry.key) || "report".equals(entry.key);
+            boolean danger = isDangerousAction(entry.key);
             item.setColorKeys(danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem,
                     danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItemIcon);
             item.setOnClickListener(v -> testAction(LocaleController.getString(entry.label)));
@@ -2853,7 +2875,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         CenteredMenuItem item = row.item;
         item.setTextAndIcon(label, icon);
         int tint = selected ? Theme.key_featuredStickers_addButton :
-                ("delete".equals(key) || "report".equals(key) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem);
+                (isDangerousAction(key) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem);
         item.setColorKeys(tint, selected || tint == Theme.key_text_RedRegular ? tint : Theme.key_actionBarDefaultSubmenuItemIcon);
         row.bindGestures(key, false);
         row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
@@ -3077,7 +3099,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             CenteredRow row = new CenteredRow(getContext());
             CenteredMenuItem item = row.item;
             item.setTextAndIcon(displayLabel(e, chatOverflow()), e.icon);
-            int key = "delete".equals(e.key) || "report".equals(e.key)
+            int key = isDangerousAction(e.key)
                     ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
             item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
             row.bindGestures(e.key, false);
@@ -3593,7 +3615,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
             Entry e = reaction ? null : active.get(index);
             holder.item.setTextAndIcon(reaction ? tr("Реакция", "Reaction") : displayLabel(e, chatOverflow()),
                     reaction ? R.drawable.smiles_tab_smiles : e.icon);
-            int key = !reaction && (e.key.equals("delete") || e.key.equals("report")) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
+            int key = !reaction && (isDangerousAction(e.key)) ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem;
             holder.item.setColorKeys(key, key == Theme.key_text_RedRegular ? key : Theme.key_actionBarDefaultSubmenuItemIcon);
             int first = reaction ? index : groupStart(index), last = reaction ? index : groupEnd(index);
             boolean compact = !reaction && first != last;
