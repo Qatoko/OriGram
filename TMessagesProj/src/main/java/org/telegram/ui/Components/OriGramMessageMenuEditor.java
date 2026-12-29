@@ -78,7 +78,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static boolean isOptionalAction(String key) {
-        return "block_peer".equals(key);
+        return "block_peer".equals(key) || "sender_profile".equals(key);
     }
 
     private static boolean isMenuOnlyAction(String key) {
@@ -99,6 +99,10 @@ public final class OriGramMessageMenuEditor extends Dialog {
             if (key.equals(saved)) return true;
         }
         return false;
+    }
+
+    public static boolean isSenderProfileEnabled() {
+        return explicitlyEnabled(prefs(false), "sender_profile");
     }
 
     public static boolean isBlockPeerEnabled() {
@@ -182,6 +186,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("translate", R.string.TranslateMessage, R.drawable.msg_translate, ChatActivity.OPTION_TRANSLATE),
         new Entry("edit", R.string.Edit, R.drawable.msg_edit, ChatActivity.OPTION_EDIT),
         new Entry("report", R.string.ReportChat, R.drawable.msg_report, ChatActivity.OPTION_REPORT_CHAT),
+        new Entry("sender_profile", R.string.OpenProfile, R.drawable.msg_user_search, ChatActivity.OPTION_ORIGRAM_SENDER_PROFILE),
         new Entry("block_peer", R.string.BlockContact, R.drawable.msg_block, ChatActivity.OPTION_ORIGRAM_BLOCK_PEER),
         new Entry("delete", R.string.Delete, R.drawable.msg_delete, ChatActivity.OPTION_DELETE)
     };

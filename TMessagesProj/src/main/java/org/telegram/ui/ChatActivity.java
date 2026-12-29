@@ -1624,6 +1624,21 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ORIGRAM_REMOVE_LOCAL_GIF = 121;
     public final static int OPTION_ORIGRAM_EDIT_UPLOAD_CAPTION = 122;
     public final static int OPTION_ORIGRAM_BLOCK_PEER = 123;
+    public final static int OPTION_ORIGRAM_SENDER_PROFILE = 124;
+
+    private long oriGramSenderProfileId(MessageObject message) {
+        if (chatMode != MODE_DEFAULT || currentEncryptedChat != null || currentChat == null
+                || ChatObject.isChannelAndNotMegaGroup(currentChat) || ChatObject.isMonoForum(currentChat)
+                || message == null || message.messageOwner == null || message.getId() <= 0
+                || message.getDialogId() != dialog_id || message.isOutOwner() || message.isSponsored()
+                || message.isEphemeral() || message.isSending() || message.isSendError()
+                || message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                || message.messageOwner.from_id == null || !OriGramMessageMenuEditor.isSenderProfileEnabled()) return 0;
+        long userId = message.messageOwner.from_id.user_id;
+        if (userId <= 0 || userId == getUserConfig().getClientUserId()) return 0;
+        TLRPC.User user = getMessagesController().getUser(userId);
+        return user != null && !UserObject.isDeleted(user) && !UserObject.isAnonymous(user) ? userId : 0;
+    }
 
     private boolean oriGramCanBlockPrivatePeer(MessageObject message) {
         return chatMode == MODE_DEFAULT && currentEncryptedChat == null && currentChat == null
@@ -34754,6 +34769,10 @@ public class ChatActivity extends BaseFragment implements
                 items.add(LocaleController.getString(R.string.OpenProfile));
                 options.add(OPTION_OPEN_PROFILE);
                 icons.add(R.drawable.msg_user_search);
+            } else if (oriGramSenderProfileId(selectedObject) != 0) {
+                items.add(LocaleController.getString(R.string.OpenProfile));
+                options.add(OPTION_ORIGRAM_SENDER_PROFILE);
+                icons.add(R.drawable.msg_user_search);
             }
 
             if (!getUserConfig().isPremium() && !getMessagesController().premiumFeaturesBlocked() && message.getDocument() != null && message.getDocument().size >= 150 * 1024 * 1024 && FileLoader.getInstance(currentAccount).isLoadingFile(FileLoader.getAttachFileName(message.getDocument())) && chatMode != MODE_SAVED) {
@@ -37959,6 +37978,11 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     ReportBottomSheet.openMessage(ChatActivity.this, selectedObject);
                 }
+                break;
+            }
+            case OPTION_ORIGRAM_SENDER_PROFILE: {
+                long userId = oriGramSenderProfileId(selectedObject);
+                if (userId != 0 && !isFinished) openUserProfile(userId);
                 break;
             }
             case OPTION_ORIGRAM_BLOCK_PEER: {
