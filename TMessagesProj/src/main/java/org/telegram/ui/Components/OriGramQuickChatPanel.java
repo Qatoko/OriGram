@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -105,6 +106,7 @@ public final class OriGramQuickChatPanel extends LinearLayout {
     private final OriGramPreviewEditor.TabStrip tabStrip;
     private ValueAnimator tabColorAnimator;
     private final EditText search;
+    private final ImageView clearSearch;
     private final RecyclerView list;
     private final TextView empty;
     private static final String MODE_PREF = "oriGramQuickChatMode";
@@ -148,6 +150,14 @@ public final class OriGramQuickChatPanel extends LinearLayout {
         addView(tabStrip, new LayoutParams(-1, dp(OriGramPreviewEditor.TAB_HEIGHT)));
         updateTabSelection(false);
 
+        FrameLayout searchSurface = new FrameLayout(context);
+        searchSurface.setBackground(Theme.createRoundRectDrawable(dp(16), color(Theme.key_windowBackgroundWhite)));
+        ImageView searchIcon = new ImageView(context);
+        searchIcon.setImageResource(R.drawable.msg_search);
+        searchIcon.setColorFilter(color(Theme.key_dialogTextGray2));
+        searchIcon.setScaleType(ImageView.ScaleType.CENTER);
+        searchIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        searchSurface.addView(searchIcon, LayoutHelper.createFrame(36, -1, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         search = new EditText(context);
         search.setTextSize(15);
         search.setSingleLine(true);
@@ -155,17 +165,29 @@ public final class OriGramQuickChatPanel extends LinearLayout {
                 : OriGramSettingsStrings.ogText("quick_panel_search_username"));
         search.setTextColor(color(Theme.key_dialogTextBlack));
         search.setHintTextColor(color(Theme.key_dialogTextGray2));
-        search.setBackground(Theme.createRoundRectDrawable(dp(16), color(Theme.key_windowBackgroundWhite)));
-        search.setPadding(dp(12), 0, dp(12), 0);
+        search.setBackground(null);
+        search.setPadding(0, 0, 0, 0);
+        search.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         search.setImeOptions(EditorInfo.IME_ACTION_DONE);
         search.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_DONE) return false;
             hideKeyboard();
             return true;
         });
+        searchSurface.addView(search, LayoutHelper.createFrame(-1, -1, Gravity.TOP | Gravity.LEFT, 36, 0, 40, 0));
+        clearSearch = new OriGramPressMotion.Image(context);
+        clearSearch.setImageResource(R.drawable.ic_close_white);
+        clearSearch.setColorFilter(color(Theme.key_dialogTextGray2));
+        clearSearch.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        clearSearch.setPadding(dp(10), dp(10), dp(10), dp(10));
+        clearSearch.setContentDescription(LocaleController.getString(R.string.ClearButton));
+        clearSearch.setFocusable(true);
+        clearSearch.setOnClickListener(v -> search.setText(""));
+        clearSearch.setVisibility(INVISIBLE);
+        searchSurface.addView(clearSearch, LayoutHelper.createFrame(40, -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         LayoutParams searchParams = new LayoutParams(-1, dp(40));
         searchParams.topMargin = dp(6);
-        addView(search, searchParams);
+        addView(searchSurface, searchParams);
 
         FrameLayout results = new FrameLayout(context);
         LayoutParams resultParams = new LayoutParams(-1, listHeight);
@@ -192,7 +214,10 @@ public final class OriGramQuickChatPanel extends LinearLayout {
 
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { refresh(); }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                clearSearch.setVisibility(s.length() > 0 ? VISIBLE : INVISIBLE);
+                refresh();
+            }
             @Override public void afterTextChanged(Editable s) {}
         });
         refresh();
