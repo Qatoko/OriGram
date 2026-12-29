@@ -74,11 +74,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static boolean canAssign(Entry e) {
-        return e != null && !isOptionalAction(e.key);
+        return e != null && !isMenuOnlyAction(e.key);
     }
 
     private static boolean isOptionalAction(String key) {
         return "block_peer".equals(key);
+    }
+
+    private static boolean isMenuOnlyAction(String key) {
+        return isOptionalAction(key) || "local_gif".equals(key);
     }
 
     private static boolean isDangerousAction(String key) {
@@ -98,7 +102,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static boolean isGestureSideAllowed(String action, boolean own) {
-        return !isOptionalAction(action) && (!"edit".equals(action) || own) && (!"report".equals(action) || !own);
+        return !isMenuOnlyAction(action) && (!"edit".equals(action) || own) && (!"report".equals(action) || !own);
     }
 
     private boolean canAssignToSelectedSide(Entry e) {
@@ -146,6 +150,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
         new Entry("save_file", R.string.SaveToDownloads, R.drawable.msg_download, ChatActivity.OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC),
         new Entry("share", R.string.ShareFile, R.drawable.msg_shareout, ChatActivity.OPTION_SHARE),
         new Entry("gif", R.string.SaveToGIFs, R.drawable.msg_gif, ChatActivity.OPTION_ADD_TO_GIFS),
+        new Entry("local_gif", R.string.SaveToGIFs, R.drawable.msg_download,
+                ChatActivity.OPTION_ORIGRAM_SAVE_LOCAL_GIF, ChatActivity.OPTION_ORIGRAM_REMOVE_LOCAL_GIF),
         new Entry("stickers", R.string.AddToStickers, R.drawable.msg_sticker, ChatActivity.OPTION_ADD_TO_STICKERS_OR_MASKS),
         new Entry("favorite", R.string.AddToFavorites, R.drawable.msg_fave, ChatActivity.OPTION_ADD_STICKER_TO_FAVORITES, ChatActivity.OPTION_DELETE_STICKER_FROM_FAVORITES),
         new Entry("forward", R.string.Forward, R.drawable.msg_forward, ChatActivity.OPTION_FORWARD),
@@ -348,6 +354,9 @@ public final class OriGramMessageMenuEditor extends Dialog {
     }
 
     private static CharSequence displayLabel(Entry e, boolean overflow) {
+        if (!overflow && "local_gif".equals(e.key)) {
+            return "ru".equals(OriGramSettingsStrings.language()) ? "Локальные GIF" : "Local GIFs";
+        }
         if (overflow && "delete".equals(e.key)) {
             return "ru".equals(OriGramSettingsStrings.language()) ? "Удалить / покинуть" : "Delete / leave";
         }
@@ -2390,7 +2399,15 @@ public final class OriGramMessageMenuEditor extends Dialog {
         HashSet<String> allowed = new HashSet<>();
         Collections.addAll(allowed, keys);
         ArrayList<Entry> available = new ArrayList<>();
-        for (Entry entry : source) if (allowed.contains(entry.key)) available.add(entry);
+        // Optional actions are absent from the real menu unless explicitly enabled.
+        // Filter before the native-style empty-menu fallback, not after it.
+        boolean savedLocalGif = allowed.remove("sample_saved_local_gif");
+        if (savedLocalGif) allowed.add("local_gif");
+        for (Entry entry : source) {
+            if (allowed.contains(entry.key) && (!isOptionalAction(entry.key) || explicitlyEnabled(config, entry.key))) {
+                available.add(entry);
+            }
+        }
         ArrayList<Entry> rows = sampleRows(available.toArray(new Entry[0]), config);
         boolean reactions = !overflow && reactionsVisible(post);
         boolean below = reactions && reactionsBelow(post);
@@ -2404,11 +2421,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
         for (Entry entry : rows) {
             org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
                     new org.telegram.ui.ActionBar.ActionBarMenuSubItem(context, false, false, provider);
-            item.setTextAndIcon(LocaleController.getString(entry.label), entry.icon);
+            boolean localGif = "local_gif".equals(entry.key);
+            CharSequence label = localGif ? OriGramSettingsStrings.ogText(savedLocalGif ? "local_gif_remove" : "local_gif_save")
+                    : displayLabel(entry, overflow);
+            item.setTextAndIcon(label, localGif && savedLocalGif ? R.drawable.msg_delete : entry.icon);
             boolean danger = isDangerousAction(entry.key);
             item.setColorKeys(danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItem,
                     danger ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubmenuItemIcon);
-            item.setOnClickListener(v -> testAction(LocaleController.getString(entry.label)));
+            item.setOnClickListener(v -> testAction(label));
             content.addView(item, new LinearLayout.LayoutParams(-1, -2));
             if (groups.containsKey(entry.key)) members.put(item, groups.get(entry.key));
         }
@@ -2484,11 +2504,13 @@ public final class OriGramMessageMenuEditor extends Dialog {
             header(tr("Личная переписка", "Private chat"), OVERFLOW_PRIVATE,
                     "mute", "call", "video_call", "search", "translate", "contact", "timer", "wallpaper", "shortcut", "clear", "delete");
             bubble(tr("Привет! Проверим новое меню?", "Hi! Shall we test the new menu?"), false, false,
-                    "reply", "copy", "forward", "pin", "translate", "report", "delete");
+                    "reply", "copy", "forward", "pin", "translate", "block_peer", "delete");
             bubble(tr("Да! Попробуй нажать на сообщение.", "Yes! Try tapping a message."), true, false,
                     "reply", "copy", "forward", "pin", "translate", "edit", "delete");
             bubble(tr("📎  Пример файла.pdf", "📎  Sample file.pdf"), false, false,
-                    "reply", "save_file", "share", "forward", "pin", "report", "delete");
+                    "reply", "save_file", "share", "forward", "pin", "block_peer", "delete");
+            bubble(tr("GIF · Не сохранён локально", "GIF · Not saved locally"), false, false,
+                    "reply", "gif", "local_gif", "forward", "pin", "block_peer", "delete");
             header(tr("Групповой чат", "Group chat"), OVERFLOW_GROUP,
                     "topics", "mute", "search", "boost", "translate", "report", "wallpaper", "clear", "open_forum", "close_topic", "delete");
             bubble(tr("Миша · Обсуждение проекта", "Misha · Project discussion"), false, false,
@@ -2505,6 +2527,8 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     "copy_link", "forward", "poll_stats", "unvote", "report", "delete");
             bubble(tr("📷  Пост с фотографией", "📷  Photo post"), false, true,
                     "copy_link", "save_gallery", "save_file", "share", "forward", "report", "delete");
+            bubble(tr("GIF · Сохранён локально", "GIF · Saved locally"), false, true,
+                    "copy_link", "gif", "sample_saved_local_gif", "forward", "report", "delete");
             bubble(tr("Собственный пост", "Your own post"), true, true,
                     "copy", "copy_link", "forward", "pin", "translate", "edit", "delete");
         }
