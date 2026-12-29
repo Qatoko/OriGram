@@ -35,10 +35,31 @@ public final class OriGramMainTabOrder {
                 || id == CONTACTS && !news || id == CALLS && calls;
     }
 
+    // Chats and Profile remain recovery anchors. Settings is not a native pager destination.
+    public static boolean canHide(int id) { return id == NEWS || id == CONTACTS || id == CALLS; }
+
+    public static int normalizeHidden(int mask) {
+        return mask & ((1 << NEWS) | (1 << CONTACTS) | (1 << CALLS));
+    }
+
+    public static boolean visible(int id, boolean news, boolean calls, int hidden) {
+        return available(id, news, calls) && (!canHide(id) || (hidden & (1 << id)) == 0);
+    }
+
+    public static int setVisible(int hidden, int id, boolean visible) {
+        hidden = normalizeHidden(hidden);
+        if (!canHide(id)) return hidden;
+        return visible ? hidden & ~(1 << id) : hidden | (1 << id);
+    }
+
     /** Insert at the target's visible slot, shifting intervening visible buttons only. */
     public static boolean moveTo(int[] order, int selected, int target, boolean news, boolean calls) {
-        if (order == null || selected == target || !available(selected, news, calls)
-                || !available(target, news, calls)) return false;
+        return moveTo(order, selected, target, news, calls, 0);
+    }
+
+    public static boolean moveTo(int[] order, int selected, int target, boolean news, boolean calls, int hidden) {
+        if (order == null || selected == target || !visible(selected, news, calls, hidden)
+                || !visible(target, news, calls, hidden)) return false;
         int from = -1, to = -1;
         for (int i = 0; i < order.length; i++) {
             if (order[i] == selected) from = i;
@@ -48,7 +69,7 @@ public final class OriGramMainTabOrder {
         final int direction = from < to ? 1 : -1;
         int slot = from;
         for (int i = from + direction; direction > 0 ? i <= to : i >= to; i += direction) {
-            if (!available(order[i], news, calls)) continue;
+            if (!visible(order[i], news, calls, hidden)) continue;
             order[slot] = order[i];
             slot = i;
         }
@@ -58,11 +79,15 @@ public final class OriGramMainTabOrder {
 
     /** Move relative to a visible neighbor, leaving unavailable slots in place. */
     public static boolean move(int[] order, int selected, int direction, boolean news, boolean calls) {
-        if (order == null || !available(selected, news, calls) || direction != -1 && direction != 1) return false;
+        return move(order, selected, direction, news, calls, 0);
+    }
+
+    public static boolean move(int[] order, int selected, int direction, boolean news, boolean calls, int hidden) {
+        if (order == null || !visible(selected, news, calls, hidden) || direction != -1 && direction != 1) return false;
         for (int i = 0; i < order.length; i++) {
             if (order[i] != selected) continue;
             for (int j = i + direction; j >= 0 && j < order.length; j += direction) {
-                if (!available(order[j], news, calls)) continue;
+                if (!visible(order[j], news, calls, hidden)) continue;
                 order[i] = order[j];
                 order[j] = selected;
                 return true;

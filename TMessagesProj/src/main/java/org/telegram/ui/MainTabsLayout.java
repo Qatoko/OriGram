@@ -280,7 +280,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private View findSelectedTab() {
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
-            if (child.getVisibility() != View.VISIBLE) {
+            if (!isInteractiveTab(this, child)) {
                 continue;
             }
 
@@ -416,11 +416,16 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
 
 
+    private static boolean isInteractiveTab(ViewGroup parent, View child) {
+        return child != null && child.getVisibility() == View.VISIBLE
+                && (!(parent instanceof MainTabsLayout) || ((MainTabsLayout) parent).isViewVisible(child));
+    }
+
     public static View findChildUnder(ViewGroup parent, float x, float y) {
         for (int i = parent.getChildCount() - 1; i >= 0; i--) {
             View child = parent.getChildAt(i);
 
-            if (child.getVisibility() != View.VISIBLE) continue;
+            if (!isInteractiveTab(parent, child)) continue;
 
             if (x >= child.getLeft() && x <= child.getRight()
                     && y >= child.getTop() && y <= child.getBottom()) {
@@ -658,7 +663,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         for (int i = 0; i < parent.getChildCount(); i++) {
             View view = parent.getChildAt(i);
-            if (view == null || view.getVisibility() != View.VISIBLE) {
+            if (!isInteractiveTab(parent, view)) {
                 continue;
             }
 
@@ -690,7 +695,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         for (int i = 0; i < parent.getChildCount(); i++) {
             View view = parent.getChildAt(i);
-            if (view == null || view.getVisibility() != View.VISIBLE) {
+            if (!isInteractiveTab(parent, view)) {
                 continue;
             }
 
@@ -716,7 +721,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         for (int i = 0; i < parent.getChildCount(); i++) {
             View view = parent.getChildAt(i);
-            if (view == null || view.getVisibility() != View.VISIBLE) {
+            if (!isInteractiveTab(parent, view)) {
                 continue;
             }
 

@@ -118,6 +118,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int INDEX_CALLS = org.telegram.messenger.OriGramMainTabOrder.CALLS;
     private static final int INDEX_PROFILE = org.telegram.messenger.OriGramMainTabOrder.PROFILE;
     private static final String ORIGRAM_TAB_ORDER = "origram_main_tab_order";
+    private static final String ORIGRAM_TAB_HIDDEN = "origram_main_tab_hidden";
+
+    static int oriGramHiddenTabs() {
+        return org.telegram.messenger.OriGramMainTabOrder.normalizeHidden(
+                MessagesController.getGlobalMainSettings().getInt(ORIGRAM_TAB_HIDDEN, 0));
+    }
+
+    static void saveOriGramHiddenTabs(int mask) {
+        MessagesController.getGlobalMainSettings().edit().putInt(ORIGRAM_TAB_HIDDEN,
+                org.telegram.messenger.OriGramMainTabOrder.normalizeHidden(mask)).apply();
+    }
 
     static int[] oriGramTabOrder() {
         return org.telegram.messenger.OriGramMainTabOrder.parse(
@@ -130,7 +141,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     static void resetOriGramTabOrder() {
-        MessagesController.getGlobalMainSettings().edit().remove(ORIGRAM_TAB_ORDER).apply();
+        MessagesController.getGlobalMainSettings().edit().remove(ORIGRAM_TAB_ORDER).remove(ORIGRAM_TAB_HIDDEN).apply();
     }
 
     static void applyOriGramTabOrder(MainTabsLayout layout, GlassTabView[] tabs, int[] order) {
@@ -438,6 +449,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         checkContactsTabBadge();
         checkUnreadCount(true);
         checkOptionalTabs();
+        checkUi_optionalTabsVisible(false);
         checkReplacedFragments(false);
 
         showAccountChangeHint();
@@ -519,7 +531,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             final GlassTabView view = tabs[index];
 
             tabs[index].setOnClickListener(v -> {
-                if (viewPager.isManualScrolling() || viewPager.isTouch()) {
+                if (viewPager.isManualScrolling() || viewPager.isTouch() || !tabsView.isViewVisible(v)) {
                     return;
                 }
 
@@ -663,10 +675,31 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean openFoldersSelector(View anchor) {
         if (getContext() == null || getParentActivity() == null) return false;
         final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
-        if (filters == null || filters.size() <= 1) return false;
+        final int hidden = oriGramHiddenTabs();
+        final java.util.ArrayList<Integer> hiddenDestinations = new java.util.ArrayList<>();
+        for (int id : oriGramTabOrder()) {
+            if (org.telegram.messenger.OriGramMainTabOrder.available(id, newsTabShown, callsTabShown)
+                    && !org.telegram.messenger.OriGramMainTabOrder.visible(id, newsTabShown, callsTabShown, hidden)) {
+                hiddenDestinations.add(id);
+            }
+        }
+        final boolean hasFolders = filters != null && filters.size() > 1;
+        if (!hasFolders && hiddenDestinations.isEmpty()) return false;
 
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
-        for (int i = 0; i < filters.size(); i++) {
+        for (final int id : hiddenDestinations) {
+            final int title = id == INDEX_NEWS ? R.string.NewsTitle
+                    : id == INDEX_CONTACTS ? R.string.MainTabsContacts : R.string.MainTabsCalls;
+            o.add(getString(title), () -> {
+                if (viewPager == null || viewPager.isTouch() || viewPager.isManualScrolling()
+                        || !org.telegram.messenger.OriGramMainTabOrder.available(id, newsTabShown, callsTabShown)) return;
+                final int position = indexToPosition(id);
+                selectTab(position, true);
+                viewPager.scrollToPosition(position);
+            });
+        }
+        if (hasFolders && !hiddenDestinations.isEmpty()) o.addGap();
+        for (int i = 0; hasFolders && i < filters.size(); i++) {
             final MessagesController.DialogFilter folder = filters.get(i);
             final ActionBarMenuSubItem folderItem = new ActionBarMenuSubItem(getParentActivity(), 2, false, false, getResourceProvider());
             folderItem.setPadding(dp(18), 0, dp(18), 0);
@@ -1515,10 +1548,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void checkUi_optionalTabsVisible(boolean animated) {
         if (tabsView != null) {
-            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CONTACTS], !newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_SETTINGS], false, false);
-            tabsView.setViewVisible(tabs[INDEX_CALLS], callsTabShown, animated);
+            final int hidden = oriGramHiddenTabs();
+            for (int id = 0; id < tabs.length; id++) {
+                boolean visible = org.telegram.messenger.OriGramMainTabOrder.visible(id, newsTabShown, callsTabShown, hidden);
+                tabsView.setViewVisible(tabs[id], visible, animated && id != INDEX_SETTINGS);
+                tabs[id].setEnabled(visible);
+                tabs[id].setImportantForAccessibility(visible ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                        : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            }
         }
     }
 

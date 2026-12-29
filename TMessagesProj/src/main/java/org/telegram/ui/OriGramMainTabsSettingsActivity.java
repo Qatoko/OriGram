@@ -20,12 +20,15 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.OriGramActionButton;
+import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.glass.GlassTabView;
 
 /** One interactive native capsule preview; taps edit the selection, never open real pages. */
 public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private int[] order;
+    private int hidden;
+    private final OriGramToggleButton[] visibilityControls = new OriGramToggleButton[OriGramMainTabOrder.PROFILE + 1];
     private int selected = OriGramMainTabOrder.CHATS;
     private boolean news, calls;
     private MainTabsLayout preview;
@@ -40,6 +43,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
         order = MainTabsActivity.oriGramTabOrder();
+        hidden = MainTabsActivity.oriGramHiddenTabs();
         news = getMessagesController().newsFeedAllowed();
         calls = getMessagesController().callsTabShown();
 
@@ -68,9 +72,9 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             tabs[id] = tab;
             preview.addView(tab);
             preview.addTabToIgnoreClick(tab);
-            preview.setViewVisible(tab, OriGramMainTabOrder.available(id, news, calls), false);
+            preview.setViewVisible(tab, isShown(id), false);
             tab.setOnClickListener(v -> {
-                if (!OriGramMainTabOrder.available(id, news, calls)) return;
+                if (!isShown(id)) return;
                 selected = id;
                 refresh(true);
             });
@@ -87,11 +91,35 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             cancelPreviewDrag();
             MainTabsActivity.resetOriGramTabOrder();
             order = MainTabsActivity.oriGramTabOrder();
+            hidden = MainTabsActivity.oriGramHiddenTabs();
             refresh(true);
         });
         for (View control : new View[]{left, right, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_choose")), host, left, right, reset);
+
+        // One composition, one preview: hidden buttons can be added back here.
+        java.util.ArrayList<View> controls = new java.util.ArrayList<>();
+        for (final int id : new int[]{OriGramMainTabOrder.NEWS, OriGramMainTabOrder.CONTACTS, OriGramMainTabOrder.CALLS}) {
+            int title = id == OriGramMainTabOrder.NEWS ? R.string.NewsTitle
+                    : id == OriGramMainTabOrder.CONTACTS ? R.string.MainTabsContacts : R.string.MainTabsCalls;
+            OriGramToggleButton control = new OriGramToggleButton(context, getResourceProvider(),
+                    org.telegram.messenger.LocaleController.getString(title));
+            visibilityControls[id] = control;
+            control.setOnClickListener(v -> {
+                if (!OriGramMainTabOrder.available(id, news, calls)) return;
+                cancelPreviewDrag();
+                hidden = OriGramMainTabOrder.setVisible(hidden, id, !isShown(id));
+                MainTabsActivity.saveOriGramHiddenTabs(hidden);
+                if (!isShown(selected)) selected = OriGramMainTabOrder.CHATS;
+                refresh(true);
+            });
+            content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+            controls.add(control);
+        }
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_buttons")),
+                controls.toArray(new View[0]));
 
         TextView info = new TextView(context);
         info.setText(ogText("main_tabs_order_info"));
@@ -106,9 +134,13 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         return root;
     }
 
+    private boolean isShown(int id) {
+        return OriGramMainTabOrder.visible(id, news, calls, hidden);
+    }
+
     private void move(int direction) {
         cancelPreviewDrag();
-        if (!OriGramMainTabOrder.move(order, selected, direction, news, calls)) return;
+        if (!OriGramMainTabOrder.move(order, selected, direction, news, calls, hidden)) return;
         MainTabsActivity.saveOriGramTabOrder(order);
         refresh(true);
     }
@@ -116,10 +148,25 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private void refresh(boolean animated) {
         if (preview == null) return;
         MainTabsActivity.applyOriGramTabOrder(preview, tabs, order);
+        if (!isShown(selected)) selected = OriGramMainTabOrder.CHATS;
+        for (int id : order) {
+            boolean shown = isShown(id);
+            preview.setViewVisible(tabs[id], shown, animated);
+            tabs[id].setEnabled(shown);
+            tabs[id].setImportantForAccessibility(shown ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            OriGramToggleButton control = visibilityControls[id];
+            if (control != null) {
+                boolean available = OriGramMainTabOrder.available(id, news, calls);
+                control.setVisibility(available ? View.VISIBLE : View.GONE);
+                control.setEnabled(available);
+                control.setChecked(shown);
+            }
+        }
         preview.setTabSelected(tabs[selected], animated);
-        left.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, -1, news, calls));
-        right.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, 1, news, calls));
-        reset.setEnabled(!java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
+        left.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, -1, news, calls, hidden));
+        right.setEnabled(OriGramMainTabOrder.move(order.clone(), selected, 1, news, calls, hidden));
+        reset.setEnabled(hidden != 0 || !java.util.Arrays.equals(order, OriGramMainTabOrder.parse("")));
     }
 
     private void cancelPreviewDrag() {
@@ -162,7 +209,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             int nearest = source;
             float best = Math.abs(x - centers[source]);
             for (int id : initialOrder) {
-                if (!OriGramMainTabOrder.available(id, news, calls)) continue;
+                if (!isShown(id)) continue;
                 float distance = Math.abs(x - centers[id]);
                 if (distance < best) {
                     nearest = id;
@@ -172,7 +219,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             if (nearest == destination) return;
             destination = nearest;
             order = initialOrder.clone();
-            OriGramMainTabOrder.moveTo(order, source, destination, news, calls);
+            OriGramMainTabOrder.moveTo(order, source, destination, news, calls, hidden);
             refresh(true);
         }
 
@@ -254,8 +301,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         if (preview == null) return;
         news = getMessagesController().newsFeedAllowed();
         calls = getMessagesController().callsTabShown();
-        if (!OriGramMainTabOrder.available(selected, news, calls)) selected = OriGramMainTabOrder.CHATS;
-        for (int id : order) preview.setViewVisible(tabs[id], OriGramMainTabOrder.available(id, news, calls), true);
+        order = MainTabsActivity.oriGramTabOrder();
+        hidden = MainTabsActivity.oriGramHiddenTabs();
         refresh(false);
     }
 }

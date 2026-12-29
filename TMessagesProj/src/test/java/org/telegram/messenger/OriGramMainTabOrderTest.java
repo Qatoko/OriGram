@@ -12,6 +12,23 @@ public class OriGramMainTabOrderTest {
         assertArrayEquals(order, parse(encode(order)));
     }
 
+    @Test public void hiddenButtonsRemainRestorableAndAnchorsStayVisible() {
+        int hidden = setVisible(0, CONTACTS, false);
+        hidden = setVisible(hidden, CHATS, false);
+        hidden = setVisible(hidden, PROFILE, false);
+        assertTrue(visible(CHATS, false, true, hidden));
+        assertTrue(visible(PROFILE, false, true, hidden));
+        assertFalse(visible(CONTACTS, false, true, hidden));
+        assertTrue(available(CONTACTS, false, true));
+        assertEquals(hidden, normalizeHidden(hidden | (1 << PROFILE) | (1 << SETTINGS)));
+        int[] order = parse("");
+        assertTrue(move(order, CHATS, 1, false, true, hidden));
+        assertArrayEquals(new int[]{NEWS, CALLS, CONTACTS, SETTINGS, CHATS, PROFILE}, order);
+        assertFalse(moveTo(order, PROFILE, CONTACTS, false, true, hidden));
+        assertTrue(visible(CONTACTS, false, true, setVisible(hidden, CONTACTS, true)));
+        assertFalse(visible(NEWS, false, true, 0));
+    }
+
     @Test public void dragInsertsAcrossVisibleSlotsAndPreservesHiddenSlots() {
         int[] order = parse("");
         assertTrue(moveTo(order, CHATS, PROFILE, false, true));
