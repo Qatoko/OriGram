@@ -24353,7 +24353,7 @@ public class ChatActivity extends BaseFragment implements
                     newRowsCount++;
                 }
             } else {
-                if (!moveCurrentDateObject && !messages.isEmpty() && messages.get(messages.size() - 1).isDateObject) {
+                if (!reversed && !moveCurrentDateObject && !messages.isEmpty() && messages.get(messages.size() - 1).isDateObject) {
                     messages.get(messages.size() - 1).stableId = lastStableId++;
                     moveCurrentDateObject = true;
                 }
@@ -24365,7 +24365,8 @@ public class ChatActivity extends BaseFragment implements
                     if (messages.size() > 1) {
                         MessageObject previous;
                         if (load_type == MessagesController.LOAD_FORWARD) {
-                            previous = messages.get(0);
+                            int adjacentIndex = reversed ? oriGramAfterDayHeader(obj, 0) : 0;
+                            previous = messages.get(Math.min(adjacentIndex, messages.size() - 1));
                         } else {
                             previous = messages.get(messages.size() - (reversed || !addDateObjects ? 1 : 2));
                         }
@@ -24375,7 +24376,7 @@ public class ChatActivity extends BaseFragment implements
                                 groupedMessages = groupedMessagesMap.get(previous.localGroupId);
                             }
                         } else {
-                            if (reversed || !addDateObjects) {
+                            if ((reversed || !addDateObjects) && (!reversed || load_type != MessagesController.LOAD_FORWARD)) {
                                 previous = messages.get(messages.size() - 2);
                                 if (previous.getGroupIdForUse() == obj.getGroupIdForUse()) {
                                     if (previous.localGroupId != 0) {
@@ -24430,9 +24431,9 @@ public class ChatActivity extends BaseFragment implements
             }
             getMessagesController().getTranslateController().checkTranslation(obj, false);
             if (load_type == 1) {
-                messages.add(0, obj);
+                messages.add(reversed ? oriGramAfterDayHeader(obj, 0) : 0, obj);
             } else {
-                if (!messages.isEmpty()) {
+                if (!reversed && !messages.isEmpty()) {
                     messages.get(messages.size() - 1).stableId = lastStableId++;
                 }
                 if (reversed || !addDateObjects) {
@@ -24465,9 +24466,9 @@ public class ChatActivity extends BaseFragment implements
                 dateObj.isVideoConversionObject = true;
                 dateObj.stableId = getStableIdForConversionObject(obj.getId());
                 if (load_type == 1) {
-                    messages.add(0, dateObj);
+                    messages.add(reversed ? messages.indexOf(obj) + 1 : 0, dateObj);
                 } else {
-                    if (!messages.isEmpty()) {
+                    if (!reversed && !messages.isEmpty()) {
                         messages.get(messages.size() - 1).stableId = lastStableId++;
                     }
                     if (reversed || !addDateObjects) {
@@ -24510,7 +24511,7 @@ public class ChatActivity extends BaseFragment implements
                         dateObj.type = MessageObject.TYPE_LOADING;
                         dateObj.contentType = 2;
                         dateObj.stableId = lastStableId++;
-                        messages.add(messages.size() - 1, dateObj);
+                        messages.add(reversed ? messages.indexOf(obj) + 1 : messages.size() - 1, dateObj);
                         unreadMessageObject = dateObj;
                         scrollToMessage = unreadMessageObject;
                     } else {
@@ -24551,7 +24552,9 @@ public class ChatActivity extends BaseFragment implements
                 dateObj.type = MessageObject.TYPE_LOADING;
                 dateObj.contentType = 2;
                 dateObj.stableId = lastStableId++;
-                if (load_type == 1) {
+                if (reversed) {
+                    messages.add(messages.indexOf(obj) + 1, dateObj);
+                } else if (load_type == 1) {
                     messages.add(1, dateObj);
                 } else {
                     messages.add(messages.size() - 1, dateObj);
@@ -24610,7 +24613,12 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (!universalNotify && !postponedScroll) {
-                    chatAdapter.notifyItemRangeInserted(1, newRowsCount);
+                    if (reversed) {
+                        // A new day can insert its header at index zero.
+                        chatAdapter.notifyDataSetChanged(false);
+                    } else {
+                        chatAdapter.notifyItemRangeInserted(1, newRowsCount);
+                    }
                     chatAdapter.updateRowsSafe();
                     if (scrollToMessageObject != null) {
                         int scrollToIndex = messages.indexOf(scrollToMessageObject);
@@ -25421,9 +25429,10 @@ public class ChatActivity extends BaseFragment implements
                 MessageObject conversionMsg = conversionMessages.get(mid);
                 if (conversionMsg != null) {
                     conversionMessages.remove(mid);
-                    if (b >= 0 && b < messages.size()) {
-                        messages.remove(b);
-                        b--;
+                    int conversionIndex = reversed ? messages.indexOf(conversionMsg) : b;
+                    if (conversionIndex >= 0 && conversionIndex < messages.size()) {
+                        messages.remove(conversionIndex);
+                        if (!reversed || conversionIndex <= b) b--;
                     }
                 }
                 ArrayList<MessageObject> dayArr = messagesByDays.get(obj.dateKey);
@@ -25432,9 +25441,10 @@ public class ChatActivity extends BaseFragment implements
                     if (dayArr.isEmpty()) {
                         messagesByDays.remove(obj.dateKey);
                         messagesByDaysSorted.remove(obj.dateKeyInt);
-                        if (b >= 0 && b < messages.size()) {
-                            messages.remove(b);
-                            b--;
+                        int dateIndex = reversed ? oriGramFindDayHeader(obj) : b;
+                        if (dateIndex >= 0 && dateIndex < messages.size()) {
+                            messages.remove(dateIndex);
+                            if (!reversed || dateIndex <= b) b--;
                         }
                     }
                 }
@@ -25583,8 +25593,9 @@ public class ChatActivity extends BaseFragment implements
                         MessageObject conversionMsg = conversionMessages.get(removed.getId());
                         if (conversionMsg != null) {
                             conversionMessages.remove(removed.getId());
-                            if (index >= 0 && index < messages.size()) {
-                                messages.remove(index);
+                            int conversionIndex = reversed ? messages.indexOf(conversionMsg) : index;
+                            if (conversionIndex >= 0 && conversionIndex < messages.size()) {
+                                messages.remove(conversionIndex);
                             }
                         }
                         ArrayList<MessageObject> dayArr = messagesByDays.get(removed.dateKey);
@@ -25592,8 +25603,9 @@ public class ChatActivity extends BaseFragment implements
                         if (dayArr.isEmpty()) {
                             messagesByDays.remove(obj.dateKey);
                             messagesByDaysSorted.remove(obj.dateKeyInt);
-                            if (index >= 0 && index < messages.size()) {
-                                messages.remove(index);
+                            int dateIndex = reversed ? oriGramFindDayHeader(obj) : index;
+                            if (dateIndex >= 0 && dateIndex < messages.size()) {
+                                messages.remove(dateIndex);
                             }
                         }
                         if (chatAdapter != null) {
@@ -29232,10 +29244,16 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
+                if (reversed && !isAd) {
+                    placeToPaste = oriGramAfterDayHeader(obj, placeToPaste);
+                }
+                final boolean atNewest = placeToPaste == 0 || reversed && oriGramHasNoEarlierMessage(placeToPaste);
                 if (!isQuickRepliesOrWelcomeMessagesMode() && !(obj.messageOwner.action instanceof TLRPC.TL_messageActionGeoProximityReached) && (!obj.isOut() || obj.messageOwner.from_scheduled) && chatMode != MODE_SAVED) {
-                    if (paused && placeToPaste == 0) {
+                    if (paused && atNewest) {
                         if (!scrollToTopUnReadOnResume && unreadMessageObject != null) {
+                            int unreadIndex = messages.indexOf(unreadMessageObject);
                             removeMessageObject(unreadMessageObject);
+                            if (reversed && unreadIndex >= 0 && unreadIndex < placeToPaste) placeToPaste--;
                             unreadMessageObject = null;
                         }
                         if (unreadMessageObject == null) {
@@ -29246,9 +29264,10 @@ public class ChatActivity extends BaseFragment implements
                             dateObj.type = 6;
                             dateObj.contentType = 2;
                             dateObj.stableId = lastStableId++;
-                            messages.add(0, dateObj);
+                            int unreadIndex = reversed ? placeToPaste : 0;
+                            messages.add(unreadIndex, dateObj);
                             if (chatAdapter != null && chatAdapter.messagesStartRow >= 0) {
-                                chatAdapter.notifyItemInserted(chatAdapter.messagesStartRow + 0);
+                                chatAdapter.notifyItemInserted(chatAdapter.messagesStartRow + unreadIndex);
                             }
                             unreadMessageObject = dateObj;
                             scrollToMessage = unreadMessageObject;
@@ -29273,7 +29292,7 @@ public class ChatActivity extends BaseFragment implements
                 obj.stableId = lastStableId++;
                 getMessagesController().getTranslateController().checkTranslation(obj, false);
                 messages.add(placeToPaste, obj);
-                if (placeToPaste == 0 && !obj.isSponsored()) {
+                if (atNewest && !obj.isSponsored()) {
                     needMoveScrollToLastMessage = true;
                 }
                 if (notPushedSponsoredMessages != null && notPushedSponsoredMessages.contains(obj)) {
@@ -29590,6 +29609,33 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private int oriGramFindDayHeader(MessageObject message) {
+        return oriGramFindDayHeader(messages, message);
+    }
+
+    private int oriGramFindDayHeader(ArrayList<MessageObject> rows, MessageObject message) {
+        int stableId = dateObjectsStableIds.get(message.dateKeyInt, -1);
+        if (stableId == -1) return -1;
+        for (int i = 0; i < rows.size(); i++) {
+            MessageObject row = rows.get(i);
+            if (row.isDateObject && !row.isVideoConversionObject && row.stableId == stableId) return i;
+        }
+        return -1;
+    }
+
+    private int oriGramAfterDayHeader(MessageObject message, int position) {
+        int header = oriGramFindDayHeader(message);
+        return header >= 0 ? Math.max(position, header + 1) : position;
+    }
+
+    private boolean oriGramHasNoEarlierMessage(int position) {
+        for (int i = 0; i < position; i++) {
+            MessageObject row = messages.get(i);
+            if (row.getId() != 0 && !row.isSponsored()) return false;
+        }
+        return true;
+    }
+
     private int getStableIdForDateObject(int date) {
         int id = dateObjectsStableIds.get(date, -1);
         if (id == -1) {
@@ -29834,8 +29880,8 @@ public class ChatActivity extends BaseFragment implements
                     MessageObject conversionMsg = conversionMessages.get(mid);
                     if (conversionMsg != null) {
                         conversionMessages.remove(mid);
-                        int dindex = index;
-                        if (chatAdapter != null && chatAdapter.isFiltered) {
+                        int dindex = reversed ? messages.indexOf(conversionMsg) : index;
+                        if (!reversed && chatAdapter != null && chatAdapter.isFiltered) {
                             dindex = messages.indexOf(obj);
                         }
                         if (dindex >= 0 && dindex < messages.size()) {
@@ -29851,8 +29897,8 @@ public class ChatActivity extends BaseFragment implements
                         if (dayArr.isEmpty()) {
                             messagesByDays.remove(obj.dateKey);
                             messagesByDaysSorted.remove(obj.dateKeyInt);
-                            int dindex = index;
-                            if (chatAdapter != null && chatAdapter.isFiltered) {
+                            int dindex = reversed ? oriGramFindDayHeader(obj) : index;
+                            if (!reversed && chatAdapter != null && chatAdapter.isFiltered) {
                                 dindex = messages.indexOf(obj);
                             }
                             if (dindex >= 0 && dindex < messages.size()) {
@@ -29870,8 +29916,8 @@ public class ChatActivity extends BaseFragment implements
                             dayArr.remove(mobj);
                             if (dayArr.isEmpty()) {
                                 filteredMessagesByDays.remove(obj.dateKeyInt);
-                                int dindex = index;
-                                if (chatAdapter != null && !chatAdapter.isFiltered) {
+                                int dindex = reversed && chatAdapter != null ? oriGramFindDayHeader(chatAdapter.filteredMessages, obj) : index;
+                                if (!reversed && chatAdapter != null && !chatAdapter.isFiltered) {
                                     dindex = chatAdapter.filteredMessages.indexOf(mobj);
                                 }
                                 if (chatAdapter != null && dindex >= 0 && dindex < chatAdapter.filteredMessages.size()) {
@@ -30208,41 +30254,15 @@ public class ChatActivity extends BaseFragment implements
                     MessageObject conversionMsg = conversionMessages.get(old.getId());
                     if (conversionMsg != null) {
                         conversionMessages.remove(old.getId());
-                        messages.remove(index);
-                        int prevLoadingUpRow = chatAdapter.loadingUpRow;
-                        int prevLoadingDownRow = chatAdapter.loadingDownRow;
-                        int prevUserNameTimeRow = chatAdapter.userNameTimeRow;
-                        int prevUserPhotoTimeRow = chatAdapter.userPhotoTimeRow;
-                        if (!chatAdapter.isFiltered) {
-                            chatAdapter.notifyItemRemoved(chatAdapter.messagesStartRow + index);
-                            if (messages.isEmpty()) {
-                                if (prevLoadingUpRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                                if (prevLoadingDownRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                                if (prevUserNameTimeRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                                if (prevUserPhotoTimeRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                            }
-                        }
-                    }
-                    if (index2 >= 0) {
-                        dayArr.remove(index2);
-                        if (dayArr.isEmpty()) {
-                            messagesByDays.remove(old.dateKey);
-                            messagesByDaysSorted.remove(old.dateKeyInt);
-                            messages.remove(index);
+                        int companionIndex = reversed ? messages.indexOf(conversionMsg) : index;
+                        if (!reversed || companionIndex >= 0) {
+                            messages.remove(companionIndex);
                             int prevLoadingUpRow = chatAdapter.loadingUpRow;
                             int prevLoadingDownRow = chatAdapter.loadingDownRow;
                             int prevUserNameTimeRow = chatAdapter.userNameTimeRow;
                             int prevUserPhotoTimeRow = chatAdapter.userPhotoTimeRow;
                             if (!chatAdapter.isFiltered) {
-                                chatAdapter.notifyItemRemoved(chatAdapter.messagesStartRow + index);
+                                chatAdapter.notifyItemRemoved(chatAdapter.messagesStartRow + companionIndex);
                                 if (messages.isEmpty()) {
                                     if (prevLoadingUpRow >= 0) {
                                         chatAdapter.notifyItemRemoved(0);
@@ -30255,6 +30275,38 @@ public class ChatActivity extends BaseFragment implements
                                     }
                                     if (prevUserPhotoTimeRow >= 0) {
                                         chatAdapter.notifyItemRemoved(0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (index2 >= 0) {
+                        dayArr.remove(index2);
+                        if (dayArr.isEmpty()) {
+                            messagesByDays.remove(old.dateKey);
+                            messagesByDaysSorted.remove(old.dateKeyInt);
+                            int companionIndex = reversed ? oriGramFindDayHeader(old) : index;
+                            if (companionIndex >= 0) {
+                                messages.remove(companionIndex);
+                                int prevLoadingUpRow = chatAdapter.loadingUpRow;
+                                int prevLoadingDownRow = chatAdapter.loadingDownRow;
+                                int prevUserNameTimeRow = chatAdapter.userNameTimeRow;
+                                int prevUserPhotoTimeRow = chatAdapter.userPhotoTimeRow;
+                                if (!chatAdapter.isFiltered) {
+                                    chatAdapter.notifyItemRemoved(chatAdapter.messagesStartRow + companionIndex);
+                                    if (messages.isEmpty()) {
+                                        if (prevLoadingUpRow >= 0) {
+                                            chatAdapter.notifyItemRemoved(0);
+                                        }
+                                        if (prevLoadingDownRow >= 0) {
+                                            chatAdapter.notifyItemRemoved(0);
+                                        }
+                                        if (prevUserNameTimeRow >= 0) {
+                                            chatAdapter.notifyItemRemoved(0);
+                                        }
+                                        if (prevUserPhotoTimeRow >= 0) {
+                                            chatAdapter.notifyItemRemoved(0);
+                                        }
                                     }
                                 }
                             }
@@ -47989,34 +48041,17 @@ public class ChatActivity extends BaseFragment implements
 
     private void checkGroupMessagesOrder() {
         if (!reversed) return;
-        int groupStart = -1;
-        long thisGroupId = 0;
-        for (int i = 0; i < messages.size(); ++i) {
-            MessageObject msg = messages.get(i);
-            long msgGroupId = msg.getGroupIdForUse();
-            if (thisGroupId != msgGroupId) {
-                if (groupStart >= 0 && thisGroupId != 0 && i - groupStart > 1) {
-                    // thisGroup from groupStart to (i - 1)
-                    int count = i - groupStart;
-                    ArrayList<MessageObject> groupMessages = new ArrayList<>();
-                    for (int a = 0; a < count; ++a) {
-                        groupMessages.add(messages.remove(groupStart));
-                    }
-                    Collections.sort(groupMessages, (a, b) -> b.getId() - a.getId());
-                    messages.addAll(groupStart, groupMessages);
+        int start = 0;
+        while (start < messages.size()) {
+            long groupId = messages.get(start).getGroupIdForUse();
+            int end = start + 1;
+            if (groupId != 0) {
+                while (end < messages.size() && messages.get(end).getGroupIdForUse() == groupId) end++;
+                if (end - start > 1) {
+                    messages.subList(start, end).sort((a, b) -> Integer.compare(b.getId(), a.getId()));
                 }
-                groupStart = i;
-                thisGroupId = msgGroupId;
             }
-        }
-        if (groupStart >= 0 && thisGroupId != 0 && messages.size() - groupStart > 1) {
-            // thisGroup from groupStart to (messages.size() - 1)
-            int count = messages.size() - groupStart;
-            ArrayList<MessageObject> groupMessages = new ArrayList<>();
-            for (int a = 0; a < count; ++a) {
-                groupMessages.add(messages.remove(groupStart));
-            }
-            messages.addAll(groupStart, groupMessages);
+            start = end;
         }
     }
 
