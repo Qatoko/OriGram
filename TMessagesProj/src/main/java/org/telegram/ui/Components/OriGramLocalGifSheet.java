@@ -18,11 +18,13 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.OriGramLocalGifs;
 import org.telegram.messenger.OriGramSettingsStrings;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 
 /** A device-only collection. The grid decodes thumbnails only for attached/recycled cells. */
 public final class OriGramLocalGifSheet extends BottomSheet {
@@ -36,7 +38,10 @@ public final class OriGramLocalGifSheet extends BottomSheet {
     private final RecyclerView grid;
     private final TextView empty;
     private final ArrayList<OriGramLocalGifs.Entry> entries = new ArrayList<>();
-    private boolean closed;
+    private final long owner;
+    private final OriGramActionButton selectButton, deleteButton;
+    private final HashSet<Long> selectedIds = new HashSet<>();
+    private boolean closed, selecting, removing;
     private int loadGeneration;
 
     private static int px(float value) { return AndroidUtilities.dp(value); }
@@ -45,6 +50,7 @@ public final class OriGramLocalGifSheet extends BottomSheet {
     public OriGramLocalGifSheet(Context context, int account, Theme.ResourcesProvider provider, Selection selection) {
         super(context, false, provider);
         this.account = account;
+        this.owner = UserConfig.getInstance(account).getClientUserId();
         this.provider = provider;
         this.selection = selection;
         LinearLayout content = new LinearLayout(context);
@@ -82,6 +88,35 @@ public final class OriGramLocalGifSheet extends BottomSheet {
         empty.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, provider));
         empty.setPadding(px(20), 0, px(20), 0);
         body.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        selectButton = new OriGramActionButton(context, provider, OriGramActionButton.Kind.ACTION,
+                text("local_gif_select"));
+        deleteButton = new OriGramActionButton(context, provider, OriGramActionButton.Kind.DESTRUCTIVE,
+                LocaleController.getString(R.string.Delete));
+        actions.addView(selectButton, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(0, -2, 1);
+        deleteParams.leftMargin = px(6);
+        actions.addView(deleteButton, deleteParams);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
+        actionParams.topMargin = px(6);
+        content.addView(actions, actionParams);
+        selectButton.setOnClickListener(v -> {
+            if (!activeOwner() || removing || entries.isEmpty()) return;
+            selecting = !selecting;
+            selectedIds.clear();
+            grid.getAdapter().notifyDataSetChanged();
+            refreshActions();
+        });
+        deleteButton.setOnClickListener(v -> {
+            if (!selecting || selectedIds.isEmpty() || removing || !activeOwner()) return;
+            ArrayList<OriGramLocalGifs.Entry> selected = new ArrayList<>();
+            for (OriGramLocalGifs.Entry entry : entries) {
+                if (selectedIds.contains(entry.document.id)) selected.add(entry);
+            }
+            confirmRemove(selected);
+        });
+        refreshActions();
         setCustomView(content);
     }
 
@@ -99,33 +134,77 @@ public final class OriGramLocalGifSheet extends BottomSheet {
     private void refresh() {
         final int generation = ++loadGeneration;
         OriGramLocalGifs.load(account, result -> {
-            if (closed || generation != loadGeneration || !isShowing()) return;
+            if (closed || generation != loadGeneration || !isShowing() || !activeOwner()) return;
             entries.clear();
             entries.addAll(result);
+            HashSet<Long> available = new HashSet<>();
+            for (OriGramLocalGifs.Entry entry : entries) available.add(entry.document.id);
+            selectedIds.retainAll(available);
+            if (entries.isEmpty()) selecting = false;
+            removing = false;
             grid.getAdapter().notifyDataSetChanged();
+            refreshActions();
             empty.setText(text("local_gif_empty"));
             empty.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
         });
     }
 
-    private void remove(OriGramLocalGifs.Entry entry) {
-        if (closed || !entry.belongsTo(account)) return;
-        new AlertDialog.Builder(getContext(), provider)
-                .setTitle(text("local_gif_remove"))
-                .setMessage(text("local_gif_remove_confirm"))
+    private boolean activeOwner() {
+        return owner != 0 && owner == UserConfig.getInstance(account).getClientUserId();
+    }
+
+    private void refreshActions() {
+        selectButton.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
+        selectButton.setEnabled(!removing && activeOwner());
+        selectButton.setText(selecting ? LocaleController.getString(R.string.Cancel) : text("local_gif_select"));
+        deleteButton.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        deleteButton.setEnabled(!removing && !selectedIds.isEmpty() && activeOwner());
+        deleteButton.setText(LocaleController.getString(R.string.Delete) + " · " + selectedIds.size());
+    }
+
+    private void confirmRemove(ArrayList<OriGramLocalGifs.Entry> selected) {
+        if (closed || removing || !activeOwner() || selected.isEmpty()) return;
+        for (OriGramLocalGifs.Entry entry : selected) if (!entry.belongsTo(account)) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), provider)
+                .setTitle(text("local_gif_remove") + (selected.size() > 1 ? " · " + selected.size() : ""))
+                .setMessage(text(selected.size() == 1 ? "local_gif_remove_confirm" : "local_gif_remove_selected_confirm"))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .setPositiveButton(LocaleController.getString(R.string.Delete), (dialog, which) -> {
-                    if (closed || !entry.belongsTo(account)) return;
-                    OriGramLocalGifs.remove(account, entry.document, key -> {
-                        if (closed || !isShowing()) return;
-                        if (!"local_gif_removed".equals(key)) {
+                    if (closed || removing || !activeOwner()) return;
+                    for (OriGramLocalGifs.Entry entry : selected) if (!entry.belongsTo(account)) return;
+                    removing = true;
+                    refreshActions();
+                    OriGramLocalGifs.removeEntries(account, selected, key -> {
+                        if (closed || !isShowing() || !activeOwner()) return;
+                        if ("local_gif_removed".equals(key)) {
+                            selecting = false;
+                            selectedIds.clear();
+                        } else {
                             new AlertDialog.Builder(getContext(), provider)
-                                    .setMessage(text(key))
+                                    .setMessage(text("local_gif_remove_some_failed"))
                                     .setPositiveButton(LocaleController.getString(R.string.OK), null).show();
                         }
                         refresh();
                     });
-                }).show();
+                });
+        builder.makeRed(android.content.DialogInterface.BUTTON_POSITIVE).show();
+    }
+
+    private void toggleSelection(GifHolder holder, OriGramLocalGifs.Entry entry) {
+        if (!selectedIds.add(entry.document.id)) selectedIds.remove(entry.document.id);
+        bindSelection(holder, entry);
+        refreshActions();
+    }
+
+    private void bindSelection(GifHolder holder, OriGramLocalGifs.Entry entry) {
+        boolean checked = selecting && selectedIds.contains(entry.document.id);
+        holder.check.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        holder.check.setText(checked ? "✓" : "");
+        holder.check.setBackground(Theme.createRoundRectDrawable(px(12), Theme.getColor(
+                checked ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray, provider)));
+        holder.itemView.setSelected(checked);
+        holder.itemView.setContentDescription("GIF " + (holder.getAdapterPosition() + 1)
+                + (checked ? " · " + text("local_gif_selected") : ""));
     }
 
     private final class GifAdapter extends RecyclerView.Adapter<GifHolder> {
@@ -141,22 +220,42 @@ public final class OriGramLocalGifSheet extends BottomSheet {
             BackupImageView image = new BackupImageView(parent.getContext());
             image.setRoundRadius(px(10));
             cell.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            TextView check = new TextView(parent.getContext());
+            check.setGravity(Gravity.CENTER);
+            check.setTextSize(15);
+            check.setTextColor(Theme.getColor(Theme.key_chats_unreadCounterText, provider));
+            check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout.LayoutParams checkParams = new FrameLayout.LayoutParams(px(24), px(24), Gravity.TOP | Gravity.RIGHT);
+            checkParams.topMargin = checkParams.rightMargin = px(4);
+            cell.addView(check, checkParams);
             cell.setFocusable(true);
-            return new GifHolder(cell, image);
+            return new GifHolder(cell, image, check);
         }
 
         @Override public void onBindViewHolder(@NonNull GifHolder holder, int position) {
             OriGramLocalGifs.Entry entry = entries.get(position);
             holder.image.setImage("vthumb://" + entry.document.id + ":" + entry.file.getAbsolutePath(),
                     "120_120", (Drawable) null);
-            holder.itemView.setContentDescription("GIF " + (position + 1));
+            bindSelection(holder, entry);
             holder.itemView.setOnClickListener(view -> {
-                if (closed || !entry.belongsTo(account)) return;
+                if (closed || removing || !activeOwner() || !entry.belongsTo(account)
+                        || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return;
+                if (selecting) {
+                    toggleSelection(holder, entry);
+                    return;
+                }
                 dismiss();
                 selection.selected(view, entry);
             });
             holder.itemView.setOnLongClickListener(view -> {
-                remove(entry);
+                if (closed || removing || !activeOwner() || !entry.belongsTo(account)
+                        || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return true;
+                if (selecting) toggleSelection(holder, entry);
+                else {
+                    ArrayList<OriGramLocalGifs.Entry> single = new ArrayList<>();
+                    single.add(entry);
+                    confirmRemove(single);
+                }
                 return true;
             });
         }
@@ -173,10 +272,12 @@ public final class OriGramLocalGifSheet extends BottomSheet {
 
     private static final class GifHolder extends RecyclerView.ViewHolder {
         final BackupImageView image;
+        final TextView check;
 
-        GifHolder(View cell, BackupImageView image) {
+        GifHolder(View cell, BackupImageView image, TextView check) {
             super(cell);
             this.image = image;
+            this.check = check;
         }
     }
 }

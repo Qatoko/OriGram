@@ -202,20 +202,50 @@ public final class OriGramLocalGifs {
         }
         Worker.queue.postRunnable(() -> {
             if (!sameUser(account, owner)) return;
-            File entry = entryDirectory(account, owner, document);
-            File directory = accountDirectory(account, owner);
-            String result = "local_gif_removed";
-            if (entry.exists()) {
-                File tombstone = new File(directory, PENDING + "delete-" + document.id);
-                deleteEntry(tombstone);
-                if (!entry.renameTo(tombstone)) result = "local_gif_remove_failed";
-                else deleteEntry(tombstone);
-            }
-            if (sameUser(account, owner)) finish(callback, result);
+            boolean removed = removeOnWorker(account, owner, document);
+            if (sameUser(account, owner)) finish(callback, removed ? "local_gif_removed" : "local_gif_remove_failed");
         });
     }
 
-    /** The next UI stage can read the real local files without touching Telegram's synced list. */
+    /** Delete only explicitly selected entries belonging to the original owner.
+     * Each archive entry is independently unpublished; failures leave other entries usable. */
+    public static void removeEntries(int account, java.util.List<Entry> selected, Result callback) {
+        final long owner = userId(account);
+        final ArrayList<Entry> snapshot = new ArrayList<>(selected);
+        if (owner == 0 || snapshot.isEmpty()) {
+            finish(callback, "local_gif_remove_failed");
+            return;
+        }
+        for (Entry entry : snapshot) {
+            if (entry == null || entry.account != account || entry.owner != owner) {
+                finish(callback, "local_gif_remove_failed");
+                return;
+            }
+        }
+        Worker.queue.postRunnable(() -> {
+            boolean success = true;
+            for (Entry entry : snapshot) {
+                if (!sameUser(account, owner)) return;
+                if (!removeOnWorker(account, owner, entry.document)) success = false;
+            }
+            final String result = success ? "local_gif_removed" : "local_gif_remove_failed";
+            AndroidUtilities.runOnUIThread(() -> {
+                if (sameUser(account, owner) && callback != null) callback.done(result);
+            });
+        });
+    }
+
+    private static boolean removeOnWorker(int account, long owner, TLRPC.Document document) {
+        File entry = entryDirectory(account, owner, document);
+        if (!entry.exists()) return true;
+        File tombstone = new File(accountDirectory(account, owner), PENDING + "delete-" + document.id);
+        deleteEntry(tombstone);
+        if (!sameUser(account, owner) || !entry.renameTo(tombstone)) return false;
+        deleteEntry(tombstone);
+        return true;
+    }
+
+    /** Read the real local files without touching Telegram's synced list. */
     public static void load(int account, Entries callback) {
         long owner = userId(account);
         Worker.queue.postRunnable(() -> {
