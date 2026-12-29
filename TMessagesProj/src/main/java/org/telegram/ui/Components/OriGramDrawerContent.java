@@ -242,7 +242,8 @@ public final class OriGramDrawerContent {
     }
 
     public static int cellHeightDp(boolean compact) {
-        return compact && OriGramDrawerItems.horizontalCaptions() ? 78 : 50;
+        int baseHeight = compact && OriGramDrawerItems.horizontalCaptions() ? 78 : 50;
+        return baseHeight + (OriGramDrawerItems.tallCells() ? 10 : 0);
     }
 
     public static View createCell(Context context, Theme.ResourcesProvider provider, int icon,
