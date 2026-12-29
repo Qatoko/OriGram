@@ -79,6 +79,13 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
         this.resourcesProvider = resourcesProvider;
     }
 
+    // Set before the lazy button creation; counters and the rest of the layout stay upright.
+    private boolean reversedHistory;
+
+    public void setReversedHistory(boolean reversed) {
+        reversedHistory = reversed;
+    }
+
     private int gravity = Gravity.LEFT | Gravity.BOTTOM;
     public void setGravity(int gravity) {
         this.gravity = gravity;
@@ -253,11 +260,15 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
                 return false;
             });
 
-            if (buttonId == BUTTON_SEARCH_UP) {
+            if (buttonId == BUTTON_SEARCH_UP || buttonId == BUTTON_PAGE_DOWN && reversedHistory) {
                 button.reverseIconByY();
             }
             if (buttonId == BUTTON_PAGE_DOWN) {
                 button.reverseCounter();
+                if (reversedHistory) {
+                    button.setContentDescription("ru".equals(org.telegram.messenger.OriGramSettingsStrings.language())
+                            ? "К новым сообщениям" : "Go to newest messages");
+                }
             }
 
             addView(button, LayoutHelper.createFrame(size, size + 8, gravity));

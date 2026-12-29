@@ -8221,10 +8221,13 @@ public class ChatActivity extends BaseFragment implements
                     showFloatingTopicView(true);
                 }
                 checkScrollForLoad(true);
+                // The list keeps newest-first adapter indices in both directions.
+                // Only the physical scroll direction changes.
+                final int historyDy = reversed ? -dy : dy;
                 if (firstVisibleItem != RecyclerView.NO_POSITION) {
                     int totalItemCount = chatAdapter.getItemCount();
-                    if (firstVisibleItem == 0 && forwardEndReached[0]) {
-                        if (dy >= 0) {
+                    if (firstVisibleItem == (reversed ? chatAdapter.messagesStartRow : 0) && forwardEndReached[0]) {
+                        if (historyDy >= 0) {
                             canShowPagedownButton = false;
                             updatePagedownButtonVisibility(true);
                         }
@@ -8232,9 +8235,9 @@ public class ChatActivity extends BaseFragment implements
                         final boolean isPageDownButtonVisible = sideControlsButtonsLayout.isButtonVisible(
                             ChatActivitySideControlsButtonsLayout.BUTTON_PAGE_DOWN);
 
-                        if (dy > 0) {
+                        if (historyDy > 0) {
                             if (!isPageDownButtonVisible) {
-                                totalDy += dy;
+                                totalDy += historyDy;
                                 if (totalDy > scrollValue) {
                                     totalDy = 0;
                                     canShowPagedownButton = true;
@@ -8244,7 +8247,7 @@ public class ChatActivity extends BaseFragment implements
                             }
                         } else {
                             if (pagedownButtonShowedByScroll && isPageDownButtonVisible) {
-                                totalDy += dy;
+                                totalDy += historyDy;
                                 if (totalDy < -scrollValue) {
                                     canShowPagedownButton = false;
                                     updatePagedownButtonVisibility(true);
@@ -8482,6 +8485,7 @@ public class ChatActivity extends BaseFragment implements
         // contentView.addView(topButtonsLayout, LayoutHelper.createFrame(57, 300, Gravity.RIGHT | Gravity.TOP));
 
         sideControlsButtonsLayout = new ChatActivitySideControlsButtonsLayout(context, resourceProvider, blurredBackgroundButtonsColorProvider, glassBackgroundDrawableFactory);
+        sideControlsButtonsLayout.setReversedHistory(reversed);
         sideControlsButtonsLayout.setOnClickListener(this::onSideControlButtonOnClick);
         sideControlsButtonsLayout.setOnLongClickListener(this::onSideControlButtonOnLongClick);
         {
@@ -18185,7 +18189,12 @@ public class ChatActivity extends BaseFragment implements
             if (skipSponsored) {
                 position += getSponsoredMessagesCount();
             }
-            chatLayoutManager.scrollToPositionWithOffset(position, 0);
+            if (reversed) {
+                int row = chatAdapter.messagesStartRow + Math.min(position, messages.size() - 1);
+                chatLayoutManager.scrollToPositionWithOffset(row, 0, false);
+            } else {
+                chatLayoutManager.scrollToPositionWithOffset(position, 0);
+            }
             chatListView.stopScroll();
         }
     }
@@ -18304,7 +18313,7 @@ public class ChatActivity extends BaseFragment implements
         chatScrollHelper.setScrollDirection(RecyclerAnimationScrollHelper.SCROLL_DIRECTION_DOWN);
         if (forwardEndReached[0] && first_unread_id == 0 && startLoadFromMessageId == 0) {
             sideControlsButtonsLayout.setButtonLoading(ChatActivitySideControlsButtonsLayout.BUTTON_PAGE_DOWN, false, true);
-            if (chatLayoutManager.findFirstCompletelyVisibleItemPosition() == 0) {
+            if (chatLayoutManager.findFirstCompletelyVisibleItemPosition() == (reversed ? chatAdapter.messagesStartRow : 0)) {
                 canShowPagedownButton = false;
                 updatePagedownButtonVisibility(true);
                 removeSelectedMessageHighlight();
@@ -18322,7 +18331,7 @@ public class ChatActivity extends BaseFragment implements
                         top = false;
                     }
                 }
-                if (top && messages != null && !messages.isEmpty() && messages.get(position) != null) {
+                if (!reversed && top && messages != null && position < messages.size() && messages.get(position) != null) {
                     long groupId = messages.get(position).getGroupId();
                     while (groupId != 0 && position + 1 < messages.size()) {
                         if (groupId != messages.get(position + 1).getGroupId()) {
@@ -18334,8 +18343,8 @@ public class ChatActivity extends BaseFragment implements
                 if (messages != null && !messages.isEmpty()) {
                     position = Math.min(position, messages.size() - 1);
                 }
-                final int finalPosition = position;
-                final boolean finalTop = top;
+                final int finalPosition = reversed ? chatAdapter.messagesStartRow + position : position;
+                final boolean finalTop = reversed || top;
                 Runnable scroll = () -> {
                     chatScrollHelper.scrollToPosition(chatScrollHelperCallback.position = finalPosition, chatScrollHelperCallback.offset = 0, chatScrollHelperCallback.bottom = !finalTop, true, true);
                     canShowPagedownButton = false;
@@ -27926,6 +27935,10 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private int getScrollingOffsetForView(View v) {
+        if (reversed) {
+            // The two-argument layout call anchors at the physical top in this mode.
+            return v.getTop() - (int) chatListViewPaddingTop;
+        }
         FileLog.d("getScrollingOffsetForView view=" + v + " results in {"+(chatListView.getMeasuredHeight() - v.getBottom() - chatListView.getPaddingBottom())+"} chatHeight=" + chatListView.getMeasuredHeight() + " bottom=" + v.getBottom() + " paddingBottom=" + chatListView.getPaddingBottom());
         return chatListView.getMeasuredHeight() - v.getBottom() - chatListView.getPaddingBottom();
     }
@@ -29334,7 +29347,8 @@ public class ChatActivity extends BaseFragment implements
                 View child = chatLayoutManager.findViewByPosition(lastVisible);
                 int diff;
                 if (child != null) {
-                    diff = child.getBottom() - chatListView.getMeasuredHeight();
+                    diff = reversed ? (int) chatListViewPaddingTop - child.getTop()
+                            : child.getBottom() - chatListView.getMeasuredHeight();
                 } else {
                     diff = 0;
                 }
@@ -29348,7 +29362,8 @@ public class ChatActivity extends BaseFragment implements
                                     chatLayoutManager.getDecoratedTop(child) - chatListView.getPaddingTop(), false);
                         }
                     }
-                    if (hasFromMe ? !keepReading : lastVisible == 0 && diff <= AndroidUtilities.dp(5) && !hasDraftsReplaces) {
+                    if (hasFromMe ? !keepReading : lastVisible == (reversed ? chatAdapter.messagesStartRow : 0)
+                            && diff <= AndroidUtilities.dp(5) && !hasDraftsReplaces) {
                         newUnreadMessageCount = 0;
                         if (!firstLoading && chatMode != MODE_SCHEDULED) {
                             if (paused) {
