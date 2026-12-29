@@ -1724,9 +1724,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         presentSettingFragment(new AudioRecorderSettingsActivity());
     }
 
+    static String oriGramPersonalizationTitle() {
+        return OriSettingsMosaic.personalizationTitle();
+    }
+
+    static ThemeActivity oriGramPersonalizationFragment() {
+        return new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC).withSettingsTitle(oriGramPersonalizationTitle());
+    }
+
     private void openMosaicInterface() {
-        presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)
-            .withSettingsTitle(OriSettingsMosaic.personalizationTitle()));
+        presentSettingFragment(oriGramPersonalizationFragment());
     }
 
     private void openMosaicLogic() {

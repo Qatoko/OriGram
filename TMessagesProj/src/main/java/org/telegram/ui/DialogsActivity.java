@@ -15045,6 +15045,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
+        if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.appearanceInMenu()) {
+            io.add(R.drawable.msg_theme, SettingsActivity.oriGramPersonalizationTitle(), () -> {
+                if (!oriGramCanRememberFolder() || currentAccount != UserConfig.selectedAccount) return;
+                ThemeActivity appearance = SettingsActivity.oriGramPersonalizationFragment();
+                appearance.setCurrentAccount(currentAccount);
+                presentFragment(appearance);
+            });
+        }
         if (getMessagesController().callsTabShown()
                 || oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.settingsInMenu()) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
