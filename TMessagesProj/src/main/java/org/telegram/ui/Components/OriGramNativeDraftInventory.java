@@ -28,6 +28,36 @@ final class OriGramNativeDraftInventory {
                     || draft.effect != 0 || draft.suggested_post != null);
     }
 
+    /** Shared masking for both the short list title and the full read-only preview.
+     * With a malformed spoiler entity, fail closed rather than show hidden text. */
+    private static String safeDraftText(TLRPC.DraftMessage draft, int limit) {
+        if (TextUtils.isEmpty(draft.message)) return "";
+        int length = draft.message.length();
+        int end = Math.min(length, limit);
+        if (end < length && end > 0 && Character.isHighSurrogate(draft.message.charAt(end - 1))) end--;
+        StringBuilder safe = new StringBuilder(draft.message.substring(0, end));
+        if (draft.entities != null) {
+            for (TLRPC.MessageEntity entity : draft.entities) {
+                if (!(entity instanceof TLRPC.TL_messageEntitySpoiler)) continue;
+                if (entity.offset < 0 || entity.offset > length || entity.length < 0
+                        || entity.length > length - entity.offset) {
+                    for (int i = 0; i < safe.length(); i++) safe.setCharAt(i, '\u2588');
+                    break;
+                }
+                int stop = Math.min(end, entity.offset + entity.length);
+                for (int i = entity.offset; i < stop; i++) safe.setCharAt(i, '\u2588');
+            }
+        }
+        if (end < length) safe.append('…');
+        return safe.toString();
+    }
+
+    private static String draftTitle(TLRPC.DraftMessage draft) {
+        // Only a bounded, already masked fragment is retained by the inventory.
+        String text = OriGramDraftPresentation.oneLine(safeDraftText(draft, 80), 81);
+        return text.isEmpty() ? null : text;
+    }
+
     static OriGramDraftInventory.Snapshot merge(int account, long user, OriGramDraftInventory.Snapshot local) {
         MediaDataController controller = MediaDataController.getInstance(account);
         ArrayList<OriGramDraftInventory.Item> items = new ArrayList<>(local.items);
@@ -41,7 +71,7 @@ final class OriGramNativeDraftInventory {
                 if (!visibleText(draft)) continue;
                 String key = OriGramDraftIdentity.chatKey(account, user, dialog, threads.keyAt(j), 0);
                 items.add(new OriGramDraftInventory.Item(key, -1, OriGramDraftInventory.NATIVE_TEXT, 1, 0,
-                        null, -1, -1, OriGramDraftInventory.State.NATIVE, false, textRevision(draft)));
+                        draftTitle(draft), -1, -1, OriGramDraftInventory.State.NATIVE, false, textRevision(draft)));
             }
         }
         java.util.Map<String, MediaDataController.DraftVoice> voices = controller.getOriGramDraftVoices();
@@ -98,18 +128,7 @@ final class OriGramNativeDraftInventory {
         if (item.kind == OriGramDraftInventory.NATIVE_TEXT) {
             TLRPC.DraftMessage draft = controller.getDraft(target[0], target[1]);
             if (!TextUtils.isEmpty(draft.message)) {
-                // Avoid exposing hidden spoiler text in the read-only overview.
-                StringBuilder safe = new StringBuilder(draft.message);
-                if (draft.entities != null) {
-                    for (TLRPC.MessageEntity entity : draft.entities) {
-                        if (entity instanceof TLRPC.TL_messageEntitySpoiler && entity.offset >= 0
-                                && entity.offset <= safe.length() && entity.length >= 0
-                                && entity.length <= safe.length() - entity.offset) {
-                            for (int i = entity.offset; i < entity.offset + entity.length; i++) safe.setCharAt(i, '\u2588');
-                        }
-                    }
-                }
-                lines.add(new OriGramDraftInventory.PreviewLine(safe, null, false, false, 0));
+                lines.add(new OriGramDraftInventory.PreviewLine(safeDraftText(draft, Integer.MAX_VALUE), null, false, false, 0));
             }
             if (draft.reply_to != null && draft.reply_to.reply_to_msg_id != 0) {
                 // The original reply/quote stays in Telegram's native editor.

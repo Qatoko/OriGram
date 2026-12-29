@@ -321,8 +321,7 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
     }
 
     private static String oneLine(String text) {
-        String line = text.replace('\n', ' ').replace('\r', ' ').trim();
-        return line.length() > 80 ? line.substring(0, 80) + "…" : line;
+        return OriGramDraftPresentation.oneLine(text, 80);
     }
 
     private String chatLabel(String key) {

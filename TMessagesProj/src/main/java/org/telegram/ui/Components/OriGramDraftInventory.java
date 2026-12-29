@@ -232,7 +232,8 @@ public final class OriGramDraftInventory {
         for (int i = 0; i < merged.items.size(); i++) {
             Item before = previous.items.get(i), after = merged.items.get(i);
             if (!before.chatKey.equals(after.chatKey) || before.id != after.id || before.kind != after.kind
-                    || !java.util.Objects.equals(before.revision, after.revision)) return merged;
+                    || !java.util.Objects.equals(before.revision, after.revision)
+                    || !java.util.Objects.equals(before.title, after.title)) return merged;
         }
         // Unchanged projection: don't rebuild the RecyclerView or invalidate previews.
         return previous;
