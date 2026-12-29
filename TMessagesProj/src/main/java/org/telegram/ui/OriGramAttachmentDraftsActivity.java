@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.EditText;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -21,6 +22,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.HeaderCell;
@@ -32,6 +34,8 @@ import org.telegram.ui.Components.OriGramDraftPresentation;
 import org.telegram.ui.Components.RecyclerListView;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /** Unified overview; Telegram owns text/voice state and OriGram owns attachment/edit state. */
 public final class OriGramAttachmentDraftsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -62,6 +66,8 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         }
     };
     private String deletionNotice;
+    private boolean searching;
+    private String searchQuery = "";
 
     private static class Row {
         final int type;
@@ -119,8 +125,29 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         simpleActionBar.setTitle(title());
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
+            @Override public void onItemClick(int id) {
+                if (id == -1 && onBackPressed(true)) finishFragment();
+            }
         });
+        simpleActionBar.createMenu().addItem(0, R.drawable.outline_header_search)
+                .setIsSearchField(true)
+                .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                    @Override public void onSearchExpand() {
+                        searching = true;
+                        refreshSearchRows();
+                    }
+
+                    @Override public void onSearchCollapse() {
+                        searching = false;
+                        searchQuery = "";
+                        refreshSearchRows();
+                    }
+
+                    @Override public void onTextChanged(EditText editText) {
+                        searchQuery = editText.getText().toString();
+                        if (searching) refreshSearchRows();
+                    }
+                }).setSearchFieldHint(LocaleController.getString(R.string.Search));
         FrameLayout root = new FrameLayout(context);
         fragmentView = root;
         list = new RecyclerListView(context);
@@ -184,6 +211,13 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         OriGramDraftInventory.load(currentAccount, snapshot -> {
             if (destroyed || request != token || adapter == null) return;
             loading = false;
+            if (owner != getUserConfig().getClientUserId()) {
+                lastSnapshot = null;
+                snapshotOwner = 0;
+                rows.clear();
+                reload();
+                return;
+            }
             snapshotOwner = owner;
             lastSnapshot = snapshot;
             render(snapshot);
@@ -191,6 +225,45 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                 AndroidUtilities.runOnUIThread(nativeRefresh, 250);
             }
         });
+    }
+
+    private void refreshSearchRows() {
+        if (destroyed || adapter == null || loading || deleting) return;
+        if (lastSnapshot != null && snapshotOwner != getUserConfig().getClientUserId()) {
+            lastSnapshot = null;
+            rows.clear();
+            reload();
+            return;
+        }
+        // A pending preview belongs to the old list/query, not to the new results.
+        previewRequest++;
+        render(lastSnapshot);
+        if (list != null) list.scrollToPosition(0);
+    }
+
+    private List<OriGramDraftInventory.Item> searchItems(OriGramDraftInventory.Snapshot snapshot) {
+        String query = searchQuery.trim().toLowerCase(Locale.ROOT);
+        if (query.isEmpty()) return snapshot.items;
+        String[] terms = query.split("\\s+");
+        ArrayList<OriGramDraftInventory.Item> matches = new ArrayList<>();
+        String lastKey = null, chat = "";
+        for (OriGramDraftInventory.Item item : snapshot.items) {
+            if (!item.chatKey.equals(lastKey)) {
+                lastKey = item.chatKey;
+                chat = chatLabel(lastKey);
+            }
+            String text = (chat + " " + kindLabel(item.kind) + " " + stateLabel(item.state)
+                    + " " + (item.title == null ? "" : item.title)).toLowerCase(Locale.ROOT);
+            boolean match = true;
+            for (String term : terms) {
+                if (!text.contains(term)) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) matches.add(item);
+        }
+        return matches;
     }
 
     private void render(OriGramDraftInventory.Snapshot snapshot) {
@@ -202,6 +275,15 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
         if (snapshot == null) {
             info(tr("Не удалось прочитать хранилище черновиков.", "Could not read draft storage."));
             value(tr("Повторить", "Retry"), "", this::reload);
+        } else if (searching) {
+            List<OriGramDraftInventory.Item> matches = searchItems(snapshot);
+            header(tr("Найдено: ", "Found: ") + matches.size());
+            if (matches.isEmpty()) {
+                info(searchQuery.trim().isEmpty() ? tr("Нет черновиков.", "No drafts.")
+                        : tr("Ничего не найдено.", "No results."));
+            } else {
+                appendDraftRows(matches);
+            }
         } else {
             header(tr("Текущий аккаунт", "Current account"));
             value(tr("Всего черновиков", "Total drafts"), Integer.toString(snapshot.items.size()), null);
@@ -241,30 +323,34 @@ public final class OriGramAttachmentDraftsActivity extends BaseFragment implemen
                             Integer.toString(deletable.size()), () -> confirmDelete(deletable));
                 }
                 header(tr("Черновики", "Drafts"));
-                String lastKey = null;
-                for (OriGramDraftInventory.Item item : snapshot.items) {
-                    if (!item.chatKey.equals(lastKey)) {
-                        lastKey = item.chatKey;
-                        header(chatLabel(lastKey));
-                    }
-                    String name = kindLabel(item.kind);
-                    if (item.title != null && !item.title.trim().isEmpty()) {
-                        name += " · " + oneLine(item.title);
-                    }
-                    String status = item.state == OriGramDraftInventory.State.SAVED ? "" : " · " + stateLabel(item.state);
-                    String count = item.isNative() || item.kind == OriGramDraftInventory.EDIT
-                            ? "" : Integer.toString(item.count);
-                    rows.add(new Row(VALUE, name + status, count,
-                            () -> { if (!loading && !deleting) {
-                                if (item.canPreview()) openPreview(item);
-                                else showDetails(item);
-                            } }, OriGramDraftPresentation.icon(item.kind)));
-                }
+                appendDraftRows(snapshot.items);
             }
             info(tr("Размеры относятся только к сохранённым данным OriGram. Текст и голосовые черновики Telegram показаны без копирования и управляются в штатном редакторе. Секретные чаты, новые открытые пикеры и кандидаты на замену не включены.",
                     "Sizes cover only saved OriGram data. Telegram text and voice drafts are shown without copying and managed in the native composer. Secret chats, new open pickers and pending replacements are excluded."));
         }
         adapter.notifyDataSetChanged();
+    }
+
+    private void appendDraftRows(List<OriGramDraftInventory.Item> items) {
+        String lastKey = null;
+        for (OriGramDraftInventory.Item item : items) {
+            if (!item.chatKey.equals(lastKey)) {
+                lastKey = item.chatKey;
+                header(chatLabel(lastKey));
+            }
+            String name = kindLabel(item.kind);
+            if (item.title != null && !item.title.trim().isEmpty()) {
+                name += " · " + oneLine(item.title);
+            }
+            String status = item.state == OriGramDraftInventory.State.SAVED ? "" : " · " + stateLabel(item.state);
+            String count = item.isNative() || item.kind == OriGramDraftInventory.EDIT
+                    ? "" : Integer.toString(item.count);
+            rows.add(new Row(VALUE, name + status, count,
+                    () -> { if (!loading && !deleting) {
+                        if (item.canPreview()) openPreview(item);
+                        else showDetails(item);
+                    } }, OriGramDraftPresentation.icon(item.kind)));
+        }
     }
 
     private void inspectWorkingCopies() {
