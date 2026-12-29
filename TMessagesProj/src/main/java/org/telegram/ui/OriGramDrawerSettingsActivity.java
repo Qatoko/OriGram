@@ -837,10 +837,11 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         private ValueAnimator appearanceAnimator;
         private int dimAlpha = -1;
         private float widthDp = -1f, radiusDp = -1f;
+        private float profileCompact = -1f, rowHeightDp = -1f, rowGapDp = -1f;
 
         ScrimSample(Context context) {
             super(context);
-            setMinimumHeight(dp(132));
+            setMinimumHeight(dp(176));
             setClipToOutline(true);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         }
@@ -852,20 +853,30 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             setContentDescription(ogText("drawer_scrim_preview") + " · " + ogText(
                     mode == 0 ? "drawer_scrim_none" : mode == 2 ? "drawer_scrim_strong" : "drawer_scrim_default")
                     + " · " + ogText("drawer_width") + " " + OriGramDrawerItems.preferredWidthDp() + " dp"
-                    + " · " + ogText("drawer_corners") + " " + OriGramDrawerItems.cornerRadiusDp() + " dp");
+                    + " · " + ogText("drawer_corners") + " " + OriGramDrawerItems.cornerRadiusDp() + " dp"
+                    + " · " + getString(OriGramDrawerItems.compactProfile() ? R.string.OriGramDrawerProfileCompact : R.string.OriGramDrawerProfileLarge)
+                    + " · " + OriGramDrawerContent.cellHeightDp(false) + " dp");
             final int targetAlpha = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
             final float targetWidth = OriGramDrawerItems.preferredWidthDp();
             final float targetRadius = OriGramDrawerItems.cornerRadiusDp();
+            final float targetCompact = OriGramDrawerItems.compactProfile() ? 1f : 0f;
+            final float targetRowHeight = OriGramDrawerContent.cellHeightDp(false);
+            final float targetRowGap = OriGramDrawerItems.cellSurfaces() ? 4f : 0f;
             cancelAppearanceAnimation();
-            if (dimAlpha < 0 || widthDp < 0 || radiusDp < 0 || !isAttachedToWindow()
+            if (dimAlpha < 0 || widthDp < 0 || radiusDp < 0 || profileCompact < 0 || rowHeightDp < 0 || rowGapDp < 0 || !isAttachedToWindow()
                     || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
                 dimAlpha = targetAlpha;
                 widthDp = targetWidth;
                 radiusDp = targetRadius;
-            } else if (dimAlpha != targetAlpha || widthDp != targetWidth || radiusDp != targetRadius) {
+                profileCompact = targetCompact;
+                rowHeightDp = targetRowHeight;
+                rowGapDp = targetRowGap;
+            } else if (dimAlpha != targetAlpha || widthDp != targetWidth || radiusDp != targetRadius
+                    || profileCompact != targetCompact || rowHeightDp != targetRowHeight || rowGapDp != targetRowGap) {
                 final int startAlpha = dimAlpha;
                 final float startWidth = widthDp;
                 final float startRadius = radiusDp;
+                final float startCompact = profileCompact, startRowHeight = rowHeightDp, startRowGap = rowGapDp;
                 appearanceAnimator = ValueAnimator.ofFloat(0f, 1f);
                 appearanceAnimator.setDuration(180);
                 appearanceAnimator.addUpdateListener(a -> {
@@ -873,6 +884,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                     dimAlpha = Math.round(startAlpha + (targetAlpha - startAlpha) * progress);
                     widthDp = startWidth + (targetWidth - startWidth) * progress;
                     radiusDp = startRadius + (targetRadius - startRadius) * progress;
+                    profileCompact = startCompact + (targetCompact - startCompact) * progress;
+                    rowHeightDp = startRowHeight + (targetRowHeight - startRowHeight) * progress;
+                    rowGapDp = startRowGap + (targetRowGap - startRowGap) * progress;
                     invalidate();
                 });
                 appearanceAnimator.start();
@@ -902,7 +916,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
             int soft = Theme.multAlpha(ink, .14f);
             int faint = Theme.multAlpha(ink, .08f);
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 6; i++) {
                 float y = dp(12 + i * 30);
                 rounded(canvas, dp(12), y, dp(34), y + dp(22), dp(11), soft);
                 rounded(canvas, dp(42), y + dp(3), w - dp(22), y + dp(8), dp(3), soft);
@@ -927,16 +941,32 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             paint.setColor(surface);
             if (radius > 0) canvas.drawRect(right ? w - radius : 0, 0, right ? w : radius, h, paint);
             float left = x + dp(8), end = x + panelWidth - dp(8);
+            float compact = profileCompact >= 0 ? profileCompact : (OriGramDrawerItems.compactProfile() ? 1f : 0f);
+            float profileTop = dp(8), profileHeight = dp(70) - dp(32) * compact;
+            float center = (left + end) / 2f;
+            float avatarSize = dp(30) - dp(10) * compact;
+            float avatarX = center - avatarSize / 2f;
+            avatarX += (left + dp(7) - avatarX) * compact;
+            float avatarY = profileTop + dp(9);
             if (OriGramDrawerItems.profileSurface())
-                rounded(canvas, left, dp(8), end, dp(46), dp(9), gray);
-            rounded(canvas, left + dp(6), dp(16), left + dp(28), dp(38), dp(11), soft);
-            rounded(canvas, left + dp(34), dp(22), end - dp(10), dp(28), dp(3), soft);
-            for (int i = 0; i < 3; i++) {
-                float y = dp(51 + i * 24);
+                rounded(canvas, left, profileTop, end, profileTop + profileHeight, dp(9), gray);
+            rounded(canvas, avatarX, avatarY, avatarX + avatarSize, avatarY + avatarSize, avatarSize / 2f, soft);
+            float nameWidth = Math.max(0, end - left) * .46f;
+            float nameX = center - nameWidth / 2f;
+            nameX += (left + dp(34) - nameX) * compact;
+            float nameY = profileTop + dp(48) - dp(32) * compact;
+            rounded(canvas, nameX, nameY, Math.min(end - dp(5), nameX + nameWidth), nameY + dp(6), dp(3), soft);
+            float rowHeight = dp(rowHeightDp >= 0 ? rowHeightDp / 2f : OriGramDrawerContent.cellHeightDp(false) / 2f);
+            float rowGap = dp(rowGapDp >= 0 ? rowGapDp / 2f : (OriGramDrawerItems.cellSurfaces() ? 2f : 0f));
+            float firstRow = profileTop + profileHeight + dp(5);
+            for (int i = 0; i < 5; i++) {
+                float y = firstRow + i * (rowHeight + rowGap);
+                if (y >= h) break;
                 if (OriGramDrawerItems.cellSurfaces())
-                    rounded(canvas, left, y, end, y + dp(21), dp(7), gray);
-                rounded(canvas, left + dp(7), y + dp(5), left + dp(18), y + dp(16), dp(4), soft);
-                rounded(canvas, left + dp(25), y + dp(8), end - dp(12), y + dp(13), dp(3), soft);
+                    rounded(canvas, left, y, end, y + rowHeight, dp(9), gray);
+                float midY = y + rowHeight / 2f;
+                rounded(canvas, left + dp(7), midY - dp(5), left + dp(18), midY + dp(5), dp(4), soft);
+                rounded(canvas, left + dp(25), midY - dp(2), end - dp(12), midY + dp(3), dp(3), soft);
             }
             canvas.restoreToCount(panelSave);
         }
@@ -946,6 +976,9 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             dimAlpha = android.graphics.Color.alpha(OriGramDrawerItems.scrimColor());
             widthDp = OriGramDrawerItems.preferredWidthDp();
             radiusDp = OriGramDrawerItems.cornerRadiusDp();
+            profileCompact = OriGramDrawerItems.compactProfile() ? 1f : 0f;
+            rowHeightDp = OriGramDrawerContent.cellHeightDp(false);
+            rowGapDp = OriGramDrawerItems.cellSurfaces() ? 4f : 0f;
             super.onDetachedFromWindow();
         }
     }
