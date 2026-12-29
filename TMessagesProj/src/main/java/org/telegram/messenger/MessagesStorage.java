@@ -1282,6 +1282,7 @@ public class MessagesStorage extends BaseController {
 
     public void clearDatabaseValues() {
         oriGramUnmutedIndex.clear();
+        oriGramManualUnreadDialogs.clear();
         oriGramUnmutedCounts = java.util.Collections.emptyMap();
         lastDateValue = 0;
         lastSeqValue = 0;
@@ -3539,6 +3540,7 @@ public class MessagesStorage extends BaseController {
     private int[] mentionGroups = new int[2];
     private LongSparseArray<Integer> dialogsWithMentions = new LongSparseArray<>();
     private LongSparseArray<Integer> dialogsWithUnread = new LongSparseArray<>();
+    private final HashSet<Long> oriGramManualUnreadDialogs = new HashSet<>();
 
     /** Published on the storage queue; the UI only reads the immutable snapshot. */
     public int getOriGramUnmutedFolderCount(int filterId) {
@@ -3582,6 +3584,7 @@ public class MessagesStorage extends BaseController {
             }
             dialogsWithMentions.clear();
             dialogsWithUnread.clear();
+            oriGramManualUnreadDialogs.clear();
             oriGramUnmutedIndex.clear();
 
             ArrayList<TLRPC.User> users = new ArrayList<>();
@@ -3608,6 +3611,9 @@ public class MessagesStorage extends BaseController {
                 }
                 if (!OriGramFolderUnreadTransition.isUnread(unread, mentions, flags)) {
                     continue;
+                }
+                if ((flags & 1) != 0) {
+                    oriGramManualUnreadDialogs.add(did);
                 }
                 if (unread > 0 || (flags & 1) != 0) {
                     // Preserve presence for manual unread marks even without new messages.
@@ -3715,6 +3721,7 @@ public class MessagesStorage extends BaseController {
                     if (chat.migrated_to instanceof TLRPC.TL_inputChannel || ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {
                         dialogsWithUnread.remove(-chat.id);
                         dialogsWithMentions.remove(-chat.id);
+                        oriGramManualUnreadDialogs.remove(-chat.id);
                         continue;
                     }
                     boolean muted = getMessagesController().isDialogMuted(-chat.id, 0, chat);
@@ -7022,8 +7029,9 @@ public class MessagesStorage extends BaseController {
         if (read && unread != null) {
             for (int i = 0; i < unread.size(); i++) {
                 long did = unread.keyAt(i);
-                if (unread.valueAt(i) == 0 &&
-                        (dialogsWithUnread.indexOfKey(did) < 0 || dialogsWithMentions.indexOfKey(did) >= 0)) {
+                if (OriGramFolderUnreadTransition.requiresReadReconciliation(unread.valueAt(i),
+                        dialogsWithUnread.indexOfKey(did) >= 0, dialogsWithMentions.indexOfKey(did) >= 0,
+                        oriGramManualUnreadDialogs.contains(did))) {
                     return true;
                 }
             }
@@ -12796,16 +12804,21 @@ public class MessagesStorage extends BaseController {
             cursor.dispose();
             cursor = null;
 
+            boolean changed = OriGramFolderUnreadTransition.topicStateChanged(hasUnread, hasMentions,
+                    oriGramManualUnreadDialogs.contains(dialogId), dialogsWithUnread.indexOfKey(dialogId) >= 0,
+                    dialogsWithMentions.indexOfKey(dialogId) >= 0);
             if (!hasUnread && !hasMentions) {
-                database.executeFast(String.format(Locale.ENGLISH, "UPDATE dialogs SET unread_count = 0, unread_count_i = 0 WHERE did = %d", dialogId)).stepThis().dispose();
+                database.executeFast(String.format(Locale.ENGLISH, "UPDATE dialogs SET unread_count = 0, unread_count_i = 0 WHERE did = %d AND (unread_count != 0 OR unread_count_i != 0)", dialogId)).stepThis().dispose();
+                if (changed) {
+                    resetAllUnreadCounters(false);
+                }
+                // Synchronize native parent counters even if the folder badge did
+                // not change, for example when a manual unread mark remains.
                 LongSparseIntArray cleared = new LongSparseIntArray(1);
                 cleared.put(dialogId, 0);
-                updateFiltersReadCounter(cleared, cleared, true);
                 getMessagesController().processDialogsUpdateRead(cleared, cleared);
-            } else if (hasUnread != (dialogsWithUnread.indexOfKey(dialogId) >= 0)
-                    || hasMentions != (dialogsWithMentions.indexOfKey(dialogId) >= 0)) {
-                // A remaining topic keeps the badge. A last mention being read
-                // can also change the eligibility of muted forums in a filter.
+            } else if (changed) {
+                // A remaining topic or manual unread mark keeps the badge.
                 resetAllUnreadCounters(false);
             }
         } catch (Throwable e) {

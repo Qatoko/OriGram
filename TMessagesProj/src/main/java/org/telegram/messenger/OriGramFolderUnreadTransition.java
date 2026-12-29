@@ -17,6 +17,15 @@ final class OriGramFolderUnreadTransition {
         return count > 0 && !hadUnread && !hadMentions;
     }
 
+    static boolean requiresReadReconciliation(int count, boolean hadUnread, boolean hadMentions, boolean manualMarked) {
+        return count == 0 && (!hadUnread || hadMentions || manualMarked);
+    }
+
+    static boolean topicStateChanged(boolean unread, boolean mentions, boolean manualMarked,
+                                     boolean indexedUnread, boolean indexedMentions) {
+        return (unread || manualMarked) != indexedUnread || mentions != indexedMentions;
+    }
+
     static boolean isUnread(int count, int mentions, int flags) {
         return count > 0 || mentions > 0 || (flags & 1) != 0;
     }
