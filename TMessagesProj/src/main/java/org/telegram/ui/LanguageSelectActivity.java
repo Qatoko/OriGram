@@ -637,8 +637,12 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             previewHost.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16),
                     Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider())));
             previewHost.setClipToOutline(true);
-            addView(previewHost, new LinearLayout.LayoutParams(-1, -2));
-            OriGramSettingsCapsules.wrap(this, getResourceProvider(), heading, previewHost);
+            org.telegram.ui.Components.OriGramPreviewLayout.OverviewViewport viewport =
+                    new org.telegram.ui.Components.OriGramPreviewLayout.OverviewViewport(context, () -> translationEditor == null);
+            viewport.roundOverview(16);
+            viewport.addView(previewHost, new android.widget.ScrollView.LayoutParams(-1, -2));
+            addView(viewport, new LinearLayout.LayoutParams(-1, -2));
+            OriGramSettingsCapsules.wrap(this, getResourceProvider(), heading, viewport);
             setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
         }
 

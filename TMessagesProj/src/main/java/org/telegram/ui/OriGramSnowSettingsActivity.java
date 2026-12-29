@@ -159,7 +159,11 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 previewCard.setContentDescription(text("effects_title"));
                 previewCard.setOnClickListener(v -> showEffectsSheet());
                 heading.setOnClickListener(v -> showEffectsSheet());
-                group.addView(previewCard, OriGramPreviewLayout.wallpaperCardParams());
+                OriGramPreviewLayout.OverviewViewport viewport = new OriGramPreviewLayout.OverviewViewport(
+                        context, () -> effectsPanel == null);
+                viewport.roundOverview(12);
+                viewport.addView(previewCard, new android.widget.ScrollView.LayoutParams(-1, -2));
+                group.addView(viewport, OriGramPreviewLayout.wallpaperCardParams());
                 return new RecyclerListView.Holder(group);
             }
             @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {}
@@ -256,7 +260,12 @@ public class OriGramSnowSettingsActivity extends BaseFragment {
                 if (row instanceof ViewGroup) {
                     ViewGroup group = (ViewGroup) row;
                     group.invalidate();
-                    for (int j = 0; j < group.getChildCount(); j++) group.getChildAt(j).invalidate();
+                    for (int j = 0; j < group.getChildCount(); j++) {
+                        View child = group.getChildAt(j);
+                        child.invalidate();
+                        if (child instanceof OriGramPreviewLayout.OverviewViewport && ((ViewGroup) child).getChildCount() > 0)
+                            ((ViewGroup) child).getChildAt(0).invalidate();
+                    }
                 }
             }
         }

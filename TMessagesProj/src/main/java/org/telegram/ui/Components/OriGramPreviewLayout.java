@@ -10,6 +10,11 @@ import android.view.animation.LinearInterpolator;
 import android.widget.ScrollView;
 import android.graphics.Canvas;
 import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.Outline;
+import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
+import java.util.function.BooleanSupplier;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.view.View;
@@ -72,9 +77,9 @@ public final class OriGramPreviewLayout {
         }
     }
 
-    /** Scroll only overflowing live samples. Never take touch ownership away
-     * from the native ScrollView or keep an off-screen animation running. */
-    public static class AutoPreviewScrollView extends ScrollView {
+    /** Passive overview only: the external settings list owns vertical gestures,
+     * while the original sample keeps its taps and horizontal gestures. */
+    public static class OverviewViewport extends ScrollView {
         private static final long EDGE_PAUSE_MS = 1400L, TOUCH_PAUSE_MS = 2600L;
         private final Runnable resume = this::startAutoScroll;
         private final AccessibilityManager accessibility;
@@ -82,10 +87,48 @@ public final class OriGramPreviewLayout {
         private boolean touching, scheduled, towardBottom = true;
         private int lastRange = -1;
         private View lastContent;
+        private final Rect visibleRect = new Rect();
+        private final BooleanSupplier active;
+        private ViewTreeObserver observer;
+        private final ViewTreeObserver.OnScrollChangedListener scrollObserver = this::refreshVisibility;
+        private final ViewTreeObserver.OnGlobalLayoutListener layoutObserver = this::refreshVisibility;
 
-        public AutoPreviewScrollView(Context context) {
+        public OverviewViewport(Context context, BooleanSupplier active) {
             super(context);
+            this.active = active;
             accessibility = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            setFillViewport(false);
+            setVerticalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            setNestedScrollingEnabled(false);
+            setFocusable(false);
+            setClickable(false);
+        }
+
+        public void roundOverview(float radiusDp) {
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    if (view.getWidth() > 0 && view.getHeight() > 0)
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radiusDp));
+                    else outline.setEmpty();
+                }
+            });
+            setClipToOutline(true);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int cap = overviewHeightLimit(this);
+            if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED)
+                cap = Math.min(cap, MeasureSpec.getSize(heightSpec));
+            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) { return false; }
+        @Override public boolean onTouchEvent(MotionEvent event) { return false; }
+
+        private void refreshVisibility() {
+            if (!eligible()) stopAutoScroll();
+            else if (!scheduled && autoScroll == null) schedule(TOUCH_PAUSE_MS);
         }
 
         private int scrollRange() {
@@ -101,7 +144,9 @@ public final class OriGramPreviewLayout {
         }
 
         private boolean eligible() {
-            return !touching && getHeight() > 0 && hasWindowFocus()
+            return resume != null && !touching && getHeight() > 0 && hasWindowFocus()
+                    && (active == null || active.getAsBoolean())
+                    && getLocalVisibleRect(visibleRect) && !visibleRect.isEmpty()
                     && OriGramPressMotion.canAnimate(this) && scrollRange() > 0
                     && (accessibility == null || !accessibility.isTouchExplorationEnabled());
         }
@@ -197,7 +242,10 @@ public final class OriGramPreviewLayout {
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            schedule(TOUCH_PAUSE_MS);
+            observer = getViewTreeObserver();
+            observer.addOnScrollChangedListener(scrollObserver);
+            observer.addOnGlobalLayoutListener(layoutObserver);
+            refreshVisibility();
         }
 
         @Override protected void onVisibilityChanged(View changedView, int visibility) {
@@ -221,6 +269,11 @@ public final class OriGramPreviewLayout {
         }
 
         @Override protected void onDetachedFromWindow() {
+            if (observer != null && observer.isAlive()) {
+                observer.removeOnScrollChangedListener(scrollObserver);
+                observer.removeOnGlobalLayoutListener(layoutObserver);
+            }
+            observer = null;
             touching = false;
             stopAutoScroll();
             lastRange = -1;
@@ -259,6 +312,15 @@ public final class OriGramPreviewLayout {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(dp(8), dp(4), dp(8), dp(8));
         return params;
+    }
+
+    public static final int OVERVIEW_MAX_DP = 252;
+
+    /** Match the existing menu card's body cap, adapting to shorter windows. */
+    public static int overviewHeightLimit(View view) {
+        int heightDp = view.getResources().getConfiguration().screenHeightDp;
+        return heightDp > 0 ? Math.min(dp(OVERVIEW_MAX_DP), Math.max(1, dp(heightDp * .43f)))
+                : dp(OVERVIEW_MAX_DP);
     }
 
     public static final int PREVIEW_SIDE_DP = 12;
