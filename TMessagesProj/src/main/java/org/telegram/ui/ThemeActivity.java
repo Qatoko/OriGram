@@ -2957,7 +2957,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private class ChatAppearanceEditor extends OriGramPreviewLayout.Host {
         final ChatAppearancePreview preview, postPreview;
-        final LinearLayout messagePreviewContent, chatUiPreviewContent;
+        final LinearLayout messagePreviewContent, headerPreviewContent, composerPreviewContent;
         final org.telegram.ui.Components.OriGramComposerPreview composerPreview;
         final org.telegram.ui.Components.ChatAvatarContainer userHeaderPreview, channelHeaderPreview;
         final HeaderGestureSample userHeaderGesture, channelHeaderGesture;
@@ -2970,7 +2970,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final LinearLayout panel;
         final ScrollView settingsScroll;
         final OriGramPreviewEditor.TabStrip tabs;
-        private static final int POSTS_TAB = 4, CHAT_UI_TAB = 5, TAB_COUNT = 6;
+        private static final int POSTS_TAB = 4, HEADER_TAB = 5, COMPOSER_TAB = 6, TAB_COUNT = 7;
         final LinearLayout[] pages = new LinearLayout[TAB_COUNT];
         final ImageView[] tabLabels = new ImageView[TAB_COUNT];
         final int[] tabTitles = {R.string.OriGramChatTabAppearance, R.string.OriGramChatTabWallpapers, R.string.OriGramChatTabColors, R.string.OriGramChatTabActions, R.string.OriGramChatTabPosts};
@@ -2989,14 +2989,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         final OriGramPreviewEditor.TitleMotion titleMotion = new OriGramPreviewEditor.TitleMotion();
         boolean resetMode;
         final int[] savedScrollY = new int[TAB_COUNT];
-        final int[] savedPreviewScrollY = new int[3];
+        final int[] savedPreviewScrollY = new int[4];
         private androidx.core.view.OneShotPreDrawListener settingsScrollRestore, bodyStart;
         private int settingsRestoreTab = -1;
         private androidx.core.view.OneShotPreDrawListener previewScrollRestore;
         private int previewRestoreSection = -1;
         private boolean stickerNotificationPending;
         ValueAnimator tabColorAnimator;
-        final float[] tabFill = new float[]{1f, 0f, 0f, 0f, 0f, 0f};
+        final float[] tabFill = new float[]{1f, 0f, 0f, 0f, 0f, 0f, 0f};
         final FrameLayout colorsHost;
         PeerColorActivity nameColorEditor;
         ReactionsDoubleTapManageActivity quickReactionEditor;
@@ -3203,16 +3203,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             messagePreviewContent.setOrientation(VERTICAL);
             messagePreviewContent.addView(preview, LayoutHelper.createLinear(-1, -2));
             previewViewport.addView(messagePreviewContent, new ScrollView.LayoutParams(-1, -2));
-            chatUiPreviewContent = new LinearLayout(context);
-            chatUiPreviewContent.setOrientation(VERTICAL);
+            headerPreviewContent = new LinearLayout(context);
+            headerPreviewContent.setOrientation(VERTICAL);
+            composerPreviewContent = new LinearLayout(context);
+            composerPreviewContent.setOrientation(VERTICAL);
             userHeaderPreview = previewHeader(context, "OriGram", 0);
             channelHeaderPreview = previewHeader(context, "OriGram News", 1);
             userHeaderGesture = new HeaderGestureSample(context, userHeaderPreview, "OriGram", 0);
             channelHeaderGesture = new HeaderGestureSample(context, channelHeaderPreview, "OriGram News", 1);
-            chatUiPreviewContent.addView(userHeaderGesture, LayoutHelper.createLinear(-1, 56));
-            chatUiPreviewContent.addView(channelHeaderGesture, LayoutHelper.createLinear(-1, 56));
+            headerPreviewContent.addView(userHeaderGesture, LayoutHelper.createLinear(-1, 56));
+            headerPreviewContent.addView(channelHeaderGesture, LayoutHelper.createLinear(-1, 56));
             composerPreview = new org.telegram.ui.Components.OriGramComposerPreview(context, getResourceProvider());
-            chatUiPreviewContent.addView(composerPreview, LayoutHelper.createLinear(-1,
+            composerPreviewContent.addView(composerPreview, LayoutHelper.createLinear(-1,
                     162 + org.telegram.ui.Components.OriGramComposerPreview.DRAFT_PREVIEW_HEIGHT_DP));
             previewArea.addView(previewViewport, LayoutHelper.createFrame(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                     OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_TOP_DP,
@@ -3289,7 +3291,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             tabs.setClipToOutline(true);
             tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
-            int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile, R.drawable.msg_channel, R.drawable.origram_control_text};
+            int[] tabIcons = {R.drawable.msg_edit, R.drawable.msg_background, R.drawable.msg_colors, R.drawable.input_smile, R.drawable.msg_channel, R.drawable.msg_contacts, R.drawable.origram_control_text};
             for (int i = 0; i < tabLabels.length; i++) {
                 final int index = i;
                 ImageView label = panelIcon(context, tabIcons[i], tabTitle(i));
@@ -3333,7 +3335,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 int resetTarget = -1;
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (pendingTab >= 0 && event.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;
-                    if (!resetMode || selectedTab != 0 && selectedTab != POSTS_TAB && selectedTab != CHAT_UI_TAB) return super.dispatchTouchEvent(event);
+                    if (!resetMode || selectedTab != 0 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return super.dispatchTouchEvent(event);
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
                             resetX = event.getRawX();
@@ -3529,7 +3531,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private CharSequence tabTitle(int index) {
-            return index == CHAT_UI_TAB ? ogText("chat_ui_preview_title") : getString(tabTitles[index]);
+            if (index == HEADER_TAB) return ogText("chat_header_title");
+            if (index == COMPOSER_TAB) return ogText("composer_settings_title");
+            return getString(tabTitles[index]);
         }
 
         private org.telegram.ui.Components.ChatAvatarContainer previewHeader(Context context, String title, int sample) {
@@ -3786,6 +3790,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
+        private boolean isChatUiTab(int tab) {
+            return tab == HEADER_TAB || tab == COMPOSER_TAB;
+        }
+
+        private int chatUiTab(MessageOption option) {
+            return option.key.startsWith("composer_") ? COMPOSER_TAB : HEADER_TAB;
+        }
+
+        private java.util.LinkedHashMap<MessageOption, OriGramToggleButton> chatUiControlsForTab(int tab) {
+            java.util.LinkedHashMap<MessageOption, OriGramToggleButton> controls = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<MessageOption, OriGramToggleButton> entry : chatUiControls.entrySet()) {
+                if (chatUiTab(entry.getKey()) == tab) controls.put(entry.getKey(), entry.getValue());
+            }
+            return controls;
+        }
+
         private OriGramToggleButton chatUiSwitch(Context context, MessageOption option, int icon) {
             OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), ogText(option.key));
             chatUiControls.put(option, button);
@@ -3809,12 +3829,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     notifyEditedIconChanged();
                 }
             });
-            pages[CHAT_UI_TAB].addView(button, LayoutHelper.createLinear(-1, -2));
+            pages[chatUiTab(option)].addView(button, LayoutHelper.createLinear(-1, -2));
             return button;
         }
 
         private void buildChatUiControls(Context context) {
-            LinearLayout content = pages[CHAT_UI_TAB];
+            LinearLayout content = pages[HEADER_TAB];
             OriGramToggleButton exact = chatUiSwitch(context, MessageOption.EXACT_COUNTS, R.drawable.msg_channel);
             OriGramToggleButton relative = chatUiSwitch(context, MessageOption.RELATIVE_SEEN, R.drawable.msg_calendar);
             OriGramSettingsCapsules.wrap(content, getResourceProvider(),
@@ -3832,6 +3852,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             headerRecentDependency.setExpanded(MessageOption.HEADER_SWIPE_HORIZONTAL.enabled(), false);
             headerDownDependency = OriGramSettingsCapsules.dependentRows(gestures, down, downSearch);
             headerDownDependency.setExpanded(MessageOption.HEADER_SWIPE_DOWN.enabled(), false);
+            content = pages[COMPOSER_TAB];
             OriGramToggleButton inertia = chatUiSwitch(context, MessageOption.COMPOSER_INERTIA, R.drawable.ori_native_resize);
             OriGramToggleButton caret = chatUiSwitch(context, MessageOption.COMPOSER_KEEP_CARET, R.drawable.origram_control_text);
             OriGramToggleButton arrow = chatUiSwitch(context, MessageOption.COMPOSER_CURSOR_ARROW, R.drawable.origram_control_text);
@@ -3871,12 +3892,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             int target = pendingTab >= 0 ? pendingTab : selectedTab;
             titleMotion.show(panelTitle, resetMode ? resetText("effects_reset_hint")
                     : tabTitle(target), resetMode ? 15 : 20, target,
-                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0 || target == POSTS_TAB || target == CHAT_UI_TAB, target == 1});
+                    new View[]{resetButton, wallpaperSearchButton}, new boolean[]{target == 0 || target == POSTS_TAB || isChatUiTab(target), target == 1});
             resetButton.setActive(resetMode);
         }
 
         private void setResetMode(boolean value) {
-            resetMode = value && (selectedTab == 0 || selectedTab == POSTS_TAB || selectedTab == CHAT_UI_TAB) && pendingTab < 0;
+            resetMode = value && (selectedTab == 0 || selectedTab == POSTS_TAB || isChatUiTab(selectedTab)) && pendingTab < 0;
             updatePanelTitle();
         }
 
@@ -3889,7 +3910,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int findResetControl(float x, float y) {
-            View[] controls = selectedTab == CHAT_UI_TAB ? chatUiControls.values().toArray(new View[0])
+            View[] controls = isChatUiTab(selectedTab) ? chatUiControlsForTab(selectedTab).values().toArray(new View[0])
                     : selectedTab == POSTS_TAB ? new View[]{postForwards, postReactions, postMultipleTypes, postPaid,
                     postFontSize, postBubbleRadius, postSeconds,
                     postAppearanceControls.get(MessageOption.EDITED_ICON),
@@ -3912,10 +3933,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void resetChatControl(int which) {
-            if (selectedTab == CHAT_UI_TAB) {
+            if (isChatUiTab(selectedTab)) {
                 int index = 0;
                 boolean headerChanged = false;
-                for (java.util.Map.Entry<MessageOption, OriGramToggleButton> entry : chatUiControls.entrySet()) {
+                for (java.util.Map.Entry<MessageOption, OriGramToggleButton> entry : chatUiControlsForTab(selectedTab).entrySet()) {
                     MessageOption option = entry.getKey();
                     if (which == -1 || which == index) {
                         boolean target = option.defaultEnabled();
@@ -4019,7 +4040,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void showChatAppearanceReset() {
-            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != POSTS_TAB && selectedTab != CHAT_UI_TAB) return;
+            if (getParentActivity() == null || closing || pendingTab >= 0 || bodyMorph != null || selectedTab != 0 && selectedTab != POSTS_TAB && !isChatUiTab(selectedTab)) return;
             if (resetMode) {
                 setResetMode(false);
                 return;
@@ -4155,7 +4176,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private int previewSection(int tab) {
-            return tab == POSTS_TAB ? 1 : tab == CHAT_UI_TAB ? 2 : 0;
+            return tab == POSTS_TAB ? 1 : tab == HEADER_TAB ? 2 : tab == COMPOSER_TAB ? 3 : 0;
         }
 
         private boolean usesSettingsScroll(int tab) { return tab != 1 && tab != 2; }
@@ -4217,11 +4238,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
                 previewViewport.removeAllViews();
                 View nextPreview = index == POSTS_TAB ? postPreview
-                        : index == CHAT_UI_TAB ? chatUiPreviewContent : messagePreviewContent;
+                        : index == HEADER_TAB ? headerPreviewContent
+                        : index == COMPOSER_TAB ? composerPreviewContent : messagePreviewContent;
                 previewViewport.addView(nextPreview, new ScrollView.LayoutParams(-1, -2));
                 previewViewport.scrollTo(0, 0);
                 restorePreviewScroll(nextPreview, nextSection);
-                if (index == CHAT_UI_TAB) refreshChatUiPreview();
+                if (isChatUiTab(index)) refreshChatUiPreview();
                 else (index == POSTS_TAB ? postPreview : preview).refreshAppearance();
                 nextPreview.animate().cancel();
                 boolean fadePreview = animate && nextPreview.isShown()
