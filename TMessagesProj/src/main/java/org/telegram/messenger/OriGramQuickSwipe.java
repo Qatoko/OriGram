@@ -38,10 +38,12 @@ public final class OriGramQuickSwipe {
                 && Math.abs(dx) >= 1.8f * Math.abs(dy);
     }
 
+    public static final float SCREEN_DRAG_FRACTION = .65f;
+
     /** Follow the finger after recognition, bounded until a real destination is attached. */
     public static float screenDragOffset(int direction, float dx, float slop, float width, float maxDistance) {
         if (direction != NEXT && direction != PREVIOUS) return 0f;
-        float cap = Math.max(0f, Math.min(width * .26f, maxDistance));
+        float cap = Math.max(0f, Math.min(width * SCREEN_DRAG_FRACTION, maxDistance));
         return -direction * Math.min(cap, Math.max(0f, -direction * dx - Math.max(0f, slop)));
     }
 

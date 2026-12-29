@@ -1227,6 +1227,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private float oriGramHeaderDragOffset;
     private ValueAnimator oriGramHeaderDragReturn;
     private final Paint oriGramHeaderDragPaint = new Paint();
+    private org.telegram.ui.Components.OriGramHeaderSwipePreview oriGramHeaderDragPreview, oriGramHeaderSlidePreview;
+    private int oriGramHeaderDragHeaderHeight, oriGramHeaderSlideHeaderHeight;
+    private float oriGramHeaderSlidePreviewAlpha;
 
     public boolean canOriGramHeaderDrag(BaseFragment source) {
         return source != null && getLastFragment() == source && !isSheet && !inPreviewMode
@@ -1235,15 +1238,18 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 && containerView.getWidth() > 0;
     }
 
-    public void updateOriGramHeaderDrag(BaseFragment source, int direction, float dx, float slop) {
+    public void updateOriGramHeaderDrag(BaseFragment source, int direction, float dx, float slop,
+            org.telegram.ui.Components.OriGramHeaderSwipePreview preview, int headerHeight) {
         if (!canOriGramHeaderDrag(source)) {
             endOriGramHeaderDrag(source, false);
             return;
         }
         if (oriGramHeaderDragOwner != source || oriGramHeaderDragReturn != null) clearOriGramHeaderDrag();
         oriGramHeaderDragOwner = source;
+        oriGramHeaderDragPreview = preview;
+        oriGramHeaderDragHeaderHeight = headerHeight;
         oriGramHeaderDragOffset = org.telegram.messenger.OriGramQuickSwipe.screenDragOffset(
-                direction, dx, slop, containerView.getWidth(), dp(104));
+                direction, dx, slop, containerView.getWidth(), preview == null ? dp(104) : containerView.getWidth());
         postInvalidateOnAnimation();
     }
 
@@ -1278,6 +1284,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (oriGramHeaderDragOwner != null || oriGramHeaderDragOffset != 0f) invalidate();
         oriGramHeaderDragOwner = null;
         oriGramHeaderDragOffset = 0f;
+        oriGramHeaderDragPreview = null;
     }
 
     private final AnimatedFloat hasSheetsAnimator = new AnimatedFloat(this, 280, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -1382,9 +1389,24 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             // Shift drawing, not touch coordinates; never expose the previous stack screen.
             oriGramHeaderDragPaint.setColor(oriGramHeaderDragOwner.getThemedColor(Theme.key_windowBackgroundGray) | 0xff000000);
             canvas.drawRect(clipLeft, 0, clipRight, getHeight(), oriGramHeaderDragPaint);
+            if (oriGramHeaderDragPreview != null) {
+                int previewSave = canvas.save();
+                float neighborX = oriGramHeaderDragOffset + Math.copySign((float) child.getWidth(), -oriGramHeaderDragOffset);
+                canvas.translate(child.getLeft() + neighborX, child.getTop());
+                oriGramHeaderDragPreview.draw(canvas, child.getWidth(), child.getHeight(), oriGramHeaderDragHeaderHeight);
+                canvas.restoreToCount(previewSave);
+            }
             canvas.translate(oriGramHeaderDragOffset, 0f);
         }
         final boolean result = super.drawChild(canvas, child, drawingTime);
+        if (child == containerView && oriGramHeaderSlidePreview != null && oriGramHeaderSlidePreviewAlpha > 0f) {
+            int previewSave = canvas.save();
+            canvas.translate(child.getX(), child.getY());
+            int layer = canvas.saveLayerAlpha(0, 0, child.getWidth(), child.getHeight(), Math.round(255f * oriGramHeaderSlidePreviewAlpha));
+            oriGramHeaderSlidePreview.draw(canvas, child.getWidth(), child.getHeight(), oriGramHeaderSlideHeaderHeight);
+            canvas.restoreToCount(layer);
+            canvas.restoreToCount(previewSave);
+        }
         canvas.restoreToCount(restoreCount);
 
         if (translationX != 0 || overrideWidthOffset != -1) {
@@ -2265,6 +2287,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         final int headerSwipeDirection = Integer.compare(params.oriGramHeaderSwipeDirection, 0);
         final float headerSwipeOffset = headerSwipeSlide && oriGramHeaderDragOwner == currentFragment
                 && oriGramHeaderDragOffset * headerSwipeDirection < 0f ? oriGramHeaderDragOffset : 0f;
+        final org.telegram.ui.Components.OriGramHeaderSwipePreview headerSwipePreview = headerSwipeOffset == 0f ? null : oriGramHeaderDragPreview;
+        final int headerSwipePreviewHeight = oriGramHeaderDragHeaderHeight;
         clearOriGramHeaderDrag();
 
         fragment.setParentLayout(this);
@@ -2459,7 +2483,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     } else {
                         presentFragmentInternalRemoveOld(removeLast, currentFragment);
                         containerView.setTranslationX(0);
-                        if (headerSwipeSlide) containerViewBack.setTranslationX(0);
+                        if (headerSwipeSlide) {
+                            containerViewBack.setTranslationX(0);
+                            oriGramHeaderSlidePreview = null;
+                            oriGramHeaderSlidePreviewAlpha = 0f;
+                        }
                     }
                     if (currentFragment != null) {
                         currentFragment.onTransitionAnimationEnd(false, false);
@@ -2482,7 +2510,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 if (headerSwipeSlide) {
                     // The standard replacement already owns both real containers.
                     // Do not create a bitmap, preload another chat, or change Back.
-                    startOriGramHeaderSwipeSlide(headerSwipeDirection, headerSwipeOffset);
+                    startOriGramHeaderSwipeSlide(headerSwipeDirection, headerSwipeOffset, headerSwipePreview, headerSwipePreviewHeight);
                 } else if (!preview) {
                     animation = fragment.onCustomTransitionAnimation(true, () -> onAnimationEndCheck(false));
                 }
@@ -2583,15 +2611,19 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     /** Slide the native outgoing and incoming pages as a single strip. */
-    private void startOriGramHeaderSwipeSlide(int direction, float offset) {
+    private void startOriGramHeaderSwipeSlide(int direction, float offset,
+            org.telegram.ui.Components.OriGramHeaderSwipePreview preview, int previewHeight) {
         final LayoutContainer incoming = containerView;
         final LayoutContainer outgoing = containerViewBack;
         final float distance = direction * (float) Math.max(1, outgoing.getWidth());
         incoming.setAlpha(1f);
         outgoing.setAlpha(1f);
-        final float start = Math.copySign(Math.min(Math.abs(offset), Math.abs(distance) * .26f), -distance);
+        final float start = Math.copySign(Math.min(Math.abs(offset), Math.abs(distance) * org.telegram.messenger.OriGramQuickSwipe.SCREEN_DRAG_FRACTION), -distance);
         incoming.setTranslationX(distance + start);
         outgoing.setTranslationX(start);
+        oriGramHeaderSlidePreview = preview;
+        oriGramHeaderSlideHeaderHeight = previewHeight;
+        oriGramHeaderSlidePreviewAlpha = preview == null ? 0f : 1f;
         ValueAnimator movement = ValueAnimator.ofFloat(0f, 1f);
         movement.addUpdateListener(value -> {
             float progress = (float) value.getAnimatedValue();
@@ -2599,6 +2631,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             org.telegram.ui.Components.OriGramSnowEngine.onContentMove(this, nextX - incoming.getTranslationX(), 0f);
             incoming.setTranslationX(nextX);
             outgoing.setTranslationX(nextX - distance);
+            if (oriGramHeaderSlidePreview != null) {
+                oriGramHeaderSlidePreviewAlpha = Math.max(0f, 1f - progress * 2f);
+                if (oriGramHeaderSlidePreviewAlpha == 0f) oriGramHeaderSlidePreview = null;
+                postInvalidateOnAnimation();
+            }
         });
         AnimatorSet slide = new AnimatorSet();
         slide.playTogether(movement);

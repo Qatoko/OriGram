@@ -4561,6 +4561,7 @@ public class ChatActivity extends BaseFragment implements
             private int quickPreviewDirection;
             private String quickPreviewTitle;
             private CharSequence quickPreviewSubtitle;
+            private org.telegram.ui.Components.OriGramHeaderSwipePreview quickScreenPage;
             private ImageReceiver quickPreviewAvatar;
             private ValueAnimator quickPreviewAnimator;
             private final TextPaint quickPreviewPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -4593,6 +4594,7 @@ public class ChatActivity extends BaseFragment implements
                 quickFollow.snap(0f);
                 quickPreviewTitle = null;
                 quickPreviewSubtitle = null;
+                quickScreenPage = null;
                 releaseQuickPreviewAvatar();
             }
 
@@ -4610,40 +4612,50 @@ public class ChatActivity extends BaseFragment implements
             private void prepareQuickPreview(long target) {
                 quickPreviewTitle = oriGramQuickNeighborTitle(target);
                 if (quickPreviewTitle == null) return;
-                quickPreviewAvatar = new ImageReceiver(this);
-                // Match compact header portraits, including their overflow decorations.
-                quickPreviewAvatar.setCurrentAccount(currentAccount);
-                quickPreviewAvatar.onAttachedToWindow();
+                if (!quickScreenDrag) {
+                    quickPreviewAvatar = new ImageReceiver(this);
+                    // Match compact header portraits, including their overflow decorations.
+                    quickPreviewAvatar.setCurrentAccount(currentAccount);
+                    quickPreviewAvatar.onAttachedToWindow();
+                }
                 if (isTopic) {
                     TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
-                    ForumUtilities.setTopicIcon(getContext(), quickPreviewAvatar, topic, true, true, themeDelegate);
+                    if (quickPreviewAvatar != null) ForumUtilities.setTopicIcon(getContext(), quickPreviewAvatar, topic, true, true, themeDelegate);
                     quickPreviewSubtitle = currentChat == null ? "" : currentChat.title;
                     return;
                 }
-                org.telegram.ui.Components.AvatarDrawable placeholder = new org.telegram.ui.Components.AvatarDrawable();
+                org.telegram.ui.Components.AvatarDrawable placeholder = quickPreviewAvatar == null ? null : new org.telegram.ui.Components.AvatarDrawable();
                 if (DialogObject.isUserDialog(target)) {
                     TLRPC.User user = getMessagesController().getUser(target);
                     if (user == null) return;
-                    placeholder.setInfo(currentAccount, user);
-                    quickPreviewAvatar.setRoundRadius(dp(21));
+                    if (quickPreviewAvatar != null) {
+                        placeholder.setInfo(currentAccount, user);
+                        quickPreviewAvatar.setRoundRadius(dp(21));
+                    }
                     if (UserObject.isUserSelf(user)) {
                         quickPreviewTitle = LocaleController.getString(R.string.SavedMessages);
                         quickPreviewSubtitle = LocaleController.getString(R.string.ChatYourSelf);
-                        placeholder.setAvatarType(org.telegram.ui.Components.AvatarDrawable.AVATAR_TYPE_SAVED);
-                        quickPreviewAvatar.setImageBitmap(placeholder);
+                        if (quickPreviewAvatar != null) {
+                            placeholder.setAvatarType(org.telegram.ui.Components.AvatarDrawable.AVATAR_TYPE_SAVED);
+                            quickPreviewAvatar.setImageBitmap(placeholder);
+                        }
                     } else {
-                        quickPreviewPeer = user;
-                        quickPreviewAvatar.setForUserOrChat(user, placeholder);
+                        if (quickPreviewAvatar != null) {
+                            quickPreviewPeer = user;
+                            quickPreviewAvatar.setForUserOrChat(user, placeholder);
+                        }
                         quickPreviewSubtitle = user.bot ? UserObject.getBotStatus(user)
                                 : LocaleController.formatUserStatus(currentAccount, user, new boolean[1], null);
                     }
                 } else {
                     TLRPC.Chat chat = getMessagesController().getChat(-target);
                     if (chat == null) return;
-                    placeholder.setInfo(currentAccount, chat);
-                    quickPreviewPeer = chat;
-                    quickPreviewAvatar.setRoundRadius(ChatObject.isForum(chat) ? dp(16) : dp(21));
-                    quickPreviewAvatar.setForUserOrChat(chat, placeholder);
+                    if (quickPreviewAvatar != null) {
+                        placeholder.setInfo(currentAccount, chat);
+                        quickPreviewPeer = chat;
+                        quickPreviewAvatar.setRoundRadius(ChatObject.isForum(chat) ? dp(16) : dp(21));
+                        quickPreviewAvatar.setForUserOrChat(chat, placeholder);
+                    }
                     if (chat.participants_count > 0) {
                         quickPreviewSubtitle = LocaleController.formatPluralString(
                                 ChatObject.isChannelAndNotMegaGroup(chat) ? "Subscribers" : "Members", chat.participants_count);
@@ -4653,15 +4665,20 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
+            private void prepareQuickScreenPage() {
+                quickScreenPage = quickScreenDrag && quickPreviewTitle != null
+                        ? oriGramBuildHeaderSwipePreview(quickTarget, quickPreviewTitle, quickPreviewSubtitle) : null;
+            }
+
             private void updateQuickPreview(float dx, float dy) {
                 final float distance = -quickDirection * dx;
                 final float start = Math.max(dp(12), quickSlop);
                 final float end = Math.max(start + dp(1), dp(48));
                 if (quickScreenDrag && parentLayout instanceof ActionBarLayout) {
                     ((ActionBarLayout) parentLayout).updateOriGramHeaderDrag(ChatActivity.this, quickDirection,
-                            quickTarget == 0 ? 0f : dx, start);
+                            quickTarget == 0 ? 0f : dx, start, quickScreenPage, actionBar.getHeight());
                 }
-                quickFollow.setTarget(Math.max(0f, Math.min(1f, (distance - start) / (end - start))));
+                quickFollow.setTarget(quickScreenPage != null ? 0f : Math.max(0f, Math.min(1f, (distance - start) / (end - start))));
                 final boolean reached = quickTarget != 0
                         && OriGramQuickSwipe.shouldCommit(quickDirection, dx, dy, dp(48));
                 if (reached && !quickThresholdReached) {
@@ -4937,6 +4954,7 @@ public class ChatActivity extends BaseFragment implements
                             quickScreenDrag = oriGramHeaderScreenSlideEnabled();
                             quickPreviewDirection = direction;
                             prepareQuickPreview(quickTarget);
+                            prepareQuickScreenPage();
                             updateQuickPreview(dx, dy);
                         }
                         MotionEvent cancel = MotionEvent.obtain(event);
@@ -4974,6 +4992,7 @@ public class ChatActivity extends BaseFragment implements
                             quickPreviewDirection = quickDirection;
                             quickTarget = oriGramQuickNeighbor(quickDirection);
                             prepareQuickPreview(quickTarget);
+                            prepareQuickScreenPage();
                         }
                         updateQuickPreview(dx, dy);
                     }
@@ -13043,6 +13062,51 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         return result;
+    }
+
+    private org.telegram.ui.Components.OriGramHeaderSwipePreview oriGramBuildHeaderSwipePreview(
+            long target, String title, CharSequence subtitle) {
+        final long did = isTopic ? dialog_id : target;
+        TLRPC.Message cached = null;
+        // For private peers with unknown protection status, show only their title.
+        if (!getMessagesController().isPeerNoForwards(did)
+                && (did < 0 || did == getUserConfig().getClientUserId()
+                    || getMessagesController().getUserFull(did) != null)) {
+            if (isTopic) {
+                TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-dialog_id, (int) target);
+                if (topic != null && topic.topMessage != null && topic.topMessage.id == topic.top_message) {
+                    cached = topic.topMessage;
+                }
+            } else {
+                TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(target);
+                ArrayList<MessageObject> messages = getMessagesController().dialogMessage.get(target);
+                // Only the actual current top message; never substitute an older cached item.
+                if (dialog != null && messages != null) for (MessageObject message : messages) {
+                    if (message != null && !message.deleted && !message.isRestrictedMessage
+                            && message.getId() == dialog.top_message && message.getDialogId() == target) {
+                        cached = message.messageOwner;
+                        break;
+                    }
+                }
+            }
+        }
+        String text = null;
+        if (cached instanceof TLRPC.TL_message && cached.id > 0 && cached.action == null && !cached.noforwards
+                && cached.ttl_period == 0 && cached.ttl == 0 && cached.expire_date == 0
+                && cached.destroyTime == 0 && cached.destroyTimeMillis == 0 && cached.rich_message == null
+                && MessageObject.isMediaEmpty(cached) && !TextUtils.isEmpty(cached.message)
+                && TextUtils.isEmpty(getMessagesController().getRestrictionReason(cached.restriction_reason))) {
+            boolean spoiler = false;
+            if (cached.entities != null) for (TLRPC.MessageEntity entity : cached.entities) {
+                if (entity instanceof TLRPC.TL_messageEntitySpoiler) { spoiler = true; break; }
+            }
+            if (!spoiler) {
+                int end = Math.min(360, cached.message.length());
+                if (end < cached.message.length() && Character.isHighSurrogate(cached.message.charAt(end - 1))) end--;
+                text = cached.message.substring(0, end) + (end < cached.message.length() ? "…" : "");
+            }
+        }
+        return new org.telegram.ui.Components.OriGramHeaderSwipePreview(title, subtitle, text, cached != null && cached.out);
     }
 
     private boolean oriGramHeaderScreenSlideEnabled() {

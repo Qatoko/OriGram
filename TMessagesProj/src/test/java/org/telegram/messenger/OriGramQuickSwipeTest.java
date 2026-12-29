@@ -34,7 +34,8 @@ public class OriGramQuickSwipeTest {
         assertEquals(0f, OriGramQuickSwipe.screenDragOffset(1, -8, 12, 400, 104), .001f);
         assertEquals(-48f, OriGramQuickSwipe.screenDragOffset(1, -60, 12, 400, 104), .001f);
         assertEquals(48f, OriGramQuickSwipe.screenDragOffset(-1, 60, 12, 400, 104), .001f);
-        assertEquals(-52f, OriGramQuickSwipe.screenDragOffset(1, -500, 12, 200, 104), .001f);
+        assertEquals(-104f, OriGramQuickSwipe.screenDragOffset(1, -500, 12, 200, 104), .001f);
+        assertEquals(-130f, OriGramQuickSwipe.screenDragOffset(1, -500, 12, 200, 200), .001f);
         assertEquals(0f, OriGramQuickSwipe.screenDragOffset(1, 60, 12, 400, 104), .001f);
     }
 
