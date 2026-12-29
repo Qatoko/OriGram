@@ -3532,6 +3532,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             downloadsItem = menu.addItem(3, new ColorDrawable(Color.TRANSPARENT));
             downloadsItem.addView(downloadProgressIcon = new DownloadProgressIcon(currentAccount, context));
+            downloadsItem.setIcon(R.drawable.msg_download);
+            downloadsItem.getIconView().setVisibility(View.GONE);
             downloadsItem.setContentDescription(getString(R.string.DownloadsTabs));
             downloadsItem.setVisibility(View.GONE);
 
@@ -3712,6 +3714,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
         }
 
+        oriGramApplyHeaderButtonOrder();
         searchItem.setSearchFieldHint(getString(R.string.Search));
         searchItem.setContentDescription(getString(R.string.Search));
         if (onlySelect) {
@@ -7247,6 +7250,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return "user:" + getUserConfig().getClientUserId();
     }
 
+    private void oriGramApplyHeaderButtonOrder() {
+        if (!oriGramCanRememberFolder() || actionBar == null || actionBar.menu == null) return;
+        OriGramChatListHeaderSettingsActivity.applyButtonOrder(actionBar.menu, passcodeItem, downloadsItem, optionsItem);
+    }
+
     /** Only the main chat list; selection, archive and topic screens retain native titles. */
     private void oriGramRefreshListHeader() {
         if (!oriGramCanRememberFolder() || actionBar == null || statusDrawable == null) return;
@@ -8043,6 +8051,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         oriGramRefreshListHeader();
+        oriGramApplyHeaderButtonOrder();
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -11512,7 +11521,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 break;
             }
         }
-        if ((getDownloadController().hasUnviewedDownloads() || showDownloads || (downloadsItem.getVisibility() == View.VISIBLE && downloadsItem.getAlpha() == 1 && !force))) {
+        if ((getDownloadController().hasUnviewedDownloads() || showDownloads || (downloadsItemVisible && downloadsItem.getVisibility() == View.VISIBLE && downloadsItem.getAlpha() == 1 && !force))) {
             downloadsItemVisible = true;
         } else {
             downloadsItemVisible = false;
@@ -14792,6 +14801,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
+        if (oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.downloadsInMenu()) {
+            io.add(R.drawable.msg_download, getString(R.string.DownloadsTabs), () -> {
+                showSearch(true, true, true);
+                fragmentSearchFieldWatcher.toggleSearch(true);
+            });
+        }
         final boolean isCurrentThemeDark = oriGramIsCurrentThemeDark();
         io.add(isCurrentThemeDark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
                 getString(isCurrentThemeDark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight),
@@ -15196,7 +15211,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_itemDownloadsVisibility() {
-        final float factor0 = downloadsItemVisible ? 1 : 0;
+        final boolean always = oriGramCanRememberFolder() && OriGramChatListHeaderSettingsActivity.alwaysShowDownloads();
+        if (downloadsItem != null && downloadProgressIcon != null) {
+            final boolean idle = always && !downloadsItemVisible;
+            downloadsItem.getIconView().setVisibility(idle ? View.VISIBLE : View.GONE);
+            downloadProgressIcon.setVisibility(idle ? View.GONE : View.VISIBLE);
+        }
+        final float factor0 = downloadsItemVisible || always ? 1 : 0;
         final float factor1 = 1f - animatorSearchVisible.getFloatValue();
         final float factor2 = 1f - getRightSlidingProgress();
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();

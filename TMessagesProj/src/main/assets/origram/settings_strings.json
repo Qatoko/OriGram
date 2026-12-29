@@ -1,11 +1,14 @@
 {
   "en": {
+    "list_header_buttons": "Button order",
+    "list_header_downloads_always": "Always show Downloads",
+    "list_header_downloads_menu": "Downloads in the more menu",
     "list_header_editor": "Chat list header",
     "list_header_center": "Center title",
     "list_header_folder": "Use active folder as title",
     "list_header_sample_folder": "Personal",
     "list_header_reset": "Reset header",
-    "list_header_info": "Tap the sample folders to preview the title. Connection status and the expanded stories header retain their native behavior.",
+    "list_header_info": "Tap a sample folder to preview the title, or a right-hand button to move it. All three buttons are shown in the sample; on the real screen the lock and download progress appear when applicable.",
     "chat_ui_preview_title": "Header and input",
     "chat_header_title": "Chat header",
     "chat_header_gestures": "Header gestures",
@@ -364,12 +367,15 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "list_header_buttons": "Порядок кнопок",
+    "list_header_downloads_always": "Всегда показывать загрузки",
+    "list_header_downloads_menu": "Загрузки в меню троеточия",
     "list_header_editor": "Шапка списка чатов",
     "list_header_center": "Заголовок по центру",
     "list_header_folder": "Название активной папки",
     "list_header_sample_folder": "Личное",
     "list_header_reset": "Сбросить шапку",
-    "list_header_info": "Нажимайте на папки в предпросмотре, чтобы менять заголовок. Статус подключения и раскрытая шапка историй сохраняют штатное поведение.",
+    "list_header_info": "Нажмите на папку для смены заголовка или на кнопку справа для её перестановки. В образце видны все три кнопки; в реальной шапке замок и прогресс загрузок появляются по необходимости.",
     "chat_ui_preview_title": "Шапка и поле ввода",
     "chat_header_title": "Шапка чата",
     "chat_header_gestures": "Жесты шапки",

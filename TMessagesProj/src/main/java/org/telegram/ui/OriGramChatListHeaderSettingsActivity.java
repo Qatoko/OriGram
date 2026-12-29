@@ -13,8 +13,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.OriGramListHeaderOrder;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.ActionBarMenu;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.MenuDrawable;
 import org.telegram.ui.ActionBar.Theme;
@@ -26,10 +29,15 @@ import org.telegram.ui.Components.OriGramToggleButton;
 public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private static final String CENTER = "origram_list_header_center";
     private static final String FOLDER = "origram_list_header_folder_title";
+    private static final String ORDER = "origram_list_header_button_order";
+    private static final String DOWNLOADS = "origram_list_header_downloads_always";
+    private static final String DOWNLOADS_MENU = "origram_list_header_downloads_menu";
 
     private ActionBar preview;
-    private OriGramToggleButton center, folder;
-    private OriGramActionButton reset;
+    private OriGramToggleButton center, folder, downloads, downloadsMenu;
+    private OriGramActionButton reset, left, right;
+    private final ActionBarMenuItem[] sampleButtons = new ActionBarMenuItem[3];
+    private int selected = OriGramListHeaderOrder.DOWNLOADS;
     private TextView allSample, personalSample;
     private boolean personalSelected = true;
 
@@ -43,6 +51,47 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
 
     static boolean usesFolderTitle() {
         return prefs().getBoolean(FOLDER, false);
+    }
+
+    static boolean alwaysShowDownloads() {
+        return prefs().getBoolean(DOWNLOADS, false);
+    }
+
+    static boolean downloadsInMenu() {
+        return prefs().getBoolean(DOWNLOADS_MENU, false);
+    }
+
+    private static int[] order() {
+        return OriGramListHeaderOrder.parse(prefs().getString(ORDER, ""));
+    }
+
+    /** Reorder the existing views without detaching progress observers or rebuilding menus. */
+    static void applyButtonOrder(ActionBarMenu menu, ActionBarMenuItem lock, ActionBarMenuItem downloads, ActionBarMenuItem options) {
+        ActionBarMenuItem[] buttons = {lock, downloads, options};
+        for (ActionBarMenuItem button : buttons) {
+            if (button == null || button.getParent() != menu) return;
+        }
+        int[] order = order();
+        boolean alreadyOrdered = true;
+        for (int i = 1; i < order.length; i++) {
+            if (menu.indexOfChild(buttons[order[i - 1]]) > menu.indexOfChild(buttons[order[i]])) {
+                alreadyOrdered = false;
+                break;
+            }
+        }
+        if (!alreadyOrdered) {
+            for (int id : order) menu.bringChildToFront(buttons[id]);
+            menu.requestLayout();
+            menu.invalidate();
+        }
+    }
+
+    private void move(int direction) {
+        int[] order = order();
+        if (OriGramListHeaderOrder.move(order, selected, direction)) {
+            prefs().edit().putString(ORDER, OriGramListHeaderOrder.encode(order)).apply();
+            refresh();
+        }
     }
 
     @Override public View createView(Context context) {
@@ -71,7 +120,19 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         preview.setBackButtonDrawable(new MenuDrawable());
         preview.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
         preview.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
-        preview.createMenu().addItem(4, R.drawable.ic_ab_other);
+        ActionBarMenu previewMenu = preview.createMenu();
+        sampleButtons[OriGramListHeaderOrder.LOCK] = previewMenu.addItem(1, R.drawable.outline_header_lock_24);
+        sampleButtons[OriGramListHeaderOrder.DOWNLOADS] = previewMenu.addItem(3, R.drawable.msg_download);
+        sampleButtons[OriGramListHeaderOrder.OPTIONS] = previewMenu.addItem(4, R.drawable.ic_ab_other);
+        String[] descriptions = {getString(R.string.AccDescrPasscodeLock), getString(R.string.DownloadsTabs), getString(R.string.AccDescrMoreOptions)};
+        for (int i = 0; i < sampleButtons.length; i++) {
+            final int id = i;
+            sampleButtons[i].setContentDescription(descriptions[i]);
+            sampleButtons[i].setOnClickListener(v -> {
+                selected = id;
+                refresh();
+            });
+        }
         preview.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) { /* Preview never navigates. */ }
         });
@@ -99,13 +160,30 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             prefs().edit().putBoolean(FOLDER, !usesFolderTitle()).apply();
             refresh();
         });
-        reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
-        reset.setOnClickListener(v -> {
-            prefs().edit().remove(CENTER).remove(FOLDER).apply();
+        downloads = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_downloads_always"));
+        downloads.setOnClickListener(v -> {
+            prefs().edit().putBoolean(DOWNLOADS, !alwaysShowDownloads()).apply();
             refresh();
         });
-        for (View control : new View[]{center, folder, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        downloadsMenu = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_downloads_menu"));
+        downloadsMenu.setOnClickListener(v -> {
+            prefs().edit().putBoolean(DOWNLOADS_MENU, !downloadsInMenu()).apply();
+            refresh();
+        });
+        left = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_left"));
+        right = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_right"));
+        left.setOnClickListener(v -> move(-1));
+        right.setOnClickListener(v -> move(1));
+        reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
+        reset.setOnClickListener(v -> {
+            prefs().edit().remove(CENTER).remove(FOLDER).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU).apply();
+            refresh();
+        });
+        for (View control : new View[]{center, folder, left, right, downloads, downloadsMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder);
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(),
+                OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_buttons")), left, right);
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, downloads, downloadsMenu);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, reset);
 
         TextView info = new TextView(context);
@@ -146,7 +224,18 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         personalSample.setTextColor(personalSelected ? accent : normal);
         center.setChecked(centered);
         folder.setChecked(folderTitle);
-        reset.setEnabled(centered || folderTitle);
+        applyButtonOrder(preview.menu, sampleButtons[0], sampleButtons[1], sampleButtons[2]);
+        for (int i = 0; i < sampleButtons.length; i++) {
+            sampleButtons[i].setSelected(i == selected);
+            sampleButtons[i].setIconColor(i == selected ? accent : getThemedColor(Theme.key_actionBarDefaultIcon));
+        }
+        int[] order = order();
+        left.setEnabled(OriGramListHeaderOrder.move(order.clone(), selected, -1));
+        right.setEnabled(OriGramListHeaderOrder.move(order.clone(), selected, 1));
+        downloads.setChecked(alwaysShowDownloads());
+        downloadsMenu.setChecked(downloadsInMenu());
+        reset.setEnabled(centered || folderTitle || alwaysShowDownloads() || downloadsInMenu()
+                || !java.util.Arrays.equals(order, OriGramListHeaderOrder.parse("")));
     }
 
     @Override public void onResume() {
