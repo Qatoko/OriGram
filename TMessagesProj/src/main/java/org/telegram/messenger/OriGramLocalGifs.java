@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 
 /**
  * Local GIF archive: actual MP4 files and their document descriptors, independent of Telegram's
@@ -23,6 +24,9 @@ public final class OriGramLocalGifs {
     private static final String DOCUMENT = "document.tl";
     private static final String PENDING = ".pending-";
     private static final long FREE_SPACE_RESERVE = 4L * 1024 * 1024;
+    private static final long SAVE_DOWNLOAD_IDLE_MS = 5 * 60 * 1000L;
+    // Accessed only on the UI thread. One explicit save per account owner and document.
+    private static final HashMap<String, PendingSave> pendingSaves = new HashMap<>();
     private static final class Worker {
         static final DispatchQueue queue = new DispatchQueue("oriGramLocalGifs");
     }
@@ -122,24 +126,169 @@ public final class OriGramLocalGifs {
             finish(callback, "local_gif_save_failed");
             return;
         }
-        saveDocument(account, message.getDocument(), message.messageOwner, callback);
+        requestSave(account, message.getDocument(), message, message, callback);
     }
 
     /** Called only by the native public GIF picker, not by arbitrary message sources. */
-    public static void savePickerDocument(int account, TLRPC.Document document, Result callback) {
+    public static void savePickerDocument(int account, TLRPC.Document document, Object parent, Result callback) {
         if (document == null || document.id == 0 || document.size <= 0 || !MessageObject.isNewGifDocument(document)) {
             finish(callback, "local_gif_save_failed");
             return;
         }
-        saveDocument(account, document, null, callback);
+        requestSave(account, document, null, parent == null ? "gif" : parent, callback);
     }
 
-    private static void saveDocument(int account, TLRPC.Document document, TLRPC.Message original, Result callback) {
-        long owner = userId(account);
-        if (owner == 0) {
-            finish(callback, "local_gif_save_failed");
-            return;
+    private static void requestSave(int account, TLRPC.Document document, MessageObject message, Object parent, Result callback) {
+        final long owner = userId(account);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!sameUser(account, owner) || message != null && !allowed(account, message)) return;
+            if (document.key != null) {
+                if (callback != null) callback.done("local_gif_save_failed");
+                return;
+            }
+            String key = account + ":" + owner + ":" + document.id;
+            PendingSave current = pendingSaves.get(key);
+            if (current != null) {
+                if (callback != null) current.callback = callback;
+                return;
+            }
+            PendingSave pending = new PendingSave(key, account, owner, document, message, parent, callback);
+            pendingSaves.put(key, pending);
+            pending.copy();
+        });
+    }
+
+    /** Reuses the native transfer. A completed file is verified on the archive worker. */
+    private static final class PendingSave implements NotificationCenter.NotificationCenterDelegate {
+        final String key, fileName;
+        final int account;
+        final long owner;
+        final TLRPC.Document document;
+        final MessageObject message;
+        final Object parent;
+        Result callback;
+        File downloadedFile;
+        boolean copying, observing, downloadStarted, downloadComplete, downloadFailed, copyAfterCompletion, closed;
+        final Runnable timeout = () -> {
+            downloadFailed = true;
+            if (!copying) finishRequest("local_gif_save_failed");
+        };
+
+        PendingSave(String key, int account, long owner, TLRPC.Document document, MessageObject message, Object parent, Result callback) {
+            this.key = key;
+            this.account = account;
+            this.owner = owner;
+            this.document = document;
+            this.message = message;
+            this.parent = parent;
+            this.callback = callback;
+            fileName = FileLoader.getAttachFileName(document);
         }
+
+        boolean active() {
+            return !closed && sameUser(account, owner) && pendingSaves.get(key) == this;
+        }
+
+        void copy() {
+            if (!active()) {
+                finishRequest(null);
+                return;
+            }
+            copying = true;
+            copyAfterCompletion = downloadComplete;
+            saveDocument(account, owner, document, message == null ? null : message.messageOwner,
+                    downloadedFile, this::onCopy);
+        }
+
+        void onCopy(String result) {
+            copying = false;
+            if (!active()) {
+                finishRequest(null);
+                return;
+            }
+            if (!"local_gif_download_first".equals(result)) {
+                finishRequest(result);
+            } else if (downloadComplete && !copyAfterCompletion) {
+                // A completion may arrive while the second existence check is running.
+                copy();
+            } else if (downloadComplete || downloadFailed) {
+                finishRequest("local_gif_save_failed");
+            } else if (!downloadStarted) {
+                beginDownload();
+            }
+            // Otherwise the download observer will continue the same operation.
+        }
+
+        void beginDownload() {
+            if (!active() || message != null && !allowed(account, message) || fileName.isEmpty()) {
+                finishRequest("local_gif_save_failed");
+                return;
+            }
+            downloadStarted = true;
+            NotificationCenter center = NotificationCenter.getInstance(account);
+            center.addObserver(this, NotificationCenter.fileLoaded);
+            center.addObserver(this, NotificationCenter.fileLoadFailed);
+            center.addObserver(this, NotificationCenter.fileLoadProgressChanged);
+            observing = true;
+            resetTimeout();
+            try {
+                FileLoader.getInstance(account).loadFile(document, parent, FileLoader.PRIORITY_NORMAL, 1);
+            } catch (Exception e) {
+                FileLog.e(e);
+                finishRequest("local_gif_save_failed");
+                return;
+            }
+            // Covers a file that became complete before the observer was attached.
+            copy();
+        }
+
+        void resetTimeout() {
+            AndroidUtilities.cancelRunOnUIThread(timeout);
+            AndroidUtilities.runOnUIThread(timeout, SAVE_DOWNLOAD_IDLE_MS);
+        }
+
+        @Override public void didReceivedNotification(int id, int notifiedAccount, Object... args) {
+            if (notifiedAccount != account || args.length == 0 || !fileName.equals(args[0])) return;
+            if (!active()) {
+                finishRequest(null);
+                return;
+            }
+            if (id == NotificationCenter.fileLoadProgressChanged) {
+                resetTimeout();
+                return;
+            }
+            if (id == NotificationCenter.fileLoaded) {
+                downloadComplete = true;
+                if (args.length > 1 && args[1] instanceof File) downloadedFile = (File) args[1];
+                if (!copying) copy();
+            } else if (id == NotificationCenter.fileLoadFailed) {
+                downloadFailed = true;
+                // The in-flight check may still find a complete cached file.
+                if (!copying) copy();
+            }
+        }
+
+        void finishRequest(String result) {
+            if (closed) return;
+            closed = true;
+            AndroidUtilities.cancelRunOnUIThread(timeout);
+            if (observing) {
+                NotificationCenter center = NotificationCenter.getInstance(account);
+                center.removeObserver(this, NotificationCenter.fileLoaded);
+                center.removeObserver(this, NotificationCenter.fileLoadFailed);
+                center.removeObserver(this, NotificationCenter.fileLoadProgressChanged);
+                observing = false;
+            }
+            if (pendingSaves.get(key) == this) pendingSaves.remove(key);
+            // Never cancel the shared native transfer: another view may be using it.
+            Result listener = callback;
+            callback = null;
+            if (result != null && sameUser(account, owner) && listener != null) listener.done(result);
+        }
+    }
+
+    private static void saveDocument(int account, long owner, TLRPC.Document document, TLRPC.Message original,
+                                     File downloadedFile, Result callback) {
         String attachPath = original == null ? null : original.attachPath;
         Worker.queue.postRunnable(() -> {
             String result = "local_gif_save_failed";
@@ -158,8 +307,11 @@ public final class OriGramLocalGifs {
                 if (!complete(source, document) && original != null) source = FileLoader.getInstance(account).getPathToMessage(original);
                 if (!complete(source, document)) source = FileLoader.getInstance(account).getPathToAttach(document, true);
                 if (!complete(source, document)) source = FileLoader.getInstance(account).getPathToAttach(document);
+                if (!complete(source, document)) source = downloadedFile;
                 if (!complete(source, document)) {
-                    result = "local_gif_download_first";
+                    long free = ApplicationLoader.applicationContext.getNoBackupFilesDir().getUsableSpace();
+                    result = free - FREE_SPACE_RESERVE < document.size
+                            ? "local_gif_no_space" : "local_gif_download_first";
                     return;
                 }
                 if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create GIF archive");
@@ -388,8 +540,12 @@ public final class OriGramLocalGifs {
     /** A different account must never inherit these local files. Logout removes this account's archive. */
     public static void clearAccount(int account, long owner) {
         if (owner == 0) return;
-        AndroidUtilities.runOnUIThread(() -> MessagesController.getEmojiSettings(account)
-                .edit().remove(orderKey(owner)).apply());
+        AndroidUtilities.runOnUIThread(() -> {
+            for (PendingSave pending : new ArrayList<>(pendingSaves.values())) {
+                if (pending.account == account && pending.owner == owner) pending.finishRequest(null);
+            }
+            MessagesController.getEmojiSettings(account).edit().remove(orderKey(owner)).apply();
+        });
         File directory = accountDirectory(account, owner);
         Worker.queue.postRunnable(() -> {
             File[] files = directory.listFiles();

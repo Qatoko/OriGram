@@ -749,7 +749,7 @@ public class EmojiView extends FrameLayout implements
         }
 
         @Override
-        public boolean saveGifToCollection(TLRPC.Document document) {
+        public boolean saveGifToCollection(TLRPC.Document document, Object parent) {
             if (delegate == null || !delegate.supportsLocalGifs()) return false;
             MediaDataController media = MediaDataController.getInstance(currentAccount);
             if (media.hasCloudSavedGif(document)) return false;
@@ -762,7 +762,7 @@ public class EmojiView extends FrameLayout implements
             }
             if (!alreadySaved && !media.isSavedGifLimitReached()) return false;
             final int account = currentAccount;
-            OriGramLocalGifs.savePickerDocument(account, document, key -> {
+            OriGramLocalGifs.savePickerDocument(account, document, parent, key -> {
                 if (account != currentAccount || !isAttachedToWindow()) return;
                 android.widget.Toast.makeText(getContext(), org.telegram.messenger.OriGramSettingsStrings.ogText(
                         OriGramLocalGifs.collectionFeedback(key)), android.widget.Toast.LENGTH_SHORT).show();

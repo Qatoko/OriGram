@@ -206,7 +206,7 @@ public class ContentPreviewViewer {
 
         }
 
-        default boolean saveGifToCollection(TLRPC.Document document) { return false; }
+        default boolean saveGifToCollection(TLRPC.Document document, Object parent) { return false; }
 
         default boolean canAddCaption(TLRPC.Document document) {
             return false;
@@ -1092,7 +1092,7 @@ public class ContentPreviewViewer {
                         MediaDataController.getInstance(currentAccount).removeRecentGif(currentDocument);
                         delegate.gifAddedOrDeleted();
                     } else if (actions.get(which) == 2) {
-                        if (!delegate.saveGifToCollection(currentDocument)) {
+                        if (!delegate.saveGifToCollection(currentDocument, parentObject)) {
                             MediaDataController.getInstance(currentAccount).addRecentGif(currentDocument, (int) (System.currentTimeMillis() / 1000), true);
                             MessagesController.getInstance(currentAccount).saveGif("gif", currentDocument);
                             delegate.gifAddedOrDeleted();
