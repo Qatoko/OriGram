@@ -8827,6 +8827,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         checkListLoad(viewPage, viewPage.layoutManager.findFirstVisibleItemPosition(), viewPage.layoutManager.findLastVisibleItemPosition());
     }
 
+    private boolean oriGramNearDialogLoadBoundary(ViewPage page, int sourceFolder, int firstVisible, int lastVisible) {
+        ArrayList<TLRPC.Dialog> source = getDialogsArray(currentAccount, page.dialogsType, sourceFolder, dialogsListFrozen);
+        // Keep the native trigger for normal lists. For an existing presentation reorder,
+        // also detect the old end by dialog identity; its visual position can be elsewhere.
+        if (lastVisible >= source.size() - 10) return true;
+        return !dialogsListFrozen && SharedConfig.getOriGramUnreadPriority() != 0
+                && isOriGramUnreadPriorityAvailable(page.dialogsType)
+                && page.dialogsAdapter.isOriGramNearOldest(source, firstVisible, lastVisible);
+    }
+
     private void checkListLoad(ViewPage viewPage, int firstVisibleItem, int lastVisibleItem) {
         if (tabsAnimationInProgress || startedTracking || filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.isAnimatingIndicator()) {
             return;
@@ -8849,7 +8859,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (viewPage.selectedType >= 0 && viewPage.selectedType < dialogFilters.size()) {
                 MessagesController.DialogFilter filter = dialogFilters.get(viewPage.selectedType);
                 if ((filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0) {
-                    if (visibleItemCount > 0 && lastVisibleItem >= getDialogsArray(currentAccount, viewPage.dialogsType, 1, dialogsListFrozen).size() - 10 ||
+                    if (visibleItemCount > 0 && oriGramNearDialogLoadBoundary(viewPage, 1, firstVisibleItem, lastVisibleItem) ||
                             visibleItemCount == 0 && !getMessagesController().isDialogsEndReached(1)) {
                         loadArchivedFromCache = !getMessagesController().isDialogsEndReached(1);
                         if (loadArchivedFromCache || !getMessagesController().isServerDialogsEndReached(1)) {
@@ -8859,7 +8869,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (visibleItemCount > 0 && lastVisibleItem >= getDialogsArray(currentAccount, viewPage.dialogsType, folderId, dialogsListFrozen).size() - 10 ||
+        if (visibleItemCount > 0 && oriGramNearDialogLoadBoundary(viewPage, folderId, firstVisibleItem, lastVisibleItem) ||
                 visibleItemCount == 0 && (viewPage.dialogsType == 7 || viewPage.dialogsType == 8 || isPageUnreadOnly(viewPage)) && !getMessagesController().isDialogsEndReached(folderId)) {
             loadFromCache = !getMessagesController().isDialogsEndReached(folderId);
             if (loadFromCache || !getMessagesController().isServerDialogsEndReached(folderId)) {

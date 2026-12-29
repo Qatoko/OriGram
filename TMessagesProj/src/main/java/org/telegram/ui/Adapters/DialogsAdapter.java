@@ -40,6 +40,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.OriGramReverseDialogOrder;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -286,6 +287,29 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             }
         }
         return -1;
+    }
+
+    private boolean oriGramFixedDialog(TLRPC.Dialog dialog) {
+        return dialog instanceof TLRPC.TL_dialogFolder || dialog instanceof DialogsActivity.DialogsHeader
+                || MessagesController.getInstance(currentAccount).isPromoDialog(dialog.id, false);
+    }
+
+    public boolean isOriGramNearOldest(ArrayList<TLRPC.Dialog> nativeOrder, int firstVisible, int lastVisible) {
+        if (firstVisible < 0 || lastVisible < firstVisible || firstVisible >= itemInternals.size()) return false;
+        final int end = Math.min(lastVisible, itemInternals.size() - 1);
+        return OriGramReverseDialogOrder.isNearOldest(nativeOrder, 10, this::oriGramFixedDialog, dialog -> {
+            for (int i = firstVisible; i <= end; i++) {
+                ItemInternal item = itemInternals.get(i);
+                if (item.viewType == VIEW_TYPE_DIALOG && item.dialog != null && item.dialog.id == dialog.id) return true;
+            }
+            return false;
+        });
+    }
+
+    /** Semantic destination for the future reverse-order mode, excluding service rows. */
+    public int findOriGramNewestPosition(ArrayList<TLRPC.Dialog> nativeOrder) {
+        return OriGramReverseDialogOrder.newestPosition(nativeOrder, this::oriGramFixedDialog,
+                dialog -> findDialogPosition(dialog.id));
     }
 
     public int fixScrollGap(RecyclerListView animationSupportListView, int p, int offset, boolean hasHiddenArchive, boolean hasStories, boolean hasTabs, boolean oppened) {
