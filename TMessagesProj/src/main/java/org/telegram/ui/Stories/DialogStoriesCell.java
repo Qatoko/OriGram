@@ -183,6 +183,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     private float menuItemsOffset;
     private boolean oriGramCenteredTitle, oriGramShowStoryCount;
     private boolean oriGramCustomTitle;
+    private int oriGramMiniAvatarLimit = 3;
 
     public DialogStoriesCell(@NonNull Context context, BaseFragment fragment, int currentAccount, int type) {
         super(context);
@@ -462,7 +463,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     }
 
     /** Keep the collapsed stories header consistent with the normal chat-list header. */
-    public void setOriGramHeaderPresentation(CharSequence title, boolean centered, boolean showCount) {
+    public void setOriGramHeaderPresentation(CharSequence title, boolean centered, boolean showCount, boolean compactStories) {
         if (type != TYPE_DIALOGS) return;
         CharSequence base = TextUtils.isEmpty(title) ? getString(R.string.AppName) : title;
         boolean changed = oriGramCenteredTitle != centered || !TextUtils.equals(oriGramLogoView.getText(), base);
@@ -472,9 +473,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             oriGramLogoView.setText(base);
             oriGramLogoView.setEllipsize(oriGramCustomTitle ? TextUtils.TruncateAt.END : null);
         }
-        if (oriGramShowStoryCount != showCount) {
+        int newLimit = compactStories ? 1 : 3;
+        if (oriGramShowStoryCount != showCount || oriGramMiniAvatarLimit != newLimit) {
             oriGramShowStoryCount = showCount;
+            oriGramMiniAvatarLimit = newLimit;
             updateItems(false, false);
+            changed = true;
         }
         if (changed) {
             requestLayout();
@@ -673,7 +677,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 continue;
             } else {
                 miniItems.add(items.get(i));
-                if (miniItems.size() >= 3) {
+                if (miniItems.size() >= oriGramMiniAvatarLimit) {
                     break;
                 }
             }
@@ -882,7 +886,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 translationY = lerp(translationY2, translationY1, collapsedFactor);
 
                 if (collapsedProgress > 0) {
-                    boolean drawInParent = adapterPosition >= animateFromPosition && adapterPosition <= animateFromPosition + 2;
+                    int visibleSlots = oriGramMiniAvatarLimit == 3 ? 3 : Math.max(1, animateToDialogIds.size());
+                    boolean drawInParent = adapterPosition >= animateFromPosition && adapterPosition < animateFromPosition + visibleSlots;
                     if (crossfade) {
                         int p = adapterPosition - animateFromPosition;
                         if (p >= 0 && p < animateToDialogIds.size()) {
@@ -928,7 +933,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         } else {
             for (int i = 0; i < listViewMini.getChildCount(); i++) {
                 StoryCell cell = (StoryCell) listViewMini.getChildAt(i);
-                float right = (listViewMini.getX() /*+ dp(50)*/) + cell.getX() + cell.getMeasuredWidth();
+                float right = listViewMini.getX() + cell.getX() + cell.getMeasuredWidth();
                 if (lastViewRight == 0 || right > lastViewRight) {
                     lastViewRight = right;
                 }
@@ -2095,6 +2100,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         int prevState = this.currentState;
         this.currentState = state;
         if (currentState != TRANSITION_STATE && updateOnIdleState) {
+            updateOnIdleState = false;
             AndroidUtilities.runOnUIThread(() -> updateItems(true, false));
         }
         if (currentState == EXPANDED_STATE) {
@@ -2111,7 +2117,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             for (int i = 0; i < items.size(); i++) {
                 if (items.get(i).dialogId != UserConfig.getInstance(currentAccount).getClientUserId() || shouldDrawSelfInMini()) {
                     animateToDialogIds.add(items.get(i).dialogId);
-                    if (animateToDialogIds.size() == 3) {
+                    if (animateToDialogIds.size() >= oriGramMiniAvatarLimit) {
                         break;
                     }
                 }
@@ -2207,7 +2213,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     public boolean onTouchEvent(MotionEvent event) {
         if (currentState == COLLAPSED_STATE) {
             int k = miniItems.size();
-            int width = dp(COLLAPSED_SIZE * k - COLLAPSED_DIS * Math.max(0,  k - 1));
+            int width = k == 0 ? 0 : dp(COLLAPSED_SIZE + COLLAPSED_DIS * (k - 1) + 6);
             miniItemsClickArea.setRect((int) listViewMini.getX(), (int) listViewMini.getY(), (int) (listViewMini.getX() + width), (int) (listViewMini.getY() + listViewMini.getHeight()));
             if (miniItemsClickArea.checkTouchEvent(event)) {
                 return true;

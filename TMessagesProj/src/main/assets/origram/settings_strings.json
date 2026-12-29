@@ -1,5 +1,6 @@
 {
   "en": {
+    "list_header_compact_stories": "One avatar in the collapsed header",
     "list_header_open_stories": "Stories",
     "list_header_story_count": "Show story count in the header",
     "list_header_stories_menu": "Stories in the more menu",
@@ -13,7 +14,7 @@
     "list_header_folder": "Use active folder as title",
     "list_header_sample_folder": "Personal",
     "list_header_reset": "Reset header",
-    "list_header_info": "Tap a sample folder to preview the title, or a right-hand button to move it. All three buttons are shown in the sample; on the real screen the lock and download progress appear when applicable.",
+    "list_header_info": "Tap a sample folder to preview the title or a right-hand button to move it. Switch the story sample off to arrange all three buttons; the story sample simulates the idle header.",
     "chat_ui_preview_title": "Header and input",
     "chat_header_title": "Chat header",
     "chat_header_gestures": "Header gestures",
@@ -372,6 +373,7 @@
     "smooth_section_transitions": "Smooth transitions between sections"
   },
   "ru": {
+    "list_header_compact_stories": "Одна аватарка в свёрнутых историях",
     "list_header_open_stories": "Истории",
     "list_header_story_count": "Количество историй в шапке",
     "list_header_stories_menu": "Истории в меню троеточия",
@@ -385,7 +387,7 @@
     "list_header_folder": "Название активной папки",
     "list_header_sample_folder": "Личное",
     "list_header_reset": "Сбросить шапку",
-    "list_header_info": "Нажмите на папку для смены заголовка или на кнопку справа для её перестановки. В образце видны все три кнопки; в реальной шапке замок и прогресс загрузок появляются по необходимости.",
+    "list_header_info": "Нажмите на папку для смены заголовка или на кнопку справа для её перестановки. Выключите образец историй для перестановки всех трёх кнопок; с историями показана шапка в обычном состоянии без активных загрузок и замка.",
     "chat_ui_preview_title": "Шапка и поле ввода",
     "chat_header_title": "Шапка чата",
     "chat_header_gestures": "Жесты шапки",

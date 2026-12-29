@@ -7277,7 +7277,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         actionBar.setOriGramBaseTitle(title);
         if (dialogStoriesCell != null) {
             dialogStoriesCell.setOriGramHeaderPresentation(title, OriGramChatListHeaderSettingsActivity.isCentered(),
-                    OriGramChatListHeaderSettingsActivity.showStoryCount());
+                    OriGramChatListHeaderSettingsActivity.showStoryCount(), OriGramChatListHeaderSettingsActivity.compactStories());
         }
     }
 
