@@ -9265,7 +9265,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 }
                             } catch (NumberFormatException ignored) {}
                         } else {
-                            getMediaDataController().addRecentGifFromSentMessage(sentMedia.document, sentMessage, sentMessage.date);
+                            final long gifOwner = getUserConfig().getClientUserId();
+                            final TLRPC.Document sentGif = sentMedia.document;
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (gifOwner != 0 && gifOwner == getUserConfig().getClientUserId()) {
+                                    getMediaDataController().addRecentGifFromSentMessage(sentGif, sentMessage, sentMessage.date);
+                                }
+                            });
                         }
                     }
                 } else if (MessageObject.isStickerDocument(sentMedia.document) || MessageObject.isAnimatedStickerDocument(sentMedia.document, true)) {
