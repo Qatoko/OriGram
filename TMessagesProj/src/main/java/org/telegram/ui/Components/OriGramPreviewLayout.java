@@ -65,9 +65,11 @@ public final class OriGramPreviewLayout {
         public final OriGramPreviewEditor.ResetButton resetButton;
         protected final OriGramPreviewEditor.ResetMenu resetMenu = new OriGramPreviewEditor.ResetMenu();
         protected OriGramSheetMotion.AnimatedScrollView scroll;
+        private ViewGroup controlsViewport;
         private final boolean split;
         public boolean closing;
-        private Runnable onDispose;
+        private Runnable onDispose, onEditorResume, onEditorPause;
+        private boolean editorResumed;
 
         public SinglePage(Context context, Theme.ResourcesProvider provider, CharSequence label,
                           Runnable close, boolean split) {
@@ -120,12 +122,18 @@ public final class OriGramPreviewLayout {
         }
 
         protected void setControls(View controls, OriGramSheetMotion.AnimatedScrollView viewport) {
-            if (scroll != null) throw new IllegalStateException("Controls already installed");
             scroll = viewport;
-            scroll.setVerticalScrollBarEnabled(false);
-            scroll.setClipToPadding(false);
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
-            panel.addView(scroll, new LayoutParams(-1, 0, 1f));
+            setScrollableControls(scroll);
+        }
+
+        /** Reuse the same panel for editors whose existing controls are a native recycler. */
+        public void setScrollableControls(ViewGroup viewport) {
+            if (controlsViewport != null) throw new IllegalStateException("Controls already installed");
+            controlsViewport = viewport;
+            viewport.setVerticalScrollBarEnabled(false);
+            viewport.setClipToPadding(false);
+            panel.addView(viewport, new LayoutParams(-1, 0, 1f));
         }
 
         public void setResetAction(Theme.ResourcesProvider provider, Runnable reset) {
@@ -138,15 +146,32 @@ public final class OriGramPreviewLayout {
 
         public void setOnDispose(Runnable action) { onDispose = action; }
 
+        public void setLifecycleActions(Runnable resume, Runnable pause) {
+            onEditorResume = resume;
+            onEditorPause = pause;
+        }
+
+        public void resumeEditor() {
+            if (editorResumed || closing) return;
+            editorResumed = true;
+            if (onEditorResume != null) onEditorResume.run();
+        }
+
+        public void pauseEditor() {
+            if (!editorResumed) return;
+            editorResumed = false;
+            if (onEditorPause != null) onEditorPause.run();
+        }
+
         public void updateInsets(int top, int bottom) {
             setPadding(0, Math.max(0, top), 0, 0);
-            setBottomPadding(scroll, contentBottom(bottom));
+            setBottomPadding(controlsViewport, contentBottom(bottom));
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int available = availableHeight(heightSpec, this);
             int chrome = dp(HANDLE_DP + HEADER_DP);
-            int minBody = (scroll == null ? 0 : scroll.getPaddingBottom()) + dp(48);
+            int minBody = (controlsViewport == null ? 0 : controlsViewport.getPaddingBottom()) + dp(48);
             int cap = fitPreview(available, available, chrome, minBody);
             int natural = splitPreviewHeight(available, chrome, minBody);
             if (!split && preview.getChildCount() != 0) {
@@ -172,6 +197,8 @@ public final class OriGramPreviewLayout {
         }
 
         public void dispose() {
+            pauseEditor();
+            onEditorResume = onEditorPause = null;
             resetMenu.dispose();
             if (onDispose != null) {
                 Runnable callback = onDispose;

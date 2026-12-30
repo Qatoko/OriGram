@@ -42,6 +42,8 @@ import org.telegram.ui.Components.OriGramControlMorph;
 import org.telegram.ui.Components.OriGramDrawerContent;
 import org.telegram.ui.Components.OriGramReorderFollow;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramPreviewLayout;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.RecyclerListView;
 
@@ -96,6 +98,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     }
 
     private final ArrayList<Entry> entries = new ArrayList<>();
+    private final ArrayList<Entry> settingsEntries = new ArrayList<>();
+    private BaseFragment inlineOwner;
+    private SimpleActionBarMenuOverlay inlineOverlay;
+    private Adapter controlsAdapter;
     private final OriGramReorderFollow follow = new OriGramReorderFollow();
     private RecyclerListView list;
     private GridLayoutManager grid;
@@ -217,6 +223,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
 
     private void rebuild() {
         entries.clear();
+        settingsEntries.clear();
         boolean canAdd = canAddItem();
         if (OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
             OriGramDrawerLayout.ensureSplitLayout(currentAccount);
@@ -231,28 +238,30 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             appendPanel(OriGramDrawerItems.BOTH);
             if (canAdd) entries.add(new Entry(null, ADD_ITEM, 1));
         }
-        entries.add(new Entry(null, APPEARANCE_GROUP, 1));
+        ArrayList<Entry> controlRows = inlineOwner == null ? entries : settingsEntries;
+        controlRows.add(new Entry(null, APPEARANCE_GROUP, 1));
         if (appearanceExpanded) {
-            entries.add(new Entry(null, SCRIM_SAMPLE, 1));
-            entries.add(new Entry(null, CAPTIONS, 1));
-            entries.add(new Entry(null, CELL_SURFACES, 1));
-            entries.add(new Entry(null, TALL_CELLS, 1));
-            entries.add(new Entry(null, SCRIM, 1));
-            entries.add(new Entry(null, WIDTH, 1));
-            entries.add(new Entry(null, CORNERS, 1));
+            controlRows.add(new Entry(null, SCRIM_SAMPLE, 1));
+            controlRows.add(new Entry(null, CAPTIONS, 1));
+            controlRows.add(new Entry(null, CELL_SURFACES, 1));
+            controlRows.add(new Entry(null, TALL_CELLS, 1));
+            controlRows.add(new Entry(null, SCRIM, 1));
+            controlRows.add(new Entry(null, WIDTH, 1));
+            controlRows.add(new Entry(null, CORNERS, 1));
         }
-        entries.add(new Entry(null, INDICATORS, 1));
-        entries.add(new Entry(null, SIDE, 1));
-        entries.add(new Entry(null, EDGE, 1));
+        controlRows.add(new Entry(null, INDICATORS, 1));
+        controlRows.add(new Entry(null, SIDE, 1));
+        controlRows.add(new Entry(null, EDGE, 1));
         if (OriGramDrawerChats.hasHistory(currentAccount))
-            entries.add(new Entry(null, CLEAR_HISTORY, 1));
-        entries.add(new Entry(null, REMEMBER_SECTIONS, 1));
-        entries.add(new Entry(null, RESET, 1));
+            controlRows.add(new Entry(null, CLEAR_HISTORY, 1));
+        controlRows.add(new Entry(null, REMEMBER_SECTIONS, 1));
+        if (inlineOwner == null) controlRows.add(new Entry(null, RESET, 1));
         if (grid != null) {
             grid.getSpanSizeLookup().invalidateSpanIndexCache();
             grid.getSpanSizeLookup().invalidateSpanGroupIndexCache();
         }
         if (adapter != null) adapter.notifyDataSetChanged();
+        if (controlsAdapter != null) controlsAdapter.notifyDataSetChanged();
     }
 
     @Override public View createView(Context context) {
@@ -268,6 +277,51 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         FrameLayout root = new FrameLayout(context);
         fragmentView = root;
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()));
+        root.addView(buildEditorList(context), LayoutHelper.createFrame(-1, -1));
+        return root;
+    }
+
+    OriGramPreviewLayout.SinglePage createInline(Context context, BaseFragment owner, Runnable close,
+                                                SimpleActionBarMenuOverlay overlay) {
+        inlineOwner = owner;
+        inlineOverlay = overlay;
+        destroyed = false;
+        OriGramPreviewLayout.SinglePage editor = new OriGramPreviewLayout.SinglePage(context,
+                getResourceProvider(), ogText("main_tabs_open_drawer"), close, true);
+        editor.setSample(buildEditorList(context));
+
+        RecyclerListView controls = new RecyclerListView(context);
+        controls.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(context));
+        controls.setItemAnimator(null);
+        controls.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP), 0,
+                dp(OriGramSettingsCapsules.SECTION_SIDE_DP + OriGramSettingsCapsules.ROW_SIDE_DP), 0);
+        controlsAdapter = new Adapter(settingsEntries);
+        controlsAdapter.setHasStableIds(true);
+        controls.setAdapter(controlsAdapter);
+        OriGramSettingsCapsules.install(controls, getResourceProvider(), type -> type != SCRIM_SAMPLE);
+        editor.setScrollableControls(controls);
+        editor.setResetAction(getResourceProvider(), this::resetAll);
+        editor.setLifecycleActions(this::startEditorUpdates, this::pauseEditorUpdates);
+        editor.setOnDispose(() -> {
+            destroyed = true;
+            stopPreviewUpdates();
+            finishMorph();
+            cancelDrawerDrag(false);
+            detachDrawerDrag();
+            follow.reset();
+            controls.setAdapter(null);
+            controlsAdapter = null;
+            inlineOverlay = null;
+            inlineOwner = null;
+        });
+        return editor;
+    }
+
+    private BaseFragment menuOwner() { return inlineOwner == null ? this : inlineOwner; }
+
+    private boolean editorPaused() { return menuOwner().isPaused(); }
+
+    private RecyclerListView buildEditorList(Context context) {
         list = new RecyclerListView(context) {
             @Override protected void dispatchDraw(Canvas canvas) {
                 if (morph == null || !canvas.isHardwareAccelerated()) {
@@ -344,12 +398,11 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         list.setItemAnimator(null);
         adapter = null;
         rebuild();
-        adapter = new Adapter();
+        adapter = new Adapter(entries);
         adapter.setHasStableIds(true);
         list.setAdapter(adapter);
-        root.addView(list, LayoutHelper.createFrame(-1, -1));
         attachDrawerDrag();
-        return root;
+        return list;
     }
 
     private void attachDrawerDrag() {
@@ -407,7 +460,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                     if (destroyed || list != recycler || lifted != holder || generation != dragGeneration) return;
                     lifted = null;
                     source = null;
-                    if (drop != null && !cancelled && !isPaused() && recycler.isAttachedToWindow()
+                    if (drop != null && !cancelled && !editorPaused() && recycler.isAttachedToWindow()
                             && recycler.isShown() && recycler.hasWindowFocus() && currentAccount == account
                             && owner != 0 && UserConfig.getInstance(account).getClientUserId() == owner) {
                         animateChange(moved, () -> {
@@ -570,7 +623,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         final int account = currentAccount;
         final long owner = UserConfig.getInstance(account).getClientUserId();
         if (owner == 0) return;
-        ItemOptions options = ItemOptions.makeOptions(this, anchor);
+        ItemOptions options = ItemOptions.makeOptions(menuOwner(), anchor);
         for (boolean compact : new boolean[]{false, true}) {
             options.addChecked(OriGramDrawerItems.compactProfile() == compact,
                     getString(compact ? R.string.OriGramDrawerProfileCompact : R.string.OriGramDrawerProfileLarge), () -> {
@@ -618,7 +671,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         final long owner = UserConfig.getInstance(account).getClientUserId();
         if (owner == 0) return;
         // The native popup has an actual scroll container for long action lists.
-        ItemOptions options = ItemOptions.makeOptions(this, anchor, false, false);
+        ItemOptions options = ItemOptions.makeOptions(menuOwner(), anchor, false, false);
         boolean hasChat = OriGramDrawerChats.pinned(account).size() < OriGramDrawerChats.MAX_PINNED;
         boolean hasBlocks = hasDisabledBlocks();
         boolean hasActions = false;
@@ -690,7 +743,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             fragment.finishFragment();
             return true;
         });
-        presentFragment(picker);
+        menuOwner().presentFragment(picker);
     }
 
     private void setVisible(OriGramDrawerItems.Item item, boolean visible) {
@@ -762,6 +815,10 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
 
     @Override public void onResume() {
         super.onResume();
+        startEditorUpdates();
+    }
+
+    private void startEditorUpdates() {
         stopPreviewUpdates();
         if (destroyed) return;
         if (list != null && list.isAttachedToWindow()) attachDrawerDrag();
@@ -773,10 +830,14 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         refreshPreviewDrafts();
     }
 
-    @Override public void onPause() {
+    private void pauseEditorUpdates() {
         stopPreviewUpdates();
         cancelDrawerDrag(false);
         finishMorph();
+    }
+
+    @Override public void onPause() {
+        pauseEditorUpdates();
         super.onPause();
     }
 
@@ -837,7 +898,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             previewLabel = label;
             refreshPreviewDraft();
             View.OnLongClickListener hold = v -> {
-                if (drag == null || lifted != null || destroyed || isPaused() || list == null
+                if (drag == null || lifted != null || destroyed || editorPaused() || list == null
                         || !list.isAttachedToWindow() || !list.hasWindowFocus()
                         || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return false;
                 drag.startDrag(holder);
@@ -846,7 +907,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             if (e.blockKey != null || OriGramDrawerItems.side() == OriGramDrawerItems.SPLIT) {
                 label.setOnClickListener(v -> {
                     if (lifted != null || destroyed || holder.getAdapterPosition() == RecyclerView.NO_POSITION) return;
-                    ItemOptions options = ItemOptions.makeOptions(OriGramDrawerSettingsActivity.this, v);
+                    ItemOptions options = ItemOptions.makeOptions(menuOwner(), v);
                     if (e.blockKey != null) {
                         for (int limit : new int[]{3, 5, 10}) {
                             options.addChecked(OriGramDrawerLayout.blockLimit(currentAccount, e.blockKey) == limit,
@@ -1030,7 +1091,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             int side = OriGramDrawerItems.side();
             boolean right = side == OriGramDrawerItems.RIGHT
                     || side == OriGramDrawerItems.SPLIT && OriGramDrawerItems.profileSide() == OriGramDrawerItems.RIGHT;
-            int hostWidth = fragmentView == null ? 0 : fragmentView.getWidth();
+            View root = menuOwner().getFragmentView();
+            int hostWidth = root == null ? 0 : root.getWidth();
             if (hostWidth <= 0) hostWidth = dp(400);
             float shownWidth = widthDp >= 0 ? widthDp : OriGramDrawerItems.preferredWidthDp();
             float panelWidth = w * org.telegram.ui.Components.OriGramDrawer.resolvePanelWidthPx(hostWidth, shownWidth) / hostWidth;
@@ -1087,11 +1149,27 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         }
     }
 
+    private void resetAll() {
+        if (lifted != null || destroyed) return;
+        animateChange(null, () -> {
+            OriGramDrawerItems.reset();
+            OriGramDrawerChats.setLimit(currentAccount, 0);
+            OriGramDrawerChats.setUnreadLimit(currentAccount, 0);
+            OriGramDrawerChats.setDraftLimit(currentAccount, 0);
+            OriGramDrawerChats.resetPinned(currentAccount);
+            OriGramDrawerLayout.reset(currentAccount);
+            rebuild();
+        });
+        refreshPreviewDrafts();
+    }
+
     private final class Adapter extends RecyclerListView.SelectionAdapter {
-        @Override public int getItemCount() { return entries.size(); }
-        @Override public int getItemViewType(int position) { return entries.get(position).type; }
+        final ArrayList<Entry> rows;
+        Adapter(ArrayList<Entry> rows) { this.rows = rows; }
+        @Override public int getItemCount() { return rows.size(); }
+        @Override public int getItemViewType(int position) { return rows.get(position).type; }
         @Override public long getItemId(int position) {
-            Entry e = entries.get(position);
+            Entry e = rows.get(position);
             if (e.blockKey != null) return OriGramDrawerLayout.RECENT.equals(e.blockKey) ? -100L
                     : OriGramDrawerLayout.DRAFTS.equals(e.blockKey) ? -102L : -101L;
             if (e.dialogId != 0) return Long.MIN_VALUE ^ e.dialogId;
@@ -1100,8 +1178,8 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
 
         private void notifyScrimSampleChanged() {
-            for (int position = 0; position < entries.size(); position++) {
-                if (entries.get(position).type == SCRIM_SAMPLE) {
+            for (int position = 0; position < rows.size(); position++) {
+                if (rows.get(position).type == SCRIM_SAMPLE) {
                     notifyItemChanged(position);
                     break;
                 }
@@ -1205,7 +1283,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         OriGramActionButton.Kind.ACTION, getString(R.string.OriGramDrawerClearHistory));
                 clear.setOnClickListener(v -> {
                     if (lifted != null || destroyed) return;
-                    ItemOptions.makeOptions(OriGramDrawerSettingsActivity.this, v)
+                    ItemOptions.makeOptions(menuOwner(), v)
                             .add(0, getString(R.string.OriGramDrawerClearHistory), true, () -> {
                                 if (lifted != null || destroyed) return;
                                 animateChange(null, () -> {
@@ -1226,19 +1304,11 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             } else {
                 OriGramActionButton reset = new OriGramActionButton(context, getResourceProvider(),
                         OriGramActionButton.Kind.ACTION, getString(R.string.ThemeResetToDefaults));
-                reset.setOnClickListener(v -> {
-                    if (lifted != null || destroyed) return;
-                    animateChange(null, () -> {
-                        OriGramDrawerItems.reset();
-                        OriGramDrawerChats.setLimit(currentAccount, 0);
-                        OriGramDrawerChats.setUnreadLimit(currentAccount, 0);
-                        OriGramDrawerChats.setDraftLimit(currentAccount, 0);
-                        OriGramDrawerChats.resetPinned(currentAccount);
-                        OriGramDrawerLayout.reset(currentAccount);
-                        rebuild();
-                    });
-                });
+                reset.setOnClickListener(v -> resetAll());
                 view = reset;
+            }
+            if (view instanceof org.telegram.ui.Components.OriGramDropdown && inlineOwner != null) {
+                ((org.telegram.ui.Components.OriGramDropdown) view).setStandaloneOverlay(inlineOverlay);
             }
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, type == ACTIVE ? dp(54) : -2);
             if (type == LEFT_HEADING || type == RIGHT_HEADING) {
@@ -1250,7 +1320,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         }
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            Entry e = entries.get(position);
+            Entry e = rows.get(position);
             holder.itemView.setTag(e.key() == null ? "morph:drawer:control:" + e.type : "morph:drawer:" + e.key());
             if (e.type == ACTIVE) ((ActionRow) holder.itemView).bind(e, holder);
             else if (e.type == LEFT_HEADING || e.type == RIGHT_HEADING) {
@@ -1333,7 +1403,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
                         captions.setChecked(enabled);
                         for (int i = 0; i < entries.size(); i++) {
                             Entry item = entries.get(i);
-                            if (item.type == ACTIVE && item.count > 1) notifyItemChanged(i);
+                            if (item.type == ACTIVE && item.count > 1 && adapter != null) adapter.notifyItemChanged(i);
                         }
                     });
                 });

@@ -2185,6 +2185,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             source.setResourceProvider(getResourceProvider());
             editor = source.createInline(root.getContext(), close);
             simplePreviewSourceRow = mainTabsEditorRow;
+        } else if (kind == 2) {
+            OriGramDrawerSettingsActivity source = new OriGramDrawerSettingsActivity();
+            source.setCurrentAccount(currentAccount);
+            source.setResourceProvider(getResourceProvider());
+            editor = source.createInline(root.getContext(), this, close, getSimpleMenuOverlay());
+            simplePreviewSourceRow = drawerEditorRow;
         } else if (kind == 3) {
             OriGramCameraSettingsActivity source = new OriGramCameraSettingsActivity();
             source.setCurrentAccount(currentAccount);
@@ -2200,6 +2206,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         editor.cover.setAlpha(0);
         root.addView(editor, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
         updateSimplePreviewEditorInsets();
+        editor.resumeEditor();
         background.coverHeader(editor);
         OriGramPreviewTransition.open(editor, editor.panel, editor.preview, editor.cover, sourceY, background,
                 () -> simplePreviewEditor == editor && !editor.closing, () -> {
@@ -4994,8 +5001,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private void openInterfaceOverview(int kind) {
         switch (kind) {
             case 0:
-            case 1: openSimplePreviewEditor(kind); break;
-            case 2: presentFragment(new OriGramDrawerSettingsActivity()); break;
+            case 1:
+            case 2:
             case 3:
             case 4: openSimplePreviewEditor(kind); break;
         }
@@ -5737,11 +5744,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == messageMenuEditorRow && currentType == THEME_TYPE_BASIC) {
                 openMessageMenuEditor();
             } else if (position == chatListHeaderEditorRow && currentType == THEME_TYPE_BASIC) {
-                presentFragment(new OriGramChatListHeaderSettingsActivity());
+                openSimplePreviewEditor(0);
             } else if (position == mainTabsEditorRow && currentType == THEME_TYPE_BASIC) {
-                presentFragment(new OriGramMainTabsSettingsActivity());
+                openSimplePreviewEditor(1);
             } else if (position == drawerEditorRow && currentType == THEME_TYPE_BASIC) {
-                presentFragment(new OriGramDrawerSettingsActivity());
+                openSimplePreviewEditor(2);
             } else if (position == cameraEditorRow && currentType == THEME_TYPE_BASIC) {
                 openSimplePreviewEditor(3);
             } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
@@ -7023,8 +7030,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     @Override
+    public void onPause() {
+        if (simplePreviewEditor != null) simplePreviewEditor.pauseEditor();
+        super.onPause();
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        if (simplePreviewEditor != null) simplePreviewEditor.resumeEditor();
         if (autoThemePanel != null && autoThemePanel.awaitingLocationSettings) {
             autoThemePanel.awaitingLocationSettings = false;
             boolean fromGps = autoThemePanel.awaitingGpsSettings;
