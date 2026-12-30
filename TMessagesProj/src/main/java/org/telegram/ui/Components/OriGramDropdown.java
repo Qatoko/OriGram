@@ -35,7 +35,12 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private final String title;
     private String[] choices;
     public void setChoices(String[] values) {
-        if (!java.util.Arrays.equals(choices, values)) {
+        setChoices(values, false);
+    }
+
+    /** Invalidate an open menu when its backing values change, even if labels match. */
+    public void setChoices(String[] values, boolean mappingChanged) {
+        if (mappingChanged || !java.util.Arrays.equals(choices, values)) {
             choices = values.clone();
             releaseHost();
         }
@@ -220,7 +225,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     /** Optional native drawable per menu choice; zero leaves a text-only row. */
     /** Optional colored swatches, without replacing the standard selection animation. */
     public void setChoiceColors(int... colors) {
+        if (java.util.Arrays.equals(choiceColors, colors)) return;
         choiceColors = colors == null ? null : colors.clone();
+        releaseHost();
         refresh();
     }
 
@@ -233,7 +240,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     }
 
     public void setChoiceIcons(int... resources) {
+        if (java.util.Arrays.equals(choiceIcons, resources)) return;
         choiceIcons = resources == null ? null : resources.clone();
+        releaseHost();
     }
 
     private TextView label(Context context, int size, boolean bold) {

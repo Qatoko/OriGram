@@ -783,17 +783,29 @@ public final class OriGramTranslationSettingsActivity extends BaseFragment {
     }
 
     private void refreshLanguageDropdowns(int provider) {
-        availableLanguages = OriGramTranslationLanguages.languages(provider);
-        languageOffset = OriGramTranslationLanguages.supports(provider,
+        ArrayList<TranslateController.Language> nextLanguages = OriGramTranslationLanguages.languages(provider);
+        int nextOffset = OriGramTranslationLanguages.supports(provider,
                 LocaleController.getInstance().getCurrentLocale().getLanguage()) ? 1 : 0;
+        boolean mappingChanged = availableLanguages.size() != nextLanguages.size();
+        if (!mappingChanged) {
+            for (int i = 0; i < nextLanguages.size(); i++) {
+                if (!availableLanguages.get(i).code.equals(nextLanguages.get(i).code)) {
+                    mappingChanged = true;
+                    break;
+                }
+            }
+        }
+        boolean targetMappingChanged = mappingChanged || languageOffset != nextOffset;
+        availableLanguages = nextLanguages;
+        languageOffset = nextOffset;
         String[] targetNames = new String[availableLanguages.size() + languageOffset];
         String[] inputNames = new String[availableLanguages.size()];
         if (languageOffset == 1) targetNames[0] = tr("Как в приложении", "Follow app language");
         for (int i = 0; i < availableLanguages.size(); i++) {
             targetNames[i + languageOffset] = inputNames[i] = availableLanguages.get(i).displayName;
         }
-        languageCell.setChoices(targetNames);
-        inputLanguageCell.setChoices(inputNames);
+        languageCell.setChoices(targetNames, targetMappingChanged);
+        inputLanguageCell.setChoices(inputNames, mappingChanged);
     }
 
     private OriGramActionButton row(Context context, int icon, OriGramActionButton.Kind kind, Runnable action) {
