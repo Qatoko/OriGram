@@ -321,6 +321,9 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         }
         if (multiple && accentBySelectedFraction) {
             nextAccent = choices.length == 0 ? 0f : selectedCount / (float) choices.length;
+        } else if (multiple && choiceAccents == null && !accentForActiveAction) {
+            // Like a toggle: any enabled option gives the shared label accent.
+            nextAccent = selectedCount > 0 ? 1f : 0f;
         }
         setAccentTarget(nextAccent);
         CharSequence text = multiple && multipleSummary != null ? multipleSummary.apply(selectedCount) :
@@ -448,16 +451,15 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         private void renderSelection() {
             setTextColor(androidx.core.graphics.ColorUtils.blendARGB(
                     Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider),
-                    Theme.getColor(Theme.key_featuredStickers_addButton, provider), selectionProgress));
+                    OriGramSettingsCapsules.selectionLabelColor(provider, true), selectionProgress));
             invalidate();
         }
 
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            if (multiple) {
-                info.setCheckable(true);
-                info.setChecked(checked);
-            }
+            info.setClassName(multiple ? "android.widget.CheckBox" : "android.widget.RadioButton");
+            info.setCheckable(true);
+            info.setChecked(checked);
         }
 
         private void cancelSelectionAnimation() {

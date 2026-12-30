@@ -224,10 +224,20 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         header(R.string.OriGramCameraRecording);
         value(R.string.RoundVideoOutputResolution, () -> SharedSettings.roundVideoOutputResolution.get().getSize()+"p",
                 new String[]{"360p","480p"}, i -> SharedSettings.roundVideoOutputResolution.set(i == 0 ? RoundVideoSession.OutputResolution.P360 : RoundVideoSession.OutputResolution.P480));
-        String[] resolutions = strings(R.string.RoundVideoCameraResolutionHigh,R.string.RoundVideoCameraResolutionMedium,R.string.RoundVideoCameraResolutionLow);
-        value(R.string.RoundVideoCameraResolution, () -> resolutions[SharedSettings.roundVideoCameraResolution.get().ordinal()],
-                new String[]{resolutions[2], resolutions[1], resolutions[0]},
-                i -> SharedSettings.roundVideoCameraResolution.set(RoundVideoSession.CameraResolution.values()[2 - i]));
+        RoundVideoSession.CameraResolution[] resolutionValues = {
+                RoundVideoSession.CameraResolution.LOW,
+                RoundVideoSession.CameraResolution.MEDIUM,
+                RoundVideoSession.CameraResolution.HIGH
+        };
+        String[] resolutions = strings(R.string.RoundVideoCameraResolutionLow,
+                R.string.RoundVideoCameraResolutionMedium, R.string.RoundVideoCameraResolutionHigh);
+        value(R.string.RoundVideoCameraResolution, () -> {
+            RoundVideoSession.CameraResolution current = SharedSettings.roundVideoCameraResolution.get();
+            for (int i = 0; i < resolutionValues.length; i++) {
+                if (resolutionValues[i] == current) return resolutions[i];
+            }
+            return "";
+        }, resolutions, i -> SharedSettings.roundVideoCameraResolution.set(resolutionValues[i]));
         value(R.string.RoundVideoFrameRate, () -> SharedSettings.roundVideoFrameRate.get().getValue()+" FPS",
                 new String[]{"30 FPS","60 FPS"}, i -> SharedSettings.roundVideoFrameRate.set(i == 0 ? RoundVideoSession.FrameRate.FPS_30 : RoundVideoSession.FrameRate.FPS_60));
         String[] bitrates = new String[BITRATES.length];
