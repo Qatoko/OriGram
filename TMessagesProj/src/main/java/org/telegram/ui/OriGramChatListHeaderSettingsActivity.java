@@ -55,7 +55,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private static final String DRAFTS_MENU = "origram_list_header_drafts_menu";
     private static final String APPEARANCE_MENU = "origram_list_header_appearance_menu";
     private static final String[] ADDITIONAL_MENU_KEYS = {
-            DOWNLOADS_MENU, STORIES_MENU, STORY_POST_MENU, ARCHIVE_MENU, DRAFTS_MENU, APPEARANCE_MENU, SETTINGS_MENU
+            DOWNLOADS_MENU, STORIES_MENU, STORY_POST_MENU, ARCHIVE_MENU, APPEARANCE_MENU, SETTINGS_MENU
     };
 
     private ActionBar preview;
@@ -125,7 +125,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     static boolean draftsInMenu() {
-        return prefs().getBoolean(DRAFTS_MENU, false);
+        return false;
     }
 
     static boolean appearanceInMenu() {
@@ -560,7 +560,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 ogText("list_header_menu_sample"), new String[]{
                 ogText("list_header_downloads_menu"), ogText("list_header_stories_menu"),
                 ogText("list_header_story_post_menu"), ogText("list_header_archive_menu"),
-                ogText("list_header_drafts_menu"), ogText("list_header_appearance_menu"),
+                ogText("list_header_appearance_menu"),
                 ogText("list_header_settings_menu")},
                 i -> prefs().getBoolean(ADDITIONAL_MENU_KEYS[i], false), i -> {
                     String key = ADDITIONAL_MENU_KEYS[i];
@@ -707,7 +707,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         compactStories.setChecked(compactStories());
         storiesRight.setChecked(storiesOnRight());
         additionalMenu.refresh();
-        reset.setEnabled(centered || folderTitle || regularTitle() || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories() || storiesOnRight() || storyPostInMenu() || archiveInMenu() || settingsInMenu() || draftsInMenu() || appearanceInMenu()
+        reset.setEnabled(centered || folderTitle || regularTitle() || alwaysShowDownloads() || downloadsInMenu() || showStoryCount() || storiesInMenu() || compactStories() || storiesOnRight() || storyPostInMenu() || archiveInMenu() || settingsInMenu() || appearanceInMenu()
                 || !java.util.Arrays.equals(order, OriGramListHeaderOrder.parse("")));
     }
 
@@ -725,7 +725,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         if (storyPostInMenu()) menu.add(R.drawable.msg_stories_add, getString(R.string.AddStory), sampleOnly);
         // Model a non-empty archive without accessing any personal chats.
         if (archiveInMenu()) menu.add(R.drawable.msg_archive, getString(R.string.ArchivedChats), sampleOnly);
-        if (draftsInMenu()) menu.add(R.drawable.filled_fab_compose_32, OriGramAttachmentDraftsActivity.title(), sampleOnly);
         boolean dark = getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark();
         menu.add(dark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
                 getString(dark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight), sampleOnly);
