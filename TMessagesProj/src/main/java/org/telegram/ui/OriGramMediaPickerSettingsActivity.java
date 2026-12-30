@@ -185,7 +185,7 @@ public final class OriGramMediaPickerSettingsActivity extends BaseFragment {
                 @Override public void drawChild(@NonNull Canvas canvas, @NonNull View child, long time) {
                     SampleGrid.this.drawZoomChild(canvas, child, time);
                 }
-                @Override public boolean useSoftPinchTransition() { return OriGramMediaPickerSettings.softTransition(); }
+                @Override public boolean useSoftGridOpacity() { return OriGramMediaPickerSettings.softTransition(); }
             });
             if (interactive) addOnItemTouchListener(zoom.getGesture());
         }
@@ -211,7 +211,7 @@ public final class OriGramMediaPickerSettingsActivity extends BaseFragment {
             super.onLayout(changed, l, t, r, b);
             if (zoom != null) zoom.onListLayout();
         }
-        @Override protected boolean drawChild(Canvas canvas, View child, long time) {
+        @Override public boolean drawChild(Canvas canvas, View child, long time) {
             if (renderer != null && renderer.skipsChild(child)) return true;
             return super.drawChild(canvas, child, time);
         }

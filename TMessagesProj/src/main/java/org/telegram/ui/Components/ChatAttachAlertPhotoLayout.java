@@ -5855,7 +5855,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     /** How the zoom draws the grid: the camera's tile, the first row's corners on the sheet. */
     private final class GridZoomDrawing implements GridZoomRenderer.Host {
-        @Override public boolean useSoftPinchTransition() {
+        @Override public boolean useSoftGridOpacity() {
             return org.telegram.messenger.OriGramMediaPickerSettings.softTransition();
         }
 

@@ -42,7 +42,7 @@ public final class GridZoomRenderer {
          * off while zooming (a child drawn in both grids of a frame has one display list, whichever slot it is in).
          */
         /** Keep the native geometry, but ease the opacity of the two grids. */
-        default boolean useSoftPinchTransition() { return false; }
+        default boolean useSoftGridOpacity() { return false; }
 
         default int getFirstRowCornerRadius() {
             return 0;
@@ -99,7 +99,7 @@ public final class GridZoomRenderer {
         for (int grid = GridZoomModel.SMALL; grid <= GridZoomModel.LARGE; grid++) {
             for (int draw = GridZoomModel.DRAW_SOLID; draw <= GridZoomModel.DRAW_FADE_IN; draw++) {
                 final float rawAlpha = model.alphaOf(draw);
-                final float alpha = host.useSoftPinchTransition()
+                final float alpha = host.useSoftGridOpacity()
                         ? rawAlpha * rawAlpha * (3f - 2f * rawAlpha) : rawAlpha;
                 if (alpha <= 0f || !passBounds(grid, draw, position)) {
                     continue;
