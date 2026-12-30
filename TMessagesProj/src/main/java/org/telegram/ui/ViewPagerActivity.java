@@ -341,6 +341,18 @@ public abstract class ViewPagerActivity extends BaseFragment {
     public void onPause() {
         super.onPause();
         isResumed = false;
+        if (isOriGramActivityPausing()) {
+            // Backgrounding the Activity does not hide or navigate away from its pages.
+            // Pass the same lifecycle reason down to nested fragments and their sheets.
+            for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+                final FragmentState state = fragmentsArr.valueAt(a);
+                if (state != null && state.isResumed) {
+                    state.isResumed = false;
+                    state.fragment.onActivityPause();
+                }
+            }
+            return;
+        }
         checkFragmentsVisibility();
     }
 

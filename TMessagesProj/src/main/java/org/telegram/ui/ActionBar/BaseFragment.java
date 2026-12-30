@@ -757,7 +757,7 @@ public abstract class BaseFragment {
     }
 
     /** Activity backgrounding is not a navigation transition. */
-    final void onActivityPause() {
+    public final void onActivityPause() {
         final boolean wasActivityPausing = oriGramActivityPausing;
         oriGramActivityPausing = true;
         try {
@@ -765,6 +765,11 @@ public abstract class BaseFragment {
         } finally {
             oriGramActivityPausing = wasActivityPausing;
         }
+    }
+
+    /** True only while propagating the Activity lifecycle, not tab navigation. */
+    protected final boolean isOriGramActivityPausing() {
+        return oriGramActivityPausing;
     }
 
     @CallSuper

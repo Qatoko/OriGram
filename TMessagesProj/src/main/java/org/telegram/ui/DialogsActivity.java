@@ -8049,9 +8049,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean showStartupPermissionSheet(BottomSheet sheet) {
+        if (isPaused || ApplicationLoader.mainInterfacePaused || getParentActivity() == null) return false;
         BaseFragment host = lockscreenPermissionSheetHost();
         if (host.hasShownSheet() || host.getVisibleDialog() != null && host.getVisibleDialog().isShowing()) return false;
-        return host.showDialog(sheet) != null;
+        Dialog shown = host.showDialog(sheet);
+        // A refused show must not consume a one-time permission warning.
+        if (shown != null && shown.isShowing()) return true;
+        if (host.getVisibleDialog() == sheet) host.setVisibleDialog(null);
+        return false;
     }
 
     private boolean showLockscreenPermissionSheet(int messageRes, Runnable openSettings) {
@@ -8200,7 +8205,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 boolean hasNotStoragePermission = (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED;
                 boolean hasNotNotificationsPermission = Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (getParentActivity() == null) {
+                    if (getParentActivity() == null || isPaused || ApplicationLoader.mainInterfacePaused) {
+                        checkPermission = true;
                         return;
                     }
                     afterSignup = false;
