@@ -9,6 +9,11 @@ import android.graphics.drawable.Drawable;
 import android.animation.ValueAnimator;
 import androidx.core.graphics.ColorUtils;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Menu;
+import android.widget.ImageView;
+import org.telegram.messenger.LocaleController;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -30,6 +35,10 @@ public final class OriGramComposerPreview extends FrameLayout {
     private final PreviewField field;
     private final View reset;
     private final OriGramComposerScroll scroll;
+    private final OriGramComposerHistory history;
+    private final ImageView undo, redo, demoEdit;
+    private boolean historyEnabled;
+    private final Runnable updateHistory = this::refreshHistoryButtons;
     private int scrollOptions = -1;
     private int composerTextSize = -1;
     private boolean colorsInitialized;
@@ -100,14 +109,91 @@ public final class OriGramComposerPreview extends FrameLayout {
             }
         };
         reset.setContentDescription(OriGramSettingsStrings.ogText("composer_preview_reset"));
+        reset.setFocusable(true);
         reset.setOnClickListener(v -> resetSample());
         addView(reset, new LayoutParams(dp(44), dp(44), Gravity.BOTTOM | Gravity.RIGHT));
         scroll = new OriGramComposerScroll(field, this, provider, () -> field.isShown(), () -> reset, true);
+        history = new OriGramComposerHistory(field, () -> MessageOption.COMPOSER_UNDO.enabled(), (text, start, end) -> {
+            scroll.cancel();
+            field.setText(text);
+            field.setSelection(start, end);
+            field.invalidate();
+        });
+        undo = historyButton(R.drawable.iv_undo, LocaleController.getString(R.string.Undo), 88, () -> history.step(false));
+        redo = historyButton(R.drawable.iv_redo, LocaleController.getString(R.string.Redo), 44, () -> history.step(true));
+        demoEdit = historyButton(R.drawable.outline_profile_edit_24,
+                OriGramSettingsStrings.ogText("composer_preview_demo_edit"), 132, this::editSample);
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { queueHistoryUpdate(); }
+            @Override public void afterTextChanged(Editable s) {}
+        });
         resetSample();
         refreshOptions();
     }
 
     private static int dp(float value) { return AndroidUtilities.dp(value); }
+
+    private ImageView historyButton(int icon, CharSequence label, int right, Runnable action) {
+        ImageView button = new OriGramPressMotion.Image(getContext());
+        button.setImageResource(icon);
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setContentDescription(label);
+        button.setFocusable(true);
+        button.setOnClickListener(v -> {
+            if (!MessageOption.COMPOSER_UNDO.enabled()) return;
+            action.run();
+            refreshHistoryButtons();
+        });
+        // A single bottom row leaves the cursor-return arrow above reset unobstructed.
+        LayoutParams params = new LayoutParams(dp(44), dp(44), Gravity.BOTTOM | Gravity.RIGHT);
+        params.rightMargin = dp(right);
+        addView(button, params);
+        return button;
+    }
+
+    private void editSample() {
+        Editable text = field.getText();
+        if (text == null) return;
+        scroll.cancel();
+        history.boundary();
+        int a = Math.max(0, Math.min(text.length(), field.getSelectionStart()));
+        int b = Math.max(0, Math.min(text.length(), field.getSelectionEnd()));
+        int start = Math.min(a, b), end = Math.max(a, b);
+        String addition = OriGramSettingsStrings.ogText("composer_preview_demo_insert");
+        if (text.length() - (end - start) + addition.length() > 4096) return;
+        text.replace(start, end, addition);
+        field.setSelection(start + addition.length());
+        history.boundary();
+    }
+
+    private void queueHistoryUpdate() {
+        if (!isAttachedToWindow()) return;
+        removeCallbacks(updateHistory);
+        post(updateHistory);
+    }
+
+    private void refreshHistoryButtons() {
+        boolean enabled = MessageOption.COMPOSER_UNDO.enabled();
+        boolean canUndo = enabled && history.canStep(false), canRedo = enabled && history.canStep(true);
+        LayoutParams fieldParams = (LayoutParams) field.getLayoutParams();
+        int bottomMargin = enabled ? dp(44) : 0;
+        if (fieldParams.bottomMargin != bottomMargin) {
+            scroll.cancel();
+            fieldParams.bottomMargin = bottomMargin;
+            field.setLayoutParams(fieldParams);
+        }
+        undo.setVisibility(enabled ? VISIBLE : GONE);
+        redo.setVisibility(enabled ? VISIBLE : GONE);
+        demoEdit.setVisibility(enabled ? VISIBLE : GONE);
+        undo.setColorFilter(cursorColor);
+        redo.setColorFilter(cursorColor);
+        demoEdit.setColorFilter(cursorColor);
+        undo.setEnabled(canUndo);
+        undo.setAlpha(canUndo ? 1f : .35f);
+        redo.setEnabled(canRedo);
+        redo.setAlpha(canRedo ? 1f : .35f);
+    }
 
     private void resetSample() {
         scroll.cancel();
@@ -115,6 +201,8 @@ public final class OriGramComposerPreview extends FrameLayout {
         field.setSelection(0);
         field.scrollTo(0, 0);
         field.invalidate();
+        history.reset();
+        refreshHistoryButtons();
     }
 
     public void refreshOptions() {
@@ -142,6 +230,12 @@ public final class OriGramComposerPreview extends FrameLayout {
             invalidate();
         }
         colorsInitialized = true;
+        boolean nextHistory = MessageOption.COMPOSER_UNDO.enabled();
+        if (nextHistory != historyEnabled) {
+            historyEnabled = nextHistory;
+            history.reset();
+        }
+        refreshHistoryButtons();
         refreshDraftStyle();
         invalidate();
         int options = (MessageOption.COMPOSER_INERTIA.enabled() ? 1 : 0)
@@ -217,6 +311,7 @@ public final class OriGramComposerPreview extends FrameLayout {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         scroll.attach();
+        history.attach();
         refreshOptions();
     }
 
@@ -226,6 +321,8 @@ public final class OriGramComposerPreview extends FrameLayout {
             draftStyleAnimator = null;
         }
         draftStyleProgress = floatingDrafts ? 1f : 0f;
+        removeCallbacks(updateHistory);
+        history.detach();
         scroll.detach();
         super.onDetachedFromWindow();
     }
@@ -242,8 +339,40 @@ public final class OriGramComposerPreview extends FrameLayout {
             return false;
         }
 
+        @Override protected boolean updateComposerHistoryMenu(Menu menu) {
+            return history != null && MessageOption.COMPOSER_UNDO.enabled() && history.updateMenu(menu);
+        }
+
+        @Override public boolean performMenuAction(int id) {
+            if (history != null && MessageOption.COMPOSER_UNDO.enabled()
+                    && (id == android.R.id.undo || id == android.R.id.redo)) {
+                history.step(id == android.R.id.redo);
+                refreshHistoryButtons();
+                return true;
+            }
+            return super.performMenuAction(id);
+        }
+
+        @Override protected void onSelectionChanged(int start, int end) {
+            super.onSelectionChanged(start, end);
+            if (history != null) history.selectionChanged(start, end);
+        }
+
+        @Override public boolean onTextContextMenuItem(int id) {
+            if (history != null && (id == android.R.id.cut || id == android.R.id.paste || id == android.R.id.pasteAsPlainText)) history.boundary();
+            return super.onTextContextMenuItem(id);
+        }
+
         @Override public boolean dispatchKeyEvent(KeyEvent event) {
-            if (scroll != null && event.getAction() == KeyEvent.ACTION_DOWN) scroll.cancel();
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (scroll != null) scroll.cancel();
+                if (history != null && MessageOption.COMPOSER_UNDO.enabled() && event.isCtrlPressed() && !event.isAltPressed()
+                        && (event.getKeyCode() == KeyEvent.KEYCODE_Z || event.getKeyCode() == KeyEvent.KEYCODE_Y)) {
+                    history.step(event.isShiftPressed() || event.getKeyCode() == KeyEvent.KEYCODE_Y);
+                    refreshHistoryButtons();
+                    return true;
+                }
+            }
             return super.dispatchKeyEvent(event);
         }
 
