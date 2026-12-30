@@ -317,10 +317,12 @@ public final class OriGramControlMorph {
         CharSequence value = text.getText();
         if (text == root && text instanceof OriGramToggleButton) {
             ((OriGramToggleButton) text).drawMorphLabel(labelCanvas);
-        } else if (menuAction && value.toString().indexOf('\n') < 0) {
+        } else if ((menuAction || text instanceof OriGramValueText)
+                && value.toString().indexOf('\n') < 0) {
             // A TextView can have the correct layout but stale drawing state
             // during RecyclerView rebinding or pre-draw. Rasterize the actual
-            // caption with a fresh paint for both ends of a section morph.
+            // caption or settings value with a fresh paint for both ends of a
+            // section morph, including styled values and freshly attached rows.
             android.text.TextPaint ink = new android.text.TextPaint(text.getPaint());
             ink.setShader(null);
             ink.setXfermode(null);
@@ -337,8 +339,8 @@ public final class OriGramControlMorph {
                     .setIncludePad(text.getIncludeFontPadding())
                     .build();
             int baseline = text.getBaseline();
-            if (baseline < 0 || baseline > text.getHeight()) baseline = Math.round(text.getHeight() / 2f
-                    - (ink.ascent() + ink.descent()) / 2f);
+            if (baseline <= 0 || baseline > text.getHeight()) baseline = Math.round(
+                    (text.getHeight() - line.getHeight()) / 2f) + line.getLineBaseline(0);
             labelCanvas.translate(left, baseline - line.getLineBaseline(0));
             line.draw(labelCanvas);
         } else if (!(value instanceof android.text.Spanned) && value.toString().indexOf('\n') < 0
@@ -679,12 +681,15 @@ public final class OriGramControlMorph {
                     drawLabel(canvas, a, bounds, x, y - dp(4) * t, outgoing, old.alpha);
                     drawLabel(canvas, b, bounds, x, y + dp(4) * (1f - t), incoming, next.alpha);
                 } else {
-                    // Keep the new value visible before the live controls
-                    // return; the old glyphs leave slightly above the new ones.
-                    float shift = a != null && b != null ? dp(5) : 0f;
-                    if (a != null) drawLabel(canvas, a, bounds, x, y - shift * t, 1f - t, old.alpha);
+                    // A settings subtitle follows the same clock as its capsule.
+                    // In particular, sqrt(t) gives newly appearing glyphs a steep
+                    // onset; use a continuous symmetric envelope instead. The
+                    // same rule covers one-sided labels (e.g. toggle to dropdown).
+                    float fade = ease(t);
+                    float shift = dp(3);
+                    if (a != null) drawLabel(canvas, a, bounds, x, y - shift * t, 1f - fade, old.alpha);
                     if (b != null) drawLabel(canvas, b, bounds, x, y + shift * (1f - t),
-                            (float) Math.sqrt(t), next.alpha);
+                            fade, next.alpha);
                 }
             }
         }
