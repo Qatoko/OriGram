@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramDraftCleanupTitle">Delete cloud drafts</string>
+    <string name="OriGramDraftCleanupEmpty">No available drafts in ordinary chats</string>
+    <string name="OriGramDraftCleanupLoading">Drafts are loading. Reopen this panel.</string>
+    <string name="OriGramDraftCleanupConfirm">Delete selected drafts?</string>
+    <string name="OriGramDraftCleanupScope">Only selected cloud drafts are deleted. Local and voice drafts are unaffected.</string>
+    <string name="OriGramDraftCleanupRemoved">Deleted</string>
+    <string name="OriGramStreamCompactHint">Play before the download completes, when possible</string>
+</resources>

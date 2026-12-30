@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OriGramDraftCleanupTitle">Удалить облачные черновики</string>
+    <string name="OriGramDraftCleanupEmpty">Нет доступных черновиков обычных чатов</string>
+    <string name="OriGramDraftCleanupLoading">Черновики загружаются. Откройте панель ещё раз.</string>
+    <string name="OriGramDraftCleanupConfirm">Удалить выбранные черновики?</string>
+    <string name="OriGramDraftCleanupScope">Удаляются только выбранные облачные черновики. Локальные и голосовые черновики не затрагиваются.</string>
+    <string name="OriGramDraftCleanupRemoved">Удалено</string>
+    <string name="OriGramStreamCompactHint">Воспроизведение до полной загрузки, когда возможно</string>
+</resources>

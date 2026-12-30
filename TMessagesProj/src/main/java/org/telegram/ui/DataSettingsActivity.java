@@ -46,7 +46,6 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.LanguageCell;
-import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
@@ -90,7 +89,6 @@ public class DataSettingsActivity extends BaseFragment {
     private int enableCacheStreamRow;
     private int enableAllStreamRow;
     private int enableMkvRow;
-    private int enableAllStreamInfoRow;
     private int autoplayHeaderRow = -1;
     private int autoplayGifsRow = -1;
     private int autoplayVideoRow = -1;
@@ -476,6 +474,175 @@ public class DataSettingsActivity extends BaseFragment {
         showDialog(sheet);
     }
 
+    /** Snapshot only ordinary, individually addressable cloud drafts. Local slots,
+     * voice recordings and topic drafts never enter this destructive operation. */
+    private static final class CloudDraftChoice {
+        final long dialogId;
+        final TLGen_DraftMessage draft;
+        final String title;
+        CloudDraftChoice(long dialogId, TLGen_DraftMessage draft, String title) {
+            this.dialogId = dialogId;
+            this.draft = draft;
+            this.title = title;
+        }
+    }
+
+    private boolean isCloudDraftChoice(long dialogId, TLGen_DraftMessage draft) {
+        if (draft == null || draft instanceof TLGen_DraftMessage_draftMessageEmpty) return false;
+        if (!org.telegram.messenger.DialogObject.isUserDialog(dialogId)
+                && !org.telegram.messenger.DialogObject.isChatDialog(dialogId)) return false;
+        if (getMessagesController().isForum(dialogId)
+                || (dialogId < 0 && org.telegram.messenger.ChatObject.isMonoForum(getMessagesController().getChat(-dialogId)))) return false;
+        TLGen_InputPeer peer = getMessagesController().getInputPeer(dialogId);
+        return peer != null && !TLGen_InputPeer.inputPeerEmpty.is(peer);
+    }
+
+    private void showCloudDraftCleanup() {
+        if (getParentActivity() == null || getParentActivity().isFinishing()) return;
+        Context context = getParentActivity();
+        final long owner = getUserConfig().getClientUserId();
+        ArrayList<CloudDraftChoice> choices = new ArrayList<>();
+        androidx.collection.LongSparseArray<androidx.collection.LongSparseArray<TLGen_DraftMessage>> drafts =
+                getMediaDataController().getDrafts();
+        for (int i = 0; i < drafts.size(); i++) {
+            long did = drafts.keyAt(i);
+            TLGen_DraftMessage draft = drafts.valueAt(i) == null ? null : drafts.valueAt(i).get(0);
+            if (!isCloudDraftChoice(did, draft)) continue;
+            String name = null;
+            if (did > 0) {
+                TLGen_User user = getMessagesController().getUser(did);
+                if (user != null) name = org.telegram.messenger.UserObject.getUserName(user);
+            } else {
+                TLGen_Chat chat = getMessagesController().getChat(-did);
+                if (chat != null) name = chat.title;
+            }
+            // Do not present an unidentified destination as a deletable choice.
+            if (!TextUtils.isEmpty(name)) choices.add(new CloudDraftChoice(did, draft, name));
+        }
+        choices.sort((a, b) -> a.title.compareToIgnoreCase(b.title));
+        java.util.HashMap<String, Integer> titleCounts = new java.util.HashMap<>();
+        for (CloudDraftChoice choice : choices) {
+            String name = choice.title;
+            titleCounts.put(name, titleCounts.containsKey(name) ? titleCounts.get(name) + 1 : 1);
+        }
+
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder =
+                new org.telegram.ui.ActionBar.BottomSheet.Builder(context, false, getResourceProvider());
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12));
+        TextView heading = OriGramSettingsCapsules.heading(context, getResourceProvider(), tr(R.string.OriGramDraftCleanupTitle));
+        heading.setPadding(0, 0, 0, AndroidUtilities.dp(8));
+        panel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        final Runnable[] afterDismiss = {null};
+        final org.telegram.ui.ActionBar.BottomSheet[] sheetRef = {null};
+        if (!getUserConfig().draftsLoaded) {
+            getMediaDataController().loadDraftsIfNeed();
+        }
+        if (choices.isEmpty()) {
+            TextView empty = OriGramSettingsCapsules.heading(context, getResourceProvider(),
+                    tr(getUserConfig().draftsLoaded ? R.string.OriGramDraftCleanupEmpty : R.string.OriGramDraftCleanupLoading));
+            empty.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(12));
+            panel.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+            scroll.setFillViewport(false);
+            scroll.setVerticalScrollBarEnabled(false);
+            LinearLayout rows = new LinearLayout(context);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(rows, new android.widget.ScrollView.LayoutParams(-1, -2));
+            panel.addView(scroll, new LinearLayout.LayoutParams(-1,
+                    Math.min(AndroidUtilities.dp(280), AndroidUtilities.dp(56) * choices.size())));
+            ArrayList<CloudDraftChoice> selected = new ArrayList<>();
+            OriGramActionButton remove = new OriGramActionButton(context, getResourceProvider(),
+                    OriGramActionButton.Kind.DESTRUCTIVE, tr(R.string.Delete));
+            remove.setEnabled(false);
+            remove.setAlpha(.45f);
+            for (CloudDraftChoice choice : choices) {
+                String name = choice.title;
+                if (titleCounts.get(name) > 1) name += " · " + choice.dialogId;
+                OriGramToggleButton button = new OriGramToggleButton(context, getResourceProvider(), name);
+                button.setChecked(false);
+                button.setOnClickListener(v -> {
+                    boolean checked = !button.isChecked();
+                    button.setChecked(checked);
+                    if (checked) selected.add(choice); else selected.remove(choice);
+                    remove.setEnabled(!selected.isEmpty());
+                    remove.setAlpha(selected.isEmpty() ? .45f : 1f);
+                    remove.setText(selected.isEmpty() ? tr(R.string.Delete)
+                            : tr(R.string.Delete) + " · " + selected.size());
+                });
+                addInlineControl(rows, button);
+            }
+            addInlineControl(panel, remove);
+            remove.setOnClickListener(v -> {
+                if (selected.isEmpty() || owner == 0 || getUserConfig().getClientUserId() != owner
+                        || sheetRef[0] == null || afterDismiss[0] != null) return;
+                ArrayList<CloudDraftChoice> snapshot = new ArrayList<>(selected);
+                afterDismiss[0] = () -> confirmCloudDraftCleanup(owner, snapshot);
+                sheetRef[0].dismiss();
+            });
+        }
+        builder.setCustomView(panel);
+        builder.setApplyTopPadding(false);
+        builder.setApplyBottomPadding(true);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+        sheet.setOriGramDragHandle(true);
+        sheetRef[0] = sheet;
+        showDialog(sheet, dialog -> {
+            Runnable next = afterDismiss[0];
+            afterDismiss[0] = null;
+            if (next != null) AndroidUtilities.runOnUIThread(next);
+        });
+    }
+
+    private void confirmCloudDraftCleanup(long owner, ArrayList<CloudDraftChoice> selected) {
+        if (getParentActivity() == null || isPaused() || selected.isEmpty() || getUserConfig().getClientUserId() != owner) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(tr(R.string.OriGramDraftCleanupConfirm));
+        builder.setMessage(tr(R.string.OriGramDraftCleanupScope) + " (" + selected.size() + ")");
+        builder.setNegativeButton(tr(R.string.Cancel), null);
+        builder.setPositiveButton(tr(R.string.Delete), (dialog, which) -> deleteCloudDrafts(owner, selected));
+        AlertDialog confirmation = builder.create();
+        showDialog(confirmation);
+        TextView positive = (TextView) confirmation.getButton(DialogInterface.BUTTON_POSITIVE);
+        if (positive != null) ThemeBind.textColor(positive, Theme.key_text_RedBold);
+    }
+
+    private void deleteCloudDrafts(long owner, ArrayList<CloudDraftChoice> selected) {
+        if (owner == 0 || getUserConfig().getClientUserId() != owner) return;
+        final int[] remaining = {selected.size()}, removed = {0};
+        Runnable finished = () -> {
+            if (--remaining[0] != 0 || getParentActivity() == null || getUserConfig().getClientUserId() != owner) return;
+            android.widget.Toast.makeText(getParentActivity(), tr(R.string.OriGramDraftCleanupRemoved)
+                    + " " + removed[0] + "/" + selected.size(), android.widget.Toast.LENGTH_SHORT).show();
+        };
+        for (CloudDraftChoice choice : selected) {
+            long did = choice.dialogId;
+            TLGen_DraftMessage current = getMediaDataController().getDraft(did, 0);
+            // A changed draft must be selected again. Never clear a topic or all drafts.
+            if (current != choice.draft || !isCloudDraftChoice(did, current)) {
+                finished.run();
+                continue;
+            }
+            TLMethod_messages_saveDraft req = new TLMethod_messages_saveDraft();
+            req.peer = getMessagesController().getInputPeer(did);
+            req.message = "";
+            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (error == null && TLGen_Bool.boolTrue.is(response) && getUserConfig().getClientUserId() == owner) {
+                    if (getMediaDataController().getDraft(did, 0) == choice.draft) {
+                        getMediaDataController().cleanDraft(did, 0, false);
+                        removed[0]++;
+                    } else if (getMediaDataController().getDraft(did, 0) == null) {
+                        removed[0]++;
+                    }
+                }
+                finished.run();
+            }));
+        }
+    }
+
     private void updateRows(boolean fullNotify) {
 
         rowCount = 0;
@@ -533,7 +700,7 @@ public class DataSettingsActivity extends BaseFragment {
             enableAllStreamRow = -1;
             enableMkvRow = -1;
         }
-        enableAllStreamInfoRow = rowCount++;
+        // The streaming explanation is part of the shared toggle label.
 
         enableCacheStreamRow = -1;//rowCount++;
         callsSectionRow = rowCount++;
@@ -828,20 +995,7 @@ public class DataSettingsActivity extends BaseFragment {
                 ((DataRow) view).setChecked(SharedConfig.isAutoplayVideo());
             }
         } else if (position == clearDraftsRow) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            builder.setTitle(LocaleController.getString(R.string.AreYouSureClearDraftsTitle));
-            builder.setMessage(LocaleController.getString(R.string.AreYouSureClearDrafts));
-            builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialogInterface, i) -> {
-                TLMethod_messages_clearAllDrafts req = new TLMethod_messages_clearAllDrafts();
-                getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> getMediaDataController().clearAllDrafts(true)));
-            });
-            builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-            AlertDialog alertDialog = builder.create();
-            showDialog(alertDialog);
-            TextView button = (TextView) alertDialog.getButton(DialogInterface.BUTTON_POSITIVE);
-            if (button != null) {
-                ThemeBind.textColor(button, Theme.key_text_RedBold);
-            }
+            showCloudDraftCleanup();
         }
     }
 
@@ -938,8 +1092,8 @@ public class DataSettingsActivity extends BaseFragment {
             org.telegram.ui.Components.OriGramSettingsCapsules.applyRowInsets(this, last);
             if (toggle != null) return;
             OriGramActionButton.Kind next = isNetworkRow(position) ? OriGramActionButton.Kind.EXPAND
-                    : type == 5 || position == storageNumRow ? OriGramActionButton.Kind.PANEL
-                    : position == resetDownloadRow || position == clearDraftsRow ? OriGramActionButton.Kind.DESTRUCTIVE
+                    : type == 5 || position == storageNumRow || position == clearDraftsRow ? OriGramActionButton.Kind.PANEL
+                    : position == resetDownloadRow ? OriGramActionButton.Kind.DESTRUCTIVE
                     : OriGramActionButton.Kind.PAGE;
             if (action == null || next != kind) {
                 if (action != null) removeView(action);
@@ -1295,7 +1449,7 @@ public class DataSettingsActivity extends BaseFragment {
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-            boolean last = position + 1 >= rowCount || getItemViewType(position + 1) == 0 || getItemViewType(position + 1) == 4;
+            boolean last = position + 1 >= rowCount || getItemViewType(position + 1) == 0;
             if (holder.itemView instanceof DataRow) ((DataRow) holder.itemView).begin(position, last);
             switch (holder.getItemViewType()) {
                 case TYPE_CALL_DATA: {
@@ -1348,7 +1502,7 @@ public class DataSettingsActivity extends BaseFragment {
                     DataRow row = (DataRow) holder.itemView;
                     if (position == proxyRow) row.setAction(LocaleController.getString(R.string.ProxySettings), null);
                     else if (position == resetDownloadRow) row.setAction(LocaleController.getString(R.string.ResetAutomaticMediaDownload), null);
-                    else if (position == clearDraftsRow) row.setAction(LocaleController.getString(R.string.PrivacyDeleteCloudDrafts), null);
+                    else if (position == clearDraftsRow) row.setAction(tr(R.string.OriGramDraftCleanupTitle), null);
                     break;
                 }
                 case 2: {
@@ -1373,7 +1527,7 @@ public class DataSettingsActivity extends BaseFragment {
                 case 3: {
                     DataRow checkCell = (DataRow) holder.itemView;
                     if (position == enableStreamRow) {
-                        checkCell.setTextAndCheck(LocaleController.getString(R.string.EnableStreaming), SharedConfig.streamMedia, enableAllStreamRow != -1);
+                        checkCell.setToggle(tr(R.string.EnableStreaming), tr(R.string.OriGramStreamCompactHint), SharedConfig.streamMedia);
                     } else if (position == enableCacheStreamRow) {
                         //checkCell.setTextAndCheck(LocaleController.getString(R.string.CacheStreamFile), SharedConfig.saveStreamMedia, true);
                     } else if (position == enableMkvRow) {
@@ -1384,13 +1538,6 @@ public class DataSettingsActivity extends BaseFragment {
                         checkCell.setTextAndCheck(LocaleController.getString(R.string.AutoplayGIF), SharedConfig.isAutoplayGifs(), true);
                     } else if (position == autoplayVideoRow) {
                         checkCell.setTextAndCheck(LocaleController.getString(R.string.AutoplayVideo), SharedConfig.isAutoplayVideo(), false);
-                    }
-                    break;
-                }
-                case 4: {
-                    TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                    if (position == enableAllStreamInfoRow) {
-                        cell.setText(LocaleController.getString(R.string.EnableAllStreamingInfo));
                     }
                     break;
                 }
@@ -1530,12 +1677,6 @@ public class DataSettingsActivity extends BaseFragment {
                 case 3:
                     view = new DataRow(mContext, viewType);
                     break;
-                case 4:
-                    TextInfoPrivacyCell info = new TextInfoPrivacyCell(mContext);
-                    info.setTextGravity(Gravity.CENTER);
-                    info.setTag(RecyclerListView.TAG_NOT_SECTION);
-                    view = info;
-                    break;
                 case 5:
                     view = new DataRow(mContext, viewType);
                     break;
@@ -1564,8 +1705,6 @@ public class DataSettingsActivity extends BaseFragment {
                 return 2;
             } else if (position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayGifsRow || position == autoplayVideoRow) {
                 return 3;
-            } else if (position == enableAllStreamInfoRow) {
-                return 4;
             } else if (position == mobileRow || position == wifiRow || position == roamingRow || position == saveToGalleryGroupsRow || position == saveToGalleryPeerRow || position == saveToGalleryChannelsRow) {
                 return 5;
             } else if (position == storageUsageRow || position == dataUsageRow || position == storageNumRow) {
