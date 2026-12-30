@@ -51,6 +51,57 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
 
     private final Theme.ResourcesProvider resourcesProvider;
+    private static final String ORIGRAM_SELECTOR_STYLE = "origram_main_tab_selector_style";
+    private static int selectorStyle = -1;
+    private static final java.util.WeakHashMap<MainTabsLayout, Boolean> capsuleLayouts = new java.util.WeakHashMap<>();
+
+    public static int oriGramSelectorStyle() {
+        if (selectorStyle < 0) {
+            int stored = org.telegram.messenger.MessagesController.getGlobalMainSettings().getInt(ORIGRAM_SELECTOR_STYLE, 0);
+            selectorStyle = stored >= 0 && stored <= 3 ? stored : 0;
+        }
+        return selectorStyle;
+    }
+
+    public static void setOriGramSelectorStyle(int value) {
+        int next = value >= 0 && value <= 3 ? value : 0;
+        selectorStyle = next;
+        org.telegram.messenger.MessagesController.getGlobalMainSettings().edit().putInt(ORIGRAM_SELECTOR_STYLE, next).apply();
+        for (MainTabsLayout layout : new java.util.ArrayList<>(capsuleLayouts.keySet())) {
+            if (layout == null) continue;
+            layout.invalidate();
+            for (int i = 0; i < layout.getChildCount(); i++) layout.getChildAt(i).invalidate();
+        }
+    }
+
+    /** Same geometry/paint rules for the moving selection and settled tab. */
+    public static void drawOriGramSelector(Canvas canvas, Paint paint, float left, float top, float right, float bottom,
+                                           int color, float alpha, int style) {
+        if (right <= left || bottom <= top || alpha <= 0f) return;
+        float radius = Math.min(right - left, bottom - top) / 2f;
+        if (style == 0 || style == 3) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Theme.multAlpha(color, .09f * alpha));
+            canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
+        }
+        if (style == 1 || style == 3) {
+            float stroke = AndroidUtilities.dpf2(1.5f), inset = stroke / 2f;
+            if (right - left > stroke && bottom - top > stroke) {
+                paint.setColor(Theme.multAlpha(color, alpha));
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(stroke);
+                float r = Math.max(0f, radius - inset);
+                canvas.drawRoundRect(left + inset, top + inset, right - inset, bottom - inset, r, r, paint);
+            }
+        } else if (style == 2) {
+            float h = Math.min(AndroidUtilities.dpf2(2), bottom - top);
+            float inset = (right - left) * .28f;
+            paint.setColor(Theme.multAlpha(color, alpha));
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawRoundRect(left + inset, bottom - h, right - inset, bottom, h / 2f, h / 2f, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+    }
 
     public MainTabsLayout(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -61,6 +112,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     /** The real capsule and every settings sample use the same inset and material. */
     public void configureMainCapsuleGeometry() {
+        capsuleLayouts.put(this, true);
         setClipChildren(false);
         int pad = dp(DialogsActivity.MAIN_TABS_MARGIN + 4);
         setPadding(pad, pad, pad, pad);
@@ -353,10 +405,11 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             final float sWidth = getInterpolatedWidthByX(x, this);
             final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
 
-            canvas.drawRoundRect(
+            drawOriGramSelector(canvas, selectorPaint,
                     x - sWidth / 2f, (getHeight() - sHeight) / 2f,
                     x + sWidth / 2f, (getHeight() + sHeight) / 2f,
-                    sHeight / 2f, sHeight / 2f, selectorPaint);
+                    Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 1f,
+                    capsuleLayouts.containsKey(this) ? oriGramSelectorStyle() : 0);
         }
 
         super.dispatchDraw(canvas);

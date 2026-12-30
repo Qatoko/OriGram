@@ -55,6 +55,14 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
     private final IntPredicate selected;
     private final IntConsumer choose;
     private final boolean multiple;
+    private boolean showChoiceChecks;
+
+    /** Optional visible checkmarks for a multi-select whose choices need explicit state. */
+    public void setShowChoiceChecks(boolean show) {
+        if (showChoiceChecks == show) return;
+        showChoiceChecks = show;
+        releaseHost();
+    }
     private final LinearLayout labels;
     private final TextView titleView;
     private final OriGramValueText valueView;
@@ -417,6 +425,24 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
         private android.animation.ValueAnimator selectionAnimator;
         private float selectionProgress;
         private boolean checked;
+        private final Paint checkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path checkPath = new Path();
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!multiple || !showChoiceChecks || selectionProgress <= 0f) return;
+            float x = getWidth() - dp(21), y = getHeight() / 2f;
+            checkPaint.setColor(Theme.multAlpha(OriGramSettingsCapsules.selectionLabelColor(provider, true), selectionProgress));
+            checkPaint.setStyle(Paint.Style.STROKE);
+            checkPaint.setStrokeWidth(dp(2));
+            checkPaint.setStrokeCap(Paint.Cap.ROUND);
+            checkPaint.setStrokeJoin(Paint.Join.ROUND);
+            checkPath.reset();
+            checkPath.moveTo(x - dp(6), y);
+            checkPath.lineTo(x - dp(2), y + dp(4));
+            checkPath.lineTo(x + dp(6), y - dp(5));
+            canvas.drawPath(checkPath, checkPaint);
+        }
 
         ChoiceRow(Context context, String title) {
             super(context);
@@ -556,7 +582,7 @@ public final class OriGramDropdown extends OriGramPressMotion.Frame implements T
             row.setMaxLines(2);
             row.setEllipsize(TextUtils.TruncateAt.END);
             row.setMinimumWidth(Math.max(dp(menuMinWidthDp), getWidth() - dp(10)));
-            int sidePadding = dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP);
+            int sidePadding = dp(multiple && showChoiceChecks ? 36 : OriGramSettingsCapsules.CONTROL_RADIUS_DP);
             row.setPadding(sidePadding, dp(10), sidePadding, dp(10));
             row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), 0x00000000,
                     Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, provider), .12f), 0xFF000000));

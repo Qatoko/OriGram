@@ -175,6 +175,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     static void resetOriGramTabOrder() {
+        MainTabsLayout.setOriGramSelectorStyle(0);
         MessagesController.getGlobalMainSettings().edit().remove(ORIGRAM_TAB_ORDER).remove(ORIGRAM_TAB_HIDDEN)
                 .remove(ORIGRAM_TAB_ACTIONS).remove(ORIGRAM_CAPSULE_HIDDEN).remove(ORIGRAM_TAB_LABELS).apply();
     }

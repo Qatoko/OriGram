@@ -83,6 +83,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private final TextPaint defaultTextPaint;
     private boolean oriGramMainTabLabelsVisible = true;
+    private boolean oriGramMainTabSelector;
+    private final Paint oriGramSelectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private String oriGramMainTabCounterText;
     private float oriGramMainTabLabelProgress = 1f;
     private ValueAnimator oriGramMainTabLabelAnimator;
@@ -93,6 +95,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void setOriGramMainTabLabelsVisible(boolean visible, boolean animated) {
+        oriGramMainTabSelector = true;
         if (oriGramMainTabLabelsVisible == visible) {
             if (!animated && oriGramMainTabLabelAnimator != null) finishOriGramMainTabLabels();
             return;
@@ -251,7 +254,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
             canvas.save();
             canvas.scale(s, s, tmpRectF.centerX(), tmpRectF.centerY());
-            canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
+            if (oriGramMainTabSelector) {
+                MainTabsLayout.drawOriGramSelector(canvas, oriGramSelectorPaint, tmpRectF.left, tmpRectF.top,
+                        tmpRectF.right, tmpRectF.bottom, colorSelected, alpha, MainTabsLayout.oriGramSelectorStyle());
+            } else {
+                canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
+            }
             canvas.restore();
         }
 
