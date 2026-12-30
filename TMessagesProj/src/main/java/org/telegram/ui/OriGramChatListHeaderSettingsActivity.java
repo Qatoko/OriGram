@@ -67,6 +67,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private boolean personalSelected = true, previewStories;
     private int headerMotionGeneration;
     private androidx.core.view.OneShotPreDrawListener headerPreDraw;
+    private HeaderReorderTouch activeHeaderTouch;
 
     private static SharedPreferences prefs() {
         return MessagesController.getGlobalMainSettings();
@@ -154,7 +155,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     private void move(int direction) {
-        settleHeaderButtons();
+        cancelHeaderInteraction();
         int[] order = order();
         if (OriGramListHeaderOrder.move(order, selected, direction)) {
             prefs().edit().putString(ORDER, OriGramListHeaderOrder.encode(order)).apply();
@@ -163,7 +164,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     private boolean headerAnimationsEnabled() {
-        return android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled();
+        return preview != null && preview.isShown() && preview.hasWindowFocus()
+                && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
     }
 
     private void cancelHeaderTransition() {
@@ -184,6 +186,11 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         }
     }
 
+    private void cancelHeaderInteraction() {
+        if (activeHeaderTouch != null) activeHeaderTouch.cancel(false);
+        settleHeaderButtons();
+    }
+
     private void returnHeaderButtons() {
         cancelHeaderTransition();
         for (ActionBarMenuItem button : sampleButtons) {
@@ -201,7 +208,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private final class HeaderReorderTouch implements View.OnTouchListener {
         private final int id;
         private float downX, downY;
-        private boolean tracking, dragging, moved, vertical;
+        private boolean consuming, tracking, dragging, moved, vertical;
+        private View trackedView;
         private int[] initialOrder;
         private int from, target;
 
@@ -248,12 +256,32 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             }
         }
 
+        private void cancel(boolean animated) {
+            if (!tracking) return;
+            boolean wasDragging = dragging;
+            release();
+            if (wasDragging && animated) returnHeaderButtons();
+        }
+
+        private void release() {
+            if (activeHeaderTouch == this) activeHeaderTouch = null;
+            tracking = dragging = false;
+            if (trackedView != null) {
+                trackedView.setPressed(false);
+                if (trackedView.getParent() != null) trackedView.getParent().requestDisallowInterceptTouchEvent(false);
+                trackedView = null;
+            }
+        }
+
         @Override public boolean onTouch(View view, MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                tracking = !previewStories;
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                cancelHeaderInteraction();
+                consuming = tracking = !previewStories;
                 dragging = moved = vertical = false;
                 if (!tracking) return false;
-                settleHeaderButtons();
+                activeHeaderTouch = this;
+                trackedView = view;
                 initialOrder = order();
                 from = 0;
                 for (int i = 0; i < initialOrder.length; i++) {
@@ -265,11 +293,23 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 view.setPressed(true);
                 return true;
             }
-            if (!tracking) return false;
+            // A sequence cancelled by lifecycle or multitouch must not fall through
+            // to the native menu item and turn its remaining UP into a click.
+            if (!consuming) return false;
+            if (!tracking) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) consuming = false;
+                return true;
+            }
+            if (event.getPointerCount() != 1 || action == MotionEvent.ACTION_POINTER_DOWN
+                    || action == MotionEvent.ACTION_CANCEL) {
+                cancel(true);
+                if (action == MotionEvent.ACTION_CANCEL) consuming = false;
+                return true;
+            }
             float dx = event.getRawX() - downX;
             float dy = event.getRawY() - downY;
             int slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
-            switch (event.getActionMasked()) {
+            switch (action) {
                 case MotionEvent.ACTION_MOVE:
                     if (Math.abs(dx) > slop || Math.abs(dy) > slop) moved = true;
                     if (!dragging && Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) vertical = true;
@@ -286,23 +326,15 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    tracking = false;
-                    view.setPressed(false);
-                    if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
-                    if (dragging) {
-                        updateDrag(view, dx);
+                    boolean wasDragging = dragging;
+                    if (wasDragging) updateDrag(view, dx);
+                    release();
+                    consuming = false;
+                    if (wasDragging) {
                         finishHeaderDrag(id, initialOrder, from, target);
                     } else if (!moved && Math.abs(dx) <= slop && Math.abs(dy) <= slop) {
                         view.performClick();
                     }
-                    return true;
-                case MotionEvent.ACTION_POINTER_DOWN:
-                case MotionEvent.ACTION_CANCEL:
-                    tracking = false;
-                    view.setPressed(false);
-                    if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
-                    if (dragging) returnHeaderButtons();
-                    dragging = false;
                     return true;
                 default:
                     return true;
@@ -326,7 +358,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 final int generation = headerMotionGeneration;
                 headerPreDraw = androidx.core.view.OneShotPreDrawListener.add(menu, () -> {
                     headerPreDraw = null;
-                    if (generation != headerMotionGeneration || preview == null || preview.menu != menu || previewStories) return;
+                    if (generation != headerMotionGeneration || preview == null || preview.menu != menu
+                            || previewStories || !headerAnimationsEnabled()) return;
                     for (int i = 0; i < sampleButtons.length; i++) {
                         ActionBarMenuItem button = sampleButtons[i];
                         if (button.getParent() != menu) continue;
@@ -342,7 +375,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     @Override public View createView(Context context) {
-        settleHeaderButtons();
+        cancelHeaderInteraction();
         setHasOwnBackground(true);
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitle(ogText("list_header_editor"));
@@ -369,6 +402,10 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         preview.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
         preview.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
         ActionBarMenu previewMenu = preview.createMenu();
+        // Keep additional pointers in the same button gesture instead of
+        // dispatching a separate tap to another demonstration button.
+        preview.setMotionEventSplittingEnabled(false);
+        previewMenu.setMotionEventSplittingEnabled(false);
         sampleButtons[OriGramListHeaderOrder.LOCK] = previewMenu.addItem(1, R.drawable.outline_header_lock_24);
         sampleButtons[OriGramListHeaderOrder.DOWNLOADS] = previewMenu.addItem(3, R.drawable.msg_download);
         sampleButtons[OriGramListHeaderOrder.OPTIONS] = previewMenu.addItem(4, R.drawable.ic_ab_other);
@@ -386,7 +423,23 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         preview.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) { /* Preview never navigates. */ }
         });
-        FrameLayout headerSample = new FrameLayout(context);
+        FrameLayout headerSample = new FrameLayout(context) {
+            @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+                super.onWindowFocusChanged(hasWindowFocus);
+                if (!hasWindowFocus && preview != null && preview.menu == previewMenu) cancelHeaderInteraction();
+            }
+
+            @Override protected void onWindowVisibilityChanged(int visibility) {
+                super.onWindowVisibilityChanged(visibility);
+                if (visibility != View.VISIBLE && preview != null && preview.menu == previewMenu) cancelHeaderInteraction();
+            }
+
+            @Override protected void onVisibilityChanged(View changedView, int visibility) {
+                super.onVisibilityChanged(changedView, visibility);
+                if (visibility != View.VISIBLE && !isShown() && preview != null && preview.menu == previewMenu) cancelHeaderInteraction();
+            }
+        };
+        headerSample.setMotionEventSplittingEnabled(false);
         headerSample.addView(preview, new FrameLayout.LayoutParams(-1, -2));
         storyHeaderSample = new StoryHeaderSample(context);
         storyHeaderSample.setVisibility(View.GONE);
@@ -396,7 +449,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             @Override public void onViewAttachedToWindow(View v) {}
             @Override public void onViewDetachedFromWindow(View v) {
                 if (preview == null || preview.menu != previewMenu) return;
-                settleHeaderButtons();
+                cancelHeaderInteraction();
             }
         });
 
@@ -405,7 +458,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         storiesSample.setGravity(Gravity.CENTER);
         storiesSample.setPadding(dp(8), dp(6), dp(8), dp(6));
         storiesSample.setOnClickListener(v -> {
-            settleHeaderButtons();
+            cancelHeaderInteraction();
             previewStories = !previewStories;
             refresh();
         });
@@ -480,7 +533,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         right.setOnClickListener(v -> move(1));
         reset = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("list_header_reset"));
         reset.setOnClickListener(v -> {
-            settleHeaderButtons();
+            cancelHeaderInteraction();
             prefs().edit().remove(CENTER).remove(FOLDER).remove(REGULAR_TITLE).remove(ORDER).remove(DOWNLOADS).remove(DOWNLOADS_MENU)
                     .remove(STORY_COUNT).remove(STORIES_MENU).remove(COMPACT_STORIES).remove(STORIES_RIGHT).remove(STORY_POST_MENU)
                     .remove(ARCHIVE_MENU).remove(SETTINGS_MENU).remove(DRAFTS_MENU).remove(APPEARANCE_MENU).apply();
@@ -523,7 +576,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     }
 
     private void refresh() {
-        if (previewStories) settleHeaderButtons();
+        if (activeHeaderTouch != null) cancelHeaderInteraction();
+        else if (previewStories) settleHeaderButtons();
         boolean centered = isCentered(), folderTitle = usesFolderTitle();
         preview.setCenterTitleAndGlass(centered);
         preview.setOriGramRegularTitle(regularTitle());
@@ -657,6 +711,11 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
             canvas.drawText(fitted.toString(), x, cy - (paint.ascent() + paint.descent()) / 2f, paint);
             canvas.restoreToCount(save);
         }
+    }
+
+    @Override public void onPause() {
+        cancelHeaderInteraction();
+        super.onPause();
     }
 
     @Override public void onResume() {
