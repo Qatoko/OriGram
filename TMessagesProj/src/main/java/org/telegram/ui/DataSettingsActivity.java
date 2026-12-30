@@ -150,7 +150,7 @@ public class DataSettingsActivity extends BaseFragment {
         if (getMessagesController().isForum(dialogId)
                 || (dialogId < 0 && org.telegram.messenger.ChatObject.isMonoForum(getMessagesController().getChat(-dialogId)))) return false;
         TLGen_InputPeer peer = getMessagesController().getInputPeer(dialogId);
-        return peer != null && !TLGen_InputPeer.inputPeerEmpty.is(peer);
+        return peer != null && !(peer instanceof TLGen_InputPeer_inputPeerEmpty);
     }
 
     private void showCloudDraftCleanup() {
