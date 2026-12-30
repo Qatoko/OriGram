@@ -902,7 +902,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             controlsScroll.forceLayout();
             panel.forceLayout();
         }
-        int cardSize = Math.min(previewSize, previewHeight());
+        int cardSize = hasManualPreviewHeight() ? Math.min(previewSize, previewHeight()) : previewSize;
         if (previewCard.getLayoutParams().height != cardSize) {
             previewCard.getLayoutParams().height = cardSize;
             previewCard.forceLayout();

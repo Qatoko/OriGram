@@ -260,7 +260,7 @@ public final class OriGramPreviewLayout {
                 natural = sample.getMeasuredHeight();
             }
             int viewport = smoothPreviewHeight(widthSpec, cap, natural);
-            int height = split ? viewport : Math.min(viewport, Math.max(0, natural));
+            int height = split || !hasManualPreviewHeight() ? viewport : Math.min(viewport, Math.max(0, natural));
             LayoutParams params = (LayoutParams) preview.getLayoutParams();
             int topMargin = dp(PREVIEW_TOP_DP) + viewport - height;
             if (params.height != height || params.topMargin != topMargin) {
