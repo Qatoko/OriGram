@@ -1780,85 +1780,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private void openAutoUpdateSettings() {
-        if (getParentActivity() == null) return;
-        Context context = getParentActivity();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider());
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(20), dp(12), dp(20), dp(16));
-
-        TextView title = new TextView(context);
-        title.setText(ogText("auto_update_title"));
-        title.setTextSize(17);
-        title.setTypeface(AndroidUtilities.bold());
-        title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        title.setGravity(Gravity.CENTER);
-        panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView description = new TextView(context);
-        description.setText(ogText("auto_update_description"));
-        description.setTextSize(14);
-        description.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
-        description.setGravity(Gravity.CENTER);
-        description.setPadding(0, dp(12), 0, dp(16));
-        panel.addView(description, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout actions = new LinearLayout(context);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        panel.addView(actions, new LinearLayout.LayoutParams(-1, dp(48)));
-        TextView channel = new TextView(context);
-        channel.setText("@kripimir404");
-        channel.setTextSize(15);
-        channel.setTypeface(AndroidUtilities.bold());
-        channel.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
-        channel.setGravity(Gravity.CENTER);
-        channel.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_windowBackgroundGray), 0x22000000, 12));
-        actions.addView(channel, new LinearLayout.LayoutParams(0, dp(48), 1f));
-
-        TextView toggle = new TextView(context);
-        toggle.setTextSize(15);
-        toggle.setTypeface(AndroidUtilities.bold());
-        toggle.setGravity(Gravity.CENTER);
-        toggle.setPadding(dp(6), 0, dp(6), 0);
-        toggle.setMaxLines(2);
-        toggle.setContentDescription(ogText("auto_update_title"));
-        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        toggleParams.setMarginStart(dp(8));
-        actions.addView(toggle, toggleParams);
-        Runnable updateToggle = () -> {
-            boolean enabled = OriGramSystemIconInstaller.isAutoUpdateEnabled();
-            toggle.setText(ogText(enabled ? "auto_update_on" : "auto_update_off"));
-            toggle.setContentDescription(ogText("auto_update_title") + ": " + toggle.getText());
-            toggle.setTextColor(getThemedColor(enabled ? Theme.key_featuredStickers_buttonText : Theme.key_dialogTextBlack));
-            toggle.setBackground(OriSettingsMosaic.flatRipple(
-                getThemedColor(enabled ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray),
-                0x22000000, 12));
-        };
-        updateToggle.run();
-        toggle.setOnClickListener(v -> {
-            OriGramSystemIconInstaller.setAutoUpdateEnabled(!OriGramSystemIconInstaller.isAutoUpdateEnabled(), this, currentAccount);
-            updateToggle.run();
-            if (oriSettingsMosaic != null) oriSettingsMosaic.updateVersionStatus(currentAccount);
-        });
-
-        android.widget.ScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
-        scroll.addView(panel);
-        builder.setCustomView(scroll);
-        builder.setApplyTopPadding(false);
-        builder.setApplyBottomPadding(false);
-        BottomSheet sheet = builder.create();
-        sheet.setOriGramDragHandle(true);
-        sheet.setOriGramNavigationScroll(scroll);
-        channel.setOnClickListener(v -> {
-            sheet.dismiss();
-            Browser.openUrl(context, "https://t.me/kripimir404");
-        });
-        sheet.setOriGramModalHostRequested(true);
-        showDialog(sheet);
-    }
-
     private void openOrigramUpdate() {
         if (getParentActivity() == null) return;
         if (OriGramSystemIconInstaller.isDownloading(currentAccount)) {
@@ -1916,11 +1837,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         install.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
         install.setBackground(OriSettingsMosaic.flatRipple(getThemedColor(Theme.key_featuredStickers_addButton), 0x22000000, 12));
         buttons.addView(install, new LinearLayout.LayoutParams(0, dp(46), 1f));
-        org.telegram.ui.Components.OriGramActionButton automatic = new org.telegram.ui.Components.OriGramActionButton(
-                context, getResourceProvider(), org.telegram.ui.Components.OriGramActionButton.Kind.PAGE,
-                ogText("auto_update_title") + " · " + ogText(OriGramSystemIconInstaller.isAutoUpdateEnabled() ? "auto_update_on" : "auto_update_off"));
-        org.telegram.ui.Components.OriGramInlineLabelIcon.apply(automatic, R.drawable.msg_retry);
-        panel.addView(automatic, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
         android.widget.ScrollView scroll = new org.telegram.ui.Components.OriGramSheetMotion.AnimatedScrollView(context);
         scroll.addView(panel);
         builder.setCustomView(scroll);
@@ -1954,15 +1870,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             sheet.dismiss();
             AndroidUtilities.runOnUIThread(() -> OriGramSystemIconInstaller.openAvailableUpdate(this, currentAccount, origramStatusChanged), 300);
         });
-        final boolean[] openAutomatic = {false};
-        automatic.setOnClickListener(v -> {
-            openAutomatic[0] = true;
-            sheet.dismiss();
-        });
         OriGramSystemIconInstaller.addUpdateListener(refresh);
         if (showDialog(sheet, dialog -> {
             OriGramSystemIconInstaller.removeUpdateListener(refresh);
-            if (openAutomatic[0]) AndroidUtilities.runOnUIThread(this::openAutoUpdateSettings);
         }) == null) {
             OriGramSystemIconInstaller.removeUpdateListener(refresh);
             return;
@@ -1984,61 +1894,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void openMosaicGifts() {
-        boolean market = getMessagesController().config.stargiftsMergedResaleEnabled.get();
-        openMosaicActions(getString(R.string.ProfileGifts),
-                market ? new int[]{R.string.SendAGift, R.string.WalletOnchainGiftTitle} : new int[]{R.string.SendAGift},
-                market ? new int[]{R.drawable.settings_gift, R.drawable.settings_business} : new int[]{R.drawable.settings_gift},
-                !getMessagesController().premiumPurchaseBlocked(), which -> {
-                    if (getMessagesController().premiumPurchaseBlocked()) return;
-                    if (which == 0) GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
-                    else if (getMessagesController().config.stargiftsMergedResaleEnabled.get())
-                        presentSettingFragment(ResaleGiftsFragment.createMarket(currentAccount));
-                });
-    }
-
-    private void openMosaicActions(String title, int[] labels, int[] icons, boolean available,
-                                   java.util.function.IntConsumer action) {
-        Activity activity = getParentActivity();
-        if (activity == null) return;
-        BottomSheet sheet = new BottomSheet(activity, true, getResourceProvider()) {
-            @Override public boolean wantsOriGramInteractiveBackground() { return false; }
-        };
-        sheet.setOriGramDragHandle(true);
-        sheet.setOriGramModalHostRequested(true);
-        sheet.setOriGramPredictiveBackRequested(true);
-        sheet.setApplyTopPadding(false);
-        sheet.setApplyBottomPadding(true);
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(16));
-        TextView heading = org.telegram.ui.Components.OriGramSettingsCapsules.heading(
-                activity, getResourceProvider(), title);
-        heading.setTextSize(16);
-        content.addView(heading, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 12));
-        final int[] chosen = {-1};
-        for (int i = 0; i < labels.length; i++) {
-            final int index = i;
-            org.telegram.ui.Components.OriGramActionButton button = new org.telegram.ui.Components.OriGramActionButton(
-                    activity, getResourceProvider(), org.telegram.ui.Components.OriGramActionButton.Kind.PAGE, getString(labels[i]));
-            org.telegram.ui.Components.OriGramInlineLabelIcon.apply(button, icons[i]);
-            content.addView(button, LayoutHelper.createLinear(-1, -2, Gravity.CENTER_HORIZONTAL, 0, i == 0 ? 0 : 6, 0, 0));
-            button.setEnabled(available);
-            button.setAlpha(available ? 1f : .45f);
-            button.setOnClickListener(v -> {
-                if (chosen[0] != -1 || !available) return;
-                chosen[0] = index;
-                sheet.dismiss();
-            });
+        if (getMessagesController().premiumPurchaseBlocked()) return;
+        if (getMessagesController().config.stargiftsMergedResaleEnabled.get()) {
+            presentSettingFragment(ResaleGiftsFragment.createMarket(currentAccount).withOriGramGiftShortcut());
+        } else {
+            GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
         }
-        sheet.setCustomView(content);
-        showDialog(sheet, dialog -> {
-            int which = chosen[0];
-            chosen[0] = -1;
-            if (which < 0) return;
-            AndroidUtilities.runOnUIThread(() -> {
-                if (getParentActivity() != null) action.accept(which);
-            });
-        });
     }
 
     private void openMosaicHelp() {

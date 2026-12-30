@@ -170,6 +170,14 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
 
     /** Opened on its own, not from "Send a Gift": a lot's sheet offers "Send as a Gift" besides Buy. */
     private boolean standalone;
+    private boolean oriGramGiftShortcut;
+    private LinearLayout oriGramBottomActions;
+
+    /** Settings entry: keep the market and sending a gift in one destination. */
+    public ResaleGiftsFragment withOriGramGiftShortcut() {
+        oriGramGiftShortcut = standalone;
+        return this;
+    }
 
     private Utilities.Callback<Boolean> closeParentSheet;
     public ResaleGiftsFragment setCloseParentSheet(Utilities.Callback<Boolean>  closeParentSheet) {
@@ -391,10 +399,55 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
         });
         onlyStarsContainer.addView(checkboxLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
         ScaleStateListAnimator.apply(onlyStarsContainer, 0.04f, 1.5f);
-        fragmentView.addView(onlyStarsContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, BOTTOM_PILL_HEIGHT_DP + 8 + 8, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
         // "Stars only" means something only next to another shown source
         if (!list.canFilterStars() || !list.canFilterTon() && !list.canFilterFragment()) {
             onlyStarsContainer.setVisibility(View.GONE);
+        }
+        oriGramBottomActions = null;
+        if (oriGramGiftShortcut) {
+            // Keep the native filter next to a direct send action, without touching the
+            // balance island or the search header. Both work even with an empty catalog.
+            oriGramBottomActions = new LinearLayout(context);
+            oriGramBottomActions.setOrientation(LinearLayout.HORIZONTAL);
+            oriGramBottomActions.setGravity(Gravity.CENTER);
+            oriGramBottomActions.setPadding(dp(8), 0, dp(8), 0);
+            final boolean filterVisible = onlyStarsContainer.getVisibility() == View.VISIBLE;
+            checkboxTextView.setSingleLine(true);
+            checkboxTextView.setEllipsize(TextUtils.TruncateAt.END);
+            checkboxTextView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            checkboxLayout.setPadding(dp(4), 0, dp(4), 0);
+            onlyStarsContainer.getChildAt(0).setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            if (filterVisible) oriGramBottomActions.addView(onlyStarsContainer,
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+            final FrameLayout send = new FrameLayout(context);
+            send.setPadding(dp(8), dp(8), dp(8), dp(8));
+            send.setBackground(glass.factory.create(send)
+                    .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider))
+                    .setPadding(dp(8))
+                    .setRadius(dp(BOTTOM_PILL_HEIGHT_DP / 2f)));
+            TextView sendLabel = new TextView(context);
+            sendLabel.setText(getString(R.string.SendAGift));
+            sendLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            sendLabel.setGravity(Gravity.CENTER);
+            sendLabel.setSingleLine(true);
+            sendLabel.setEllipsize(TextUtils.TruncateAt.END);
+            ThemeBind.textColor(sendLabel, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
+            send.addView(sendLabel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            send.setContentDescription(getString(R.string.SendAGift));
+            send.setFocusable(true);
+            ScaleStateListAnimator.apply(send, .04f, 1.5f);
+            send.setOnClickListener(v -> {
+                if (getParentActivity() == null || getMessagesController().premiumPurchaseBlocked()) return;
+                if (header != null && header.isSearchFocused()) header.closeSearch();
+                GiftRecipientSheet.open(org.telegram.messenger.BirthdayController.getInstance(currentAccount).getState());
+            });
+            LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, filterVisible ? 1f : 2f);
+            if (filterVisible) sendParams.leftMargin = dp(4);
+            oriGramBottomActions.addView(send, sendParams);
+            fragmentView.addView(oriGramBottomActions, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, BOTTOM_PILL_HEIGHT_DP + 16, Gravity.BOTTOM));
+        } else {
+            fragmentView.addView(onlyStarsContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, BOTTOM_PILL_HEIGHT_DP + 8 + 8, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
         }
 
         // larger than their glass by the room for its shadow on every side
@@ -880,9 +933,9 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
         listView.setPadding(0, islandBottom + dp(GRID_TOP_DP - GiftSheet.CardBackground.PADDING_VERTICAL_DP) - marginTop, 0, insetBottom + dp(BOTTOM_PILL_HEIGHT_DP + 16) - marginBottom);
 
         // centred between the search island and the bottom pill
-        final boolean pill = onlyStarsContainer != null && onlyStarsContainer.getVisibility() == View.VISIBLE;
+        final boolean pill = oriGramBottomActions != null || onlyStarsContainer != null && onlyStarsContainer.getVisibility() == View.VISIBLE;
         AndroidUtilities.setViewLayoutMargins(emptyView, 0, islandBottom, 0, insetBottom + (pill ? dp(BOTTOM_PILL_HEIGHT_DP + 8) : 0));
-        AndroidUtilities.setViewLayoutMargins(onlyStarsContainer, 0, 0, 0, insetBottom);
+        AndroidUtilities.setViewLayoutMargins(oriGramBottomActions != null ? oriGramBottomActions : onlyStarsContainer, 0, 0, 0, insetBottom);
 
         updateCollapse();
     }

@@ -204,25 +204,18 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
         return offer == null ? null : offer.version;
     }
 
+    /** Update discovery is always enabled, including installations with an old disabled preference. */
     public static boolean isAutoUpdateEnabled() {
-        return prefs().getBoolean("auto_update_check", true);
+        return true;
     }
 
+    /** Retained for source compatibility; discovery is no longer a user preference. */
+    @Deprecated
     public static void setAutoUpdateEnabled(boolean enabled, BaseFragment fragment, int account) {
-        if (isAutoUpdateEnabled() == enabled) return;
-        prefs().edit().putBoolean("auto_update_check", enabled).apply();
-        lastCheckTime = 0;
-        if (!enabled) {
-            if (active != null && active.backgroundCheck && active.automaticCheck) active.close(true);
-            availableOffer = null;
-            lastCheckResult = UPDATE_UNKNOWN;
-        }
-        notifyUpdateListeners();
         if (enabled) refreshUpdateStatus(fragment, account, false);
     }
 
     public static void refreshUpdateStatus(BaseFragment fragment, int account, boolean force) {
-        if (!force && !isAutoUpdateEnabled()) return;
         if (fragment == null || fragment.getParentActivity() == null) return;
         if (active != null) {
             if (force && isUpdateReady(account)) {
@@ -287,7 +280,7 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
 
     // Normal Telegram new-message path; no separate connection or history request.
     public static void onNewMessages(int account, long dialogId, java.util.ArrayList<MessageObject> messages) {
-        if (dialogId != -BUILD_CHANNEL || !UserConfig.isValidAccount(account) || !isAutoUpdateEnabled()) return;
+        if (dialogId != -BUILD_CHANNEL || !UserConfig.isValidAccount(account)) return;
         TLGen_Chat chat = MessagesController.getInstance(account).getChat(BUILD_CHANNEL);
         if (chat == null || !ChatObject.isChannel(chat) || ChatObject.isNotInChat(chat)) return;
         TLGen_InputPeer peer = MessagesController.getInputPeer(chat);
@@ -342,14 +335,13 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     public static boolean hasVisibleUpdate(int account) {
-        if (!isAutoUpdateEnabled()) return false;
         UpdateOffer offer = getOffer();
         return offer != null && !offer.commit.equals(prefs().getString("hidden_update_commit", ""));
     }
 
     public static boolean hasUnseenUpdate(int account) {
         // A verified, ready APK is a separate event from discovering its version.
-        // Manual downloads also deserve the ready badge with auto-check disabled.
+        // A ready APK deserves its own badge, independently of discovery.
         if (isUpdateReady(account) && !active.readyUpdateAcknowledged) return true;
         UpdateOffer offer = getOffer();
         return hasVisibleUpdate(account) && offer != null && !offer.commit.equals(prefs().getString("seen_update_commit", ""));
@@ -380,7 +372,6 @@ public final class OriGramSystemIconInstaller implements NotificationCenter.Noti
     }
 
     private static void pollUpdate(BaseFragment fragment, int account, Runnable done, boolean automatic) {
-        if (automatic && !isAutoUpdateEnabled()) return;
         if (active != null || fragment == null || fragment.isPaused() || fragment.getParentActivity() == null) return;
         LauncherIconController.LauncherIcon installed = LauncherIconController.getSystemIcon();
         if (installed == null) return;
