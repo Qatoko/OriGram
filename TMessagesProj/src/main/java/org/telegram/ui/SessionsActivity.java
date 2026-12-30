@@ -852,9 +852,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             updateColors();
         }
         @Override public void updateColors() {
-            int base = getThemedColor(Theme.key_windowBackgroundWhite);
-            if (base == getThemedColor(Theme.key_dialogBackground)) base = getThemedColor(Theme.key_windowBackgroundGray);
-            surface.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), base,
+            int base = OriGramSettingsCapsules.controlSurfaceColor(getResourceProvider());
+            surface.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(OriGramSettingsCapsules.CONTROL_RADIUS_DP), base,
                     getThemedColor(Theme.key_listSelector), 0xFF000000));
         }
         @Override public void addColorKeys(HashSet<Integer> keys) {

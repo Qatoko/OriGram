@@ -406,7 +406,13 @@ public final class OriGramSettingsCapsules {
     }
 
     public static void install(RecyclerListView list, Theme.ResourcesProvider provider, IntPredicate included) {
-        install(list, provider, view -> true, included);
+        // Use the same row-type policy for laid-out children and offscreen
+        // neighbours. Otherwise visible separators merge adjacent capsules.
+        install(list, provider, view -> {
+            if (view.getParent() != null && view.getParent() != list) return false;
+            androidx.recyclerview.widget.RecyclerView.ViewHolder holder = list.getChildViewHolder(view);
+            return holder != null && included.test(holder.getItemViewType());
+        }, included);
     }
 
     /**
