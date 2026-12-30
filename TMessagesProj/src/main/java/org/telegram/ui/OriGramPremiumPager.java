@@ -132,7 +132,8 @@ public final class OriGramPremiumPager extends BaseFragment {
         page.setParentLayout(parentLayout);
         View view = page.performCreateView(context);
         pages[position] = page;
-        if (lastInsets != null) ViewCompat.dispatchApplyWindowInsets(view, lastInsets);
+        WindowInsetsCompat currentInsets = lastInsets != null ? lastInsets : ViewCompat.getRootWindowInsets(fragmentView);
+        if (currentInsets != null) page.applyOriGramTabInsets(currentInsets);
         // The second screen is created on demand. Do not keep its particles
         // running while it is merely cached by the pager.
         if (!resumed || selected != position) page.onPause();
@@ -214,7 +215,7 @@ public final class OriGramPremiumPager extends BaseFragment {
         updateTabsPosition();
         for (PremiumPreviewFragment page : pages) {
             if (page != null && page.getFragmentView() != null)
-                ViewCompat.dispatchApplyWindowInsets(page.getFragmentView(), insets);
+                page.applyOriGramTabInsets(insets);
         }
         return super.onInsetsInternal(view, insets);
     }

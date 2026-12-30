@@ -253,7 +253,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     private PremiumButtonView premiumButtonView;
     float totalProgress;
     private final int type;
-    private boolean oriGramTabbed;
+    private boolean oriGramTabbed, oriGramTabInsetsApplied;
     private final boolean whiteBackground;
     private String source;
 
@@ -623,7 +623,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 isLandscapeMode = MeasureSpec.getSize(widthMeasureSpec) > MeasureSpec.getSize(heightMeasureSpec);
-                statusBarHeight = AndroidUtilities.statusBarHeight;
+                if (!oriGramTabbed || !oriGramTabInsetsApplied) statusBarHeight = AndroidUtilities.statusBarHeight;
                 backgroundView.measure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 particlesView.getLayoutParams().height = backgroundView.getMeasuredHeight();
 
@@ -680,7 +680,10 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
 
                 currentYOffset = firstView == null ? 0 : firstView.getBottom();
                 int h = actionBar.getBottom() + dp(16);
-                totalProgress = (1f - (currentYOffset - h) / (float) (firstViewHeight - h));
+                // The spacer begins at the list's padded origin, not at screen y=0.
+                // Its actual bottom at the scroll limit is the expanded reference.
+                int expandedBottom = firstViewHeight + (oriGramTabbed ? listView.getPaddingTop() : 0);
+                totalProgress = (1f - (currentYOffset - h) / (float) Math.max(1, expandedBottom - h));
                 totalProgress = Utilities.clamp(totalProgress, 1f, 0f);
 
                 int maxTop = actionBar.getBottom() + dp(16);
@@ -707,8 +710,16 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                     + dp(24);
                 float toTranslation = ((actionBar.getMeasuredHeight() - statusBarHeight - backgroundView.titleView.getMeasuredHeight()) / 2f) + statusBarHeight - backgroundView.getTop() - backgroundView.titleView.getTop();
 
+                if (oriGramTabbed) {
+                    // Reserve the shared tabs' entire height above the hero.
+                    // At scroll offset zero, the spacer and hero meet exactly.
+                    fromTranslation = currentYOffset - backgroundView.getMeasuredHeight()
+                            - backgroundView.getTop() - dp(8);
+                }
                 float translationsY = Math.max(toTranslation, fromTranslation);
-                float iconTranslationsY = -translationsY / 4f + dp(16);
+                float iconTranslationsY = oriGramTabbed
+                        ? Math.max(0, actionBar.getBottom() - backgroundView.getTop() - translationsY) / 4f
+                        : -translationsY / 4f + dp(16);
                 backgroundView.setTranslationY(translationsY);
 
                 backgroundView.imageView.setTranslationY(iconTranslationsY + dp(type == FEATURES_BUSINESS ? 9 : 16));
@@ -1550,11 +1561,18 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                             if (isLandscapeMode) {
                                 firstViewHeight = 0;
                             } else {
-                                int h = dp(80 - 16);
-                                if (backgroundView.getMeasuredHeight() + dp(24 - 16) > h) {
-                                    h = backgroundView.getMeasuredHeight() + dp(24 - 16);
+                                if (oriGramTabbed) {
+                                    int header = ActionBar.getCurrentActionBarHeight()
+                                            + (actionBar.getOccupyStatusBar() ? statusBarHeight : 0);
+                                    firstViewHeight = Math.max(dp(64), header + backgroundView.getMeasuredHeight()
+                                            + dp(8) - listView.getPaddingTop());
+                                } else {
+                                    int h = dp(80 - 16);
+                                    if (backgroundView.getMeasuredHeight() + dp(24 - 16) > h) {
+                                        h = backgroundView.getMeasuredHeight() + dp(24 - 16);
+                                    }
+                                    firstViewHeight = h;
                                 }
-                                firstViewHeight = h;
                             }
                             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(firstViewHeight, MeasureSpec.EXACTLY));
                         }
@@ -2617,9 +2635,21 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         return false;
     }
 
+    /** The embedded page may be created after the parent consumed the
+     * window-insets dispatch. Apply those same insets directly before layout. */
+    void applyOriGramTabInsets(@NonNull WindowInsetsCompat windowInsets) {
+        if (oriGramTabbed && fragmentView != null) onApplyWindowInsets(fragmentView, windowInsets);
+    }
+
     @NonNull
     private WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insetsCompat) {
         insets = AndroidUtilities.getDefaultWindowInsets(insetsCompat, false);
+        if (oriGramTabbed) {
+            oriGramTabInsetsApplied = true;
+            statusBarHeight = insets.top;
+            actionBar.setStatusBarInsetOverride(statusBarHeight);
+            fragmentView.requestLayout();
+        }
 
         listView.setPadding(0, insets.top, 0, dp(48) + insets.bottom);
         AndroidUtilities.setViewLayoutMargins(listView, insets.left, 0, insets.right, 0);

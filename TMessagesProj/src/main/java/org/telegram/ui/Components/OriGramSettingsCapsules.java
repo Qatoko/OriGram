@@ -37,11 +37,58 @@ public final class OriGramSettingsCapsules {
     public static final int LABEL_ICON_DP = 18;
     public static final int LABEL_ICON_GAP_DP = 5;
 
-    /** Identical neutral surface for actions, toggles, selectors and sliders. */
-    public static int controlSurfaceColor(Theme.ResourcesProvider provider) {
+    private static int originalControlSurface(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
         return base == Theme.getColor(Theme.key_dialogBackground, provider)
                 ? Theme.getColor(Theme.key_windowBackgroundGray, provider) : base;
+    }
+
+    /** Keep the existing section palette. Only adjust a neutral inner surface
+     * when it would visually disappear into either kind of section. */
+    public static int controlSurfaceColor(Theme.ResourcesProvider provider) {
+        int base = originalControlSurface(provider);
+        int panel = panelColor(provider);
+        int list = listSectionColor(provider);
+        if (separation(base, panel, list) >= 1.16) return base;
+
+        // Prefer a small move away from the surrounding section, without
+        // changing its color or making dark palettes artificially brighter.
+        boolean dark = ColorUtils.calculateLuminance(base) < .35;
+        int target = dark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE;
+        int best = base;
+        double bestScore = separation(base, panel, list);
+        for (int step = 1; step <= 12; step++) {
+            int candidate = ColorUtils.blendARGB(base, target, step * .04f);
+            double score = separation(candidate, panel, list);
+            if (score > bestScore) { best = candidate; bestScore = score; }
+            if (score >= 1.16) return candidate;
+        }
+        // An entirely black (or white) palette has no room in that direction.
+        // In that case distinguish the inner tile only, not the outer capsule.
+        target = dark ? android.graphics.Color.WHITE : android.graphics.Color.BLACK;
+        for (int step = 1; step <= 6; step++) {
+            int candidate = ColorUtils.blendARGB(base, target, step * .025f);
+            double score = separation(candidate, panel, list);
+            if (score > bestScore) { best = candidate; bestScore = score; }
+            if (score >= 1.16) return candidate;
+        }
+        return best;
+    }
+
+    private static double separation(int color, int panel, int list) {
+        int opaque = ColorUtils.setAlphaComponent(color, 255);
+        return Math.min(ColorUtils.calculateContrast(opaque, ColorUtils.setAlphaComponent(panel, 255)),
+                ColorUtils.calculateContrast(opaque, ColorUtils.setAlphaComponent(list, 255)));
+    }
+
+    private static int listSectionColor(Theme.ResourcesProvider provider) {
+        int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+        if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
+            card = background;
+            background = Theme.getColor(Theme.key_dialogBackground, provider);
+        }
+        return ColorUtils.blendARGB(background, card, .55f);
     }
 
     /** Secondary labels follow the actual surface, including muted accent fills. */
@@ -67,7 +114,7 @@ public final class OriGramSettingsCapsules {
 
     private static int panelColor(Theme.ResourcesProvider provider) {
         int base = Theme.getColor(Theme.key_dialogBackground, provider);
-        int surface = controlSurfaceColor(provider);
+        int surface = originalControlSurface(provider);
         return ColorUtils.blendARGB(base, surface, .48f);
     }
 
@@ -452,13 +499,7 @@ public final class OriGramSettingsCapsules {
                 // An offscreen continuation must not acquire artificial rounded corners.
                 rect.set(horizontalInset, first ? top : Math.min(top, -radius),
                         parent.getWidth() - horizontalInset, last ? bottom + AndroidUtilities.dp(4) : Math.max(bottom, parent.getHeight() + radius));
-                int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-                int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-                if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
-                    card = background;
-                    background = Theme.getColor(Theme.key_dialogBackground, provider);
-                }
-                paint.setColor(ColorUtils.blendARGB(background, card, .55f));
+                paint.setColor(listSectionColor(provider));
                 radii[0] = radii[1] = radii[2] = radii[3] = first ? radius : 0f;
                 radii[4] = radii[5] = radii[6] = radii[7] = last ? radius : 0f;
                 path.rewind();
@@ -479,13 +520,7 @@ public final class OriGramSettingsCapsules {
                         && includedView.test(view),
                 type -> included.test(type), AndroidUtilities.dp(SECTION_SIDE_DP), AndroidUtilities.dp(SECTION_RADIUS_DP),
                 (canvas, rect, top, bottom, alpha) -> {
-                    int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-                    int card = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
-                    if (card == Theme.getColor(Theme.key_dialogBackground, provider)) {
-                        card = background;
-                        background = Theme.getColor(Theme.key_dialogBackground, provider);
-                    }
-                    paint.setColor(Theme.multAlpha(ColorUtils.blendARGB(background, card, .55f), alpha));
+                    paint.setColor(Theme.multAlpha(listSectionColor(provider), alpha));
                     if (top.equals(bottom)) {
                         canvas.drawRoundRect(rect, top, top, paint);
                     } else {
