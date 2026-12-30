@@ -3630,18 +3630,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         void updateColors() {
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+            int capsule = org.telegram.ui.Components.OriGramSettingsCapsules.sectionSurfaceColor(resourcesProvider);
             int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-            // RecyclerListView uses windowBackgroundWhite for its native section capsules.
-            int capsule = surface;
             setBackground(null);
             setPadding(dp(12), dp(10), dp(12), dp(6));
             for (LinearLayout section : sections) {
                 section.setBackground(round(capsule, 24));
                 section.setPadding(dp(6), dp(4), dp(6), dp(6));
             }
-            int tileColor = mix(capsule, text, .025f);
+            // Main settings capsules are sections, not a third tinted surface.
+            int tileColor = capsule;
             int secondary = mix(text, tileColor, .30f);
             for (TextView heading : headings) {
                 heading.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider));
