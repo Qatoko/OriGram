@@ -610,7 +610,6 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private final OriGramPreviewEditor.TitleView heading;
     private final FrameLayout editorHost;
     private final OriGramPreviewEditor.ResetMenu resetMenuOverlay = new OriGramPreviewEditor.ResetMenu();
-    private final OriGramPreviewEditor.ResetButton reset;
     private final ImageView gestureButton;
     private boolean gestureMode;
     private int selectedGesture = -1;
@@ -1601,10 +1600,12 @@ public final class OriGramMessageMenuEditor extends Dialog {
         heading.setTextColor(color(Theme.key_dialogTextBlack));
         heading.setTypeface(AndroidUtilities.bold());
         heading.setGravity(Gravity.CENTER);
+        heading.setOnLongClickListener(anchor -> {
+            if (!canOpenReset() || testing()) return false;
+            showSettingReset(anchor, () -> resetMenu(false));
+            return true;
+        });
         header.addView(heading, LayoutHelper.createFrame(-1, -1, Gravity.CENTER, 48, 0, 48, 0));
-        reset = new OriGramPreviewEditor.ResetButton(context, provider);
-        reset.setOnClickListener(v -> showResetOptions());
-        header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT));
         gestureButton = new ImageView(context);
         gestureButton.setImageResource(R.drawable.msg_settings_old);
         gestureButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -2776,10 +2777,68 @@ public final class OriGramMessageMenuEditor extends Dialog {
         });
     }
 
-    private void showResetOptions() {
+    private boolean canOpenReset() {
+        return !testing() && !closingFromDrag && !sectionChanging && !modeChanging
+                && transferMorph == null && groupingDrag == null && !resetMenuOverlay.isOpen();
+    }
+
+    private void showSettingReset(View anchor, Runnable resetAction) {
+        if (!canOpenReset()) return;
+        final int openedSection = section;
+        resetMenuOverlay.showControl(editorHost,
+                new OriGramPreviewEditor.ResetTarget(anchor, () -> {
+                    if (section == openedSection && !sectionChanging && !modeChanging) resetAction.run();
+                }), provider,
+                () -> { if (section == openedSection) resetMenu(false); },
+                () -> resetMenu(true));
+    }
+
+    private void resetGestureSlot(int slot) {
+        if (chatOverflow() || testing() || sectionChanging || modeChanging) return;
+        animateBodyMode(() -> {
+            currentPrefs().edit().remove(gesturePreference(slot)).apply();
+            if (selectedGesture == slot) selectedGesture = -1;
+            updateHeader();
+            adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+            rebuildAdditions();
+        });
+    }
+
+    /** Restore one menu action without resetting the other actions or gesture slots. */
+    private void resetAction(String key) {
         if (testing() || sectionChanging || modeChanging) return;
-        resetMenuOverlay.show(editorHost, reset, provider,
-                new String[]{"effects_reset_tab", "effects_reset_all"}, action -> resetMenu(action == 1));
+        final Entry target = currentEntry(key);
+        if (!GESTURE_REACTION.equals(key) && target == null) return;
+        animateBodyMode(() -> {
+            if (GESTURE_REACTION.equals(key)) {
+                if (chatOverflow()) return;
+                prefs(posts).edit().remove(REACTION_HIDDEN).remove(REACTION_BOTTOM).apply();
+            } else {
+                int old = indexOfAction(key);
+                if (old >= 0 && active.size() == 1 && isOptionalAction(key)) {
+                    // The native menu must never become empty.
+                    for (Entry entry : currentEntries())
+                        if (!isOptionalAction(entry.key)) { active.add(entry); break; }
+                }
+                if (old >= 0) active.remove(old);
+                horizontal.remove(key);
+                normalizeHorizontal();
+                if (!isOptionalAction(key)) {
+                    int insertion = active.size();
+                    boolean passed = false;
+                    for (Entry entry : currentEntries()) {
+                        if (entry.key.equals(key)) { passed = true; continue; }
+                        if (!passed) continue;
+                        int index = indexOfAction(entry.key);
+                        if (index >= 0) { insertion = groupStart(index); break; }
+                    }
+                    active.add(insertion, target);
+                }
+                save();
+            }
+            adapter.notifyDataSetChanged();
+            rebuildAdditions();
+        });
     }
 
     private void resetMenu(boolean all) {
@@ -2845,7 +2904,7 @@ public final class OriGramMessageMenuEditor extends Dialog {
     private void updateHeader(boolean sectionDriven) {
         titleMotion.show(heading, gestureMode ? selectedGesture >= 0 ? tr("Выберите пункт", "Choose action")
                 : tr("Жесты", "Gestures") + " · " + sectionTitle(section) : sectionTitle(section), gestureMode ? 17 : 20, section,
-                new View[]{gestureButton, reset}, new boolean[]{!chatOverflow() && !testing(), !testing()}, sectionDriven);
+                new View[]{gestureButton}, new boolean[]{!chatOverflow() && !testing()}, sectionDriven);
         float from = headerProgress, to = gestureMode ? 1f : 0f;
         if (from != to) {
             headerAnimator = OriGramPreviewEditor.selectionAnimator(headerAnimator, animator -> {
@@ -3162,6 +3221,11 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     if (sectionChanging || modeChanging) return;
                     selectGestureSlot(selectedGesture == slot ? -1 : slot);
                 });
+                button.setOnLongClickListener(anchor -> {
+                    if (!canOpenReset()) return false;
+                    showSettingReset(anchor, () -> resetGestureSlot(slot));
+                    return true;
+                });
             }
         }
         additions.addView(columns, new LinearLayout.LayoutParams(-1, -2));
@@ -3296,6 +3360,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
             row.setOnClickListener(restore);
             item.setOnClickListener(restore);
             plus.setOnClickListener(restore);
+            View.OnLongClickListener resetReaction = anchor -> {
+                if (!canOpenReset()) return false;
+                showSettingReset(anchor, () -> resetAction(GESTURE_REACTION));
+                return true;
+            };
+            row.setOnLongClickListener(resetReaction);
+            item.setOnLongClickListener(resetReaction);
+            plus.setOnLongClickListener(resetReaction);
             additions.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
         }
         for (Entry e : currentEntries()) {
@@ -3325,6 +3397,14 @@ public final class OriGramMessageMenuEditor extends Dialog {
             row.setOnClickListener(add);
             item.setOnClickListener(add);
             plus.setOnClickListener(add);
+            View.OnLongClickListener resetEntry = anchor -> {
+                if (!canOpenReset()) return false;
+                showSettingReset(anchor, () -> resetAction(e.key));
+                return true;
+            };
+            row.setOnLongClickListener(resetEntry);
+            item.setOnLongClickListener(resetEntry);
+            plus.setOnLongClickListener(resetEntry);
             additions.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
         }
         if (additions.getChildCount() == 0) {
@@ -3771,6 +3851,16 @@ public final class OriGramMessageMenuEditor extends Dialog {
                     if (isReactionPosition(pos)) assignGesture(GESTURE_REACTION);
                     else if (activeIndex(pos) >= 0 && activeIndex(pos) < active.size()) assignGesture(active.get(activeIndex(pos)).key);
                 }
+            });
+            // The row's long press remains reorder; the separate remove control
+            // owns reset without stealing the drag gesture.
+            remove.setOnLongClickListener(anchor -> {
+                int pos = holder.getAdapterPosition();
+                if (!canOpenReset() || gestureMode || pos == RecyclerView.NO_POSITION) return false;
+                String key = isReactionPosition(pos) ? GESTURE_REACTION : keyAt(pos);
+                if (key == null) return false;
+                showSettingReset(anchor, () -> resetAction(key));
+                return true;
             });
             remove.setOnClickListener(v -> {
                 int pos = holder.getAdapterPosition();

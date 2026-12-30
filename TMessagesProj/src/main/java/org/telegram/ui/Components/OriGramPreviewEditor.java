@@ -1425,6 +1425,17 @@ public final class OriGramPreviewEditor {
             }
             menu.open(host, popup);
         }
+        /** Native long-click binding for standalone settings without a preview panel. */
+        public void bindControl(android.widget.FrameLayout parent, View control,
+                                org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, Runnable reset, Runnable section) {
+            if (control == null || reset == null) return;
+            control.setOnLongClickListener(anchor -> {
+                if (!anchor.isAttachedToWindow() || isOpen()) return false;
+                showControl(parent, new ResetTarget(anchor, reset), provider, section, null);
+                return true;
+            });
+        }
+
         /** A tap resets only the anchor. Holding Reset reveals the wider scopes in the same popup. */
         public void showControl(android.widget.FrameLayout parent, ResetTarget target,
                                 org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, Runnable section, Runnable all) {

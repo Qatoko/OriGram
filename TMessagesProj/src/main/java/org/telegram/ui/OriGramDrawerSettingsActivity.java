@@ -222,6 +222,16 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         return false;
     }
 
+    private final org.telegram.ui.Components.OriGramPreviewEditor.ResetMenu standaloneResetMenu = new org.telegram.ui.Components.OriGramPreviewEditor.ResetMenu();
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (standaloneResetMenu.isOpen()) {
+            if (invoked) standaloneResetMenu.close(true);
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
     private void rebuild() {
         entries.clear();
         settingsEntries.clear();
@@ -256,7 +266,6 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
         if (OriGramDrawerChats.hasHistory(currentAccount))
             controlRows.add(new Entry(null, CLEAR_HISTORY, 1));
         controlRows.add(new Entry(null, REMEMBER_SECTIONS, 1));
-        if (inlineOwner == null) controlRows.add(new Entry(null, RESET, 1));
         if (grid != null) {
             grid.getSpanSizeLookup().invalidateSpanIndexCache();
             grid.getSpanSizeLookup().invalidateSpanGroupIndexCache();
@@ -844,6 +853,7 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
     }
 
     @Override public void onFragmentDestroy() {
+        standaloneResetMenu.dispose();
         destroyed = true;
         stopPreviewUpdates();
         finishMorph();
@@ -1332,16 +1342,22 @@ public final class OriGramDrawerSettingsActivity extends BaseFragment implements
             if (view instanceof org.telegram.ui.Components.OriGramDropdown && inlineOwner != null) {
                 ((org.telegram.ui.Components.OriGramDropdown) view).setStandaloneOverlay(inlineOverlay);
             }
-            if (inlineEditor != null && rows == settingsEntries) {
-                Runnable reset = resetForType(type);
-                if (reset != null) inlineEditor.registerReset(view, () -> {
+            Runnable settingReset = resetForType(type);
+            if (settingReset != null) {
+                Runnable action = () -> {
                     if (lifted != null || destroyed) return;
                     animateChange(null, () -> {
-                        reset.run();
+                        settingReset.run();
                         rebuild();
                     });
                     refreshPreviewDrafts();
-                });
+                };
+                if (inlineEditor != null && rows == settingsEntries) {
+                    inlineEditor.registerReset(view, action);
+                } else if (inlineOwner == null && fragmentView instanceof FrameLayout) {
+                    standaloneResetMenu.bindControl((FrameLayout) fragmentView, view,
+                            getResourceProvider(), action, OriGramDrawerSettingsActivity.this::resetAll);
+                }
             }
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, type == ACTIVE ? dp(54) : -2);
             if (type == LEFT_HEADING || type == RIGHT_HEADING) {

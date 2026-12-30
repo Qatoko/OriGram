@@ -34,6 +34,7 @@ import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPreviewLayout;
+import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.Components.OriGramToggleButton;
 
@@ -375,6 +376,21 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         }
     }
 
+    private final OriGramPreviewEditor.ResetMenu standaloneResetMenu = new OriGramPreviewEditor.ResetMenu();
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (standaloneResetMenu.isOpen()) {
+            if (invoked) standaloneResetMenu.close(true);
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
+    @Override public void onFragmentDestroy() {
+        standaloneResetMenu.dispose();
+        super.onFragmentDestroy();
+    }
+
     @Override public View createView(Context context) {
         cancelHeaderInteraction();
         setHasOwnBackground(true);
@@ -396,8 +412,12 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(12);
         content.addView(sample, 0, params);
-        fragmentView = root;
-        return root;
+        FrameLayout host = new FrameLayout(context);
+        host.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        registerControlResets((control, action) -> standaloneResetMenu.bindControl(host, control,
+                getResourceProvider(), action, () -> reset.performClick()));
+        fragmentView = host;
+        return host;
     }
 
     OriGramPreviewLayout.SinglePage createInline(Context context, BaseFragment owner, Runnable close,
@@ -411,22 +431,26 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         editor.setSample(buildContent(context, content, true, overlay));
         editor.setControls(content);
         editor.setResetAction(getResourceProvider(), () -> reset.performClick());
-        editor.registerReset(center, () -> resetKeys(CENTER));
-        editor.registerReset(folder, () -> resetKeys(FOLDER));
-        editor.registerReset(regularTitle, () -> resetKeys(REGULAR_TITLE));
-        editor.registerReset(downloads, () -> resetKeys(DOWNLOADS));
-        editor.registerReset(storyCount, () -> resetKeys(STORY_COUNT));
-        editor.registerReset(compactStories, () -> resetKeys(COMPACT_STORIES));
-        editor.registerReset(storiesRight, () -> resetKeys(STORIES_RIGHT));
-        editor.registerReset(left, () -> resetKeys(ORDER));
-        editor.registerReset(right, () -> resetKeys(ORDER));
-        editor.registerReset(additionalMenu, () -> resetKeys(ADDITIONAL_MENU_KEYS));
+        registerControlResets(editor::registerReset);
         editor.setOnDispose(() -> {
             cancelHeaderInteraction();
             additionalMenu.setStandaloneOverlay(null);
             inlineOwner = null;
         });
         return editor;
+    }
+
+    private void registerControlResets(java.util.function.BiConsumer<View, Runnable> register) {
+        register.accept(center, () -> resetKeys(CENTER));
+        register.accept(folder, () -> resetKeys(FOLDER));
+        register.accept(regularTitle, () -> resetKeys(REGULAR_TITLE));
+        register.accept(downloads, () -> resetKeys(DOWNLOADS));
+        register.accept(storyCount, () -> resetKeys(STORY_COUNT));
+        register.accept(compactStories, () -> resetKeys(COMPACT_STORIES));
+        register.accept(storiesRight, () -> resetKeys(STORIES_RIGHT));
+        register.accept(left, () -> resetKeys(ORDER));
+        register.accept(right, () -> resetKeys(ORDER));
+        register.accept(additionalMenu, () -> resetKeys(ADDITIONAL_MENU_KEYS));
     }
 
     private void resetKeys(String... keys) {
@@ -583,14 +607,12 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                 storyCount, compactStories, storiesRight, additionalMenu}) {
             content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (!inline) content.addView(reset, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, modes);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder, regularTitle);
         orderHeading = OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_buttons"));
         buttonGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(), orderHeading, movement, downloads);
         storyGroup = OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, storyCount, compactStories, storiesRight);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, additionalMenu);
-        if (!inline) OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, reset);
 
         // Keep the full explanation available to accessibility services without
         // filling the settings panel with a paragraph of demonstration instructions.

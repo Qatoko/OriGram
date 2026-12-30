@@ -23,6 +23,7 @@ import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPreviewLayout;
+import org.telegram.ui.Components.OriGramPreviewEditor;
 import org.telegram.ui.Components.glass.GlassTabView;
 
 /** One interactive native capsule preview; taps edit the selection, never open real pages. */
@@ -38,6 +39,21 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private MainTabsLayout preview;
     private GlassTabView[] tabs;
     private OriGramActionButton left, right, reset;
+
+    private final OriGramPreviewEditor.ResetMenu standaloneResetMenu = new OriGramPreviewEditor.ResetMenu();
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (standaloneResetMenu.isOpen()) {
+            if (invoked) standaloneResetMenu.close(true);
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
+    @Override public void onFragmentDestroy() {
+        standaloneResetMenu.dispose();
+        super.onFragmentDestroy();
+    }
 
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
@@ -56,8 +72,12 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         root.addView(content, new ScrollView.LayoutParams(-1, -2));
         View sample = buildContent(context, content, false);
         content.addView(sample, 0, new LinearLayout.LayoutParams(-1, -2));
-        fragmentView = root;
-        return root;
+        FrameLayout host = new FrameLayout(context);
+        host.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        registerControlResets((control, action) -> standaloneResetMenu.bindControl(host, control,
+                getResourceProvider(), action, () -> reset.performClick()));
+        fragmentView = host;
+        return host;
     }
 
     OriGramPreviewLayout.SinglePage createInline(Context context, Runnable close) {
@@ -69,13 +89,19 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         editor.setSample(buildContent(context, content, true));
         editor.setControls(content);
         editor.setResetAction(getResourceProvider(), () -> reset.performClick());
-        editor.registerReset(capsuleToggle, () -> {
+        registerControlResets(editor::registerReset);
+        editor.setOnDispose(this::cancelPreviewDrag);
+        return editor;
+    }
+
+    private void registerControlResets(java.util.function.BiConsumer<View, Runnable> register) {
+        register.accept(capsuleToggle, () -> {
             cancelPreviewDrag();
             MainTabsActivity.setOriGramCapsuleHidden(false);
             capsuleHidden = false;
             refresh(true);
         });
-        editor.registerReset(labelsToggle, () -> {
+        register.accept(labelsToggle, () -> {
             cancelPreviewDrag();
             MainTabsActivity.setOriGramTabLabelsVisible(true);
             refresh(true);
@@ -86,19 +112,17 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             MainTabsActivity.saveOriGramTabOrder(order);
             refresh(true);
         };
-        editor.registerReset(left, resetOrder);
-        editor.registerReset(right, resetOrder);
+        register.accept(left, resetOrder);
+        register.accept(right, resetOrder);
         for (int id = 0; id < visibilityControls.length; id++) {
             final int tabId = id;
-            editor.registerReset(visibilityControls[id], () -> {
+            register.accept(visibilityControls[id], () -> {
                 cancelPreviewDrag();
                 overrides &= ~(1 << tabId);
                 MainTabsActivity.saveOriGramTabVisibilityOverrides(overrides);
                 refresh(true);
             });
         }
-        editor.setOnDispose(this::cancelPreviewDrag);
-        return editor;
     }
 
     private View buildContent(Context context, LinearLayout content, boolean inline) {
@@ -157,7 +181,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             capsuleHidden = MainTabsActivity.isOriGramCapsuleHidden();
             refresh(true);
         });
-        View[] movement = inline ? new View[]{left, right} : new View[]{left, right, reset};
+        View[] movement = new View[]{left, right};
         for (View control : movement) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         previewHeading = OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_choose"));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), previewHeading, movement);
