@@ -772,12 +772,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     @Override
     protected void onDraw(Canvas canvas) {
         if (oriGramGrid) {
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite, gridProvider);
-            if (surface == Theme.getColor(Theme.key_dialogBackground, gridProvider))
-                surface = Theme.getColor(Theme.key_windowBackgroundGray, gridProvider);
-            gridPaint.setColor(surface);
-            canvas.drawRoundRect(dp(4), dp(3), getWidth() - dp(4), getHeight() - dp(3),
-                    dp(16), dp(16), gridPaint);
+            org.telegram.ui.Components.OriGramSettingsCapsules.drawGridCard(canvas, gridPaint, this, gridProvider);
             return;
         }
         if (needDivider) {

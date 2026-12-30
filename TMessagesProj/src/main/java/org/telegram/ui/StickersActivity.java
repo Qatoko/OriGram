@@ -292,7 +292,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             if (adapter == null || position < 0 || position >= adapter.getItemCount()) return false;
             int type = adapter.getItemViewType(position);
             return type == gridType || type == gridHeaderType;
-        }, dp(12), dp(2));
+        }, dp(org.telegram.ui.Components.OriGramSettingsCapsules.SECTION_SIDE_DP),
+                dp(org.telegram.ui.Components.OriGramSettingsCapsules.GRID_SECTION_INNER_DP));
         listView.setFocusable(true);
         listView.setTag(7);
         // Reorder with the dedicated handle in selection mode, not a long press.

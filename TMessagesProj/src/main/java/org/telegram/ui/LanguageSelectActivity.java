@@ -234,6 +234,13 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         listView.setClipToPadding(false);
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(listAdapter);
+        OriGramSettingsCapsules.installGridSection(listView, getResourceProvider(), position -> {
+            RecyclerView.Adapter adapter = listView.getAdapter();
+            if (adapter == null || position < 0 || position >= adapter.getItemCount()) return false;
+            int type = adapter.getItemViewType(position);
+            return type == VIEW_TYPE_LANGUAGE || type == VIEW_TYPE_HEADER;
+        }, AndroidUtilities.dp(OriGramSettingsCapsules.SECTION_SIDE_DP),
+                AndroidUtilities.dp(OriGramSettingsCapsules.GRID_SECTION_INNER_DP));
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator() {
             @Override
             protected void onMoveAnimationUpdate(RecyclerView.ViewHolder holder) {
@@ -568,7 +575,9 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         LanguageTile(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3));
+            int horizontal = AndroidUtilities.dp(OriGramSettingsCapsules.GRID_CARD_HORIZONTAL_DP);
+            int vertical = AndroidUtilities.dp(OriGramSettingsCapsules.GRID_CARD_VERTICAL_DP);
+            setPadding(horizontal, vertical, horizontal, vertical);
             button = new OriGramToggleButton(context, getResourceProvider(), "");
             button.setTextSize(14);
             button.setMaxLines(5);

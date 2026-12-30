@@ -28,6 +28,9 @@ public final class OriGramSettingsCapsules {
     public static final int SECTION_GAP_DP = 8;
     public static final int SECTION_RADIUS_DP = 20;
     public static final int CONTROL_RADIUS_DP = 16;
+    public static final int GRID_CARD_HORIZONTAL_DP = 4;
+    public static final int GRID_CARD_VERTICAL_DP = 3;
+    public static final int GRID_SECTION_INNER_DP = 2;
     public static final int CONTROL_MIN_HEIGHT_DP = 48;
     public static final int DROPDOWN_MIN_HEIGHT_DP = 54;
     public static final int CONTROL_SIDE_PADDING_DP = 12;
@@ -48,6 +51,17 @@ public final class OriGramSettingsCapsules {
     /** Page backgrounds and inner controls use exactly the same theme color. */
     public static int controlSurfaceColor(Theme.ResourcesProvider provider) {
         return Theme.getColor(Theme.key_windowBackgroundGray, provider);
+    }
+
+    /** The same inset card as a settings control, inside a multi-column section. */
+    public static void drawGridCard(android.graphics.Canvas canvas, Paint paint, View view,
+                                    Theme.ResourcesProvider provider) {
+        float x = AndroidUtilities.dp(GRID_CARD_HORIZONTAL_DP);
+        float y = AndroidUtilities.dp(GRID_CARD_VERTICAL_DP);
+        float radius = AndroidUtilities.dp(CONTROL_RADIUS_DP);
+        if (view.getWidth() <= 2 * x || view.getHeight() <= 2 * y) return;
+        paint.setColor(controlSurfaceColor(provider));
+        canvas.drawRoundRect(x, y, view.getWidth() - x, view.getHeight() - y, radius, radius, paint);
     }
 
     /** Same foreground accent as the preview tabs; selection does not tint the surface. */
