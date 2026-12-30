@@ -75,7 +75,12 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     private final LinearLayout body, profile;
     private final IdentityHashMap<View, Integer> accessibility = new IdentityHashMap<>();
     private ValueAnimator animator;
-    private float progress;
+    private float progress, rawDragProgress;
+    private boolean followingDrag;
+    private final OriGramGestureFollow dragMotion = new OriGramGestureFollow(0f, .001f, value -> {
+        progress = value;
+        render();
+    });
     private boolean closing, removed;
     private Runnable pendingAction;
     private java.util.function.BooleanSupplier actionGuard;
@@ -467,7 +472,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     }
 
     private boolean refreshBlocked() {
-        return touching || closeDragging || chatOptions != null || animator != null || progress < 1f;
+        return touching || closeDragging || followingDrag || chatOptions != null || animator != null || progress < 1f;
     }
 
     private void queueChatRefresh() {
@@ -505,16 +510,31 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         return Math.max(1, resolvePanelWidthPx(hostWidth));
     }
 
+    private void followDrag(float target) {
+        if (!followingDrag) {
+            stopAnimation();
+            followingDrag = true;
+            dragMotion.snap(progress);
+        }
+        rawDragProgress = Math.max(0f, Math.min(1f, target));
+        if (OriGramPressMotion.canAnimate(this)) dragMotion.setTarget(rawDragProgress);
+        else dragMotion.snap(rawDragProgress);
+    }
+
+    private void stopDragMotion() {
+        followingDrag = false;
+        dragMotion.stop();
+    }
+
     public void followOpening(float inwardDistance) {
         if (removed || closing) return;
-        stopAnimation();
-        progress = Math.max(0f, Math.min(1f, inwardDistance / travelWidth()));
-        render();
+        followDrag(inwardDistance / travelWidth());
     }
 
     public void releaseOpening(boolean cancelled) {
         if (removed || closing) return;
-        if (cancelled || progress < .28f) close();
+        float decisionProgress = followingDrag ? rawDragProgress : progress;
+        if (cancelled || decisionProgress < .28f) close();
         else open();
     }
 
@@ -529,7 +549,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
             downX = event.getX();
             downY = event.getY();
             downProgress = progress;
-            closeTracking = animator == null && downX >= panel.getX()
+            closeTracking = animator == null && !followingDrag && downX >= panel.getX()
                     && downX <= panel.getX() + panel.getWidth();
         } else if (action == android.view.MotionEvent.ACTION_MOVE && closeTracking && !closeDragging) {
             float outward = (event.getX() - downX) * (fromRight ? 1 : -1);
@@ -546,14 +566,14 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         if (closeDragging) {
             if (action == android.view.MotionEvent.ACTION_MOVE) {
                 float outward = (event.getX() - downX) * (fromRight ? 1 : -1);
-                progress = Math.max(0f, Math.min(1f, downProgress - outward / travelWidth()));
-                render();
+                followDrag(downProgress - outward / travelWidth());
             } else if (action == android.view.MotionEvent.ACTION_UP
                     || action == android.view.MotionEvent.ACTION_CANCEL
                     || action == android.view.MotionEvent.ACTION_POINTER_DOWN) {
                 closeTracking = closeDragging = false;
                 if (action == android.view.MotionEvent.ACTION_POINTER_DOWN) touching = false;
-                if (action == android.view.MotionEvent.ACTION_UP && progress < .72f) close();
+                float decisionProgress = followingDrag ? rawDragProgress : progress;
+                if (action == android.view.MotionEvent.ACTION_UP && decisionProgress < .72f) close();
                 else open();
             }
             return true;
@@ -582,6 +602,8 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
     }
 
     private void animateTo(float target, Runnable end) {
+        // Release from the displayed position; only the raw distance decides the outcome.
+        stopDragMotion();
         stopAnimation();
         if (!OriGramPressMotion.canAnimate(this) || progress == target) {
             progress = target;
@@ -618,6 +640,7 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         if (removed) return;
         removed = true;
         dismissChatMenu();
+        stopDragMotion();
         stopAnimation();
         Runnable action = pendingAction;
         pendingAction = null;
@@ -627,8 +650,17 @@ public final class OriGramDrawer extends FrameLayout implements NotificationCent
         actionGuard = null;
     }
 
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE && dragMotion != null && followingDrag) {
+            // Complete the current visual target without leaving a frame callback in a hidden window.
+            dragMotion.snap(rawDragProgress);
+        }
+    }
+
     @Override protected void onDetachedFromWindow() {
         dismissChatMenu();
+        stopDragMotion();
         stopAnimation();
         removeCallbacks(refreshChats);
         removeCallbacks(readDrafts);
