@@ -31,9 +31,9 @@ public final class OriGramInlineLabelIcon {
         if (resource == R.drawable.origram_pack_native_ic_action_play) return R.drawable.ori_logic_play;
         if (resource == R.drawable.origram_pack_native_ic_action_pause) return R.drawable.ori_logic_pause;
         if (resource == R.drawable.settings_devices) return R.drawable.ori_settings_outline_devices;
-        if (resource == R.drawable.settings_folders) return R.drawable.ori_settings_outline_folders;
+        if (resource == R.drawable.settings_folders) return R.drawable.msg_folders;
         if (resource == R.drawable.settings_gift) return R.drawable.ori_settings_outline_gift;
-        if (resource == R.drawable.settings_language) return R.drawable.ori_settings_outline_language;
+        if (resource == R.drawable.settings_language) return R.drawable.msg_language;
         if (resource == R.drawable.settings_premium) return R.drawable.ori_settings_outline_star;
         if (resource == R.drawable.settings_stars) return R.drawable.ori_settings_outline_star;
         if (resource == R.drawable.settings_ask) return R.drawable.ori_settings_outline_help;
@@ -55,12 +55,12 @@ public final class OriGramInlineLabelIcon {
         if (resource == R.drawable.ori_native_duck) return R.drawable.ori_settings_outline_duck;
         if (resource == R.drawable.ori_native_flame) return R.drawable.ori_settings_outline_flame;
         if (resource == R.drawable.ori_native_settings_record) return R.drawable.ori_settings_outline_record;
-        if (resource == R.drawable.msg2_folder) return R.drawable.ori_settings_outline_folders;
+        if (resource == R.drawable.msg2_folder) return R.drawable.msg_folders;
         if (resource == R.drawable.msg2_notifications) return R.drawable.msg_notifications;
         if (resource == R.drawable.msg2_secret) return R.drawable.ori_settings_outline_privacy;
         if (resource == R.drawable.msg2_data) return R.drawable.ori_settings_data_usage;
         if (resource == R.drawable.msg2_devices) return R.drawable.ori_settings_outline_devices;
-        if (resource == R.drawable.msg2_language) return R.drawable.ori_settings_outline_language;
+        if (resource == R.drawable.msg2_language) return R.drawable.msg_language;
         if (resource == R.drawable.msg2_permissions) return R.drawable.msg_permissions;
         if (resource == R.drawable.msg2_speech) return R.drawable.speech_row_mic;
         if (resource == R.drawable.msg2_discussion) return R.drawable.msg_discussion;
