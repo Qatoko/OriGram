@@ -54,7 +54,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
 
     private void setDisplayedProgress(float progress) {
         displayed = progress;
-        track.invalidate();
+        invalidateIndicators();
     }
 
     public OriGramCapsuleSlider(Context context, Theme.ResourcesProvider provider, String title,
@@ -138,8 +138,18 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     }
     private int accent() { return OriGramSettingsCapsules.selectionLabelColor(provider, true); }
     private int neutralIndicator() { return OriGramSettingsCapsules.secondaryTextColor(provider); }
-    private boolean hasProgress() { return index > min && max > min; }
-    private int indicatorColor() { return hasProgress() ? accent() : neutralIndicator(); }
+    private float visualProgress() {
+        return Float.isNaN(displayed) ? OriGramSliderStyle.fraction(min, max, index) : displayed;
+    }
+    private int indicatorColor() {
+        return androidx.core.graphics.ColorUtils.blendARGB(neutralIndicator(), accent(),
+                OriGramSliderStyle.indicatorProgress(min, max, visualProgress()));
+    }
+    private void invalidateIndicators() {
+        track.invalidate();
+        previous.invalidate();
+        next.invalidate();
+    }
     private int clamp(int v) { return Math.max(min, Math.min(max, v)); }
 
     /** Refresh from the model. Deferred sliders keep their preview while a finger is down. */
@@ -152,7 +162,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     }
 
     public void setMarker(float fraction) {
-        float next = fraction < 0f ? -1f : Math.min(1f, fraction);
+        float next = !Float.isFinite(fraction) || fraction < 0f ? -1f : Math.min(1f, fraction);
         if (next == markerTarget) {
             if (markerAnimator != null && (!isEnabled() || !OriGramPressMotion.canAnimate(this))) {
                 cancelMarkerAnimation();
@@ -234,8 +244,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             progressAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             progressAnimator.addUpdateListener(a -> {
                 if (progressAnimator != a) return;
-                displayed = (Float) a.getAnimatedValue();
-                track.invalidate();
+                setDisplayedProgress((Float) a.getAnimatedValue());
             });
             progressAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
@@ -255,7 +264,7 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
         displayed = target = OriGramSliderStyle.fraction(min, max, index);
         marker = markerTarget;
         value.setValue(formatter.apply(index), 0, false);
-        track.invalidate();
+        invalidateIndicators();
     }
 
     /** Give the discrete value animation ownership after a drag finishes. */
@@ -284,7 +293,8 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
     private void step(int direction) {
         if (!isEnabled()) return;
         track.cancelGesture();
-        preview(index + direction);
+        if (direction < 0 && index > min) preview(index - 1);
+        else if (direction > 0 && index < max) preview(index + 1);
         commit();
         track.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
     }
@@ -460,10 +470,9 @@ public class OriGramCapsuleSlider extends LinearLayout implements Theme.Colorabl
             int railColor = OriGramSettingsCapsules.sectionSurfaceColor(provider);
             paint.setColor(railColor != surface() ? railColor : neutralIndicator());
             drawRail(canvas, left, right, top, bottom);
-            float progress = Float.isNaN(displayed)
-                    ? (OriGramSliderStyle.fraction(min, max, index)) : displayed;
-            if (hasProgress() && progress > 0f) {
-                paint.setColor(accent());
+            float progress = visualProgress();
+            if (progress > 0f && max > min) {
+                paint.setColor(indicatorColor());
                 drawRail(canvas, left, left + (right - left) * Math.min(1f, progress), top, bottom);
             }
             // Keep the existing independent reference value visible without

@@ -22,6 +22,12 @@ public final class OriGramSliderStyle {
         return (int) Math.round(min + clamped * ((double) max - min));
     }
 
+    /** Fade the indicator only while travelling between zero and the first step. */
+    public static float indicatorProgress(int min, int max, float displayed) {
+        if (max <= min || !Float.isFinite(displayed)) return 0f;
+        return (float) Math.max(0d, Math.min(1d, displayed * ((double) max - min)));
+    }
+
     public static int fillColor(int surface, int accent) {
         return ColorUtils.blendARGB(surface, accent, FILL_ACCENT_FRACTION);
     }

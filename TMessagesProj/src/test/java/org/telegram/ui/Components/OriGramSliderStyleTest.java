@@ -23,6 +23,18 @@ public class OriGramSliderStyleTest {
         }
     }
 
+    @Test public void indicatorFadesOnlyAtTheFirstStep() {
+        assertEquals(0f, OriGramSliderStyle.indicatorProgress(0, 100, 0f), 0f);
+        assertEquals(.5f, OriGramSliderStyle.indicatorProgress(0, 100, .005f), .00001f);
+        assertEquals(1f, OriGramSliderStyle.indicatorProgress(0, 100, .01f), .00001f);
+        assertEquals(1f, OriGramSliderStyle.indicatorProgress(12, 32, .05f), .00001f);
+        assertEquals(.5f, OriGramSliderStyle.indicatorProgress(12, 32, .025f), .00001f);
+        assertEquals(0f, OriGramSliderStyle.indicatorProgress(5, 5, 1f), 0f);
+        assertEquals(0f, OriGramSliderStyle.indicatorProgress(0, 100, Float.NaN), 0f);
+        assertEquals(0f, OriGramSliderStyle.indicatorProgress(0, 100, -1f), 0f);
+        assertEquals(1f, OriGramSliderStyle.indicatorProgress(0, 100, 2f), 0f);
+    }
+
     @Test public void roundingAndWideRange() {
         assertEquals(15, OriGramSliderStyle.valueAt(10, 20, .5f));
         assertEquals(0, OriGramSliderStyle.valueAt(Integer.MIN_VALUE, Integer.MAX_VALUE, .5f));
