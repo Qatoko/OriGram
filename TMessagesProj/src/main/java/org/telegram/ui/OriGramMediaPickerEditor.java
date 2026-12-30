@@ -63,12 +63,14 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                 i -> OriGramMediaPickerSettings.softTransition() == (i == 0),
                 i -> { grid.cancelZoom(); OriGramMediaPickerSettings.setSoftTransition(i == 0); }, false, null);
         transition.setStandaloneOverlay(dropdownOverlay);
-        OriGramDropdown feedback = new OriGramDropdown(context, provider, tr("Вибрация", "Haptic feedback"),
-                new String[]{tr("Выключена", "Off"), tr("Мягкая", "Soft"), tr("Обычная", "Normal"), tr("Выраженная", "Strong")},
-                i -> OriGramMediaPickerSettings.haptic() == i,
-                i -> { OriGramMediaPickerSettings.setHaptic(i); OriGramMediaPickerSettings.tick(grid); }, false, null);
-        feedback.setStandaloneOverlay(dropdownOverlay);
-        feedback.setAccentForActiveAction(true);
+        OriGramToggleButton feedback = new OriGramToggleButton(context, provider, tr("Вибрация", "Haptic feedback"));
+        feedback.setChecked(OriGramMediaPickerSettings.hapticEnabled());
+        feedback.setOnClickListener(v -> {
+            boolean enabled = !OriGramMediaPickerSettings.hapticEnabled();
+            OriGramMediaPickerSettings.setHapticEnabled(enabled);
+            feedback.setChecked(enabled);
+            if (enabled) OriGramMediaPickerSettings.tick(grid);
+        });
         pinch.setOnClickListener(v -> {
             grid.cancelZoom();
             OriGramMediaPickerSettings.setPinchEnabled(!OriGramMediaPickerSettings.pinchEnabled());
@@ -77,7 +79,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         Runnable refresh = () -> {
             pinch.setChecked(OriGramMediaPickerSettings.pinchEnabled());
             transition.refresh();
-            feedback.refresh();
+            feedback.setChecked(OriGramMediaPickerSettings.hapticEnabled());
         };
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(VERTICAL);
@@ -106,7 +108,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         });
         registerReset(feedback, () -> {
             grid.cancelZoom();
-            OriGramMediaPickerSettings.setHaptic(OriGramMediaPickerSettings.HAPTIC_NORMAL);
+            OriGramMediaPickerSettings.setHapticEnabled(true);
             refresh.run();
         });
     }
