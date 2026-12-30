@@ -31,6 +31,7 @@ public class GridZoomGesture implements RecyclerView.OnItemTouchListener {
 
         /** {@code scale}: the fingers' distance over their distance when the pinch began. */
         void onPinch(float scale, float focusX, float focusY);
+        default void onPinchDistance(float distance) {}
 
         /** The pinch ended: {@code velocity} of the scale's logarithm, per second. */
         void onPinchEnd(float velocity);
@@ -132,6 +133,7 @@ public class GridZoomGesture implements RecyclerView.OnItemTouchListener {
                 final float scale = Math.max(span, minSpan) / startSpan;
                 addSample((float) Math.log(scale));
                 callback.onPinch(scale, x, y);
+                callback.onPinchDistance(span - startSpan);
                 break;
             }
             case MotionEvent.ACTION_POINTER_UP: {

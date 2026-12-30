@@ -63,6 +63,7 @@ public final class GridZoomRenderer {
 
     private boolean drawingChild;
     private final float[] places = new float[2];
+    private final float[] reflowPlaces = new float[2];
     private final float[] bounds = new float[4];
     private final float[] cornerRow = new float[3];
     private Path cornerPath;
@@ -96,6 +97,10 @@ public final class GridZoomRenderer {
         // data changed since the last frame: drawn as it is now
         controller.syncContent();
         final GridZoomModel model = controller.getModel();
+        if (controller.isClassicTransition() && model.getProgress() > 0f && model.getProgress() < 1f) {
+            drawReflow(canvas, drawingTime, position, model);
+            return;
+        }
         for (int grid = GridZoomModel.SMALL; grid <= GridZoomModel.LARGE; grid++) {
             for (int draw = GridZoomModel.DRAW_SOLID; draw <= GridZoomModel.DRAW_FADE_IN; draw++) {
                 final float rawAlpha = model.alphaOf(draw);
@@ -118,6 +123,58 @@ public final class GridZoomRenderer {
                 canvas.restoreToCount(count);
             }
         }
+    }
+
+    /** Old OriGram-style bounds animation: each thumbnail is drawn once and
+     * moves between its two slots instead of crossfading duplicate grids. */
+    private boolean reflowPlace(GridZoomModel model, int key) {
+        boolean small = model.placeOf(GridZoomModel.SMALL, key, places);
+        boolean large = model.placeOf(GridZoomModel.LARGE, key, reflowPlaces);
+        if (!small && !large) return false;
+        if (!small) {
+            places[0] = reflowPlaces[0];
+            places[1] = reflowPlaces[1];
+        } else if (large) {
+            float t = model.getProgress();
+            places[0] += (reflowPlaces[0] - places[0]) * t;
+            places[1] += (reflowPlaces[1] - places[1]) * t;
+        }
+        return true;
+    }
+
+    private void drawReflow(Canvas canvas, long time, @Nullable RectF position, GridZoomModel model) {
+        float cell = model.getCell(), height = model.getCellHeight();
+        float top = position == null ? 0 : position.top, bottom = position == null ? list.getHeight() : position.bottom;
+        float left = model.getContentLeft(), right = left + model.getContentWidth();
+        int save = canvas.save();
+        canvas.clipRect(0, top, list.getWidth(), bottom);
+        if (model.hasTile() && reflowPlace(model, GridZoomModel.KEY_TILE)) {
+            float t = model.getProgress();
+            float tileHeight = model.tileHeightOf(GridZoomModel.SMALL) * (1f - t)
+                    + model.tileHeightOf(GridZoomModel.LARGE) * t;
+            host.drawTile(canvas, places[0], places[1], cell, tileHeight, position != null);
+        }
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            int key = host.keyOf(child);
+            if (key == GridZoomModel.KEY_NONE || key == GridZoomModel.KEY_TILE
+                    || child.getWidth() <= 0 || child.getHeight() <= 0 || !reflowPlace(model, key)) continue;
+            float x = places[0], y = places[1];
+            if (y > bottom || y + (key == GridZoomModel.KEY_HEADER ? child.getHeight() : height) < top) continue;
+            int childSave = canvas.save();
+            if (key == GridZoomModel.KEY_HEADER) {
+                canvas.translate(0, y - child.getTop());
+            } else {
+                canvas.clipRect(Math.max(x, left), y, Math.min(x + cell, right), y + height);
+                canvas.translate(x, y);
+                canvas.scale(cell / child.getWidth(), height / child.getHeight());
+                canvas.translate(-child.getLeft(), -child.getTop());
+            }
+            drawingChild = true;
+            try { host.drawChild(canvas, child, time); }
+            finally { drawingChild = false; canvas.restoreToCount(childSave); }
+        }
+        canvas.restoreToCount(save);
     }
 
     /** The bounds of what a pass draws, in bounds, within the list (or the capture's position); false for nothing. */

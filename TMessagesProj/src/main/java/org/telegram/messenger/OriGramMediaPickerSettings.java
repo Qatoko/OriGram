@@ -9,10 +9,19 @@ public final class OriGramMediaPickerSettings {
     private OriGramMediaPickerSettings() {}
     public static final int MIN_COLUMNS = 2, MAX_COLUMNS = 6;
     private static SharedPreferences prefs() { return MessagesController.getGlobalMainSettings(); }
-    public static boolean pinchEnabled() { return prefs().getBoolean("origram_media_pinch", true); }
-    public static void setPinchEnabled(boolean value) { prefs().edit().putBoolean("origram_media_pinch", value).apply(); }
-    public static boolean softTransition() { return prefs().getBoolean("origram_media_pinch_soft", true); }
-    public static void setSoftTransition(boolean value) { prefs().edit().putBoolean("origram_media_pinch_soft", value).apply(); }
+    public static final int SOFT = 0, TELEGRAM = 1, CLASSIC = 2;
+    public static boolean pinchEnabled() { return true; }
+    public static int transition() {
+        int value = prefs().getInt("origram_media_pinch_style",
+                prefs().getBoolean("origram_media_pinch_soft", true) ? SOFT : TELEGRAM);
+        return value >= SOFT && value <= CLASSIC ? value : SOFT;
+    }
+    public static void setTransition(int value) {
+        if (value >= SOFT && value <= CLASSIC)
+            prefs().edit().putInt("origram_media_pinch_style", value).apply();
+    }
+    public static boolean softTransition() { return transition() == SOFT; }
+    public static boolean classicTransition() { return transition() == CLASSIC; }
     // Preserve the user's off/on choice from all three former intensity levels.
     public static boolean hapticEnabled() { return prefs().getInt("origram_media_pinch_haptic", 2) != 0; }
     public static void setHapticEnabled(boolean value) {
@@ -27,6 +36,6 @@ public final class OriGramMediaPickerSettings {
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
     }
     public static void reset() {
-        prefs().edit().remove("origram_media_pinch").remove("origram_media_pinch_soft").remove("origram_media_pinch_haptic").apply();
+        prefs().edit().remove("origram_media_pinch").remove("origram_media_pinch_soft").remove("origram_media_pinch_style").remove("origram_media_pinch_haptic").apply();
     }
 }

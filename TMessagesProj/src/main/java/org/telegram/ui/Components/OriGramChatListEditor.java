@@ -563,7 +563,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
     }
 
     /** A frozen native list; only the row being swiped is drawn live. */
-    public static final class PassivePreview extends LinearLayout {
+    public static final class PassivePreview extends LinearLayout implements OriGramPreviewLayout.WholeRows {
         private final DialogCell[] cells = new DialogCell[4];
         private final long[] boundRealIds=new long[cells.length];
         private final boolean russian = "ru".equals(OriGramSettingsStrings.language());
@@ -690,6 +690,15 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             }
             nativeHeight = height;
             setMeasuredDimension(getMeasuredWidth(), nativeHeight);
+        }
+        @Override public int wholeRowsHeight(int limit) {
+            int total = 0;
+            for (DialogCell cell : cells) {
+                int next = cell.getMeasuredHeight();
+                if (total + next > limit) break;
+                total += next;
+            }
+            return total > 0 ? total : limit;
         }
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
@@ -895,9 +904,22 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         // natural height: HeightMotion snaps only on real constraint changes.
         int cap = OriGramPreviewLayout.fitPreview(height, height, panelChrome,
                 controlsScroll.getPaddingBottom() + dp(44));
-        int natural = previewHeight();
-        int oneRow = dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;
-        int minimum = foldersOnly ? natural : Math.max(oneRow, natural - (SAMPLE_COUNT - 1) * oneRow);
+        int sampleWidth = Math.max(1, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight()
+                - dp(2 * OriGramPreviewLayout.PREVIEW_SIDE_DP));
+        int[] rowHeights = measurePreviewRows(sampleWidth);
+        int folderHeight = previewFolderHeight();
+        int natural = folderHeight;
+        for (int rowHeight : rowHeights) natural += rowHeight;
+        int minimum = folderHeight + (rowHeights.length > 0 ? rowHeights[0] : 0);
+        // Keep the natural viewport on a row boundary whenever space is limited.
+        if (natural > cap && !hasManualPreviewHeight()) {
+            int complete = folderHeight;
+            for (int rowHeight : rowHeights) {
+                if (complete + rowHeight > cap) break;
+                complete += rowHeight;
+            }
+            natural = Math.max(minimum, complete);
+        }
         int previewSize = smoothPreviewHeight(widthSpec, cap, natural, minimum);
         int bodySize = OriGramPreviewLayout.bodyHeight(height, previewSize, panelChrome);
         if (controlsScroll.getLayoutParams().height != bodySize) {
@@ -905,7 +927,7 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
             controlsScroll.forceLayout();
             panel.forceLayout();
         }
-        int cardSize = hasManualPreviewHeight() ? Math.min(previewSize, previewHeight()) : previewSize;
+        int cardSize = hasManualPreviewHeight() ? Math.min(previewSize, natural) : previewSize;
         if (previewCard.getLayoutParams().height != cardSize) {
             previewCard.getLayoutParams().height = cardSize;
             previewCard.forceLayout();
@@ -946,9 +968,37 @@ public final class OriGramChatListEditor extends OriGramPreviewLayout.Host {
         OriGramPreviewTransition.close(this, panel, previewCard, getBackground(), targetY, background, finish);
     }
 
-    private int previewHeight() {
-        int folderHeight = folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp())
+    private int previewFolderHeight() {
+        return folderPreview == null ? 0 : dp(folderPreview.getFolderBarHeightDp())
                 + folderPreview.getPaddingTop() + folderPreview.getPaddingBottom();
+    }
+
+    private int[] measurePreviewRows(int width) {
+        if (foldersOnly || previewOrder == null) return new int[0];
+        int[] heights = new int[Math.min(SAMPLE_COUNT, previewOrder.size())];
+        for (int i = 0; i < heights.length; i++) {
+            // Use the exact same bound native row as the adapter; forum/tag rows
+            // may be taller than the usual 70/76 dp. Reuse an up-to-date attached
+            // row when possible and release any temporary avatar request.
+            RecyclerView.ViewHolder holder = preview.findViewHolderForAdapterPosition(i);
+            DialogCell cell = holder != null && holder.itemView instanceof DialogCell
+                    ? (DialogCell) holder.itemView : null;
+            boolean temporary = cell == null || cell.isLayoutRequested();
+            if (temporary) {
+                cell = newPreviewCell(getContext(), account, provider);
+                cell.useSeparator = true;
+                bindPreviewCell(cell, previewOrder.get(i), russian, previewPeers, account);
+                cell.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            }
+            heights[i] = cell.getMeasuredHeight();
+            if (temporary) cell.avatarImage.clearImage();
+        }
+        return heights;
+    }
+
+    private int previewHeight() {
+        int folderHeight = previewFolderHeight();
         return foldersOnly ? folderHeight
                 // Five examples share the same four-row scrollable viewport.
                 : SAMPLE_COUNT * (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1) + folderHeight;

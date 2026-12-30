@@ -5898,6 +5898,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         @Override public boolean useSoftPinchTransition() {
             return org.telegram.messenger.OriGramMediaPickerSettings.softTransition();
         }
+        @Override public boolean useClassicPinchTransition() {
+            return org.telegram.messenger.OriGramMediaPickerSettings.classicTransition();
+        }
         @Override public void onPinchColumnChanged(int columns) {
             org.telegram.messenger.OriGramMediaPickerSettings.tick(gridView);
         }

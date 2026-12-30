@@ -56,12 +56,10 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         super(context, provider, title(), close, true);
         grid = new SampleGrid(context, provider, true);
         setSample(createPanel(context, provider, grid, true));
-        OriGramToggleButton pinch = new OriGramToggleButton(context, provider, tr("Щипок", "Pinch to zoom"));
-        pinch.setChecked(OriGramMediaPickerSettings.pinchEnabled());
         OriGramDropdown transition = new OriGramDropdown(context, provider, tr("Переход сетки", "Grid transition"),
-                new String[]{tr("Плавный", "Soft"), "Telegram"},
-                i -> OriGramMediaPickerSettings.softTransition() == (i == 0),
-                i -> { grid.cancelZoom(); OriGramMediaPickerSettings.setSoftTransition(i == 0); }, false, null);
+                new String[]{tr("Плавный", "Soft"), "Telegram", "OriGram"},
+                i -> OriGramMediaPickerSettings.transition() == i,
+                i -> { grid.cancelZoom(); OriGramMediaPickerSettings.setTransition(i); }, false, null);
         transition.setStandaloneOverlay(dropdownOverlay);
         OriGramToggleButton feedback = new OriGramToggleButton(context, provider, tr("Вибрация", "Haptic feedback"));
         feedback.setChecked(OriGramMediaPickerSettings.hapticEnabled());
@@ -71,39 +69,28 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             feedback.setChecked(enabled);
             if (enabled) OriGramMediaPickerSettings.tick(grid);
         });
-        pinch.setOnClickListener(v -> {
-            grid.cancelZoom();
-            OriGramMediaPickerSettings.setPinchEnabled(!OriGramMediaPickerSettings.pinchEnabled());
-            pinch.setChecked(OriGramMediaPickerSettings.pinchEnabled());
-        });
         Runnable refresh = () -> {
-            pinch.setChecked(OriGramMediaPickerSettings.pinchEnabled());
             transition.refresh();
             feedback.setChecked(OriGramMediaPickerSettings.hapticEnabled());
         };
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(VERTICAL);
         controls.setPadding(dp(12), 0, dp(12), 0);
-        for (View control : new View[]{pinch, transition, feedback}) {
+        for (View control : new View[]{transition, feedback}) {
             LayoutParams params = new LayoutParams(-1, -2);
             params.bottomMargin = dp(6);
             controls.addView(control, params);
         }
-        OriGramSettingsCapsules.wrap(controls, provider, null, pinch, transition, feedback);
+        OriGramSettingsCapsules.wrap(controls, provider, null, transition, feedback);
         setControls(controls);
         setResetAction(provider, () -> {
             grid.cancelZoom();
             OriGramMediaPickerSettings.reset();
             refresh.run();
         });
-        registerReset(pinch, () -> {
-            grid.cancelZoom();
-            OriGramMediaPickerSettings.setPinchEnabled(true);
-            refresh.run();
-        });
         registerReset(transition, () -> {
             grid.cancelZoom();
-            OriGramMediaPickerSettings.setSoftTransition(true);
+            OriGramMediaPickerSettings.setTransition(OriGramMediaPickerSettings.SOFT);
             refresh.run();
         });
         registerReset(feedback, () -> {
@@ -126,8 +113,9 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         FrameLayout panel = new FrameLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 if (!expanded && MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
-                    int height = OriGramPreviewLayout.overviewHeightLimit(this);
-                    if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) height = Math.min(height, MeasureSpec.getSize(heightSpec));
+                    int cap = OriGramPreviewLayout.overviewFitHeightLimit(this);
+                    if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) cap = Math.min(cap, MeasureSpec.getSize(heightSpec));
+                    int height = grid.overviewHeight(MeasureSpec.getSize(widthSpec), cap);
                     heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
                 }
                 super.onMeasure(widthSpec, heightSpec);
@@ -206,8 +194,21 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
             });
             if (interactive) addOnItemTouchListener(zoom.getGesture());
         }
-        private int gap(int count) {
-            return GridSpacing.scaledGap(width, dp(ChatAttachAlertPhotoLayout.PADDING), count, dp(ChatAttachAlertPhotoLayout.GAP), 1f / 56f);
+        private int gap(int count) { return gap(width, count); }
+        private int gap(int availableWidth, int count) {
+            return GridSpacing.scaledGap(availableWidth, dp(ChatAttachAlertPhotoLayout.PADDING), count,
+                    dp(ChatAttachAlertPhotoLayout.GAP), 1f / 56f);
+        }
+
+        int overviewHeight(int availableWidth, int cap) {
+            if (items.length == 0 || availableWidth <= 0) return Math.min(cap, dp(144));
+            GridSpacing geometry = new GridSpacing();
+            geometry.update(availableWidth, dp(ChatAttachAlertPhotoLayout.PADDING), columns, gap(availableWidth, columns));
+            int pitch = geometry.getCellSize() + geometry.getGap();
+            if (pitch <= 0) return Math.min(cap, dp(144));
+            int rows = Math.min((items.length + columns - 1) / columns, Math.max(1, cap / pitch));
+            // Include the decoration under each row. No sliver of the next row.
+            return Math.min(cap, rows * pitch);
         }
         private void updateSpacing(int count) {
             if (spacing.update(width, dp(ChatAttachAlertPhotoLayout.PADDING), count, gap(count))) {
@@ -241,6 +242,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
         @Override public boolean canZoom(float x, float y) { return interactive && width > 0 && getChildCount() > 0; }
         @Override public boolean isPinchEnabled() { return OriGramMediaPickerSettings.pinchEnabled(); }
         @Override public boolean useSoftPinchTransition() { return OriGramMediaPickerSettings.softTransition(); }
+        @Override public boolean useClassicPinchTransition() { return OriGramMediaPickerSettings.classicTransition(); }
         @Override public void onPinchColumnChanged(int count) { OriGramMediaPickerSettings.tick(this); }
         @Override public void fillModel(@NonNull GridZoomModel model) {
             model.setContent(false, 0, items.length, 0, 0);
@@ -332,6 +334,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
                 cancelZoom();
                 items = next;
                 getAdapter().notifyDataSetChanged();
+                if (!interactive && getParent() instanceof View) ((View) getParent()).requestLayout();
             }
             updateEmpty(snapshot == null && hasAccess());
         }

@@ -337,6 +337,18 @@ public final class OriGramPreviewLayout {
         }
     }
 
+    /** Row-based passive samples can provide a boundary using their actual measured rows. */
+    public interface WholeRows { int wholeRowsHeight(int limit); }
+
+    private static WholeRows findWholeRows(View view) {
+        if (view instanceof WholeRows) return (WholeRows) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            if (group.getChildCount() == 1) return findWholeRows(group.getChildAt(0));
+        }
+        return null;
+    }
+
     /** Passive overview only: the external settings list owns vertical gestures,
      * while the original sample keeps its taps and horizontal gestures. */
     public static class OverviewViewport extends ScrollView {
@@ -407,7 +419,11 @@ public final class OriGramPreviewLayout {
                     naturalHeight += lp.topMargin + lp.bottomMargin;
                 }
             }
-            if (naturalHeight > relaxedCap && relaxedCap > cap) {
+            WholeRows rows = getChildCount() == 0 ? null : findWholeRows(getChildAt(0));
+            if (rows != null && naturalHeight > relaxedCap) {
+                int whole = rows.wholeRowsHeight(relaxedCap);
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(Math.min(relaxedCap, whole), MeasureSpec.AT_MOST));
+            } else if (naturalHeight > relaxedCap && relaxedCap > cap) {
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
             }
         }
@@ -701,7 +717,7 @@ public final class OriGramPreviewLayout {
     }
 
     /** Extra room for nearly fitting samples, bounded by the current window. */
-    private static int overviewFitHeightLimit(View view) {
+    public static int overviewFitHeightLimit(View view) {
         int base = overviewHeightLimit(view);
         int heightDp = view.getResources().getConfiguration().screenHeightDp;
         int windowLimit = heightDp > 0 ? dp(heightDp * .55f) : base + dp(OVERVIEW_FIT_EXTRA_DP);

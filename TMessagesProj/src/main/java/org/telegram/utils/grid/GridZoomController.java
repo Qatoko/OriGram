@@ -73,6 +73,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
 
         default boolean isPinchEnabled() { return true; }
         default boolean useSoftPinchTransition() { return false; }
+        default boolean useClassicPinchTransition() { return false; }
         default void onPinchColumnChanged(int columns) {}
 
         /** A frame of the zoom: everything drawn from the model (a decoration, the glass over the list) redraws. */
@@ -99,7 +100,10 @@ public final class GridZoomController implements GridZoomGesture.Callback {
     private boolean layoutPending;
     private float startCell;
     private int endColumns;
-    private ValueAnimator settle;
+    private ValueAnimator settle, classicMotion;
+    private boolean classic;
+    private float classicAnchor;
+    private int classicTarget;
 
     private final float[] places = new float[2];
     private final int[] range = new int[2];
@@ -166,6 +170,8 @@ public final class GridZoomController implements GridZoomGesture.Callback {
         return model;
     }
 
+    public boolean isClassicTransition() { return classic; }
+
     /** Zooming, settling or waiting for the last layout: the list's children are drawn by the model, not where they are. */
     public boolean isActive() {
         return state != IDLE;
@@ -223,6 +229,9 @@ public final class GridZoomController implements GridZoomGesture.Callback {
         }
         startColumns = layoutColumns = host.getLayoutColumns();
         feedbackColumns = startColumns;
+        classic = host.useClassicPinchTransition();
+        classicAnchor = 0f;
+        classicTarget = startColumns;
         if (!model.isCount(startColumns)) {
             return false;
         }
@@ -271,6 +280,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
             return;
         }
         model.setFocus(focusX, focusY);
+        if (classic) return; // the original stepped gesture uses physical span, below
         update(startCell * scale);
         int nearest = model.nearestColumns();
         if (nearest != feedbackColumns) {
@@ -285,9 +295,47 @@ public final class GridZoomController implements GridZoomGesture.Callback {
         }
     }
 
+    @Override public void onPinchDistance(float distance) {
+        if (!classic || state != PINCHING) return;
+        float threshold = org.telegram.messenger.AndroidUtilities.dp(32);
+        if (Math.abs(distance - classicAnchor) < threshold) return;
+        int next = classicTarget;
+        while (Math.abs(distance - classicAnchor) >= threshold) {
+            boolean spread = distance > classicAnchor;
+            int candidate = spread ? model.previousCount(next) : model.nextCount(next);
+            if (candidate == next) { classicAnchor = distance; break; }
+            next = candidate;
+            classicAnchor += spread ? threshold : -threshold;
+        }
+        if (next == classicTarget) return;
+        classicTarget = next;
+        feedbackColumns = next;
+        host.onPinchColumnChanged(next);
+        cancelClassicMotion();
+        float from = model.getCell(), to = model.getCellSize(next);
+        classicMotion = ValueAnimator.ofFloat(from, to);
+        classicMotion.setDuration(180);
+        classicMotion.setInterpolator(new DecelerateInterpolator());
+        classicMotion.addUpdateListener(a -> {
+            if (state == PINCHING) update((float) a.getAnimatedValue());
+        });
+        classicMotion.start();
+    }
+
+    private void cancelClassicMotion() {
+        if (classicMotion == null) return;
+        classicMotion.cancel();
+        classicMotion = null;
+    }
+
     @Override
     public void onPinchEnd(float velocity) {
         if (state != PINCHING) {
+            return;
+        }
+        if (classic) {
+            cancelClassicMotion();
+            settleTo(classicTarget);
             return;
         }
         // a fling carries the count on in its direction: where the cell would be after a short while at that speed
@@ -406,7 +454,7 @@ public final class GridZoomController implements GridZoomGesture.Callback {
             return;
         }
         settle = ValueAnimator.ofFloat(0f, 1f);
-        settle.setDuration((long) Math.min(280, 160 + distance * 300));
+        settle.setDuration(classic ? 180 : (long) Math.min(280, 160 + distance * 300));
         settle.setInterpolator(new DecelerateInterpolator(1.5f));
         settle.addUpdateListener(a -> {
             if (state == SETTLING) {
@@ -448,7 +496,8 @@ public final class GridZoomController implements GridZoomGesture.Callback {
     public void finishNow() {
         if (state == PINCHING) {
             gesture.reset();
-            endColumns = model.nearestColumns();
+            endColumns = classic ? classicTarget : model.nearestColumns();
+            cancelClassicMotion();
             state = SETTLING;
         }
         if (state == SETTLING) {
