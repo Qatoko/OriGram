@@ -30,6 +30,12 @@ public final class EnumSetting<T extends Enum<T>> {
         return value;
     }
 
+    public synchronized void reset() {
+        value = defaultValue;
+        loaded = true;
+        SettingsPreferences.get().edit().remove(name).apply();
+    }
+
     public synchronized void set(@NonNull T value) {
         this.value = value;
         loaded = true;

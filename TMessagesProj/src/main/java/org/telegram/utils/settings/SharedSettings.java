@@ -63,6 +63,32 @@ public final class SharedSettings {
             || roundVideoSwipeUp.get() == action || roundVideoSwipeDown.get() == action
             || roundVideoSwipeLeft.get() == action || roundVideoSwipeRight.get() == action;
     }
+    /** Reset only editable camera preferences, not runtime camera/zoom history. */
+    public static void resetRoundVideoSettings() {
+        roundVideoOutputResolution.reset();
+        roundVideoCameraResolution.reset();
+        roundVideoFrameRate.reset();
+        roundVideoVideoBitrate.reset();
+        roundVideoKeepZoom.reset();
+        roundVideoDoubleTap.reset();
+        roundVideoSingleTap.reset();
+        roundVideoSwipeUp.reset();
+        roundVideoSwipeDown.reset();
+        roundVideoSwipeLeft.reset();
+        roundVideoSwipeRight.reset();
+        roundVideoInitialCamera.reset();
+        roundVideoControlPosition.reset();
+        roundVideoShowSwitch.reset();
+        roundVideoShowFlash.reset();
+        roundVideoShowReset.reset();
+        roundVideoReverseButtons.reset();
+        roundVideoRememberZoom.reset();
+        roundVideoZoomSensitivity.reset();
+        roundVideoCircleSize.reset();
+        roundVideoBackgroundDim.reset();
+        roundVideoHaptics.reset();
+    }
+
     private SharedSettings() {
     }
 }

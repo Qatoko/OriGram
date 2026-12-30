@@ -30,6 +30,8 @@ import org.telegram.ui.Components.VideoMessageGlyph;
 import org.telegram.ui.Components.OriGramCameraGestures;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramPreviewLayout;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 import org.telegram.utils.recorder.round.RoundVideoBitratePolicy;
@@ -50,6 +52,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     private RecyclerListView list;
     private Adapter adapter;
     private Preview preview;
+    private final ArrayList<SectionHolder> inlineSections = new ArrayList<>();
     private static final class Section {
         final int title;
         final ArrayList<Row> rows = new ArrayList<>();
@@ -89,6 +92,43 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         list.setAdapter(adapter=new Adapter(context));
         return root;
     }
+    OriGramPreviewLayout.SinglePage createInline(Context context, Runnable close, SimpleActionBarMenuOverlay overlay) {
+        buildRows();
+        OriGramPreviewLayout.SinglePage editor = new OriGramPreviewLayout.SinglePage(context,
+                getResourceProvider(), getString(R.string.OriGramCameraCamera), close, false);
+        FrameLayout sample = new FrameLayout(context);
+        preview = new Preview(context);
+        preview.label.setVisibility(View.GONE);
+        sample.addView(preview, new FrameLayout.LayoutParams(-1, dp(246)));
+        editor.setSample(sample);
+
+        LinearLayout controls = new LinearLayout(context);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0,
+                dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
+        inlineSections.clear();
+        for (Section section : sections) {
+            LinearLayout host = new LinearLayout(context);
+            host.setOrientation(LinearLayout.VERTICAL);
+            controls.addView(host, new LinearLayout.LayoutParams(-1, -2));
+            SectionHolder holder = new SectionHolder(host, section, overlay);
+            inlineSections.add(holder);
+            holder.refreshControls();
+        }
+        editor.setControls(controls);
+        editor.setResetAction(getResourceProvider(), () -> {
+            SharedSettings.resetRoundVideoSettings();
+            preview.resetDemo();
+            refresh();
+        });
+        editor.setOnDispose(() -> {
+            preview.gestures.reset();
+            for (SectionHolder holder : inlineSections) holder.dispose();
+            inlineSections.clear();
+        });
+        return editor;
+    }
+
     private void header(int title) { sections.add(new Section(title)); }
     private void add(Row row) { sections.get(sections.size() - 1).rows.add(row); }
     private void info(int title) { add(new Row(title)); }
@@ -115,6 +155,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
 
     private void refresh() {
         if (preview != null) preview.reload();
+        for (SectionHolder holder : inlineSections) holder.refreshControls();
         if (list == null) return;
         for (int i = 0; i < list.getChildCount(); i++) {
             RecyclerView.ViewHolder holder = list.getChildViewHolder(list.getChildAt(i));
@@ -203,8 +244,9 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     }
     private final class SectionHolder extends RecyclerView.ViewHolder {
         final ArrayList<Runnable> bindings = new ArrayList<>();
+        final ArrayList<OriGramDropdown> dropdowns = new ArrayList<>();
 
-        SectionHolder(LinearLayout host, Section section) {
+        SectionHolder(LinearLayout host, Section section, SimpleActionBarMenuOverlay overlay) {
             super(host);
             Context context = host.getContext();
             ArrayList<View> controls = new ArrayList<>();
@@ -228,7 +270,8 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
                         row.choose.accept(i);
                         refresh();
                     }, false, null);
-                    dropdown.setStandaloneOverlay(getSimpleMenuOverlay());
+                    dropdown.setStandaloneOverlay(overlay);
+                    dropdowns.add(dropdown);
                     dropdown.setMenuMaxHeightDp(320);
                     bindings.add(() -> {
                         dropdown.refresh();
@@ -259,6 +302,10 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         void refreshControls() {
             for (Runnable binding : bindings) binding.run();
         }
+
+        void dispose() {
+            for (OriGramDropdown dropdown : dropdowns) dropdown.setStandaloneOverlay(null);
+        }
     }
 
     private class Adapter extends RecyclerListView.SelectionAdapter {
@@ -279,7 +326,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
             host.setPadding(dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0,
                     dp(OriGramSettingsCapsules.SECTION_SIDE_DP), 0);
             host.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            return new SectionHolder(host, sections.get(type - 1));
+            return new SectionHolder(host, sections.get(type - 1), getSimpleMenuOverlay());
         }
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
@@ -354,6 +401,13 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         }
         ImageView button(Context c,int icon,int desc,Runnable action){
             ImageView v=new ImageView(c);v.setScaleType(ImageView.ScaleType.CENTER);v.setImageResource(icon);v.setContentDescription(getString(desc));v.setOnClickListener(w->action.run());controls.addView(v,LayoutHelper.createLinear(44,44));return v;
+        }
+        void resetDemo() {
+            gestures.reset();
+            rear = SharedSettings.roundVideoLastCamera.get() == RoundVideoSession.CameraFacing.BACK;
+            lit = paused = false;
+            zoom = startZoom = 0;
+            lastInitialCamera = null;
         }
         void reload(){
             gestures.reload();

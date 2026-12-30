@@ -33,6 +33,13 @@ public final class BooleanSetting {
         setLocked(value);
     }
 
+    public synchronized void reset() {
+        value = defaultValue;
+        present = false;
+        loaded = true;
+        SettingsPreferences.get().edit().remove(name).apply();
+    }
+
     public synchronized boolean toggle() {
         loadLocked();
         boolean newValue = !value;

@@ -2185,6 +2185,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             source.setResourceProvider(getResourceProvider());
             editor = source.createInline(root.getContext(), close);
             simplePreviewSourceRow = mainTabsEditorRow;
+        } else if (kind == 3) {
+            OriGramCameraSettingsActivity source = new OriGramCameraSettingsActivity();
+            source.setCurrentAccount(currentAccount);
+            source.setResourceProvider(getResourceProvider());
+            editor = source.createInline(root.getContext(), close, getSimpleMenuOverlay());
+            simplePreviewSourceRow = cameraEditorRow;
         } else {
             editor = new OriGramMediaPickerEditor(root.getContext(), getResourceProvider(), close, getSimpleMenuOverlay());
             simplePreviewSourceRow = mediaPickerEditorRow;
@@ -4990,7 +4996,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             case 0:
             case 1: openSimplePreviewEditor(kind); break;
             case 2: presentFragment(new OriGramDrawerSettingsActivity()); break;
-            case 3: presentFragment(new OriGramCameraSettingsActivity()); break;
+            case 3:
             case 4: openSimplePreviewEditor(kind); break;
         }
     }
@@ -5737,7 +5743,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == drawerEditorRow && currentType == THEME_TYPE_BASIC) {
                 presentFragment(new OriGramDrawerSettingsActivity());
             } else if (position == cameraEditorRow && currentType == THEME_TYPE_BASIC) {
-                presentFragment(new OriGramCameraSettingsActivity());
+                openSimplePreviewEditor(3);
             } else if (position == chatListRow && currentType == THEME_TYPE_BASIC) {
                 openChatListEditor();
             } else if (position == appIconSystemRow) {

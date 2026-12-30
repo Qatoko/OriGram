@@ -28,6 +28,12 @@ public final class IntSetting {
         return value;
     }
 
+    public synchronized void reset() {
+        value = defaultValue;
+        loaded = true;
+        SettingsPreferences.get().edit().remove(name).apply();
+    }
+
     public synchronized void set(int value) {
         this.value = value;
         loaded = true;
