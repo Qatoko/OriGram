@@ -175,6 +175,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
 
     private void refresh(boolean animated) {
         if (preview == null) return;
+        animated = animated && preview.isShown() && preview.hasWindowFocus()
+                && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
         MainTabsActivity.applyOriGramTabOrder(preview, tabs, order);
         if (!isShown(selected)) selected = OriGramMainTabOrder.CHATS;
         boolean labels = MainTabsActivity.oriGramTabLabelsVisible();
@@ -202,8 +204,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         // same measured preview and editable order without changing visibility preferences.
         float targetAlpha = capsuleHidden ? .6f : 1f;
         preview.animate().cancel();
-        if (animated && preview.isShown() && preview.isLaidOut()
-                && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())) {
+        if (animated && preview.isLaidOut()) {
             if (preview.getAlpha() != targetAlpha) preview.animate().alpha(targetAlpha)
                     .setDuration(org.telegram.ui.Components.OriGramPreviewTransition.CONTENT_DURATION)
                     .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT).start();
@@ -220,7 +221,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     }
 
     @Override public void onPause() {
-        cancelPreviewDrag();
+        if (preview instanceof ReorderPreview) ((ReorderPreview) preview).cancelInteraction();
         super.onPause();
     }
 
@@ -229,6 +230,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
     private final class ReorderPreview extends MainTabsLayout {
         private final int slop;
         private int source = -1, destination = -1;
+        private int initialSelection;
         private int[] initialOrder;
         private final float[] centers = new float[OriGramMainTabOrder.COUNT];
         private float startRawX, startRawY;
@@ -270,7 +272,11 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         }
 
         void finish(boolean commit) {
-            if (source < 0) return;
+            finish(commit, true);
+        }
+
+        private void finish(boolean commit, boolean animated) {
+            if (source < 0 || initialOrder == null) return;
             boolean changed = dragging && !java.util.Arrays.equals(order, initialOrder);
             int[] before = initialOrder;
             source = destination = -1;
@@ -278,12 +284,12 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             boolean wasDragging = dragging;
             dragging = false;
             if (wasDragging && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-            if (!changed) return;
             if (commit) {
-                MainTabsActivity.saveOriGramTabOrder(order);
-            } else {
+                if (changed) MainTabsActivity.saveOriGramTabOrder(order);
+            } else if (wasDragging) {
                 order = before;
-                refresh(true);
+                selected = initialSelection;
+                refresh(animated);
             }
         }
 
@@ -295,6 +301,7 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
                 if (source < 0) return false;
                 destination = source;
                 initialOrder = order.clone();
+                initialSelection = selected;
                 startRawX = event.getRawX();
                 startRawY = event.getRawY();
                 // Use the real laid-out slots, not the animated position of a moving child.
@@ -336,8 +343,30 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             return true;
         }
 
+        @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            if (!hasWindowFocus) cancelInteraction();
+        }
+
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != View.VISIBLE && !isShown()) cancelInteraction();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility != View.VISIBLE) cancelInteraction();
+        }
+
+        private void cancelInteraction() {
+            finish(false, false);
+            // A cancelled fade must not leave the editor in an intermediate state.
+            animate().cancel();
+            setAlpha(capsuleHidden ? .6f : 1f);
+        }
+
         @Override protected void onDetachedFromWindow() {
-            finish(false);
+            cancelInteraction();
             super.onDetachedFromWindow();
         }
     }
