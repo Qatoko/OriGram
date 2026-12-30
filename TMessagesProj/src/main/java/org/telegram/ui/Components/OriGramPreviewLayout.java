@@ -56,7 +56,8 @@ public final class OriGramPreviewLayout {
     public static class Host extends LinearLayout {
         private final OriGramSheetMotion.HeightMotion previewMotion = new OriGramSheetMotion.HeightMotion();
         private int manualHeight = -1, measuredHeight, minimumHeight, maximumHeight;
-        private int dragStart, previousManualHeight;
+        private int previousManualHeight;
+        private float resizePosition, lastResizeDelta;
         private boolean resizing;
 
         /** The measured viewport is the source of truth for both the panel and its sample. */
@@ -76,8 +77,8 @@ public final class OriGramPreviewLayout {
 
         final void beginPreviewResize() {
             previousManualHeight = manualHeight;
-            dragStart = measuredHeight;
-            manualHeight = dragStart;
+            resizePosition = manualHeight = measuredHeight;
+            lastResizeDelta = 0f;
             resizing = true;
             previewMotion.reset();
         }
@@ -85,13 +86,17 @@ public final class OriGramPreviewLayout {
         /** Only travel beyond the maximum viewport is eligible to dismiss the editor. */
         final float resizePreview(float delta) {
             if (!resizing) return 0f;
-            float requested = dragStart + delta;
-            int next = Math.max(minimumHeight, Math.min(maximumHeight, Math.round(requested)));
+            // Discard upward overshoot at the minimum so a reversed finger
+            // immediately expands the sample. Retain downward overshoot only
+            // for the existing dismissal gesture and its accent indicator.
+            resizePosition = Math.max(minimumHeight, resizePosition + delta - lastResizeDelta);
+            lastResizeDelta = delta;
+            int next = Math.max(minimumHeight, Math.min(maximumHeight, Math.round(resizePosition)));
             if (manualHeight != next) {
                 manualHeight = next;
                 requestLayout();
             }
-            return Math.max(0f, requested - maximumHeight);
+            return Math.max(0f, resizePosition - maximumHeight);
         }
 
         final void finishPreviewResize(boolean cancelled) {
