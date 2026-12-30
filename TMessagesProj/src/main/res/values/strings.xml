@@ -12373,7 +12373,7 @@
     <string name="OriGramCameraCameraButton">Camera switch button</string>
     <string name="OriGramCameraFlashButton">Flash button</string>
     <string name="OriGramCameraResetButton">Zoom reset button</string>
-    <string name="OriGramCameraReverseButtons">Reverse button order</string>
+    <string name="OriGramCameraReverseButtons">Swap camera and flash</string>
     <string name="OriGramCameraControlPosition">Controls position</string>
     <string name="OriGramCameraLeft">Left</string>
     <string name="OriGramCameraCenter">Center</string>

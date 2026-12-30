@@ -123,14 +123,23 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
     }
 
     private static View createPanel(Context context, Theme.ResourcesProvider provider, SampleGrid grid, boolean expanded) {
-        FrameLayout panel = new FrameLayout(context);
+        FrameLayout panel = new FrameLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                if (!expanded && MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
+                    int height = OriGramPreviewLayout.overviewHeightLimit(this);
+                    if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) height = Math.min(height, MeasureSpec.getSize(heightSpec));
+                    heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         panel.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
         panel.setClipToOutline(true);
         EmptyTextProgressView empty = new EmptyTextProgressView(context, null, provider);
         empty.setText(LocaleController.getString(R.string.NoPhotos));
         empty.setTextSize(16);
         empty.setOnTouchListener(null);
-        panel.addView(grid, new FrameLayout.LayoutParams(-1, expanded ? -1 : dp(142)));
+        panel.addView(grid, new FrameLayout.LayoutParams(-1, -1));
         panel.addView(empty, new FrameLayout.LayoutParams(-1, -1));
         grid.emptyView = empty;
         grid.updateEmpty(false);

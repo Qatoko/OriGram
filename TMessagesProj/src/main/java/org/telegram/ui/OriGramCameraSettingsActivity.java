@@ -4,18 +4,11 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Color;
-import android.graphics.Path;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.MotionEvent;
-import android.view.HapticFeedbackConstants;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -26,8 +19,6 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.VideoMessageGlyph;
-import org.telegram.ui.Components.OriGramCameraGestures;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
 import org.telegram.ui.Components.OriGramPreviewLayout;
@@ -51,7 +42,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     private final ArrayList<Section> sections = new ArrayList<>();
     private RecyclerListView list;
     private Adapter adapter;
-    private Preview preview;
+    private org.telegram.ui.Components.InstantCameraView2 preview;
     private final ArrayList<SectionHolder> inlineSections = new ArrayList<>();
     private static final class Section {
         final int title;
@@ -95,12 +86,9 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     OriGramPreviewLayout.SinglePage createInline(Context context, Runnable close, SimpleActionBarMenuOverlay overlay) {
         buildRows();
         OriGramPreviewLayout.SinglePage editor = new OriGramPreviewLayout.SinglePage(context,
-                getResourceProvider(), getString(R.string.OriGramCameraCamera), close, false);
-        FrameLayout sample = new FrameLayout(context);
-        preview = new Preview(context);
-        preview.label.setVisibility(View.GONE);
-        sample.addView(preview, new FrameLayout.LayoutParams(-1, dp(246)));
-        editor.setSample(sample);
+                getResourceProvider(), getString(R.string.OriGramCameraCamera), close, true);
+        preview = org.telegram.ui.Components.InstantCameraView2.createSettingsPreview(context, getResourceProvider());
+        editor.setSample(preview);
 
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(LinearLayout.VERTICAL);
@@ -118,11 +106,11 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         editor.setControls(controls);
         editor.setResetAction(getResourceProvider(), () -> {
             SharedSettings.resetRoundVideoSettings();
-            preview.resetDemo();
+            preview.resetSettingsPreview();
             refresh();
         });
         editor.setOnDispose(() -> {
-            preview.gestures.reset();
+            preview.releaseSettingsPreview();
             for (SectionHolder holder : inlineSections) holder.dispose();
             inlineSections.clear();
         });
@@ -154,7 +142,7 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
     }
 
     private void refresh() {
-        if (preview != null) preview.reload();
+        if (preview != null) preview.reloadSettingsPreview();
         for (SectionHolder holder : inlineSections) holder.refreshControls();
         if (list == null) return;
         for (int i = 0; i < list.getChildCount(); i++) {
@@ -356,8 +344,8 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
         @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             if (type == PREVIEW) {
-                preview = new Preview(context);
-                preview.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(246)));
+                preview = org.telegram.ui.Components.InstantCameraView2.createSettingsPreview(context, getResourceProvider());
+                preview.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(300)));
                 return new RecyclerListView.Holder(preview);
             }
             LinearLayout host = new LinearLayout(context);
@@ -370,130 +358,18 @@ public final class OriGramCameraSettingsActivity extends BaseFragment {
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             if (position == PREVIEW) {
-                preview = (Preview) holder.itemView;
-                preview.reload();
+                preview = (org.telegram.ui.Components.InstantCameraView2) holder.itemView;
+                preview.reloadSettingsPreview();
             } else {
                 ((SectionHolder) holder).refreshControls();
             }
         }
     }
     static View createOverviewSample(Context context, Theme.ResourcesProvider provider, int account) {
-        OriGramCameraSettingsActivity sample = new OriGramCameraSettingsActivity();
-        sample.setCurrentAccount(account);
-        sample.setResourceProvider(provider);
         FrameLayout host = new FrameLayout(context);
-        Preview preview = sample.new Preview(context);
-        preview.label.setVisibility(View.GONE);
-        host.addView(preview, new FrameLayout.LayoutParams(-1, dp(246)));
+        org.telegram.ui.Components.InstantCameraView2 preview =
+                org.telegram.ui.Components.InstantCameraView2.createSettingsPreview(context, provider);
+        host.addView(preview, new FrameLayout.LayoutParams(-1, dp(300)));
         return host;
-    }
-
-    private class Preview extends FrameLayout{
-        final View scene;
-        final LinearLayout controls;
-        final ImageView flip,flash,reset;
-        final TextView label,pause;
-        final OriGramCameraGestures gestures;
-        final VideoMessageGlyph flipIcon,flashOn,flashOff;
-        boolean rear,lit,paused;
-        SharedSettings.RoundVideoInitialCamera lastInitialCamera;
-        float zoom,startZoom;
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Path clip=new Path();
-        Preview(Context context){
-            super(context);
-            setPadding(dp(12),dp(6),dp(12),dp(6));
-            scene=new View(context){@Override protected void onDraw(Canvas c){drawScene(c,getWidth(),getHeight());}};
-            addView(scene,LayoutHelper.createFrame(-1,-1,Gravity.FILL,0,0,0,0));
-            controls=new LinearLayout(context);controls.setOrientation(LinearLayout.HORIZONTAL);controls.setPadding(dp(6),0,dp(6),0);
-            addView(controls,LayoutHelper.createFrame(-2,44,Gravity.BOTTOM|Gravity.LEFT,4,0,4,8));
-            flip=button(context,R.drawable.msg_reset,R.string.OriGramRoundVideoSwitchCamera,()->perform(RoundVideoDoubleTap.SWITCH_CAMERA));
-            flash=button(context,R.drawable.msg_reset,R.string.OriGramCameraFlash,()->perform(RoundVideoDoubleTap.FLASH));
-            reset=button(context,R.drawable.msg_zoomout,R.string.OriGramRoundVideoResetZoom,()->perform(RoundVideoDoubleTap.RESET_ZOOM));
-            flipIcon=new VideoMessageGlyph(VideoMessageGlyph.FLIP);
-            flip.setImageDrawable(flipIcon);
-            flashOn=new VideoMessageGlyph(VideoMessageGlyph.FLASH);
-            flashOff=new VideoMessageGlyph(VideoMessageGlyph.FLASH);
-            flashOff.setOff(true,false);
-            label=new TextView(context);label.setTextSize(12);label.setGravity(Gravity.CENTER);label.setText(getString(R.string.OriGramCameraPreview));
-            addView(label,LayoutHelper.createFrame(-1,32,Gravity.TOP,4,2,4,0));
-            pause=new TextView(context);pause.setTextSize(16);pause.setGravity(Gravity.CENTER);pause.setText("Ⅱ");pause.setContentDescription(getString(R.string.OriGramCameraPause));
-            pause.setOnClickListener(v->{paused=!paused;update();});addView(pause,LayoutHelper.createFrame(44,44,Gravity.BOTTOM|Gravity.RIGHT,0,0,4,8));
-            gestures=new OriGramCameraGestures(scene,new OriGramCameraGestures.Callback(){
-                @Override public boolean enabled(){return !paused;}
-                @Override public void action(RoundVideoDoubleTap action){perform(action);}
-                @Override public void pinchStart(){startZoom=zoom;}
-                @Override public void pinch(float scale){zoom=Math.max(0,Math.min(1,startZoom+(scale-1)*(1+startZoom*3)*SharedSettings.roundVideoZoomSensitivity.get()/450f));update();}
-                @Override public void pinchEnd(){if(!SharedSettings.roundVideoKeepZoom.get()){zoom=0;update();}}
-            });
-            scene.setOnTouchListener((v,e)->{
-                if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
-                    if(Math.hypot(e.getX()-v.getWidth()/2f,e.getY()-(v.getHeight()-dp(20))/2f)>radius(v.getWidth()))return false;
-                    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                boolean result=gestures.onTouch(e);
-                if((e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)&&getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
-                return result;
-            });
-            rear=SharedSettings.roundVideoLastCamera.get()==RoundVideoSession.CameraFacing.BACK;
-            reload();
-        }
-        ImageView button(Context c,int icon,int desc,Runnable action){
-            ImageView v=new ImageView(c);v.setScaleType(ImageView.ScaleType.CENTER);v.setImageResource(icon);v.setContentDescription(getString(desc));v.setOnClickListener(w->action.run());controls.addView(v,LayoutHelper.createLinear(44,44));return v;
-        }
-        void resetDemo() {
-            gestures.reset();
-            rear = SharedSettings.roundVideoLastCamera.get() == RoundVideoSession.CameraFacing.BACK;
-            lit = paused = false;
-            zoom = startZoom = 0;
-            lastInitialCamera = null;
-        }
-        void reload(){
-            gestures.reload();
-            if(controls.indexOfChild(flip)!=(SharedSettings.roundVideoReverseButtons.get()?1:0)){controls.removeView(flip);controls.addView(flip,SharedSettings.roundVideoReverseButtons.get()?1:0,LayoutHelper.createLinear(44,44));}
-            SharedSettings.RoundVideoInitialCamera initial = SharedSettings.roundVideoInitialCamera.get();
-            if (lastInitialCamera != initial) {
-                lastInitialCamera = initial;
-                switch(initial){case FRONT:rear=false;break;case BACK:rear=true;break;default:break;}
-            }
-            FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)controls.getLayoutParams();
-            lp.gravity=Gravity.BOTTOM|Gravity.LEFT;lp.rightMargin=dp(4);
-            switch(SharedSettings.roundVideoControlPosition.get()){case CENTER:lp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;break;case RIGHT:lp.gravity=Gravity.BOTTOM|Gravity.RIGHT;lp.rightMargin=dp(56);break;}
-            controls.setLayoutParams(lp);update();
-        }
-        void perform(RoundVideoDoubleTap a){
-            if(a==RoundVideoDoubleTap.NONE||paused)return;
-            if(SharedSettings.roundVideoHaptics.get())performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            switch(a){case SWITCH_CAMERA:rear=!rear;zoom=0;lit=false;flipIcon.spin();break;case RESET_ZOOM:zoom=0;break;case ZOOM_IN:zoom=Math.min(1,zoom+.15f);break;case ZOOM_OUT:zoom=Math.max(0,zoom-.15f);break;case FLASH:lit=!lit;break;case PAUSE:paused=true;break;}
-            update();
-        }
-        void update(){
-            int fg=Theme.getColor(Theme.key_windowBackgroundWhiteBlackText,getResourceProvider()),bg=Theme.getColor(Theme.key_windowBackgroundWhite,getResourceProvider());
-            int accent=Theme.getColor(Theme.key_featuredStickers_addButton,getResourceProvider());
-            controls.setBackground(Theme.createRoundRectDrawable(dp(22),bg));pause.setBackground(Theme.createRoundRectDrawable(dp(22),bg));
-            label.setTextColor(fg);pause.setTextColor(fg);pause.setText(paused?"▶":"Ⅱ");
-            flip.setColorFilter(fg);reset.setColorFilter(fg);flash.setImageDrawable(lit?flashOn:flashOff);flash.setColorFilter(lit?accent:fg);
-            flip.setVisibility(SharedSettings.roundVideoShowSwitch.get()||!SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.SWITCH_CAMERA)?VISIBLE:GONE);
-            flash.setVisibility(SharedSettings.roundVideoShowFlash.get()||!SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.FLASH)?VISIBLE:GONE);
-            reset.setVisibility(zoom>.001f&&(SharedSettings.roundVideoShowReset.get()||!SharedSettings.roundVideoHasGesture(RoundVideoDoubleTap.RESET_ZOOM))?VISIBLE:GONE);
-            flip.setEnabled(!paused);flash.setEnabled(!paused);reset.setEnabled(!paused);
-            scene.invalidate();
-        }
-        float radius(int w){return Math.max(0,Math.min(w/2f-dp(12),dp(76))*SharedSettings.roundVideoCircleSize.get()/100f);}
-        void drawScene(Canvas c,int w,int h){
-            int bg=Theme.getColor(Theme.key_windowBackgroundGray,getResourceProvider()),accent=Theme.getColor(Theme.key_featuredStickers_addButton,getResourceProvider());
-            paint.setColor(bg);c.drawRoundRect(0,0,w,h,dp(18),dp(18),paint);
-            paint.setColor(Color.BLACK);paint.setAlpha(Math.round(115*SharedSettings.roundVideoBackgroundDim.get()/100f));c.drawRoundRect(0,0,w,h,dp(18),dp(18),paint);paint.setAlpha(255);
-            float cx=w/2f,cy=(h-dp(20))/2f,r=radius(w);
-            clip.reset();clip.addCircle(cx,cy,r,Path.Direction.CW);c.save();c.clipPath(clip);c.scale(1+zoom*3,1+zoom*3,cx,cy);
-            paint.setColor(rear?0xff94b5bb:0xff9aa98b);c.drawRect(cx-r,cy-r,cx+r,cy+r,paint);
-            paint.setColor(rear?0xffd9bb8f:0xffd3c09d);c.drawCircle(cx+r*.45f,cy-r*.4f,r*.25f,paint);
-            paint.setColor(rear?0xff526f78:0xff566f54);c.drawOval(cx-r*1.5f,cy,cx+r*.7f,cy+r*1.5f,paint);
-            paint.setColor(rear?0xff3d5965:0xff43563d);c.drawOval(cx-r*.1f,cy+r*.1f,cx+r*1.7f,cy+r*1.6f,paint);
-            if(lit){paint.setColor(0x44ffffff);c.drawRect(cx-r,cy-r,cx+r,cy+r,paint);}
-            c.restore();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(accent);c.drawCircle(cx,cy,r+dp(3),paint);paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.WHITE);paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.CENTER);c.drawText(String.format(Locale.US,"%.1f×",1+zoom*3),cx,cy+r-dp(12),paint);paint.setTextAlign(Paint.Align.LEFT);
-        }
-        @Override protected void onDetachedFromWindow(){gestures.reset();super.onDetachedFromWindow();}
     }
 }

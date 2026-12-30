@@ -95,6 +95,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private static final long UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L;
     private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 580L;
 
+    private final boolean settingsPreview;
     private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
     private final int currentAccount = UserConfig.selectedAccount;
@@ -185,7 +186,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             Theme.ResourcesProvider resourcesProvider,
             boolean isNewDesign
     ) {
+        this(context, delegate, resourcesProvider, isNewDesign, false);
+    }
+
+    private InstantCameraView2(Context context, Delegate delegate,
+                               Theme.ResourcesProvider resourcesProvider, boolean isNewDesign,
+                               boolean settingsPreview) {
         super(context);
+        this.settingsPreview = settingsPreview;
         this.delegate = delegate;
         this.resourcesProvider = resourcesProvider;
         recordingGuid = delegate.getClassGuid();
@@ -198,7 +206,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         frontLight = new View(context);
         frontLight.setBackgroundColor(0xFFFFF9ED);
         frontLight.setAlpha(0f);
-        ChatActivityEnterView.vmIslandFlashK = 0f;
+        if (!settingsPreview) ChatActivityEnterView.vmIslandFlashK = 0f;
         addView(frontLight, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
         cameraContainer = new CameraContainer(context);
         progressView = new RoundVideoProgressView(context);
@@ -264,6 +272,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         textureOverlayView = new BackupImageView(context) {
             @Override
             protected void onDraw(Canvas canvas) {
+                if (settingsPreview) {
+                    drawSettingsFrame(canvas, getWidth(), getHeight());
+                    return;
+                }
                 super.onDraw(canvas);
                 if (!drawInitialPlaceholder) return;
                 final float radius = shownShapeRadii != null ? 0f : Math.min(getWidth(), getHeight()) * 0.5f; // the shape clips it
@@ -288,7 +300,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 Gravity.FILL
         ));
         zoomDial = new VideoMessageZoomDial(context);
-        zoomDial.setListener(this::zoomTo);
+        zoomDial.setListener(ratio -> { if (settingsPreview) setSettingsZoom((ratio - 1f) / 3f); else zoomTo(ratio); });
         previewContainer.addView(zoomDial, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
         // room for the arc under the circle
         progressView.addView(previewContainer, LayoutHelper.createFrame(
@@ -382,7 +394,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             public void onShapeSelected(int shape) {
                 currentShape = shape;
                 if (session != null) session.setDisplayShape(shape);
-                MessagesController.getGlobalMainSettings().edit().putInt("vm_last_shape", shape).apply();
+                if (!settingsPreview) MessagesController.getGlobalMainSettings().edit().putInt("vm_last_shape", shape).apply();
                 startShapeMorph();
             }
 
@@ -398,7 +410,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         addView(shapeIsland, LayoutHelper.createFrame(VideoMessageShapeIsland.OPEN_DP + 6, ISLAND + 6, Gravity.LEFT | Gravity.TOP));
 
         flipGlyph = new VideoMessageGlyph(VideoMessageGlyph.FLIP);
-        flipGlyph.setFrameDriven(true);
+        flipGlyph.setFrameDriven(!settingsPreview);
         switchCameraButton.setImageDrawable(flipGlyph);
         flashGlyph = new VideoMessageGlyph(VideoMessageGlyph.FLASH);
         flashGlyph.setOff(true, false);
@@ -443,6 +455,220 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         });
         textureView.setOnTouchListener(this::handleZoomTouch);
         super.setVisibility(INVISIBLE);
+        if (settingsPreview) setupSettingsPreview();
+    }
+
+    /** The settings screen hosts the actual camera chrome, but never a recorder session.
+     * The only substitute is a deterministic frame and the host's stop control. */
+    public static InstantCameraView2 createSettingsPreview(Context context, Theme.ResourcesProvider provider) {
+        return new InstantCameraView2(context, new Delegate() {
+            @Override public View getFragmentView() { return null; }
+            @Override public Activity getParentActivity() { return null; }
+            @Override public int getClassGuid() { return 0; }
+            @Override public long getDialogId() { return 0; }
+            @Override public void sendMedia(MediaController.PhotoEntry entry, VideoEditedInfo info,
+                                             boolean notify, int date, int repeat, boolean b1, long stars) {}
+        }, provider, true, true);
+    }
+
+    private boolean settingsRear, settingsLit, settingsPaused, settingsDual;
+    private SharedSettings.RoundVideoInitialCamera settingsInitial;
+    private final Paint settingsFramePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private View settingsStop;
+    private OriGramCameraGestures settingsGestures;
+
+    private void setupSettingsPreview() {
+        super.setVisibility(VISIBLE);
+        textureView.setVisibility(GONE);
+        genieView.setVisibility(GONE);
+        textureOverlayView.setAlpha(1f);
+        progressView.getPaint().setAlpha(255);
+        progressView.setProgress(.32f);
+        settingsRear = SharedSettings.roundVideoLastCamera.get() == RoundVideoSession.CameraFacing.BACK;
+        zoomDial.setMaxRatio(4f);
+        switchCameraButton.setOnClickListener(v -> settingsAction(SharedSettings.RoundVideoDoubleTap.SWITCH_CAMERA));
+        flashButton.setOnTouchListener(null);
+        flashButton.setOnLongClickListener(null);
+        flashButton.setOnClickListener(v -> settingsAction(SharedSettings.RoundVideoDoubleTap.FLASH));
+        resetZoomButton.setOnClickListener(v -> settingsAction(SharedSettings.RoundVideoDoubleTap.RESET_ZOOM));
+        dualButton.setOnClickListener(v -> {
+            if (settingsPaused) return;
+            settingsDual = !settingsDual;
+            dualIcon.setActive(settingsDual);
+            textureOverlayView.invalidate();
+        });
+        shapeIsland.setOnTouchListener((v, event) -> settingsPaused);
+        settingsGestures = new OriGramCameraGestures(textureOverlayView, new OriGramCameraGestures.Callback() {
+            @Override public boolean enabled() { return !settingsPaused; }
+            @Override public void action(SharedSettings.RoundVideoDoubleTap action) { settingsAction(action); }
+            @Override public void pinchStart() { pinchStartZoom = zoomProgress; }
+            @Override public void pinch(float scale) {
+                float initial = 1f + pinchStartZoom * 3f;
+                setSettingsZoom((initial + initial * (scale - 1f) * zoomSensitivity / ZOOM_GESTURE_EFFORT - 1f) / 3f);
+                zoomDial.holdDial(1f + zoomProgress * 3f);
+            }
+            @Override public void pinchEnd() {
+                zoomDial.endHoldDial();
+                if (!keepZoom) setSettingsZoom(0f);
+            }
+        });
+        textureOverlayView.setClickable(true);
+        textureOverlayView.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) v.getParent().requestDisallowInterceptTouchEvent(true);
+            boolean handled = !settingsPaused && event.getPointerCount() == 1 && !settingsGestures.isPinching()
+                    && !settingsDual && zoomDial.handleTouch(event);
+            if (!handled) handled = settingsGestures.onTouch(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL)
+                v.getParent().requestDisallowInterceptTouchEvent(false);
+            return handled;
+        });
+        org.telegram.utils.glass.source.GlassSourceColor source = new org.telegram.utils.glass.source.GlassSourceColor();
+        source.setColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
+        BlurredBackgroundDrawableViewFactory factory = new BlurredBackgroundDrawableViewFactory(source);
+        final boolean dark = resourcesProvider != null && resourcesProvider.isDark();
+        BlurredBackgroundColorProvider colors = new BlurredBackgroundColorProvider() {
+            @Override public int getShadowColor() { return 0x16000000; }
+            @Override public int getBackgroundColor() { return Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider); }
+            @Override public int getStrokeColorTop() { return dark ? 0x1FFFFFFF : 0x4DFFFFFF; }
+            @Override public int getStrokeColorBottom() { return dark ? 0x12FFFFFF : 0x2EFFFFFF; }
+        };
+        setButtonsBackground(factory, colors);
+        settingsStop = new View(getContext()) {
+            private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c) {
+                final float x = getWidth() / 2f, y = getHeight() / 2f;
+                ink.setColor(settingsPaused ? 0xFF2C9BF0 : 0xFFF35B60);
+                if (settingsPaused) c.drawCircle(x, y, dp(9), ink);
+                else c.drawRoundRect(x - dp(8), y - dp(8), x + dp(8), y + dp(8), dp(3), dp(3), ink);
+            }
+        };
+        BlurredBackgroundDrawable stopGlass = factory.create(settingsStop, colors);
+        stopGlass.setRadius(dp(ISLAND / 2f));
+        stopGlass.setPadding(dp(3));
+        settingsStop.setBackground(stopGlass);
+        settingsStop.setContentDescription(LocaleController.getString(R.string.OriGramCameraPause));
+        settingsStop.setOnClickListener(v -> settingsAction(SharedSettings.RoundVideoDoubleTap.PAUSE));
+        addView(settingsStop, LayoutHelper.createFrame(ISLAND + 6, ISLAND + 6, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 9, 8));
+        if (plainRound) currentShape = RoundVideoShapes.CIRCLE;
+        else currentShape = Math.max(0, Math.min(RoundVideoShapes.COUNT - 1, currentShape));
+        shapeIsland.setSelected(currentShape);
+        final float[] profile = RoundVideoShapes.profile(currentShape);
+        System.arraycopy(profile, 0, shapeR, 0, shapeR.length);
+        shapeInit = true;
+        setShownShape(currentShape == RoundVideoShapes.CIRCLE ? null : profile);
+        reloadSettingsPreview();
+    }
+
+    public void reloadSettingsPreview() {
+        if (!settingsPreview) return;
+        keepZoom = SharedSettings.roundVideoKeepZoom.get();
+        zoomSensitivity = clamp(SharedSettings.roundVideoZoomSensitivity.get() / 100f, .5f, 2f);
+        showResetButton = SharedSettings.roundVideoShowReset.get()
+                || !SharedSettings.roundVideoHasGesture(SharedSettings.RoundVideoDoubleTap.RESET_ZOOM);
+        settingsGestures.reload();
+        SharedSettings.RoundVideoInitialCamera initial = SharedSettings.roundVideoInitialCamera.get();
+        if (settingsInitial != initial) {
+            settingsInitial = initial;
+            settingsRear = initial == SharedSettings.RoundVideoInitialCamera.BACK
+                    || initial == SharedSettings.RoundVideoInitialCamera.LAST && SharedSettings.roundVideoLastCamera.get() == RoundVideoSession.CameraFacing.BACK;
+            if (SharedSettings.roundVideoRememberZoom.get() && (settingsRear
+                    ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT) == SharedSettings.roundVideoSavedZoomFacing.get()) {
+                setSettingsZoom(SharedSettings.roundVideoSavedZoom.get() / 1000f);
+            }
+        }
+        configureCameraButtons();
+        shapeIsland.setVisibility(plainRound ? GONE : VISIBLE);
+        setDualEnabled(!plainRound && !isDualRuledOut(), false);
+        updateSettingsControls();
+        requestLayout();
+    }
+
+    public void resetSettingsPreview() {
+        if (!settingsPreview) return;
+        settingsInitial = null;
+        settingsLit = settingsPaused = settingsDual = false;
+        dualIcon.setActive(false);
+        setSettingsZoom(0f);
+        reloadSettingsPreview();
+    }
+
+    private void setSettingsZoom(float value) {
+        zoomProgress = clamp(value, 0f, 1f);
+        if (zoomProgress > .001f && settingsDual) {
+            settingsDual = false;
+            dualIcon.setActive(false);
+        }
+        zoomDial.setRatio(1f + zoomProgress * 3f);
+        updateZoomButton(!settingsPaused && showResetButton && zoomProgress > .001f, false);
+        textureOverlayView.invalidate();
+        requestLayout();
+    }
+
+    private void settingsAction(SharedSettings.RoundVideoDoubleTap action) {
+        if (action == SharedSettings.RoundVideoDoubleTap.NONE || settingsPaused && action != SharedSettings.RoundVideoDoubleTap.PAUSE) return;
+        if (SharedSettings.roundVideoHaptics.get()) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        switch (action) {
+            case SWITCH_CAMERA: settingsRear = !settingsRear; settingsLit = false; setSettingsZoom(0f); flipGlyph.spin(); break;
+            case RESET_ZOOM: setSettingsZoom(0f); break;
+            case ZOOM_IN: setSettingsZoom(zoomProgress + .15f); break;
+            case ZOOM_OUT: setSettingsZoom(zoomProgress - .15f); break;
+            case FLASH: settingsLit = !settingsLit; break;
+            case PAUSE: settingsPaused = !settingsPaused; break;
+        }
+        updateSettingsControls();
+    }
+
+    private void updateSettingsControls() {
+        final int bg = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+        setBackgroundColor(ColorUtils.blendARGB(bg, Color.BLACK, .45f * SharedSettings.roundVideoBackgroundDim.get() / 100f));
+        frontLight.setAlpha(settingsLit && !settingsRear ? 1f : 0f);
+        progressView.setFlashK(frontLight.getAlpha());
+        flashGlyph.setOff(!settingsLit, true);
+        if ((flashTintK > .5f) != settingsLit || flashTintAnimator != null && flashTintAnimator.isRunning()) animateFlashTint(settingsLit);
+        switchCameraButton.setEnabled(!settingsPaused);
+        flashButton.setEnabled(!settingsPaused);
+        dualButton.setEnabled(!settingsPaused && !plainRound && !isDualRuledOut() && zoomProgress <= .001f);
+        shapeIsland.setEnabled(!settingsPaused);
+        updateZoomButton(!settingsPaused && showResetButton && zoomProgress > .001f, false);
+        progressView.setArcFade(settingsPaused ? 0f : 1f);
+        if (settingsPaused) zoomDial.setShown(false);
+        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+            View button = buttonsLayout.getChildAt(i);
+            if (button.getBackground() instanceof BlurredBackgroundDrawable) ((BlurredBackgroundDrawable) button.getBackground()).updateColors();
+        }
+        if (shapeGlass != null) shapeGlass.updateColors();
+        shapeIsland.invalidate();
+        settingsStop.invalidate();
+        textureOverlayView.invalidate();
+    }
+
+    private void drawSettingsFrame(Canvas c, int w, int h) {
+        final float x = w / 2f, y = h / 2f;
+        final float r = Math.min(w, h) / 2f;
+        final Paint p = settingsFramePaint;
+        c.save();
+        c.scale(1f + zoomProgress * 3f, 1f + zoomProgress * 3f, x, y);
+        p.setColor(settingsRear ? 0xff94b5bb : 0xff9aa98b); c.drawRect(x-r,y-r,x+r,y+r,p);
+        p.setColor(0xffd9bb8f); c.drawCircle(x+r*.45f,y-r*.4f,r*.25f,p);
+        p.setColor(settingsRear ? 0xff526f78 : 0xff566f54); c.drawOval(x-r*1.5f,y,x+r*.7f,y+r*1.5f,p);
+        p.setColor(settingsRear ? 0xff3d5965 : 0xff43563d); c.drawOval(x-r*.1f,y+r*.1f,x+r*1.7f,y+r*1.6f,p);
+        c.restore();
+        if (settingsLit) { p.setColor(0x44ffffff); c.drawRect(0,0,w,h,p); }
+        if (settingsDual) {
+            p.setColor(0xff526f54); c.drawCircle(x+r*.45f,y-r*.45f,r*.27f,p);
+            p.setColor(0xffd9bb8f); c.drawCircle(x+r*.48f,y-r*.51f,r*.10f,p);
+        }
+    }
+
+    public void releaseSettingsPreview() {
+        if (!settingsPreview) return;
+        settingsGestures.reset();
+        zoomDial.setShown(false);
+        shapeIsland.setOpen(false);
+        removeCallbacks(shapeTick);
+        shapeLoopPosted = false;
+        buttonsLayout.animate().cancel();
+        if (flashTintAnimator != null) flashTintAnimator.cancel();
     }
 
     @Override
@@ -482,6 +708,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     @Override
     public void setVisibility(int visibility) {
         super.setVisibility(visibility);
+        if (settingsPreview) return;
         buttonsLayout.setAlpha(0f);
         ChatActivityEnterView.vmCameraRow = new WeakReference<>(buttonsLayout);
         cameraContainer.setAlpha(0f);
@@ -516,6 +743,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     public void destroy(boolean async) {
+        if (settingsPreview) { releaseSettingsPreview(); return; }
         restoreWindow();
         setRecordingUiFrameClockActive(false);
         cancelCameraFlipAnimation();
@@ -627,6 +855,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     public void showCamera(boolean fromPaused) {
+        if (settingsPreview) return;
         setDisplayRate(true);
         watchWindowFrames(true);
         if (session != null) {
@@ -1082,6 +1311,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (settingsPreview) { releaseSettingsPreview(); return; }
         setScreenFlashEnabled(false);
     }
 
@@ -1111,6 +1341,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     /** The circle's size for a width × height view (its top in {@link #circleTop}). */
     private int measureCircle(int width, int height) {
+        if (settingsPreview) {
+            final int room = Math.max(0, height - dp(104));
+            final int size = Math.max(0, Math.min(width - dp(32), Math.min(dp(370), room)));
+            final int scaled = Math.round(size * clamp(SharedSettings.roundVideoCircleSize.get() / 100f, .7f, 1f));
+            circleTop = dp(8) + (room - scaled) / 2;
+            return scaled;
+        }
         final int roomTop = AndroidUtilities.statusBarHeight + dp(24);
         int controlsTop = height - dp(CONTROLS_ROOM);
         int rowTop = 0, columnLeft = 0;
@@ -1665,7 +1902,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         @Override
         public void run() {
             shapeLoopPosted = false;
-            if (session == null) return;
+            if (session == null && !settingsPreview) return;
             final long now = SystemClock.uptimeMillis();
             final float dt = shapeLastMs == 0 ? 1f / 60f : Math.min(0.033f, (now - shapeLastMs) / 1000f);
             shapeLastMs = now;
@@ -1683,13 +1920,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 System.arraycopy(target, 0, shapeR, 0, shapeR.length);
                 Arrays.fill(shapeV, 0f);
                 final float[] still = currentShape == RoundVideoShapes.CIRCLE ? null : target.clone();
-                session.setShapeRadii(still);
+                if (session != null) session.setShapeRadii(still);
                 setShownShape(still);
-                setShapeMorphByView(still != null && shapeMorphByViewAllowed());
+                if (session != null) setShapeMorphByView(still != null && shapeMorphByViewAllowed());
                 return;
             }
-            setShapeMorphByView(shapeMorphByViewAllowed());
-            session.setShapeRadii(out);
+            if (session != null) {
+                setShapeMorphByView(shapeMorphByViewAllowed());
+                session.setShapeRadii(out);
+            }
             setShownShape(out);
             shapeLoopPosted = true;
             postOnAnimation(this);
@@ -2154,7 +2393,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     /** The row of islands sits on the stop's (lock's) centre line, from the composer's left edge. */
     private void placeRow() {
-        if (!delegate.getRecordControlsAnchor(anchorLoc)) {
+        if (!settingsPreview && !delegate.getRecordControlsAnchor(anchorLoc)) {
             buttonsLayout.setTranslationX(dp(16) - dp(3));
             buttonsLayout.setTranslationY(getMeasuredHeight() - getPaddingBottom() - dp(ISLAND + 3 + 40));
             shapeIsland.setVisibility(GONE);
@@ -2162,18 +2401,20 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
         final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
         getLocationInWindow(anchorLoc);
-        final int y = lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
-        int rowLeft = dp(16);
+        final int y = settingsPreview ? getMeasuredHeight() - dp(ISLAND + 6 + 8)
+                : lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
+        int rowLeft = settingsPreview ? dp(9) : dp(16);
         buttonsLayout.setTranslationY(y);
         // equal gaps along the row up to the stop: the islands spread out when there are fewer of them
-        final int lockLeft = lockCx - anchorLoc[0] - dp(ISLAND / 2f);
+        final int lockLeft = settingsPreview ? getMeasuredWidth() - dp(ISLAND + 12)
+                : lockCx - anchorLoc[0] - dp(ISLAND / 2f);
         int n = 0;
         for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
             if (buttonsLayout.getChildAt(i).getVisibility() != GONE) n++;
         }
         // The layout is anchored at the top left. Move the controls inside the space before
         // the lock and reserve a slot for the shape picker, even when zoom reset appears.
-        final int slots = n + 1;
+        final int slots = settingsPreview ? Math.max(1, n + (shapeIsland.getVisibility() == GONE ? 0 : 1)) : n + 1;
         final int free = lockLeft - rowLeft - slots * dp(ISLAND);
         final int maxGap = Math.max(0, free / slots);
         int gap = maxGap;
@@ -3179,6 +3420,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void onPreviewTextureInvalidated() {
+        if (settingsPreview || flipGlyph == null) return;
         flipGlyph.onFrame();
         syncClipMode();
         onPreviewFrame(false);

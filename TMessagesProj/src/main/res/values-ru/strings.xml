@@ -358,7 +358,7 @@
     <string name="OriGramCameraCameraButton">Кнопка смены камеры</string>
     <string name="OriGramCameraFlashButton">Кнопка вспышки</string>
     <string name="OriGramCameraResetButton">Кнопка сброса масштаба</string>
-    <string name="OriGramCameraReverseButtons">Обратный порядок кнопок</string>
+    <string name="OriGramCameraReverseButtons">Поменять местами камеру и вспышку</string>
     <string name="OriGramCameraControlPosition">Положение кнопок</string>
     <string name="OriGramCameraLeft">Слева</string>
     <string name="OriGramCameraCenter">По центру</string>
