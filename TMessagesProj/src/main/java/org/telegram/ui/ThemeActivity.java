@@ -253,7 +253,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int localEmojiRow = -1;
     private int systemFontRow = -1;
     private AppearanceAssetsEditor appearanceAssetsEditor;
-    private OriGramMediaPickerEditor mediaPickerEditor;
+    private OriGramPreviewLayout.SinglePage simplePreviewEditor;
+    private int simplePreviewSourceRow = -1;
     private boolean appearanceApplyAfterExit;
     private boolean localEmojiBusy;
 
@@ -2164,35 +2165,51 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    private void openMediaPickerEditor() {
-        if (previewSettingsBackground != null || mediaPickerEditor != null || getParentActivity() == null
+    private void openSimplePreviewEditor(int kind) {
+        if (previewSettingsBackground != null || simplePreviewEditor != null || getParentActivity() == null
                 || !(fragmentView instanceof FrameLayout) || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
         PreviewSettingsBackground background = new PreviewSettingsBackground(root);
         previewSettingsBackground = background;
-        OriGramMediaPickerEditor editor = new OriGramMediaPickerEditor(root.getContext(), getResourceProvider(),
-                () -> closeMediaPickerEditor(true), getSimpleMenuOverlay());
-        mediaPickerEditor = editor;
-        int sourceY = previewRowY(root, mediaPickerEditorRow);
+        Runnable close = () -> closeSimplePreviewEditor(true);
+        OriGramPreviewLayout.SinglePage editor;
+        if (kind == 0) {
+            OriGramChatListHeaderSettingsActivity source = new OriGramChatListHeaderSettingsActivity();
+            source.setCurrentAccount(currentAccount);
+            source.setResourceProvider(getResourceProvider());
+            editor = source.createInline(root.getContext(), this, close, getSimpleMenuOverlay());
+            simplePreviewSourceRow = chatListHeaderEditorRow;
+        } else if (kind == 1) {
+            OriGramMainTabsSettingsActivity source = new OriGramMainTabsSettingsActivity();
+            source.setCurrentAccount(currentAccount);
+            source.setResourceProvider(getResourceProvider());
+            editor = source.createInline(root.getContext(), close);
+            simplePreviewSourceRow = mainTabsEditorRow;
+        } else {
+            editor = new OriGramMediaPickerEditor(root.getContext(), getResourceProvider(), close, getSimpleMenuOverlay());
+            simplePreviewSourceRow = mediaPickerEditorRow;
+        }
+        simplePreviewEditor = editor;
+        int sourceY = previewRowY(root, simplePreviewSourceRow);
         editor.cover.setAlpha(0);
         root.addView(editor, root.indexOfChild(listView) + 1, LayoutHelper.createFrame(-1, -1));
-        updateMediaPickerEditorInsets();
+        updateSimplePreviewEditorInsets();
         background.coverHeader(editor);
         OriGramPreviewTransition.open(editor, editor.panel, editor.preview, editor.cover, sourceY, background,
-                () -> mediaPickerEditor == editor && !editor.closing, () -> {
+                () -> simplePreviewEditor == editor && !editor.closing, () -> {
                     background.hideHeader(editor);
                     background.detach();
                 });
     }
 
-    private void updateMediaPickerEditorInsets() {
-        if (mediaPickerEditor == null) return;
-        mediaPickerEditor.updateInsets(OriGramPreviewLayout.topInset(listView, simpleActionBar != null),
-                previewNavigationInset(mediaPickerEditor));
+    private void updateSimplePreviewEditorInsets() {
+        if (simplePreviewEditor == null) return;
+        simplePreviewEditor.updateInsets(OriGramPreviewLayout.topInset(listView, simpleActionBar != null),
+                previewNavigationInset(simplePreviewEditor));
     }
 
-    private void closeMediaPickerEditor(boolean animated) {
-        OriGramMediaPickerEditor editor = mediaPickerEditor;
+    private void closeSimplePreviewEditor(boolean animated) {
+        OriGramPreviewLayout.SinglePage editor = simplePreviewEditor;
         if (editor == null || editor.closing && animated) return;
         editor.closing = true;
         editor.dispose();
@@ -2203,20 +2220,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             background.restore();
         }
         Runnable finish = () -> {
-            if (mediaPickerEditor != editor) return;
+            if (simplePreviewEditor != editor) return;
             if (editor.getParent() instanceof ViewGroup) ((ViewGroup) editor.getParent()).removeView(editor);
-            mediaPickerEditor = null;
+            simplePreviewEditor = null;
             if (background != null) background.finish();
-            if (animated && listAdapter != null && mediaPickerEditorRow >= 0) listAdapter.notifyItemChanged(mediaPickerEditorRow);
+            int row = simplePreviewSourceRow;
+            simplePreviewSourceRow = -1;
+            if (animated && listAdapter != null && row >= 0) listAdapter.notifyItemChanged(row);
         };
         if (animated && background != null && editor.isAttachedToWindow() && editor.getParent() instanceof FrameLayout) {
             OriGramPreviewTransition.close(editor, editor.panel, editor.preview, editor.cover,
-                    previewRowY((FrameLayout) editor.getParent(), mediaPickerEditorRow), background, finish);
+                    previewRowY((FrameLayout) editor.getParent(), simplePreviewSourceRow), background, finish);
         } else finish.run();
     }
 
     private void openAppearanceAssets() {
-        if (mediaPickerEditor != null || appearanceAssetsEditor != null || chatAppearanceEditor != null || chatListEditor != null || messageMenuEditor != null
+        if (simplePreviewEditor != null || appearanceAssetsEditor != null || chatAppearanceEditor != null || chatListEditor != null || messageMenuEditor != null
                 || applyingLocalFont || applyingIconPack || getParentActivity() == null || !(fragmentView instanceof FrameLayout)
                 || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
@@ -2662,7 +2681,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void openChatListEditor(int page) {
-        if (mediaPickerEditor != null || appearanceAssetsEditor != null || chatListEditor != null || chatAppearanceEditor != null || messageMenuEditor != null || getParentActivity() == null
+        if (simplePreviewEditor != null || appearanceAssetsEditor != null || chatListEditor != null || chatAppearanceEditor != null || messageMenuEditor != null || getParentActivity() == null
                 || !(fragmentView instanceof FrameLayout) || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
         int startY = previewRowY(root, chatListRow);
@@ -2729,7 +2748,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void openMessageMenuEditor(int initialSection) {
-        if (mediaPickerEditor != null || appearanceAssetsEditor != null || messageMenuEditor != null || chatAppearanceEditor != null || chatListEditor != null
+        if (simplePreviewEditor != null || appearanceAssetsEditor != null || messageMenuEditor != null || chatAppearanceEditor != null || chatListEditor != null
                 || getParentActivity() == null || !(fragmentView instanceof FrameLayout)
                 || listView == null || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
@@ -2818,7 +2837,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void toggleChatAppearance() {
-        if (getParentActivity() == null || mediaPickerEditor != null || appearanceAssetsEditor != null || chatAppearanceEditor != null || chatListEditor != null || messageMenuEditor != null
+        if (getParentActivity() == null || simplePreviewEditor != null || appearanceAssetsEditor != null || chatAppearanceEditor != null || chatListEditor != null || messageMenuEditor != null
                 || !(fragmentView instanceof FrameLayout) || listView == null
                 || listView.getParent() != fragmentView) return;
         FrameLayout root = (FrameLayout) fragmentView;
@@ -2951,10 +2970,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public OriGramSheetMotion.BackMotion createOriGramBackMotion() {
         if (hasShownSheet()) return super.createOriGramBackMotion();
         if (closeOpenMenuOverlay(false)) return null;
-        if (mediaPickerEditor != null) {
-            if (mediaPickerEditor.closing || mediaPickerEditor.handleBack(false)) return null;
-            OriGramSheetMotion.BackMotion motion = OriGramPreviewTransition.beginBack(mediaPickerEditor.panel,
-                    previewSettingsBackground, () -> { closeMediaPickerEditor(true); return true; });
+        if (simplePreviewEditor != null) {
+            if (simplePreviewEditor.closing || simplePreviewEditor.handleBack(false)) return null;
+            OriGramSheetMotion.BackMotion motion = OriGramPreviewTransition.beginBack(simplePreviewEditor.panel,
+                    previewSettingsBackground, () -> { closeSimplePreviewEditor(true); return true; });
             if (motion != null) preparePreviewSettingsBack(motion);
             return motion;
         }
@@ -3017,15 +3036,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (background == null) return;
         background.prepareBack(motion, background::restore, () -> {
             if (previewSettingsBackground == background && !background.isAnimating()
-                    && !chatListEditorClosing && !messageMenuEditorClosing && (mediaPickerEditor == null || !mediaPickerEditor.closing)) background.detach();
+                    && !chatListEditorClosing && !messageMenuEditorClosing && (simplePreviewEditor == null || !simplePreviewEditor.closing)) background.detach();
         });
     }
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (mediaPickerEditor != null) {
-            if (closeOpenMenuOverlay(invoked) || mediaPickerEditor.handleBack(invoked)) return false;
-            if (invoked) closeMediaPickerEditor(true);
+        if (simplePreviewEditor != null) {
+            if (closeOpenMenuOverlay(invoked) || simplePreviewEditor.handleBack(invoked)) return false;
+            if (invoked) closeSimplePreviewEditor(true);
             return false;
         }
         if (appearanceAssetsEditor != null) {
@@ -3058,7 +3077,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
-        return mediaPickerEditor == null && appearanceAssetsEditor == null && chatAppearanceEditor == null && chatListEditor == null && messageMenuEditor == null && super.isSwipeBackEnabled(event);
+        return simplePreviewEditor == null && appearanceAssetsEditor == null && chatAppearanceEditor == null && chatListEditor == null && messageMenuEditor == null && super.isSwipeBackEnabled(event);
     }
 
     @Override
@@ -3068,7 +3087,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         if (chatAppearanceEditor != null) chatAppearanceEditor.updateInsets();
         updateChatListEditorInsets();
         updateMessageMenuEditorInsets();
-        updateMediaPickerEditorInsets();
+        updateSimplePreviewEditorInsets();
     }
 
     private class ChatAppearanceEditor extends OriGramPreviewLayout.Host {
@@ -4968,11 +4987,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void openInterfaceOverview(int kind) {
         switch (kind) {
-            case 0: presentFragment(new OriGramChatListHeaderSettingsActivity()); break;
-            case 1: presentFragment(new OriGramMainTabsSettingsActivity()); break;
+            case 0:
+            case 1: openSimplePreviewEditor(kind); break;
             case 2: presentFragment(new OriGramDrawerSettingsActivity()); break;
             case 3: presentFragment(new OriGramCameraSettingsActivity()); break;
-            case 4: openMediaPickerEditor(); break;
+            case 4: openSimplePreviewEditor(kind); break;
         }
     }
 
@@ -5402,7 +5421,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public void onFragmentDestroy() {
-        closeMediaPickerEditor(false);
+        closeSimplePreviewEditor(false);
         closeAppearanceAssets(false);
         closeMessageMenuEditor(false);
         closeChatListEditor(false);

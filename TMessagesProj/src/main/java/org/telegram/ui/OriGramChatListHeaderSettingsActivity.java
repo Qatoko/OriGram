@@ -33,6 +33,8 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramDropdown;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramPreviewLayout;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.Components.OriGramToggleButton;
 
 /** Local header presentation, independent of the bottom navigation and folder settings. */
@@ -68,6 +70,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
     private int headerMotionGeneration;
     private androidx.core.view.OneShotPreDrawListener headerPreDraw;
     private HeaderReorderTouch activeHeaderTouch;
+    private BaseFragment inlineOwner;
 
     private static SharedPreferences prefs() {
         return MessagesController.getGlobalMainSettings();
@@ -391,7 +394,35 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(12), dp(12), dp(16));
         root.addView(content, new ScrollView.LayoutParams(-1, -2));
+        View sample = buildContent(context, content, false, null);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(12);
+        content.addView(sample, 0, params);
+        fragmentView = root;
+        return root;
+    }
 
+    OriGramPreviewLayout.SinglePage createInline(Context context, BaseFragment owner, Runnable close,
+                                                  SimpleActionBarMenuOverlay overlay) {
+        inlineOwner = owner;
+        OriGramPreviewLayout.SinglePage editor = new OriGramPreviewLayout.SinglePage(context,
+                getResourceProvider(), ogText("list_header_editor"), close, false);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), 0, dp(12), 0);
+        editor.setSample(buildContent(context, content, true, overlay));
+        editor.setControls(content);
+        editor.setResetAction(getResourceProvider(), () -> reset.performClick());
+        editor.setOnDispose(() -> {
+            cancelHeaderInteraction();
+            additionalMenu.setStandaloneOverlay(null);
+            inlineOwner = null;
+        });
+        return editor;
+    }
+
+    private View buildContent(Context context, LinearLayout content, boolean inline,
+                              SimpleActionBarMenuOverlay overlay) {
         LinearLayout sample = new LinearLayout(context);
         sample.setOrientation(LinearLayout.VERTICAL);
         sample.setBackground(Theme.createRoundRectDrawable(dp(20), getThemedColor(Theme.key_windowBackgroundWhite)));
@@ -468,9 +499,6 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         tabs.addView(allSample, new LinearLayout.LayoutParams(0, dp(36), 1f));
         tabs.addView(personalSample, new LinearLayout.LayoutParams(0, dp(36), 1f));
         sample.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams sampleParams = new LinearLayout.LayoutParams(-1, -2);
-        sampleParams.bottomMargin = dp(12);
-        content.addView(sample, sampleParams);
 
         center = new OriGramToggleButton(context, getResourceProvider(), ogText("list_header_center"));
         center.setOnClickListener(v -> {
@@ -523,6 +551,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                     refresh();
                 }, true, null);
         additionalMenu.setMultipleSummary(count -> count + " / " + ADDITIONAL_MENU_KEYS.length);
+        if (inline) additionalMenu.setStandaloneOverlay(overlay);
         left = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_left"));
         right = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_right"));
         left.setOnClickListener(v -> move(-1));
@@ -535,7 +564,8 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
                     .remove(ARCHIVE_MENU).remove(SETTINGS_MENU).remove(DRAFTS_MENU).remove(APPEARANCE_MENU).apply();
             refresh();
         });
-        for (View control : new View[]{center, folder, regularTitle, left, right, downloads, storyCount, compactStories, storiesRight, additionalMenu, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        for (View control : new View[]{center, folder, regularTitle, left, right, downloads, storyCount, compactStories, storiesRight, additionalMenu}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        if (!inline) content.addView(reset, new LinearLayout.LayoutParams(-1, -2));
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, center, folder, regularTitle);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_buttons")), left, right);
@@ -543,7 +573,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         OriGramSettingsCapsules.wrap(content, getResourceProvider(),
                 OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("list_header_open_stories")), storyCount, compactStories, storiesRight);
         OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, additionalMenu);
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, reset);
+        if (!inline) OriGramSettingsCapsules.wrap(content, getResourceProvider(), null, reset);
 
         TextView info = new TextView(context);
         info.setText(ogText("list_header_info"));
@@ -553,8 +583,7 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
         info.setPadding(dp(8), dp(8), dp(8), dp(8));
         content.addView(info, new LinearLayout.LayoutParams(-1, -2));
         refresh();
-        fragmentView = root;
-        return root;
+        return sample;
     }
 
     private static ActionBar createSampleBar(Context context, Theme.ResourcesProvider provider) {
@@ -666,9 +695,10 @@ public final class OriGramChatListHeaderSettingsActivity extends BaseFragment {
 
     /** Use the real popup renderer, but never execute account or navigation actions. */
     private void showMenuSample() {
-        if (getParentLayout() == null || fragmentView == null) return;
+        BaseFragment owner = inlineOwner == null ? this : inlineOwner;
+        if (owner.getParentLayout() == null || owner.getFragmentView() == null) return;
         View anchor = sampleButtons[OriGramListHeaderOrder.OPTIONS];
-        ItemOptions menu = ItemOptions.makeOptions(this, anchor, false, false);
+        ItemOptions menu = ItemOptions.makeOptions(owner, anchor, false, false);
         menu.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
         menu.setDimAlpha(0x08);
         Runnable sampleOnly = () -> {};

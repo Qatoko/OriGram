@@ -25,6 +25,9 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 
 /** Shared geometry for fullscreen preview editors, independent of their rendering host. */
 public final class OriGramPreviewLayout {
@@ -50,6 +53,131 @@ public final class OriGramPreviewLayout {
         @Override protected void onDetachedFromWindow() {
             previewMotion.reset();
             super.onDetachedFromWindow();
+        }
+    }
+
+    /** Existing preview/panel contract for one-page editors. Only the sample,
+     * controls and their reset behavior belong to the individual editor. */
+    public static class SinglePage extends Host {
+        public final OriGramPreviewEditor.Panel panel;
+        public final OriGramPreviewSampleSection preview;
+        public final android.graphics.drawable.ColorDrawable cover;
+        public final OriGramPreviewEditor.ResetButton resetButton;
+        protected final OriGramPreviewEditor.ResetMenu resetMenu = new OriGramPreviewEditor.ResetMenu();
+        protected OriGramSheetMotion.AnimatedScrollView scroll;
+        private final boolean split;
+        public boolean closing;
+        private Runnable onDispose;
+
+        public SinglePage(Context context, Theme.ResourcesProvider provider, CharSequence label,
+                          Runnable close, boolean split) {
+            super(context);
+            this.split = split;
+            cover = new android.graphics.drawable.ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray, provider));
+            setBackground(cover);
+            setClickable(true);
+            preview = new OriGramPreviewSampleSection(context, 1_500_000L, false);
+            preview.setOrientation(VERTICAL);
+            preview.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
+            preview.setClipToOutline(true);
+            addView(preview, LayoutHelper.createLinear(-1, -2, PREVIEW_SIDE_DP, PREVIEW_TOP_DP, PREVIEW_SIDE_DP, PREVIEW_BOTTOM_DP));
+            panel = new OriGramPreviewEditor.Panel(context, close, () -> closing);
+            android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+            float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
+            surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+            surface.setColor(Theme.getColor(Theme.key_dialogBackground, provider));
+            panel.setBackground(surface);
+            addView(panel, new LayoutParams(-1, 0, 1f));
+            View handle = new View(context) {
+                private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    OriGramSheetMotion.drawPanelHandle(canvas, paint, panel, getWidth() / 2f, dp(5),
+                            Theme.getColor(Theme.key_dialogTextGray2, provider), Theme.getColor(Theme.key_featuredStickers_addButton, provider));
+                }
+            };
+            handle.setContentDescription(LocaleController.getString(R.string.Close));
+            handle.setOnClickListener(v -> close.run());
+            panel.addView(handle, LayoutHelper.createLinear(-1, HANDLE_DP));
+            FrameLayout header = new FrameLayout(context);
+            OriGramPreviewEditor.TitleView title = new OriGramPreviewEditor.TitleView(context);
+            title.setGravity(android.view.Gravity.CENTER);
+            title.setTypeface(AndroidUtilities.bold());
+            title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
+            title.setText(label);
+            header.addView(title, LayoutHelper.createFrame(-1, 48, android.view.Gravity.CENTER, 52, 0, 52, 0));
+            resetButton = new OriGramPreviewEditor.ResetButton(context, provider);
+            header.addView(resetButton, LayoutHelper.createFrame(48, 48, android.view.Gravity.LEFT | android.view.Gravity.CENTER_VERTICAL));
+            panel.addView(header, new LayoutParams(-1, dp(HEADER_DP)));
+        }
+
+        public void setSample(View sample) {
+            preview.removeAllViews();
+            preview.addView(sample, new LayoutParams(-1, split ? -1 : -2));
+        }
+
+        public void setControls(View controls) {
+            setControls(controls, new OriGramSheetMotion.AnimatedScrollView(getContext()));
+        }
+
+        protected void setControls(View controls, OriGramSheetMotion.AnimatedScrollView viewport) {
+            if (scroll != null) throw new IllegalStateException("Controls already installed");
+            scroll = viewport;
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setClipToPadding(false);
+            scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
+            panel.addView(scroll, new LayoutParams(-1, 0, 1f));
+        }
+
+        public void setResetAction(Theme.ResourcesProvider provider, Runnable reset) {
+            resetButton.setOnClickListener(v -> {
+                if (!(getParent() instanceof FrameLayout)) return;
+                resetMenu.show((FrameLayout) getParent(), resetButton, provider,
+                        new String[]{"effects_reset_tab"}, index -> reset.run());
+            });
+        }
+
+        public void setOnDispose(Runnable action) { onDispose = action; }
+
+        public void updateInsets(int top, int bottom) {
+            setPadding(0, Math.max(0, top), 0, 0);
+            setBottomPadding(scroll, contentBottom(bottom));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int available = availableHeight(heightSpec, this);
+            int chrome = dp(HANDLE_DP + HEADER_DP);
+            int minBody = (scroll == null ? 0 : scroll.getPaddingBottom()) + dp(48);
+            int cap = fitPreview(available, available, chrome, minBody);
+            int natural = splitPreviewHeight(available, chrome, minBody);
+            if (!split && preview.getChildCount() != 0) {
+                int width = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight() - dp(2 * PREVIEW_SIDE_DP));
+                View sample = preview.getChildAt(0);
+                sample.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                natural = sample.getMeasuredHeight();
+            }
+            int height = smoothPreviewHeight(widthSpec, cap, natural);
+            if (preview.getLayoutParams().height != height) {
+                preview.getLayoutParams().height = height;
+                preview.forceLayout();
+                panel.forceLayout();
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
+        public boolean handleBack(boolean invoked) {
+            if (!resetMenu.isOpen()) return false;
+            if (invoked) resetMenu.close(true);
+            return true;
+        }
+
+        public void dispose() {
+            resetMenu.dispose();
+            if (onDispose != null) {
+                Runnable callback = onDispose;
+                onDispose = null;
+                callback.run();
+            }
         }
     }
 

@@ -22,6 +22,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.OriGramActionButton;
 import org.telegram.ui.Components.OriGramToggleButton;
 import org.telegram.ui.Components.OriGramSettingsCapsules;
+import org.telegram.ui.Components.OriGramPreviewLayout;
 import org.telegram.ui.Components.glass.GlassTabView;
 
 /** One interactive native capsule preview; taps edit the selection, never open real pages. */
@@ -45,12 +46,6 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
-        order = MainTabsActivity.oriGramTabOrder();
-        overrides = MainTabsActivity.oriGramTabVisibilityOverrides();
-        capsuleHidden = MainTabsActivity.isOriGramCapsuleHidden();
-        news = getMessagesController().newsFeedAllowed();
-        calls = getMessagesController().callsTabShown();
-
         ScrollView root = new ScrollView(context);
         root.setFillViewport(true);
         root.setVerticalScrollBarEnabled(false);
@@ -59,6 +54,31 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(12), dp(12), dp(16));
         root.addView(content, new ScrollView.LayoutParams(-1, -2));
+        View sample = buildContent(context, content, false);
+        content.addView(sample, 0, new LinearLayout.LayoutParams(-1, -2));
+        fragmentView = root;
+        return root;
+    }
+
+    OriGramPreviewLayout.SinglePage createInline(Context context, Runnable close) {
+        OriGramPreviewLayout.SinglePage editor = new OriGramPreviewLayout.SinglePage(context,
+                getResourceProvider(), ogText("main_tabs_editor"), close, false);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), 0, dp(12), 0);
+        editor.setSample(buildContent(context, content, true));
+        editor.setControls(content);
+        editor.setResetAction(getResourceProvider(), () -> reset.performClick());
+        editor.setOnDispose(this::cancelPreviewDrag);
+        return editor;
+    }
+
+    private View buildContent(Context context, LinearLayout content, boolean inline) {
+        order = MainTabsActivity.oriGramTabOrder();
+        overrides = MainTabsActivity.oriGramTabVisibilityOverrides();
+        capsuleHidden = MainTabsActivity.isOriGramCapsuleHidden();
+        news = getMessagesController().newsFeedAllowed();
+        calls = getMessagesController().callsTabShown();
 
         capsuleToggle = new OriGramToggleButton(context, getResourceProvider(), ogText("main_tabs_show_capsule"));
         capsuleToggle.setOnClickListener(v -> {
@@ -95,7 +115,6 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             });
         }
         host.addView(preview, new FrameLayout.LayoutParams(-1, dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS), Gravity.CENTER));
-        content.addView(host, new LinearLayout.LayoutParams(-1, -2));
 
         left = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_left"));
         right = new OriGramActionButton(context, getResourceProvider(), OriGramActionButton.Kind.ACTION, ogText("main_tabs_move_right"));
@@ -110,9 +129,10 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
             capsuleHidden = MainTabsActivity.isOriGramCapsuleHidden();
             refresh(true);
         });
-        for (View control : new View[]{left, right, reset}) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        View[] movement = inline ? new View[]{left, right} : new View[]{left, right, reset};
+        for (View control : movement) content.addView(control, new LinearLayout.LayoutParams(-1, -2));
         previewHeading = OriGramSettingsCapsules.heading(context, getResourceProvider(), ogText("main_tabs_choose"));
-        OriGramSettingsCapsules.wrap(content, getResourceProvider(), previewHeading, host, left, right, reset);
+        OriGramSettingsCapsules.wrap(content, getResourceProvider(), previewHeading, movement);
 
         // One composition, one preview: hidden buttons and opt-in shortcuts can be added here.
         java.util.ArrayList<View> controls = new java.util.ArrayList<>();
@@ -154,9 +174,8 @@ public final class OriGramMainTabsSettingsActivity extends BaseFragment {
         info.setPadding(dp(12), dp(4), dp(12), dp(8));
         content.addView(info, new LinearLayout.LayoutParams(-1, -2));
 
-        fragmentView = root;
         refresh(false);
-        return root;
+        return host;
     }
 
     private static void styleSample(MainTabsLayout sample, Theme.ResourcesProvider provider) {

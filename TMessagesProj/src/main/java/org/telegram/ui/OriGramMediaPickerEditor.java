@@ -36,14 +36,8 @@ import org.telegram.utils.grid.GridZoomModel;
 import org.telegram.utils.grid.GridZoomRenderer;
 
 /** A gallery sample, never a message composer and never a real attachment action. */
-final class OriGramMediaPickerEditor extends OriGramPreviewLayout.Host {
+final class OriGramMediaPickerEditor extends OriGramPreviewLayout.SinglePage {
     private final SampleGrid grid;
-    final OriGramPreviewEditor.Panel panel;
-    final OriGramPreviewSampleSection preview;
-    final android.graphics.drawable.ColorDrawable cover;
-    private final OriGramSheetMotion.AnimatedScrollView scroll;
-    private final OriGramPreviewEditor.ResetMenu resetMenu = new OriGramPreviewEditor.ResetMenu();
-    boolean closing;
     private static int dp(float v) { return AndroidUtilities.dp(v); }
     private static String tr(String ru, String en) {
         return "ru".equals(OriGramSettingsStrings.language()) ? ru : en;
@@ -52,45 +46,10 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.Host {
 
     OriGramMediaPickerEditor(Context context, Theme.ResourcesProvider provider, Runnable close,
                             SimpleActionBarMenuOverlay dropdownOverlay) {
-        super(context);
-        cover = new android.graphics.drawable.ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray, provider));
-        setBackground(cover);
-        setClickable(true);
+        super(context, provider, title(), close, true);
         grid = new SampleGrid(context, provider, true);
-        preview = new OriGramPreviewSampleSection(context, 1_500_000L, false);
-        preview.setOrientation(VERTICAL);
-        preview.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, provider)));
-        preview.setClipToOutline(true);
-        preview.addView(createPanel(context, provider, grid, true), new LayoutParams(-1, -1));
-        addView(preview, LayoutHelper.createLinear(-1, -2, OriGramPreviewLayout.PREVIEW_SIDE_DP,
-                OriGramPreviewLayout.PREVIEW_TOP_DP, OriGramPreviewLayout.PREVIEW_SIDE_DP, OriGramPreviewLayout.PREVIEW_BOTTOM_DP));
-        panel = new OriGramPreviewEditor.Panel(context, close, () -> closing);
-        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-        float corner = dp(OriGramSheetMotion.NATIVE_SHEET_CORNER_DP);
-        surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
-        surface.setColor(Theme.getColor(Theme.key_dialogBackground, provider));
-        panel.setBackground(surface);
-        addView(panel, new LayoutParams(-1, 0, 1f));
-        View handle = new View(context) {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override protected void onDraw(Canvas canvas) {
-                OriGramSheetMotion.drawPanelHandle(canvas, paint, panel, getWidth() / 2f, dp(5),
-                        Theme.getColor(Theme.key_dialogTextGray2, provider), Theme.getColor(Theme.key_featuredStickers_addButton, provider));
-            }
-        };
-        handle.setContentDescription(LocaleController.getString(R.string.Close));
-        handle.setOnClickListener(v -> close.run());
-        panel.addView(handle, LayoutHelper.createLinear(-1, OriGramPreviewLayout.HANDLE_DP));
-        FrameLayout header = new FrameLayout(context);
-        OriGramPreviewEditor.TitleView title = new OriGramPreviewEditor.TitleView(context);
-        title.setGravity(Gravity.CENTER);
-        title.setTypeface(AndroidUtilities.bold());
-        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
-        title.setText(title());
-        header.addView(title, LayoutHelper.createFrame(-1, 48, Gravity.CENTER, 52, 0, 52, 0));
-        OriGramPreviewEditor.ResetButton reset = new OriGramPreviewEditor.ResetButton(context, provider);
-        header.addView(reset, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-        panel.addView(header, new LayoutParams(-1, dp(OriGramPreviewLayout.HEADER_DP)));
+        setSample(createPanel(context, provider, grid, true));
+        OriGramPreviewEditor.ResetButton reset = resetButton;
         OriGramToggleButton pinch = new OriGramToggleButton(context, provider, tr("Щипок", "Pinch to zoom"));
         pinch.setChecked(OriGramMediaPickerSettings.pinchEnabled());
         OriGramDropdown transition = new OriGramDropdown(context, provider, tr("Переход сетки", "Grid transition"),
@@ -124,7 +83,6 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.Host {
             controls.addView(control, params);
         }
         OriGramSettingsCapsules.wrap(controls, provider, null, pinch, transition, feedback);
-        resetButton = reset;
         reset.setOnClickListener(v -> {
             if (resetMode) {
                 resetMode = false;
@@ -144,7 +102,7 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.Host {
                         }
                     });
         });
-        scroll = new OriGramSheetMotion.AnimatedScrollView(context) {
+        OriGramSheetMotion.AnimatedScrollView resetScroll = new OriGramSheetMotion.AnimatedScrollView(context) {
             private float downX, downY;
             private int downRow = -1;
             private int hit(float x, float y) {
@@ -188,38 +146,13 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.Host {
                 return true;
             }
         };
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setClipToPadding(false);
-        scroll.addView(controls, new android.widget.ScrollView.LayoutParams(-1, -2));
-        panel.addView(scroll, new LayoutParams(-1, 0, 1f));
+        setControls(controls, resetScroll);
     }
 
     private boolean resetMode;
-    private OriGramPreviewEditor.ResetButton resetButton;
-    void updateInsets(int top, int bottom) {
-        setPadding(0, Math.max(0, top), 0, 0);
-        OriGramPreviewLayout.setBottomPadding(scroll, OriGramPreviewLayout.contentBottom(bottom));
-    }
 
-    @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int available = OriGramPreviewLayout.availableHeight(heightSpec, this);
-        int chrome = dp(OriGramPreviewLayout.HANDLE_DP + OriGramPreviewLayout.HEADER_DP);
-        int minBody = scroll.getPaddingBottom() + dp(48);
-        int cap = OriGramPreviewLayout.fitPreview(available, available, chrome, minBody);
-        int height = smoothPreviewHeight(widthSpec, cap, OriGramPreviewLayout.splitPreviewHeight(available, chrome, minBody));
-        if (preview.getLayoutParams().height != height) {
-            preview.getLayoutParams().height = height;
-            preview.forceLayout();
-            panel.forceLayout();
-        }
-        super.onMeasure(widthSpec, heightSpec);
-    }
-
-    boolean handleBack(boolean invoked) {
-        if (resetMenu.isOpen()) {
-            if (invoked) resetMenu.close(true);
-            return true;
-        }
+    @Override public boolean handleBack(boolean invoked) {
+        if (super.handleBack(invoked)) return true;
         if (resetMode) {
             if (invoked) {
                 resetMode = false;
@@ -230,9 +163,9 @@ final class OriGramMediaPickerEditor extends OriGramPreviewLayout.Host {
         return false;
     }
 
-    void dispose() {
+    @Override public void dispose() {
         grid.cancelZoom();
-        resetMenu.dispose();
+        super.dispose();
     }
 
     static View createOverviewSample(Context context, Theme.ResourcesProvider provider) {
